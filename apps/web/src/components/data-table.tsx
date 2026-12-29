@@ -1,7 +1,8 @@
-import { Fragment, type ReactNode, useRef } from "react";
+import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon } from "lucide-react";
+import { Fragment, type ReactNode, useContext, useMemo, useRef, useState } from "react";
 import { actedOn, useFitColumns, useFitToWidth } from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
-import { useGrowingRows } from "@/components/data-table/growing";
+import { MoreRowsToCome, useGrowingRows } from "@/components/data-table/growing";
 import {
   clickableRowClass,
   clickableRowProps,
@@ -27,6 +28,69 @@ export interface Column<T> {
   keep?: boolean;
   /** Long text (a description, a name): wraps onto more lines rather than widen the table. */
   wrap?: boolean;
+  /**
+   * What the column sorts by: its heading becomes a button that sorts the rows, once the table
+   * has every row there is (in `PagedView`, not while the server has more to send). Empty values
+   * come last either way. Not used with `groupBy`, whose order is the groups'.
+   */
+  sort?: (row: T) => string | number | null | undefined;
+}
+
+interface Sorting {
+  readonly column: number;
+  readonly desc: boolean;
+}
+
+const sortText = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+/** The rows in the order of `by`, those with nothing in the column last. */
+const sortRows = <T,>(
+  rows: ReadonlyArray<T>,
+  by: NonNullable<Column<T>["sort"]>,
+  desc: boolean,
+): ReadonlyArray<T> => {
+  const blank = (v: unknown) => v === null || v === undefined || v === "";
+  return rows
+    .map((row) => ({ row, value: by(row) }))
+    .sort((a, b) => {
+      if (blank(a.value) || blank(b.value)) return Number(blank(a.value)) - Number(blank(b.value));
+      const order =
+        typeof a.value === "number" && typeof b.value === "number"
+          ? a.value - b.value
+          : sortText.compare(String(a.value), String(b.value));
+      return desc ? -order : order;
+    })
+    .map(({ row }) => row);
+};
+
+/** A heading that sorts: up, then down, then back to the order the rows came in. */
+function SortHeading({
+  children,
+  sorted,
+  right,
+  onSort,
+}: {
+  readonly children: ReactNode;
+  readonly sorted: "asc" | "desc" | undefined;
+  readonly right: boolean | undefined;
+  readonly onSort: () => void;
+}) {
+  const Icon =
+    sorted === "asc" ? ArrowUpIcon : sorted === "desc" ? ArrowDownIcon : ChevronsUpDownIcon;
+  return (
+    <button
+      type="button"
+      onClick={onSort}
+      className={cn(
+        "hover:text-foreground -mx-1.5 inline-flex h-7 items-center gap-1 rounded px-1.5 transition-colors compact:h-6",
+        sorted && "text-foreground",
+        right && "flex-row-reverse",
+      )}
+    >
+      {children}
+      <Icon className={cn("size-3.5 print:hidden", !sorted && "opacity-40")} />
+    </button>
+  );
 }
 
 const followFirstLink = followLinkIn("a[href]");
@@ -53,7 +117,7 @@ const groups = <T,>(rows: ReadonlyArray<T>, key: ((row: T) => string) | undefine
  * click anywhere on the row opens it, not only the button at the far end of a wide table.
  */
 export function DataTable<T>({
-  rows,
+  rows: given,
   columns: all,
   rowKey,
   empty = "Nothing to show.",
@@ -96,6 +160,29 @@ export function DataTable<T>({
    */
   printAll?: boolean;
 }) {
+  const [sorting, setSorting] = useState<Sorting | undefined>(undefined);
+  const canSort = !useContext(MoreRowsToCome) && !groupBy;
+  const sortBy = sorting && canSort ? all[sorting.column]?.sort : undefined;
+  const rows = useMemo(
+    () => (sortBy && sorting ? sortRows(given, sortBy, sorting.desc) : given),
+    // The columns are often made anew each render: which one sorts is what counts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [given, sorting, sortBy === undefined],
+  );
+  const sortedAs = (column: number) =>
+    sortBy === undefined || sorting?.column !== column
+      ? undefined
+      : sorting.desc
+        ? ("desc" as const)
+        : ("asc" as const);
+  const nextSort = (column: number) =>
+    setSorting((now) =>
+      now?.column !== column
+        ? { column, desc: false }
+        : now.desc
+          ? undefined
+          : { column, desc: true },
+    );
   const instance = useRef({});
   const scroller = useRef<HTMLDivElement>(null);
   const fit = useFitColumns(instance.current);
@@ -174,15 +261,34 @@ export function DataTable<T>({
                   // what is typed in it) when others are left out or brought back.
                   key={shown[i]?.i ?? i}
                   data-col={shown[i]?.i}
+                  aria-sort={
+                    column.sort && canSort
+                      ? {
+                          asc: "ascending" as const,
+                          desc: "descending" as const,
+                          none: "none" as const,
+                        }[sortedAs(shown[i]?.i ?? i) ?? "none"]
+                      : undefined
+                  }
                   className={cn(
-                    "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-left text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge)",
+                    "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-left text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:bg-muted compact:text-foreground/75 compact:first:rounded-l-none compact:last:rounded-r-none",
                     column.numeric && "text-right",
                     column.wrap && "whitespace-normal",
                     leftOutClass(shown[i]?.i, true),
                     column.className,
                   )}
                 >
-                  {column.header}
+                  {column.sort && canSort ? (
+                    <SortHeading
+                      sorted={sortedAs(shown[i]?.i ?? i)}
+                      right={column.numeric}
+                      onSort={() => nextSort(shown[i]?.i ?? i)}
+                    >
+                      {column.header}
+                    </SortHeading>
+                  ) : (
+                    column.header
+                  )}
                 </th>
               ))}
             </tr>
@@ -195,7 +301,7 @@ export function DataTable<T>({
                     <th
                       scope="rowgroup"
                       colSpan={columns.length}
-                      className="border-border/70 bg-muted/30 h-(--row-h-dense) border-b px-(--row-px) text-left font-semibold first:pl-(--row-px-edge)"
+                      className="border-border/70 bg-muted/30 h-(--row-h-dense) border-b px-(--row-px) text-left font-semibold first:pl-(--row-px-edge) compact:border-x compact:border-foreground/15"
                     >
                       {groupBy.label(group.rows)}
                     </th>
@@ -224,7 +330,7 @@ export function DataTable<T>({
                           key={shown[i]?.i ?? i}
                           data-col={shown[i]?.i}
                           className={cn(
-                            "border-border/70 h-(--row-h) border-b px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge)",
+                            "border-border/70 h-(--row-h) border-b px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:first:border-l",
                             column.numeric && "text-right tabular",
                             column.wrap && "min-w-32 whitespace-normal",
                             leftOutClass(shown[i]?.i),

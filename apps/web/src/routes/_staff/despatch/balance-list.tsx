@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useId, useMemo, useState } from "react";
+import { condensedTable } from "@/components/data-table/condensed";
 import { ListHead, TableFrame } from "@/components/data-table/frozen";
 import { deliverToLabel } from "@/components/despatch/model";
 import { DateFilter, FilterBar } from "@/components/filters";
@@ -33,6 +34,7 @@ import { useAccess } from "@/lib/access";
 import { formatDate, qty, todayIso } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { searchParams, string } from "@/lib/search-params";
+import { cn } from "@/lib/utils";
 import { despatchAddressesAtom, despatchKey } from "@/rpc/despatch";
 
 /**
@@ -211,7 +213,7 @@ function BalanceLines({
   return (
     <>
       <TableFrame className="bg-card rounded-xl border print:hidden">
-        <table className="w-full text-sm">
+        <table className={cn("w-full text-sm", condensedTable)}>
           <thead data-slot="table-header" className="text-muted-foreground text-xs">
             <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
               <th className="w-8">

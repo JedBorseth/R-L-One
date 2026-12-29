@@ -7,6 +7,7 @@ import { AlertCircleIcon, AlertTriangleIcon, PackageIcon, SettingsIcon } from "l
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import { Page, Section } from "@/components/page";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";
@@ -19,6 +20,7 @@ import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatInteger, formatMoneyIn, moneyUnit } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
+import { cn } from "@/lib/utils";
 import { raiseRollStockOrderAtom, rollStockKeys, rollStockToOrderAtom } from "@/rpc/roll-stock";
 
 /**
@@ -163,7 +165,7 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
         <div className="grid gap-4">
           <div className="overflow-x-auto">
             <table
-              className="w-full text-sm"
+              className={cn("w-full text-sm", condensedTable)}
               aria-label={`Rolls to order from ${proposal.supplierName}`}
             >
               <thead className="text-muted-foreground border-b text-xs">

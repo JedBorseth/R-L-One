@@ -17,6 +17,7 @@ import { CircleAlertIcon, CylinderIcon, Loader2Icon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Panel } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import {
   formatLinFt,
   formatMsf,
@@ -37,6 +38,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatInteger, moneyUnit, todayIso } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { purchasingKey, raiseRollPurchaseOrderAtom, rollNeedsAtom } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 import { suppliersAtom } from "@/rpc/suppliers";
@@ -116,7 +118,7 @@ function RollNeedsView({
       contentClassName="space-y-5"
     >
       <div className="-mx-1 overflow-x-auto px-1">
-        <table className="w-full min-w-[560px] text-sm">
+        <table className={cn("w-full min-w-[560px] text-sm", condensedTable)}>
           <thead className="text-muted-foreground text-xs">
             <tr className="[&>th]:border-b [&>th]:pb-2 [&>th]:font-medium">
               <th className="text-left">Roll</th>

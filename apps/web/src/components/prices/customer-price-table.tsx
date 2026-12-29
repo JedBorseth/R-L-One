@@ -1,6 +1,7 @@
 import type { CustomerPrice, CustomerPriceChange } from "@rl-one/domain";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
+import { cellWithNote } from "@/components/data-table/condensed";
 import { CustomerLink, PartLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
@@ -22,7 +23,7 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
   {
     header: "Part / customer part",
     cell: (p) => (
-      <span className="flex flex-col">
+      <span className={cellWithNote}>
         <PartLink partId={p.partId}>{p.partNo}</PartLink>
         {p.customerPartNo && (
           <span className="text-muted-foreground text-xs">{p.customerPartNo}</span>
@@ -114,7 +115,7 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
   {
     header: "Part / customer part",
     cell: (c) => (
-      <span className="flex flex-col">
+      <span className={cellWithNote}>
         <span>{c.partNo}</span>
         {c.customerPartNo && (
           <span className="text-muted-foreground text-xs">{c.customerPartNo}</span>

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
+import { cellWithNote } from "@/components/data-table/condensed";
 import { ListHead } from "@/components/data-table/frozen";
 import {
   CheckboxFilter,
@@ -81,7 +82,7 @@ const listColumns = (
     header: "Customer",
     value: (l) => l.customerCode,
     cell: (l) => (
-      <span className="flex flex-col">
+      <span className={cellWithNote}>
         <CustomerLink code={l.customerCode} />
         <span className="text-muted-foreground max-w-40 truncate text-xs">{l.customerName}</span>
       </span>
@@ -97,7 +98,7 @@ const listColumns = (
     header: "Item",
     value: (l) => l.partNo,
     cell: (l) => (
-      <span className="flex flex-col">
+      <span className={cellWithNote}>
         <span className="flex items-center gap-1.5">
           <span className="font-mono text-xs">{l.partNo}</span>
           <ItemFlags ids={l.flagIds} />

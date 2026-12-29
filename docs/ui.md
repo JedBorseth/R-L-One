@@ -184,6 +184,19 @@ function Orders({ rows }: { rows: ReadonlyArray<SalesOrderSummary> }) {
 
 Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
 
+- **One record, one line.** A row in compact view is a single line of ruled cells, like the
+  Customers list. Each fact has its own column with its own heading: no "Status / making" cell
+  with two badges, a job and a button stacked in it, and no name under a code when the name can be
+  a column. A small note that belongs to the value goes beside it (`cellWithNote` in
+  `data-table/condensed.ts`). Give reference columns `priority: 3`; they are left out before
+  any text wraps. A long description is the one column that may wrap or be cut short
+  (`truncate` inside `data-whole`, with the whole text in `title`). Row buttons sit side by side
+  in one last column.
+- **Which table.** A main list with a search box, filters or an export uses the TanStack
+  `DataTable`. A short list or a record page's panel may use the plain one
+  (`components/data-table.tsx`), which rules its cells the same way; give its columns `sort`. A
+  table that has to be written by hand (inputs in its cells) takes `condensedTable` on its
+  `<table>`, which also keeps its columns apart.
 - **Rows that open something** take `getRowLink` (TanStack Router link props): the first data
   column (or `linkColumn`) renders a real link, so Tab and Enter, Ctrl-click, middle-click and
   "open in new tab" work, and a click anywhere else on the row follows it. A sheet whose state

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import { ItemFlags } from "@/components/item-flags";
 import { InvoiceLink, OrderRef } from "@/components/links";
 import { Button } from "@/components/ui/button";
@@ -259,7 +260,7 @@ function DespatchDetailView({
           <section>
             <h3 className="mb-2.5 text-sm font-semibold tracking-[-0.01em]">Lines</h3>
             <div className="overflow-hidden rounded-lg border">
-              <table className="w-full text-sm">
+              <table className={cn("w-full text-sm", condensedTable)}>
                 <thead className="bg-muted/40 text-muted-foreground text-xs">
                   <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
                     <th className="text-left">Order</th>

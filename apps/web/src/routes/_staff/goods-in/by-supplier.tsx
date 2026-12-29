@@ -12,6 +12,7 @@ import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
+import { condensedTable } from "@/components/data-table/condensed";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, OrderLink, PurchaseOrderLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
@@ -25,6 +26,7 @@ import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { date, formatNumber, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
+import { cn } from "@/lib/utils";
 import { outworkKeys } from "@/rpc/outwork";
 import { purchasingKey } from "@/rpc/purchasing";
 import { RlOneClient } from "@/rpc-client";
@@ -305,7 +307,7 @@ function DeliveryForm({
         </div>
       )}
       <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-sm">
+        <table className={cn("w-full text-sm", condensedTable)}>
           <thead className="bg-muted/40 text-muted-foreground text-xs">
             <tr className="border-b text-left">
               <th className="px-3 py-2 font-medium">PO / line</th>

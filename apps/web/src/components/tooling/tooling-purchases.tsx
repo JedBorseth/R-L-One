@@ -1,8 +1,10 @@
 import type { Tooling, ToolingPurchase } from "@rl-one/domain";
+import { condensedTable } from "@/components/data-table/condensed";
 import { PurchaseOrderLink } from "@/components/links";
 import { Difference } from "@/components/purchasing/tooling-po";
 import { useAccess } from "@/lib/access";
 import { date, formatMoney } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 /** What the receiver found: "Matched the CAD", "Did not match: …", or nothing yet. */
 const checkText = (tool: Tooling, p: ToolingPurchase) => {
@@ -25,7 +27,7 @@ export function ToolingPurchases({ tool }: { readonly tool: Tooling }) {
   return (
     <section className="grid gap-3 border-t pt-4" aria-label="Purchases">
       <h3 className="text-sm font-medium">Bought on</h3>
-      <table className="w-full text-sm">
+      <table className={cn("w-full text-sm", condensedTable)}>
         <thead>
           <tr className="text-muted-foreground text-xs">
             <th className="py-1 text-left font-medium">PO</th>

@@ -15,6 +15,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { LinePrice } from "@/components/app/line-price";
 import { Code, EmptyMessage } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import { DespatchLink, ItemLink, OrderLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -320,7 +321,7 @@ function Lines({
         Lines
       </SectionTitle>
       <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-sm">
+        <table className={cn("w-full text-sm", condensedTable)}>
           <thead>
             <tr className="bg-muted/40 text-muted-foreground text-xs">
               <th className="h-8 px-3 text-left font-medium">Item</th>

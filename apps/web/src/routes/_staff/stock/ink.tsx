@@ -4,6 +4,7 @@ import { PlusIcon, ShoppingCartIcon } from "lucide-react";
 import { useState } from "react";
 import { Code, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { cellWithNote } from "@/components/data-table/condensed";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { QueryView } from "@/components/query-view";
 import { InkDialog } from "@/components/stock/ink-dialog";
@@ -39,7 +40,7 @@ function InkPage() {
     {
       header: "Colour",
       cell: (i) => (
-        <div>
+        <div className={cellWithNote}>
           <div className="font-medium">{i.colour}</div>
           <Code>{i.partNo}</Code>
         </div>
@@ -49,8 +50,8 @@ function InkPage() {
     {
       header: "Type",
       cell: (i) => (
-        <div>
-          {inkTypeLabels[i.inkType]}
+        <div className={cellWithNote}>
+          <span>{inkTypeLabels[i.inkType]}</span>
           {i.customerName && <div className="text-muted-foreground text-xs">{i.customerName}</div>}
         </div>
       ),

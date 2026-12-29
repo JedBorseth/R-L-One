@@ -6,6 +6,7 @@ import { ArrowUpCircleIcon, BadgeDollarSignIcon, LockIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import { JobLink, OrderLink } from "@/components/links";
 import { type ChangeableLine, ChangeItemDialog } from "@/components/orders/change-item-dialog";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
 import { palletPriceText } from "@/lib/pallet-charge";
+import { cn } from "@/lib/utils";
 import { decideOrderLinePriceChangeAtom, outdatedOrderLinesQuery } from "@/rpc/item-versions";
 import { changeOrderLineItemAtom, salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
@@ -190,7 +192,7 @@ export function OutdatedLinesPanel({ specNo }: { readonly specNo: string }) {
         )
       }
     >
-      <table className="w-full text-sm" data-testid="outdated-lines">
+      <table className={cn("w-full text-sm", condensedTable)} data-testid="outdated-lines">
         <thead className="text-muted-foreground text-left text-xs">
           <tr>
             <th className="py-1 font-normal">Order</th>

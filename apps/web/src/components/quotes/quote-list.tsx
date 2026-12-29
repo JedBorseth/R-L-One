@@ -16,13 +16,11 @@ import {
   FilesIcon,
   GaugeIcon,
   HourglassIcon,
-  MinusIcon,
-  PlusIcon,
   PrinterIcon,
   SendIcon,
   TrophyIcon,
 } from "lucide-react";
-import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
+import { type ReactNode, useContext, useMemo, useState } from "react";
 import { AiUncheckedBadge } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Panel, StatCard } from "@/components/app/page";
 import {
@@ -40,7 +38,6 @@ import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/i
 import { quoteCsvColumns } from "@/components/exports/list-columns";
 import { ItemFlags } from "@/components/item-flags";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
@@ -60,13 +57,16 @@ import {
   quoteTypeTitle,
 } from "./editor/badges";
 import {
-  LowMarginFlag,
-  minBreak,
-  otherBreaks,
-  PriceCount,
-  priceCells,
-  useMinMarginPct,
-} from "./list-prices";
+  MinMarginCell,
+  type OpenPrices,
+  OpenPricesButton,
+  OpenPricesContext,
+  otherPriceRows,
+  PickBox,
+  type PrintPick,
+  PrintPickContext,
+} from "./list-cells";
+import { LowMarginFlag, minBreak, PriceCount, priceCells, useMinMarginPct } from "./list-prices";
 import { type QuoteTab, quoteTabs } from "./quote-tabs";
 import { printBlockers, useCanPrintQuotes } from "./workflow/print-page";
 
@@ -114,70 +114,6 @@ const columnHelper = createDataTableColumns<QuoteSummary>();
 
 const muted = <span className="text-muted-foreground/50">—</span>;
 
-/**
- * The quotes ticked to print together, kept by the list (across its tabs and pages) and read
- * by the tick-box column; null when the user can't print customer copies.
- */
-interface PrintPick {
-  readonly picked: ReadonlyMap<number, QuoteSummary>;
-  readonly toggle: (quote: QuoteSummary, on: boolean) => void;
-}
-
-const PrintPickContext = createContext<PrintPick | null>(null);
-
-function PickBox({ quote }: { readonly quote: QuoteSummary }) {
-  const pick = useContext(PrintPickContext);
-  if (!pick) return null;
-  return (
-    // The cell swallows clicks so ticking a box never opens the quote.
-    // biome-ignore lint/a11y/noStaticElementInteractions: wrapper only stops propagation.
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the checkbox inside handles the keyboard.
-    <span onClick={(e) => e.stopPropagation()} className="inline-flex">
-      <Checkbox
-        aria-label={`Pick quote ${quote.reference} to print together`}
-        checked={pick.picked.has(quote.quoteNo)}
-        onCheckedChange={(v) => pick.toggle(quote, v === true)}
-        className="translate-y-0.5"
-      />
-    </span>
-  );
-}
-
-/** Which quotes are open to show all their prices, read by the + column and the title. */
-interface OpenPrices {
-  readonly isOpen: (quoteNo: number) => boolean;
-  readonly toggle: (quoteNo: number) => void;
-  /** Staff who can't see prices see the quantities alone. */
-  readonly noun: "prices" | "quantities";
-  readonly minMarginPct: number;
-}
-
-const OpenPricesContext = createContext<OpenPrices>({
-  isOpen: () => false,
-  toggle: () => {},
-  noun: "prices",
-  minMarginPct: 0,
-});
-
-/** The + or − at the start of a quote with more than one price. A button, so the row ignores it. */
-function OpenPricesButton({ quote }: { readonly quote: QuoteSummary }) {
-  const { isOpen, toggle, noun } = useContext(OpenPricesContext);
-  if (quote.breaks.length < 2) return null;
-  const open = isOpen(quote.quoteNo);
-  return (
-    <Button
-      variant="outline"
-      size="icon"
-      aria-expanded={open}
-      aria-label={`All ${noun} for ${quote.reference}`}
-      onClick={() => toggle(quote.quoteNo)}
-      className="relative size-5 rounded-[5px] shadow-none after:absolute after:-inset-2 [&_svg]:size-3"
-    >
-      {open ? <MinusIcon /> : <PlusIcon />}
-    </Button>
-  );
-}
-
 function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
   const { isOpen, noun, minMarginPct } = useContext(OpenPricesContext);
   return (
@@ -203,10 +139,6 @@ function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
       </div>
     </div>
   );
-}
-
-function MinMarginCell({ quote }: { readonly quote: QuoteSummary }) {
-  return priceCells.margin(minBreak(quote), useContext(OpenPricesContext).minMarginPct);
 }
 
 const columns = columnHelper.columns([
@@ -517,17 +449,7 @@ export function QuoteList({
     [showAllPrices, switched, seePrices, minMarginPct],
   );
   const otherPrices = (quote: QuoteSummary): ReadonlyArray<SubRow> =>
-    openPrices.isOpen(quote.quoteNo)
-      ? otherBreaks(quote).map((b) => ({
-          key: b.seq,
-          cells: {
-            minQty: priceCells.quantity(b),
-            unitPrice: priceCells.unitPrice(b),
-            margin: priceCells.margin(b, minMarginPct),
-            total: priceCells.total(b),
-          },
-        }))
-      : [];
+    openPrices.isOpen(quote.quoteNo) ? otherPriceRows(quote, minMarginPct) : [];
   const table = useDataTable({
     urlState: true,
     server: { sorts },

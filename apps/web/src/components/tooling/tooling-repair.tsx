@@ -6,6 +6,7 @@ import { WrenchIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import { ServerError } from "@/components/estimating/dialog-parts";
 import { JobLink, OrderLink, PurchaseOrderLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, formatDate } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import {
   flagToolingRepairAtom,
   markToolingRepairedAtom,
@@ -264,7 +266,7 @@ export function ToolingRepairHistory({ tool }: { readonly tool: Tooling }) {
   return (
     <section className="grid gap-2 border-t pt-4" aria-label="Repairs">
       <h3 className="text-sm font-medium">Repairs</h3>
-      <table className="w-full text-sm">
+      <table className={cn("w-full text-sm", condensedTable)}>
         <thead>
           <tr className="text-muted-foreground text-xs">
             <th className="py-1 text-left font-medium">Flagged</th>

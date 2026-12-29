@@ -16,6 +16,7 @@ import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
+import { cellWithNote } from "@/components/data-table/condensed";
 import {
   CustomerLink,
   CustomerReturnLink,
@@ -525,7 +526,7 @@ export function CustomerReturnList({
           {
             header: "Customer",
             cell: (r: CustomerReturn) => (
-              <span className="flex flex-col">
+              <span className={cellWithNote}>
                 <CustomerLink code={r.customerCode} />
                 <span className="text-muted-foreground text-xs">{r.customerName}</span>
               </span>

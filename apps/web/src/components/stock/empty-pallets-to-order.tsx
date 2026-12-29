@@ -7,6 +7,7 @@ import { AlertCircleIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import { JobLink } from "@/components/links";
 import { Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -19,6 +20,7 @@ import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
+import { cn } from "@/lib/utils";
 import {
   emptyPalletKeys,
   emptyPalletsToOrderAtom,
@@ -169,7 +171,10 @@ function SupplierPallets({ proposal }: { readonly proposal: PalletOrderProposal 
       }
     >
       <div className="grid gap-4">
-        <table className="w-full text-sm" aria-label={`Pallets to order from ${supplierName}`}>
+        <table
+          className={cn("w-full text-sm", condensedTable)}
+          aria-label={`Pallets to order from ${supplierName}`}
+        >
           <thead className="text-muted-foreground border-b text-xs">
             <tr>
               {canRaise && <th className="w-8 py-2" aria-label="Order" />}

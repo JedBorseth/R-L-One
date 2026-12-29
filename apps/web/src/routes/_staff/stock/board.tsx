@@ -39,6 +39,7 @@ import {
   type Tone,
 } from "@/components/app/page";
 import { PageFigures } from "@/components/app/page-figures";
+import { condensedTable } from "@/components/data-table/condensed";
 import { TableFrame } from "@/components/data-table/frozen";
 import { useGrowingRows } from "@/components/data-table/growing";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
@@ -503,7 +504,7 @@ function BoardStockLoaded({
           />
         ) : (
           <TableFrame footer={foot}>
-            <table className="w-full text-sm" aria-label="Board inventory">
+            <table className={cn("w-full text-sm", condensedTable)} aria-label="Board inventory">
               <thead data-slot="table-header" className="text-muted-foreground text-xs">
                 <tr className="border-b text-left">
                   {canRaise && (

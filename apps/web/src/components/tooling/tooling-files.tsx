@@ -6,6 +6,7 @@ import { Link2Icon, Loader2Icon, PaperclipIcon, UnlinkIcon } from "lucide-react"
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { RecordFiles } from "@/components/app/record-files";
+import { condensedTable } from "@/components/data-table/condensed";
 import { ServerError } from "@/components/estimating/dialog-parts";
 import { SpecLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { cn } from "@/lib/utils";
 import { linkToolingSpecAtom, toolingKey, toolingListAtom } from "@/rpc/tooling";
 import { kindName } from "./tooling-dialogs";
 
@@ -144,7 +146,7 @@ function ToolingItems({ tool }: { readonly tool: Tooling }) {
       {tool.specs.length === 0 ? (
         <p className="text-muted-foreground text-sm">No items name it yet.</p>
       ) : (
-        <table className="w-full text-sm">
+        <table className={cn("w-full text-sm", condensedTable)}>
           <thead>
             <tr className="text-muted-foreground text-xs">
               <th className="py-1 text-left font-medium">Item</th>

@@ -3,6 +3,7 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { cellWithNote } from "@/components/data-table/condensed";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ const sampleColumns = (
   {
     header: "Sample",
     cell: (s) => (
-      <span className="flex flex-col">
+      <span className={cellWithNote}>
         {s.sampleNo}
         <span className="text-muted-foreground text-xs">v{s.versionNo}</span>
       </span>
@@ -36,7 +37,7 @@ const sampleColumns = (
   {
     header: "Requested / due",
     cell: (s) => (
-      <span className="flex flex-col">
+      <span className={cellWithNote}>
         {[date(s.requestedOn), s.requestedBy].filter(Boolean).join(" · ")}
         <span className="text-muted-foreground text-xs">Due {date(s.dueOn)}</span>
       </span>

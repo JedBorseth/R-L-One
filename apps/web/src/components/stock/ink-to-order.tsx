@@ -18,6 +18,7 @@ import { AlertCircleIcon, AlertTriangleIcon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import { JobLink } from "@/components/links";
 import { Section } from "@/components/page";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
@@ -41,6 +42,7 @@ import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
+import { cn } from "@/lib/utils";
 import { inkKeys, inksAtom, inkToOrderAtom, raiseInkOrderAtom } from "@/rpc/ink";
 import { companySettingsAtom } from "@/rpc/invoices";
 
@@ -352,7 +354,10 @@ function SupplierInks({
       }
     >
       <div className="grid gap-4">
-        <table className="w-full text-sm" aria-label={`Ink to order from ${supplierName}`}>
+        <table
+          className={cn("w-full text-sm", condensedTable)}
+          aria-label={`Ink to order from ${supplierName}`}
+        >
           <thead className="text-muted-foreground border-b text-xs">
             <tr>
               {mayRaise && <th className="w-8 py-2" aria-label="Order" />}
@@ -599,7 +604,7 @@ function CountOnHand({
               {inks.length === 0 ? "No inks yet: add them on Stock, Ink." : "No ink matches."}
             </p>
           ) : (
-            <table className="w-full text-sm" aria-label="Ink on hand">
+            <table className={cn("w-full text-sm", condensedTable)} aria-label="Ink on hand">
               <thead className="text-muted-foreground border-b text-xs">
                 <tr>
                   <th className="py-2 pr-3 text-left font-medium">Ink</th>

@@ -3,6 +3,7 @@ import { STOCK_ON_ORDER_LIMIT, type StockOnOrder, type StockOnOrderLine } from "
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageCheckIcon, TriangleAlertIcon } from "lucide-react";
 import { Code, EmptyMessage, Panel, StatusBadge } from "@/components/app/page";
+import { cellWithNote } from "@/components/data-table/condensed";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -44,7 +45,7 @@ const effectLabel = (effect: Effect) => effectOptions.find((o) => o.value === ef
 function PoCell({ line }: { readonly line: StockOnOrderLine }) {
   const canOpen = useAccess().canCall("getPurchaseOrder");
   return (
-    <div className="flex flex-col leading-tight">
+    <div className={cellWithNote}>
       {canOpen ? <PurchaseOrderLink poNo={line.poNo} /> : <Code>{line.poNo}</Code>}
       <span className="text-muted-foreground text-xs">Line {line.lineNo}</span>
     </div>
@@ -54,7 +55,7 @@ function PoCell({ line }: { readonly line: StockOnOrderLine }) {
 function JobCell({ line }: { readonly line: StockOnOrderLine }) {
   const { job } = line;
   return (
-    <div className="flex max-w-52 flex-col leading-tight">
+    <div className={cn(cellWithNote, "max-w-52 compact:max-w-80")}>
       {job !== null ? (
         <JobLink woNo={job.woNo} />
       ) : line.orderNo !== null ? (
@@ -89,7 +90,7 @@ const columns = helper.columns([
     header: "Board or item",
     enableSorting: false,
     cell: ({ row: { original: l } }) => (
-      <div className="flex max-w-60 flex-col leading-tight">
+      <div className={cn(cellWithNote, "max-w-60 compact:max-w-80")}>
         <PartNo partNo={l.partNo} width16ths={l.deckle16ths} length16ths={l.chop16ths} />
         <span className="text-muted-foreground truncate text-xs">
           {[l.grade, l.fluteCode].filter(Boolean).join(" ") || l.description}
@@ -159,7 +160,7 @@ function NextStep({ line }: { readonly line: StockOnOrderLine }) {
   if (job === null) return <span className="text-muted-foreground">—</span>;
   const effect = effectOf(line);
   return (
-    <div className="flex flex-col items-start gap-0.5 leading-tight">
+    <div className={cn(cellWithNote, "items-start gap-0.5")}>
       <span className={cn(effect === "early" && "text-critical-ink font-medium")}>
         {job.nextMachineCode === null ? (
           <span className="text-muted-foreground">No step to run</span>

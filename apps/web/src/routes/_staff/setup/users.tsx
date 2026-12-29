@@ -19,6 +19,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { cellWithNote } from "@/components/data-table/condensed";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StaffPreferencesDialog } from "@/components/setup/staff-preferences-dialog";
@@ -40,6 +41,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { setPreviewRole, useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import {
   accessAuditAtom,
   expectedStaffAtom,
@@ -148,7 +150,7 @@ function UsersTable({
     {
       header: "Name",
       cell: (m) => (
-        <div className="min-w-0">
+        <div className={cn(cellWithNote, "min-w-0")}>
           <div className="flex items-center gap-2 font-medium">
             {m.name || m.email}
             {m.id === user.id && (
@@ -632,7 +634,7 @@ function AuditTable({ entries }: { readonly entries: ReadonlyArray<AccessAuditEn
     {
       header: "User",
       cell: (e) => (
-        <div>
+        <div className={cellWithNote}>
           <div className="font-medium">{e.userName || e.userEmail}</div>
           <div className="text-muted-foreground text-xs">{e.userEmail}</div>
         </div>

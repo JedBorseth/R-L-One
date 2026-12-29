@@ -5,6 +5,7 @@ import { CircleAlertIcon } from "lucide-react";
 import { useMemo } from "react";
 import { EmptyMessage } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { cellWithNote } from "@/components/data-table/condensed";
 import { DataTableLoadMore } from "@/components/data-table/infinite";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
@@ -23,7 +24,7 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
   {
     header: "Customer",
     cell: (d) => (
-      <span className="flex flex-col compact:flex-row compact:items-baseline compact:gap-2">
+      <span className={cellWithNote}>
         <CustomerLink code={d.customerCode} />
         <span className="text-muted-foreground text-xs">{d.customerName}</span>
       </span>
