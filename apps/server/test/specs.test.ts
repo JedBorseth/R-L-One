@@ -580,11 +580,13 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
 
       yield* rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500, priceEach: 1.25 }] });
       expect((yield* rpc.setSpecStatus({ specNo, status: "approved" })).status).toBe("approved");
-      // Approved is frozen: no price changes until it goes back to unapproved.
+      // On sale it keeps a price at every break, and at least one break.
       const clearPrice = yield* rpc
         .setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500 }] })
         .pipe(Effect.flip);
-      expect(clearPrice._tag).toBe("InvalidState");
+      expect(clearPrice._tag).toBe("ValidationFailed");
+      const noBreaks = yield* rpc.setSpecQtyBreaks({ specNo, breaks: [] }).pipe(Effect.flip);
+      expect(noBreaks._tag).toBe("ValidationFailed");
       expect((yield* rpc.setSpecStatus({ specNo, status: "live" })).status).toBe("live");
 
       const reasonNotDead = yield* rpc
@@ -848,14 +850,12 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       });
       expect(reworked.description).toBe("Changed");
 
-      // Ordered: every edit and every way back to editable is refused; raise a version.
+      // Ordered: every design edit and every way back to editable is refused; raise a version.
       const ordered = yield* fixtures.spec(customerCode, { status: "pending" });
       yield* fixtures.finishedPart(ordered.specVersionId, customerCode);
       const edits = [
         rpc.updateSpecVersion({ specNo: ordered.specNo, description: "x" }),
-        rpc.setSpecQtyBreaks({ specNo: ordered.specNo, breaks: [{ quantity: 500 }] }),
         rpc.setSpecRoute({ specNo: ordered.specNo, route: [] }),
-        rpc.setSpecCharges({ specNo: ordered.specNo, charges: [] }),
         rpc.setSpecStatus({ specNo: ordered.specNo, status: "unapproved" }),
       ];
       for (const edit of edits) {
@@ -868,6 +868,69 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       });
       const edited = yield* rpc.updateSpecVersion({ specNo: ordered.specNo, description: "y" });
       expect([edited.versionNo, edited.description]).toEqual([next.versionNo, "y"]);
+    }),
+  );
+
+  it.effect("changes an approved or ordered version's prices in place, with prices.edit", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const customerCode = yield* fixtures.customer();
+      // 500 at 2.00 and 1,000 at 1.50, approved and ordered.
+      const { specNo, specVersionId } = yield* fixtures.spec(customerCode);
+      yield* fixtures.finishedPart(specVersionId, customerCode);
+      const breaks = [
+        { quantity: 500, priceEach: 2.25 },
+        { quantity: 1000, priceEach: 1.5 },
+      ];
+      const charges = [{ description: "ZZ plates", price: 80 }];
+
+      // Sales edit items but not prices: an approved price is not theirs to change.
+      for (const edit of [
+        rpc.setSpecQtyBreaks({ specNo, breaks }),
+        rpc.setSpecCharges({ specNo, charges }),
+      ]) {
+        const refused = yield* edit.pipe(asRoles(["sales"]), Effect.flip);
+        expect(refused._tag).toBe("InvalidState");
+      }
+
+      const priced = yield* rpc.setSpecQtyBreaks({ specNo, breaks }).pipe(asRoles(["estimating"]));
+      expect(priced).toMatchObject({ versionNo: 1, status: "approved" });
+      expect(priced.qtyBreaks.map((b) => [b.quantity, b.priceEach])).toEqual([
+        [500, 2.25],
+        [1000, 1.5],
+      ]);
+      const charged = yield* rpc.setSpecCharges({ specNo, charges });
+      expect(charged.charges.map((c) => [c.description, c.price])).toEqual([["ZZ plates", 80]]);
+
+      // History has the old price beside the new.
+      const history = yield* sql<{ price: unknown }>`
+        SELECT changes -> 'price_each' AS price FROM change_history
+        WHERE table_name = 'spec_qty_breaks' AND action = 'update'
+          AND record_id = ${`${specVersionId}/1`}
+      `;
+      expect(history.map((h) => h.price)).toEqual([[2, 2.25]]);
+
+      // The version on sale can be repriced while a newer one is being worked on.
+      yield* rpc.raiseSpecVersion({ specNo, versionReason: "ZZ new print" });
+      yield* rpc.setSpecQtyBreaks({
+        specNo,
+        versionNo: 1,
+        breaks: [{ quantity: 500, priceEach: 3 }],
+      });
+      const price = (versionNo: number) =>
+        rpc
+          .getSpec({ specNo, versionNo })
+          .pipe(Effect.map((spec) => spec.qtyBreaks.map((b) => b.priceEach)));
+      expect(yield* price(1)).toEqual([3]);
+      expect(yield* price(2)).toEqual([2.25, 1.5]);
+
+      const archived = yield* fixtures.spec(customerCode);
+      yield* rpc.archiveSpec({ specNo: archived.specNo, archived: true });
+      const refused = yield* rpc
+        .setSpecQtyBreaks({ specNo: archived.specNo, breaks })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState", message: "The item is archived" });
     }),
   );
 

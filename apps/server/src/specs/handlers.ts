@@ -93,14 +93,16 @@ export const SpecHandlers = SpecRpcs.toLayer(
       /**
        * A caller without `costs.view` never saw the break costs, and one without
        * `prices.view` never saw the minimum order values, so a break they send without one
-       * keeps the value of the current break of the same quantity.
+       * keeps the value of the current break of the same quantity. An approved or ordered
+       * version's prices change only for staff with `prices.edit`.
        */
       setSpecQtyBreaks: ({ breaks, ...ref }) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
           const keepCosts = !user.can("costs.view");
           const keepMinimums = !user.can("prices.view");
-          if (!keepCosts && !keepMinimums) return yield* specs.setQtyBreaks(ref, breaks);
+          const inPlace = user.can("prices.edit");
+          if (!keepCosts && !keepMinimums) return yield* specs.setQtyBreaks(ref, breaks, inPlace);
           const current = new Map((yield* specs.get(ref)).qtyBreaks.map((b) => [b.quantity, b]));
           return yield* specs.setQtyBreaks(
             ref,
@@ -114,6 +116,7 @@ export const SpecHandlers = SpecRpcs.toLayer(
                 kept = { ...kept, minOrderValue: was.minOrderValue };
               return kept;
             }),
+            inPlace,
           );
         }).pipe(visible),
       setSpecMinOrderValues: ({ minimums, ...ref }) =>
@@ -121,7 +124,11 @@ export const SpecHandlers = SpecRpcs.toLayer(
       setSpecPalletPrice: ({ palletPrice, ...ref }) =>
         visible(specs.setPalletPrice(ref, palletPrice)),
       setSpecRoute: ({ route, ...ref }) => visible(specs.setRoute(ref, route)),
-      setSpecCharges: ({ charges, ...ref }) => visible(specs.setCharges(ref, charges)),
+      setSpecCharges: ({ charges, ...ref }) =>
+        Effect.gen(function* () {
+          const inPlace = (yield* CurrentUser).can("prices.edit");
+          return yield* specs.setCharges(ref, charges, inPlace);
+        }).pipe(visible),
       /**
        * Approving a spec's prices needs `quotes.approve`, as approving a quote does
        * (OrderlineBOX limits it to the users of Spec Pricing Access, PCKs026).

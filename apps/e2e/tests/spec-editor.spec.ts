@@ -163,12 +163,20 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
   ]);
   expect(saved.charges.map((c) => [c.description, c.price])).toEqual([["ZZ print plates", 150]]);
 
-  // It can be ordered now.
+  // Its price can still change, without a new version.
+  await setBreaks(page, [
+    ["500", "1.25"],
+    ["2000", "1.05"],
+  ]);
+  await expect(page.getByRole("row").filter({ hasText: "2,000+" })).toContainText("$1.05");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Approved");
+
+  // It can be ordered now, at the new price.
   await page.getByRole("link", { name: "New order" }).click();
   const line = page.getByRole("region", { name: "Line 1", exact: true });
   await line.getByLabel("Quantity", { exact: true }).fill("2000");
   await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(15));
-  await expect(line.getByLabel("Price each")).toHaveValue("0.98");
+  await expect(line.getByLabel("Price each")).toHaveValue("1.05");
   await page.getByRole("button", { name: "Enter order" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Order \d+ entered/ })).toBeVisible();
 });

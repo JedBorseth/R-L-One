@@ -94,8 +94,8 @@ Background: [Box sizes, blanks and scores](box-geometry.md), [Die-cut sheet size
   the sent one stays as the customer got it.
 - **Convert**: turn a quote into an item (and optionally a sales order). Converting is what marks
   a quote won.
-- **Price break** (*quantity break*): a quantity and its price. An order takes the price of the
-  highest break at or below its quantity.
+- **Price break** (*quantity break*): a quantity and its price. An order for
+  exactly that quantity takes its price.
 - **Quantities and prices**: the quantities a quote is priced at, one row each; each becomes a
   possible price break.
 - **Style**: the box design family, numbered as FEFCO (0201 RSC, 0200 HSC, 0203 FOL), one row per

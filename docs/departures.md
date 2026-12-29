@@ -163,10 +163,10 @@ Migrations `20261213000700_rename_account_codes.sql` and
 **The old system** lets staff save over a spec version that a customer approved or that orders
 were made to, so an old order can point at a design it was never made to.
 
-**RL One** allows design, price, route and charge edits only on the latest version while it is
-pending or unapproved and has never been ordered. An approved version with no orders can go
-back to unapproved to be reworked; an ordered one cannot go back to pending or unapproved. To
-change it, raise a new version (`raiseSpecVersion`).
+**RL One** allows design and route edits only on the latest version while it is pending or
+unapproved and has never been ordered. An approved version with no orders can go back to
+unapproved to be reworked; an ordered one cannot go back to pending or unapproved. To change
+it, raise a new version (`raiseSpecVersion`).
 
 Why: a version is what the customer signed off and what the factory made; editing it rewrites
 history. `SpecRepo.findEditable` and `SpecRepo.setStatus`.
@@ -200,14 +200,20 @@ keeps sample approval per version of the item, not per order line or job, so the
 when the old version had an approved sample and the new one has none, and leaves the call to
 staff.
 
-Two exceptions, both commercial terms rather than design: a customer price increase (below)
-changes the quantity-break prices of approved and live versions in place, as the old system's
-Selling Prices - Global Change does when "Raise Spec Version" is off; and a break's minimum
-order value (below) is set in place at any status (`setSpecMinOrderValues`). The design is
-untouched, every old and new price is recorded with the increase, and the increase can be
-undone. Raising a version per spec on every yearly increase would bury the real design
-changes, and the owner wants the spec's prices to follow the increase ("specs should be
-recosted after a price increase", go-live questionnaire Q5, 2026-12-14). `PriceIncreaseRepo`.
+Prices are not frozen: they are commercial terms rather than design. Staff with `prices.edit`
+change a version's quantity breaks, charges, minimum order values and price per pallet in place
+at any status (`setSpecQtyBreaks`, `setSpecCharges`, `setSpecMinOrderValues`,
+`setSpecPalletPrice`), as the old system lets them; the owner asked for this on 2026-12-29.
+Staff with only `estimating.edit` change prices while the design can still change, so an
+approved price is not changed by someone who could not set it. Orders already entered keep their
+prices, the customer's price list is not touched, a version on sale keeps at least one break
+with a price on each, and History records each old and new price. A customer price increase
+(below) also changes the quantity-break prices of approved and live versions in place, as the
+old system's Selling Prices - Global Change does when "Raise Spec Version" is off: every old and
+new price is recorded with the increase, and the increase can be undone.
+Raising a version per spec on every price change would bury the real design changes, and the
+owner wants the spec's prices to follow the increase ("specs should be recosted after a price
+increase", go-live questionnaire Q5, 2026-12-14). `PriceIncreaseRepo`.
 
 Stock of the old version. The old system's save screen (`PCKt001f`) has a **Transfer Stock** tick
 beside "Raise To Next Version": the new version is in use the moment it is saved, and the tick
