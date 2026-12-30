@@ -81,8 +81,9 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "Quote requests and repeat-order requests customers sent from their order-status link, " +
       "newest first (at most 500): what they want, quantities, date wanted, who asked, the " +
       "account's credit status, and the quote or order it became. Pass status new for those " +
-      "still waiting for an answer; also by kind (quote or order) or customerCode. Staff accept " +
-      "or decline them in RL One (Sales, Customer requests), not here.",
+      "still waiting for an answer; also by kind (quote or order) or customerCode. acceptQuoteRequest " +
+      "and acceptOrderRequest (runChange) take one on; declining one replies to the customer, so " +
+      "it is done in RL One (Sales, Customer requests).",
   }),
   readTool("listCreditOverrides", {
     title: "List credit overrides",
@@ -90,7 +91,7 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "Permissions given to let one order or one shipment through for a customer on stop, " +
       'newest first (at most 500): customer, kind ("order", or "despatch" for one shipment), reason, who gave it, and ' +
       "the order or BOL that used it. Filter by customerCode or status: open (not used yet), " +
-      "used or cancelled. Giving or cancelling one is done in RL One.",
+      "used or cancelled. Giving one is done in RL One.",
   }),
   writeTool("createCrmTask", {
     title: "Add a CRM task",
@@ -162,6 +163,54 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "Changes a customer's contact by its id (from listContacts): name, job title, phone, " +
       "mobile, email, notes or mailshot setting. Only the fields given change, each replacing " +
       "what was there; an empty string clears one (not the surname)." +
+      CONFIRM,
+    destructive: true,
+    idempotent: true,
+  }),
+  writeTool("createCustomer", {
+    title: "Add a customer or prospect",
+    description:
+      "Opens an account. code is new, up to 10 capital letters and digits, and hard to change " +
+      "later: propose one like those listCustomers shows and let the person choose. accountType " +
+      "is customer (the default) or prospect, for somebody only asking for prices. Give the " +
+      "address in addressLines, city, region (province or state) and postcode, with phone and " +
+      "email. shipTo adds a delivery address when goods go elsewhere, buyer the first contact. " +
+      "repCode, taxCode, deliveryCode and other codes are from listReferenceCodes. Search " +
+      "listCustomers by name first, so no account is opened twice. Leave credit limit, credit " +
+      "status and terms out unless the person gives them." +
+      CONFIRM,
+    destructive: false,
+    idempotent: false,
+  }),
+  writeTool("updateCustomer", {
+    title: "Change a customer",
+    description:
+      "Changes an account by its code: name, address, phone, email, rep, tax and delivery codes, " +
+      "delivery instructions, terms, credit limit and status, notes, or inactive. Only the " +
+      "fields given change, each replacing all that was there: to add to notes, read them with " +
+      "getCustomer and send them back with the addition. null clears a code. moveFollowUps, " +
+      "with a new repCode, gives the new rep the account's open follow-ups. creditStatus stops " +
+      "or frees every order of theirs: change it only when asked in so many words." +
+      CONFIRM,
+    destructive: true,
+    idempotent: true,
+  }),
+  writeTool("createDeliveryAddress", {
+    title: "Add a delivery address",
+    description:
+      "Adds a delivery address to a customer (customerCode), with the next free number: name (the " +
+      "site or who receives it), addressLines, city, region, postcode, phone, contactName and " +
+      "contactEmail. isDefault true makes it where new orders go, instead of the present one. " +
+      "taxCode overrides the account's for goods sent there. Check listDeliveryAddresses first." +
+      CONFIRM,
+    destructive: false,
+    idempotent: false,
+  }),
+  writeTool("updateDeliveryAddress", {
+    title: "Change a delivery address",
+    description:
+      "Changes a delivery address by its id (from listDeliveryAddresses); only the fields given " +
+      "change. active false retires it. Orders already going there show the new address." +
       CONFIRM,
     destructive: true,
     idempotent: true,

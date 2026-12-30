@@ -122,4 +122,10 @@ export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
     destructive: true,
     idempotent: true,
   }),
+  readTool("getPart", {
+    title: "Get a stock part",
+    description:
+      "One stock part by its id (from pageParts): on hand, free, held and on order, minimum and " +
+      "re-order level, and every pallet with its place and quantity.",
+  }),
 ];

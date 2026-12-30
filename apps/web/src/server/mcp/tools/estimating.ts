@@ -148,9 +148,9 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "the plain number from listQuotes. lostReasonCode comes from listReferenceCodes (kind " +
       "lost_reason) and is required when any are set up; note says who they went with or what " +
       "would have won it. It also completes the quote's open follow-up task, and takes the " +
-      "quote out of approval if it was waiting. It can't be undone from here: to quote the " +
-      "customer again, staff requote it in RL One. A quote is marked won by converting it to an " +
-      "item in RL One, not here." +
+      "quote out of approval if it was waiting. To quote the customer again, requote " +
+      "it (requoteQuote, with runChange). A quote is won by converting it to an item " +
+      "(convertQuote, after previewQuoteConversion), not here." +
       CONFIRM,
     fixed: { status: "lost" },
     destructive: true,
@@ -187,5 +187,45 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "grade HEX with its thickness in inches (HEX1, HEX0.625). unitCost is what a sheet cost in " +
       "CAD, null when not on file or not yours to see. Sizes with no free sheets, and special " +
       "board (wax, WRA), never show.",
+  }),
+  readTool("getQuoteRequest", {
+    title: "Get a quote request",
+    description:
+      "One quote request by its number: who asked and how to reach them, what they want, who has " +
+      "it, by when, and the quotes started from it.",
+  }),
+  writeTool("createQuoteRequest", {
+    title: "Write down a quote request",
+    description:
+      "Records what somebody asked us to price, from an email or a call, for a person to quote. " +
+      "title says it in a line; details holds everything they gave: sizes, board, print, " +
+      "quantities, delivery, the date they need it. customerCode for an account on file, with " +
+      "contactId from listContacts; else company, contactName, contactEmail and contactPhone. " +
+      "assignedTo is who is to price it, a staff email, and tells them; dueOn is when by. Look in " +
+      "listQuoteRequests first. Then keep the email and drawings with addFile or " +
+      "createUploadLink (kind quoteRequest). It prices nothing and replies to nobody." +
+      CONFIRM,
+    destructive: false,
+    idempotent: false,
+  }),
+  writeTool("updateQuoteRequest", {
+    title: "Change a quote request",
+    description:
+      "Changes a quote request by its number: what it says, who has it (assignedTo, null for " +
+      "nobody) or when it is due. closed true closes it with closeNote, why; false opens it " +
+      "again. Only the fields given change; details replaces the whole text." +
+      CONFIRM,
+    destructive: true,
+    idempotent: true,
+  }),
+  writeTool("createSpecSample", {
+    title: "Ask for a sample",
+    description:
+      "Adds a sample request to an item (specNo, and versionNo unless the latest): quantity, dueOn " +
+      "and notes on what the customer wants to see; requestedOn is today unless given. Its job is " +
+      "raised separately (makeSpecSample, with runChange)." +
+      CONFIRM,
+    destructive: false,
+    idempotent: false,
   }),
 ];

@@ -1,4 +1,4 @@
-import { businessDate, type StaffUser } from "@rl-one/domain";
+import { businessDate, STAFF_USER_HEADER, type StaffUser } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -6,8 +6,20 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { WRITE_SCOPE } from "../auth-options.ts";
 import { type BackendFetch, callBackend } from "./backend.ts";
+import { FILE_LINK_PATH, signFileLink } from "./file-links.ts";
 import { MCP_INSTRUCTIONS } from "./instructions.ts";
-import { inputSchema, type McpTool, rpcFor, type ToolCaller, takes, toolPayload } from "./tool.ts";
+import { describeFailure, jsonResult, text } from "./result.ts";
+import {
+  inputSchema,
+  isOfferedTo,
+  isRpcTool,
+  type McpTool,
+  type RpcTool,
+  rpcFor,
+  type ToolContext,
+  takes,
+  toolPayload,
+} from "./tool.ts";
 import { MCP_TOOLS } from "./tools.ts";
 
 /**
@@ -33,12 +45,11 @@ export interface McpServerOptions {
   /** The private backend worker. */
   readonly backend: BackendFetch;
   readonly version: string;
+  /** Signs the short-lived file links some tools give (`file-links.ts`). */
+  readonly secret: string;
   /** Defaults to `MCP_TOOLS`. */
   readonly tools?: ReadonlyArray<McpTool>;
 }
-
-/** Tool results past this many characters are refused: Claude takes about 150,000. */
-const MAX_RESULT_CHARS = 100_000;
 
 // ---------------------------------------------------------------------------------------
 // JSON-RPC messages
@@ -91,36 +102,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 // ---------------------------------------------------------------------------------------
-// Tool results
-
-interface CallToolResult {
-  readonly content: ReadonlyArray<{ readonly type: "text"; readonly text: string }>;
-  readonly isError?: true;
-}
-
-const text = (value: string, isError = false): CallToolResult => ({
-  content: [{ type: "text", text: value }],
-  ...(isError ? { isError: true as const } : {}),
-});
-
-/** A failure from the backend, for the model to read and act on. */
-const describeFailure = (error: unknown): string => {
-  if (typeof error === "object" && error !== null && "_tag" in error) {
-    const { _tag, ...fields } = { ...error, _tag: (error as { _tag: unknown })._tag };
-    if (_tag === "Forbidden") {
-      const { permission } = fields as { permission?: string };
-      return `Forbidden: the signed-in person's RL One roles don't allow this (it needs the "${permission}" permission). An RL One admin can change their roles.`;
-    }
-    if (_tag === "Unauthorized") return "Unauthorized: sign in to RL One again.";
-    // An error's `message` (why it was refused) isn't enumerable, so the spread leaves it out.
-    const { message } = error as { readonly message?: unknown };
-    const reason = typeof message === "string" && message !== "" ? `: ${message}` : "";
-    const { message: _message, ...rest } = fields as { readonly message?: unknown };
-    const detail = Object.keys(rest).length > 0 ? ` ${JSON.stringify(rest)}` : "";
-    return `${String(_tag)}${reason}${detail}`;
-  }
-  return "RL One could not answer this call.";
-};
+// Tool calls
 
 /** What a write tool answers on a connection the person only let read. */
 export const READ_ONLY_CONNECTION =
@@ -128,65 +110,74 @@ export const READ_ONLY_CONNECTION =
   "To let Claude make changes, disconnect RL One in Claude (Settings → Connectors), connect " +
   "it again and leave “Let it make changes as you” ticked on RL One's page.";
 
-/** The member of staff a request is from, as the tools and the backend need them. */
-interface Caller {
-  readonly userHeader: string;
+/** The member of staff a request is from, and what their connection may do. */
+interface Caller extends ToolContext {
   readonly scopes: ReadonlyArray<string>;
-  readonly caller: ToolCaller;
 }
 
+/** Arguments a tool doesn't take are refused rather than dropped, so a slip isn't missed. */
+const STRICT = { onExcessProperty: "error" } as const;
+
+/** What is wrong with a call's arguments, for the model to put right. */
+const invalid = (tool: McpTool, problem: string) =>
+  text(
+    `Invalid arguments for ${tool.name}. ${problem.slice(0, 1000)}\nExpected: ${JSON.stringify(inputSchema(tool))}`,
+    true,
+  );
+
 /**
- * Runs the tool: checks its arguments against the RPC's payload (and its typed fields), adds
+ * Runs an RPC tool: checks its arguments against the RPC's payload (and its typed fields), adds
  * its defaults and fixed arguments, calls the backend as the person.
  */
-const callTool = (
-  options: McpServerOptions,
-  auth: Caller,
-  tool: McpTool,
+const runRpcTool = (
+  call: ToolContext["call"],
+  caller: ToolContext["caller"],
+  tool: RpcTool,
   args: Readonly<Record<string, unknown>>,
 ) =>
   Effect.gen(function* () {
-    if (tool.writes && !auth.scopes.includes(WRITE_SCOPE)) return text(READ_ONLY_CONNECTION, true);
     // The contract's schemas need no services to decode or encode.
     const rpc = rpcFor(tool.rpc)!;
     const payloadSchema = rpc.payloadSchema as Schema.Codec<unknown, unknown>;
     const successSchema = rpc.successSchema as Schema.Codec<unknown, unknown>;
-    const typedFieldsOk = Object.entries(tool.fields).every(
-      ([key, schema]) =>
-        args[key] === undefined ||
-        Option.isSome(
-          Schema.decodeUnknownOption(schema as Schema.Codec<unknown, unknown>)(args[key]),
-        ),
-    );
-    const payload =
-      typedFieldsOk && Object.keys(args).every((key) => takes(tool, key))
-        ? yield* Schema.decodeUnknownEffect(payloadSchema)(
-            toolPayload(tool, args, auth.caller),
-          ).pipe(Effect.option)
-        : Option.none();
-    if (Option.isNone(payload)) {
-      // A tool error rather than a protocol one, so the model can fix its arguments.
-      return text(
-        `Invalid arguments for ${tool.name}. Expected: ${JSON.stringify(inputSchema(tool))}`,
-        true,
-      );
+    // A tool error rather than a protocol one, so the model can fix its arguments.
+    const notTaken = Object.keys(args).filter((key) => !takes(tool, key));
+    if (notTaken.length > 0) return invalid(tool, `It doesn't take ${notTaken.join(", ")}.`);
+    for (const [key, schema] of Object.entries(tool.fields)) {
+      if (args[key] === undefined) continue;
+      const field = yield* Schema.decodeUnknownEffect(schema as Schema.Codec<unknown, unknown>)(
+        args[key],
+      ).pipe(Effect.result);
+      if (field._tag === "Failure") return invalid(tool, `${key}: ${field.failure.message}`);
     }
-    const exit = yield* callBackend(options.backend, auth.userHeader, tool.rpc, payload.value);
+    const payload = yield* Schema.decodeUnknownEffect(payloadSchema)(
+      toolPayload(tool, args, caller),
+      STRICT,
+    ).pipe(Effect.result);
+    if (payload._tag === "Failure") return invalid(tool, payload.failure.message);
+
+    const exit = yield* call(tool.rpc, payload.success as Readonly<Record<string, unknown>>);
     if (Exit.isFailure(exit)) {
       const error = Cause.findErrorOption(exit.cause);
       if (Option.isNone(error)) yield* Effect.logError("MCP tool call died", exit.cause);
       return text(describeFailure(Option.getOrUndefined(error)), true);
     }
     const whole = yield* Schema.encodeUnknownEffect(successSchema)(exit.value).pipe(Effect.orDie);
-    const encoded = tool.trim ? tool.trim(whole as never) : whole;
-    // A change that returns nothing still has to say it was made.
-    const body = encoded === undefined ? JSON.stringify({ ok: true }) : JSON.stringify(encoded);
-    return body.length > MAX_RESULT_CHARS
-      ? text(
-          `The result is too large to return (${body.length} characters). Narrow the search, or pass a smaller limit.`,
-          true,
-        )
-      : text(body);
+    return jsonResult(tool.trim ? tool.trim(whole as never) : whole);
+  });
+
+/** Runs any tool: one that changes records only on a connection allowed to. */
+const callTool = (caller: Caller, tool: McpTool, args: Readonly<Record<string, unknown>>) =>
+  Effect.gen(function* () {
+    if (tool.writes && !caller.scopes.includes(WRITE_SCOPE))
+      return text(READ_ONLY_CONNECTION, true);
+    if (isRpcTool(tool)) return yield* caller.run(tool, args);
+    const decoded = yield* Schema.decodeUnknownEffect(tool.input as Schema.Codec<unknown, unknown>)(
+      args,
+      STRICT,
+    ).pipe(Effect.result);
+    if (decoded._tag === "Failure") return invalid(tool, decoded.failure.message);
+    return yield* tool.run(decoded.success as never, caller);
   });
 
 // ---------------------------------------------------------------------------------------
@@ -194,7 +185,7 @@ const callTool = (
 
 const handleMessage = (
   options: McpServerOptions,
-  auth: Caller,
+  caller: Caller,
   message: JsonRpcMessage,
 ): Effect.Effect<Reply | undefined> =>
   Effect.gen(function* () {
@@ -220,13 +211,16 @@ const handleMessage = (
         return result(id, {});
       case "tools/list":
         return result(id, {
-          tools: tools.map((tool) => ({
-            name: tool.name,
-            title: tool.title,
-            description: tool.description,
-            inputSchema: inputSchema(tool),
-            annotations: tool.annotations,
-          })),
+          // Only what the person's roles allow. The backend refuses the rest anyway.
+          tools: tools
+            .filter((tool) => isOfferedTo(tool, caller.permissions))
+            .map((tool) => ({
+              name: tool.name,
+              title: tool.title,
+              description: tool.description,
+              inputSchema: inputSchema(tool),
+              annotations: tool.annotations,
+            })),
         });
       case "tools/call": {
         const call = decodeCallTool(params);
@@ -235,7 +229,7 @@ const handleMessage = (
         if (tool === undefined) {
           return failure(id, INVALID_PARAMS, `Unknown tool: ${call.value.name}`);
         }
-        return result(id, yield* callTool(options, auth, tool, call.value.arguments ?? {}));
+        return result(id, yield* callTool(caller, tool, call.value.arguments ?? {}));
       }
       default:
         return failure(id, METHOD_NOT_FOUND, `Method not found: ${message.method}`);
@@ -276,10 +270,28 @@ export const makeMcpHandler =
     const auth = await options.authenticate(request);
     if (!auth.ok) return auth.response;
     const { id, email, name, roles, permissions } = auth.user;
+    const { origin: site } = new URL(request.url);
+    const userHeader = JSON.stringify({ id, email, name, roles, permissions });
+    const staff = { email, today: businessDate() };
+    const call: ToolContext["call"] = (rpc, payload) =>
+      callBackend(options.backend, userHeader, rpc, payload);
     const caller: Caller = {
-      userHeader: JSON.stringify({ id, email, name, roles, permissions }),
       scopes: auth.scopes,
-      caller: { email, today: businessDate() },
+      caller: staff,
+      userId: id,
+      permissions,
+      call,
+      run: (tool, args) => runRpcTool(call, staff, tool, args),
+      fetch: (path, init) => {
+        const headers = new Headers(init?.headers);
+        headers.set(STAFF_USER_HEADER, userHeader);
+        return options.backend(
+          new Request(`https://backend.internal${path}`, { ...init, headers }),
+        );
+      },
+      fileLink: async (claims) =>
+        `${site}${FILE_LINK_PATH}/${await signFileLink(options.secret, id, claims)}`,
+      origin: site,
     };
 
     const body = decodeBody(await request.json().catch(() => undefined));

@@ -1,8 +1,19 @@
-import { isWrite, type ReadRpcName, RlOneRpcs, type RpcName } from "@rl-one/domain";
+import {
+  canCall,
+  isWrite,
+  type Permission,
+  type ReadRpcName,
+  RlOneRpcs,
+  type RpcName,
+} from "@rl-one/domain";
 import { Tool } from "effect/ai";
+import type * as Effect from "effect/Effect";
+import type * as Exit from "effect/Exit";
 import type * as JsonSchema from "effect/JsonSchema";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as Schema from "effect/Schema";
+import type { FileLinkClaims } from "./file-links.ts";
+import type { CallToolResult } from "./result.ts";
 
 /** Who is calling, and the day it is for them: what a tool may fill in by itself. */
 export interface ToolCaller {
@@ -26,20 +37,80 @@ const ANY_CALLER: ToolCaller = { email: "nobody@example.com", today: "2000-01-03
 /** The names of the arguments `args` fills in, whoever is calling. */
 const argNames = (args: ToolArgs) => Object.keys(argsFor(args, ANY_CALLER));
 
-/**
- * One RL One RPC offered to MCP clients as a tool (docs/mcp.md). The tool's input schema is
- * the RPC's payload `Schema` from `packages/domain`, so the contract stays the single source
- * of truth; only the wording, and a tool's fixed arguments, are written here.
- */
-export interface McpTool {
+/** What every tool has, however it does its work. */
+interface ToolBase {
   /** The tool's name: the RPC's, unless one RPC backs several tools (`saveTaxCode`). */
   readonly name: string;
-  /** The RPC it calls, as the signed-in member of staff. */
-  readonly rpc: RpcName;
   /** Shown to people in Claude's tool list. */
   readonly title: string;
   /** What the model reads to decide when and how to call it. */
   readonly description: string;
+  /** Whether it changes records: it then needs the connection's `WRITE_SCOPE`. */
+  readonly writes: boolean;
+  /** Tool annotations (MCP `ToolAnnotations`): hints for the client, not a guarantee. */
+  readonly annotations: {
+    readonly title: string;
+    readonly readOnlyHint: boolean;
+    readonly destructiveHint: boolean;
+    readonly idempotentHint: boolean;
+    readonly openWorldHint: false;
+  };
+}
+
+/** What a tool that isn't one RPC (`CustomTool`) works with: everything as the caller. */
+export interface ToolContext {
+  readonly caller: ToolCaller;
+  readonly userId: string;
+  readonly permissions: ReadonlyArray<Permission>;
+  /** Calls an RPC as the caller, checked and redacted by the backend as for any tool. */
+  readonly call: (
+    rpc: RpcName,
+    payload: Readonly<Record<string, unknown>>,
+  ) => Effect.Effect<Exit.Exit<unknown, unknown>>;
+  /** Runs `tool` with `args` exactly as if it had been called by name. */
+  readonly run: (
+    tool: RpcTool,
+    args: Readonly<Record<string, unknown>>,
+  ) => Effect.Effect<CallToolResult>;
+  /** Fetches a path of the backend (`/files/...`) as the caller. */
+  readonly fetch: (path: string, init?: RequestInit) => Promise<Response>;
+  /** A short-lived address for one file (`file-links.ts`), open to whoever holds it. */
+  readonly fileLink: (claims: FileLinkClaims) => Promise<string>;
+  /** This site's address, for links to its pages. */
+  readonly origin: string;
+}
+
+/** A tool that isn't one RPC: files, and the catalogue of everything else (`actions.ts`). */
+export interface CustomTool extends ToolBase {
+  /** Its arguments: a struct. */
+  readonly input: Schema.Top;
+  /** Whether someone holding `permissions` is offered it. */
+  readonly offeredTo: (permissions: ReadonlyArray<Permission>) => boolean;
+  /** Runs it with arguments already checked against `input`. */
+  readonly run: (args: never, context: ToolContext) => Effect.Effect<CallToolResult>;
+}
+
+/** A tool offered to MCP clients (docs/mcp.md). */
+export type McpTool = RpcTool | CustomTool;
+
+/** Whether `tool` is one RPC. */
+export const isRpcTool = (tool: McpTool): tool is RpcTool => "rpc" in tool;
+
+/**
+ * Whether someone holding `permissions` is shown `tool`. Only to spare them tools their roles
+ * would refuse: the backend checks every call whatever is listed here.
+ */
+export const isOfferedTo = (tool: McpTool, permissions: ReadonlyArray<Permission>): boolean =>
+  isRpcTool(tool) ? canCall(permissions, tool.rpc) : tool.offeredTo(permissions);
+
+/**
+ * One RL One RPC offered to MCP clients as a tool. The tool's input schema is
+ * the RPC's payload `Schema` from `packages/domain`, so the contract stays the single source
+ * of truth; only the wording, and a tool's fixed arguments, are written here.
+ */
+export interface RpcTool extends ToolBase {
+  /** The RPC it calls, as the signed-in member of staff. */
+  readonly rpc: RpcName;
   /**
    * Arguments filled in when the client leaves them out (a page size, today's date). One the
    * RPC requires is then optional in the tool's input schema.
@@ -62,16 +133,6 @@ export interface McpTool {
    * shows it all). What it leaves out it must say, so Claude never takes a part for the whole.
    */
   readonly trim: ((result: never) => unknown) | undefined;
-  /** Whether it changes records: it then needs the connection's `WRITE_SCOPE`. */
-  readonly writes: boolean;
-  /** Tool annotations (MCP `ToolAnnotations`): hints for the client, not a guarantee. */
-  readonly annotations: {
-    readonly title: string;
-    readonly readOnlyHint: boolean;
-    readonly destructiveHint: boolean;
-    readonly idempotentHint: boolean;
-    readonly openWorldHint: false;
-  };
 }
 
 /** Every RPC that changes something: the ones a write tool may call. */
@@ -98,7 +159,7 @@ interface ToolSpec {
  * out every RPC `isWrite` counts as a write, and this throws if one is forced through, so a
  * tool marked read-only can never change a record.
  */
-export const readTool = <const Name extends ReadRpcName>(rpc: Name, spec: ToolSpec): McpTool => {
+export const readTool = <const Name extends ReadRpcName>(rpc: Name, spec: ToolSpec): RpcTool => {
   if (isWrite(rpc) || rpcFor(rpc) === undefined) {
     throw new Error(`${rpc} is not a read-only RPC, so it can't be a read-only MCP tool`);
   }
@@ -117,19 +178,20 @@ export const readTool = <const Name extends ReadRpcName>(rpc: Name, spec: ToolSp
 export const writeTool = <const Name extends WriteRpcName>(
   rpc: Name,
   spec: ToolSpec & { readonly destructive: boolean; readonly idempotent: boolean },
-): McpTool => {
+): RpcTool => {
   if (!isWrite(rpc) || rpcFor(rpc) === undefined) {
     throw new Error(`${rpc} doesn't change anything: make it a readTool`);
   }
   return make(rpc, spec, true, spec);
 };
 
-const make = (
+/** A tool for `rpc`, unchecked: `readTool` and `writeTool` say which RPCs may be which. */
+export const make = (
   rpc: RpcName,
   spec: ToolSpec,
   writes: boolean,
   hints: { readonly destructive: boolean; readonly idempotent: boolean },
-): McpTool => ({
+): RpcTool => ({
   name: spec.name ?? rpc,
   rpc,
   title: spec.title,
@@ -140,18 +202,25 @@ const make = (
   only: spec.only,
   trim: spec.trim,
   writes,
-  annotations: {
-    title: spec.title,
-    readOnlyHint: !writes,
-    destructiveHint: hints.destructive,
-    idempotentHint: hints.idempotent,
-    openWorldHint: false,
-  },
+  annotations: annotationsFor(spec.title, writes, hints),
+});
+
+/** A tool's hints to the client. */
+export const annotationsFor = (
+  title: string,
+  writes: boolean,
+  hints: { readonly destructive: boolean; readonly idempotent: boolean },
+): McpTool["annotations"] => ({
+  title,
+  readOnlyHint: !writes,
+  destructiveHint: hints.destructive,
+  idempotentHint: hints.idempotent,
+  openWorldHint: false,
 });
 
 /** The RPC's payload for a call with `args`: the tool's defaults under them, its fixed over. */
 export const toolPayload = (
-  tool: McpTool,
+  tool: RpcTool,
   args: Readonly<Record<string, unknown>>,
   caller: ToolCaller,
 ): Readonly<Record<string, unknown>> => ({
@@ -161,15 +230,24 @@ export const toolPayload = (
 });
 
 /** Whether the tool takes the payload field `key` (`only`). */
-export const takes = (tool: McpTool, key: string): boolean =>
+export const takes = (tool: RpcTool, key: string): boolean =>
   tool.only === undefined || tool.only.includes(key);
 
+/** The JSON Schema of an MCP tool's input, which must be an object that takes nothing extra. */
+const objectSchema = (schema: JsonSchema.JsonSchema): JsonSchema.JsonSchema => ({
+  ...schema,
+  type: "object",
+  properties: schema.properties ?? {},
+  additionalProperties: false,
+});
+
 /**
- * The tool's input: the JSON Schema of its RPC's payload in the encoded (wire) form, without
+ * The tool's input: for one that isn't one RPC its own schema; else the JSON Schema of its RPC's payload in the encoded (wire) form, without
  * its fixed arguments, with those it has a default for optional, and with its typed fields in
  * place of the loose ones.
  */
 export const inputSchema = (tool: McpTool): JsonSchema.JsonSchema => {
+  if (!isRpcTool(tool)) return objectSchema(Tool.getJsonSchemaFromSchema(tool.input));
   const schema = Tool.getJsonSchemaFromSchema(rpcFor(tool.rpc)!.payloadSchema) as {
     readonly properties?: Readonly<Record<string, JsonSchema.JsonSchema>>;
     readonly required?: ReadonlyArray<string>;
@@ -186,15 +264,7 @@ export const inputSchema = (tool: McpTool): JsonSchema.JsonSchema => {
   );
   const { required: _required, ...rest } = schema;
   const required = (schema.required ?? []).filter((key) => !filled.includes(key));
-  // MCP requires an object schema; every payload here is a struct. Unknown arguments are
-  // dropped when decoding, so say they aren't taken rather than let a typo go unnoticed.
-  return {
-    ...rest,
-    type: "object",
-    properties,
-    ...(required.length > 0 ? { required } : {}),
-    additionalProperties: false,
-  };
+  return objectSchema({ ...rest, properties, ...(required.length > 0 ? { required } : {}) });
 };
 
 /** How many rows a list tool returns when Claude doesn't say: enough to choose from. */

@@ -17,6 +17,7 @@ const handler = makeMcpHandler({
   },
   backend: (request) => env.BACKEND.fetch(request),
   version: env.STAGE,
+  secret: env.BETTER_AUTH_SECRET,
 });
 
 export const Route = createFileRoute("/mcp")({

@@ -205,4 +205,54 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
     destructive: false,
     idempotent: false,
   }),
+  writeTool("listOrderItems", {
+    title: "Find what a customer can order",
+    description:
+      "Changes nothing: the items a customer may order, most recently ordered first, with their " +
+      "quoted prices by quantity, usual delivery address, free finished stock and any one-off " +
+      "charges due with a first order. search matches an item number, their part number or " +
+      "reference, or the description. Use it to match what a customer's PO asks for.",
+    defaults: { limit: PAGE },
+    destructive: false,
+    idempotent: true,
+  }),
+  writeTool("previewOrderLine", {
+    title: "Preview an order line's price",
+    description:
+      "Changes nothing: what a new line would cost. specNo and versionNo are from listOrderItems; " +
+      "give the customerCode, quantity and deliveryAddressId. Returns the price proposed and " +
+      "where it comes from, the other prices on file, the minimum order value and the customer's " +
+      "last order of it. Use it for every line before enterSalesOrder, and compare the price with " +
+      "the one on the customer's PO.",
+    destructive: false,
+    idempotent: true,
+  }),
+  writeTool("enterSalesOrder", {
+    title: "Enter a sales order",
+    description:
+      "Enters a whole order: customerCode, customerPo, deliveryAddressId (from " +
+      "listDeliveryAddresses; null or left out is the account's own address), lines and charges. " +
+      "Each line has specNo, quantity and dueOn; leave price out to take the one on file. Every " +
+      "line to be made raises its job, and the order can only be cancelled, never deleted. " +
+      "First check the PO isn't entered already (listOrdersWithPo, with runLookup), find each " +
+      "item with listOrderItems and price it with previewOrderLine. Then show the person every " +
+      "line with its quantity, price and date, and anything that differs from the customer's PO. " +
+      "One refused line refuses the whole order: say which and why, and don't get round it with " +
+      "acceptBelowMinimum, rollBackReason or a price of your own unless they say so. orderBoard, " +
+      "sendForBoardDecision and buy also set off purchasing: only when asked. Then keep the PO " +
+      "with createUploadLink or addFile (kind salesOrder)." +
+      CONFIRM,
+    destructive: false,
+    idempotent: false,
+  }),
+  writeTool("addSalesOrderLines", {
+    title: "Add lines to an order",
+    description:
+      "Adds lines and charges to an open order, by the same rules as enterSalesOrder: find each " +
+      "item with listOrderItems, price it with previewOrderLine (with this orderNo), and show the " +
+      "person the lines first. Lines already there are not touched." +
+      CONFIRM,
+    destructive: false,
+    idempotent: false,
+  }),
 ];

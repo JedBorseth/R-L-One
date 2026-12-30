@@ -117,6 +117,8 @@ checks the session and passes the user on (`apps/web/src/server/backend.ts`). Th
 streams the body into the bucket and back out (`apps/server/src/attachments/routes.ts`), so a
 file is never held whole in a Worker's 128 MB of memory. Listing, renaming, notes and deleting
 stay RPCs. The proof of delivery is at most 5 MB and still travels inside its RPCs.
+Claude uses the same two routes, itself or through a 15-minute signed address for one file
+(`/files/link/<token>`, [mcp.md](mcp.md#files)).
 
 **Limit: 90 MB per file** (`ATTACHMENT_MAX_BYTES`, and a CHECK on the table). A request to a
 Worker can carry at most 100 MB on Cloudflare's Free and Pro plans (200 MB on Business); the
