@@ -20,6 +20,9 @@ import { loadTaxCodes } from "./taxCodes.ts";
 const { invoiceTaxes: _invoiceTaxes, dueOn: _dueOn, ...rowFields } = InvoiceExportRow.fields;
 const QueriedRow = Schema.Struct({
   ...rowFields,
+  taxSplit: Schema.NullOr(
+    Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.Number })),
+  ),
   price: Schema.Number,
   goodsValue: Schema.Number,
   taxValue: Schema.Number,
@@ -31,13 +34,11 @@ const QueriedRow = Schema.Struct({
 const decodeExceptions = Schema.decodeUnknownEffect(Schema.Array(PostingException));
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(QueriedRow));
 const StoredTax = Schema.Struct({ name: Schema.String, taxValue: Schema.Number });
-const StoredRow = Schema.Struct({
-  ...QueriedRow.fields,
-  dueOn: InvoiceExportRow.fields.dueOn,
-  invoiceTaxes: Schema.Array(StoredTax),
-});
-type StoredRow = typeof StoredRow.Type;
 type QueriedRow = typeof QueriedRow.Type;
+type StoredRow = Omit<QueriedRow, "taxSplit"> & {
+  readonly dueOn: InvoiceExportRow["dueOn"];
+  readonly invoiceTaxes: ReadonlyArray<typeof StoredTax.Type>;
+};
 
 /**
  * Each invoice's tax by tax name (GST, PST, HST, QST), split as its printed summary is and
@@ -63,6 +64,7 @@ const invoiceTaxes = (
         taxRatePct: l.taxRatePct,
         goodsValue: sign * l.goodsValue,
         taxValue: sign * l.taxValue,
+        taxSplit: l.taxSplit,
       })),
       codes,
     );
@@ -134,9 +136,11 @@ export class InvoiceExportRepo extends Context.Service<
                  c.name AS "customerName", i.currency_code AS "currencyCode",
                  i.exchange_rate::float8 AS "exchangeRate",
                  i.despatch_no AS "despatchNo", ci.invoice_no AS "creditedInvoiceNo",
+                 i.on_account AS "onAccount", i.old_invoice_no AS "oldInvoiceNo",
                  i.narrative, l.line_no AS "lineNo", l.sales_order_no AS "orderNo",
                  coalesce(nullif(l.customer_po, ''), i.customer_po) AS "customerPo", coalesce(p.part_no, '') AS "partNo",
                  l.description, l.is_charge AS "isCharge",
+                 l.tax_credit AS "taxCredit", l.tax_split AS "taxSplit",
                  coalesce(l.income_account, '') AS "incomeAccount",
                  coalesce(ia.description, '') AS "incomeAccountName",
                  (s.sign * l.quantity)::float8 AS quantity, l.price::float8 AS price,
@@ -174,7 +178,7 @@ export class InvoiceExportRepo extends Context.Service<
         }
         const codes = yield* loadTaxCodes(sql);
         const taxes = invoiceTaxes(found, codes);
-        return found.map((row) => ({
+        return found.map(({ taxSplit: _, ...row }) => ({
           ...row,
           dueOn: dueDate(row.paymentTerms, row.invoiceDate) as StoredRow["dueOn"],
           invoiceTaxes: taxes.get(row.invoiceNo) ?? [],
@@ -184,7 +188,8 @@ export class InvoiceExportRepo extends Context.Service<
       const totals = Effect.fn("InvoiceExportRepo.totals")(function* (input: InvoiceExportPayload) {
         const found = yield* rows(input);
         const numbers = [...new Set(found.map((row) => row.invoiceNo))];
-        // RL One does not know when a file was made, so every one amended is named.
+        // A file need not be noted as given to accounting, so every one amended is named. Undoing a
+        // posting changes nothing in it.
         const amended =
           numbers.length === 0
             ? []
@@ -196,7 +201,7 @@ export class InvoiceExportRepo extends Context.Service<
                 FROM invoice_amendments a
                 JOIN invoices i ON i.id = a.invoice_id
                 JOIN customers c ON c.code = i.customer_code
-                WHERE i.invoice_no IN ${sql.in(numbers)}
+                WHERE i.invoice_no IN ${sql.in(numbers)} AND a.field <> 'status'
                 GROUP BY i.id, c.name
               `.pipe(Effect.flatMap(decodeExceptions), Effect.orDie);
         const cents = (value: number) => Math.round(value * 100);

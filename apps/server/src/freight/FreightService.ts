@@ -676,7 +676,7 @@ export class FreightService extends Context.Service<
               freight_invoice_line_id = ${lineId}
           WHERE despatch_no = ${despatchNo}
         `.pipe(Effect.orDie);
-        yield* invoices.refreshTotals(stored.invoiceId);
+        yield* invoices.applyDeposits(stored.invoiceId);
       });
 
       return FreightService.of({

@@ -29,6 +29,8 @@ import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { DateInput } from "@/components/date-input";
 import { useMayEmail } from "@/components/email/email-access";
 import { invoiceCsvColumns } from "@/components/exports/list-columns";
+import { BilledNotShippedPanel } from "@/components/invoices/billed-not-shipped";
+import { CreditOnAccountDialog } from "@/components/invoices/credit-on-account-dialog";
 import { InvoiceBatchBar } from "@/components/invoices/invoice-batch";
 import { InvoiceSheet } from "@/components/invoices/invoice-sheet";
 import { computeInvoiceStats, type InvoiceStats } from "@/components/invoices/invoice-stats";
@@ -69,14 +71,18 @@ import { partDetailAtom } from "@/rpc/stock";
  * the issue → QuickBooks posting hand-off. `?invoice=` opens one document in a side sheet.
  */
 
-const views = ["all", "issue", "post", "posted"] as const;
+const views = ["all", "issue", "unsent", "post", "posted", "corrected"] as const;
 type View = (typeof views)[number];
 
-const viewStatus: Record<View, InvoiceSummary["status"] | undefined> = {
-  all: undefined,
-  issue: "pending",
-  post: "issued",
-  posted: "posted",
+const inView: Record<View, (invoice: InvoiceSummary) => boolean> = {
+  all: () => true,
+  issue: (r) => r.status === "pending",
+  // Issued, and nobody has marked it sent to the customer.
+  unsent: (r) => r.notSent,
+  post: (r) => r.status === "issued",
+  posted: (r) => r.status === "posted",
+  // Accounting was given these before they were amended or voided.
+  corrected: (r) => r.changedSinceExport,
 };
 
 interface InvoicesSearch {
@@ -124,8 +130,10 @@ function InvoicesPage() {
         invoiceNo === undefined ? rest : { ...rest, invoice: invoiceNo },
       replace: true,
     });
-  const [creating, setCreating] = useState(false);
-  const canCreate = useAccess().canCall("createManualInvoice");
+  const [creating, setCreating] = useState<"invoice" | "credit" | null>(null);
+  const { canCall } = useAccess();
+  const canCreate = canCall("createManualInvoice");
+  const canCredit = canCall("createCreditOnAccount");
 
   return (
     <Page>
@@ -140,8 +148,14 @@ function InvoicesPage() {
                 Print a range
               </Link>
             </Button>
+            {canCredit && (
+              <Button variant="outline" onClick={() => setCreating("credit")}>
+                <FileMinusIcon />
+                New credit on account
+              </Button>
+            )}
             {canCreate && (
-              <Button onClick={() => setCreating(true)}>
+              <Button onClick={() => setCreating("invoice")}>
                 <FilePlusIcon />
                 New manual invoice
               </Button>
@@ -152,10 +166,20 @@ function InvoicesPage() {
       <ClientOnly fallback={<RegisterLoading />}>
         {canCreate && (
           <ManualInvoiceDialog
-            open={creating}
-            onOpenChange={setCreating}
+            open={creating === "invoice"}
+            onOpenChange={(open) => setCreating(open ? "invoice" : null)}
             onCreated={(no) => {
-              setCreating(false);
+              setCreating(null);
+              openInvoice(no);
+            }}
+          />
+        )}
+        {canCredit && (
+          <CreditOnAccountDialog
+            open={creating === "credit"}
+            onOpenChange={(open) => setCreating(open ? "credit" : null)}
+            onCreated={(no) => {
+              setCreating(null);
               openInvoice(no);
             }}
           />
@@ -182,6 +206,7 @@ function Register() {
       <PageFigures page="/invoices">
         <RegisterFigures today={today} />
       </PageFigures>
+      <BilledNotShippedPanel />
       <RegisterRows today={today} />
     </>
   );
@@ -579,8 +604,10 @@ function MonthBreakdown({
 const viewLabels: Record<View, string> = {
   all: "All",
   issue: "To issue",
+  unsent: "Not sent",
   post: "Awaiting posting",
   posted: "Posted",
+  corrected: "Corrected since export",
 };
 
 function RegisterTable({
@@ -604,25 +631,24 @@ function RegisterTable({
   );
   const navigate = Route.useNavigate();
   const counts = useMemo(() => {
-    const c: Record<View, number> = { all: rows.length, issue: 0, post: 0, posted: 0 };
-    for (const r of rows) {
-      if (r.status === "pending") c.issue += 1;
-      else if (r.status === "issued") c.post += 1;
-      else if (r.status === "posted") c.posted += 1;
-    }
+    const c: Record<View, number> = {
+      all: 0,
+      issue: 0,
+      unsent: 0,
+      post: 0,
+      posted: 0,
+      corrected: 0,
+    };
+    for (const r of rows) for (const v of views) if (inView[v](r)) c[v] += 1;
     return c;
   }, [rows]);
-  const status = viewStatus[view];
-  const visible = useMemo(
-    () => (status ? rows.filter((r) => r.status === status) : rows),
-    [rows, status],
-  );
+  const visible = useMemo(() => (view === "all" ? rows : rows.filter(inView[view])), [rows, view]);
   const { can, canCall } = useAccess();
   const mayEmail = useMayEmail("invoice");
   const table = useInvoiceTable(visible, {
     prices: can("prices.view"),
     selectable: canCall("issueInvoices") || canCall("markInvoicesPosted") || mayEmail,
-    emailable: mayEmail,
+    sendable: mayEmail || canCall("markInvoicesSent"),
   });
   const shared = asDataTable(table);
   const atATime = useRowsAtATime();
@@ -779,9 +805,13 @@ function RegisterTable({
                     ? "No invoices match"
                     : view === "issue"
                       ? "Nothing waiting to issue"
-                      : view === "post"
-                        ? "Nothing waiting for QuickBooks"
-                        : "No invoices match"
+                      : view === "unsent"
+                        ? "Everything issued is marked sent"
+                        : view === "post"
+                          ? "Nothing waiting for QuickBooks"
+                          : view === "corrected"
+                            ? "Nothing to correct in QuickBooks"
+                            : "No invoices match"
             }
             description={
               rows.length === 0 && dated
@@ -792,7 +822,11 @@ function RegisterTable({
                     ? "Try a different search or clear the filters."
                     : view === "issue" || view === "post"
                       ? "Accounting is all caught up."
-                      : "Nothing in this view yet."
+                      : view === "unsent"
+                        ? "An issued invoice or credit note shows here until it is emailed from RL One or marked sent."
+                        : view === "corrected"
+                          ? "An invoice or credit note shows here when it is amended or voided after accounting was given it."
+                          : "Nothing in this view yet."
             }
           />
         }

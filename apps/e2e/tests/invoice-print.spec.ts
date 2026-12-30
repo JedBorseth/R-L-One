@@ -107,6 +107,7 @@ test("prints a credit note and several documents in one run", async ({ page, req
   const credit = await rpc<Invoice>(request, "createCreditNote", {
     invoiceNo: invoice.invoiceNo,
     narrative: "ZZ damaged in transit",
+    goodsBack: "not_returned",
     lines: [{ invoiceLineId: invoice.lines[1]!.id, quantity: 1 }],
   });
 

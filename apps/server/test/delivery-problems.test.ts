@@ -349,7 +349,9 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
         reopenLines: true,
         lines: [{ despatchLineId: line.id, quantity: 10, disposition: "restock" }],
       });
-      expect(yield* bell(client, accounts)).toEqual([
+      // Only this return's: other test files record theirs at the same time, for the same roles.
+      const bells = yield* bell(client, accounts);
+      expect(bells.filter((text) => text.includes(line.partNo))).toEqual([
         `problem: Goods returned, not credited yet: 10 of ${line.partNo} (ZZ call [contact hidden])`,
       ]);
       const again = yield* client.createDespatch({
@@ -382,6 +384,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
       const credit = client.createCreditNote({
         invoiceNo,
         narrative: "ZZ",
+        goodsBack: "not_returned",
         lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 1 }],
       });
       // A pricing credit from before the goods arrived.

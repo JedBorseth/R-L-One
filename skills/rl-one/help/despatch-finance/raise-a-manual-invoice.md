@@ -50,7 +50,8 @@ Delivery and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
 
 ## Invoice from an open order
 
-To bill an order before it ships (a deposit, tooling, goods invoiced ahead of delivery):
+For a deposit, use [**New deposit** on the order](deposits.md): it is taken off the order's invoices
+for you. To bill the order's goods or tooling before they ship:
 
 1. After the customer, open **Our order no.**. It lists the customer's open orders with
    something left to invoice: number, date, PO and, if you see prices, the value left. Type to
@@ -59,7 +60,9 @@ To bill an order before it ships (a deposit, tooling, goods invoiced ahead of de
    for each order line with something left to invoice (its part, price, per and cost; the
    quantity is what is left) and for each one-off charge not invoiced yet. Each says where it
    came from ("Order line 1234/1 · 400 left to invoice").
-3. Remove lines you don't want to bill, lower quantities, change prices, or add lines by hand.
+3. Remove lines you don't want to bill, lower quantities, change prices, or add lines by hand. A
+   price below the order's is pointed out: the goods billed here are not billed again when they
+   ship, so the difference would never be charged.
 4. Keep **Invoice only** ticked: the goods ship later on a BOL.
 
 What this invoice bills **counts as invoiced on the order**:
@@ -68,6 +71,9 @@ What this invoice bills **counts as invoiced on the order**:
 - When the goods ship, the BOL's invoice bills only what was not invoiced ahead. If everything
   on the BOL was invoiced ahead, the BOL has no invoice. Shipping more than was invoiced ahead
   bills the extra.
+- If the line is then closed or cancelled with some of them never shipped, the customer has paid
+  for goods they won't get. It shows under **Billed, not shipped** until you
+  [credit it](invoices.md#billed-not-shipped).
 - A charge billed here is marked invoiced on the order, and no BOL bills it again.
 - You can't invoice more of an order line than it has left (ordered, less shipped, less
   already invoiced ahead).

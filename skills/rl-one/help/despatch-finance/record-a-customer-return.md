@@ -69,7 +69,7 @@ has no such job: its order line is open again, so buy it or raise what it needs 
 
 - You can't return more than shipped less what already came back.
 - **Returned on** is from the ship date to today.
-- Use this rather than a credit note's "Goods are coming back" tick for anything that went on a
+- Use this rather than a credit note's "Back in stock" answer for anything that went on a
   BOL: it can scrap goods and reopen the order line, which the credit note can't.
 
 ## Related

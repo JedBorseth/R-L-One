@@ -15,5 +15,9 @@ export default defineConfig({
     // nothing behind in a module or on a global: no `vi.mock`, and restore every spy. Fakes
     // go in through layers, and records get fresh `ZZ` codes, as they already do.
     isolate: false,
+    // Tests of the dashboard, the brief and the like read the whole database. While the other files
+    // fill it, before Postgres has analysed the new tables, that takes 5 s now and then: vitest's own
+    // limit.
+    testTimeout: 20_000,
   },
 });

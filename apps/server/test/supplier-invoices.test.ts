@@ -489,6 +489,23 @@ layer(TestLive)("supplier returns and invoices", (it) => {
         .pipe(Effect.exit);
       expect(Exit.isFailure(twice)).toBe(true);
 
+      // Posted by mistake: undone, it changes again and keeps why.
+      const [undone] = yield* invoices.undoPurchaseInvoicesPosted({
+        ids: [first.id],
+        reason: "ZZ not in QuickBooks",
+      });
+      expect(undone).toMatchObject({
+        status: "entered",
+        postedAt: null,
+        postingRef: "",
+        unpostedReason: "ZZ not in QuickBooks",
+        unpostedByName: "ZZ Test",
+      });
+      const notPosted = yield* invoices
+        .undoPurchaseInvoicesPosted({ ids: [first.id], reason: "ZZ" })
+        .pipe(Effect.exit);
+      expect(JSON.stringify(notPosted)).toContain("not posted");
+
       // Invoices are values: staff without costs.view may not open them.
       const forbidden = yield* invoices
         .getPurchaseInvoice({ id: first.id })

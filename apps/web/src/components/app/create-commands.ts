@@ -7,6 +7,7 @@ import {
   CylinderIcon,
   DiamondIcon,
   FactoryIcon,
+  FileMinusIcon,
   FlaskConicalIcon,
   type LucideIcon,
   PackageCheckIcon,
@@ -32,6 +33,7 @@ export type CreateDialogId =
   | "supplier"
   | "stock-job"
   | "manual-invoice"
+  | "credit-on-account"
   | "part"
   | "adjust-stock"
   | "stocktake"
@@ -138,6 +140,14 @@ export const createCommands: ReadonlyArray<CreateCommand> = [
     rpc: "createManualInvoice",
     opens: { dialog: "manual-invoice" },
     aliases: ["new invoice"],
+  },
+  {
+    title: "New credit on account",
+    icon: FileMinusIcon,
+    rpc: "createCreditOnAccount",
+    opens: { dialog: "credit-on-account" },
+    keywords: ["credit note", "goodwill", "old invoice"],
+    aliases: ["new credit note"],
   },
   {
     title: "Adjust stock",

@@ -9,6 +9,7 @@ import {
   ExternalLinkIcon,
   FilePlus2Icon,
   LockIcon,
+  MailCheckIcon,
   PrinterIcon,
   SendIcon,
 } from "lucide-react";
@@ -25,11 +26,13 @@ import { useAccess } from "@/lib/access";
 import { dateTime, formatDate, formatMoney, formatNumber, formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { invoiceAtom } from "@/rpc/invoices";
+import { ChangedSinceExportNote } from "./changed-since-export";
 import { InvoiceActions } from "./invoice-actions";
 import { ConfirmBatchDialog } from "./invoice-batch";
 import { InvoiceChecks } from "./invoice-checks";
 import { InvoiceDeliveryWarning } from "./invoice-delivery-warning";
 import {
+  goodsBackLabel,
   InvoiceStatusBadge,
   InvoiceTypeBadge,
   invoiceTaxLabel,
@@ -37,15 +40,17 @@ import {
   linePallets,
   SignedMoney,
   shipmentFacts,
+  taxedGoods,
   typeMeta,
 } from "./invoice-meta";
 import { InvoiceTaxWarning } from "./invoice-tax-warning";
+import { sendText } from "./mark-sent";
 import { SignedBolNote, waitsForSignedBol } from "./signed-bol";
 
 /**
  * One invoice or credit note in a side sheet: header, bill-to, lines, tax summary,
- * totals, the issue → post hand-off, credit notes and voiding. Deliberately no "send" or "email" action:
- * invoices never go to customers from RL One (company policy).
+ * totals, the issue → post hand-off, credit notes and voiding. "Mark sent" only records that it
+ * went: invoices never go to customers from RL One itself (company policy).
  */
 export function InvoiceSheet({
   invoiceNo,
@@ -175,6 +180,7 @@ function InvoiceView({
       </div>
 
       <div className="flex flex-1 flex-col gap-7 px-6 py-6">
+        <ChangedSinceExportNote invoice={invoice} />
         <InvoiceChecks invoice={invoice} />
         <SignedBolNote invoice={invoice} />
         <InvoiceTaxWarning invoice={invoice} />
@@ -189,14 +195,14 @@ function InvoiceView({
             </Fact>
             {credit && invoice.creditedInvoiceNo !== null && (
               <Fact label="Credits">
-                <button
-                  type="button"
-                  className="hover:text-brand underline-offset-4 hover:underline"
-                  onClick={() => onOpenInvoice(invoice.creditedInvoiceNo as number)}
-                >
-                  <Code>{invoice.creditedInvoiceNo}</Code>
-                </button>
+                <OpenInvoice invoiceNo={invoice.creditedInvoiceNo} onOpen={onOpenInvoice} />
               </Fact>
+            )}
+            {invoice.onAccount && (
+              <>
+                <Fact label="Credits">On account, not checked against an invoice</Fact>
+                <Fact label="Old invoice">{invoice.oldInvoiceNo || <Muted>None given</Muted>}</Fact>
+              </>
             )}
             <Fact label="Customer PO">{invoice.customerPo || <Muted>None</Muted>}</Fact>
             <Fact label="Sales order">
@@ -214,8 +220,28 @@ function InvoiceView({
               )}
             </Fact>
             <Fact label="Rep">{invoice.rep?.name ?? <Muted>None</Muted>}</Fact>
-            {credit && (
-              <Fact label="Goods back">{invoice.returnGoods ? "Returned" : "Not returned"}</Fact>
+            {invoice.goodsBack !== null && (
+              <Fact label="Goods back">{goodsBackLabel[invoice.goodsBack]}</Fact>
+            )}
+            {invoice.replacementInvoiceNo !== null && (
+              <Fact label="Replaced by">
+                <OpenInvoice invoiceNo={invoice.replacementInvoiceNo} onOpen={onOpenInvoice} />
+              </Fact>
+            )}
+            {invoice.replacesCreditNos.length > 0 && (
+              <Fact label="Raised after credit">
+                {invoice.replacesCreditNos.map((no) => (
+                  <OpenInvoice key={no} invoiceNo={no} onOpen={onOpenInvoice} />
+                ))}
+              </Fact>
+            )}
+            {invoice.deposit !== null && invoice.depositOrderNo !== null && (
+              <Fact label="Deposit">
+                {formatMoney(invoice.deposit.left)} left for{" "}
+                <OrderLink orderNo={invoice.depositOrderNo}>
+                  order {invoice.depositOrderNo}
+                </OrderLink>
+              </Fact>
             )}
             {shipmentFacts(invoice).map(([label, value]) => (
               <Fact key={label} label={label}>
@@ -257,6 +283,23 @@ function InvoiceView({
     </div>
   );
 }
+
+/** Another document's number, opened in this sheet. */
+const OpenInvoice = ({
+  invoiceNo,
+  onOpen,
+}: {
+  readonly invoiceNo: number;
+  readonly onOpen: (invoiceNo: number) => void;
+}) => (
+  <button
+    type="button"
+    className="hover:text-brand mr-1.5 underline-offset-4 hover:underline"
+    onClick={() => onOpen(invoiceNo)}
+  >
+    <Code>{invoiceNo}</Code>
+  </button>
+);
 
 function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
@@ -353,14 +396,22 @@ function Lines({
                 <td className="px-3 py-2.5">
                   <LineDescription line={line} />
                 </td>
-                <td className="px-3 py-2.5 text-right tabular">{formatNumber(line.quantity)}</td>
                 <td className="px-3 py-2.5 text-right tabular">
-                  <LinePrice
-                    price={line.price}
-                    unitCode={line.priceUnitCode}
-                    charge={line.isCharge}
-                  />
-                  <span className="text-muted-foreground ml-1 text-xs">/{line.priceUnitCode}</span>
+                  {line.taxCredit ? "" : formatNumber(line.quantity)}
+                </td>
+                <td className="px-3 py-2.5 text-right tabular">
+                  {!line.taxCredit && (
+                    <>
+                      <LinePrice
+                        price={line.price}
+                        unitCode={line.priceUnitCode}
+                        charge={line.isCharge}
+                      />
+                      <span className="text-muted-foreground ml-1 text-xs">
+                        /{line.priceUnitCode}
+                      </span>
+                    </>
+                  )}
                 </td>
                 <td className="text-muted-foreground px-3 py-2.5 text-right text-xs tabular">
                   {taxLabel(line.taxCode, line.taxRatePct)}
@@ -439,9 +490,11 @@ function Totals({ invoice }: { readonly invoice: InvoiceDetail }) {
                 {t.taxCode && (
                   <span className="text-muted-foreground/70 ml-1.5 text-xs">{t.taxCode}</span>
                 )}
-                <span className="text-muted-foreground/70 ml-1.5 text-xs">
-                  on {formatMoney(t.goodsValue)}
-                </span>
+                {taxedGoods(t) !== null && (
+                  <span className="text-muted-foreground/70 ml-1.5 text-xs">
+                    on {formatMoney(t.goodsValue)}
+                  </span>
+                )}
               </span>
             }
           >
@@ -507,6 +560,14 @@ function Timeline({ invoice }: { readonly invoice: InvoiceDetail }) {
           at: invoice.issuedAt,
           state: invoice.issuedAt ? "done" : "current",
         },
+    ...invoice.sends.slice(0, 1).map((send) => ({
+      key: "sent",
+      label: invoice.sends.length > 1 ? `Sent (${invoice.sends.length} times)` : "Sent",
+      icon: MailCheckIcon,
+      at: send.sentAt,
+      detail: [sendText(send), send.sentBy].filter(Boolean).join(" · "),
+      state: "done" as const,
+    })),
     ...(voided
       ? []
       : [

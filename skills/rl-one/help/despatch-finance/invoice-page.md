@@ -27,6 +27,10 @@ Click an invoice number anywhere, or **Open full page** in the register's side s
   when goods it bills came back and are [not credited yet](credit-a-return.md), or when it bills goods a
   second time after they came back and shipped again.
 
+- **Amended after accounting was given it**: QuickBooks has the old values. Correct it there, then
+  click **Corrected in QuickBooks** ([Corrected since export](invoice-export.md#corrected-since-export)).
+- **On account**: a [credit on account](credit-on-account.md), not checked against an invoice.
+
 Under the header are the invoice's tabs: **Details** (below), **Comments** and **History** (who
 changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:
 
@@ -34,8 +38,11 @@ changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:
   invoice carries its order's US$ prices and rate, never converted again
   ([Orders in US dollars](../sales/orders-in-us-dollars.md)).
 - **Details**: Customer, Date, BOL, Customer PO, Sales order ("Several: see the lines" for a
-  BOL of more than one order), Rep, Terms, Due, Credits invoice (on a credit note), Issued, Posted,
-  **Accounting period**, Posting reference, Narrative, Goods returned (credit notes), Invoice
+  BOL of more than one order), Rep, Terms, Due, Credits invoice (on a credit note), **Replaced by**
+  and **Raised after credit** (a credit note and the invoice raised in its place), **Deposit for**,
+  **Deposit taken off on** and **Deposit left** (a [deposit](deposits.md)), Issued, **Sent**, Posted,
+  **Accounting period**, Posting reference, Narrative, **Goods back** (credit notes: whether the goods
+  came back), Invoice
   only (manual invoices) and Created, and the BOL's shipping details (Shipped on, Haulier,
   weights, volume, stillages).
 - **Lines**: Line, Part, Description (charges marked), Customer PO, Order, Quantity, Price,
@@ -43,7 +50,9 @@ changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:
   printed: see [income accounts and charge items](income-accounts-and-charge-items.md)). The
   part opens the item at the version invoiced (a stock part opens its stock page).
 - **Emails**: who the invoice was emailed to, when and by whom, and any try that didn't go out.
-- **Amendments**: each change made after issue, with when, who, what, old and new value and
+- **Sent to the customer**: each time, when it was emailed or
+  [marked sent](issue-and-post-invoices.md#mark-sent) more than once.
+- **Amendments**: each change made after issue, a void or an undone posting, with when, who, what, old and new value and
   the reason.
 - **Credit notes against this invoice**, **Returns it credits** and **Goods returned against
   its BOL**.
@@ -64,6 +73,9 @@ Shown only where they apply:
 | **Raise credit note** | Issued or Posted, not a credit note | `invoices.credit` |
 | **Void** | A manual invoice, To issue; a credit note, To issue or Issued | `invoices.credit` |
 | **Email invoice** / **Email credit note** | Issued or Posted | `invoicing.edit`, `prices.view`, `contacts.view` |
+| **Mark sent** | Issued or Posted | `invoices.issue` |
+| **Replaced by** | A credit note, not void | `invoices.credit` |
+| **Undo posting** | Posted | `invoices.issue` |
 | **Print invoice** / **Print credit note** | Always | `invoicing.view` |
 
 ## Email it to the customer

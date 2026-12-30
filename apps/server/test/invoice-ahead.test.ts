@@ -179,6 +179,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, FinanceHandler
         yield* invoices.createCreditNote({
           invoiceNo: invoice.invoiceNo,
           narrative: "ZZ not going ahead",
+          goodsBack: "not_returned",
           lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 50 }],
         });
         expect(yield* left).toEqual([2550]);
@@ -370,6 +371,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, FinanceHandler
         const credit = yield* invoices.createCreditNote({
           invoiceNo: ahead.invoiceNo,
           narrative: "ZZ customer cancelled some",
+          goodsBack: "not_returned",
           lines: [{ invoiceLineId: ahead.lines[0]!.id, quantity: 400 }],
         });
         const [offered] = yield* invoices.invoiceableOrders({ customerCode: o.customerCode });
@@ -380,7 +382,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, FinanceHandler
           .createCreditNote({
             invoiceNo: ahead.invoiceNo,
             narrative: "ZZ returned",
-            returnGoods: true,
+            goodsBack: "restocked",
             lines: [{ invoiceLineId: ahead.lines[0]!.id, quantity: 100 }],
           })
           .pipe(Effect.flip);

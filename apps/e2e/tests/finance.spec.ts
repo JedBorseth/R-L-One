@@ -87,6 +87,74 @@ test("downloads the invoice lines as a CSV file", async ({ page, request }) => {
   expect(row).toContain("ZZ-PO-OLD");
 });
 
+test("an invoice posted by mistake is put back, with a reason that is kept", async ({
+  page,
+  request,
+}) => {
+  const { invoiceNo } = await issuedInvoice(request);
+  await rpc(request, "markInvoicesPosted", { invoiceNos: [invoiceNo], postingRef: "ZZ-OOPS" });
+
+  await page.goto(`/invoices/${invoiceNo}`);
+  await page.getByRole("button", { name: "Undo posting" }).click();
+  const dialog = page.getByRole("dialog", { name: /^Undo posting/ });
+  await dialog.getByRole("button", { name: "Undo posting" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Say why");
+  await dialog.getByLabel("Reason").fill("ZZ wrong batch");
+  await dialog.getByRole("button", { name: "Undo posting" }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+
+  // Issued again: it can be amended, and says what happened.
+  await expect(page.getByRole("button", { name: "Amend", exact: true })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "ZZ wrong batch" })).toContainText("Status");
+});
+
+test("an invoice amended after its export is listed until QuickBooks is corrected", async ({
+  page,
+  request,
+}) => {
+  const { code, invoiceNo } = await issuedInvoice(request);
+  const amend = (customerPo: string) =>
+    rpc(request, "amendIssuedInvoice", { invoiceNo, reason: "ZZ PO came late", customerPo });
+
+  await page.goto("/finance/export");
+  const download = page.getByRole("button", { name: "Download CSV" });
+  await expect(download).toBeEnabled();
+  await expect(page.getByLabel("Note these as given to accounting")).toBeChecked();
+  const downloading = page.waitForEvent("download");
+  await download.click();
+  await downloading;
+  await amend("ZZ-PO-LATE");
+
+  await page.goto("/invoices?view=corrected");
+  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await page.getByLabel("Search").fill(code);
+  await expect(page.getByRole("row").filter({ hasText: code })).toContainText(String(invoiceNo));
+
+  await page.goto(`/invoices/${invoiceNo}`);
+  const corrected = page.getByRole("button", { name: "Corrected in QuickBooks" });
+  await expect(
+    page.getByRole("note").filter({ hasText: "after accounting was given" }),
+  ).toBeVisible({ timeout: 20_000 });
+  await corrected.click();
+  await expect(corrected).toHaveCount(0);
+});
+
+test("lists void numbers with why, for the auditor", async ({ page, request }) => {
+  const { code } = await issuedInvoice(request);
+  const { invoiceNo } = await rpc<Invoice>(request, "createManualInvoice", {
+    customerCode: code,
+    lines: [{ description: "ZZ typed twice", quantity: 1, price: 5, costPrice: 1 }],
+  });
+  await rpc(request, "voidInvoice", { invoiceNo, reason: "ZZ typed twice by mistake" });
+
+  await page.goto("/finance/export");
+  const row = page
+    .getByRole("table", { name: "Void numbers" })
+    .getByRole("row")
+    .filter({ hasText: String(invoiceNo) });
+  await expect(row).toContainText("ZZ typed twice by mistake", { timeout: 20_000 });
+});
+
 test("a credit override lets one order through for an account on stop", async ({
   page,
   request,

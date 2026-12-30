@@ -1,8 +1,10 @@
 import type {
   InvoiceableOrder,
   InvoiceDetail,
+  InvoiceSend,
   InvoiceSummary,
   ManualInvoiceLineDefaults,
+  OrderDeposits,
   StaffUser,
 } from "@rl-one/domain";
 import { redactHold } from "../sales/redact.ts";
@@ -27,20 +29,33 @@ export const redactInvoiceSummary = (user: StaffUser, row: InvoiceSummary): Invo
       };
 };
 
-/** What was wrong at the door may name a phone number, hidden from the shop floor. */
+/** Who it was sent to, and what was wrong at the door, may name a phone number or email, hidden from the shop floor. */
 const withoutProblemContacts = <I extends InvoiceSummary>(user: StaffUser, invoice: I): I =>
-  invoice.deliveryProblem === null || seesContacts(user)
+  seesContacts(user)
     ? invoice
     : {
         ...invoice,
-        deliveryProblem: {
-          ...invoice.deliveryProblem,
-          note: withoutContacts(invoice.deliveryProblem.note),
-        },
+        lastSent: invoice.lastSent && withoutAddressee(invoice.lastSent),
+        ...(invoice.deliveryProblem === null
+          ? {}
+          : {
+              deliveryProblem: {
+                ...invoice.deliveryProblem,
+                note: withoutContacts(invoice.deliveryProblem.note),
+              },
+            }),
       };
 
+const withoutAddressee = (send: InvoiceSend): InvoiceSend => ({
+  ...send,
+  sentTo: withoutContacts(send.sentTo),
+});
+
 export const redactInvoice = (user: StaffUser, row: InvoiceDetail): InvoiceDetail => {
-  const invoice = withoutProblemContacts(user, row);
+  const found = withoutProblemContacts(user, row);
+  const invoice = seesContacts(user)
+    ? found
+    : { ...found, sends: found.sends.map(withoutAddressee) };
   const prices = user.can("prices.view");
   const costs = user.can("costs.view");
   if (prices && costs) return invoice;
@@ -53,11 +68,16 @@ export const redactInvoice = (user: StaffUser, row: InvoiceDetail): InvoiceDetai
       price: prices ? l.price : null,
       goodsValue: prices ? l.goodsValue : null,
       taxValue: prices ? l.taxValue : null,
+      taxParts: prices ? l.taxParts : l.taxParts.map((part) => ({ ...part, taxValue: null })),
       costPrice: costs ? l.costPrice : null,
     })),
     taxes: prices
       ? invoice.taxes
       : invoice.taxes.map((t) => ({ ...t, goodsValue: null, taxValue: null })),
+    deposit:
+      prices || invoice.deposit === null
+        ? invoice.deposit
+        : { ...invoice.deposit, used: null, usedTax: null, left: null },
     creditNotes: invoice.creditNotes.map((n) => redactInvoiceSummary(user, n)),
   };
 };
@@ -91,3 +111,19 @@ export const redactInvoiceableOrder = (
     charges: order.charges.map((c) => ({ ...c, value: prices ? c.value : null })),
   };
 };
+
+/** An order's deposits: every amount needs `prices.view`. */
+export const redactDeposits = (user: StaffUser, found: OrderDeposits): OrderDeposits =>
+  user.can("prices.view")
+    ? found
+    : {
+        orderValue: null,
+        mostDeposit: null,
+        deposits: found.deposits.map((d) => ({
+          ...d,
+          amount: null,
+          used: null,
+          credited: null,
+          left: null,
+        })),
+      };

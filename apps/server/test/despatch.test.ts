@@ -764,6 +764,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       yield* invoices.createCreditNote({
         invoiceNo: first.invoiceNo!,
         narrative: "ZZ discount",
+        goodsBack: "not_returned",
         lines: [
           { invoiceLineId: billed.lines[2]!.id, quantity: 1, price: 50 },
           { invoiceLineId: billed.lines[3]!.id, quantity: 1, price: 50 },
@@ -774,6 +775,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       const credit = yield* invoices.createCreditNote({
         invoiceNo: first.invoiceNo!,
         narrative: "ZZ returned",
+        goodsBack: "not_returned",
         lines: [
           { invoiceLineId: billed.lines[0]!.id, quantity: 40 },
           { invoiceLineId: billed.lines[1]!.id, quantity: 1, price: 300 },

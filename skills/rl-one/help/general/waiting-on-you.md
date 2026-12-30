@@ -57,8 +57,9 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
 | Orders waiting for payment | can't ship until it is recorded | Sales orders, waiting for payment | Overview, Accounts | Accounts |
 | Returns to credit | goods back, no credit note yet | Customer returns, to credit | Overview, Accounts | Accounts |
 | Collected pallets to credit | BOLs with empty pallets brought back | Customer pallets | Accounts | Accounts |
-| Invoices to issue | pending, not sent to the customer | Invoices, to issue | Accounts | Order desk, Accounts |
+| Invoices to issue | raised, not issued yet | Invoices, to issue | Accounts | Order desk, Accounts |
 | Invoices to post | issued, not in QuickBooks yet | Invoices, to post | Accounts | Order desk, Accounts |
+| Billed, not shipped | goods or deposits to credit on closed orders | Invoices | Accounts | Accounts |
 | Supplier invoices to post | entered, not posted yet | Supplier invoices, entered | Accounts | Order desk, Accounts |
 
 ## Good to know

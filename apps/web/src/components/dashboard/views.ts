@@ -237,6 +237,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "returnsToCredit",
       "palletsToCredit",
       "invoicesToPost",
+      "billedNotShipped",
       "supplierInvoicesToPost",
     ],
     panels: ["queues", "headline", "accountingPeriod", "onStop", "netSales", "topCustomers"],

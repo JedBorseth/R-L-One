@@ -444,6 +444,7 @@ export const palletChargeSuite = () =>
           const credit = yield* invoices.createCreditNote({
             invoiceNo: againInvoice.invoiceNo,
             narrative: "ZZ one pallet back",
+            goodsBack: "not_returned",
             lines: [{ invoiceLineId: palletLines(againInvoice)[0]!.id, quantity: 1 }],
           });
           expect(credit.lines).toMatchObject([

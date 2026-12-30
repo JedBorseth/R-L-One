@@ -104,6 +104,7 @@ const expectNetsToNothing = (invoice: InvoiceDetail, credits: typeof Credits.Typ
       const note = yield* client.createCreditNote({
         invoiceNo: invoice.invoiceNo,
         narrative: "ZZ credit",
+        goodsBack: "not_returned",
         lines,
       });
       for (const [i, credited] of lines.entries()) {

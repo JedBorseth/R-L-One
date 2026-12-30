@@ -160,3 +160,4 @@ export const recordSupplierCreditAtom = RlOneClient.mutation("recordSupplierCred
 export const updatePurchaseInvoiceAtom = RlOneClient.mutation("updatePurchaseInvoice");
 export const removePurchaseInvoiceLineAtom = RlOneClient.mutation("removePurchaseInvoiceLine");
 export const markPurchaseInvoicesPostedAtom = RlOneClient.mutation("markPurchaseInvoicesPosted");
+export const undoPurchaseInvoicesPostedAtom = RlOneClient.mutation("undoPurchaseInvoicesPosted");

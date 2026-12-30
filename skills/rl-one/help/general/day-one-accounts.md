@@ -17,7 +17,8 @@ costs and view every other area.
 
 The **Accounts** dashboard: "Invoices to issue and post, the period you're in and who's on stop."
 
-- **Waiting on you**: Invoices to issue, Invoices to post, Supplier invoices to post.
+- **Waiting on you**: Invoices to issue, Invoices to post, Billed, not shipped, Supplier
+  invoices to post.
 - Sales this month, To issue, Accounting period (days to period end), On stop, Net sales, Top
   customers.
 - Buttons for **Accounting calendar** and **Invoices**.
@@ -26,19 +27,22 @@ The **Accounts** dashboard: "Invoices to issue and post, the period you're in an
 
 1. **Issue invoices** and **mark them posted** once they're in QuickBooks
    ([Issue and post invoices](../despatch-finance/issue-and-post-invoices.md)).
-2. **Print or save invoices as PDF** ([Print invoices](../despatch-finance/print-invoices.md)).
-3. **Export invoice details** for accounting ([Invoice export](../despatch-finance/invoice-export.md)).
-4. **Credit notes and voids**, including for customer returns
+2. **Mark invoices sent** when they go to the customer
+   ([Mark sent](../despatch-finance/issue-and-post-invoices.md#mark-sent)).
+3. **Print or save invoices as PDF** ([Print invoices](../despatch-finance/print-invoices.md)).
+4. **Export invoice details** for accounting, and see what was corrected since
+   ([Invoice export](../despatch-finance/invoice-export.md)).
+5. **Credit notes and voids**, including for customer returns
    ([Credit a return](../despatch-finance/credit-a-return.md)).
-5. **Match supplier invoices to the goods received**, with their tax, and record suppliers' credit
+6. **Match supplier invoices to the goods received**, with their tax, and record suppliers' credit
    notes. Then see what is due, check the **Control totals**, export the lines and mark one or several
    posted ([Supplier invoices](../purchasing-stock/match-a-supplier-invoice.md)). Order desk and
    Purchasing can match them too.
-6. **Put an account on stop, or lift it**, and set credit limits and payment terms
+7. **Put an account on stop, or lift it**, and set credit limits and payment terms
    ([Put an account on stop](../sales/put-an-account-on-stop.md)); **credit overrides** for
    customers on stop ([Credit overrides](../despatch-finance/credit-overrides.md)).
-7. **GST and PST for the return**, charged and paid ([Sales tax](../despatch-finance/sales-tax.md)).
-8. **Close the period** ([Close a period](../despatch-finance/close-a-period.md)).
+8. **GST and PST for the return**, charged and paid ([Sales tax](../despatch-finance/sales-tax.md)).
+9. **Close the period** ([Close a period](../despatch-finance/close-a-period.md)).
 
 ## Good to know
 

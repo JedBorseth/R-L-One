@@ -418,6 +418,7 @@ layer(
       const credit = yield* invoices.createCreditNote({
         invoiceNo: invoice.invoiceNo,
         narrative: "ZZ damaged",
+        goodsBack: "not_returned",
         lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 10 }],
       });
       // A pending credit note is not in the file until it is issued.
@@ -730,6 +731,7 @@ layer(
       const credit = yield* invoices.createCreditNote({
         invoiceNo: invoice.invoiceNo,
         narrative: "ZZ damaged",
+        goodsBack: "not_returned",
         lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 10 }],
       });
       yield* invoices.issueInvoices({ invoiceNos: [credit.invoiceNo] });
@@ -820,6 +822,7 @@ layer(
       yield* invoices.createCreditNote({
         invoiceNo: invoice.invoiceNo,
         narrative: "ZZ",
+        goodsBack: "not_returned",
         lines: [{ invoiceLineId: boxes!.id, quantity: 1 }],
       });
       const credited = yield* finance
@@ -890,6 +893,7 @@ layer(
         .createCreditNote({
           invoiceNo: invoice.invoiceNo,
           narrative: "ZZ",
+          goodsBack: "not_returned",
           lines: [{ invoiceLineId: boxes!.id, quantity: 81 }],
         })
         .pipe(Effect.flip);
@@ -897,6 +901,7 @@ layer(
       const credit = yield* invoices.createCreditNote({
         invoiceNo: invoice.invoiceNo,
         narrative: "ZZ",
+        goodsBack: "not_returned",
         lines: [{ invoiceLineId: boxes!.id, quantity: 80 }],
       });
       expect(credit).toMatchObject({ goodsTotal: 160, taxTotal: 8 });
@@ -912,6 +917,7 @@ layer(
       const credit = yield* invoices.createCreditNote({
         invoiceNo: invoice.invoiceNo,
         narrative: "ZZ damaged",
+        goodsBack: "not_returned",
         lines: [
           { invoiceLineId: boxes!.id, quantity: 50 },
           { invoiceLineId: plates!.id, quantity: 1, price: 30 },
@@ -949,6 +955,7 @@ layer(
       yield* invoices.createCreditNote({
         invoiceNo: invoice.invoiceNo,
         narrative: "ZZ the rest",
+        goodsBack: "not_returned",
         lines: [{ invoiceLineId: boxes!.id, quantity: 70 }],
       });
       for (const [lines, message] of [
@@ -985,6 +992,7 @@ layer(
         const credit = yield* invoices.createCreditNote({
           invoiceNo: invoice.invoiceNo,
           narrative: "ZZ all back",
+          goodsBack: "not_returned",
           lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 100 }],
         });
         yield* invoices.issueInvoices({ invoiceNos: [credit.invoiceNo] });

@@ -120,6 +120,11 @@ export const WorkQueues = Schema.Struct({
   invoicesToIssue: Schema.NullOr(Schema.Int),
   /** Issued invoices and credit notes not yet posted to QuickBooks (`invoices.issue`). */
   invoicesToPost: Schema.NullOr(Schema.Int),
+  /**
+   * Goods billed ahead and deposits the customer paid that will not ship: the order line closed
+   * short, or the order is done (`invoices.credit`).
+   */
+  billedNotShipped: Schema.NullOr(Schema.Int),
   /** Supplier invoices entered and not yet posted (`invoices.issue`). */
   supplierInvoicesToPost: Schema.NullOr(Schema.Int),
   /**
@@ -191,6 +196,7 @@ export const QUEUE_PERMISSIONS = {
   tripsToday: "despatch.edit",
   invoicesToIssue: "invoices.issue",
   invoicesToPost: "invoices.issue",
+  billedNotShipped: "invoices.credit",
   supplierInvoicesToPost: "invoices.issue",
   toolingToOrder: "purchasing.edit",
   toolingPosNotSent: "purchasing.edit",

@@ -65,7 +65,13 @@ describe("the rest of RL One, through findActions", () => {
   });
 
   it("refuses an admin what is only done on screen, and says so", async () => {
-    for (const name of ["issueInvoices", "emailQuote", "decideQuote", "deleteQuote"]) {
+    for (const name of [
+      "issueInvoices",
+      "createCreditOnAccount",
+      "emailQuote",
+      "decideQuote",
+      "deleteQuote",
+    ]) {
       const refused = await callTool(admin, "runChange", { name, input: {} });
       expect(refused, name).toEqual({
         isError: true,

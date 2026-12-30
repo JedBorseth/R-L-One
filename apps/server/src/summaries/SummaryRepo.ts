@@ -25,6 +25,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
+  CHANGED_SINCE_EXPORT,
   SUMMARY_COLUMNS as INVOICE_SUMMARY_COLUMNS,
   SUMMARY_FROM as INVOICE_SUMMARY_FROM,
   StoredSummary,
@@ -368,6 +369,7 @@ export class SummaryRepo extends Context.Service<
             JOIN customers c ON c.code = i.customer_code
             WHERE i.status <> 'void'
               AND (i.status IN ('pending', 'issued')
+             OR ${sql.literal(CHANGED_SINCE_EXPORT)}
                    OR (i.invoice_date >= ${start}::date AND i.invoice_date < ${nextMonth}::date))
           ),
           window_docs AS (

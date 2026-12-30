@@ -5,7 +5,16 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { BookCheckIcon, Loader2Icon, MailIcon, PrinterIcon, SendIcon, XIcon } from "lucide-react";
+import {
+  BookCheckIcon,
+  Loader2Icon,
+  MailCheckIcon,
+  MailIcon,
+  PrinterIcon,
+  RefreshCwIcon,
+  SendIcon,
+  XIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
@@ -33,11 +42,13 @@ import {
   periodLabel,
 } from "@/rpc/finance";
 import { invoicesKey, issueInvoicesMutation, markInvoicesPostedMutation } from "@/rpc/invoices";
+import { useMarkCorrected } from "./changed-since-export";
 import { EmailInvoiceBatch, isEmailable } from "./email-invoice";
 import { isHeld } from "./invoice-checks";
 import { BatchDeliveryWarning } from "./invoice-delivery-warning";
 import { formatBatchValue } from "./invoice-table";
 import { BatchTaxWarning } from "./invoice-tax-warning";
+import { canMarkSent, MarkSentDialog } from "./mark-sent";
 import { LeftOutForSignedBol, waitsForSignedBol } from "./signed-bol";
 
 type BatchError =
@@ -64,7 +75,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /**
  * A floating bar for the selected rows (Linear-style), with the two hand-off steps
  * accounting takes: issue, then mark posted to QuickBooks. Each asks first. Those issued can be
- * emailed too, one email for each customer.
+ * emailed too, one email for each customer; "Mark sent" records that they went another way.
  */
 export function InvoiceBatchBar({
   selected,
@@ -76,10 +87,14 @@ export function InvoiceBatchBar({
   const [action, setAction] = useState<Action | null>(null);
   const [emailing, setEmailing] = useState(false);
   const mayEmail = useMayEmail("invoice");
+  const [sending, setSending] = useState(false);
   const { canCall } = useAccess();
   const toIssue = selected.filter((r) => r.status === "pending");
   const toPost = selected.filter((r) => r.status === "issued");
   const toEmail = selected.filter(isEmailable);
+  const toSend = selected.filter(canMarkSent);
+  const changed = selected.filter((r) => r.changedSinceExport);
+  const { busy, corrected } = useMarkCorrected();
   if (selected.length === 0) return null;
 
   return (
@@ -138,6 +153,36 @@ export function InvoiceBatchBar({
             )}
           </Button>
         )}
+        {canCall("markInvoicesSent") && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={toSend.length === 0}
+            onClick={() => setSending(true)}
+          >
+            <MailCheckIcon />
+            Mark sent
+            {toSend.length > 0 && toSend.length !== selected.length && (
+              <span className="text-muted-foreground tabular">({toSend.length})</span>
+            )}
+          </Button>
+        )}
+        {changed.length > 0 && canCall("markInvoicesExported") && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={async () => {
+              if (await corrected(changed.map((r) => r.invoiceNo))) onDone();
+            }}
+          >
+            <RefreshCwIcon />
+            Corrected in QuickBooks
+            {changed.length !== selected.length && (
+              <span className="text-muted-foreground tabular">({changed.length})</span>
+            )}
+          </Button>
+        )}
         <Button size="sm" variant="ghost" asChild>
           <Link to="/invoices/print" search={{ nos: selected.map((r) => r.invoiceNo).join(",") }}>
             <PrinterIcon />
@@ -155,6 +200,7 @@ export function InvoiceBatchBar({
           <XIcon />
         </Button>
       </div>
+      <MarkSentDialog rows={toSend} open={sending} onOpenChange={setSending} onDone={onDone} />
       <ConfirmBatchDialog
         action={action}
         rows={action === "post" ? toPost : toIssue}
@@ -279,6 +325,7 @@ export function ConfirmBatchDialog({
   };
 
   const post = action === "post";
+  const corrected = rows.filter((r) => r.changedSinceExport);
   const shown = rows.slice(0, 6);
   return (
     <Dialog open={action !== null} onOpenChange={(open) => !open && close()}>
@@ -291,7 +338,7 @@ export function ConfirmBatchDialog({
           </DialogTitle>
           <DialogDescription>
             {post
-              ? "Record that accounting has posted these to QuickBooks. They leave the posting queue; this cannot be undone here."
+              ? "Record that accounting has posted these to QuickBooks. They leave the posting queue. One posted by mistake can be put back from its page, with a reason."
               : "Record that accounting has issued these. They go to the QuickBooks posting queue; from now on a change needs an amendment with a reason, or a credit note."}
           </DialogDescription>
         </DialogHeader>
@@ -353,6 +400,12 @@ export function ConfirmBatchDialog({
         <BatchDeliveryWarning rows={rows} />
         {action === "issue" && rows.some((r) => r.emailInvoices) && (
           <p className="text-muted-foreground text-sm">Issuing doesn't email anything.</p>
+        )}
+        {post && corrected.length > 0 && (
+          <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
+            Corrected since accounting was given {corrected.length === 1 ? "it" : "them"}:{" "}
+            {corrected.map((r) => r.invoiceNo).join(", ")}. Check QuickBooks has the new amounts.
+          </p>
         )}
 
         {!post && (

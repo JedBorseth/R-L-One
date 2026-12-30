@@ -1486,7 +1486,7 @@ returned lines at the invoiced price, against the BOL's issued invoice) or by li
 raised by hand. A BOL with a return can no longer be cancelled, unless the return is.
 
 Why: the stock, the order and the money each need to know what came back
-(docs/quote-to-invoice-gaps.md 5.10). The credit note's own "Goods are coming back" tick stays
+(docs/quote-to-invoice-gaps.md 5.10). The credit note's own "Back in stock" answer (once a tick) stays
 for credits with no BOL, such as manual invoices; a credit note that ticked it cannot be linked
 to a return, so goods are never restocked twice.
 
@@ -2791,7 +2791,99 @@ checked.
   alone (`invoice_lines.price_credit`).
 
 Why: free-text lines are how RL Packaging bills tooling today; checking credits against the
-invoice keeps credit notes from crediting more than was billed.
+invoice keeps credit notes from crediting more than was billed. The one exception is a credit on
+account, below, for what was billed outside RL One.
+
+## Credit notes on account
+
+**The old system** raises any credit by hand (`PCKt013`): a typed invoice number, and lines nothing
+checks.
+
+**RL One** credits an invoice from the invoice, checked line by line ("Manual invoices: free-text
+lines, part prices and price credits"). For a customer with no invoice in RL One to credit, a
+credit on account is a separate kind (`invoices.on_account`, `createCreditOnAccount`): typed lines,
+a reason, and the old invoice number as a reference only (`old_invoice_no`). Every screen and the
+export file say it is on account and not checked against an invoice. It needs the permission
+credit notes do (`invoices.credit`), is issued and posted the same way, and moves no stock.
+
+Why: customers dispute and return goods the old system billed, and goodwill credits have no invoice
+at all; refusing them would push those credits outside RL One, where the customer's sales and the
+export file would miss them. Keeping it apart leaves the check on every credit that can have one
+(audit gaps B-1 and D2-1, 2026-12-30). Migration
+`20270212093319_credit_on_account_and_posting_undo.sql`.
+
+## A credit note can take tax alone
+
+**The old system** credits tax only with the goods it was charged on; accounting credits the line
+and bills it again.
+
+**RL One** can credit a line's tax and leave its goods billed, for one tax or all of them, up to
+what is left ("Tax-only credits", [finance.md](finance.md)).
+
+Why: PST charged to an exempt customer is corrected after posting, and crediting and re-billing the
+goods makes sales look returned (audit gap B-16, 2026-12-30).
+
+## Deposits
+
+**The old system** has no deposits. One is keyed as a manual invoice (`PCKt007`) and taken off the
+final invoice by hand; its pro forma orders (`PCKt021`) were switched off at RL Packaging.
+
+**RL One** bills a deposit on an open order, by amount or as a percentage of its lines and one-off
+charges, and takes it off the invoices that bill the order: the goods stay on them at their actual
+quantities, with a "Less deposit" line under them. What is left over goes to another order of the
+same customer or is credited ("Deposits", [finance.md](finance.md)). There is no pro forma document:
+the deposit's own invoice is sent. The deposit is taxed when it is billed, and its tax comes off with
+it. It goes to the account set for deposits on Setup > Codes > Income accounts, meant for the
+customer deposits (liability) account, and comes off that same account.
+
+Why: decided 2026-12-30 (owner delegated the choice). Billed by hand, a deposit was only right if
+somebody remembered it on the last shipment (audit gap OE-2).
+
+## Goods billed ahead that never ship are listed to credit
+
+**The old system** does not know that an order line was billed ahead, so says nothing when it is
+closed short.
+
+**RL One** lists what was billed ahead on a line closed or cancelled since, tells the shipper so when
+they close the line short, and counts it on the accounts dashboard until a credit note covers it. The
+credit note is filled in but never raised by itself: a customer may take a deposit on the next order,
+or the line may be opened again.
+
+Why: the only sign was a column on the order, so the customer stayed over-billed (audit gap OE-1,
+2026-12-30).
+
+## A credit note says whether the goods came back
+
+**The old system** has a "Return Goods" tick on a manual credit (`PCKt013`), which is easy to leave
+alone.
+
+**RL One** asks, whenever a quantity of an item is credited: not returned, back in stock, or returned
+and scrapped. It is kept on the credit note. Credits with no goods (price, percentage, tax, charges)
+are not asked, and a customer return on the BOL answers for its own.
+
+Why: an unticked box did not say whether the goods were lost, still with the customer or scrapped
+(audit gap OE-5, 2026-12-30). Migration `20270212103320_deposits_goods_back_and_sent.sql`.
+
+## Issued and sent are two things
+
+**The old system** prints an invoice and updates it, and keeps no record that it was sent.
+
+**RL One** keeps each time an invoice went to its customer ("Marking an invoice sent",
+[finance.md](finance.md)), apart from issuing it. Neither waits for the other: an invoice can be posted
+before it is marked sent.
+
+Why: accounting issues in a batch and sends later, and "did they get it?" had no answer (audit gap
+OE-15, 2026-12-30).
+
+## Marking an invoice posted can be undone
+
+**The old system** updates invoices to accounting once and for all.
+
+**RL One** takes back a posting made by mistake, on sales invoices, credit notes and supplier
+invoices, with a reason, for staff who may post. Who and why are kept.
+
+Why: in RL One "posted" is a mark someone sets after keying into QuickBooks, not a transfer, so a
+wrong tick would otherwise lock an invoice that accounting never keyed (audit gap B-8, 2026-12-30).
 
 ## Manual invoices from an open order
 
@@ -2839,7 +2931,7 @@ What it bills **counts as invoiced on the order**:
 Manual invoices imported from the old system keep their order lines for reference but are not
 billed ahead: their despatches billed as usual.
 
-Why: accounting bills deposits, tooling and goods ahead of delivery from the order, as in Sage
+Why: accounting bills tooling and goods ahead of delivery from the order, as in Sage
 (go-live feedback from accounting). Billing ahead without recording it would bill the goods
 again on the despatch. Migration `20270116300000_invoice_order_lines_ahead.sql`.
 
@@ -3465,8 +3557,9 @@ adds a charge that was forgotten. The invoice date is set when it is issued (`is
 issued and until posted, it is amended ("Amend", `amendIssuedInvoice`, the `invoices.amend`
 permission) with the same values as `PCKs025` and each line's quantity, which the old system only
 shows, and a reason is required: every changed value is kept with the old and new value, who and
-when (`invoice_amendments`). A posted invoice is corrected by a credit note, and a credited line
-keeps its quantity, price, per and tax code. An amended quantity changes what is billed only: the
+when (`invoice_amendments`). A posted invoice is corrected by a credit note (one marked posted by
+mistake can be put back, "Marking an invoice posted can be undone"), and a credited line keeps its
+quantity, price, per and tax code. An amended quantity changes what is billed only: the
 BOL, the order and stock keep theirs. An issued credit note is amended or voided under the same
 rule, a reason kept and nothing after posting: its quantities and price credits stay within what the
 invoice has left to credit, and a line that put goods back into stock keeps its quantity.
@@ -4123,7 +4216,7 @@ Migration `20270116200000_charge_items_income_accounts.sql`; `InvoiceStore.inser
 `InvoiceService.createManualInvoice`; `ReferenceHandlers`.
 
 A shipment's lines name no account, so a second table on the same screen says which account each
-style's items, bought-in items, pallets, order charges and freight go to, and the rest take the
+style's items, bought-in items, pallets, order charges, freight and deposits go to, and the rest take the
 default. Why: with one account for every shipped line, accounting re-coded each one by hand to
 split sales by product. It goes by style number, not by style and flute, as accounts are split by
 what is sold. `income_account_rules`, migration `20270211102221_supplier_bills_and_accounts.sql`.

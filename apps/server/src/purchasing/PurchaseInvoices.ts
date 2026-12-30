@@ -302,6 +302,11 @@ export class PurchaseInvoices extends Context.Service<
       ids: ReadonlyArray<number>,
       postingRef: string,
     ) => Effect.Effect<ReadonlyArray<PurchaseInvoiceSummary>, NotFound | InvalidState, CurrentUser>;
+    /** Posted ones wait for posting again, and can change; why, who and when are kept. */
+    readonly undoPosted: (
+      ids: ReadonlyArray<number>,
+      reason: string,
+    ) => Effect.Effect<ReadonlyArray<PurchaseInvoiceSummary>, NotFound | InvalidState, CurrentUser>;
   }
 >()("rl-one/purchasing/PurchaseInvoices") {
   static readonly layer = Layer.effect(
@@ -462,7 +467,9 @@ export class PurchaseInvoices extends Context.Service<
                pi.currency_code AS "currencyCode", pi.notes, pi.status,
                pi.posted_at AS "postedAt",
                (SELECT u.name FROM auth_user u WHERE u.id = pi.posted_by) AS "postedByName",
-               pi.posting_ref AS "postingRef", pi.created_at AS "createdAt",
+               pi.posting_ref AS "postingRef", pi.unposted_at AS "unpostedAt",
+               (SELECT u.name FROM auth_user u WHERE u.id = pi.unposted_by) AS "unpostedByName",
+               pi.unposted_reason AS "unpostedReason", pi.created_at AS "createdAt",
                (SELECT u.name FROM auth_user u WHERE u.id = pi.created_by) AS "createdByName",
                t.total::float8 AS total, x.tax::float8 AS tax,
                (t.total + x.tax)::float8 AS payable, t.variance::float8 AS variance,
@@ -1467,6 +1474,41 @@ export class PurchaseInvoices extends Context.Service<
         return postingTotals(lines, { documentTaxes: taxes });
       });
 
+      const undoPosted = Effect.fn("PurchaseInvoices.undoPosted")(
+        function* (ids: ReadonlyArray<number>, reason: string) {
+          const unique = [...new Set(ids)];
+          const locked = yield* sql`
+            SELECT id, type, status, currency_code AS "currencyCode" FROM purchase_invoices
+            WHERE id IN ${sql.in(unique)} ORDER BY id FOR UPDATE
+          `.pipe(Effect.flatMap(decodeInvoiceLocks), Effect.orDie);
+          const found = new Map(locked.map((row) => [row.id, row]));
+          for (const id of unique) {
+            const row = found.get(id);
+            if (!row) return yield* new NotFound({ entity: "PurchaseInvoice", key: String(id) });
+            if (row.status !== "posted") {
+              return yield* new InvalidState({
+                entity: "PurchaseInvoice",
+                key: String(id),
+                message: "The invoice is not posted",
+              });
+            }
+          }
+          yield* sql`
+            UPDATE purchase_invoices
+            SET status = 'entered', posted_at = NULL, posted_by = NULL, posting_ref = '',
+                unposted_at = now(), unposted_by = ${yield* actorId}, unposted_reason = ${reason},
+                updated_at = now()
+            WHERE id IN ${sql.in(unique)}
+          `.pipe(Effect.orDie);
+          return yield* sql`${summarySelect} WHERE pi.id IN ${sql.in(unique)} ORDER BY pi.id`.pipe(
+            Effect.flatMap(decodeSummaries),
+            Effect.orDie,
+          );
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
       return PurchaseInvoices.of({
         unallocated,
         receivedNotInvoiced,
@@ -1483,6 +1525,7 @@ export class PurchaseInvoices extends Context.Service<
         exportLines,
         get,
         markPosted,
+        undoPosted,
       });
     }),
   );

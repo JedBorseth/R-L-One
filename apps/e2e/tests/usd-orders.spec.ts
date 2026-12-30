@@ -72,10 +72,23 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
   await expect(dialog).toBeHidden({ timeout: 15_000 });
 
   const invoices = await rpc<
-    ReadonlyArray<{ readonly currencyCode: string; readonly exchangeRate: number | null }>
+    ReadonlyArray<{
+      readonly invoiceNo: number;
+      readonly currencyCode: string;
+      readonly exchangeRate: number | null;
+    }>
   >(request, "listInvoices", { customerCode: code, salesOrderNo: order.orderNo });
   expect(invoices).toHaveLength(1);
   expect(invoices[0]).toMatchObject({ currencyCode: "USD", exchangeRate: order.exchangeRate });
+
+  // Crediting it, every amount says it is US dollars.
+  const { invoiceNo } = invoices[0]!;
+  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  await page.goto(`/invoices/${invoiceNo}`);
+  await page.getByRole("button", { name: "Raise credit note" }).click();
+  const credit = page.getByRole("dialog", { name: "Raise credit note" });
+  await credit.getByRole("button", { name: "Credit everything left" }).click();
+  await expect(credit.getByTestId("credit-total")).toContainText("USD");
 });
 
 test("a US$ order's pallet price is seen and set in US dollars, at entry and once saved", async ({

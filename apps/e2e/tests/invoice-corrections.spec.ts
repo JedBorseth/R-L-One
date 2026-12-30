@@ -143,7 +143,7 @@ test("a credit shows the full unit price, and only the value earlier credits lef
   const credit = await rpc<Invoice>(request, "createCreditNote", {
     invoiceNo,
     narrative: "ZZ overcharged",
-    returnGoods: false,
+    goodsBack: "not_returned",
     lines: [{ invoiceLineId: lineId, quantity: 100, price: 0.1 }],
   });
 
@@ -177,7 +177,7 @@ test("an issued credit note is amended, then voided, with a reason", async ({ pa
   const { invoiceNo: creditNo } = await rpc<Invoice>(request, "createCreditNote", {
     invoiceNo,
     narrative: "ZZ damaged",
-    returnGoods: false,
+    goodsBack: "not_returned",
     lines: [{ invoiceLineId: lineId, quantity: 50 }],
   });
   await rpc(request, "issueInvoices", { invoiceNos: [creditNo] });
@@ -211,4 +211,116 @@ test("a tax rate of three decimals prints in full", async ({ page, request }) =>
   const { invoiceNo } = await pendingInvoice(request, { ratePct: 9.975 });
   await page.goto(`/invoices/${invoiceNo}`);
   await expect(page.locator("main")).toContainText("(9.975%)");
+});
+
+test("a credit on account needs no invoice, says so, and is issued like any other", async ({
+  page,
+  request,
+}) => {
+  const { code } = await pendingInvoice(request, { ratePct: 10 });
+  await page.goto("/invoices");
+  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "New credit on account" }).click();
+  const dialog = page.getByRole("dialog", { name: "New credit on account" });
+  await expect(dialog).toContainText("Not checked against an invoice");
+  const search = page.getByPlaceholder("Search customer name or code…");
+  await dialog.getByRole("combobox", { name: "Customer" }).click();
+  await search.fill(code);
+  await page.getByRole("option", { name: new RegExp(code) }).click();
+  await expect(search).toBeHidden();
+  await dialog.getByLabel("Old invoice no.").fill("ZZ-OLD-77");
+  await dialog.getByLabel("Description, line 1").fill("ZZ cartons short");
+  await dialog.getByLabel("Quantity, line 1").fill("20");
+  await dialog.getByLabel("Price, line 1", { exact: true }).fill("1.5");
+  await expect(dialog.getByTestId("credit-on-account-total")).toContainText("33.00");
+  // No reason, no credit.
+  await dialog.getByRole("button", { name: "Raise credit note" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Say why");
+  await dialog.getByLabel("Reason").fill("ZZ short on the old invoice");
+  await dialog.getByRole("button", { name: "Raise credit note" }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+
+  const [note] = await rpc<ReadonlyArray<{ readonly invoiceNo: number; readonly total: number }>>(
+    request,
+    "listInvoices",
+    { customerCode: code, type: "credit_note" },
+  );
+  expect(note!.total).toBe(33);
+  await rpc(request, "issueInvoices", { invoiceNos: [note!.invoiceNo] });
+  await page.goto(`/invoices/${note!.invoiceNo}`);
+  await expect(page.locator("main")).toContainText(
+    "On account, not checked against an invoice: old invoice ZZ-OLD-77",
+  );
+});
+
+test("a percentage is credited on every line, and the credit names its replacement", async ({
+  page,
+  request,
+}) => {
+  // 100 at 2.00, and 10% tax.
+  const { code, invoiceNo } = await pendingInvoice(request, { ratePct: 10 });
+  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  await page.goto(`/invoices/${invoiceNo}`);
+  await page.getByRole("button", { name: "Raise credit note" }).click();
+  const dialog = page.getByRole("dialog", { name: "Raise credit note" });
+  await dialog.getByRole("radio", { name: "Percentage" }).click();
+  await dialog.getByLabel("Percentage to credit on every line").fill("15");
+  await expect(dialog.getByLabel("Percentage to credit on line 1")).toHaveValue("15");
+  await expect(dialog.getByTestId("credit-total")).toContainText("33.00");
+  await dialog.getByLabel("Reason").fill("ZZ late delivery");
+  await dialog.getByRole("button", { name: "Raise credit note" }).click();
+  await expect(page).toHaveURL(/\/invoices\/9\d{5}$/, { timeout: 15_000 });
+  await expect(page.locator("main")).toContainText("(15% credited)");
+
+  const replacement = await rpc<Invoice>(request, "createManualInvoice", {
+    customerCode: code,
+    lines: [{ description: "ZZ billed again", quantity: 1, price: 30 }],
+  });
+  await page.getByRole("button", { name: "Replaced by" }).click();
+  const link = page.getByRole("dialog", { name: "Which invoice replaces it?" });
+  await link.getByLabel("Invoice number").fill(String(replacement.invoiceNo));
+  await link.getByRole("button", { name: "Save" }).click();
+  await expect(link).toBeHidden({ timeout: 15_000 });
+  await page
+    .getByRole("link", { name: String(replacement.invoiceNo), exact: true })
+    .first()
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/invoices/${replacement.invoiceNo}$`));
+  await expect(page.locator("main")).toContainText("Raised after credit");
+});
+
+test("tax charged by mistake is credited alone, on a posted invoice, and only once", async ({
+  page,
+  request,
+}) => {
+  // 100 at 2.00, and 10% tax: 20.00.
+  const { code, invoiceNo } = await pendingInvoice(request, { ratePct: 10 });
+  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  await rpc(request, "markInvoicesPosted", { invoiceNos: [invoiceNo], postingRef: "ZZ-TAX" });
+
+  await page.goto(`/invoices/${invoiceNo}`);
+  const dialog = page.getByRole("dialog", { name: "Raise credit note" });
+  await page.getByRole("button", { name: "Raise credit note" }).click();
+  await dialog.getByRole("radio", { name: "Tax only" }).click();
+  const tax = dialog.getByLabel("Tax to credit on line 1");
+  await tax.fill("20.01");
+  await dialog.getByLabel("Reason").fill("ZZ exempt customer");
+  await dialog.getByRole("button", { name: "Raise credit note" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("only $20.00");
+  await dialog.getByRole("button", { name: "Credit everything left" }).click();
+  await expect(tax).toHaveValue("20");
+  await expect(dialog.getByTestId("credit-total")).toContainText("20.00");
+  await dialog.getByRole("button", { name: "Raise credit note" }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+
+  const notes = await rpc<
+    ReadonlyArray<{ readonly goodsTotal: number; readonly taxTotal: number }>
+  >(request, "listInvoices", { customerCode: code, type: "credit_note" });
+  expect(notes).toMatchObject([{ goodsTotal: 0, taxTotal: 20 }]);
+
+  // The goods can still be credited, with no tax left to go with them.
+  await page.goto(`/invoices/${invoiceNo}`);
+  await page.getByRole("button", { name: "Raise credit note" }).click();
+  await dialog.getByRole("button", { name: "Credit everything left" }).click();
+  await expect(dialog.getByTestId("credit-total")).toContainText("200.00");
 });

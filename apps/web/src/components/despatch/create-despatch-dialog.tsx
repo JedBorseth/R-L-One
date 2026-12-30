@@ -82,6 +82,7 @@ import {
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
+import { BilledAheadShort } from "./billed-ahead-short";
 import { canShipBlind, deliverToLabel, draftLabel, type ReadyRow } from "./model";
 import { despatchPalletCount, grossWeightEstimate, palletWeightHint } from "./pallet-weight";
 import { useDespatchCustomer } from "./use-despatch-customer";
@@ -761,6 +762,18 @@ export function CreateDespatchBody({
                           )
                         }
                       </form.Subscribe>
+                      {closeShort[r.id] && (
+                        <form.Subscribe selector={(state) => state.values.quantities[i]}>
+                          {(quantity) =>
+                            shipsShort(r, quantity) && (
+                              <BilledAheadShort
+                                billedAhead={r.line.billedAheadQty}
+                                shipping={quantity ?? 0}
+                              />
+                            )
+                          }
+                        </form.Subscribe>
+                      )}
                     </td>
                     <td className="text-right">
                       <form.Field name={`linePallets[${i}]`}>

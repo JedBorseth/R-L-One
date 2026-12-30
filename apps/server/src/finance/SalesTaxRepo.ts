@@ -25,6 +25,10 @@ const GroupRow = Schema.Struct({
   taxRatePct: Schema.Number,
   goodsValue: Schema.Number,
   taxValue: Schema.Number,
+  /** The taxes it is made of where that is recorded: a credit of one tax alone. */
+  taxSplit: Schema.NullOr(
+    Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.Number })),
+  ),
 });
 /** One supplier invoice's tax at one code; `taxCode` null for one with no tax recorded. */
 const PaidRow = Schema.Struct({
@@ -82,10 +86,13 @@ export class SalesTaxRepo extends Context.Service<
                  (CASE WHEN i.currency_code = ${HOME_CURRENCY} THEN 1
                        ELSE i.exchange_rate END)::float8 AS rate,
                  l.tax_code AS "taxCode", l.tax_rate_pct::float8 AS "taxRatePct",
-                 sum(l.goods_value)::float8 AS "goodsValue", sum(l.tax_value)::float8 AS "taxValue"
+                 sum(l.goods_value)::float8 AS "goodsValue", sum(l.tax_value)::float8 AS "taxValue",
+                 (array_agg(l.tax_split))[1] AS "taxSplit"
           FROM invoices i JOIN invoice_lines l ON l.invoice_id = i.id
           WHERE i.status IN ('issued', 'posted') AND ${dated}
-          GROUP BY i.id, l.tax_code, l.tax_rate_pct
+          -- A line whose taxes are recorded stands alone.
+          GROUP BY i.id, l.tax_code, l.tax_rate_pct,
+                   CASE WHEN l.tax_split IS NOT NULL THEN l.id END
           ORDER BY i.invoice_no, min(l.line_no)
         `.pipe(Effect.flatMap(decodeGroups), Effect.orDie);
         const [pending] = yield* sql`
@@ -137,7 +144,15 @@ export class SalesTaxRepo extends Context.Service<
           const goods = inHome(group.goodsValue);
           sales += (isCredit ? -1 : 1) * Math.round(goods * 100);
           for (const tax of taxBreakdown(
-            [{ ...group, goodsValue: goods, taxValue: inHome(group.taxValue) }],
+            [
+              {
+                ...group,
+                goodsValue: goods,
+                taxValue: inHome(group.taxValue),
+                taxSplit:
+                  group.taxSplit?.map((part) => ({ ...part, value: inHome(part.value) })) ?? null,
+              },
+            ],
             codes,
           )) {
             const taxCode = tax.taxCode ?? "";

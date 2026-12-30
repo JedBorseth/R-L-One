@@ -86,7 +86,7 @@ const InvoiceRow = Schema.Struct({
   type: Schema.String,
   status: Schema.String,
   customerCode: Schema.String,
-  returnGoods: Schema.Boolean,
+  restocked: Schema.Boolean,
 });
 const decodeInvoices = Schema.decodeUnknownEffect(Schema.Array(InvoiceRow));
 
@@ -606,7 +606,7 @@ export class CustomerReturns extends Context.Service<
           }
           const [invoice] = yield* sql`
             SELECT id, invoice_no AS "invoiceNo", type, status, customer_code AS "customerCode",
-                   return_goods AS "returnGoods"
+                   goods_back IS NOT DISTINCT FROM 'restocked' AS restocked
             FROM invoices WHERE despatch_no = ${ret.despatchNo}
           `.pipe(Effect.flatMap(decodeInvoices), Effect.orDie);
           if (!invoice) {
@@ -640,15 +640,20 @@ export class CustomerReturns extends Context.Service<
           }
           const reason = CUSTOMER_RETURN_REASON_LABELS[ret.reason];
           const note = yield* invoices
-            .createCreditNote({
-              invoiceNo: invoice.invoiceNo,
-              narrative: input.narrative?.trim() || `Return ${ret.id}: ${reason}`,
-              creditRef: input.creditRef?.trim() || `Return ${ret.id}`,
-              // The return took the goods back already.
-              returnGoods: false,
-              ...(input.creditDate ? { creditDate: input.creditDate } : {}),
-              lines: lines.map((l) => ({ invoiceLineId: l.invoiceLineId!, quantity: l.quantity })),
-            })
+            .createCreditNote(
+              {
+                invoiceNo: invoice.invoiceNo,
+                narrative: input.narrative?.trim() || `Return ${ret.id}: ${reason}`,
+                creditRef: input.creditRef?.trim() || `Return ${ret.id}`,
+                ...(input.creditDate ? { creditDate: input.creditDate } : {}),
+                lines: lines.map((l) => ({
+                  invoiceLineId: l.invoiceLineId!,
+                  quantity: l.quantity,
+                })),
+              },
+              // The return took the goods back already, and says where they went.
+              { onReturn: true },
+            )
             .pipe(Effect.catchTag("UnknownReference", Effect.die));
           yield* sql`
             UPDATE customer_returns
@@ -676,7 +681,8 @@ export class CustomerReturns extends Context.Service<
           if (creditNoteNo !== null) {
             const [note] = yield* sql`
               SELECT id, invoice_no AS "invoiceNo", type, status,
-                     customer_code AS "customerCode", return_goods AS "returnGoods"
+                     customer_code AS "customerCode",
+                     goods_back IS NOT DISTINCT FROM 'restocked' AS restocked
               FROM invoices WHERE invoice_no = ${creditNoteNo}
             `.pipe(Effect.flatMap(decodeInvoices), Effect.orDie);
             if (!note) return yield* new NotFound({ entity: "Invoice", key: String(creditNoteNo) });
@@ -690,7 +696,7 @@ export class CustomerReturns extends Context.Service<
             if (note.status === "void") {
               return yield* fail(`Credit note ${creditNoteNo} is void`);
             }
-            if (note.returnGoods) {
+            if (note.restocked) {
               return yield* fail(
                 `Credit note ${creditNoteNo} took goods back into stock itself: linking it would count them twice`,
               );

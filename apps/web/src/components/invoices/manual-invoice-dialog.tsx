@@ -136,6 +136,8 @@ interface LineValues {
   partNo?: string;
   /** An order line's quantity left to invoice. */
   maxQuantity?: number;
+  /** An order line's own price per its own unit: less is never charged when the goods ship. */
+  orderPrice?: { readonly price: number; readonly priceUnitCode: string };
 }
 
 /** A line picked from the order: an order line or an order charge. */
@@ -167,6 +169,9 @@ const linesFromOrder = (order: InvoiceableOrder): Array<LineValues> => [
       partNo: l.partNo,
       fromOrder: `Order line ${order.orderNo}/${l.lineNo}`,
       maxQuantity: l.leftToInvoice,
+      ...(l.price === null
+        ? {}
+        : { orderPrice: { price: l.price, priceUnitCode: l.priceUnitCode } }),
     }),
   ),
   ...order.charges.map(
@@ -1153,6 +1158,19 @@ function Lines({
                               >
                                 {priceSourceLabel[source]}
                               </div>
+                            ) : null
+                          }
+                        </form.Subscribe>
+                        <form.Subscribe selector={(s) => s.values.lines[i]}>
+                          {(line) =>
+                            line?.orderPrice !== undefined &&
+                            line.price !== undefined &&
+                            line.priceUnitCode === line.orderPrice.priceUnitCode &&
+                            line.price < line.orderPrice.price ? (
+                              <p role="note" className="text-warning-ink mt-0.5 text-[11px]">
+                                Below the order's {line.orderPrice.price}: the rest is never billed.
+                                For a deposit, use New deposit on the order.
+                              </p>
                             ) : null
                           }
                         </form.Subscribe>

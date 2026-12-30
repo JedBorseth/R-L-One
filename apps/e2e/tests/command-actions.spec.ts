@@ -57,6 +57,7 @@ test("opens every other create form over the current page", async ({ page }) => 
     ["New supplier", "New supplier"],
     ["New stock job", "New stock job"],
     ["New manual invoice", "New manual invoice"],
+    ["New credit on account", "New credit on account"],
     ["Adjust stock", "Adjust stock"],
     ["New stock part", "New part"],
     ["New stocktake", "New stocktake"],

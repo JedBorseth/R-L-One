@@ -7,7 +7,7 @@ import type {
 } from "@rl-one/domain";
 import { companyAddressLines } from "@/lib/company-address";
 import { fileNameOf, namedInFile } from "@/lib/file-name";
-import { formatDate, formatInteger, formatNumber, formatRate } from "@/lib/format";
+import { amount, formatDate, formatInteger, formatNumber, formatRate } from "@/lib/format";
 
 /**
  * What an invoice or credit note says, word for word, for the printed document
@@ -84,10 +84,16 @@ export const shipmentFacts = (inv: InvoiceDetail): ReadonlyArray<readonly [strin
   return facts;
 };
 
-/** "+10% plussage · 5% discount", "Price credit", or null for a plain line. */
+/** A tax credit's taxes and amounts: "PST 7.00". */
+const taxPartsText = (line: InvoiceLine) =>
+  line.taxParts
+    .map((part) => (part.taxValue === null ? part.name : `${part.name} ${amount(part.taxValue)}`))
+    .join(", ");
+
+/** "+10% plussage · 5% discount", "Price credit", "Tax only: PST 7.00", or null for a plain line. */
 export const lineAdjustments = (line: InvoiceLine): string | null => {
   const parts = [
-    line.priceCredit ? "Price credit" : null,
+    line.taxCredit ? `Tax only: ${taxPartsText(line)}` : line.priceCredit ? "Price credit" : null,
     line.plussagePct > 0 ? `+${formatNumber(line.plussagePct)}% plussage` : null,
     line.discountPct > 0 ? `${formatNumber(line.discountPct)}% discount` : null,
   ].filter((p): p is string => p !== null);
@@ -102,6 +108,22 @@ export const invoiceTaxLabel = (tax: Pick<InvoiceTax, "name" | "ratePct">): stri
   tax.name === "No tax" || tax.name.includes("%")
     ? tax.name
     : `${tax.name} ${formatRate(tax.ratePct)}%`;
+
+/** What a tax was charged on ("on 200.00"), or null where only tax was credited. */
+export const taxedGoods = (tax: Pick<InvoiceTax, "goodsValue" | "taxValue">): number | null =>
+  tax.goodsValue === 0 && tax.taxValue !== 0 ? null : tax.goodsValue;
+
+/**
+ * What a credit note credits, under its title: its invoice, the old system's invoice typed on
+ * one on account, or the account. Null on an invoice.
+ */
+export const creditsText = (
+  inv: Pick<InvoiceDetail, "type" | "creditedInvoiceNo" | "onAccount" | "oldInvoiceNo">,
+): string | null => {
+  if (inv.type !== "credit_note") return null;
+  if (inv.creditedInvoiceNo !== null) return `Against invoice ${inv.creditedInvoiceNo}`;
+  return inv.oldInvoiceNo ? `Against invoice ${inv.oldInvoiceNo}` : "On account";
+};
 
 /**
  * A line's Tax cell: the taxes its code charges, from the invoice's tax summary, joined with
