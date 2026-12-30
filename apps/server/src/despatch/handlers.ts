@@ -1,5 +1,6 @@
 import {
   CurrentUser,
+  type DeliveryProblem,
   type DespatchableLine,
   type DespatchDetail,
   type DespatchHistoryLine,
@@ -25,6 +26,7 @@ import {
 } from "../shared/Contacts.ts";
 import { forViewer } from "../shared/followFilters.ts";
 import { offsetPage, onRows } from "../shared/Paging.ts";
+import { DeliveryFollowUps } from "../transport/DeliveryFollowUps.ts";
 import { DeliveryRequirements } from "./DeliveryRequirements.ts";
 import { DespatchHistory } from "./DespatchHistory.ts";
 import { DespatchService } from "./DespatchService.ts";
@@ -73,6 +75,7 @@ const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDeta
         invoiceAddress: nameOnly(d.invoiceAddress),
         deliveryInstructions: withoutContacts(d.deliveryInstructions),
         callAheadNote: withoutContacts(d.callAheadNote),
+        deliveryProblem: problemWithoutContacts(d.deliveryProblem),
         delivery: d.delivery && deliveryWithoutContacts(d.delivery),
         pastDeliveries: d.pastDeliveries.map((p) => ({
           ...deliveryWithoutContacts(p),
@@ -89,6 +92,16 @@ const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDeta
           })),
         },
       };
+
+const problemWithoutContacts = (problem: DeliveryProblem | null): DeliveryProblem | null =>
+  problem && {
+    ...problem,
+    note: withoutContacts(problem.note),
+    resolution: problem.resolution && {
+      ...problem.resolution,
+      note: withoutContacts(problem.resolution.note),
+    },
+  };
 
 /** As a despatch note, a draft shows staff without `contacts.view` its addresses by name only. */
 const visibleDraft = <E, R>(effect: Effect.Effect<DraftDespatch, E, R>) =>
@@ -163,7 +176,12 @@ const visibleAll = <E, R>(effect: Effect.Effect<ReadonlyArray<DespatchSummary>, 
     return despatches.map((d) => ({
       ...d,
       ...(prices ? {} : { invoiceTotal: null }),
-      ...(contacts ? {} : { callAheadNote: withoutContacts(d.callAheadNote) }),
+      ...(contacts
+        ? {}
+        : {
+            callAheadNote: withoutContacts(d.callAheadNote),
+            deliveryProblem: problemWithoutContacts(d.deliveryProblem),
+          }),
     }));
   });
 
@@ -175,6 +193,9 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
     const requirements = yield* DeliveryRequirements;
     const drafts = yield* DraftDespatches;
     const proofEmails = yield* ProofEmails;
+    const followUps = yield* DeliveryFollowUps;
+    /** A BOL just written to, so there. */
+    const found = (despatchNo: number) => despatches.get(despatchNo).pipe(Effect.orDie);
     return {
       listDespatchableLines: (input) => visibleLines(forViewer(input, despatches.listDespatchable)),
       pageDespatchableLines: (input) =>
@@ -191,6 +212,10 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
       setDespatchDelivery: (input) => visible(despatches.setDelivery(input)),
       setDespatchFreight: ({ despatchNo, freight }) =>
         visible(despatches.setFreight(despatchNo, freight)),
+      resolveDeliveryProblem: ({ despatchNo, note }) =>
+        visible(followUps.resolve(despatchNo, note).pipe(Effect.andThen(found(despatchNo)))),
+      setReadyForPickup: ({ despatchNo, ready }) =>
+        visible(followUps.setReady(despatchNo, ready).pipe(Effect.andThen(found(despatchNo)))),
       uploadProofOfDelivery: (input) => proofs.upload(input),
       /** The despatch with the record of the email just sent or tried (docs/email.md). */
       emailProofOfDelivery: ({ despatchNo }) =>
@@ -248,6 +273,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
       ),
       ProofOfDeliveryStore.layer,
       ProofEmails.layer,
+      DeliveryFollowUps.layer,
       DespatchHistory.layer,
       DeliveryRequirements.layer.pipe(
         Layer.provide(OrderLineAmendments.layer),

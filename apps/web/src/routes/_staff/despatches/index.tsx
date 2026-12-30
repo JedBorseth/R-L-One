@@ -20,6 +20,8 @@ export const Route = createFileRoute("/_staff/despatches/")({
     status: literal(despatchStatuses),
     /** "missing": only confirmed despatches still waiting for their signed proof of delivery. */
     proof: literal(["missing"] as const),
+    /** "open": only BOLs whose delivery went wrong and nobody has dealt with yet. */
+    problem: literal(["open"] as const),
     /** The shipped lines view's own filters. */
     bol: number,
     style: code,

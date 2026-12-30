@@ -148,6 +148,7 @@ const base = (
     itemCount: over.lines.filter((l) => !l.isCharge).length,
     chargesTotal: null,
     taxCheck: null,
+    deliveryProblem: null,
     invoiceAddress: new PrintedAddress({
       name: "ZZ Acme Produce Ltd.",
       lines: ["Accounts Payable", "4455 ZZ Farm Road"],

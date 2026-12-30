@@ -91,6 +91,24 @@ const TestUserRow = Layer.effectDiscard(
   }),
 );
 
+/**
+ * Someone who enters orders, to be an order's `created_by` where a test's delivery goes wrong.
+ * With nobody to tell of it, everyone in Sales is told, those of tests running beside it too.
+ */
+export const orderEntry = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const id = "zz-order-entry";
+  yield* sql`
+    INSERT INTO auth_user (id, name, email, email_verified)
+    VALUES (${id}, 'ZZ Order entry', 'zz-order-entry@rlpackaging.ca', true)
+    ON CONFLICT DO NOTHING
+  `;
+  yield* sql`
+    INSERT INTO staff_roles (user_id, role) VALUES (${id}, 'readonly') ON CONFLICT DO NOTHING
+  `;
+  return id;
+}).pipe(Effect.orDie);
+
 /** Calls made as `testUser`, the way the website's `/rpc` proxy sends them. */
 export const signedIn = RpcClient.withHeaders({
   [STAFF_USER_HEADER]: JSON.stringify(testUser),

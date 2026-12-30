@@ -24,7 +24,8 @@ dates, which stay as you switch.
 (method and carrier), Trip, Invoice, Invoice status, Invoice total (with `prices.view`), Status
 (Confirmed or Cancelled) and Proof of delivery. **Search** finds part of a BOL or invoice number,
 or a customer's code or name. Also filters by **Status** and **Proof of delivery: Missing**, for
-confirmed BOLs with no signed proof yet. More rows load as you scroll. Click a row to open
+confirmed BOLs with no signed proof yet, and **Delivery problem: To deal with**, for
+[deliveries that went wrong](deliveries-with-a-problem.md), which adds a **Problem** column. More rows load as you scroll. Click a row to open
 [its page](bol-page.md).
 
 **By shipped line**, one row per line shipped: Shipped, Due, BOL, Customer PO, Order, Code,

@@ -5,18 +5,34 @@ import type {
   ManualInvoiceLineDefaults,
   StaffUser,
 } from "@rl-one/domain";
+import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 
 /**
  * Invoices as `user` may see them. Every amount on an invoice is a selling value, so staff
  * without `prices.view` get the totals, prices, goods and tax blanked; line costs need
  * `costs.view`.
  */
-export const redactInvoiceSummary = (user: StaffUser, invoice: InvoiceSummary): InvoiceSummary =>
-  user.can("prices.view")
+export const redactInvoiceSummary = (user: StaffUser, row: InvoiceSummary): InvoiceSummary => {
+  const invoice = withoutProblemContacts(user, row);
+  return user.can("prices.view")
     ? invoice
     : { ...invoice, goodsTotal: null, taxTotal: null, total: null, chargesTotal: null };
+};
 
-export const redactInvoice = (user: StaffUser, invoice: InvoiceDetail): InvoiceDetail => {
+/** What was wrong at the door may name a phone number, hidden from the shop floor. */
+const withoutProblemContacts = <I extends InvoiceSummary>(user: StaffUser, invoice: I): I =>
+  invoice.deliveryProblem === null || seesContacts(user)
+    ? invoice
+    : {
+        ...invoice,
+        deliveryProblem: {
+          ...invoice.deliveryProblem,
+          note: withoutContacts(invoice.deliveryProblem.note),
+        },
+      };
+
+export const redactInvoice = (user: StaffUser, row: InvoiceDetail): InvoiceDetail => {
+  const invoice = withoutProblemContacts(user, row);
   const prices = user.can("prices.view");
   const costs = user.can("costs.view");
   if (prices && costs) return invoice;

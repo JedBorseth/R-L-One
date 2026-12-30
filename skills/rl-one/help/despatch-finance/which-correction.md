@@ -16,6 +16,7 @@ What you do depends on what is wrong and how far the invoice has got.
 | Quantity billed, price, per, tax, cost, PO, date or notes wrong, invoice **Issued** | [Amend](amend-an-issued-invoice.md) with a reason | `invoices.amend` |
 | Anything wrong, invoice **Posted** | [Credit note](raise-a-credit-note.md), and a manual invoice if more is owed | `invoices.credit` |
 | The driver couldn't deliver and brought the load back, to go again | [Not delivered](not-delivered.md), then put the BOL on another trip | `despatch.edit` |
+| The load was short, damaged or refused | [Deal with the problem](deliveries-with-a-problem.md): a return, a credit note, or say why neither is needed | `despatch.edit`, `invoices.credit` |
 | Who received it, or how the delivery went, is recorded wrong | [Correct delivery record](change-a-delivery-record.md) on the BOL | `despatch.edit` |
 | The customer sent goods back | [Record a return](record-a-customer-return.md) on the BOL, then [credit it](credit-a-return.md) | `despatch.edit`, `invoices.credit` |
 | Manual invoice raised in error, **To issue** | [Void](void-an-invoice.md) | `invoices.credit` |

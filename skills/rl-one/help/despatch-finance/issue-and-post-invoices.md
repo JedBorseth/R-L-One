@@ -24,7 +24,10 @@ Delivery and invoicing → **Invoices**. Needs `invoices.issue` (Accounts, Manag
 5. If a **Tax warning** names invoices sent to another province but taxed at the customer's code,
    check those first ([Correct a pending invoice](correct-a-pending-invoice.md)). You can issue
    them all the same.
-6. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
+6. If a **delivery warning** names invoices whose goods were short, damaged, refused or not
+   delivered, open them and [deal with the delivery](deliveries-with-a-problem.md) first, or issue
+   them all the same. **Mark posted** warns too.
+7. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
 
 Each goes into an accounting period: the open period its date falls in, or the current one
 if that period is closed. From now on a change needs an [amendment](amend-an-issued-invoice.md)

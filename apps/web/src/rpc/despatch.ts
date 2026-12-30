@@ -97,6 +97,13 @@ export const setDespatchBlindAtom = RlOneClient.mutation("setDespatchBlind");
 /** Change how a despatch goes: its delivery method, window, freight terms, call-ahead, carrier. */
 export const setDespatchDeliveryAtom = RlOneClient.mutation("setDespatchDelivery");
 
+/** A delivery problem needs nothing more, or is open again. Its invoice warns while it is open. */
+export const deliveryProblemKeys = [despatchKey, "invoices"];
+export const resolveDeliveryProblemAtom = RlOneClient.mutation("resolveDeliveryProblem");
+
+/** A customer pickup is packed and waiting, or is not after all. */
+export const setReadyForPickupAtom = RlOneClient.mutation("setReadyForPickup");
+
 /** Upload (or replace) a despatch's signed proof of delivery. */
 export const uploadProofOfDeliveryAtom = RlOneClient.mutation("uploadProofOfDelivery");
 

@@ -41,6 +41,8 @@ size's movements one row per save; the list shows the last count on each row.
 | Booking reversed | `StockReceipts.reverse` (`returnEmptyPallets`): what the booking took, at what it cost | `pallet_use` in, reference "… reversed" |
 | Amended booking that adds a pallet | `StockReceipts.amend` when it makes a new pallet | `pallet_use` out |
 | Reused | **Add reused** (`addReusedPallets`), at $0, no PO | `pallet_reuse` |
+| Collected at a delivery | Counted on the delivery record by the driver or the office (`collectEmptyPallets`), at $0 ([transport.md](transport.md)) | `pallet_reuse`, reference "Collected on BOL n" |
+| Collected count corrected down | The delivery record is changed; never below 0 | `adjustment` out, same reference |
 | Broken or used otherwise | **Take off** (`takeOffEmptyPallets`) with the reason; never more than on hand | `adjustment`, reference "Empty pallets taken off" |
 | Bought | A PO line for the size's part, received in goods in as any part | `goods_receipt` |
 

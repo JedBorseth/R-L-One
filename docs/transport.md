@@ -344,6 +344,8 @@ phone (375 px wide) first.
   JPEG receipt, and a second, smaller one for the customer: the BOL number, the customer's
   PO, when it was delivered, who received it and the signature, without the photo, the
   location, the note or who drove.
+- **Counts.** On a short load the driver can say how many of each line arrived, and on any
+  delivery how many empty pallets came back ("Quantities and empty pallets").
 - **Proof of delivery.** The receipt becomes the BOL's proof of delivery
   (`delivery-<despatch>.jpg`), unless someone has already uploaded a signed scan by hand,
   which is kept. The BOL shows who received it, the outcome and the note. The trip
@@ -397,13 +399,77 @@ received it and the note change; the signature, the times and the place stay as 
 - **No email goes out on a change.** The BOL says so when the customer was already emailed.
 
 The delivery that stands is the BOL's row in `stop_deliveries`; attempts and earlier records are
-rows in `delivery_history`. Neither needs a trip, so a delivery by a carrier or a pickup can be
-recorded the same way later (`DeliveryRecords.sign` and `fail` take a null trip). A failed stop
+rows in `delivery_history`. Neither needs a trip, so a delivery by a carrier or a pickup is
+recorded the same way (below; `DeliveryRecords.sign` and `fail` take a null trip). A failed stop
 points at its attempt (`trip_stops.not_delivered_id`), and only the others must be unique per BOL.
 
 Code: `apps/server/src/transport/DeliveryRecords.ts`,
 `apps/web/src/components/delivery/delivery-record-dialogs.tsx`, migration
 `20270210033104_not_delivered_and_changed_deliveries.sql`.
+
+### Recording a delivery from the office
+
+A BOL that goes by carrier, or that the customer picks up, is on no trip, so no driver records it.
+**Record delivery** under Proof of delivery on the BOL does (`recordDeliveryWithoutTrip`,
+`despatch.edit`), with the same outcomes: all good, short, damaged, refused or not delivered. It
+takes when it happened, who received it, a note (needed for anything but all good), the counts
+below, and a scan or photo of the signed BOL if there is one.
+
+- **A pickup is signed on screen.** The customer signs with a mouse, finger or pen; the receipt
+  drawn from it becomes the proof of delivery, unless a scan is there or is added.
+- **Nobody is emailed.** The owner's rule emails our own trucks' deliveries only.
+- **Not for our own truck.** A BOL that goes on our truck is recorded on its trip, by its driver or
+  by the office in the driver's place. With no trip it is refused: put it on one, or change how it
+  goes.
+- **Correct delivery record** changes it afterwards, as any other.
+
+### Quantities and empty pallets
+
+Both are optional, in driver mode, in Record delivery and when a record is corrected.
+
+- **How many arrived.** On a short delivery, each line of the BOL has a box for how many came. A
+  line left blank came in full, or nobody counted. They are kept with the record
+  (`stop_deliveries.short_lines`) and shown on the BOL; stock, the order and the invoice don't
+  change, since a return or credit note does that.
+- **Empty pallets collected.** Counted by size, for the sizes RL stocks
+  ([empty-pallets.md](empty-pallets.md)). They go into stock when the delivery is saved, at $0 like
+  pallets added by hand, with the reference "Collected on BOL …". Correcting the count moves stock
+  by the difference; changing the record to Not delivered takes them off again.
+
+### Deliveries with a problem
+
+A delivery that was short, damaged or refused, or a carrier or pickup load that was not delivered,
+stays open until someone deals with it. One definition (`DELIVERY_PROBLEM` in
+`apps/server/src/transport/deliveryProblems.ts`) feeds everything here. A load that came back on
+our own truck is not one: it waits on the delivery board for another trip.
+
+- **Dealt with** by a customer return on the BOL, by a credit note on its invoice raised after the
+  delivery, or by **Nothing more needed** on the BOL with a reason (`resolveDeliveryProblem`,
+  `delivery_problem_resolutions`), which can be opened again. Voiding the credit note or
+  cancelling the return opens it again too, and so does correcting the outcome or the quantities
+  after someone closed it.
+- **A complaint** can be raised from the BOL's note about it, with what went wrong as its notes. It
+  records what the customer said and doesn't close the problem.
+- **The queue.** "Deliveries with a problem" under Waiting on you counts the open ones for staff
+  with `despatch.edit`, `orders.edit` or `invoices.issue`, and opens BOLs filtered to them.
+- **Who is told.** The customer's rep and whoever entered the order, as a **Problems** notice.
+  Whoever watches the BOL or its order hears of it as a change to a record they watch. With none of
+  them, everyone with the Sales role is told ([notifications.md](notifications.md)).
+- **The invoice warns.** While it is open, the invoice's page and panel and the Issue and Post
+  dialogs say what went wrong. Nothing is blocked: accounts decide.
+
+### Ready for pickup
+
+A BOL the customer picks up has **Ready for pickup** (`setReadyForPickup`, `despatch.edit`) until
+its delivery is recorded. It records who marked it and when, and tells the same people as above and
+the watchers. RL One then shows a message to copy: the PO, the lines, the pallets and weight, the
+BOL number and RL's address. **RL One emails the customer nothing**: whether it should is the
+owner's to decide ([departures.md](departures.md), "Waiting on a decision"). Changing the BOL to
+another delivery method clears the mark.
+
+Code: `DriverService.recordWithoutTrip`, `apps/server/src/transport/DeliveryFollowUps.ts`,
+`apps/web/src/components/delivery/`, `apps/web/src/components/despatch/delivery-problem.tsx` and
+`ready-for-pickup.tsx`, migration `20270210072112_delivery_problems_and_pickup.sql`.
 
 ### Emailing the proof of delivery
 

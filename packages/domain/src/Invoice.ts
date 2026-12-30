@@ -19,6 +19,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { DeliveryOutcome } from "./Delivery.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { PieceMeasures } from "./PriceUnit.ts";
 import { inDifferentProvinces } from "./Province.ts";
@@ -213,6 +214,18 @@ export const InvoiceSummary = Schema.Struct({
    * customer's, for `invoiceTaxWarning`; null on every other.
    */
   taxCheck: Schema.NullOr(InvoiceTaxCheck),
+  /**
+   * The BOL it bills was short, damaged, refused or not delivered, and no return, credit or
+   * decision deals with it yet (`invoiceDeliveryWarning`); null on every other. Void invoices and
+   * credit notes have none.
+   */
+  deliveryProblem: Schema.NullOr(
+    Schema.Struct({
+      despatchNo: RowId,
+      outcome: DeliveryOutcome,
+      note: Schema.String,
+    }),
+  ),
 });
 export type InvoiceSummary = typeof InvoiceSummary.Type;
 

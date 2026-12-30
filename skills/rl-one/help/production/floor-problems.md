@@ -84,7 +84,8 @@ too. A fixed problem can't be answered again.
   (Overview, Production, Shop floor and Purchasing dashboards; not for read-only staff).
 - **The job's page**: "Problems from the shop floor", with each photo. The photo is also in the
   job's **Documents**.
-- **Notification settings**: "Problems on the shop floor" is its own row, to turn the push off.
+- **Notification settings**: the **Problems** row turns the push off (for problems with
+  deliveries too).
 
 ## Good to know
 

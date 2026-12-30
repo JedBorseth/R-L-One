@@ -31,6 +31,7 @@ import {
   periodLabel,
 } from "@/rpc/finance";
 import { invoicesKey, issueInvoicesMutation, markInvoicesPostedMutation } from "@/rpc/invoices";
+import { BatchDeliveryWarning } from "./invoice-delivery-warning";
 import { formatBatchValue } from "./invoice-table";
 import { BatchTaxWarning } from "./invoice-tax-warning";
 
@@ -275,6 +276,7 @@ export function ConfirmBatchDialog({
         </div>
 
         {action === "issue" && <BatchTaxWarning rows={rows} />}
+        <BatchDeliveryWarning rows={rows} />
 
         {!post && (
           <div className="grid gap-2">

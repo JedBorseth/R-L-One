@@ -794,6 +794,11 @@ export const RPC_PERMISSIONS = {
   recordDelivery: "signedIn",
   recordNotDelivered: "signedIn",
   changeDelivery: "signedIn",
+  // What a carrier delivered or a customer picked up, entered by the office.
+  recordDeliveryWithoutTrip: "despatch.edit",
+  setReadyForPickup: "despatch.edit",
+  // Whoever deals with a delivery that went wrong: despatch, the order desk or accounts.
+  resolveDeliveryProblem: ["despatch.edit", "orders.edit", "invoices.issue"],
   markStopCalled: "signedIn",
   confirmCollection: "signedIn",
   markQuickStopDone: "signedIn",

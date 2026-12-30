@@ -28,7 +28,7 @@ import { Sequences, StockLedger } from "../src/shared/index.ts";
 import { DriverHandlers } from "../src/transport/driverHandlers.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
 import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, orderEntry, testLayer, zz } from "./support.ts";
 
 /**
  * Emailing the proof of delivery (docs/transport.md, "Emailing the proof of delivery"): only to
@@ -110,8 +110,9 @@ const scene = (options: { on: boolean; siteEmail: string; count?: number }) =>
     for (let i = 0; i < (options.count ?? 1); i++) {
       const orderNo = yield* (yield* Sequences).next("sales_order");
       yield* sql`
-        INSERT INTO sales_orders (order_no, customer_code, customer_po, delivery_address_id)
-        VALUES (${orderNo}, ${customerCode}, 'PO-ZZ1', ${site!.id})
+        INSERT INTO sales_orders (order_no, customer_code, customer_po, delivery_address_id,
+                                  created_by)
+        VALUES (${orderNo}, ${customerCode}, 'PO-ZZ1', ${site!.id}, ${yield* orderEntry})
       `;
       const [line] = yield* sql`
         INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,

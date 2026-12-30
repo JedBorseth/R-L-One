@@ -67,7 +67,7 @@ const draftOf = (about: ComplaintAbout | undefined, complaint: Complaint | undef
   despatchNo: String(complaint ? (complaint.despatchNo ?? "") : (about?.despatchNo ?? "")),
   reasonCode: complaint?.reasonCode ?? "",
   raisedOn: complaint?.raisedOn ?? todayIso(),
-  notes: complaint?.notes ?? "",
+  notes: complaint?.notes ?? about?.notes ?? "",
 });
 
 /**

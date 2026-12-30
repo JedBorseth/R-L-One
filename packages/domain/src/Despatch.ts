@@ -24,9 +24,11 @@ import {
 import { CreditStatus } from "./Customer.ts";
 import {
   DeliveryMethod,
+  DeliveryProblem,
   DeliveryTerms,
   DeliveryTermsInput,
   PastDelivery,
+  RECEIPT_NOTE_MAX,
   StopDelivery,
 } from "./Delivery.ts";
 import { FreightLine, FreightLineInput } from "./Freight.ts";
@@ -361,6 +363,10 @@ export const DespatchSummary = Schema.Struct({
   /** The delivery trip it is a stop on, and that trip's date; null when on none. */
   tripNo: Schema.NullOr(Schema.Int),
   tripDate: Schema.NullOr(IsoDate),
+  /** Short, damaged, refused or not delivered; null when nothing went wrong. */
+  deliveryProblem: Schema.NullOr(DeliveryProblem),
+  /** A customer pickup packed and waiting for the customer: when that was said; null until then. */
+  readyForPickupAt: Schema.NullOr(Schema.Date),
 });
 export type DespatchSummary = typeof DespatchSummary.Type;
 
@@ -501,6 +507,8 @@ export const DespatchDetail = Schema.Struct({
   freight: Schema.NullOr(FreightLine),
   /** Emailing the proof of delivery to the customer, and the emails sent. */
   proofEmailing: ProofEmailing,
+  /** Who said it is ready for the customer to pick up. */
+  readyForPickupBy: Schema.NullOr(Schema.String),
 });
 export type DespatchDetail = typeof DespatchDetail.Type;
 
@@ -545,6 +553,8 @@ export const PageDespatchesPayload = Schema.Struct({
   to: Schema.optionalKey(IsoDate),
   /** Only confirmed despatches with no proof of delivery uploaded yet. */
   missingProof: Schema.optionalKey(Schema.Boolean),
+  /** Only BOLs whose delivery problem nobody has dealt with yet. */
+  openProblem: Schema.optionalKey(Schema.Boolean),
   sort: Schema.optionalKey(ListSort(despatchSorts)),
   ...PageRequest,
 });
@@ -891,6 +901,30 @@ export class DespatchRpcs extends RpcGroup.make(
   }),
   Rpc.make("setDespatchFreight", {
     payload: SetDespatchFreightPayload,
+    success: DespatchDetail,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Say that a delivery problem needs no return and no credit, and why; `note: null` opens it
+   * again. A problem a return or credit note already deals with is refused.
+   */
+  Rpc.make("resolveDeliveryProblem", {
+    payload: {
+      despatchNo: DespatchNo,
+      note: Schema.NullOr(
+        Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(RECEIPT_NOTE_MAX)),
+      ),
+    },
+    success: DespatchDetail,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * A customer pickup is packed and waiting (or is not after all): the customer's rep, whoever
+   * entered the order and its watchers are told, so someone tells the customer. RL One does not
+   * email the customer itself.
+   */
+  Rpc.make("setReadyForPickup", {
+    payload: { despatchNo: DespatchNo, ready: Schema.Boolean },
     success: DespatchDetail,
     error: Schema.Union([NotFound, InvalidState]),
   }),

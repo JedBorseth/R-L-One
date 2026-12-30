@@ -14,7 +14,10 @@ Each BOL keeps one signed proof of delivery (POD), so anyone can show the custom
 - **Driver mode**: when our driver records a delivery, the phone makes a signed receipt
   (signature, who received it, outcome, note, photo, location) and it becomes the BOL's proof
   of delivery automatically ([record a delivery](record-a-delivery.md)).
-- **Upload**: for carriers and pickups, scan or photograph the signed BOL and upload it.
+- **Record delivery** on the BOL, for a carrier or a customer pickup: add the signed BOL as a file,
+  or have the customer sign on screen for a pickup
+  ([Record a delivery from the office](record-delivery-from-the-office.md)).
+- **Upload**: just the file, with nothing said about how the delivery went.
 
 ## Upload a signed BOL
 
@@ -50,5 +53,6 @@ The old system keeps no proof of delivery; the signed BOL stays on paper.
 
 ## Related
 
+- [Record a delivery from the office](record-delivery-from-the-office.md)
 - [Driver mode](driver-mode.md)
 - [Email proof of delivery to the customer](email-proof-of-delivery.md)

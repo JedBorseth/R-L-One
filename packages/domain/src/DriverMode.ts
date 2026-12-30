@@ -4,7 +4,13 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { CollectionTrip } from "./CollectionTrip.ts";
 import { InvalidState, IsoDate, NotFound, RowId, ValidationFailed } from "./Common.ts";
-import { DeliveryOutcome, RECEIPT_NOTE_MAX, RECEIVER_NAME_MAX, SignedOutcome } from "./Delivery.ts";
+import {
+  DeliveryCounts,
+  DeliveryOutcome,
+  RECEIPT_NOTE_MAX,
+  RECEIVER_NAME_MAX,
+  SignedOutcome,
+} from "./Delivery.ts";
 import { PROOF_MAX_BYTES } from "./Despatch.ts";
 import { GeoPoint } from "./Geo.ts";
 import { Driver, TransportCode } from "./Transport.ts";
@@ -32,6 +38,10 @@ export const DriverDay = Schema.Struct({
   driver: Schema.NullOr(Driver),
   trips: Schema.Array(Trip),
   collectionTrips: Schema.Array(CollectionTrip),
+  /** The empty pallet sizes in stock, to count those collected. Missing on a day kept on a phone. */
+  palletSizes: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ code: Schema.String, description: Schema.String })),
+  ),
 });
 export type DriverDay = typeof DriverDay.Type;
 
@@ -46,6 +56,12 @@ export type GetDriverDayPayload = typeof GetDriverDayPayload.Type;
 /** The largest customer's copy of a delivery receipt, in bytes (1 MB): it is emailed. */
 export const CUSTOMER_COPY_MAX_BYTES = 1024 * 1024;
 
+const Receipt = Schema.Uint8ArrayFromBase64.check(
+  Schema.makeFilter((bytes: Uint8Array) =>
+    bytes.length > 0 && bytes.length <= PROOF_MAX_BYTES ? undefined : "At most 5 MB",
+  ),
+);
+
 /**
  * A delivery recorded at the door. `receipt` is the proof of delivery the phone draws (a
  * JPEG with the despatch, who signed, the outcome, the signature, the photo and the
@@ -58,13 +74,10 @@ export const RecordDeliveryPayload = Schema.Struct({
   receiverName: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(RECEIVER_NAME_MAX)),
   /** Required when the outcome is not "delivered". */
   note: Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX)),
+  ...DeliveryCounts,
   location: Schema.NullOr(GeoPoint),
   capturedAt: Schema.Date,
-  receipt: Schema.Uint8ArrayFromBase64.check(
-    Schema.makeFilter((bytes: Uint8Array) =>
-      bytes.length > 0 && bytes.length <= PROOF_MAX_BYTES ? undefined : "At most 5 MB",
-    ),
-  ),
+  receipt: Receipt,
   /**
    * The customer's copy (a JPEG): the BOL number, when it was delivered, who received it and
    * the signature, without the photo, the location or the driver's note. It is what the
@@ -114,8 +127,34 @@ export const ChangeDeliveryPayload = Schema.Struct({
   note: Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX)),
   /** Why it is being changed, if there is anything to say. */
   reason: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX))),
+  /** Left out, the counts stay as they were (short lines only while it is still short). */
+  ...DeliveryCounts,
 });
 export type ChangeDeliveryPayload = typeof ChangeDeliveryPayload.Type;
+
+/**
+ * What became of a BOL that went on none of our trips: a carrier took it, or the customer
+ * picked it up (docs/transport.md, "Recording a delivery from the office").
+ */
+export const RecordDeliveryWithoutTripPayload = Schema.Struct({
+  despatchNo: RowId,
+  outcome: DeliveryOutcome,
+  /** Who received it; required unless not delivered. */
+  receiverName: Schema.String.check(Schema.isMaxLength(RECEIVER_NAME_MAX)),
+  /** Required when anything but all good; why, when not delivered. */
+  note: Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX)),
+  ...DeliveryCounts,
+  /** When it was delivered or picked up; not in the future. */
+  capturedAt: Schema.Date,
+  /**
+   * The receipt drawn from a signature on screen (a JPEG), as in driver mode: the BOL's proof
+   * of delivery unless one was uploaded by hand. A signed BOL is uploaded as a file instead.
+   */
+  receipt: Schema.optionalKey(Receipt),
+  /** The same record sent again is saved once. */
+  idempotencyKey: Schema.String.check(Schema.isMinLength(8), Schema.isMaxLength(100)),
+});
+export type RecordDeliveryWithoutTripPayload = typeof RecordDeliveryWithoutTripPayload.Type;
 
 export class DriverRpcs extends RpcGroup.make(
   Rpc.make("getDriverDay", {
@@ -139,6 +178,16 @@ export class DriverRpcs extends RpcGroup.make(
   Rpc.make("recordNotDelivered", {
     payload: RecordNotDeliveredPayload,
     success: Trip,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * What became of a BOL a carrier took or the customer picked up, from the office. Refused for
+   * one on a trip or going on our own truck (its driver records it), and once a delivery is
+   * recorded: `changeDelivery` is for that. Nobody outside RL is emailed.
+   */
+  Rpc.make("recordDeliveryWithoutTrip", {
+    payload: RecordDeliveryWithoutTripPayload,
+    success: Schema.Void,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**

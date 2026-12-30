@@ -1,6 +1,7 @@
 import {
   type CreateDespatchPayload,
   type CurrentUser,
+  DeliveryProblem,
   DeliveryTerms,
   DespatchAddress,
   DespatchableLine,
@@ -45,6 +46,7 @@ import { KEPT_QTY, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { DELIVERY_PROBLEM_JSON, OPEN_PROBLEM } from "../transport/deliveryProblems.ts";
 import {
   DELIVERY_COLUMNS,
   DELIVERY_JOIN,
@@ -73,7 +75,8 @@ const SUMMARY_COLUMNS = `
   i.total::float8 AS "invoiceTotal", i.exchange_rate::float8 AS "invoiceExchangeRate",
   d.created_at AS "createdAt", d.blind,
   pr.uploaded_at AS "proofUploadedAt",
-  ts.trip_no AS "tripNo", tr.trip_date::text AS "tripDate"`;
+  ts.trip_no AS "tripNo", tr.trip_date::text AS "tripDate",
+  ${DELIVERY_PROBLEM_JSON} AS "deliveryProblem", d.ready_for_pickup_at AS "readyForPickupAt"`;
 
 const SUMMARY_FROM = `
   despatch_notes d
@@ -142,7 +145,14 @@ const LINE_SELECT = `
 const decodeDespatchable = Schema.decodeUnknownEffect(
   Schema.Array(DespatchableLine.mapFields(({ maxQuantity, overUnderPct, ...rest }) => rest)),
 );
-const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(DespatchSummary));
+const decodeSummaries = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      ...DespatchSummary.fields,
+      deliveryProblem: Schema.NullOr(Schema.toCodecJson(DeliveryProblem)),
+    }),
+  ),
+);
 const decodeJsonLines = decodeJsonRows(DespatchLine);
 const decodePrinted = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -154,6 +164,7 @@ const decodePrinted = Schema.decodeUnknownEffect(
       proofContentType: Schema.NullOr(ProofContentType),
       proofSizeBytes: Schema.NullOr(Schema.Int),
       proofUploadedBy: Schema.NullOr(Schema.String),
+      readyForPickupBy: Schema.NullOr(Schema.String),
       freightMethod: Schema.NullOr(FreightLineMethod),
       freightDescription: Schema.NullOr(Schema.String),
       freightAmount: Schema.NullOr(Schema.Number),
@@ -487,6 +498,7 @@ export class DespatchService extends Context.Service<
       const summarySelect = sql.literal(`SELECT ${SUMMARY_COLUMNS} FROM ${SUMMARY_FROM}`);
 
       const missingProof = sql`d.status = 'confirmed' AND pr.despatch_no IS NULL`;
+      const openProblem = sql.literal(`d.status = 'confirmed' AND ${OPEN_PROBLEM}`);
       const hasOrder = (orderNo: number) =>
         sql`EXISTS (SELECT 1 FROM despatch_lines dl
                     JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
@@ -536,6 +548,7 @@ export class DespatchService extends Context.Service<
           ...(input.to === undefined ? [] : [sql`d.despatch_date <= ${input.to}::date`]),
           ...(input.orderNo === undefined ? [] : [hasOrder(input.orderNo)]),
           ...(input.missingProof === true ? [missingProof] : []),
+          ...(input.openProblem === true ? [openProblem] : []),
           ...(search
             ? [
                 sql`(d.despatch_no::text ILIKE ${pattern} OR i.invoice_no::text ILIKE ${pattern}
@@ -574,6 +587,7 @@ export class DespatchService extends Context.Service<
                  c.delivery_instructions AS "deliveryInstructions",
                  pr.file_name AS "proofFileName", pr.content_type AS "proofContentType",
                  pr.size_bytes AS "proofSizeBytes", pu.name AS "proofUploadedBy",
+                 rfp.name AS "readyForPickupBy",
                  d.freight_method AS "freightMethod",
                  d.freight_description AS "freightDescription",
                  d.freight_amount::float8 AS "freightAmount",
@@ -585,6 +599,7 @@ export class DespatchService extends Context.Service<
           FROM ${sql.literal(SUMMARY_FROM)}
           LEFT JOIN delivery_addresses da ON da.id = d.delivery_address_id
           LEFT JOIN auth_user pu ON pu.id = pr.uploaded_by
+          LEFT JOIN auth_user rfp ON rfp.id = d.ready_for_pickup_by
           ${sql.literal(DELIVERY_JOIN)}
           WHERE d.despatch_no = ${despatchNo}
         `.pipe(Effect.orDie);
@@ -625,6 +640,7 @@ export class DespatchService extends Context.Service<
                   amount: proof.freightAmount,
                 },
           proofEmailing,
+          readyForPickupBy: proof.readyForPickupBy,
         };
         return detail;
       });
@@ -1660,7 +1676,13 @@ export class DespatchService extends Context.Service<
         const columns = {
           ...(fields.deliveryMethod === undefined
             ? {}
-            : { delivery_method: fields.deliveryMethod }),
+            : {
+                delivery_method: fields.deliveryMethod,
+                // No longer waiting here for the customer.
+                ...(fields.deliveryMethod === "pickup"
+                  ? {}
+                  : { ready_for_pickup_at: null, ready_for_pickup_by: null }),
+              }),
           ...(fields.deliveryWindow === undefined
             ? {}
             : { delivery_window: fields.deliveryWindow }),

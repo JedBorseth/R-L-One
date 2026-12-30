@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { INVOICE_PROBLEM_JSON } from "../transport/deliveryProblems.ts";
 import { dueDate } from "./dueDate.ts";
 import { type TaxCodeInfo, taxBreakdown } from "./taxBreakdown.ts";
 
@@ -187,7 +188,8 @@ export const SUMMARY_COLUMNS = `
                        FROM invoice_lines tl WHERE tl.invoice_id = i.id))
     FROM delivery_addresses ta
     WHERE ta.id = i.delivery_address_id AND (ta.region, ta.country) <> (c.region, c.country)
-  ) END AS "taxCheck"`;
+  ) END AS "taxCheck",
+  ${INVOICE_PROBLEM_JSON} AS "deliveryProblem"`;
 
 export const SUMMARY_FROM = `
   invoices i

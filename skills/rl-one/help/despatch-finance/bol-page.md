@@ -28,13 +28,20 @@ with something in it is tinted and shows how many; see
   confirmed, **Emailed to the customer** lists each proof of delivery email (Automatic or Sent
   by hand) and each that didn't go out, with why ("Proof of delivery not emailed: no email
   address"). A load that came back shows **Not delivered**, why, and the trip it is going again on
-  or that it waits for one ([Not delivered](not-delivered.md)). **Earlier records** lists the
+  or that it waits for one ([Not delivered](not-delivered.md)). Also how many of a short line
+  arrived and the empty pallets collected. **Earlier records** lists the
   attempts and records before the one that stands.
 - **Lines**: Customer PO, Order / line, Job, Item, Description, Quantity, Closed line (Yes when it
   shipped the line in full) and Pallets. The job opens the job, and the item opens the item at
   the version shipped (a stock part opens its stock page).
 - **Returns**: goods the customer sent back against this BOL.
 - **Complaints**: what the customer [complained about](../sales/complaints.md) on this BOL, when they have.
+
+Above the tabs, when they apply:
+
+- **What went wrong**: a delivery that was short, damaged or refused, until someone
+  [deals with it](deliveries-with-a-problem.md).
+- **Ready for pickup**, on a BOL the customer picks up ([customer pickups](customer-pickup.md)).
 
 ## Buttons
 
@@ -47,6 +54,9 @@ On a confirmed BOL, depending on your permissions:
 | **Raise complaint** | [Records a complaint](../sales/complaints.md) about this shipment | `orders.edit` |
 | **Change freight** | [Changes the freight line](change-delivery-or-freight.md), while the invoice is pending | `despatch.edit`, `prices.view` |
 | **Change delivery** | [Changes method, window, terms, carrier](change-delivery-or-freight.md) | `despatch.edit` |
+| **Record delivery** | [Records what a carrier or the customer did](record-delivery-from-the-office.md), on a BOL that isn't on a trip | `despatch.edit` |
+| **Ready for pickup** | [Says a pickup is packed and waiting](customer-pickup.md) | `despatch.edit` |
+| **Nothing more needed…** | [Closes a delivery problem](deliveries-with-a-problem.md) with a reason | `despatch.edit`, `orders.edit` or `invoices.issue` |
 | **Email proof of delivery** | [Emails the customer the signed copy](email-proof-of-delivery.md) (a driver-mode delivery, to a customer switched on) | `despatch.edit` |
 | **Correct delivery record** | [Puts right what was recorded at the door](change-a-delivery-record.md) | `despatch.edit` |
 | **Not delivered** | [Says the load came back](not-delivered.md), from its trip's day until a delivery is recorded | `despatch.edit` |

@@ -28,9 +28,9 @@ export function SignaturePad({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ratio = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = Math.round(rect.width * ratio);
-    canvas.height = Math.round(rect.height * ratio);
+    // Its size as laid out: a dialog still zooming in would measure smaller.
+    canvas.width = Math.round(canvas.clientWidth * ratio);
+    canvas.height = Math.round(canvas.clientHeight * ratio);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.scale(ratio, ratio);
@@ -42,7 +42,8 @@ export function SignaturePad({
 
   const point = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    const { clientLeft, clientTop } = e.currentTarget;
+    return { x: e.clientX - rect.left - clientLeft, y: e.clientY - rect.top - clientTop };
   };
 
   const clear = () => {

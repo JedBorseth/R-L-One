@@ -61,6 +61,12 @@ Pallets that board or other deliveries arrive on and are kept: click **Add reuse
 size, type how many and, if you like, a note (the delivery). They are added at no cost and need no
 PO. Board itself is still received by sheets in [Receive goods](receive-goods.md).
 
+## Pallets collected at a delivery
+
+Empty pallets a customer hands back, counted by the driver at the door or by the office on
+[Record delivery](../despatch-finance/record-delivery-from-the-office.md), are added by themselves
+at no cost: don't add them again here. The **History** of the size shows "Collected on BOL …".
+
 ## Take pallets off
 
 Broken pallets, or pallets used for anything but finished goods: click **Take off**, pick the size,

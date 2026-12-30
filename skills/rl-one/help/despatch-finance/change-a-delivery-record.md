@@ -23,8 +23,10 @@ For a delivery recorded on the wrong stop, with the wrong name, or as all good w
 
 1. Pick what happened: **All good**, **Short**, **Damaged**, **Refused** or **Not delivered**.
 2. Correct **Received by** and the note. Anything but all good needs a note.
-3. **Why change it?** is optional, and helps whoever reads it later.
-4. **Save change**.
+3. Correct how many of each line arrived (when short) and the empty pallets collected. A changed
+   pallet count moves RL's stock of empty pallets by the difference.
+4. **Why change it?** is optional, and helps whoever reads it later.
+5. **Save change**.
 
 ## What happens
 
@@ -36,6 +38,8 @@ For a delivery recorded on the wrong stop, with the wrong name, or as all good w
 
 ## Good to know
 
+- A problem someone had closed opens again when you change the outcome or how many arrived, unless
+  it is now all good ([Deliveries with a problem](deliveries-with-a-problem.md)).
 - The customer isn't emailed about a change. If they were already emailed the proof of delivery,
   RL One says so: let them know yourself.
 - "BOL … is on RT-… now, to go again": take it off that trip first.

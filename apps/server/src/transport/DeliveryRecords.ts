@@ -1,5 +1,6 @@
 import {
   type ChangeDeliveryPayload,
+  CollectedPallets,
   CurrentUser,
   DeliveryOutcome,
   DRIVER_CHANGE_MINUTES,
@@ -7,6 +8,7 @@ import {
   type GeoPoint,
   InvalidState,
   NotFound,
+  ShortLine,
   type SignedOutcome,
   tripLabel,
   ValidationFailed,
@@ -16,6 +18,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { collectEmptyPallets } from "../shared/EmptyPalletUse.ts";
+import { StockLedger } from "../shared/StockLedger.ts";
+import { DeliveryFollowUps } from "./DeliveryFollowUps.ts";
 
 const decodeNos = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ despatchNo: Schema.Int })),
@@ -35,9 +40,40 @@ const Standing = Schema.Struct({
   receiverName: Schema.String,
   note: Schema.String,
   recordedBy: Schema.NullOr(Schema.String),
+  shortLines: Schema.Array(ShortLine),
+  emptyPallets: Schema.Array(CollectedPallets),
   /** It arrived within `DRIVER_CHANGE_MINUTES`. */
   recent: Schema.Boolean,
 });
+const decodeEmpties = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ emptyPallets: Schema.Array(CollectedPallets) })),
+);
+const decodeShipped = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int, quantity: Schema.Number })),
+);
+const decodeCodes = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ code: Schema.String })),
+);
+
+/** What was counted at the door, as it is kept: each line and each pallet size once, in order. */
+interface Counts {
+  readonly shortLines: ReadonlyArray<ShortLine>;
+  readonly emptyPallets: ReadonlyArray<CollectedPallets>;
+}
+const NOTHING_COUNTED: Counts = { shortLines: [], emptyPallets: [] };
+const sameShortLines = (a: Counts, b: Counts) =>
+  a.shortLines.length === b.shortLines.length &&
+  a.shortLines.every((line, i) => {
+    const other = b.shortLines[i]!;
+    return line.despatchLineId === other.despatchLineId && line.delivered === other.delivered;
+  });
+const samePallets = (a: Counts, b: Counts) =>
+  a.emptyPallets.length === b.emptyPallets.length &&
+  a.emptyPallets.every((pallets, i) => {
+    const other = b.emptyPallets[i]!;
+    return pallets.code === other.code && pallets.quantity === other.quantity;
+  });
+
 const decodeStanding = Schema.decodeUnknownEffect(Schema.Array(Standing));
 
 /** The file name a receipt from driver mode is stored under; a later receipt replaces it. */
@@ -50,6 +86,10 @@ export interface SignedDelivery {
   readonly outcome: SignedOutcome;
   readonly receiverName: string;
   readonly note: string;
+  /** What each short line got; only with the outcome `short`. */
+  readonly shortLines?: ReadonlyArray<ShortLine> | undefined;
+  /** Empty pallets handed back: they go into empty pallet stock. */
+  readonly emptyPallets?: ReadonlyArray<CollectedPallets> | undefined;
   readonly location: GeoPoint | null;
   readonly capturedAt: Date;
   readonly recordedBy: string;
@@ -82,9 +122,11 @@ export class DeliveryRecords extends Context.Service<
      * Record a signed delivery. One that stood is kept in the history; an attempt that was not
      * delivered on the same trip stays there, and its stop is the BOL's again.
      */
-    readonly sign: (delivery: SignedDelivery) => Effect.Effect<void, InvalidState>;
+    readonly sign: (
+      delivery: SignedDelivery,
+    ) => Effect.Effect<void, InvalidState | ValidationFailed, CurrentUser>;
     /** Record that a load came back: its BOL is free for another trip. */
-    readonly fail: (delivery: FailedDelivery) => Effect.Effect<void, InvalidState>;
+    readonly fail: (delivery: FailedDelivery) => Effect.Effect<void, InvalidState, CurrentUser>;
     /** `changeDelivery`: correct what stands, keeping it as it was. */
     readonly change: (
       input: ChangeDeliveryPayload,
@@ -97,6 +139,8 @@ export class DeliveryRecords extends Context.Service<
     DeliveryRecords,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
+      const ledger = yield* StockLedger;
+      const followUps = yield* DeliveryFollowUps;
 
       const refuse = (despatchNo: number, message: string) =>
         new InvalidState({ entity: "Despatch", key: String(despatchNo), message });
@@ -118,9 +162,11 @@ export class DeliveryRecords extends Context.Service<
         sql`
           INSERT INTO delivery_history (despatch_no, trip_no, outcome, receiver_name, note,
                                         latitude, longitude, captured_at, recorded_by, recorded_at,
-                                        idempotency_key, replaced_at, replaced_by, replaced_reason)
+                                        idempotency_key, short_lines, empty_pallets,
+                                        replaced_at, replaced_by, replaced_reason)
           SELECT despatch_no, trip_no, outcome, receiver_name, note, latitude, longitude,
-                 captured_at, recorded_by, recorded_at, idempotency_key, now(), ${by}, ${reason}
+                 captured_at, recorded_by, recorded_at, idempotency_key, short_lines,
+                 empty_pallets, now(), ${by}, ${reason}
           FROM stop_deliveries WHERE despatch_no = ${despatchNo}
           RETURNING id
         `.pipe(
@@ -167,24 +213,96 @@ export class DeliveryRecords extends Context.Service<
           `.pipe(Effect.orDie);
       });
 
+      /** Checks what was counted against the BOL and the pallet sizes, and puts it in order. */
+      const checkCounts = Effect.fn("DeliveryRecords.checkCounts")(function* (
+        despatchNo: number,
+        outcome: SignedOutcome,
+        counts: Counts,
+      ) {
+        const invalid = (message: string) => new ValidationFailed({ message });
+        const { shortLines } = counts;
+        if (shortLines.length > 0) {
+          if (outcome !== "short")
+            return yield* invalid("Only a short delivery has lines that came up short");
+          if (new Set(shortLines.map((l) => l.despatchLineId)).size !== shortLines.length)
+            return yield* invalid("A line of the BOL is counted twice");
+          const shipped = new Map(
+            (yield* sql`
+              SELECT id, quantity::float8 AS quantity FROM despatch_lines
+              WHERE despatch_no = ${despatchNo}
+            `.pipe(Effect.flatMap(decodeShipped), Effect.orDie)).map((l) => [l.id, l.quantity]),
+          );
+          for (const { despatchLineId, delivered } of shortLines) {
+            const quantity = shipped.get(despatchLineId);
+            if (quantity === undefined)
+              return yield* invalid(`A line counted is not on BOL ${despatchNo}`);
+            if (delivered >= quantity)
+              return yield* invalid(
+                `A short line got less than the ${quantity} shipped: leave out one that arrived in full`,
+              );
+          }
+        }
+        const pallets = new Map<string, number>();
+        for (const { code, quantity } of counts.emptyPallets)
+          pallets.set(code, (pallets.get(code) ?? 0) + quantity);
+        if (pallets.size > 0) {
+          const known = new Set(
+            (yield* sql`
+              SELECT code FROM reference_codes
+              WHERE kind = 'pallet_type' AND code IN ${sql.in([...pallets.keys()])}
+            `.pipe(Effect.flatMap(decodeCodes), Effect.orDie)).map((row) => row.code),
+          );
+          const unknown = [...pallets.keys()].find((code) => !known.has(code));
+          if (unknown !== undefined) return yield* invalid(`There is no pallet size ${unknown}`);
+        }
+        return {
+          shortLines: [...shortLines]
+            .sort((a, b) => a.despatchLineId - b.despatchLineId)
+            .map(({ despatchLineId, delivered }) => ({ despatchLineId, delivered })),
+          emptyPallets: [...pallets]
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+            .map(([code, quantity]) => ({ code, quantity })),
+        } satisfies Counts;
+      });
+
       const sign = Effect.fn("DeliveryRecords.sign")(function* (d: SignedDelivery) {
+        const counts = yield* checkCounts(d.despatchNo, d.outcome, {
+          shortLines: d.shortLines ?? [],
+          emptyPallets: d.emptyPallets ?? [],
+        });
         yield* reclaimStop(d.despatchNo, d.tripNo);
+        const [before] = yield* sql`
+          SELECT empty_pallets AS "emptyPallets" FROM stop_deliveries
+          WHERE despatch_no = ${d.despatchNo}
+        `.pipe(Effect.flatMap(decodeEmpties), Effect.orDie);
         const past = yield* keepStanding(d.despatchNo, d.recordedBy, "Recorded again");
         if (past !== null) yield* keepReceipt(d.despatchNo, past);
         yield* sql`
           INSERT INTO stop_deliveries (despatch_no, trip_no, outcome, receiver_name, note,
                                        latitude, longitude, captured_at, recorded_by,
-                                       idempotency_key)
+                                       idempotency_key, short_lines, empty_pallets)
           VALUES (${d.despatchNo}, ${d.tripNo}, ${d.outcome}, ${d.receiverName}, ${d.note},
                   ${d.location?.lat ?? null}, ${d.location?.lng ?? null}, ${d.capturedAt},
-                  ${d.recordedBy}, ${d.idempotencyKey})
+                  ${d.recordedBy}, ${d.idempotencyKey},
+                  ${JSON.stringify(counts.shortLines)}::jsonb,
+                  ${JSON.stringify(counts.emptyPallets)}::jsonb)
           ON CONFLICT (despatch_no) DO UPDATE SET
             trip_no = excluded.trip_no, outcome = excluded.outcome,
             receiver_name = excluded.receiver_name, note = excluded.note,
             latitude = excluded.latitude, longitude = excluded.longitude,
             captured_at = excluded.captured_at, recorded_by = excluded.recorded_by,
-            recorded_at = now(), idempotency_key = excluded.idempotency_key
+            recorded_at = now(), idempotency_key = excluded.idempotency_key,
+            short_lines = excluded.short_lines, empty_pallets = excluded.empty_pallets
         `.pipe(Effect.orDie);
+        yield* collectEmptyPallets(
+          sql,
+          ledger,
+          d.despatchNo,
+          before?.emptyPallets ?? [],
+          counts.emptyPallets,
+        );
+        yield* followUps.reopen(d.despatchNo);
+        yield* followUps.tellOfProblem(d.despatchNo);
       });
 
       const fail = Effect.fn("DeliveryRecords.fail")(function* (d: FailedDelivery) {
@@ -202,6 +320,8 @@ export class DeliveryRecords extends Context.Service<
             `A delivery is recorded for BOL ${d.despatchNo} already: change it instead`,
           );
         yield* attempt(d);
+        yield* followUps.reopen(d.despatchNo);
+        yield* followUps.tellOfProblem(d.despatchNo);
       });
 
       const attempt = (d: FailedDelivery) =>
@@ -240,12 +360,14 @@ export class DeliveryRecords extends Context.Service<
               const [was] = yield* sql`
                 SELECT NULL::int AS "historyId", trip_no AS "tripNo", outcome,
                        receiver_name AS "receiverName", note, recorded_by AS "recordedBy",
+                       short_lines AS "shortLines", empty_pallets AS "emptyPallets",
                        recorded_at > now() - make_interval(mins => ${DRIVER_CHANGE_MINUTES}::int)
                          AS recent
                 FROM stop_deliveries WHERE despatch_no = ${despatchNo}
                 UNION ALL
                 SELECT * FROM (
-                  SELECT id, trip_no, outcome, receiver_name, note, recorded_by,
+                  SELECT id, trip_no, outcome, receiver_name, note, recorded_by, short_lines,
+                         empty_pallets,
                          recorded_at > now() - make_interval(mins => ${DRIVER_CHANGE_MINUTES}::int)
                   FROM delivery_history
                   WHERE despatch_no = ${despatchNo} AND replaced_at IS NULL
@@ -279,63 +401,103 @@ export class DeliveryRecords extends Context.Service<
                       ? "Say why it was not delivered"
                       : "Say what was wrong with the load",
                 });
-              if (was.outcome === outcome && was.receiverName === receiverName && was.note === note)
+              // Counts left out stay as they were; nobody is there to count for one that never
+              // arrived, and short lines go with the outcome.
+              const counts =
+                outcome === "not_delivered"
+                  ? NOTHING_COUNTED
+                  : yield* checkCounts(despatchNo, outcome, {
+                      shortLines: input.shortLines ?? (outcome === "short" ? was.shortLines : []),
+                      emptyPallets: input.emptyPallets ?? was.emptyPallets,
+                    });
+              if (
+                was.outcome === outcome &&
+                was.receiverName === receiverName &&
+                was.note === note &&
+                sameShortLines(was, counts) &&
+                samePallets(was, counts)
+              )
                 return;
-
-              if (was.historyId === null) {
-                const past = yield* keepStanding(despatchNo, user.id, reason);
-                if (outcome !== "not_delivered") {
-                  yield* sql`
-                    UPDATE stop_deliveries
-                    SET outcome = ${outcome}, receiver_name = ${receiverName}, note = ${note}
-                    WHERE despatch_no = ${despatchNo}
-                  `.pipe(Effect.orDie);
-                  return;
-                }
-                // It never arrived: its receipt is no proof of delivery, and its customer's copy
-                // goes with the record.
-                yield* keepReceipt(despatchNo, past!);
-                yield* sql`DELETE FROM stop_deliveries WHERE despatch_no = ${despatchNo}`.pipe(
-                  Effect.orDie,
-                );
-                yield* attemptFrom(past!, note, user.id);
-                return;
-              }
-
-              // The attempt it came back from: another reason for it, or it was delivered after all.
-              if (outcome === "not_delivered") {
-                yield* sql`
-                  INSERT INTO delivery_history (despatch_no, trip_no, outcome, note, latitude,
-                                                longitude, captured_at, recorded_by, recorded_at,
-                                                idempotency_key, replaced_at, replaced_by,
-                                                replaced_reason)
-                  SELECT despatch_no, trip_no, outcome, note, latitude, longitude, captured_at,
-                         recorded_by, recorded_at, idempotency_key, now(), ${user.id}, ${reason}
-                  FROM delivery_history WHERE id = ${was.historyId}
-                `.pipe(Effect.orDie);
-                yield* sql`
-                  UPDATE delivery_history SET note = ${note} WHERE id = ${was.historyId}
-                `.pipe(Effect.orDie);
-                return;
-              }
-              yield* reclaimStop(despatchNo, was.tripNo);
-              yield* sql`
-                UPDATE delivery_history
-                SET replaced_at = now(), replaced_by = ${user.id}, replaced_reason = ${reason}
-                WHERE id = ${was.historyId}
-              `.pipe(Effect.orDie);
-              yield* sql`
-                INSERT INTO stop_deliveries (despatch_no, trip_no, outcome, receiver_name, note,
-                                             latitude, longitude, captured_at, recorded_by,
-                                             recorded_at, idempotency_key)
-                SELECT despatch_no, trip_no, ${outcome}, ${receiverName}, ${note}, latitude,
-                       longitude, captured_at, ${user.id}, recorded_at,
-                       ${`change-${crypto.randomUUID()}`}
-                FROM delivery_history WHERE id = ${was.historyId}
-              `.pipe(Effect.orDie);
+              yield* collectEmptyPallets(
+                sql,
+                ledger,
+                despatchNo,
+                was.emptyPallets,
+                counts.emptyPallets,
+              );
+              yield* rewrite(was, { ...input, receiverName, note, reason }, counts, user.id);
+              // A wording fixed leaves what was decided about the problem alone.
+              if (was.outcome !== outcome || !sameShortLines(was, counts))
+                yield* followUps.reopen(despatchNo);
+              if (was.outcome !== outcome) yield* followUps.tellOfProblem(despatchNo);
             }),
           )
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+      });
+
+      /** Writes the corrected record over what stood (`was`), which is kept in the history. */
+      const rewrite = Effect.fn("DeliveryRecords.rewrite")(function* (
+        was: typeof Standing.Type,
+        input: ChangeDeliveryPayload & { readonly reason: string },
+        counts: Counts,
+        by: string,
+      ) {
+        const { despatchNo, outcome, receiverName, note, reason } = input;
+        if (was.historyId === null) {
+          const past = yield* keepStanding(despatchNo, by, reason);
+          if (outcome !== "not_delivered") {
+            yield* sql`
+              UPDATE stop_deliveries
+              SET outcome = ${outcome}, receiver_name = ${receiverName}, note = ${note},
+                  short_lines = ${JSON.stringify(counts.shortLines)}::jsonb,
+                  empty_pallets = ${JSON.stringify(counts.emptyPallets)}::jsonb
+              WHERE despatch_no = ${despatchNo}
+            `.pipe(Effect.orDie);
+            return;
+          }
+          // It never arrived: its receipt is no proof of delivery, and its customer's copy
+          // goes with the record.
+          yield* keepReceipt(despatchNo, past!);
+          yield* sql`DELETE FROM stop_deliveries WHERE despatch_no = ${despatchNo}`.pipe(
+            Effect.orDie,
+          );
+          yield* attemptFrom(past!, note, by);
+          return;
+        }
+
+        // The attempt it came back from: another reason for it, or it was delivered after all.
+        if (outcome === "not_delivered") {
+          yield* sql`
+            INSERT INTO delivery_history (despatch_no, trip_no, outcome, note, latitude,
+                                          longitude, captured_at, recorded_by, recorded_at,
+                                          idempotency_key, replaced_at, replaced_by,
+                                          replaced_reason)
+            SELECT despatch_no, trip_no, outcome, note, latitude, longitude, captured_at,
+                   recorded_by, recorded_at, idempotency_key, now(), ${by}, ${reason}
+            FROM delivery_history WHERE id = ${was.historyId}
+          `.pipe(Effect.orDie);
+          yield* sql`
+            UPDATE delivery_history SET note = ${note} WHERE id = ${was.historyId}
+          `.pipe(Effect.orDie);
+          return;
+        }
+        yield* reclaimStop(despatchNo, was.tripNo);
+        yield* sql`
+          UPDATE delivery_history
+          SET replaced_at = now(), replaced_by = ${by}, replaced_reason = ${reason}
+          WHERE id = ${was.historyId}
+        `.pipe(Effect.orDie);
+        yield* sql`
+          INSERT INTO stop_deliveries (despatch_no, trip_no, outcome, receiver_name, note,
+                                       latitude, longitude, captured_at, recorded_by,
+                                       recorded_at, idempotency_key, short_lines, empty_pallets)
+          SELECT despatch_no, trip_no, ${outcome}, ${receiverName}, ${note}, latitude,
+                 longitude, captured_at, ${by}, recorded_at,
+                 ${`change-${crypto.randomUUID()}`},
+                 ${JSON.stringify(counts.shortLines)}::jsonb,
+                 ${JSON.stringify(counts.emptyPallets)}::jsonb
+          FROM delivery_history WHERE id = ${was.historyId}
+        `.pipe(Effect.orDie);
       });
 
       /**

@@ -86,6 +86,12 @@ export const WorkQueues = Schema.Struct({
   linesReadyToShip: Schema.NullOr(Schema.Int),
   /** Confirmed despatches without their signed proof of delivery (`despatch.edit`). */
   despatchesMissingProof: Schema.NullOr(Schema.Int),
+  /**
+   * Deliveries short, damaged or refused, and carrier or pickup loads not delivered, with no
+   * return, credit or "nothing more needed" yet (`despatch.edit`, `orders.edit` or
+   * `invoices.issue`).
+   */
+  deliveriesWithProblem: Schema.NullOr(Schema.Int),
   /** Customers' quote and order requests waiting for an answer (`estimating.edit`). */
   customerRequests: Schema.NullOr(Schema.Int),
   /** Open CRM tasks assigned to the signed-in user, due on or before `asOf` (`sales.edit`). */
@@ -163,6 +169,8 @@ export const QUEUE_PERMISSIONS = {
   jobsToBookToStock: "production.book",
   linesReadyToShip: "despatch.edit",
   despatchesMissingProof: "despatch.edit",
+  // Despatch take the goods back, the order desk talk to the customer, accounts credit them.
+  deliveriesWithProblem: ["despatch.edit", "orders.edit", "invoices.issue"],
   customerRequests: "estimating.edit",
   myCrmTasksDue: "sales.edit",
   quotesAwaitingReply: "estimating.edit",
