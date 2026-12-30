@@ -463,7 +463,7 @@ layer(
 
   it.effect("adds trim under the cut-off only when told to track it anyway", () =>
     Effect.gen(function* () {
-      const { lots, board } = yield* setup;
+      const { sql, stock, lots, board } = yield* setup;
       const lot = {
         materialId: board.materialId,
         width16ths: 480,
@@ -486,6 +486,12 @@ layer(
       // The refused ones added nothing.
       const [left] = yield* lots.listBoardLots({ partId: added.partId });
       expect(left?.sheets).toBe(30);
+
+      // Sheets put on a trim part made inactive bring it back, or planning never suggests it.
+      yield* sql`UPDATE parts SET active = false WHERE id = ${added.partId}`;
+      const again = yield* lots.addTrimLot({ ...lot, quantity: 80 });
+      expect(again.partId).toBe(added.partId);
+      expect((yield* stock.getPart({ id: added.partId })).active).toBe(true);
     }),
   );
 
