@@ -139,6 +139,7 @@ import { Route as StaffSetupRollGradesRouteImport } from './routes/_staff/setup/
 import { Route as StaffSetupSequencesRouteImport } from './routes/_staff/setup/sequences'
 import { Route as StaffSetupSheetLimitsRouteImport } from './routes/_staff/setup/sheet-limits'
 import { Route as StaffSetupSupplierPricesRouteImport } from './routes/_staff/setup/supplier-prices'
+import { Route as StaffSetupTaxByProvinceRouteImport } from './routes/_staff/setup/tax-by-province'
 import { Route as StaffSetupTransportRouteImport } from './routes/_staff/setup/transport'
 import { Route as StaffSetupUsersRouteImport } from './routes/_staff/setup/users'
 import { Route as StaffSpecsIndexRouteImport } from './routes/_staff/specs/index'
@@ -888,6 +889,11 @@ const StaffSetupSupplierPricesRoute =
     path: '/setup/supplier-prices',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffSetupTaxByProvinceRoute = StaffSetupTaxByProvinceRouteImport.update({
+  id: '/setup/tax-by-province',
+  path: '/setup/tax-by-province',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffSetupTransportRoute = StaffSetupTransportRouteImport.update({
   id: '/setup/transport',
   path: '/setup/transport',
@@ -1368,6 +1374,7 @@ export interface FileRoutesByFullPath {
   '/setup/sequences': typeof StaffSetupSequencesRoute
   '/setup/sheet-limits': typeof StaffSetupSheetLimitsRoute
   '/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
+  '/setup/tax-by-province': typeof StaffSetupTaxByProvinceRoute
   '/setup/transport': typeof StaffSetupTransportRoute
   '/setup/users': typeof StaffSetupUsersRoute
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
@@ -1567,6 +1574,7 @@ export interface FileRoutesByTo {
   '/setup/sequences': typeof StaffSetupSequencesRoute
   '/setup/sheet-limits': typeof StaffSetupSheetLimitsRoute
   '/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
+  '/setup/tax-by-province': typeof StaffSetupTaxByProvinceRoute
   '/setup/transport': typeof StaffSetupTransportRoute
   '/setup/users': typeof StaffSetupUsersRoute
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
@@ -1768,6 +1776,7 @@ export interface FileRoutesById {
   '/_staff/setup/sequences': typeof StaffSetupSequencesRoute
   '/_staff/setup/sheet-limits': typeof StaffSetupSheetLimitsRoute
   '/_staff/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
+  '/_staff/setup/tax-by-province': typeof StaffSetupTaxByProvinceRoute
   '/_staff/setup/transport': typeof StaffSetupTransportRoute
   '/_staff/setup/users': typeof StaffSetupUsersRoute
   '/_staff/specs/$specNo': typeof StaffSpecsSpecNoRoute
@@ -1969,6 +1978,7 @@ export interface FileRouteTypes {
     | '/setup/sequences'
     | '/setup/sheet-limits'
     | '/setup/supplier-prices'
+    | '/setup/tax-by-province'
     | '/setup/transport'
     | '/setup/users'
     | '/specs/$specNo'
@@ -2168,6 +2178,7 @@ export interface FileRouteTypes {
     | '/setup/sequences'
     | '/setup/sheet-limits'
     | '/setup/supplier-prices'
+    | '/setup/tax-by-province'
     | '/setup/transport'
     | '/setup/users'
     | '/specs/$specNo'
@@ -2368,6 +2379,7 @@ export interface FileRouteTypes {
     | '/_staff/setup/sequences'
     | '/_staff/setup/sheet-limits'
     | '/_staff/setup/supplier-prices'
+    | '/_staff/setup/tax-by-province'
     | '/_staff/setup/transport'
     | '/_staff/setup/users'
     | '/_staff/specs/$specNo'
@@ -3386,6 +3398,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSetupSupplierPricesRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/setup/tax-by-province': {
+      id: '/_staff/setup/tax-by-province'
+      path: '/setup/tax-by-province'
+      fullPath: '/setup/tax-by-province'
+      preLoaderRoute: typeof StaffSetupTaxByProvinceRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/setup/transport': {
       id: '/_staff/setup/transport'
       path: '/setup/transport'
@@ -3967,6 +3986,7 @@ interface StaffRouteChildren {
   StaffSetupSequencesRoute: typeof StaffSetupSequencesRoute
   StaffSetupSheetLimitsRoute: typeof StaffSetupSheetLimitsRoute
   StaffSetupSupplierPricesRoute: typeof StaffSetupSupplierPricesRoute
+  StaffSetupTaxByProvinceRoute: typeof StaffSetupTaxByProvinceRoute
   StaffSetupTransportRoute: typeof StaffSetupTransportRoute
   StaffSetupUsersRoute: typeof StaffSetupUsersRoute
   StaffSpecsSpecNoRoute: typeof StaffSpecsSpecNoRoute
@@ -4160,6 +4180,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSetupSequencesRoute: StaffSetupSequencesRoute,
   StaffSetupSheetLimitsRoute: StaffSetupSheetLimitsRoute,
   StaffSetupSupplierPricesRoute: StaffSetupSupplierPricesRoute,
+  StaffSetupTaxByProvinceRoute: StaffSetupTaxByProvinceRoute,
   StaffSetupTransportRoute: StaffSetupTransportRoute,
   StaffSetupUsersRoute: StaffSetupUsersRoute,
   StaffSpecsSpecNoRoute: StaffSpecsSpecNoRoute,

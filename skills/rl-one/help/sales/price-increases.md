@@ -1,6 +1,6 @@
 ---
 title: Price increases
-summary: The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, orders at the new prices and letters.
+summary: The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, open orders to raise, orders at the new prices and letters.
 screens: ["/price-increases", "/price-increases/$id"]
 roles: [sales, estimating, accounts, manager, admin]
 ---
@@ -27,6 +27,7 @@ Accounts, Manager, Admin). Starting, changing, approving and undoing increases n
 | Increase | The (default) %. |
 | Status | Draft, Applied or Recorded. |
 
+A note above the list names each increase in effect that still has open orders at the old price.
 **Search increases…** filters the list. With `prices.edit`, **Supplier increase** and **Customer
 increase** start a new one.
 
@@ -47,8 +48,11 @@ A **customer increase** page has:
 - **Impact**: the revenue increase a year on last year's sales (of the items it raises, when it is
   limited), against the board cost increase (with `costs.view`) and the net; and **Impact by
   customer** (sales over 12 months, revenue increase, items raised).
-- **Orders at the new prices** (once approved): order lines dated on or after the effective
-  date, to roll back any that keep the old price.
+- **Open orders to raise** (once approved): order lines entered before the increase with goods still
+  to ship, to raise to the new price or keep at the old one
+  ([Open orders](run-a-customer-price-increase.md#open-orders)).
+- **Orders at the new prices** (once approved): order lines priced at the increase, entered since or
+  raised to it, to roll back any that keep the old price.
 
 A **supplier increase** page shows its price book, %, effective date, whether it raises set-up
 charges, which grades, rounding and note, with the grade prices before and after.
@@ -59,9 +63,9 @@ customer letters ([Print price increase letters](price-increase-letters.md)).
 
 ## Good to know
 
-- An approved customer increase takes effect on its date: orders dated before it keep the old
-  prices, orders dated on or after it get the new ones. Nothing has to run on the day.
-- Undo puts every price back, and is refused if any of them has changed since (a later
+- An approved customer increase takes effect on its date, by the day goods ship: what ships before it
+  bills the old prices, what ships on or after it the new ones. Nothing has to run on the day.
+- Undo puts every price back, open orders raised to it included, and is refused if any of them has changed since (a later
   increase, a price edit, or a new item version from a won quote).
 - Record-only increases change no price and send no letter, but count when a reorder shows the
   increases since the last order.
@@ -73,8 +77,7 @@ customer letters ([Print price increase letters](price-increase-letters.md)).
 Replaces Selling Prices - Global Change (`PCKm004`) and Material Prices - Global Change
 (`PCKs005`). The old system changed prices the moment it ran and couldn't undo; RL One saves a
 draft, shows the impact, takes effect on a date and can undo
-([departures](../../../../docs/departures.md), "Price increases can be undone, and take
-effect on their date").
+([departures](../../../../docs/departures.md), "Price increases apply by ship date").
 
 ## Related
 

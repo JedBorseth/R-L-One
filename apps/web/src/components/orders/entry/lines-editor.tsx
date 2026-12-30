@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ExternalLinkIcon, PackagePlusIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Code } from "@/components/app/page";
 import { NewSpecDialog } from "@/components/specs/new-spec-dialog";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { ChargesEditor } from "./charges-editor";
 import { ItemPicker } from "./item-picker";
 import { CELL, LINE_COLUMNS, LineCard } from "./line-card";
+import { quantityOnOthers } from "./line-draft";
 import type { EntryLines } from "./use-entry-lines";
 
 /** The lines, charges, totals and save button both order entry screens share. */
@@ -23,6 +24,7 @@ export function LinesEditor({
   firstNumber = 1,
   taken = [],
   blocked,
+  notice,
   pending,
   saveLabel,
   onCancel,
@@ -41,6 +43,8 @@ export function LinesEditor({
   readonly taken?: ReadonlyArray<string>;
   /** Why nothing can be saved for this customer, if so. */
   readonly blocked?: string | null;
+  /** What saving also changes, shown above the save button. */
+  readonly notice?: ReactNode;
   readonly pending: boolean;
   readonly saveLabel: string;
   readonly onCancel: () => void;
@@ -95,6 +99,7 @@ export function LinesEditor({
                 {...(orderNo === undefined ? {} : { orderNo })}
                 deliveryAddressId={deliveryAddressId}
                 orderDate={orderDate}
+                otherQuantity={quantityOnOthers(line, entry.lines)}
                 problem={entry.problemOf(line)}
                 onChange={entry.update}
                 onRemove={entry.remove}
@@ -131,6 +136,8 @@ export function LinesEditor({
       </section>
 
       <ChargesEditor entry={entry} />
+
+      {notice}
 
       <div className="bg-card/95 shadow-card sticky bottom-3 z-10 grid gap-2 rounded-xl border px-(--panel-p) py-1.5 backdrop-blur">
         {(entry.error ?? blocked) && (

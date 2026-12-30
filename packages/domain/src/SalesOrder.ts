@@ -412,7 +412,7 @@ export type OrderPriceFlag = typeof OrderPriceFlag.Type;
 
 /**
  * What an amendment did to the line's price: `keep` left it, `reprice` took it from the
- * spec's break for exactly the new quantity, else the customer's price bands, `set` is a
+ * spec's break for exactly what the order takes of the item, else the customer's price bands, `set` is a
  * price staff typed. The customer's price list never changes (go-live questionnaire Q3).
  */
 export const AmendPriceOption = Schema.Literals(["keep", "reprice", "set"]);
@@ -485,6 +485,22 @@ export class SalesOrderLineAmendment extends Schema.Class<SalesOrderLineAmendmen
 }) {}
 
 /**
+ * Another open line of the order for the same item, whose price changes with how many of the item
+ * the order takes: a break is set by all its lines together (docs/departures.md, "A price break is
+ * set by the item's whole quantity on the order"). Only a line at a price on file is one: a typed,
+ * rolled-back or lot price stays, as does one whose new item's price awaits approval.
+ */
+export class OtherLinePrice extends Schema.Class<OtherLinePrice>("OtherLinePrice")({
+  lineId: RowId,
+  lineNo: Schema.Int,
+  quantity: Schema.Number,
+  priceUnitCode: Code,
+  /** Its price now and re-priced; null without `prices.view`. */
+  price: Schema.NullOr(Schema.Number),
+  newPrice: Schema.NullOr(Schema.Number),
+}) {}
+
+/**
  * What amending a line to a new quantity or due date would do, before staff choose: the
  * price it would re-price to, the cost price it takes, and whether its job can follow.
  */
@@ -502,12 +518,20 @@ export class OrderLineAmendmentPreview extends Schema.Class<OrderLineAmendmentPr
   repriceSource: Schema.NullOr(RepriceSource),
   repriceNote: Schema.String,
   /**
-   * The minimum order value of the break the new quantity falls in, when it has one. An
-   * amendment below it needs `acceptBelowMinimum`. Null without `prices.view`.
+   * The minimum order value of the break `orderQuantity` falls in, when it has one. An
+   * amendment that leaves that many, at the line's price, below it needs `acceptBelowMinimum`.
+   * Null without `prices.view`.
    */
   minimum: Schema.NullOr(
     Schema.Struct({ breakQuantity: Schema.Number, minOrderValue: Schema.Number }),
   ),
+  /**
+   * How many of the item the order would take on all its lines, this one included: what its break
+   * and `minimum` go by.
+   */
+  orderQuantity: Schema.Number,
+  /** The order's other lines for the item that `repriceOtherLines` would re-price. */
+  otherLines: Schema.Array(OtherLinePrice),
   /** How many the price is for: 1 each, 1000 per thousand, 0 a lot. */
   priceUnitPer: Schema.Number,
   /** Null without `costs.view`. */
@@ -997,6 +1021,12 @@ export const UpdateSalesOrderInput = Schema.Struct({
 });
 export type UpdateSalesOrderInput = typeof UpdateSalesOrderInput.Type;
 
+/**
+ * Re-price the order's other open lines for the same item (`OtherLinePrice`), whose break the
+ * change moves: recorded on each line's history. They keep their prices otherwise.
+ */
+export const RepriceOtherLines = Schema.optionalKey(Schema.Boolean);
+
 /** What to do with everything on order for, or made for, the lines being cancelled. */
 const CancelChoices = {
   boardPo: Schema.optionalKey(CancelLineBoardPo),
@@ -1110,6 +1140,8 @@ export const PreviewOrderLineAmendmentInput = Schema.Struct({
   quantity: Schema.optionalKey(PositiveInt),
   /** Defaults to the line's due date. */
   dueOn: Schema.optionalKey(IsoDate),
+  /** The line is to be cancelled: `otherLines` are the ones that would re-price. */
+  cancel: Schema.optionalKey(Schema.Boolean),
 });
 export type PreviewOrderLineAmendmentInput = typeof PreviewOrderLineAmendmentInput.Type;
 
@@ -1149,6 +1181,8 @@ export const AmendOrderLineInput = Schema.Struct({
   /** Default `keep`. `set` needs `price`. */
   priceOption: Schema.optionalKey(AmendPriceOption),
   price: Schema.optionalKey(NonNegative),
+  /** Defaults to true with `reprice`, else false. */
+  repriceOtherLines: RepriceOtherLines,
   /** Take the new quantity or price although the line is below its minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
   note: Schema.optionalKey(Schema.String),
@@ -1309,7 +1343,7 @@ export class SalesOrderRpcs extends RpcGroup.make(
    * (`Forbidden`). A running timer or outside work on the job is refused (`InvalidState`).
    */
   Rpc.make("cancelOrderLine", {
-    payload: { lineId: RowId, ...CancelChoices },
+    payload: { lineId: RowId, ...CancelChoices, repriceOtherLines: RepriceOtherLines },
     success: SalesOrderLine,
     error: Schema.Union([Forbidden, NotFound, InvalidState, ValidationFailed, BoardOnOrder]),
   }),

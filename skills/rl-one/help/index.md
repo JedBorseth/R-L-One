@@ -49,6 +49,7 @@ README: what the area is for, its screens and its words.
 - [Screens update themselves](general/live-updates.md): Every screen refreshes on its own within a second or two when anyone changes something, and shows who else is editing the page you are on.
 - [Sign in and sign out](general/sign-in-and-out.md): Sign in with your @rlpackaging.ca Microsoft 365 account, and sign out when you're done.
 - [Staff alerts](general/staff-alerts.md): Send a message, with pictures if you like, to everybody who uses RL One or only to the roles and people you pick, and see who has read it.
+- [Tax by province](general/tax-by-province.md): Set the sales tax code goods take when they are delivered to another province, the United States or another country, and what overrides it.
 - [User preferences](general/user-preferences.md): Set a user's default stock location, sales rep, rows to load at a time, print immediately and access hours.
 - [Users and roles](general/users-and-roles.md): The admin screen listing everyone who has signed in, with their roles and status, and the Roles and Activity tabs.
 - [Waiting for access, disabled, or outside your hours](general/waiting-for-access.md): The three pages you see instead of RL One when you have no role yet, are disabled, or are outside your access hours.
@@ -92,13 +93,13 @@ README: what the area is for, its screens and its words.
 - [Order schedule](sales/order-lines.md): Every line of every order, filtered by customer, status, due date and order date: what is outstanding and when it is due.
 - [Orders in US dollars](sales/orders-in-us-dollars.md): How a customer on US dollars is ordered and invoiced in US dollars, at the US$ selling divisor fixed on each order, and how totals treat them.
 - [Orders paid for before they ship](sales/orders-paid-before-shipping.md): Set how many of a customer's orders are prepaid, record the payment on the order, and let it ship.
-- [Price increases](sales/price-increases.md): The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, orders at the new prices and letters.
+- [Price increases](sales/price-increases.md): The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, open orders to raise, orders at the new prices and letters.
 - [Print price increase letters](sales/price-increase-letters.md): Print, download as PDF, or copy into an email, the letter telling each customer their prices before and after a customer price increase.
 - [Put an account on stop, or lift it](sales/put-an-account-on-stop.md): Set a customer's credit status (Clear, Refer, Over limit, Pro forma, New / closed, On stop) and what each one does to orders and shipments.
 - [Quote requests](sales/quote-requests.md): Record what somebody asked us to price, who is to price it and by when, work through the queue, and start the quote from it.
 - [Record a supplier increase](sales/record-a-supplier-increase.md): Raise a board supplier's price book by a %, or record an increase its list already includes, so quotes cost at the new board prices.
 - [Roll an order back to the old price](sales/roll-back-a-price-increase.md): Let one or several order lines keep the price from before a customer increase, as an exception, with a reason.
-- [Run a customer price increase](sales/run-a-customer-price-increase.md): Raise selling prices for chosen customers by a % from an effective date, check the impact, approve, and undo if needed.
+- [Run a customer price increase](sales/run-a-customer-price-increase.md): Raise selling prices for chosen customers by a % from an effective date, check the impact, approve, raise the open orders, and undo if needed.
 - [Sales orders](sales/sales-orders.md): The order book: every customer order, what it is worth, what is left to ship, where production has got to, a rep's own orders and what is due this week, and which acknowledgements still need sending.
 - [Schedule call-offs](sales/call-offs.md): Split an order line into planned delivery instalments, each with a date, quantity and the customer's call-off reference, and shipped and invoiced on its own.
 - [Send a customer an order-status link](sales/order-status-links.md): Give a customer a web link, with no sign-in, showing one order's or all their open orders' progress, shipments and ETAs, and optionally let them send requests.

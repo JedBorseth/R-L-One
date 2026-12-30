@@ -235,8 +235,9 @@ function CustomerApplyText({ increase }: { readonly increase: PriceIncrease }) {
           : [
               "A newer version of an item that is still being worked on goes up too, where its price is still the one on sale. A price already changed on it stays.",
             ]),
-        `Takes effect ${longDate(increase.effectiveDate)}: orders dated before then are priced at the old prices, orders dated on or after it at the new ones.`,
-        "Orders already entered, quotes and invoices are not changed. A line can be rolled back to its old price afterwards as an exception.",
+        `Takes effect ${longDate(increase.effectiveDate)}, by the day goods ship: what ships before then bills the old prices, what ships on or after it the new ones, whenever the order was entered.`,
+        "Open orders entered before then are listed on this increase, to raise or to keep at the old price as an exception. A price typed on an order only goes up if you raise it there.",
+        "Quotes and invoices are not changed.",
         "Every changed price is kept, so you can undo it as long as none of those prices has changed since.",
       ]}
     />
@@ -268,6 +269,7 @@ function UndoText({ increase }: { readonly increase: PriceIncrease }) {
     <List
       items={[
         "Every item break price, markup and customer price band it raised goes back to what it was.",
+        "Open order lines entered before it and raised to it go back to their old price. What they already shipped stays billed as it was.",
         "Refused if any of those prices has changed since (a later increase, a price edit, or a new item version from a won quote).",
         "The increase goes back to a draft.",
       ]}

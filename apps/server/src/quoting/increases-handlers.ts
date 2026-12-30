@@ -1,5 +1,7 @@
 import { CurrentUser, PriceIncreaseImpact } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { OpenOrderIncreases } from "../sales/OpenOrderIncreases.ts";
 import type { QuoteHandlerFns } from "./handler-types.ts";
 import { PriceIncreaseRepo } from "./PriceIncreaseRepo.ts";
 
@@ -8,10 +10,11 @@ import { PriceIncreaseRepo } from "./PriceIncreaseRepo.ts";
  * impact's board cost and a supplier increase's grade prices (supplier prices) are blanked for callers without `costs.view`; the rest already needs
  * `prices.view` to call.
  */
-export const IncreasesLive = PriceIncreaseRepo.layer;
+export const IncreasesLive = Layer.merge(PriceIncreaseRepo.layer, OpenOrderIncreases.layer);
 
 export const increasesHandlers = Effect.gen(function* () {
   const increases = yield* PriceIncreaseRepo;
+  const openOrders = yield* OpenOrderIncreases;
   const handlers: Pick<
     QuoteHandlerFns,
     | "listPriceIncreases"
@@ -21,6 +24,9 @@ export const increasesHandlers = Effect.gen(function* () {
     | "applyPriceIncrease"
     | "undoPriceIncrease"
     | "priceIncreaseLetters"
+    | "listIncreaseOrderLines"
+    | "raiseOrderLinePrices"
+    | "keepOrderLinePrices"
   > = {
     listPriceIncreases: (filter) => increases.list(filter),
     savePriceIncrease: (input) => increases.save(input),
@@ -41,6 +47,9 @@ export const increasesHandlers = Effect.gen(function* () {
     applyPriceIncrease: ({ id }) => increases.apply(id),
     undoPriceIncrease: ({ id }) => increases.undo(id),
     priceIncreaseLetters: ({ id, customerCode }) => increases.letters(id, customerCode),
+    listIncreaseOrderLines: ({ increaseId }) => openOrders.list(increaseId),
+    raiseOrderLinePrices: (input) => openOrders.raise(input),
+    keepOrderLinePrices: (input) => openOrders.keep(input),
   };
   return handlers;
 });

@@ -543,6 +543,8 @@ export interface ChosenPrice {
    * takes the item's.
    */
   readonly palletPrice?: number | null | undefined;
+  /** How many of the item the whole order takes, when its other lines are not all placed yet. */
+  readonly orderQuantity?: number | undefined;
 }
 
 type LineError =
@@ -624,6 +626,8 @@ export class SalesOrderRepo extends Context.Service<
       boardPo?: CancelLineBoardPo,
       boughtInPo?: CancelLineBoughtInPo,
       madeStock?: CancelLineMadeStock,
+      /** Re-price the order's other lines for the item (`OtherLinePrice`). */
+      repriceOtherLines?: boolean,
     ) => Effect.Effect<
       SalesOrderLine,
       Forbidden | NotFound | InvalidState | ValidationFailed | BoardOnOrder,
@@ -1079,6 +1083,18 @@ export class SalesOrderRepo extends Context.Service<
             );
       };
 
+      /** How many of a part an order's lines take, `except` one, cancelled lines left out. */
+      const onOrder = (orderNo: number, partId: number, except = 0) =>
+        sql`
+          SELECT coalesce(sum(quantity), 0)::float8 AS value FROM sales_order_lines
+          WHERE order_no = ${orderNo} AND part_id = ${partId} AND id <> ${except}
+            AND status <> 'cancelled'
+        `.pipe(
+          Effect.flatMap(decodeNumbers),
+          Effect.map((rows) => rows[0]?.value ?? 0),
+          Effect.orDie,
+        );
+
       /** Insert a line on a locked open order and raise its works order. */
       const insertLine = Effect.fn("SalesOrderRepo.insertLine")(function* (input: NewLine) {
         const next = yield* sql`
@@ -1357,11 +1373,14 @@ export class SalesOrderRepo extends Context.Service<
             : null;
         const priceUnitCode = converted?.priceUnitCode ?? pieceUnit;
         const typedPrice = converted?.price ?? input.price;
+        const orderQuantity =
+          chosen?.orderQuantity ?? input.quantity + (yield* onOrder(orderNo, partId));
         const query = {
           specVersionId: spec.specVersionId,
           customerCode: customer.code,
           partId,
           quantity: input.quantity,
+          orderQuantity,
           asOf,
           deliveryAddressId:
             shipTo === undefined ? orderDeliveryAddressId : shipTo.deliveryAddressId,
@@ -1382,6 +1401,7 @@ export class SalesOrderRepo extends Context.Service<
         const belowMinimum = yield* pricing.checkMinimum({
           specVersionId: spec.specVersionId,
           quantity: input.quantity,
+          orderQuantity,
           price: chosen?.finalPrice ?? price,
           priceUnitCode,
           currency,
@@ -1537,11 +1557,13 @@ export class SalesOrderRepo extends Context.Service<
           const spec = versions[0]!;
           yield* requireOrderable(spec);
           const asOf = yield* orderDateOf(order.orderNo);
+          const orderQuantity = input.quantity + (yield* onOrder(order.orderNo, part.id));
           const query = {
             specVersionId: spec.specVersionId,
             customerCode: order.customerCode,
             partId: part.id,
             quantity: input.quantity,
+            orderQuantity,
             asOf,
             deliveryAddressId: order.deliveryAddressId,
             priceUnitCode: spec.priceUnitCode,
@@ -1559,6 +1581,7 @@ export class SalesOrderRepo extends Context.Service<
           const belowMinimum = yield* pricing.checkMinimum({
             specVersionId: spec.specVersionId,
             quantity: input.quantity,
+            orderQuantity,
             price: priced.price,
             priceUnitCode: spec.priceUnitCode,
             currency: { code: order.currencyCode, rate: order.exchangeRate },
@@ -1935,11 +1958,21 @@ export class SalesOrderRepo extends Context.Service<
         boardPo?: CancelLineBoardPo,
         boughtInPo?: CancelLineBoughtInPo,
         madeStock?: CancelLineMadeStock,
+        repriceOtherLines?: boolean,
       ) {
-        yield* cancelLineIn(lineId, boardPo, boughtInPo, madeStock).pipe(
-          sql.withTransaction,
-          Effect.catchTag("SqlError", Effect.die),
-        );
+        yield* Effect.gen(function* () {
+          if (!repriceOtherLines) {
+            return yield* cancelLineIn(lineId, boardPo, boughtInPo, madeStock);
+          }
+          const [item] = yield* sql<{ orderNo: number }>`
+            SELECT order_no AS "orderNo" FROM sales_order_lines WHERE id = ${lineId}
+          `;
+          if (item) yield* amendments.lockOrderLines(item.orderNo);
+          const { orderNo, partId, quantity } = yield* lockLine(lineId);
+          yield* cancelLineIn(lineId, boardPo, boughtInPo, madeStock);
+          const left = yield* onOrder(orderNo, partId);
+          yield* amendments.repriceOthers({ orderNo, partId, from: left + quantity, to: left });
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* line(lineId);
       });
 
@@ -2109,11 +2142,15 @@ export class SalesOrderRepo extends Context.Service<
             // A typed price was agreed for this order. One on file was the old customer's: the
             // line takes the new customer's, or keeps it as a typed price when they have none.
             if (l.status !== "open" || l.priceSource === "manual") continue;
+            const orderQuantity = lines
+              .filter((other) => other.partId === l.partId)
+              .reduce((sum, other) => sum + other.quantity, 0);
             const priced = yield* pricing.price({
               specVersionId: l.specVersionId,
               customerCode,
               partId: l.partId,
               quantity: l.quantity,
+              orderQuantity,
               asOf: order.orderDate,
               deliveryAddressId,
               priceUnitCode: l.priceUnitCode,
@@ -2127,6 +2164,7 @@ export class SalesOrderRepo extends Context.Service<
                     .checkMinimum({
                       specVersionId: l.specVersionId,
                       quantity: l.quantity,
+                      orderQuantity,
                       price,
                       priceUnitCode: l.priceUnitCode,
                       currency,
@@ -2404,6 +2442,8 @@ export class SalesOrderRepo extends Context.Service<
                 customerCode: order.customerCode,
                 partId,
                 quantity: old!.quantity,
+                orderQuantity:
+                  old!.quantity + (yield* onOrder(current.orderNo, partId, current.id)),
                 asOf: old!.orderDate,
                 deliveryAddressId: old!.deliveryAddressId,
                 priceUnitCode: old!.priceUnitCode,

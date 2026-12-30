@@ -170,7 +170,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
       yield* sql`UPDATE customers SET region = 'AB' WHERE code = ${customerCode}`;
       const sites = yield* sql`
         INSERT INTO delivery_addresses (customer_code, number, name, region)
-        VALUES (${customerCode}, 1, 'ZZ Near', 'AB'), (${customerCode}, 2, 'ZZ Far', 'ON')
+        VALUES (${customerCode}, 1, 'ZZ Near', 'AB'), (${customerCode}, 2, 'ZZ Far', 'NS')
         RETURNING id
       `.pipe(Effect.flatMap(decodeIds));
       const raise = (deliveryAddressId?: number) =>
@@ -186,13 +186,14 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
       const check = {
         customer: { region: "AB", country: "CA" },
         customerTaxCode: taxCode,
-        address: { region: "ON", country: "CA" },
+        address: { region: "NS", country: "CA" },
         addressNumber: 2,
         addressTaxCode: null,
+        ownTaxCode: false,
         lineTaxCodes: [taxCode],
       };
       expect(far.taxCheck).toEqual(check);
-      // The tax itself is untouched: it warns and changes nothing.
+      // Setup has no code for Nova Scotia: it is taxed at the customer's, with a warning.
       expect(far.taxTotal).toBe(13);
 
       const changed = yield* client.updatePendingInvoice({

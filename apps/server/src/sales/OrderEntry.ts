@@ -35,6 +35,7 @@ import { References } from "../shared/References.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
 import { amountIn, HOME, orderCurrency, type SaleCurrency, saleCurrencyFor } from "./currency.ts";
 import { lastOrderOf } from "./lastOrder.ts";
+import { OrderLineAmendments } from "./OrderLineAmendments.ts";
 import { type LinePricing, manualPrice, OrderPricing, samePrice } from "./OrderPricing.ts";
 import { type ChosenPrice, SalesOrderRepo } from "./SalesOrderRepo.ts";
 
@@ -132,6 +133,7 @@ export class OrderEntry extends Context.Service<
       const orders = yield* SalesOrderRepo;
       const callOffs = yield* CallOffRepo;
       const prices = yield* OrderPricing;
+      const amendments = yield* OrderLineAmendments;
       const board = yield* BoardPurchasing;
       const decisions = yield* BoardDecisions;
       const queues = yield* QueueRepo;
@@ -315,9 +317,24 @@ export class OrderEntry extends Context.Service<
       const optionsFor = (
         spec: typeof SpecRow.Type,
         quantity: number,
+        orderQuantity: number,
         deliveryAddressId: number | null,
         currency: SaleCurrency,
-      ) => prices.options({ ...spec, quantity, deliveryAddressId, currency });
+      ) => prices.options({ ...spec, quantity, orderQuantity, deliveryAddressId, currency });
+
+      /** How many of an item a saved order's lines take already, by its spec version. */
+      const onOrder = (orderNo: number) =>
+        sql<{ specVersionId: number; partId: number; quantity: number }>`
+          SELECT p.spec_version_id AS "specVersionId", p.id AS "partId",
+                 sum(l.quantity)::float8 AS quantity
+          FROM sales_order_lines l JOIN parts p ON p.id = l.part_id
+          WHERE l.order_no = ${orderNo} AND l.status <> 'cancelled'
+            AND p.spec_version_id IS NOT NULL
+          GROUP BY p.id
+        `.pipe(
+          Effect.map((rows) => new Map(rows.map((r) => [r.specVersionId, r]))),
+          Effect.orDie,
+        );
 
       const preview = Effect.fn("OrderEntry.preview")(function* (input: PreviewOrderLineInput) {
         const spec = yield* specOf(
@@ -327,20 +344,39 @@ export class OrderEntry extends Context.Service<
           input.customerCode,
         );
         const currency = yield* entryCurrency(input.orderNo, spec.accountCurrency);
+        const { orderNo } = input;
+        const saved =
+          orderNo === undefined ? undefined : (yield* onOrder(orderNo)).get(spec.specVersionId);
+        const orderQuantity = input.quantity + (input.otherQuantity ?? 0) + (saved?.quantity ?? 0);
         const { proposed, options } = yield* optionsFor(
           spec,
           input.quantity,
+          orderQuantity,
           input.deliveryAddressId ?? null,
           currency,
         );
         const price = input.price ?? proposed?.price ?? null;
         const lineValue =
           price === null ? null : yield* prices.value(input.quantity, price, spec.priceUnitCode);
-        const minimum = yield* prices.minimum(spec.specVersionId, input.quantity, currency);
+        const orderQuantityValue =
+          price === null
+            ? null
+            : yield* prices.value(input.quantity, price, spec.priceUnitCode, orderQuantity);
+        const minimum = yield* prices.minimum(spec.specVersionId, orderQuantity, currency);
         return new OrderLinePreview({
           specNo: input.specNo,
           versionNo: input.versionNo,
           quantity: input.quantity,
+          orderQuantity,
+          otherLines:
+            orderNo === undefined || saved === undefined
+              ? []
+              : yield* amendments.otherLines({
+                  orderNo,
+                  partId: saved.partId,
+                  from: saved.quantity,
+                  to: orderQuantity,
+                }),
           priceUnitCode: spec.priceUnitCode,
           currencyCode: currency.code,
           exchangeRate: currency.rate,
@@ -352,8 +388,12 @@ export class OrderEntry extends Context.Service<
           ].map(asOption),
           price,
           lineValue,
+          orderQuantityValue,
           minimum,
-          belowMinimum: minimum !== null && lineValue !== null && lineValue < minimum.minOrderValue,
+          belowMinimum:
+            minimum !== null &&
+            orderQuantityValue !== null &&
+            orderQuantityValue < minimum.minOrderValue,
           palletPrice:
             spec.palletPriceCad === null ? null : amountIn(spec.palletPriceCad, currency),
           palletPriceCad: spec.palletPriceCad,
@@ -375,15 +415,19 @@ export class OrderEntry extends Context.Service<
           readonly currencyCode: string;
           readonly exchangeRate: number | null;
         },
+        orderQuantity: number,
       ) {
         const { orderDate } = order;
         const deliveryAddressId =
           line.deliveryAddressId === undefined ? order.deliveryAddressId : line.deliveryAddressId;
         const spec = yield* specOf(line.specNo, line.versionNo, orderDate, order.customerCode);
-        const { proposed, options } = yield* optionsFor(spec, line.quantity, deliveryAddressId, {
-          code: order.currencyCode,
-          rate: order.exchangeRate,
-        });
+        const { proposed, options } = yield* optionsFor(
+          spec,
+          line.quantity,
+          orderQuantity,
+          deliveryAddressId,
+          { code: order.currencyCode, rate: order.exchangeRate },
+        );
         if (line.rollBackReason !== undefined) {
           const { price } = line;
           const carrying = options.filter((o) => o.beforePrice !== null);
@@ -396,7 +440,11 @@ export class OrderEntry extends Context.Service<
               message: "there is no price increase to roll this price back from",
             });
           }
-          return { pricing: from, finalPrice: from.beforePrice! } satisfies ChosenPrice;
+          return {
+            pricing: from,
+            finalPrice: from.beforePrice!,
+            orderQuantity,
+          } satisfies ChosenPrice;
         }
         if (line.price === undefined) {
           if (!proposed) {
@@ -404,14 +452,41 @@ export class OrderEntry extends Context.Service<
               message: `price required: no quoted break or customer price for ${line.quantity}`,
             });
           }
-          return { pricing: proposed } satisfies ChosenPrice;
+          return { pricing: proposed, orderQuantity } satisfies ChosenPrice;
         }
         const price = roundLinePrice(line.price);
         const onFile =
           proposed && samePrice(proposed.price, price)
             ? proposed
             : options.find((o) => samePrice(o.price, price));
-        return { pricing: onFile ?? manualPrice(price) } satisfies ChosenPrice;
+        return { pricing: onFile ?? manualPrice(price), orderQuantity } satisfies ChosenPrice;
+      });
+
+      /**
+       * How many of its item the order will take, for each of `lines`: with the other lines
+       * entered with it and those already on the order. One whose item is not found counts by
+       * itself: placing it says so.
+       */
+      const orderQuantities = Effect.fn("OrderEntry.orderQuantities")(function* (
+        orderNo: number,
+        lines: ReadonlyArray<NewOrderLineInput>,
+      ) {
+        const saved = yield* onOrder(orderNo);
+        const items = yield* Effect.forEach(lines, (line) =>
+          specOf(line.specNo, line.versionNo, undefined, undefined).pipe(
+            Effect.map((spec) => spec.specVersionId),
+            Effect.catchTag("NotFound", () => Effect.succeed(null)),
+          ),
+        );
+        return lines.map((line, index) => {
+          const item = items[index]!;
+          return item === null
+            ? line.quantity
+            : lines.reduce(
+                (sum, other, i) => (items[i] === item ? sum + other.quantity : sum),
+                saved.get(item)?.quantity ?? 0,
+              );
+        });
       });
 
       /** Place every line, its schedule and the charges on an open order, in order. */
@@ -429,6 +504,7 @@ export class OrderEntry extends Context.Service<
         charges: ReadonlyArray<SalesOrderChargeInput>,
       ) {
         const placed: Array<number> = [];
+        const quantities = yield* orderQuantities(order.orderNo, lines);
         for (const [index, line] of lines.entries()) {
           const {
             callOffs: schedule,
@@ -443,7 +519,7 @@ export class OrderEntry extends Context.Service<
             ...rest
           } = line;
           const lineId = yield* Effect.gen(function* () {
-            const chosen = yield* choosePrice(line, order);
+            const chosen = yield* choosePrice(line, order, quantities[index]!);
             const { lineId } = yield* orders.placeLine(
               { ...rest, orderNo: order.orderNo, customerPo: line.customerPo ?? order.customerPo },
               palletPrice === undefined ? chosen : { ...chosen, palletPrice },
@@ -690,6 +766,7 @@ export class OrderEntry extends Context.Service<
 
       const addLines = Effect.fn("OrderEntry.addLines")(function* (input: AddSalesOrderLinesInput) {
         yield* Effect.gen(function* () {
+          if (input.repriceOtherLines) yield* amendments.lockOrderLines(input.orderNo);
           const order = yield* header(input.orderNo);
           const key = String(input.orderNo);
           if (!order) return yield* new NotFound({ entity: "SalesOrder", key });
@@ -700,11 +777,24 @@ export class OrderEntry extends Context.Service<
               message: `order is ${order.status}`,
             });
           }
+          const before = yield* onOrder(input.orderNo);
           const lineIds = yield* place(
             { ...order, orderNo: input.orderNo },
             input.lines,
             input.charges ?? [],
           );
+          if (input.repriceOtherLines) {
+            const after = yield* onOrder(input.orderNo);
+            for (const [item, { partId, quantity }] of before) {
+              yield* amendments.repriceOthers({
+                orderNo: input.orderNo,
+                partId,
+                from: quantity,
+                to: after.get(item)?.quantity ?? quantity,
+                except: lineIds,
+              });
+            }
+          }
           yield* purchase(input.lines, lineIds, undefined);
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* orders.get(input.orderNo).pipe(Effect.orDie);

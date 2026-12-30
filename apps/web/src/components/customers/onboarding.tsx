@@ -30,7 +30,13 @@ import {
   customersListKey,
   recordOnboardingCheckMutation,
 } from "@/rpc/customers";
-import { taxCodeHint, useCurrencyOptions, useTaxCodeOptions } from "./code-choices";
+import {
+  taxCodeHint,
+  taxSuggestionHint,
+  useCurrencyOptions,
+  useTaxCodeOptions,
+  useTaxSuggestion,
+} from "./code-choices";
 import { describeCustomerError, failureOf, onboardingCheckLabels } from "./customer-meta";
 
 /**
@@ -295,6 +301,7 @@ function ConvertFields({
   const missing = missingChecks(customer);
   const [formError, setFormError] = useState<string | null>(null);
   const taxCodes = useTaxCodeOptions(customer.taxCode);
+  const suggestTax = useTaxSuggestion(taxCodes.options);
   const currencies = useCurrencyOptions(customer.currencyCode);
   const taxCodeError = (taxCode: string) =>
     taxCode === "" && taxCodes.options.length > 0 ? "Pick the customer's tax code" : undefined;
@@ -395,7 +402,10 @@ function ConvertFields({
               label="Tax code"
               placeholder="Choose…"
               options={taxCodes.options}
-              description={taxCodeHint(taxCodes.options, f.state.value)}
+              description={
+                taxSuggestionHint(suggestTax(customer), f.state.value) ??
+                taxCodeHint(taxCodes.options, f.state.value)
+              }
             />
           )}
         </form.AppField>

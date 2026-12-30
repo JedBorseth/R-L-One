@@ -1,8 +1,7 @@
 /**
- * Provinces and states, and telling whether two addresses are in the same one. Used to warn
- * that goods going to another province are taxed at the customer's own tax code. Which code a
- * province should take is not here: the owner has not confirmed a tax table
- * (docs/departures.md).
+ * Provinces and states, and telling whether two addresses are in the same one. Which tax code
+ * a province takes is set on Setup > Tax by province; `taxPlaces` are the rows of that table
+ * (docs/departures.md, "Tax codes come from a table by province").
  */
 
 /** The Canadian provinces and territories by name, upper case. */
@@ -109,12 +108,12 @@ export interface TaxPlace {
 }
 
 const placeOf = ({ region, country }: TaxPlace) => {
-  if (region.trim() === "") return null;
   const abroad = country.trim().toUpperCase();
   // We keep no list of the regions of other countries, so only the country is compared.
   if (abroad !== "" && abroad !== "CA" && abroad !== "US") return { country: abroad, region: null };
   const code = provinceCode(region);
-  if (code === null) return null;
+  // With no province, "CA" may only be what the address started with. Nobody says US by accident.
+  if (code === null) return abroad === "US" ? { country: abroad, region: null } : null;
   // Of CA and US the region decides: addresses are saved as Canadian unless someone says
   // otherwise, so a Washington address can carry "CA".
   return { country: canadian.has(code) ? "CA" : "US", region: code };
@@ -122,12 +121,14 @@ const placeOf = ({ region, country }: TaxPlace) => {
 
 /**
  * Whether two addresses are in different provinces, states or countries. False when either
- * one's province is blank or not one we know: there is nothing to warn about for certain.
+ * one's place cannot be told: there is nothing to warn about for certain. The database's
+ * `tax_place` and `tax_for_place` work it out the same way.
  */
 export const inDifferentProvinces = (a: TaxPlace, b: TaxPlace): boolean => {
   const [one, other] = [placeOf(a), placeOf(b)];
   if (one === null || other === null) return false;
-  return one.country !== other.country || one.region !== other.region;
+  if (one.country !== other.country) return true;
+  return one.region !== null && other.region !== null && one.region !== other.region;
 };
 
 /** A place's province for a sentence: "Ontario", "WA", or the country code ("MX") abroad. */
@@ -138,11 +139,53 @@ export const provinceLabel = (place: TaxPlace): string => {
 };
 
 /**
- * The tax warning for goods going to an address: its province is not the customer's billing
- * province and it has no tax code of its own, so they are taxed at the customer's. A warning
- * only; staff choose the code.
+ * The rows of Setup > Tax by province, west to east then the territories: each Canadian
+ * province, `US` for every state and `OTHER` for every other country. Keep in step with the
+ * CHECK on `province_tax_codes`.
  */
-export const taxedAtCustomersCode = (
+export const taxPlaces = [
+  "BC",
+  "AB",
+  "SK",
+  "MB",
+  "ON",
+  "QC",
+  "NB",
+  "NS",
+  "PE",
+  "NL",
+  "YT",
+  "NT",
+  "NU",
+  "US",
+  "OTHER",
+] as const;
+export type TaxPlaceKey = (typeof taxPlaces)[number];
+
+/** The row an address is taxed by; null when its place cannot be told. */
+export const taxPlaceOf = (place: TaxPlace): TaxPlaceKey | null => {
+  const at = placeOf(place);
+  if (at === null) return null;
+  if (at.country !== "CA") return at.country === "US" ? "US" : "OTHER";
+  return taxPlaces.find((row) => row === at.region) ?? null;
+};
+
+/** A row's name: "Ontario", "United States", "Other countries". */
+export const taxPlaceName = (place: TaxPlaceKey): string =>
+  place === "US"
+    ? "United States"
+    : place === "OTHER"
+      ? "Other countries"
+      : place === "NT"
+        ? "Northwest Territories"
+        : (provinceNames[place] ?? place);
+
+/**
+ * Goods going to an address are not simply taxed at the customer's code: it is not in the
+ * customer's billing province and has no tax code of its own, so the province's decides
+ * (`taxForShipTo`).
+ */
+export const taxedByProvince = (
   customer: TaxPlace,
   address: TaxPlace & { readonly taxCode: string | null },
 ): boolean => address.taxCode === null && inDifferentProvinces(customer, address);

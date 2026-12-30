@@ -52,7 +52,9 @@ Value, Last ordered.
    price and the exchange rate. With `prices.edit` (Order desk, Manager, Admin) you can type
    another for this order, such as 12 for US$12: it is not converted, and the item keeps its own.
    0 is free, blank is no pallet charge.
-8. Add more lines the same way. The same item on another date is another line, with its own job.
+8. Add more lines the same way. The same item on another date, or to another ship-to, is another
+   line, with its own job. Its lines share a price break
+   ([Split deliveries](how-a-line-is-priced.md#good-to-know)).
 9. Add **Charges** if needed (plates, dies, freight): **Add charge**, a description and value,
    and tick **Every shipment** for one billed on each shipment.
 10. Check the totals and press **Enter order**.

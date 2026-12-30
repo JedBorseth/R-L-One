@@ -16,7 +16,7 @@ customer request turned into an order.
 A price you type on the line always wins. Otherwise:
 
 1. **Quoted break**: if the item was quoted for **exactly** this quantity, that break's price
-   ("Quoted break of 1,000").
+   ("Quoted break of 1,000"). The quantity is everything the order takes of the item.
 2. **Customer price list**: else the customer's price list for the part, at the band the
    quantity falls in. If the order's delivery address has its own (deliver-to) list with a band
    at or below the quantity, that list is used first ("ZZ Warehouse price list, from 500").
@@ -33,8 +33,17 @@ does clearing the price box.
 
 ## Good to know
 
-- **Dates**: breaks and bands are read as they stood on the **order date**, so a price increase
-  applies to orders dated on or after its effective date.
+- **Dates**: breaks and bands are read as they stood on the **order date**, so an order
+  dated before a price increase starts at the old price. What is still to ship on its effective date
+  then goes up to the new one ([Open orders](run-a-customer-price-increase.md#open-orders)).
+- **Releases**: the price is the one for the whole quantity. Call-offs and part shipments don't
+  change it.
+- **Split deliveries**: lines for the same item on one order share a price break, so 600 to one depot
+  and 400 to another are both priced as 1,000 ("Quoted break of 1,000 · 1,000 of the item on this
+  order"). A line keeps its own quantity's price when that is cheaper, or when nothing prices them
+  together. When you [amend](amend-an-order-line.md), [cancel](cancel-an-order-line.md) or
+  [add](add-lines-to-an-order.md) a line, RL One shows the other lines whose price changes and asks
+  whether to re-price them.
 - **Increase on the line**: when the price carries an increase, the note says "includes …, was
   $…". Staff with `prices.edit` can **Roll back to $…** on this order
   ([Roll an order back to the old price](roll-back-a-price-increase.md)).
@@ -50,7 +59,8 @@ does clearing the price box.
   unless that price is $0.
 - **Changing a saved line's price** needs `orders.edit`, as entering it does: re-price it from
   file or type another ([Amend an order line](amend-an-order-line.md)).
-- **Minimum order value**: a line worth less than the minimum for its quantity break shows "$x is
+- **Minimum order value**: a line worth less than the minimum for its quantity break (with the
+  order's other lines for the item) shows "$x is
   below the $y minimum order value at 1,000". Tick **Take the line below the minimum** to enter
   it anyway; the line keeps who accepted it.
 - **Last order**: on a repeat, a note shows the customer's last order of the item, its quantity

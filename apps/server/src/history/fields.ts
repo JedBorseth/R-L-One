@@ -576,6 +576,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     `),
     price: fields("revenue_per_labour_hour_target"),
   },
+  province_tax_codes: { open: fields("tax_code") },
   system_parameters: {
     open: fields(
       "id sales_lead_days purchase_lead_days send_for_board_decision commission_excluded_words",

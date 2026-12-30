@@ -11,6 +11,7 @@ import * as Layer from "effect/Layer";
 import { ContractRepo } from "./ContractRepo.ts";
 import { LeadTimesRepo } from "./LeadTimesRepo.ts";
 import { OrderEntrySettingsRepo } from "./OrderEntrySettingsRepo.ts";
+import { ProvinceTaxRepo } from "./ProvinceTaxRepo.ts";
 import { ReferenceRepo } from "./ReferenceRepo.ts";
 import { keepHiddenAttributes, redactReferenceCode } from "./redact.ts";
 
@@ -20,6 +21,7 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
     const contracts = yield* ContractRepo;
     const leadTimes = yield* LeadTimesRepo;
     const orderEntry = yield* OrderEntrySettingsRepo;
+    const provinceTax = yield* ProvinceTaxRepo;
     /** Supplier costs are blanked for staff without `costs.view`. */
     const redactContract = Effect.fn("ReferenceHandlers.redactContract")(function* (
       contract: OutsideProcessContract,
@@ -84,6 +86,10 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
       setLeadTimes: (input) => leadTimes.set(input),
       getOrderEntrySettings: () => orderEntry.get,
       setOrderEntrySettings: (input) => orderEntry.set(input),
+      listProvinceTaxCodes: () => provinceTax.list,
+      saveProvinceTaxCodes: ({ codes }) =>
+        Effect.flatMap(CurrentUser, (user) => provinceTax.save(codes, user.id)),
+      taxForShipTo: (input) => provinceTax.forShipTo(input),
       listNumberSequences: () => repo.listSequences,
       setNumberSequence: ({ name, nextValue }) => repo.setSequence(name, nextValue),
     };
@@ -94,5 +100,6 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
     ContractRepo.layer,
     LeadTimesRepo.layer,
     OrderEntrySettingsRepo.layer,
+    ProvinceTaxRepo.layer,
   ]),
 );

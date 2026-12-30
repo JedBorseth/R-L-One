@@ -190,6 +190,13 @@ export function useEntryLines(orderDate?: string) {
     }
   };
 
+  /** Lines already on the order for the items entered, whose break these lines move. */
+  const otherLines = [
+    ...new Map(
+      lines.flatMap((l) => (priceOf(l.key)?.otherLines ?? []).map((o) => [o.lineId, o] as const)),
+    ).values(),
+  ];
+
   /** A price is being worked out for what was just typed: saving waits for it. */
   const pricing = lines.some((l) => !failed.has(l.key) && awaitsPrice(l, priceOf(l.key)));
   const goods = lines.reduce((sum, l) => sum + (priceOf(l.key)?.lineValue ?? 0), 0);
@@ -202,6 +209,7 @@ export function useEntryLines(orderDate?: string) {
     checked,
     error,
     pricing,
+    otherLines,
     goods,
     chargesValue,
     add,

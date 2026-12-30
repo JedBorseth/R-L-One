@@ -55,12 +55,13 @@ import { companySettingsAtom } from "@/rpc/invoices";
 import { quotesKey } from "@/rpc/quotes";
 import {
   COUNTRY_OPTIONS,
-  exportTaxHint,
   NO_CODE,
+  taxSuggestionHint,
   useAccountCodeOptions,
   useCurrencyOptions,
   useDeliveryCodeOptions,
   useTaxCodeOptions,
+  useTaxSuggestion,
 } from "./code-choices";
 import {
   creditStatuses,
@@ -180,7 +181,10 @@ const HELP = {
       "Credit status",
       "On stop refuses orders and shipping. Pro forma holds shipping until a payment is recorded on the order. The others are only shown.",
     ],
-    ["Tax code", "invoices are taxed at it, unless the delivery address has its own."],
+    [
+      "Tax code",
+      "invoices are taxed at it, unless the goods go to another province or the address has its own.",
+    ],
     ["Currency", "orders keep the currency they were entered in."],
     ["Cash account", "flagged on the account and its orders."],
     ["PO number required", "order entry warns when an order has no PO number."],
@@ -279,6 +283,7 @@ function EditCustomerFields({
     () => null,
   );
   const taxCodes = useTaxCodeOptions(customer.taxCode);
+  const suggestTax = useTaxSuggestion(taxCodes.options);
   const currencies = useCurrencyOptions(customer.currencyCode);
   const deliveryCodes = useDeliveryCodeOptions(customer.deliveryCode);
   const classifications = useAccountCodeOptions(
@@ -693,8 +698,12 @@ function EditCustomerFields({
             <div className={PAIRS}>
               <form.AppField name="taxCode">
                 {(f) => (
-                  <form.Subscribe selector={(state) => state.values.country}>
-                    {(country) => (
+                  <form.Subscribe
+                    selector={({ values }) =>
+                      suggestTax({ region: values.region, country: values.country })
+                    }
+                  >
+                    {(suggestion) => (
                       <f.SelectField
                         label="Tax code"
                         placeholder="Not set"
@@ -702,7 +711,7 @@ function EditCustomerFields({
                         description={
                           taxCodes.loaded && taxCodes.options.length === 0
                             ? "No tax codes are set up yet: add them under Setup > Codes."
-                            : (exportTaxHint(taxCodes.options, f.state.value, country) ??
+                            : (taxSuggestionHint(suggestion, f.state.value) ??
                               (f.state.value === ""
                                 ? "Invoices can't be issued until it is set. Pick a zero-rated code for an exempt customer."
                                 : undefined))

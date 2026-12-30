@@ -35,7 +35,7 @@ import {
   restrictionLabels,
 } from "@/components/customers/delivery-address-dialog";
 import { RECORD_ROWS, RecordTable } from "@/components/customers/record-table";
-import { AddressTaxWarning } from "@/components/customers/tax-warning";
+import { AddressTaxNote } from "@/components/customers/tax-warning";
 import { cellWithNote } from "@/components/data-table/condensed";
 import {
   DataTableColumnHeader,
@@ -722,7 +722,7 @@ function AddressCard({
         ))}
       </address>
       {a.active && (
-        <AddressTaxWarning
+        <AddressTaxNote
           customerCode={a.customerCode}
           address={a}
           className="px-2.5 py-2 text-[13px]"

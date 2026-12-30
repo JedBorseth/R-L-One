@@ -31,9 +31,10 @@ The invoice (page or side sheet) → **Edit**. Shown on an invoice or manual inv
 ## The tax warning
 
 A **Tax warning** at the top of a To issue invoice means its goods went to another province or
-country than the customer is billed in, and lines are taxed at the customer's code. It goes away
-when no line is on the customer's code any more, or when the delivery address is given that same
-code by name because it is right. See [Which tax code is
+country than the customer is billed in, and lines are taxed at the customer's code instead of that
+province's, or Setup has no code for it ([Tax by province](../general/tax-by-province.md)). It goes
+away when no line is on the customer's code any more, or when the delivery address is given that
+same code by name because it is right. See [Which tax code is
 used](../sales/delivery-addresses.md#which-tax-code-is-used).
 
 ## Good to know

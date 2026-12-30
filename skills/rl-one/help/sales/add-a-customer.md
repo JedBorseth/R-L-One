@@ -35,9 +35,9 @@ Accounts, Manager, Admin).
    phone**. Optional, but an email or phone needs a name with it. They are saved as the
    account's first [contact](customer-contacts.md), job title Buyer.
 9. **Billing address (bill-to)**: street (one line per row, up to 4), City, **Province / state** (two
-   letters), **Country** and **Billing postcode**. A US state (WA, NY…) sets the country to US
-   and, if no tax code is picked yet, picks the zero-rated export code Z; a state with the wrong
-   country is refused. Invoices and quotes are addressed here. All optional.
+   letters), **Country** and **Billing postcode**. A US state (WA, NY…) sets the country to US;
+   a state with the wrong country is refused. Until you pick a tax code yourself, it follows the
+   province or country: the code [Tax by province](../general/tax-by-province.md) has for it. Invoices and quotes are addressed here. All optional.
 10. **Ships to the billing address** is ticked: the goods go to the billing address. If they go
     somewhere else (a warehouse, a plant), untick it and fill in the **Ship-to address**: Site
     or consignee name (left empty, the company's name), street, City, Province and **Ship-to

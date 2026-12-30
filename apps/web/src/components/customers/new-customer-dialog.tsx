@@ -32,11 +32,11 @@ import {
 } from "@/rpc/customers";
 import {
   COUNTRY_OPTIONS,
-  EXPORT_TAX_CODE,
-  exportTaxHint,
   taxCodeHint,
+  taxSuggestionHint,
   useCurrencyOptions,
   useTaxCodeOptions,
+  useTaxSuggestion,
 } from "./code-choices";
 import { describeCustomerError, failureOf, pipelineStageOptions } from "./customer-meta";
 import { useMyRepCode } from "./rep-label";
@@ -206,6 +206,9 @@ function NewCustomerFields({
   // A rep's own accounts start as theirs.
   const myRep = useMyRepCode();
   const taxCodes = useTaxCodeOptions();
+  const suggestTax = useTaxSuggestion(taxCodes.options);
+  /** The tax code last filled in from the address; "" while none has been. */
+  const suggested = useRef("");
   const currencies = useCurrencyOptions("CAD");
   /** A customer account needs its tax code before its first invoice; a prospect can wait. */
   const taxCodeError = (taxCode: string, accountType: string) =>
@@ -307,23 +310,26 @@ function NewCustomerFields({
   });
 
   /**
-   * A US account (a US state, or trading in US dollars): its country is US, and its tax code
-   * is the zero-rated export code when none is picked yet. The hint under the tax code says
-   * so when another one is picked.
+   * The tax code follows the billing address (Setup > Tax by province) until somebody picks one.
+   * The hint under it says so when another one is picked.
    */
+  const followTax = () => {
+    const picked = form.getFieldValue("taxCode");
+    if (picked !== suggested.current) return;
+    const { region, country } = form.state.values;
+    const next = suggestTax({ region, country })?.code ?? "";
+    suggested.current = next;
+    if (next !== picked) form.setFieldValue("taxCode", next);
+  };
+  /** A US account (a US state, or trading in US dollars): its country is US. */
   const followUs = () => {
     form.setFieldValue("country", "US");
-    if (
-      form.getFieldValue("taxCode") === "" &&
-      taxCodes.options.some((o) => o.value === EXPORT_TAX_CODE)
-    ) {
-      form.setFieldValue("taxCode", EXPORT_TAX_CODE);
-    }
+    followTax();
   };
   const followRegion = (region: string) => {
     const country = countryOfRegion(region);
-    if (country === "US") followUs();
-    else if (country === "CA") form.setFieldValue("country", "CA");
+    if (country !== null) form.setFieldValue("country", country);
+    followTax();
   };
 
   /** Street lines, city, province and postcode of the billing address or the ship-to. */
@@ -385,6 +391,7 @@ function NewCustomerFields({
         {names === BILLING && (
           <form.AppField
             name="country"
+            listeners={{ onChange: followTax }}
             validators={{
               onChangeListenTo: ["region"],
               onChange: ({ value, fieldApi }) =>
@@ -509,8 +516,12 @@ function NewCustomerFields({
           }}
         >
           {(field) => (
-            <form.Subscribe selector={(state) => state.values.country}>
-              {(country) => (
+            <form.Subscribe
+              selector={({ values }) =>
+                suggestTax({ region: values.region, country: values.country })
+              }
+            >
+              {(suggestion) => (
                 <field.SelectField
                   label="Tax code"
                   placeholder="Choose…"
@@ -518,7 +529,7 @@ function NewCustomerFields({
                   description={
                     taxCodes.loaded && taxCodes.options.length === 0
                       ? "No tax codes are set up yet (Setup > Codes): invoices can't be issued until it's set."
-                      : (exportTaxHint(taxCodes.options, field.state.value, country) ??
+                      : (taxSuggestionHint(suggestion, field.state.value) ??
                         taxCodeHint(taxCodes.options, field.state.value))
                   }
                 />

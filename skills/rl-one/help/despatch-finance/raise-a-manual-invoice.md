@@ -25,8 +25,9 @@ Delivery and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
    [Invoice from an open order](#invoice-from-an-open-order)), **Haulier** and **Delivery note
    no.** (optional).
 3. **Delivered to**: Account address or a delivery address. It shows once the customer has a
-   delivery address; until then the invoice goes to the account address. Tax follows the
-   delivery address when it has its own tax code. **New address**, under it, adds a delivery
+   delivery address; until then the invoice goes to the account address. Tax follows
+   where the goods go
+   ([Which tax code is used](../sales/delivery-addresses.md#which-tax-code-is-used)). **New address**, under it, adds a delivery
    address to the customer without leaving the invoice, and picks it. The button needs
    `sales.edit`, which Accounts, Order desk, Manager and Admin all hold. The address can also
    be added on the customer's [Delivery addresses](../sales/delivery-addresses.md) tab first.

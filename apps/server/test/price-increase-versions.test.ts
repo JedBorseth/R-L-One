@@ -10,8 +10,7 @@ import { SpecHandlers } from "../src/specs/handlers.ts";
 import { fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 /**
- * A customer price increase and the versions of an item (docs/departures.md, "Price increases
- * can be undone, and take effect on their date"): an order dated before the increase pays the
+ * A customer price increase and the versions of an item (docs/departures.md, "Price increases apply by ship date"): an order dated before the increase pays the
  * old price and one dated on or after it the new, whichever version is ordered. Rolled back,
  * so other files' increase impact never sees these.
  */

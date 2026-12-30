@@ -132,7 +132,9 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "can take the new quantity (jobQuantityCanFollow) and date (jobDueCanFollow) and why not " +
       "(jobNotes), what happens to a kit's components (kitChanges), the PO lines bought for it " +
       "with a proposed new quantity (purchaseLines), and the delivery trip the line is planned on " +
-      "(plannedTrip, null for none). It needs the same rights as the change " +
+      "(plannedTrip, null for none). Lines for one item on an order share its price break: otherLines " +
+      "are the order's other lines for it that the new quantity would re-price, each with its price " +
+      "now and then. It needs the same rights as the change " +
       "itself, and a connection allowed to make changes.",
     destructive: false,
     idempotent: true,
@@ -149,7 +151,9 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "the preview) changes those PO lines too and needs purchasing rights; leave it out and a " +
       "back-to-back PO line for exactly the old quantity follows by itself; send [] to leave every " +
       "PO alone. The price is kept: only when the person asks, priceOption reprice (the price for " +
-      "the new quantity) or set (with price). While a new item's price for the line awaits " +
+      "the new quantity) or set (with price). reprice also re-prices the preview's otherLines: tell the " +
+      "person which and to what, and send repriceOtherLines false to keep their prices, or true to " +
+      "re-price them whatever happens to this line's. While a new item's price for the line awaits " +
       "approval, changing the price needs the right to change prices. " +
       "BelowMinimumOrderValue means the line is too small for its price break: send " +
       "acceptBelowMinimum true only if the person accepts that. The quantity can't go below what " +
@@ -220,7 +224,8 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
     title: "Preview an order line's price",
     description:
       "Changes nothing: what a new line would cost. specNo and versionNo are from listOrderItems; " +
-      "give the customerCode, quantity and deliveryAddressId. Returns the price proposed and " +
+      "give the customerCode, quantity and deliveryAddressId, and otherQuantity when other lines of the " +
+      "same order take the same item (one per ship-to, say): they share its price break. Returns the price proposed and " +
       "where it comes from, the other prices on file, the minimum order value and the customer's " +
       "last order of it. Use it for every line before enterSalesOrder, and compare the price with " +
       "the one on the customer's PO.",
@@ -250,9 +255,11 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Adds lines and charges to an open order, by the same rules as enterSalesOrder: find each " +
       "item with listOrderItems, price it with previewOrderLine (with this orderNo), and show the " +
-      "person the lines first. Lines already there are not touched." +
+      "person the lines first. Lines already there are not touched, unless repriceOtherLines is true: " +
+      "then those the preview lists as otherLines (the same item, at another break now) are re-priced. " +
+      "Ask before sending it." +
       CONFIRM,
-    destructive: false,
+    destructive: true,
     idempotent: false,
   }),
 ];

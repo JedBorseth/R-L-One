@@ -61,6 +61,13 @@ export const orderEntrySettingsAtom = RlOneClient.query("getOrderEntrySettings",
 });
 export const setOrderEntrySettingsMutation = RlOneClient.mutation("setOrderEntrySettings");
 
+/** Tax by province: the tax code goods delivered to each province take. */
+export const provinceTaxKey = "provinceTaxCodes";
+export const provinceTaxCodesAtom = RlOneClient.query("listProvinceTaxCodes", undefined, {
+  reactivityKeys: [provinceTaxKey],
+});
+export const saveProvinceTaxCodesMutation = RlOneClient.mutation("saveProvinceTaxCodes");
+
 /** The working week: the company's, and one machine's overrides when `machineCode` is set. */
 export const workingWeekQuery = (machineCode: string | undefined) =>
   RlOneClient.query("workingWeek", machineCode ? { machineCode } : {}, {

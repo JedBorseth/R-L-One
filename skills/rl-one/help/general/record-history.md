@@ -23,7 +23,7 @@ Elsewhere:
 - **A stock part**: **History** at the top of its page.
 - **A die or printing plate**: **History** in its Files window.
 - **A supplier quote request or a price increase**: **History** at the top of its page.
-- **A Setup screen** (code tables, company, document numbers, flutes, styles, item flags, board and
+- **A Setup screen** (code tables, company, tax by province, document numbers, flutes, styles, item flags, board and
   roll grades, sheet limits, quoting rates, machines, die types, transport, freight, calendar,
   users): **History** at the top lists every change made there, with what was removed. On **Board
   prices** the button is **All changes**.

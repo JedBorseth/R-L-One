@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
+import { OtherLines, repricedText } from "@/components/orders/other-lines";
 import { usePurchaseLineChanges } from "@/components/orders/purchase-lines";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -169,6 +170,8 @@ function AmendForm({
   const [note, setNote] = useState("");
   const [move, setMove] = useState(NO_ANSWER);
   const [acceptMinimum, setAcceptMinimum] = useState(false);
+  /** The other lines for the item; until answered, they go with this line's price. */
+  const [othersAnswer, setOthersAnswer] = useState<boolean | null>(null);
   const [pending, setPending] = useState(false);
 
   // The line's own quantity stands as it is: an old line may hold part of one.
@@ -214,11 +217,14 @@ function AmendForm({
       : priceOption === "set"
         ? typedPrice
         : (current?.repricedPrice ?? null);
+  // The minimum is held against what the whole order takes of the item, at this line's price.
   const newValue =
     current && quantityValid && priceValid && newPrice !== null
-      ? current.priceUnitPer === 0
-        ? newPrice
-        : Math.round((quantity / current.priceUnitPer) * newPrice * 100) / 100
+      ? Math.round(
+          (current.priceUnitPer === 0
+            ? newPrice * (current.orderQuantity / current.quantity)
+            : (current.orderQuantity / current.priceUnitPer) * newPrice) * 100,
+        ) / 100
       : null;
   // The server checks the same when the quantity or price changes.
   const belowMinimum =
@@ -228,6 +234,8 @@ function AmendForm({
     (quantityChanged || newPrice !== line.price)
       ? current.minimum
       : null;
+  const otherLines = quantityChanged && canPrice ? (current?.otherLines ?? []) : [];
+  const repriceOthers = othersAnswer ?? priceOption === "reprice";
   const canSave =
     quantityValid &&
     dueValid &&
@@ -254,6 +262,8 @@ function AmendForm({
         ...(leavesTrip ? { removeFromTrip: true } : {}),
         priceOption,
         ...(priceOption === "set" ? { price: typedPrice } : {}),
+        // Always said, so no other line changes price unless it was shown.
+        repriceOtherLines: otherLines.length > 0 && repriceOthers,
         ...(belowMinimum ? { acceptBelowMinimum: true } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
         // Always said, so no PO line changes unless ticked.
@@ -279,6 +289,7 @@ function AmendForm({
           ? `${purchases.changes.length === 1 ? "A PO line was" : `${purchases.changes.length} PO lines were`} changed with it.`
           : null,
         cameOff && trip ? `It was taken off ${tripLabel(trip.tripNo)}.` : null,
+        otherLines.length > 0 && repriceOthers ? repricedText(otherLines) : null,
       ].filter((text) => text !== null);
       toast.success(`Line ${line.lineNo} amended`, {
         description: notes.length > 0 ? notes.join(" ") : undefined,
@@ -432,6 +443,8 @@ function AmendForm({
             )}
         </p>
       </fieldset>
+
+      <OtherLines lines={otherLines} reprice={repriceOthers} onReprice={setOthersAnswer} />
 
       {belowMinimum && newValue !== null && (
         <MinimumWarning

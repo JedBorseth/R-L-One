@@ -148,8 +148,10 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
           return yield* Effect.orDie(orders.get(orderNo));
         }).pipe(visible(redactOrder)),
       recordCustomerTold: ({ changeId }) => amendments.customerTold(changeId),
-      cancelOrderLine: ({ lineId, boardPo, boughtInPo, madeStock }) =>
-        orders.cancelLine(lineId, boardPo, boughtInPo, madeStock).pipe(visible(redactOrderLine)),
+      cancelOrderLine: ({ lineId, boardPo, boughtInPo, madeStock, repriceOtherLines }) =>
+        orders
+          .cancelLine(lineId, boardPo, boughtInPo, madeStock, repriceOtherLines)
+          .pipe(visible(redactOrderLine)),
       cancelSalesOrder: (input) => orders.cancelOrder(input).pipe(visible(redactOrder)),
       changeOrderCustomer: (input) => orders.changeCustomer(input).pipe(visible(redactOrder)),
       listOrdersWithPo: (input) => orders.withPo(input),
