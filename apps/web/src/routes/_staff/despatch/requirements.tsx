@@ -213,6 +213,7 @@ function DeliveryRequirementsPage() {
   };
   const atom = wholeListAtom("pageDespatchableLines", payload, { ...keys, rowKey });
   const result = useAtomValue(atom);
+  const listed = AsyncResult.isSuccess(result) ? result.value : [];
   const repName = useRepName(search.rep);
   // Every row that matches: the file and the printed list wait for the last page.
   const every = everyRow(result);
