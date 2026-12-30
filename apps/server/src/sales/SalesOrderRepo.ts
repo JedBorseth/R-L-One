@@ -81,9 +81,9 @@ import { ORDER_STAGE } from "../summaries/orderStageSql.ts";
 import { ACK_CHANGED } from "./ackChanged.ts";
 import { closeLineJob } from "./closeLineJob.ts";
 import {
-  amountIn,
   isForeign,
   orderCurrency,
+  palletChargeIn,
   type SaleCurrency,
   saleCurrencyFor,
 } from "./currency.ts";
@@ -207,9 +207,17 @@ const decodeJsonCharges = decodeJsonRows(SalesOrderCharge);
 const decodeJsonAmendments = decodeJsonRows(SalesOrderLineAmendment);
 const decodeJsonPriceChanges = decodeJsonRows(OrderLinePriceChange);
 
-/** The price per pallet of item version `v`, in the currency of order `so` at its rate. */
+/**
+ * The price per pallet of item version `v` on order `so`, as `palletChargeIn` works it out: the
+ * standard US$ one, else the item's in the order's currency at its rate.
+ */
 const PALLET_PRICE_IN = (v: string, so: string) => `
-  CASE WHEN ${so}.currency_code <> 'CAD' AND ${so}.exchange_rate > 0
+  CASE WHEN ${so}.currency_code = 'USD' AND ${v}.pallet_price > 0
+            AND (SELECT jsonb_typeof(qs.value -> 'usdPalletPrice') = 'number'
+                 FROM quoting_settings qs WHERE qs.id = 1)
+       THEN (SELECT round((qs.value ->> 'usdPalletPrice')::numeric, 2)
+             FROM quoting_settings qs WHERE qs.id = 1)
+       WHEN ${so}.currency_code <> 'CAD' AND ${so}.exchange_rate > 0
        THEN round(${v}.pallet_price / ${so}.exchange_rate, 2) ELSE ${v}.pallet_price END`;
 
 /** An order's new item prices awaiting approval, for `sales_orders h`, oldest first. */
@@ -599,11 +607,13 @@ export class SalesOrderRepo extends Context.Service<
     readonly get: (orderNo: number) => Effect.Effect<SalesOrder, NotFound>;
     /**
      * `sellingRate`: the rate of a new order in US dollars when it is not today's (a quote's
-     * own US$ selling divisor).
+     * own US$ selling divisor). `palletPrice`: what the quote said a pallet costs, in the
+     * order's currency; omitted takes the item's.
      */
     readonly createFromSpec: (
       input: CreateOrderFromSpecInput,
       sellingRate?: number,
+      palletPrice?: number,
     ) => Effect.Effect<SalesOrderLineCreated, LineError, CurrentUser>;
     /**
      * `createFromSpec` without its own transaction or the order read back: one line of an
@@ -615,6 +625,7 @@ export class SalesOrderRepo extends Context.Service<
       sellingRate?: number,
       /** The line's ship-to when not its order's; null for the account's own address. */
       lineAddressId?: number | null,
+      palletPrice?: number,
     ) => Effect.Effect<
       { readonly orderNo: number; readonly lineId: number },
       LineError,
@@ -1153,14 +1164,12 @@ export class SalesOrderRepo extends Context.Service<
             disposable_pallets: input.flags.disposablePallets,
             v_on_flats: input.flags.vOnFlats,
             rush: input.flags.rush,
-            // The one given, else the item's price per pallet as it is now, in the order's
-            // currency: later changes to the item leave it be.
+            // The one given, else the item's price per pallet (or the standard US$ one) as it
+            // is now, in the order's currency: later changes leave it be.
             pallet_price:
               input.palletPrice !== undefined
                 ? input.palletPrice
-                : item?.palletPrice == null
-                  ? null
-                  : amountIn(item.palletPrice, input.currency),
+                : (yield* palletChargeIn(sql, item?.palletPrice ?? null, input.currency)).price,
             created_by: yield* actorId,
           })}
           RETURNING id
@@ -1284,6 +1293,7 @@ export class SalesOrderRepo extends Context.Service<
         chosen?: ChosenPrice,
         sellingRate?: number,
         lineAddressId?: number | null,
+        palletPrice?: number,
       ) {
         const versions = yield* sql`
             SELECT v.id AS "specVersionId", s.item_no AS "specNo", v.version_no AS "versionNo",
@@ -1519,7 +1529,7 @@ export class SalesOrderRepo extends Context.Service<
           customerPo: input.customerPo ?? "",
           deliveryRef: input.deliveryRef ?? "",
           shipTo,
-          palletPrice: chosen?.palletPrice,
+          palletPrice: chosen === undefined ? palletPrice : chosen.palletPrice,
           flags: flagsOf(input),
           useComponentStock: input.useComponentStock,
         });
@@ -1529,13 +1539,14 @@ export class SalesOrderRepo extends Context.Service<
       const createFromSpec = Effect.fn("SalesOrderRepo.createFromSpec")(function* (
         input: CreateOrderFromSpecInput,
         sellingRate?: number,
+        palletPrice?: number,
       ) {
         const result = yield* holdNumbers(
           sql,
           ...(input.orderNo === undefined ? (["sales_order"] as const) : []),
           "job",
         ).pipe(
-          Effect.andThen(placeLine(input, undefined, sellingRate)),
+          Effect.andThen(placeLine(input, undefined, sellingRate, undefined, palletPrice)),
           sql.withTransaction,
           Effect.catchTag("SqlError", Effect.die),
         );
@@ -2562,10 +2573,10 @@ export class SalesOrderRepo extends Context.Service<
           SELECT pallet_price::float8 AS "palletPrice" FROM spec_versions
           WHERE id = ${spec.specVersionId}
         `.pipe(Effect.orDie);
-        const newPalletPrice =
-          packed?.palletPrice == null
-            ? null
-            : amountIn(packed.palletPrice, { code: old!.currencyCode, rate: old!.exchangeRate });
+        const { price: newPalletPrice } = yield* palletChargeIn(sql, packed?.palletPrice ?? null, {
+          code: old!.currencyCode,
+          rate: old!.exchangeRate,
+        });
         const palletPriceDiffers = newPalletPrice !== old!.palletPrice;
         const priceDiffers = unitPriceDiffers || palletPriceDiffers;
         // A price asked for the item the line was on no longer applies.

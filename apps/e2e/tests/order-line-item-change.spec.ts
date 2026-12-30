@@ -66,7 +66,7 @@ test("puts a line on the corrected version, and offers its job sheet", async ({
   request,
 }) => {
   const { specNo, orderNo, woNo } = await orderedBox(request);
-  // The ordered version is frozen: the fix is a new version, approved.
+  // The fix is made as a new version, approved.
   await rpc(request, "raiseSpecVersion", { specNo, versionReason: "ZZ wrong length" });
   await rpc(request, "updateSpecVersion", { specNo, versionNo: 2, length16ths: 300 });
   await rpc(request, "setSpecStatus", { specNo, versionNo: 2, status: "approved" });

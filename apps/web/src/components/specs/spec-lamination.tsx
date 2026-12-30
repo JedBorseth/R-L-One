@@ -1,5 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { innerSleeveHasOwnSize, innerSleeveOf, type SpecDetail } from "@rl-one/domain";
+import {
+  innerSleeveHasOwnSize,
+  innerSleeveOf,
+  listChanges,
+  type SpecDesignPatch,
+  type SpecDetail,
+  specChanges,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Layers2Icon, PencilIcon } from "lucide-react";
@@ -33,6 +40,8 @@ import { productionKey } from "@/rpc/production";
 import { setSpecRouteMutation, specsKey, updateSpecVersionMutation } from "@/rpc/specs";
 import { partsOfKindAtom } from "@/rpc/stock";
 import { parseSixteenths, sixteenthsText } from "./spec-format";
+import { changeReaches, useCanEditDesign } from "./spec-in-place";
+import { isSpecEditable } from "./spec-readiness";
 
 /**
  * A laminated box's inner sleeve: on or off, its size, its board (sheets ordered for the job or
@@ -42,9 +51,7 @@ import { parseSixteenths, sixteenthsText } from "./spec-format";
  */
 export function SpecLamination({ spec }: { readonly spec: SpecDetail }) {
   const [open, setOpen] = useState(false);
-  const editable =
-    spec.versionNo === spec.latestVersion &&
-    (spec.status === "pending" || spec.status === "unapproved");
+  const editable = useCanEditDesign()(spec);
   if (!spec.innerSleeve && !editable) return null;
   const sleeve = innerSleeveOf(spec);
   const ownSize = innerSleeveHasOwnSize(spec);
@@ -172,6 +179,7 @@ function LaminationForm({
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
   // The item as it was when this opened: the server refuses to save over a newer one.
   const [opened] = useState(spec);
   const [picks] = useState({ own, board, inner, two });
@@ -180,32 +188,47 @@ function LaminationForm({
   );
   useSavingDialog(saving);
 
+  const [kind, id] = board.split(":");
+  const ownHeight = on && own ? (parseSixteenths(height) ?? 0) : 0;
+  const ownLength = on && own ? (parseSixteenths(length) ?? 0) : 0;
+  // Its scores stay while its length does; a new length leaves it unscored.
+  const keepScores = ownLength > 0 && ownLength === spec.innerBlankLength16ths;
+  const design: SpecDesignPatch = {
+    innerSleeve: on,
+    innerSupplierMaterialId: on && kind === "material" ? Number(id) : null,
+    innerStockBoardPartId: on && kind === "part" ? Number(id) : null,
+    innerBlankWidth16ths: ownHeight,
+    innerBlankLength16ths: ownLength,
+    innerCrossScores16ths: keepScores ? spec.innerCrossScores16ths : [],
+    // A count set some other way than here stays while the tick does.
+    innerPieces: on && two ? Math.max(2, spec.innerPieces) : 1,
+  };
+  const changes = specChanges(opened, design);
+  const asks = spec.inUse.ordered && changes.asks.length > 0;
+  // An approved item's route is open only once a change to its design left it out of date.
+  const canMark =
+    isSpecEditable(spec) || spec.outdated.route.length > 0 || changes.route.length > 0;
+
   const save = async () => {
+    if (asks && reason.trim() === "") {
+      setError(`Give a reason for changing its ${listChanges(changes.asks)}.`);
+      return;
+    }
     setSaving(true);
     setError(null);
     const keys = [specsKey, productionKey];
-    const [kind, id] = board.split(":");
-    const ownHeight = on && own ? (parseSixteenths(height) ?? 0) : 0;
-    const ownLength = on && own ? (parseSixteenths(length) ?? 0) : 0;
     if (on && own && !(ownHeight > 0 && ownLength > 0)) {
       setSaving(false);
       setError("Enter the sleeve's height and length in inches, or make it the outer's size.");
       return;
     }
-    // Its scores stay while its length does; a new length leaves it unscored.
-    const keepScores = ownLength > 0 && ownLength === spec.innerBlankLength16ths;
     const updated = await update({
       payload: {
         specNo: spec.specNo,
+        versionNo: spec.versionNo,
         seen: opened.revisions.design,
-        innerSleeve: on,
-        innerSupplierMaterialId: on && kind === "material" ? Number(id) : null,
-        innerStockBoardPartId: on && kind === "part" ? Number(id) : null,
-        innerBlankWidth16ths: ownHeight,
-        innerBlankLength16ths: ownLength,
-        innerCrossScores16ths: keepScores ? spec.innerCrossScores16ths : [],
-        // A count set some other way than here stays while the tick does.
-        innerPieces: on && two ? Math.max(2, spec.innerPieces) : 1,
+        ...(asks ? { reason: reason.trim() } : {}),
+        ...design,
       },
       reactivityKeys: keys,
     });
@@ -215,10 +238,11 @@ function LaminationForm({
       return;
     }
     const piece = (seq: number) => (on && inner.has(seq) ? "inner" : "outer");
-    if (opened.route.some((op) => op.piece !== piece(op.seq))) {
+    if (canMark && opened.route.some((op) => op.piece !== piece(op.seq))) {
       const routed = await setRoute({
         payload: {
           specNo: spec.specNo,
+          versionNo: spec.versionNo,
           seen: opened.revisions.route,
           route: opened.route.map((op) => ({
             seq: op.seq,
@@ -336,6 +360,7 @@ function LaminationForm({
                 <Checkbox
                   id={`inner-step-${op.seq}`}
                   checked={inner.has(op.seq)}
+                  disabled={!canMark}
                   onCheckedChange={(c) =>
                     setInner((prev) => {
                       const next = new Set(prev);
@@ -355,6 +380,20 @@ function LaminationForm({
             ))}
           </fieldset>
         </>
+      )}
+      {asks && (
+        <div className="grid gap-1.5">
+          <Label htmlFor="sleeve-reason">Reason</Label>
+          <Input
+            id="sleeve-reason"
+            value={reason}
+            maxLength={500}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <p className="text-muted-foreground text-xs">
+            This item has been ordered. {changeReaches(spec, changes)}
+          </p>
+        </div>
       )}
       {error && (
         <p role="alert" className="text-critical-ink text-sm">

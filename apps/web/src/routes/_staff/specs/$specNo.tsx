@@ -44,6 +44,7 @@ import { SpecEditDialog } from "@/components/specs/spec-edit-dialog";
 import { SpecFlags } from "@/components/specs/spec-flags";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
+import { OutdatedNotice, useCanEditDesign } from "@/components/specs/spec-in-place";
 import { SpecLamination } from "@/components/specs/spec-lamination";
 import { useSpecListTabs } from "@/components/specs/spec-lists";
 import { SpecOrdering } from "@/components/specs/spec-ordering";
@@ -175,13 +176,15 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   const { can, canCall } = useAccess();
   const seesPrices = can("prices.view");
   const checks = specReadiness(spec, { seesPrices });
-  // Only the latest pending or unapproved version's design changes; an approved one needs a
-  // new version. Prices change in place at any status, for staff who may change prices.
+  // The design and the prices change in place at any status, for staff who may change prices
+  // (docs/departures.md, "An item is edited in place"). The route is the latest pending or
+  // unapproved version's, or one a change to the design left out of date.
   const editable = isSpecEditable(spec);
   const repriceable = editable || (!spec.archived && can("prices.edit"));
-  const canEditDesign = editable && canCall("updateSpecVersion");
+  const canEditDesign = useCanEditDesign()(spec);
   const canEditBreaks = repriceable && seesPrices && canCall("setSpecQtyBreaks");
-  const canEditRoute = editable && canCall("setSpecRoute");
+  const canEditRoute =
+    (editable || (canEditDesign && spec.outdated.route.length > 0)) && canCall("setSpecRoute");
   const canEditCharges = repriceable && seesPrices && canCall("setSpecCharges");
   const closeEditor = (open: boolean) => {
     if (!open) setEditing(null);
@@ -286,7 +289,10 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
           <OutdatedLinesPanel specNo={spec.specNo} />
-          <Panel title="Design">
+          <Panel
+            title="Design"
+            action={canEditDesign && <SpecEditDialog spec={spec} label="Edit design" />}
+          >
             <div className="space-y-5">
               <SpecSize spec={spec} />
               <SpecFacts
@@ -351,7 +357,10 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               canEditRoute && <EditButton label="Edit route" onClick={() => setEditing("route")} />
             }
           >
-            <RouteSteps route={spec.route} />
+            <div className="space-y-4">
+              <OutdatedNotice spec={spec} part="route" />
+              <RouteSteps route={spec.route} />
+            </div>
             {canEditRoute && (
               <SpecRouteDialog spec={spec} open={editing === "route"} onOpenChange={closeEditor} />
             )}

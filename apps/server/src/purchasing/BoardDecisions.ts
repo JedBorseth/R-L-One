@@ -271,7 +271,7 @@ export class BoardDecisions extends Context.Service<
         FROM board_decisions d
         JOIN works_orders w ON w.wo_no = d.wo_no
         JOIN parts p ON p.id = w.part_id
-        LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+        LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
         LEFT JOIN specs s ON s.id = v.spec_id
         LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
         LEFT JOIN materials m ON m.id = sm.material_id
@@ -536,7 +536,7 @@ export class BoardDecisions extends Context.Service<
                  coalesce(v.die_cut, false) AS "dieCut",
                  (w.quantity * ${sql.literal(PIECES_PER_BOX)})::float8 AS blanks
           FROM works_orders w JOIN parts p ON p.id = w.part_id
-          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
           WHERE w.wo_no = ${woNo}
         `.pipe(Effect.flatMap(decodeJob), Effect.orDie);
         return job!;

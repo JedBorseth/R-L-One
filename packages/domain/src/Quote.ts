@@ -639,6 +639,12 @@ export const QuotingSettingsValue = Schema.Struct({
           : undefined,
     ),
   ),
+  /**
+   * US$ a pallet on orders in US dollars, whatever the item's Canadian price comes to; an item
+   * with no pallet charge, or free pallets, keeps that. Null (the default) converts the item's
+   * price at the order's rate. Null too for staff without `prices.view`.
+   */
+  usdPalletPrice: PalletPrice,
   /** Print an "Approved by" line on the customer's copy (off: customers send a PO instead). */
   printApprovalLine: Schema.Boolean,
   /** Print "Prices are valid until ..." after the terms. */

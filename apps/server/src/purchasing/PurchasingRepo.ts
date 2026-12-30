@@ -671,7 +671,7 @@ export class PurchasingRepo extends Context.Service<
         (SELECT v.board_combination
          FROM works_orders bw
          JOIN parts fp ON fp.id = bw.part_id
-         JOIN spec_versions v ON v.id = fp.spec_version_id
+         JOIN LATERAL job_design(fp.spec_version_id, bw.kept_design) v ON true
          WHERE bw.wo_no = l.works_order_no
            AND pt.material_id = coalesce(
              (SELECT sm.material_id FROM supplier_materials sm WHERE sm.id = v.supplier_material_id),
@@ -1297,7 +1297,7 @@ export class PurchasingRepo extends Context.Service<
           SELECT v.mill_scores_16ths AS scores
           FROM works_orders w
           JOIN parts fp ON fp.id = w.part_id
-          JOIN spec_versions v ON v.id = fp.spec_version_id
+          JOIN LATERAL job_design(fp.spec_version_id, w.kept_design) v ON true
           JOIN supplier_materials sm ON sm.id = v.supplier_material_id
           JOIN parts bp ON bp.id = ${partId}
           WHERE w.wo_no = ${woNo}

@@ -92,6 +92,7 @@ export * from "./Search.ts";
 export * from "./SheetRequest.ts";
 export * from "./SheetSize.ts";
 export * from "./Spec.ts";
+export * from "./SpecChange.ts";
 export * from "./SpecCosting.ts";
 export * from "./SpecialExports.ts";
 export * from "./SpecPriceHistory.ts";

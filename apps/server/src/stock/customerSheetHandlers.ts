@@ -36,7 +36,7 @@ export const CustomerSheetHandlers = CustomerSheetRpcs.toLayer(
                  AS "labourOnly"
         FROM works_orders w
         JOIN parts p ON p.id = w.part_id
-        LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+        LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
         WHERE w.wo_no = ${woNo}
       `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
       if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });

@@ -15,7 +15,9 @@ and the starting margin, so an item and a quote for the same box agree.
 ## Where
 
 On the item page, the **Costing** panel → **Cost it** (or **Recost** once costed). Needs
-`estimating.edit`, on the latest version while pending or unapproved. The panel says "Not costed
+`estimating.edit`, on the latest version while pending or unapproved. An approved or ordered item
+has it (with `prices.edit`) once its size, board or anything else it was costed from changed, until
+it is costed again. The panel says "Not costed
 on the quote engine" or "Costed … by …".
 
 ## Steps
@@ -36,7 +38,7 @@ on the quote engine" or "Costed … by …".
 ## What applying changes
 
 - The item's blank, scores and glue flap, from the first quantity (unless the style uses manual
-  dimensions or manual scores).
+  dimensions or manual scores). An approved or ordered item keeps its own.
 - Each quantity becomes a price break: cost / 1,000 and price each. A pinned price stays and
   only its markup moves; a break's minimum order value stays.
 - The inputs are kept with the item: **Recost** reopens them, and they travel with a new version

@@ -192,7 +192,7 @@ const KIT_OF = `(
            'quantity', kw.quantity::float8, 'dueOn', kw.due_on::text)
   FROM works_orders kw
   JOIN parts kp ON kp.id = kw.part_id
-  LEFT JOIN spec_versions kv ON kv.id = kp.spec_version_id
+  LEFT JOIN LATERAL job_design(kp.spec_version_id, kw.kept_design) kv ON true
   WHERE kw.wo_no = w.kit_wo_no)`;
 
 export class JobSheetRepo extends Context.Service<
@@ -225,8 +225,8 @@ export class JobSheetRepo extends Context.Service<
                  ${sql.literal(addressJson("da", "id", "coalesce(nullif(da.name, ''), c.name)"))}
                    AS "deliveryAddress",
                  p.part_no AS "partNo", s.item_no AS "specNo", v.version_no AS "versionNo",
-                 coalesce(nullif(l.description, ''), nullif(p.description, ''),
-                          v.description, '') AS description,
+                 coalesce(nullif(l.description, ''), nullif(v.description, ''),
+                          p.description, '') AS description,
                  coalesce(v.customer_ref, '') AS "customerRef",
                  st.style_no AS "styleNo", coalesce(st.description, '') AS "styleDescription",
                  coalesce(st.flute_code, m.flute_code, bm.flute_code) AS "fluteCode",
@@ -289,7 +289,7 @@ export class JobSheetRepo extends Context.Service<
                  v.id AS "versionId", l.id AS "salesOrderLineId"
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
-          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
           LEFT JOIN specs s ON s.id = v.spec_id
           LEFT JOIN styles st ON st.id = v.style_id
           LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
@@ -345,7 +345,7 @@ export class JobSheetRepo extends Context.Service<
                  coalesce(v.inner_cross_scores_16ths, '{}') AS "innerCrossScores16ths",
                  coalesce(v.inner_pieces, 1) AS "innerPieces"
           FROM works_orders w JOIN parts p ON p.id = w.part_id
-          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
           LEFT JOIN styles st ON st.id = v.style_id
           WHERE w.wo_no = ${woNo}
         `.pipe(
@@ -373,6 +373,11 @@ export class JobSheetRepo extends Context.Service<
         `.pipe(Effect.orDie);
         const operationFacts = yield* decodeOperationFacts(operations).pipe(Effect.orDie);
 
+        /** The design the job is made to, one `spec_versions` row. */
+        const design = sql`(
+          SELECT jd.* FROM works_orders jw JOIN parts jp ON jp.id = jw.part_id
+          JOIN LATERAL job_design(jp.spec_version_id, jw.kept_design) jd ON true
+          WHERE jw.wo_no = ${woNo})`;
         /** The outer's board, or the inner sleeve's (`inner_` columns). */
         const boardsOf = (inner: boolean) => {
           const part = sql.literal(inner ? "inner_stock_board_part_id" : "stock_board_part_id");
@@ -388,18 +393,16 @@ export class JobSheetRepo extends Context.Service<
                        bp.part_no AS "partNo", NULL AS "supplierCode", NULL AS "supplierName",
                        bp.deckle_16ths AS "deckle16ths", bp.chop_16ths AS "chop16ths",
                        coalesce(${own}, bm.board_combination) AS "boardCombination"
-                FROM spec_versions v
+                FROM ${design} v
                 JOIN parts bp ON bp.id = v.${part}
                 JOIN materials bm ON bm.id = bp.material_id
-                WHERE v.id = ${versionId}
                 UNION ALL
                 SELECT 'mill', m.grade, m.flute_code, NULL, su.code, su.name, NULL, NULL,
                        coalesce(${own}, m.board_combination)
-                FROM spec_versions v
+                FROM ${design} v
                 JOIN supplier_materials sm ON sm.id = v.${material}
                 JOIN materials m ON m.id = sm.material_id
                 JOIN suppliers su ON su.code = sm.supplier_code
-                WHERE v.id = ${versionId}
               `.pipe(Effect.flatMap(decodeBoard), Effect.orDie);
         };
         const boards = yield* boardsOf(false);
@@ -409,9 +412,8 @@ export class JobSheetRepo extends Context.Service<
                  bp.deckle_16ths AS "deckle16ths", bp.chop_16ths AS "chop16ths",
                  d.sheets, d.number_up AS "numberUp",
                  -- The item's own combination when the sheet is of its grade.
-                 coalesce((SELECT v.board_combination FROM spec_versions v
-                           WHERE v.id = ${versionId}::int
-                             AND bp.material_id = coalesce(
+                 coalesce((SELECT v.board_combination FROM ${design} v
+                           WHERE bp.material_id = coalesce(
                                (SELECT sm.material_id FROM supplier_materials sm
                                 WHERE sm.id = v.supplier_material_id),
                                (SELECT sbp.material_id FROM parts sbp

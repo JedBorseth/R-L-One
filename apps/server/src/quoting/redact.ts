@@ -272,6 +272,7 @@ export const redactQuotingSetup = (user: StaffUser, setup: QuotingSetup): Quotin
     : {
         ...setup.settings,
         palletPrices: setup.settings.palletPrices.map((o) => ({ ...o, price: null })),
+        usdPalletPrice: null,
         // A margin is one too, on prices they don't see.
         startingMargins: [],
       };

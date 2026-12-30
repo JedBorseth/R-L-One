@@ -40,6 +40,12 @@ rate, which is only for buying US$ board.
   order value a line is held to. A line shows the converted pallet price before you save, and you
   can type a US dollar one over it, then or later with **Edit pallet price** on the order's
   Charges panel ([Charges on an order](order-charges.md#pallets)).
+- **The standard US$ price per pallet**, when one is set (Estimating → Setup → Machines and rates →
+  **Quoting rates**, **US$ price per pallet**), is what every US$ order line starts at instead of
+  the item's price converted; the line says "The standard US$ price per pallet". A price typed on
+  the order still wins, and an item with no pallet charge still has none. An order made from a
+  quote keeps the quote's pallet price. Blank, there is no standard. Changing it changes no order
+  already entered.
 - **Lines added later, amendments and freight** use the order's own rate, not today's.
 - **Changing the divisor** affects orders entered after the change only. **Changing the
   account's currency** affects new orders only; orders already entered keep theirs.

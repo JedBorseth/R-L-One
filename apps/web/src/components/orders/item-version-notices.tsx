@@ -22,8 +22,8 @@ import { productionKey } from "@/rpc/production";
 import { specsKey } from "@/rpc/specs";
 
 /**
- * Open lines on an older version of their item (Trello card 60): an ordered version is frozen,
- * so a corrected item is a new version, and "Switch to latest version" moves the line and its
+ * Open lines on an older version of their item (Trello card 60): when a
+ * correction is made as a new version, "Switch to latest version" moves the line and its
  * unstarted job to it (`changeOrderLineItem`). A line whose job has started, or that has
  * shipped, stays on its version, and the notice says why.
  */

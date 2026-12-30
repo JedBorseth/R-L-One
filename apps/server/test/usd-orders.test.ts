@@ -368,6 +368,45 @@ layer(
     ),
   );
 
+  it.effect("starts a US$ order's pallets at the standard US$ price, when one is set", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        yield* setUsdSell(1.25);
+        const { entry, quotes, specs } = yield* clients;
+        const { customerCode, a, b } = yield* account("USD");
+        const cad = yield* account("CAD");
+        for (const { specNo } of [a, cad.a]) {
+          yield* specs.setSpecPalletPrice({ specNo, versionNo: 1, palletPrice: 18 });
+        }
+        const line = { specNo: a.specNo, quantity: 500, dueOn: DUE };
+        const ask = { specNo: a.specNo, versionNo: 1, quantity: 500 };
+        // Blank, as it starts: the item's own price, converted.
+        expect(yield* entry.previewOrderLine(ask)).toMatchObject({
+          palletPrice: 14.4,
+          palletPriceFrom: "item",
+        });
+
+        yield* quotes.updateQuotingSettings({ settings: { usdPalletPrice: 13 } });
+        expect(yield* entry.previewOrderLine(ask)).toMatchObject({
+          palletPrice: 13,
+          palletPriceCad: 18,
+          palletPriceFrom: "usd_standard",
+        });
+        // One typed on the order wins, and an item with no pallet charge still has none.
+        const order = yield* entry.enterSalesOrder({
+          customerCode,
+          lines: [line, { ...line, palletPrice: 11 }, { ...line, specNo: b.specNo }],
+        });
+        expect(order.lines.map((l) => l.palletPrice)).toEqual([13, 11, null]);
+        const inCad = yield* entry.enterSalesOrder({
+          customerCode: cad.customerCode,
+          lines: [{ ...line, specNo: cad.a.specNo }],
+        });
+        expect(inCad.lines[0]!.palletPrice).toBe(18);
+      }),
+    ),
+  );
+
   it.effect("offers a quote's one-time charges in the order's currency, at its rate", () =>
     rolledBack(
       Effect.gen(function* () {

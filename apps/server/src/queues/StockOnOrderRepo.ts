@@ -151,7 +151,7 @@ export class StockOnOrderRepo extends Context.Service<
                                      AND lw.sales_order_line_id = l.sales_order_line_id
             LEFT JOIN works_orders w ON w.wo_no = coalesce(l.works_order_no, lw.wo_no)
             LEFT JOIN parts jp ON jp.id = w.part_id
-            LEFT JOIN spec_versions v ON v.id = jp.spec_version_id
+            LEFT JOIN LATERAL job_design(jp.spec_version_id, w.kept_design) v ON true
             ${sql.literal(NEED_JOINS)}
             CROSS JOIN LATERAL (SELECT ${sql.literal(WAITING)} AS waiting) wt
             CROSS JOIN LATERAL (SELECT ${sql.literal(EXPECTED_ON("l"))} AS due_on) ex
@@ -204,7 +204,7 @@ export class StockOnOrderRepo extends Context.Service<
                    LEFT JOIN spec_versions pv ON pv.id = pt.spec_version_id
                    LEFT JOIN works_orders w ON w.wo_no = t.wo_no
                    LEFT JOIN parts jp ON jp.id = w.part_id
-                   LEFT JOIN spec_versions jv ON jv.id = jp.spec_version_id
+                   LEFT JOIN LATERAL job_design(jp.spec_version_id, w.kept_design) jv ON true
                    LEFT JOIN sales_order_lines sol
                      ON sol.id = coalesce(job_line_id(w.sales_order_line_id, w.split_from_wo_no),
                                          l.sales_order_line_id)

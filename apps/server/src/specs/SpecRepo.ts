@@ -8,6 +8,7 @@ import {
   type ItemOrdering,
   type ItemPrefixTaken,
   itemNumber,
+  listChanges,
   NotFound,
   type PageSpecsInput,
   SamplePackingSlip,
@@ -31,6 +32,7 @@ import {
   type SpecStatus,
   SpecSummary,
   SpecVersionSummary,
+  specChanges,
   type specSorts,
   type ToolKind,
   ToolLocation,
@@ -71,6 +73,7 @@ import { ItemNumbers, References, StockLedger } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
+import { followItemChange, IN_USE } from "./itemChanges.ts";
 import { priceHistoryOf } from "./priceHistory.ts";
 import { SAMPLE_MAKING } from "./sampleSql.ts";
 import { usdPricesOf } from "./usdPrices.ts";
@@ -457,6 +460,13 @@ export class SpecRepo extends Context.Service<
       { readonly specId: number; readonly versionId: number; readonly customerCode: string },
       NotFound | InvalidState
     >;
+    /** Locks a version for a change in place, at any status: any of a spec not archived. */
+    readonly findUnarchived: (
+      ref: SpecRef,
+    ) => Effect.Effect<
+      { readonly specId: number; readonly versionId: number; readonly customerCode: string },
+      NotFound | InvalidState
+    >;
     readonly create: (
       input: SpecDesignPatch & {
         readonly customerCode: string;
@@ -473,20 +483,43 @@ export class SpecRepo extends Context.Service<
       NotFound | InvalidState | UnknownReference | ValidationFailed,
       CurrentUser
     >;
+    /**
+     * Changes a version's design. An approved, ordered or superseded version is refused unless
+     * `inPlace` (staff with `prices.edit`): then jobs not started follow the change, and what
+     * was made or sent out keeps the item as it was (`followItemChange`).
+     */
     readonly update: (
-      input: SpecRef & Seen & SpecDesignPatch,
-    ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
+      input: SpecRef & Seen & { readonly reason?: string } & SpecDesignPatch,
+      inPlace?: boolean,
+    ) => Effect.Effect<
+      SpecDetail,
+      NotFound | InvalidState | UnknownReference | ValidationFailed,
+      CurrentUser
+    >;
+    /** A new pending version copied from the latest, with `design` changed on it. */
     readonly raiseVersion: (
-      specNo: string,
-      versionReason: string,
-    ) => Effect.Effect<SpecDetail, NotFound | InvalidState, CurrentUser>;
+      input: Seen & {
+        readonly specNo: string;
+        readonly versionReason: string;
+        readonly design?: SpecDesignPatch;
+      },
+    ) => Effect.Effect<
+      SpecDetail,
+      NotFound | InvalidState | UnknownReference | ValidationFailed,
+      CurrentUser
+    >;
+    /** The costing or the route was checked against what changed, or worked out again. */
+    readonly markChecked: (
+      ref: SpecRef,
+      part: "costing" | "route",
+    ) => Effect.Effect<SpecDetail, NotFound | InvalidState>;
     readonly clone: (
       ref: SpecRef & { readonly customerCode?: string },
     ) => Effect.Effect<SpecDetail, NotFound, CurrentUser>;
     /**
      * Replaces a version's quantity breaks. An approved, ordered or superseded version is
      * refused unless `inPlace` (staff with `prices.edit`): prices are commercial terms, so
-     * they can change at any status, though the design cannot.
+     * they can change at any status, as the design can.
      */
     readonly setQtyBreaks: (
       ref: SpecRef & Seen,
@@ -502,9 +535,14 @@ export class SpecRepo extends Context.Service<
       ref: SpecRef,
       palletPrice: number | null,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState>;
+    /**
+     * Replaces a version's route. `inPlace` (staff with `prices.edit`) lets an approved or
+     * ordered version's change while a design change has left it out of date.
+     */
     readonly setRoute: (
       ref: SpecRef & Seen,
       route: ReadonlyArray<SpecRouteOpInput>,
+      inPlace?: boolean,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
     /** Replaces a version's additional charges; `inPlace` as for `setQtyBreaks`. */
     readonly setCharges: (
@@ -645,9 +683,15 @@ export class SpecRepo extends Context.Service<
       const decodeSpecNos = decodeRows(Schema.Struct({ id: Schema.Int, specNo: ItemNo }));
 
       const designSelect = sql.literal(selectList("v", designColumns));
-      // What a new version or a copy takes from the one before: the design and the pallet price.
+      // What a new version or a copy takes from the one before: the design, the pallet price and
+      // what its costing and route, copied too, are out of date for.
       const designColumnList = sql.literal(
-        [...Object.values(designColumns), "pallet_price"].join(", "),
+        [
+          ...Object.values(designColumns),
+          "pallet_price",
+          "costing_outdated",
+          "route_outdated",
+        ].join(", "),
       );
 
       // -- Reading ----------------------------------------------------------------------
@@ -690,10 +734,8 @@ export class SpecRepo extends Context.Service<
       });
 
       /**
-       * Locks a version for a design change: the latest version of a current spec, not yet
-       * approved and never ordered. Anything else is frozen: what the customer approved, and
-       * what orders were made to, stays as it was. Prices alone can change in place
-       * (`findUnarchived`).
+       * Locks a version for a design change by staff who may not change one in place: the
+       * latest version of a current spec, not yet approved and never ordered.
        */
       const findEditable = Effect.fn("SpecRepo.findEditable")(function* (ref: SpecRef) {
         const found = yield* findVersion(ref, true);
@@ -726,8 +768,8 @@ export class SpecRepo extends Context.Service<
       });
 
       /**
-       * Locks a version for a change to its commercial terms (prices, charges, minimums, the
-       * pallet price), which may change at any status: any version of a spec not archived.
+       * Locks a version for a change in place (its prices, charges and minimums, and its design
+       * for staff with `prices.edit`), at any status: any version of a spec not archived.
        */
       const findUnarchived = Effect.fn("SpecRepo.findUnarchived")(function* (ref: SpecRef) {
         const found = yield* findVersion(ref, true);
@@ -799,6 +841,9 @@ export class SpecRepo extends Context.Service<
                       (SELECT bp.material_id FROM parts bp WHERE bp.id = v.stock_board_part_id)))
                      AS "gradeBoardCombination",
                    ${sql.literal(REVISIONS)} AS revisions,
+                   ${sql.literal(IN_USE(VERSION_ORDERED("v")))} AS "inUse",
+                   json_build_object('costing', v.costing_outdated, 'route', v.route_outdated)
+                     AS outdated,
                    ${sql.literal(DETAIL_LISTS)}
             FROM spec_versions v
             JOIN specs s ON s.id = v.spec_id
@@ -1461,38 +1506,91 @@ export class SpecRepo extends Context.Service<
         },
       );
 
+      /** A version's design as stored, and its whole row as JSON text for `followItemChange`. */
+      const designOf = (versionId: number) =>
+        sql<{ design: SpecDesignPatch; row: string }>`
+          SELECT row_to_json(d) AS design, to_jsonb(sv)::text AS row
+          FROM spec_versions sv CROSS JOIN LATERAL (SELECT ${designSelect} FROM spec_versions v
+                                                    WHERE v.id = sv.id) d
+          WHERE sv.id = ${versionId}
+        `.pipe(
+          Effect.map((rows) => rows[0]!),
+          Effect.orDie,
+        );
+
+      /** Writes a design onto a locked version, and answers what that changed. */
+      const writeDesign = Effect.fn("SpecRepo.writeDesign")(function* (
+        found: { readonly versionId: number; readonly customerCode: string },
+        input: SpecDesignPatch,
+      ) {
+        yield* checkDesign(found.customerCode, input);
+        const before = yield* designOf(found.versionId);
+        if (input.description?.trim() === "" && before.design.description !== "") {
+          return yield* new ValidationFailed({ message: "Describe the product" });
+        }
+        const patch = designRow(input);
+        if (Object.keys(patch).length > 0) {
+          yield* sql`
+            UPDATE spec_versions SET ${sql.update(patch)} WHERE id = ${found.versionId}
+          `.pipe(Effect.orDie);
+          yield* sql`
+            UPDATE parts p SET description = v.description FROM spec_versions v
+            WHERE v.id = ${found.versionId} AND p.spec_version_id = v.id
+              AND p.description <> v.description
+          `.pipe(Effect.orDie);
+        }
+        yield* touch(found.versionId);
+        yield* checkStoredDesign(found.versionId, input);
+        const after = yield* designOf(found.versionId);
+        const changes = specChanges(before.design, after.design);
+        // A costing and a route worked out before the change say so until someone sees to them.
+        if (changes.costing.length + changes.route.length > 0) {
+          const added = (labels: ReadonlyArray<string>, column: string) => sql`
+            ${sql.literal(column)} || ARRAY(
+              SELECT l FROM unnest(${[...labels]}::text[]) WITH ORDINALITY AS n(l, i)
+              WHERE l <> ALL (${sql.literal(column)}) ORDER BY i)`;
+          yield* sql`
+            UPDATE spec_versions v
+            SET costing_outdated = CASE
+                  WHEN EXISTS (SELECT 1 FROM spec_costings c WHERE c.spec_version_id = v.id)
+                    OR EXISTS (SELECT 1 FROM spec_qty_breaks b
+                               WHERE b.spec_version_id = v.id
+                                 AND b.total_cost_per_1000 IS NOT NULL)
+                  THEN ${added(changes.costing, "v.costing_outdated")}
+                  ELSE v.costing_outdated END,
+                route_outdated = CASE
+                  WHEN EXISTS (SELECT 1 FROM spec_route_ops o WHERE o.spec_version_id = v.id)
+                  THEN ${added(changes.route, "v.route_outdated")}
+                  ELSE v.route_outdated END
+            WHERE v.id = ${found.versionId}
+          `.pipe(Effect.orDie);
+        }
+        return { before: before.row, changes };
+      });
+
       const update = Effect.fn("SpecRepo.update")(function* (
-        input: SpecRef & Seen & SpecDesignPatch,
+        input: SpecRef & Seen & { readonly reason?: string } & SpecDesignPatch,
+        inPlace = false,
       ) {
         const versionId = yield* transaction(
           Effect.gen(function* () {
-            const found = yield* findEditable(input);
+            const found = yield* inPlace ? findUnarchived(input) : findEditable(input);
             yield* checkSeen(found, "design", input.seen);
-            if (input.description?.trim() === "") {
-              const [held] = yield* sql<{ described: boolean }>`
-                SELECT description <> '' AS described FROM spec_versions
-                WHERE id = ${found.versionId}
-              `.pipe(Effect.orDie);
-              if (held?.described) {
-                return yield* new ValidationFailed({ message: "Describe the product" });
-              }
+            const { before, changes } = yield* writeDesign(found, input);
+            if (changes.made.length > 0) yield* requireNoSampleBeingMade(found);
+            const reason = input.reason?.trim() ?? "";
+            const item = itemNumber(found.specNo, found.versionNo);
+            if (found.ordered && changes.asks.length > 0 && reason === "") {
+              return yield* new ValidationFailed({
+                message: `${item} has been ordered: give a reason for changing its ${listChanges(changes.asks)}, or raise a new version`,
+              });
             }
-            yield* requireNoSampleBeingMade(found);
-            yield* checkDesign(found.customerCode, input);
-            const patch = designRow(input);
-            if (Object.keys(patch).length > 0) {
-              yield* sql`
-                UPDATE spec_versions SET ${sql.update(patch)} WHERE id = ${found.versionId}
-              `.pipe(Effect.orDie);
-              // A version still being designed has a part only once a sample of it was made.
-              yield* sql`
-                UPDATE parts p SET description = v.description FROM spec_versions v
-                WHERE v.id = ${found.versionId} AND p.spec_version_id = v.id
-                  AND p.description <> v.description
-              `.pipe(Effect.orDie);
+            yield* followItemChange(sql, { versionId: found.versionId, item, before, changes });
+            if (reason !== "" && changes.asks.length > 0) {
+              yield* recordEvent(found.specId, "design_changed", {
+                note: `${item}, ${listChanges(changes.asks)}: ${reason}`,
+              });
             }
-            yield* touch(found.versionId);
-            yield* checkStoredDesign(found.versionId, input);
             return found.versionId;
           }),
         );
@@ -1500,34 +1598,55 @@ export class SpecRepo extends Context.Service<
       });
 
       const raiseVersion = Effect.fn("SpecRepo.raiseVersion")(function* (
-        specNo: string,
-        versionReason: string,
+        input: Seen & {
+          readonly specNo: string;
+          readonly versionReason: string;
+          readonly design?: SpecDesignPatch;
+        },
       ) {
         const versionId = yield* transaction(
           Effect.gen(function* () {
-            const latest = yield* findVersion({ specNo }, true);
-            if (latest.archived) {
-              return yield* new InvalidState({
-                entity: "Spec",
-                key: specNo,
-                message: "The item is archived",
-              });
-            }
+            const latest = yield* findUnarchived({ specNo: input.specNo });
+            yield* checkSeen(latest, "design", input.seen);
             const versionNo = yield* itemNumbers.nextVersion(latest.specNo);
             const [version] = yield* decodeIds(sql`
               INSERT INTO spec_versions (spec_id, version_no, status, version_reason, created_by,
                                          ${designColumnList})
-              SELECT spec_id, ${versionNo}, 'pending', ${versionReason}, ${yield* actorId},
+              SELECT spec_id, ${versionNo}, 'pending', ${input.versionReason}, ${yield* actorId},
                      ${designColumnList}
               FROM spec_versions WHERE id = ${latest.versionId}
               RETURNING id
             `);
-            yield* copyChildren(latest.versionId, version!.id);
-            yield* copyIncreases(latest.versionId, version!.id, false);
+            const raised = version!.id;
+            yield* copyChildren(latest.versionId, raised);
+            yield* copyIncreases(latest.versionId, raised, false);
             yield* sql`
               UPDATE specs SET latest_version = ${versionNo} WHERE id = ${latest.specId}
             `.pipe(Effect.orDie);
-            return version!.id;
+            if (input.design !== undefined) {
+              yield* writeDesign(
+                { versionId: raised, customerCode: latest.customerCode },
+                input.design,
+              );
+            }
+            return raised;
+          }),
+        );
+        return yield* detail(versionId);
+      });
+
+      const markChecked = Effect.fn("SpecRepo.markChecked")(function* (
+        ref: SpecRef,
+        part: "costing" | "route",
+      ) {
+        const versionId = yield* transaction(
+          Effect.gen(function* () {
+            const found = yield* findUnarchived(ref);
+            yield* sql`
+              UPDATE spec_versions SET ${sql.literal(`${part}_outdated`)} = '{}'
+              WHERE id = ${found.versionId}
+            `.pipe(Effect.orDie);
+            return found.versionId;
           }),
         );
         return yield* detail(versionId);
@@ -1700,8 +1819,8 @@ export class SpecRepo extends Context.Service<
 
       /**
        * Minimum order values in place, at any status: a commercial term like the break
-       * prices a customer increase changes (docs/departures.md, "Spec versions are
-       * frozen"). Refused only on an archived spec.
+       * prices a customer increase changes (docs/departures.md, "An item is edited
+       * in place"). Refused only on an archived spec.
        */
       const setMinOrderValues = Effect.fn("SpecRepo.setMinOrderValues")(function* (
         ref: SpecRef,
@@ -1761,12 +1880,23 @@ export class SpecRepo extends Context.Service<
       const setRoute = Effect.fn("SpecRepo.setRoute")(function* (
         ref: SpecRef & Seen,
         route: ReadonlyArray<SpecRouteOpInput>,
+        inPlace = false,
       ) {
         const versionId = yield* transaction(
           Effect.gen(function* () {
-            const found = yield* findEditable(ref);
+            const [stale] = inPlace
+              ? yield* sql<{ outdated: boolean }>`
+                  SELECT cardinality(route_outdated) > 0 AS outdated FROM spec_versions
+                  WHERE id = ${(yield* findVersion(ref, true)).versionId}
+                `.pipe(Effect.orDie)
+              : [];
+            const found = yield* stale?.outdated === true ? findUnarchived(ref) : findEditable(ref);
             yield* checkSeen(found, "route", ref.seen);
             yield* writeRoute(found.versionId, route);
+            yield* sql`
+              UPDATE spec_versions SET route_outdated = '{}'
+              WHERE id = ${found.versionId} AND route_outdated <> '{}'
+            `.pipe(Effect.orDie);
             yield* touch(found.versionId);
             return found.versionId;
           }),
@@ -2588,9 +2718,11 @@ export class SpecRepo extends Context.Service<
         get,
         getWithoutHistory,
         findEditable,
+        findUnarchived,
         create,
         update,
         raiseVersion,
+        markChecked,
         moveStock,
         clone,
         setQtyBreaks,

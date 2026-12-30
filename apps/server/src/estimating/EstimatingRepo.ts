@@ -1192,8 +1192,8 @@ export class EstimatingRepo extends Context.Service<
         return yield* transaction(
           Effect.gen(function* () {
             // Spec routes that can still change: the latest version of a current spec,
-            // pending or unapproved, never ordered (docs/departures.md, "Spec
-            // versions are frozen").
+            // pending or unapproved, never ordered (docs/departures.md, "An item is
+            // edited in place": an approved route changes only when someone changes it).
             const specOps = yield* sql<{ seq: number }>`
               UPDATE spec_route_ops r
               SET setup_minutes = ${machine.setupMinutes}, run_speed = ${machine.runSpeed},
@@ -1225,7 +1225,7 @@ export class EstimatingRepo extends Context.Service<
                        ${sql.literal(JOB_SHEET_COLUMNS)}
                 FROM works_orders w
                 JOIN parts p ON p.id = w.part_id
-                LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+                LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
                 WHERE w.status IN ('open', 'in_progress')
               ) j
               WHERE o.wo_no = j.wo_no AND o.machine_code = ${code}

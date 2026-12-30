@@ -184,6 +184,7 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
     { name: "Standard", size: "40 × 48", price: 12, isDefault: true },
     { name: "Oversize", price: null, isDefault: false },
   ],
+  usdPalletPrice: null,
   printApprovalLine: false,
   printValidUntil: true,
   startingMargins: [],

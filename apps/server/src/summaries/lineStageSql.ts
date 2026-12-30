@@ -45,7 +45,7 @@ export const LINE_STAGE_JOINS = `
                         OR ${WHOLE_ITEM_PO} IS NOT NULL)) AS missing
     FROM works_orders w
     JOIN parts p ON p.id = w.part_id
-    LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+    LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
     ${BOARD_FIGURES}
     WHERE (w.wo_no = job.wo_no OR w.kit_wo_no = job.wo_no OR w.split_from_wo_no = job.wo_no)
       AND w.status <> 'cancelled'

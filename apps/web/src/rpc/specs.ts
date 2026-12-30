@@ -128,6 +128,7 @@ export const createSpecMutation = RlOneClient.mutation("createSpec");
 export const updateSpecVersionMutation = RlOneClient.mutation("updateSpecVersion");
 export const setSpecStatusMutation = RlOneClient.mutation("setSpecStatus");
 export const raiseSpecVersionMutation = RlOneClient.mutation("raiseSpecVersion");
+export const markSpecCheckedMutation = RlOneClient.mutation("markSpecChecked");
 /** Pass `[specsKey, stockKey]`: the stock screens show the parts it moves between. */
 export const moveSpecVersionStockMutation = RlOneClient.mutation("moveSpecVersionStock");
 export const setSpecRouteMutation = RlOneClient.mutation("setSpecRoute");

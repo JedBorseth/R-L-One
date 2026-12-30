@@ -187,22 +187,59 @@ looks. Migration `20270211014032_customer_merge_and_notices.sql`; `CustomerMerge
 (`customer-merge.test.ts`, "deals with every table that names a customer") fails when a new table
 names a customer and the merge doesn't say what happens to it.
 
-## Spec versions are frozen
+## An item is edited in place
+
+(Until 2026-12-30 this section was "Spec versions are frozen": an approved or ordered version
+could not be changed.)
 
 **The old system** lets staff save over a spec version that a customer approved or that orders
-were made to, so an old order can point at a design it was never made to.
+were made to. The change reaches everything that reads the spec, so an old order can point at a
+design it was never made to, and a finished job's sheet reprints with the new one.
 
-**RL One** allows design and route edits only on the latest version while it is pending or
-unapproved and has never been ordered. An approved version with no orders can go back to
-unapproved to be reworked; an ordered one cannot go back to pending or unapproved. To change
-it, raise a new version (`raiseSpecVersion`).
+**RL One** lets staff with `prices.edit` change every field of a version's design in place, at any
+status except archived (`updateSpecVersion`), and keeps the past as it was. Decided 2026-12-30:
+the order desk asked for it and the owner passed the request on to be built. Staff with only
+`estimating.edit` still change the latest version while it is pending or unapproved and has never
+been ordered (`SpecRepo.findEditable`), so nobody changes an approval they could not give.
 
-Why: a version is what the customer signed off and what the factory made; editing it rewrites
-history. `SpecRepo.findEditable` and `SpecRepo.setStatus`.
+- **Packing, pallet, bundles, references, contact, deliver to, classification and notes** are a
+  plain edit.
+- **What is made** (size, style, board, joint, closure, glue flap, blank, scores, sheet, die,
+  print, hand holes, sleeve, partition pieces, bought in) and the **price unit** ask for a reason
+  once the version has been ordered or made. The window says what the change reaches and offers
+  **Save as a new version** with the same change on it (`raiseSpecVersion`'s `design`). The reason
+  goes in the item's history, beside each field's old and new value.
+- **Jobs nobody has started** follow the item. A printed job sheet is void when something printed
+  on it changed, Production is told, and board already on order for the job is pointed out. CAD
+  ready is taken off when the drawing would change.
+- **Started, finished and cancelled jobs** keep the design they were made to: the version's row as
+  it was is kept on the job (`works_orders.kept_design`) and every reader of a job's design goes
+  through `job_design()`. A job whose bookings are all taken back is to start again, so it follows
+  the next change.
+- **Papers already sent** keep the words they were sent with: a despatch line, an issued invoice's
+  line and a closed order line keep the customer reference, description and pallet quantity
+  (`kept_item`). An open order's acknowledgement prints the item as it is now, so the order asks
+  for it to be sent again. Orders and invoices have always kept their own price and price unit.
+- **The costing and the route** are not worked out again by themselves. A change to what they were
+  worked out from says so on the item ("The size changed since the costing and prices were worked
+  out") until someone costs it, changes the route or presses **Still right** (`markSpecChecked`).
+  Recosting an approved item puts new prices on its breaks and leaves its blank and scores. An
+  approved item's route is open to change only while it says so; a job already raised keeps its
+  own steps.
+- Opening an ordered item to change its packing never moves its blank: the window works the blank,
+  scores and sheet out again only once something they come from is changed there.
 
-An open order stays on the version it was ordered on, and so do its job and job sheet. In the
-old system a save over that version changed the open job's sheet without anyone choosing it;
-in RL One staff move the line to the corrected version, or to another of the customer's approved
+Which field belongs to which rule is one table, `packages/domain/src/SpecChange.ts`; a test fails
+when a design field is in none. `apps/server/src/specs/itemChanges.ts` carries a change to jobs and
+papers; migration `20270212225017_item_edits_in_place.sql`.
+
+Why keep versions at all: a version is what the customer signed off. A change the customer will
+sign for again, or one that should not touch orders in hand, still goes on a new version, and an
+ordered version still cannot go back to pending or unapproved. An approved version with no orders
+can go back to unapproved to be reworked.
+
+An open order stays on the version it was ordered on, and so do its job and job sheet. When the
+correction was made as a new version, staff move the line to the corrected version, or to another of the customer's approved
 items, with **Change item or version** (`changeOrderLineItem`). The line keeps its quantity,
 price and dates. Its job moves with it only while nothing has been booked, issued or received on
 it: its sheet then prints the new design and is marked unprinted, its steps stay as planned when
@@ -229,7 +266,7 @@ keeps sample approval per version of the item, not per order line or job, so the
 when the old version had an approved sample and the new one has none, and leaves the call to
 staff.
 
-Prices are not frozen: they are commercial terms rather than design. Staff with `prices.edit`
+Prices change in place in the same way, without a reason. Staff with `prices.edit`
 change a version's quantity breaks, charges, minimum order values and price per pallet in place
 at any status (`setSpecQtyBreaks`, `setSpecCharges`, `setSpecMinOrderValues`,
 `setSpecPalletPrice`), as the old system lets them; the owner asked for this on 2026-12-29.
@@ -570,6 +607,14 @@ instead of a switch to another display currency.
 Why: the owner decided (2026-12-18) that an invoice must match what was quoted or ordered, so
 the price is fixed once, on the line, never re-converted at despatch; and one selling rate kept
 by hand on Setup is easier to keep right than a rate on every spec.
+
+Pallets can have a standard US$ price of their own (Quoting settings, **US$ price per pallet**,
+`usdPalletPrice`). While it is set, a line on a US$ order starts from it, whatever the item's
+Canadian price converts to, because the accounts on US dollars are charged a round figure. Blank,
+as it starts, converts the item's price as before. A price typed on the order wins either way, an
+item with no pallet charge or with free pallets keeps that, and an order made from a quote keeps
+the pallet price the customer was quoted. Asked for by the order desk, 2026-12-30; the default is
+the owner's delegated choice.
 [sales.md](sales.md#orders-in-us-dollars); `apps/server/src/sales/currency.ts`.
 
 ## Price increases apply by ship date
@@ -2855,8 +2900,8 @@ from the pick list (Setup → Codes, seeded with Price, Lead time, Quality, Lost
 No longer needed and Other) plus an optional note.
 
 Why: the owner asked for a follow-up when a quote is sent, a win rating on quotes, potential
-value on specs and lost reasons. A spec version is frozen once approved, so a sales estimate
-that changes with the account belongs on the spec. Lost quotes recorded without a code were
+value on specs and lost reasons. A sales estimate changes with the account, not with the
+design, so it belongs on the spec and not on a version. Lost quotes recorded without a code were
 given the reason their note names, else Other. Migration `20261220910000_quote_crm.sql`.
 
 ## Reprints are marked "Copy" when asked
@@ -4089,7 +4134,7 @@ values.
   before and after, and keeps them with who, when and why.
 - *What a recost touches.* Only a version that can still change: pending or unapproved, never
   ordered, as `costSpec`. Approved and live versions keep their prices, which follow customer
-  price increases (go-live questionnaire Q1, "Spec versions are frozen" above). A pinned break
+  price increases (go-live questionnaire Q1, "An item is edited in place" above). A pinned break
   price stays.
 - *Stock board sheet prices and machine rates* are what RL One values stock at and plans
   with; specs are costed from the price books and the quoting rates' machine rows, as rl-erp

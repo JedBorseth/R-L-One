@@ -33,6 +33,8 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { costSpecMutation, specCostingQuery, specsKey } from "@/rpc/specs";
+import { OutdatedNotice } from "./spec-in-place";
+import { isSpecEditable } from "./spec-readiness";
 
 /**
  * Costing an item made without a quote (docs/quoting.md, "Costing a spec"): the item's design
@@ -64,11 +66,14 @@ export function SpecCostingPanel({ spec }: { readonly spec: SpecDetail }) {
         )
       }
     >
-      <p className="text-muted-foreground text-sm">
-        {value?.saved
-          ? `Costed as ${quoteEngine(value.quoteType).title.toLowerCase()} on the quoting rates and price books.`
-          : "Cost it the way a quote is costed: the board from the price books, print, gluing and margin."}
-      </p>
+      <div className="space-y-3">
+        <OutdatedNotice spec={spec} part="costing" />
+        <p className="text-muted-foreground text-sm">
+          {value?.saved
+            ? `Costed as ${quoteEngine(value.quoteType).title.toLowerCase()} on the quoting rates and price books.`
+            : "Cost it the way a quote is costed: the board from the price books, print, gluing and margin."}
+        </p>
+      </div>
       {open && value && (
         <CostingDialog spec={spec} initial={value} onClose={() => setOpen(false)} />
       )}
@@ -142,9 +147,11 @@ function CostingDialog({
         <DialogHeader>
           <DialogTitle>Cost {spec.specNo}</DialogTitle>
           <DialogDescription>
-            {setsBlank
-              ? `${engine.title}: the item's sizes, style and board as a quote. Pick the board's grade, liner and upgrades, and the print, gluing and margin, then apply: the blank, scores and each quantity's cost and price go on the item. Pinned prices stay.`
-              : `${engine.title}: what its quote was costed from, at today's prices and rates. Apply puts each quantity's cost and price on the item; its sizes, board and route stay as they are, so change those on the item. Pinned prices stay.`}
+            {setsBlank && !isSpecEditable(spec)
+              ? `${engine.title}: the item's sizes, style and board as a quote. Pick the board's grade, liner and upgrades, and the print, gluing and margin, then apply: each quantity's cost and price go on the item. Its blank and scores stay as they are. Pinned prices stay.`
+              : setsBlank
+                ? `${engine.title}: the item's sizes, style and board as a quote. Pick the board's grade, liner and upgrades, and the print, gluing and margin, then apply: the blank, scores and each quantity's cost and price go on the item. Pinned prices stay.`
+                : `${engine.title}: what its quote was costed from, at today's prices and rates. Apply puts each quantity's cost and price on the item; its sizes, board and route stay as they are, so change those on the item. Pinned prices stay.`}
           </DialogDescription>
         </DialogHeader>
         {notes.length > 0 && (

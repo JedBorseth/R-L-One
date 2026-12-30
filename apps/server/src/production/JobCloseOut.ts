@@ -189,7 +189,7 @@ export class JobCloseOutService extends Context.Service<
                    v.pallet_type_code AS "palletTypeCode"
             FROM works_orders w
             JOIN parts p ON p.id = w.part_id
-            LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+            LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
             WHERE w.wo_no = ${input.woNo}
             FOR UPDATE OF w
           `.pipe(Effect.flatMap(decodeJobs));

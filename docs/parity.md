@@ -53,7 +53,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
 | `PCKm001` | Material Prices | `phase-1` | `done` | 11 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 8 |  |
-| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 62 |  |
+| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 63 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 4 |  |
 | `PCKe021` | Forme List | `phase-1` | `done` | 24 |  |

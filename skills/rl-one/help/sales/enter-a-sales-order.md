@@ -55,8 +55,9 @@ Value, Last ordered.
    for the order and any increases since); **Use $…** there puts the last price plus those
    increases on the line.
    Under the line, **Price per pallet** starts at the item's price, in the order's currency, with
-   about how many pallets it makes. For a US dollar customer it also shows the item's Canadian
-   price and the exchange rate. With `prices.edit` (Order desk, Manager, Admin) you can type
+   about how many pallets it makes. For a US dollar customer it also says where the price is
+   from: the item's Canadian price at the exchange rate, or the standard US$ price per pallet when
+   one is set ([Quoting rates](../estimating/quoting-rates.md)). With `prices.edit` (Order desk, Manager, Admin) you can type
    another for this order, such as 12 for US$12: it is not converted, and the item keeps its own.
    0 is free, blank is no pallet charge.
    Under the line, **Past problems** lists this customer's complaints, bad returns and redo jobs for

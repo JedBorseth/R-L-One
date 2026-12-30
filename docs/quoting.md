@@ -1156,7 +1156,8 @@ The old system costs every spec from its style formula, board price bands and ro
   with every grade, liner, upgrade and extra the active books offer, print, gluing difficulty,
   extras, die, pallets and stock sheets, with "Quantities and prices" (margins can be typed,
   prices can't) and the cost breakdown, all running the engine in the browser.
-- **Applying** (`costSpec`, an editable version only). The server runs the engine again and
+- **Applying** (`costSpec`: an editable version, or with `prices.edit` one changed in place since it
+  was costed, whose blank and scores stay). The server runs the engine again and
   writes the first column's blank, scores and glue flap (a style with manual dimensions keeps
   its blank and scores; manual scores keeps its scores), and turns each column into a quantity
   break: cost per 1000 = the engine's unit cost × 1000, price each = the engine's rounded unit
@@ -1578,6 +1579,9 @@ needs `prices.view`.
   `20270203000000_standard_pallet` gave a stored default with no amount the standard's $12 and
   size; an amount someone typed stays. While the default has no amount, new quotes have no pallet
   charge. No price is kept on the customer.
+- **US dollars.** `settings.usdPalletPrice` (blank as shipped) is what a pallet costs on a US$ order
+  entered in RL One, instead of the item's price converted ([sales.md](sales.md#orders-in-us-dollars)).
+  Quotes don't use it: a US$ quote converts its own pallet price, and its order keeps that.
 - **The quote.** `copy.palletPrice` (`quotes.pallet_price`) and `copy.palletSize`
   (`quotes.pallet_size`, blank says nothing), picked beside the margin under the prices: one of
   the list, Free, a custom pallet (its own size and price), or no pallet charge (which clears the

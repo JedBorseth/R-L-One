@@ -81,8 +81,8 @@ there takes it back.
   picked.
 - **New sample** on an item's page works whatever the item's status, with nothing to tick. An
   archived item has no such button.
-- A rejected sample usually means a change to the item: if it is approved already, raise a
-  [new version](change-an-approved-item.md).
+- A rejected sample usually means a change to the item: change it, or raise a new version
+  ([Change an approved item](change-an-approved-item.md)).
 - Samples never go into stock: there is nothing to book to stock or write off, and they can't be
   sold or allocated to an order. The board and time used are the job's cost.
 - One sample has one job. Clicking **Make sample** twice raises only one. If the job is
@@ -92,8 +92,8 @@ there takes it back.
   change is refused. To make more once it is complete, request another sample. New notes show on
   the job straight away.
 - A change made on the job itself doesn't change the request.
-- While a sample is being made, that version's design can't be changed. Finish or cancel the job
-  first, or raise a new version.
+- While a sample is being made, what is made (size, board, print, die…) can't be changed on that
+  version. Finish or cancel the job first, or raise a new version. Packing and references can.
 - Recording the reply doesn't stop the job. If it is still open, cancel or complete it.
 - An order or a stock job still needs the item approved, sample or not.
 - A bought-in item can't be made here. For a kit, request a sample of each component.

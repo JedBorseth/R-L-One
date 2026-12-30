@@ -133,6 +133,9 @@ straight to the tablet's default printer.
 - The sheet prints the version of the item the order line is for. A new version of the item
   does not change it: [change the line's item](../sales/change-a-line-item.md) to the new
   version, then print the sheet again (it is marked not printed).
+- When the item itself is changed, a job nobody has started prints the new design, and a sheet
+  already printed for it is void: print it again. A job already started keeps the design it began
+  with.
 
 ## Coming from the old system
 

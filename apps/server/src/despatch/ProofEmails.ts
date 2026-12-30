@@ -113,8 +113,9 @@ type Line = typeof Line.Type;
 const decodeLines = decodeJsonRows(Line);
 
 const LINES = `
-  SELECT dl.id, coalesce(nullif(sol.description, ''), p.description, '') AS description,
-         coalesce(v.customer_ref, '') AS "customerRef", dl.quantity::float8 AS quantity,
+  SELECT dl.id, coalesce(nullif(sol.description, ''), dl.kept_item ->> 'description', p.description, '')
+           AS description,
+         coalesce(dl.kept_item ->> 'customerRef', v.customer_ref, '') AS "customerRef", dl.quantity::float8 AS quantity,
          coalesce(nullif(sol.customer_po, ''), so.customer_po, '') AS "customerPo"
   FROM despatch_lines dl
   JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id

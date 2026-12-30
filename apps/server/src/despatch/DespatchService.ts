@@ -100,10 +100,12 @@ const SHIPS_TO_COUNTRY = `
  */
 const CUSTOMS_LINES = `
   SELECT dl.id AS "despatchLineId",
-         coalesce(nullif(sol.description, ''), p.description) AS description,
+         coalesce(nullif(sol.description, ''), dl.kept_item ->> 'description', p.description)
+           AS description,
          dl.quantity::float8 AS quantity, coalesce(cs.hs_code, '') AS "hsCode",
          cs.origin_country AS "originCountry",
-         (sol.order_type = 'bought_in' OR coalesce(cv.bought_in, true)) AS "boughtIn",
+         (sol.order_type = 'bought_in'
+          OR coalesce((dl.kept_item ->> 'boughtIn')::boolean, cv.bought_in, true)) AS "boughtIn",
          so.currency_code AS "currencyCode",
          round(CASE WHEN ${IS_LOT_UNIT("sol.price_unit_code")}
                     THEN sol.price * dl.quantity / greatest(sol.quantity, dl.quantity)
@@ -192,8 +194,9 @@ const LINE_SELECT = `
          dl.part_id AS "partId", p.part_no AS "partNo", item_flag_ids(v.spec_id) AS "flagIds",
          (SELECT s.item_no FROM specs s WHERE s.id = v.spec_id) AS "specNo",
          v.version_no AS "versionNo",
-         coalesce(v.customer_ref, '') AS "customerRef",
-         coalesce(nullif(sol.description, ''), p.description) AS description,
+         coalesce(dl.kept_item ->> 'customerRef', v.customer_ref, '') AS "customerRef",
+         coalesce(nullif(sol.description, ''), dl.kept_item ->> 'description', p.description)
+           AS description,
          (${shipmentDueOn("sol", "co")})::text AS "dueOn",
          sol.quantity::float8 AS "orderedQty",
          dl.quantity::float8 AS quantity,

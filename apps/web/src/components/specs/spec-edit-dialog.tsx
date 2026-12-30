@@ -1,19 +1,23 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type CustomerCode,
+  changedDesign,
   type DieCutType,
   dieCutTypeLabel,
   dieFromPressSheet,
   isPieceUnit,
+  listChanges,
   priceUnitOf,
   type SpecBoughtInType,
   type SpecClosure,
+  type SpecDesignPatch,
   type SpecDetail,
   type SpecHandHoles,
   type SpecJoint,
   type SpecPrintMethod,
   type SpecShroud,
   type StyleComponent,
+  specChanges,
   startingTrimSides,
   type TrimSides,
   trimFor,
@@ -23,6 +27,7 @@ import {
 import { itemNumber } from "@rl-one/domain/literals";
 import { QUOTE_ENGINES, type SpecBlankCalc, specBlankOf } from "@rl-one/domain/quoting";
 import { useStore } from "@tanstack/react-form";
+import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -53,9 +58,11 @@ import { describeExit } from "@/lib/errors";
 import { queryIf } from "@/rpc/allowed";
 import { contactsAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { styleAtom, stylesAtom, supplierMaterialsAtom } from "@/rpc/estimating";
+import { productionKey } from "@/rpc/production";
 import {
   classificationsAtom,
   palletTypesAtom,
+  raiseSpecVersionMutation,
   specsKey,
   updateSpecVersionMutation,
 } from "@/rpc/specs";
@@ -69,8 +76,10 @@ import {
 import { type BoardSource, boardPatch, SpecBoardPicker } from "./spec-board-picker";
 import { closureLabel, handHolesLabel, jointLabel, printLabel, shroudLabel } from "./spec-detail";
 import { formatSixteenths, InchesField, parseSixteenths, sixteenthsText } from "./spec-format";
+import { InPlaceNotice } from "./spec-in-place";
 import { OrderSheetPanel, useSheetSizeSetup } from "./spec-order-sheet";
 import { ProductionSheetPlanner } from "./spec-production-sheet";
+import { isSpecEditable } from "./spec-readiness";
 import {
   BlankDrawing,
   CalcState,
@@ -180,6 +189,143 @@ const SpecDesignForm = Schema.Struct({
 
 const sixteenths = (text: string) => parseSixteenths(text) ?? 0;
 
+type SpecDesignValue = typeof SpecDesignForm.Type;
+
+const boardOf = (value: SpecDesignValue) =>
+  boardPatch({
+    source: value.boardSource as BoardSource,
+    supplierMaterialId: value.supplierMaterialId,
+    stockBoardPartId: value.stockBoardPartId,
+  });
+
+/**
+ * What the form's values save. `count` is how many components the chosen style has: the second
+ * and third components' fields count only when it has them, and are left as they are until the
+ * style has loaded (null).
+ */
+const designOf = (
+  spec: SpecDetail,
+  value: SpecDesignValue,
+  combination: SpecCombinationValue,
+  count: number | null,
+): SpecDesignPatch => {
+  const second = (count ?? 0) >= 2;
+  const third = (count ?? 0) >= 3;
+  // An item cut from stock board runs on the stock sheet: it has no order sheet of its own.
+  const ownOrderSheet = value.boardSource !== "stock";
+  return {
+    description: value.description.trim(),
+    customerRef: value.customerRef.trim(),
+    altRef: value.altRef.trim(),
+    deliveryAddressId: value.deliveryAddressId === NONE ? null : Number(value.deliveryAddressId),
+    contactId: value.contactId === NONE ? null : Number(value.contactId),
+    classificationCode: value.classificationCode === NONE ? null : value.classificationCode,
+    priceUnitCode: value.priceUnitCode,
+    styleId: value.styleId === NONE ? null : Number(value.styleId),
+    length16ths: sixteenths(value.length),
+    width16ths: sixteenths(value.width),
+    depth16ths: sixteenths(value.depth),
+    joint: value.joint as SpecJoint,
+    closure: value.closure as SpecClosure,
+    glueFlap16ths: sixteenths(value.glueFlap),
+    blankWidth16ths: sixteenths(value.blankWidth),
+    blankLength16ths: sixteenths(value.blankLength),
+    numberOutDeckle: value.numberOutDeckle ?? 1,
+    numberOutChop: value.numberOutChop ?? 1,
+    trimDeckle16ths: sixteenths(value.trimDeckle),
+    trimChop16ths: sixteenths(value.trimChop),
+    sheetDeckle16ths: sixteenths(value.sheetDeckle),
+    sheetChop16ths: sixteenths(value.sheetChop),
+    sheetCustom: sixteenths(value.sheetDeckle) > 0 && value.sheetCustom,
+    dieWidth16ths: sixteenths(value.dieWidth),
+    dieLength16ths: sixteenths(value.dieLength),
+    orderAcross: ownOrderSheet ? Math.max(1, value.orderAcross ?? 1) : 1,
+    orderAlong: ownOrderSheet ? Math.max(1, value.orderAlong ?? 1) : 1,
+    orderTrimWidth16ths: ownOrderSheet ? sixteenths(value.orderTrimWidth) : 0,
+    orderTrimLength16ths: ownOrderSheet ? sixteenths(value.orderTrimLength) : 0,
+    millScores16ths: parseScores(value.millScores) ?? [],
+    crossScores16ths: parseScores(value.crossScores) ?? [],
+    crossReverseScores: reverseLinesWithin(value.crossReverseScores, value.crossScores),
+    blankManual: value.blankManual,
+    scoresManual: value.scoresManual,
+    sheetManual: value.sheetManual,
+    // A partition's short pieces are its component 2 whatever its style (Trello card
+    // 121): they come from the quote and stay as they are.
+    ...(count === null || spec.partitionPieces !== null
+      ? {}
+      : {
+          blank2Width16ths: second ? sixteenths(value.blank2Width) : 0,
+          blank2Length16ths: second ? sixteenths(value.blank2Length) : 0,
+          numberOutDeckle2: second ? (value.numberOutDeckle2 ?? 1) : 1,
+          numberOutChop2: second ? (value.numberOutChop2 ?? 1) : 1,
+          component2MillScores16ths: second ? (parseScores(value.component2MillScores) ?? []) : [],
+          component2CrossScores16ths: second
+            ? (parseScores(value.component2CrossScores) ?? [])
+            : [],
+          component3MillScores16ths: third ? (parseScores(value.component3MillScores) ?? []) : [],
+          component3CrossScores16ths: third ? (parseScores(value.component3CrossScores) ?? []) : [],
+        }),
+    ...boardOf(value),
+    ...combinationPatch(combination),
+    printed: value.printed,
+    printMethod: value.printMethod === NONE ? null : (value.printMethod as SpecPrintMethod),
+    printRef: value.printRef.trim(),
+    colours: value.colours
+      .split(",")
+      .map((c) => c.trim())
+      .filter(Boolean),
+    dieCut: value.dieCutType !== NOT_DIE_CUT,
+    dieCutType: value.dieCutType === NOT_DIE_CUT ? null : (value.dieCutType as DieCutType),
+    dieRef: value.dieRef.trim(),
+    handHoles: value.handHoles as SpecHandHoles,
+    palletTypeCode: value.palletTypeCode === NONE ? null : value.palletTypeCode,
+    palletQty: value.palletQty ?? 0,
+    palletQtyFixed: value.palletQtyFixed,
+    bundled: value.bundled,
+    bundleQty: value.bundleQty ?? 0,
+    labelsPerPallet: value.labelsPerPallet ?? 0,
+    straps: value.straps ?? 0,
+    maxPalletHeight16ths: sixteenths(value.maxPalletHeight),
+    overhang: value.overhang,
+    shrinkWrap: value.shrinkWrap,
+    shroud: value.shroud as SpecShroud,
+    boughtIn: value.boughtIn,
+    boughtInType: value.boughtIn ? (value.boughtInType as SpecBoughtInType) : null,
+    jobNotes: value.jobNotes,
+    specialRequirements: value.specialRequirements,
+    internalNotes: value.internalNotes,
+    externalNotes: value.externalNotes,
+  };
+};
+
+/** The design as the item has it, in the same shape, to see what the form changes. */
+const designBefore = (
+  spec: SpecDetail,
+  opened: SpecDesignValue,
+  value: SpecDesignValue,
+  count: number | null,
+): SpecDesignPatch => ({
+  ...designOf(
+    spec,
+    opened,
+    { own: spec.boardCombination !== null, combination: spec.boardCombination },
+    count,
+  ),
+  // A new style may have fewer components: what the old one's held is cleared, and is a change.
+  ...(value.styleId === opened.styleId
+    ? {}
+    : {
+        blank2Width16ths: spec.blank2Width16ths,
+        blank2Length16ths: spec.blank2Length16ths,
+        numberOutDeckle2: spec.numberOutDeckle2,
+        numberOutChop2: spec.numberOutChop2,
+        component2MillScores16ths: spec.component2MillScores16ths,
+        component2CrossScores16ths: spec.component2CrossScores16ths,
+        component3MillScores16ths: spec.component3MillScores16ths,
+        component3CrossScores16ths: spec.component3CrossScores16ths,
+      }),
+});
+
 /** What `BlankSync` fills in by itself, so a change to it is not by itself unsaved typing. */
 const WORKED_OUT: ReadonlySet<string> = new Set([
   "blankWidth",
@@ -237,14 +383,23 @@ function TrimSidesPicker({
 }
 
 /**
- * "Edit" on a spec: the design of a pending or unapproved latest version, in one
- * wide window: three columns, four on a big screen, fewer on a tablet or phone. Price breaks, route and charges have their own editors on their panels.
+ * "Edit" on an item: the design of a version, in one wide window: three columns, four on a big
+ * screen, fewer on a tablet or phone. Any version of an item not archived, for staff who may
+ * (`useCanEditDesign`); an ordered one asks why, and offers a new version instead. Price
+ * breaks, route and charges have their own editors on their panels.
  */
-export function SpecEditDialog({ spec }: { readonly spec: SpecDetail }) {
+export function SpecEditDialog({
+  spec,
+  label,
+}: {
+  readonly spec: SpecDetail;
+  /** The button's name for screen readers, where a page has more than one. */
+  readonly label?: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)} aria-label={label}>
         <PencilIcon />
         Edit
       </Button>
@@ -303,7 +458,14 @@ function SpecDesignFields({
   readonly spec: SpecDetail;
   readonly onDone: () => void;
 }) {
+  const navigate = useNavigate();
   const update = useAtomSet(updateSpecVersionMutation, { mode: "promiseExit" });
+  const raise = useAtomSet(raiseSpecVersionMutation, { mode: "promiseExit" });
+  // Approved, live, superseded or ordered: only what was changed is saved, and nothing is
+  // worked out again until what it is worked out from changes.
+  const inPlace = !isSpecEditable(spec) || spec.inUse.ordered;
+  const [reason, setReason] = useState("");
+  const asNewVersion = useRef(false);
   const stylesResult = useAtomValue(stylesAtom({}));
   const styles = AsyncResult.getOrElse(stylesResult, () => []);
   // The quote's calculation (docs/quoting.md, "Costing a spec"): the blank and scores of the
@@ -434,11 +596,7 @@ function SpecDesignFields({
     validators: { onChange: Schema.toStandardSchemaV1(SpecDesignForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
-      const board = boardPatch({
-        source: value.boardSource as BoardSource,
-        supplierMaterialId: value.supplierMaterialId,
-        stockBoardPartId: value.stockBoardPartId,
-      });
+      const board = boardOf(value);
       if (value.boardSource === "mill" && board.supplierMaterialId === null) {
         setFormError("Choose the board grade, or set Board from to No board yet.");
         return;
@@ -447,56 +605,82 @@ function SpecDesignFields({
         setFormError("Choose the stock board, or set Board from to No board yet.");
         return;
       }
+      // The second and third components' fields count only when the style has them.
+      // Until the style has loaded, they are left as they are.
+      const count = componentCount.current;
+      const now = designOf(spec, value, combination, count);
+      const before = designBefore(spec, form.options.defaultValues ?? value, value, count);
+      const design = inPlace ? changedDesign(before, now) : now;
+      const changes = specChanges(before, now);
+      // An item brought over with, say, scores that don't add up can still have its packing
+      // changed: in place, a figure is checked when it changes.
+      const checks = (...fields: ReadonlyArray<keyof SpecDesignPatch>) =>
+        !inPlace || fields.some((field) => field in design);
       const sheetDeckle = sixteenths(value.sheetDeckle);
       const sheetChop = sixteenths(value.sheetChop);
-      if ((sheetDeckle === 0) !== (sheetChop === 0)) {
+      if (
+        checks("sheetDeckle16ths", "sheetChop16ths") &&
+        (sheetDeckle === 0) !== (sheetChop === 0)
+      ) {
         setFormError("Give the sheet size both a width and a length, or leave both blank.");
         return;
       }
       const dieWidth = sixteenths(value.dieWidth);
       const dieLength = sixteenths(value.dieLength);
-      if ((dieWidth === 0) !== (dieLength === 0)) {
+      if (checks("dieWidth16ths", "dieLength16ths") && (dieWidth === 0) !== (dieLength === 0)) {
         setFormError("Give the finished size both a width and a length, or leave both blank.");
         return;
       }
-      // An item cut from stock board runs on the stock sheet: it has no order sheet of its own.
-      const ownOrderSheet = value.boardSource !== "stock";
       const millScores = parseScores(value.millScores) ?? [];
       const crossScores = parseScores(value.crossScores) ?? [];
       const blankWidth = sixteenths(value.blankWidth);
       const blankLength = sixteenths(value.blankLength);
       const sum = (parts: ReadonlyArray<number>) => parts.reduce((a, b) => a + b, 0);
       // Scores divide the blank: they add up to it (docs/functional 2.7, "Scores").
-      if (millScores.length > 0 && sum(millScores) !== blankWidth) {
+      if (
+        checks("millScores16ths", "blankWidth16ths") &&
+        millScores.length > 0 &&
+        sum(millScores) !== blankWidth
+      ) {
         setFormError(
           `The mill scores add up to ${sixteenthsText(sum(millScores)) || 0}", not the blank width of ${sixteenthsText(blankWidth) || 0}".`,
         );
         return;
       }
-      if (crossScores.length > 0 && sum(crossScores) !== blankLength) {
+      if (
+        checks("crossScores16ths", "blankLength16ths") &&
+        crossScores.length > 0 &&
+        sum(crossScores) !== blankLength
+      ) {
         setFormError(
           `The cross scores add up to ${sixteenthsText(sum(crossScores)) || 0}", not the blank length of ${sixteenthsText(blankLength) || 0}".`,
         );
         return;
       }
-      // The second and third components' fields count only when the style has them.
-      // Until the style has loaded, they are left as they are.
-      const count = componentCount.current;
       const second = (count ?? 0) >= 2;
-      const third = (count ?? 0) >= 3;
       const blank2Width = second ? sixteenths(value.blank2Width) : 0;
       const blank2Length = second ? sixteenths(value.blank2Length) : 0;
       const scores2 = {
         mill: second ? (parseScores(value.component2MillScores) ?? []) : [],
         cross: second ? (parseScores(value.component2CrossScores) ?? []) : [],
       };
-      if (blank2Width > 0 && scores2.mill.length > 0 && sum(scores2.mill) !== blank2Width) {
+      if (
+        checks("component2MillScores16ths", "blank2Width16ths") &&
+        blank2Width > 0 &&
+        scores2.mill.length > 0 &&
+        sum(scores2.mill) !== blank2Width
+      ) {
         setFormError(
           `Component 2's mill scores add up to ${sixteenthsText(sum(scores2.mill)) || 0}", not its blank width of ${sixteenthsText(blank2Width)}".`,
         );
         return;
       }
-      if (blank2Length > 0 && scores2.cross.length > 0 && sum(scores2.cross) !== blank2Length) {
+      if (
+        checks("component2CrossScores16ths", "blank2Length16ths") &&
+        blank2Length > 0 &&
+        scores2.cross.length > 0 &&
+        sum(scores2.cross) !== blank2Length
+      ) {
         setFormError(
           `Component 2's cross scores add up to ${sixteenthsText(sum(scores2.cross)) || 0}", not its blank length of ${sixteenthsText(blank2Length)}".`,
         );
@@ -506,100 +690,53 @@ function SpecDesignFields({
         setFormError("Describe the product.");
         return;
       }
+      if (inPlace && changes.all.length === 0) {
+        onDone();
+        return;
+      }
+      const why = reason.trim();
+      const asks = spec.inUse.ordered && changes.asks.length > 0;
+      if (asks && why === "") {
+        setFormError(`Give a reason for changing its ${listChanges(changes.asks)}.`);
+        return;
+      }
+      // The packing of a job not started follows the item too, and its sheet prints it.
+      const following = changes.sheet.length > 0 ? spec.inUse.jobsToStart : [];
+      if (asNewVersion.current) {
+        const raised = await raise({
+          payload: { specNo: spec.specNo, versionReason: why, seen: seen.current, design },
+          reactivityKeys: [specsKey],
+        });
+        if (Exit.isFailure(raised)) {
+          setFormError(describeExit(raised));
+          return;
+        }
+        toast.success(`${itemNumber(raised.value.specNo, raised.value.versionNo)} raised`, {
+          description: `Pending, with the new ${listChanges(changes.all)}. ${itemNumber(spec.specNo, spec.versionNo)} is unchanged.`,
+        });
+        onDone();
+        void navigate({ to: "/specs/$specNo", params: { specNo: spec.specNo }, search: {} });
+        return;
+      }
       const exit = await update({
         payload: {
           specNo: spec.specNo,
           versionNo: spec.versionNo,
           seen: seen.current,
-          description: value.description.trim(),
-          customerRef: value.customerRef.trim(),
-          altRef: value.altRef.trim(),
-          deliveryAddressId:
-            value.deliveryAddressId === NONE ? null : Number(value.deliveryAddressId),
-          contactId: value.contactId === NONE ? null : Number(value.contactId),
-          classificationCode: value.classificationCode === NONE ? null : value.classificationCode,
-          priceUnitCode: value.priceUnitCode,
-          styleId: value.styleId === NONE ? null : Number(value.styleId),
-          length16ths: sixteenths(value.length),
-          width16ths: sixteenths(value.width),
-          depth16ths: sixteenths(value.depth),
-          joint: value.joint as SpecJoint,
-          closure: value.closure as SpecClosure,
-          glueFlap16ths: sixteenths(value.glueFlap),
-          blankWidth16ths: blankWidth,
-          blankLength16ths: blankLength,
-          numberOutDeckle: value.numberOutDeckle ?? 1,
-          numberOutChop: value.numberOutChop ?? 1,
-          trimDeckle16ths: sixteenths(value.trimDeckle),
-          trimChop16ths: sixteenths(value.trimChop),
-          sheetDeckle16ths: sheetDeckle,
-          sheetChop16ths: sheetChop,
-          sheetCustom: sheetDeckle > 0 && value.sheetCustom,
-          dieWidth16ths: dieWidth,
-          dieLength16ths: dieLength,
-          orderAcross: ownOrderSheet ? Math.max(1, value.orderAcross ?? 1) : 1,
-          orderAlong: ownOrderSheet ? Math.max(1, value.orderAlong ?? 1) : 1,
-          orderTrimWidth16ths: ownOrderSheet ? sixteenths(value.orderTrimWidth) : 0,
-          orderTrimLength16ths: ownOrderSheet ? sixteenths(value.orderTrimLength) : 0,
-          millScores16ths: millScores,
-          crossScores16ths: crossScores,
-          crossReverseScores: reverseLinesWithin(value.crossReverseScores, value.crossScores),
-          blankManual: value.blankManual,
-          scoresManual: value.scoresManual,
-          sheetManual: value.sheetManual,
-          // A partition's short pieces are its component 2 whatever its style (Trello card
-          // 121): they come from the quote and stay as they are.
-          ...(count === null || spec.partitionPieces !== null
-            ? {}
-            : {
-                blank2Width16ths: blank2Width,
-                blank2Length16ths: blank2Length,
-                numberOutDeckle2: second ? (value.numberOutDeckle2 ?? 1) : 1,
-                numberOutChop2: second ? (value.numberOutChop2 ?? 1) : 1,
-                component2MillScores16ths: scores2.mill,
-                component2CrossScores16ths: scores2.cross,
-                component3MillScores16ths: third
-                  ? (parseScores(value.component3MillScores) ?? [])
-                  : [],
-                component3CrossScores16ths: third
-                  ? (parseScores(value.component3CrossScores) ?? [])
-                  : [],
-              }),
-          ...board,
-          ...combinationPatch(combination),
-          printed: value.printed,
-          printMethod: value.printMethod === NONE ? null : (value.printMethod as SpecPrintMethod),
-          printRef: value.printRef.trim(),
-          colours: value.colours
-            .split(",")
-            .map((c) => c.trim())
-            .filter(Boolean),
-          dieCut: value.dieCutType !== NOT_DIE_CUT,
-          dieCutType: value.dieCutType === NOT_DIE_CUT ? null : (value.dieCutType as DieCutType),
-          dieRef: value.dieRef.trim(),
-          handHoles: value.handHoles as SpecHandHoles,
-          palletTypeCode: value.palletTypeCode === NONE ? null : value.palletTypeCode,
-          palletQty: value.palletQty ?? 0,
-          palletQtyFixed: value.palletQtyFixed,
-          bundled: value.bundled,
-          bundleQty: value.bundleQty ?? 0,
-          labelsPerPallet: value.labelsPerPallet ?? 0,
-          straps: value.straps ?? 0,
-          maxPalletHeight16ths: sixteenths(value.maxPalletHeight),
-          overhang: value.overhang,
-          shrinkWrap: value.shrinkWrap,
-          shroud: value.shroud as SpecShroud,
-          boughtIn: value.boughtIn,
-          boughtInType: value.boughtIn ? (value.boughtInType as SpecBoughtInType) : null,
-          jobNotes: value.jobNotes,
-          specialRequirements: value.specialRequirements,
-          internalNotes: value.internalNotes,
-          externalNotes: value.externalNotes,
+          ...(asks ? { reason: why } : {}),
+          ...design,
         },
-        reactivityKeys: [specsKey],
+        reactivityKeys: [specsKey, productionKey],
       });
       if (Exit.isSuccess(exit)) {
-        toast.success(`Item ${itemNumber(spec.specNo, spec.versionNo)} saved`);
+        toast.success(
+          `Item ${itemNumber(spec.specNo, spec.versionNo)} saved`,
+          following.length === 0
+            ? {}
+            : {
+                description: `Job${following.length === 1 ? "" : "s"} ${listChanges(following.map(String))}, not started, ${following.length === 1 ? "follows" : "follow"} it. Print the job sheet again if it was printed.`,
+              },
+        );
         onDone();
         return;
       }
@@ -624,6 +761,10 @@ function SpecDesignFields({
   // Sheet sizes (Trello card 101): the die register fills in a named die's size and number up;
   // the board's supplier is checked against Setup > Supplier sheet limits.
   const { canCall } = useAccess();
+  const canRaise =
+    canCall("raiseSpecVersion") &&
+    spec.versionNo === spec.latestVersion &&
+    (spec.status === "approved" || spec.status === "live");
   const sheetSetup = useSheetSizeSetup();
   const dieTrim16ths = sheetSetup?.dieTrim16ths ?? 16;
   const dies = AsyncResult.getOrElse(
@@ -1008,6 +1149,7 @@ function SpecDesignFields({
                 <BlankSync
                   values={values}
                   calc={calcOf(values)}
+                  held={inPlace}
                   set={(name, value) =>
                     form.setFieldValue(name, value as never, { dontRunListeners: true })
                   }
@@ -1600,6 +1742,37 @@ function SpecDesignFields({
           </div>
         </FormColumn>
       </WideFormBody>
+      {spec.inUse.ordered && (
+        <form.Subscribe selector={(st) => st.values}>
+          {(values) => {
+            const count = componentCount.current;
+            const changes = specChanges(
+              designBefore(spec, form.options.defaultValues ?? values, values, count),
+              designOf(spec, values, combination, count),
+            );
+            return (
+              changes.asks.length > 0 && (
+                <InPlaceNotice
+                  spec={spec}
+                  changes={changes}
+                  reason={reason}
+                  onReason={setReason}
+                  onNewVersion={
+                    canRaise
+                      ? () => {
+                          asNewVersion.current = true;
+                          void form.handleSubmit().finally(() => {
+                            asNewVersion.current = false;
+                          });
+                        }
+                      : null
+                  }
+                />
+              )
+            );
+          }}
+        </form.Subscribe>
+      )}
       <WideFormFooter
         error={
           formError && (
@@ -1697,6 +1870,32 @@ interface BlankValues extends BlankInputs {
   readonly sheetManual: boolean | null;
 }
 
+/** Only what the blank, scores and sheet come from, out of the whole form's values. */
+const blankValuesOf = (v: BlankValues): BlankValues => ({
+  styleId: v.styleId,
+  length: v.length,
+  width: v.width,
+  depth: v.depth,
+  glueFlap: v.glueFlap,
+  blankWidth: v.blankWidth,
+  blankLength: v.blankLength,
+  millScores: v.millScores,
+  crossScores: v.crossScores,
+  numberOutDeckle: v.numberOutDeckle,
+  numberOutChop: v.numberOutChop,
+  trimDeckle: v.trimDeckle,
+  trimChop: v.trimChop,
+  dieCutType: v.dieCutType,
+  dieWidth: v.dieWidth,
+  dieLength: v.dieLength,
+  sheetDeckle: v.sheetDeckle,
+  sheetChop: v.sheetChop,
+  boardSource: v.boardSource,
+  blankManual: v.blankManual,
+  scoresManual: v.scoresManual,
+  sheetManual: v.sheetManual,
+});
+
 type Settable =
   | "blankWidth"
   | "blankLength"
@@ -1754,16 +1953,23 @@ const sameScores = (rows: ReadonlyArray<string>, parts: ReadonlyArray<number>) =
  * from the stored value once the calculation can run: manual where it differs, so an existing
  * item's blank is never changed without someone asking. An item with no blank yet takes it.
  * A style that gives no blank or scores clears the worked-out ones of the style before it.
+ *
+ * `held`: an approved or ordered item, which may be opened only to change its packing. Nothing
+ * is written until something it is worked out from is changed here, so a blank the calculation
+ * would now give differently stays as it was made.
  */
 function BlankSync({
-  values,
+  values: all,
   calc,
-  set,
+  held,
+  set: write,
 }: {
   readonly values: BlankValues;
   readonly calc: SpecBlankCalc | null;
+  readonly held: boolean;
   readonly set: (name: Settable, value: unknown) => void;
 }) {
+  const values = blankValuesOf(all);
   const sheet = sheetCalcOf(values);
   const key = JSON.stringify([values, calc, sheet]);
   // What the item had when the sheet opened: an item with no blank yet takes the calculation.
@@ -1772,13 +1978,23 @@ function BlankSync({
     sixteenths(initial.current.blankWidth) === 0 && sixteenths(initial.current.blankLength) === 0;
   const noScores =
     initial.current.millScores.length === 0 && initial.current.crossScores.length === 0;
+  // The values as the item had them, with the flags still null set as this worked them out.
+  const settled = useRef(values);
+  const moved = useRef(false);
+  const set = (name: Settable, value: unknown) => {
+    settled.current = { ...settled.current, [name]: value };
+    write(name, value);
+  };
   useEffect(() => {
+    if (JSON.stringify(values) !== JSON.stringify(settled.current)) moved.current = true;
     if (calc === null) return;
+    const still = held && !moved.current;
     const blank = calc.blank;
     // What the last style or size gave, worked out and not typed, is no longer this box's.
     const restyled = values.styleId !== initial.current.styleId;
     const unsized = !(sixteenths(values.length) > 0 && sixteenths(values.width) > 0);
     if (
+      !still &&
       blank === null &&
       values.blankManual === false &&
       (restyled || unsized) &&
@@ -1789,6 +2005,7 @@ function BlankSync({
       return;
     }
     if (
+      !still &&
       calc.scores === null &&
       values.scoresManual === false &&
       (restyled || unsized) &&
@@ -1806,7 +2023,7 @@ function BlankSync({
         set("blankManual", !(same || noBlank));
         return;
       }
-      if (values.blankManual === false && !same) {
+      if (!still && values.blankManual === false && !same) {
         set("blankWidth", sixteenthsText(blank.width16ths));
         set("blankLength", sixteenthsText(blank.length16ths));
         return;
@@ -1821,7 +2038,7 @@ function BlankSync({
         return;
       }
       // Calculated scores add up to the calculated blank, so they wait while it is typed over.
-      if (values.scoresManual === false && values.blankManual !== true && !same) {
+      if (!still && values.scoresManual === false && values.blankManual !== true && !same) {
         set("millScores", scores.mill.map(sixteenthsText));
         set("crossScores", scores.cross.map(sixteenthsText));
         return;
@@ -1834,19 +2051,19 @@ function BlankSync({
     // die size plus trim, or a box with die-cut features' blank (Trello card 101).
     const none = deckle === 0 && chop === 0;
     if (sheet.kind === "none") return;
-    const write =
+    const recorded =
       (cutsFromDie(values.dieCutType) &&
         sixteenths(values.dieWidth) > 0 &&
         sixteenths(values.dieLength) > 0) ||
       values.dieCutType === "features";
     const want = sheet.kind === "blank" ? sheet : { deckle16ths: 0, chop16ths: 0 };
     const matches = deckle === want.deckle16ths && chop === want.chop16ths;
-    const same = (none && !write) || matches;
+    const same = (none && !recorded) || matches;
     if (values.sheetManual === null) {
       set("sheetManual", !(none || matches));
       return;
     }
-    if (values.sheetManual === false && !same) {
+    if (!still && values.sheetManual === false && !same) {
       set("sheetDeckle", sixteenthsText(want.deckle16ths));
       set("sheetChop", sixteenthsText(want.chop16ths));
     }

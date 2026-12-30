@@ -68,7 +68,7 @@ export const jobTooling = (today: string) => `coalesce((
     SELECT t.kind, 'repair', NULL::int, NULL::text, t.number, r.note
     FROM tooling t
     JOIN tooling_repairs r ON r.tooling_id = t.id AND r.repaired_at IS NULL
-    JOIN spec_versions v ON v.id = p.spec_version_id
+    JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
     WHERE w.status IN ('open', 'in_progress') AND ${VERSION_NAMES_TOOL}
   ) x), '[]'::json)`;
 
@@ -83,7 +83,7 @@ export const TOOL_USES = `(
          c.code AS customer_code, c.name AS customer_name, w.due_on
   FROM works_orders w
   JOIN parts p ON p.id = w.part_id
-  JOIN spec_versions v ON v.id = p.spec_version_id
+  JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
   JOIN specs s ON s.id = v.spec_id
   LEFT JOIN sales_order_lines ul ON ul.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
   LEFT JOIN sales_orders uso ON uso.order_no = ul.order_no

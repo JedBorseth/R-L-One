@@ -200,8 +200,13 @@ export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLineP
     Schema.Struct({ breakQuantity: Schema.Number, minOrderValue: Schema.Number }),
   ),
   belowMinimum: Schema.Boolean,
-  /** What the line would charge per pallet unless another is given: the item's price, converted. */
+  /** What the line would charge per pallet unless another is given, from `palletPriceFrom`. */
   palletPrice: PalletPrice,
+  /**
+   * Where `palletPrice` is from: the item (converted at `exchangeRate` when the line is in US
+   * dollars), or the standard US$ pallet price (quoting settings `usdPalletPrice`).
+   */
+  palletPriceFrom: Schema.Literals(["item", "usd_standard"]),
   /** The item's own price per pallet, in Canadian dollars. */
   palletPriceCad: PalletPrice,
   /** Pieces per pallet; null when the item has none, so its pallets can't be counted. */

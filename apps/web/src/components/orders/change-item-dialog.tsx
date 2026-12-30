@@ -55,7 +55,7 @@ export interface ChangeableLine {
 
 /**
  * Put an open line on another item (`changeOrderLineItem`): the corrected version of its item
- * (an ordered version is frozen, so a fix is a new version) or another of the customer's items.
+ * (when the fix was made as a new version) or another of the customer's items.
  * Its job follows while nothing has been done on it, so the job sheet prints the new design.
  * Before the change it shows what would happen (`previewOrderLineItemChange`): a refusal, what to
  * check, and the line's price and cost beside the new item's, with "Use new price".

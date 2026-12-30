@@ -34,7 +34,6 @@ import { decodeRows } from "../estimating/sqlSupport.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
-import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { SpecRepo, type SpecWithoutHistory } from "./SpecRepo.ts";
 
 type SpecRef = { readonly specNo: string; readonly versionNo?: number };
@@ -66,7 +65,6 @@ const BoardFacts = Schema.Struct({
 
 /** Whether a version was ordered, and its saved costing: null type and date when it has none. */
 const VersionCosting = Schema.Struct({
-  ordered: Schema.Boolean,
   quoteType: Schema.NullOr(Schema.String),
   inputs: Schema.Unknown,
   costedAt: Schema.NullOr(Schema.Date),
@@ -90,11 +88,14 @@ const inches = (sixteenths: number) => sixteenths / 16;
 export class SpecCostingRepo extends Context.Service<
   SpecCostingRepo,
   {
+    /** `inPlace` (staff with `prices.edit`): `editable` once a change left the costing out of date. */
     readonly get: (
       ref: SpecRef & { readonly fresh?: boolean },
+      inPlace?: boolean,
     ) => Effect.Effect<SpecCosting, NotFound>;
     readonly cost: (
       ref: SpecRef & { readonly quoteType: QuoteTypeId; readonly inputs: unknown },
+      inPlace?: boolean,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     /** Fills a new spec's glue flap, blank, scores and route from its style. */
     readonly fillNew: (input: CreateSpecInput) => Effect.Effect<CreateSpecInput>;
@@ -192,15 +193,17 @@ export class SpecCostingRepo extends Context.Service<
         } satisfies SpecCostingFacts;
       });
 
-      const editable = (spec: SpecWithoutHistory) =>
+      const editable = (spec: SpecWithoutHistory, inPlace: boolean) =>
         !spec.archived &&
-        spec.versionNo === spec.latestVersion &&
-        (spec.status === "pending" || spec.status === "unapproved");
+        ((spec.versionNo === spec.latestVersion &&
+          (spec.status === "pending" || spec.status === "unapproved") &&
+          !spec.inUse.ordered) ||
+          (inPlace && spec.outdated.costing.length > 0));
 
       const versionCosting = (spec: SpecWithoutHistory) =>
         decodeVersionCostings(sql`
-          SELECT ${sql.literal(VERSION_ORDERED("v"))} AS ordered, c.quote_type AS "quoteType",
-                 c.inputs, c.costed_at AS "costedAt", u.name AS "costedBy"
+          SELECT c.quote_type AS "quoteType", c.inputs, c.costed_at AS "costedAt",
+                 u.name AS "costedBy"
           FROM spec_versions v
           JOIN specs s ON s.id = v.spec_id
           LEFT JOIN spec_costings c ON c.spec_version_id = v.id
@@ -212,10 +215,11 @@ export class SpecCostingRepo extends Context.Service<
 
       const get = Effect.fn("SpecCostingRepo.get")(function* (
         ref: SpecRef & { readonly fresh?: boolean },
+        inPlace = false,
       ) {
         const spec = yield* specs.getWithoutHistory(ref);
         const saved = yield* versionCosting(spec);
-        const isEditable = editable(spec) && !saved?.ordered;
+        const isEditable = editable(spec, inPlace);
         if (!ref.fresh && saved && isQuoteType(saved.quoteType)) {
           return new SpecCosting({
             specNo: spec.specNo,
@@ -263,6 +267,7 @@ export class SpecCostingRepo extends Context.Service<
 
       const cost = Effect.fn("SpecCostingRepo.cost")(function* (
         ref: SpecRef & { readonly quoteType: QuoteTypeId; readonly inputs: unknown },
+        inPlace = false,
       ) {
         const ctx = yield* context;
         const costing = yield* run(ref.quoteType, ref.inputs, ctx);
@@ -280,8 +285,16 @@ export class SpecCostingRepo extends Context.Service<
         return yield* sql
           .withTransaction(
             Effect.gen(function* () {
-              const found = yield* specs.findEditable(ref);
               const spec = yield* specs.get(ref);
+              // An approved or ordered version is costed again only when a change left its
+              // costing out of date, and keeps the blank and scores staff gave it.
+              const frozen =
+                spec.versionNo !== spec.latestVersion ||
+                spec.inUse.ordered ||
+                spec.status === "approved" ||
+                spec.status === "live";
+              const kept = inPlace && frozen && spec.outdated.costing.length > 0;
+              const found = yield* kept ? specs.findUnarchived(ref) : specs.findEditable(ref);
               const saved = yield* versionCosting(spec);
               // An item is one of the other types only by coming from such a quote.
               if (!costingSetsBlank(ref.quoteType) && saved?.quoteType !== ref.quoteType) {
@@ -303,7 +316,7 @@ export class SpecCostingRepo extends Context.Service<
                     )
                   : null;
               const same = JSON.stringify(before) === JSON.stringify(g);
-              if (g && !same && mode !== "manual") {
+              if (g && !same && mode !== "manual" && !frozen) {
                 yield* specs.update({
                   ...ref,
                   ...(g.blankWidth16ths > 0 && g.blankLength16ths > 0
@@ -328,7 +341,7 @@ export class SpecCostingRepo extends Context.Service<
                   ...(was ? { minOrderValue: was.minOrderValue } : {}),
                 };
               });
-              yield* specs.setQtyBreaks(ref, breaks);
+              yield* specs.setQtyBreaks(ref, breaks, kept);
               yield* sql`
                 INSERT INTO spec_costings (spec_version_id, quote_type, inputs, costed_at, costed_by)
                 VALUES (${found.versionId}, ${ref.quoteType}, ${JSON.stringify(inputs)}::jsonb,
@@ -337,7 +350,7 @@ export class SpecCostingRepo extends Context.Service<
                 SET quote_type = excluded.quote_type, inputs = excluded.inputs,
                     costed_at = excluded.costed_at, costed_by = excluded.costed_by
               `.pipe(Effect.orDie);
-              return yield* specs.get(ref);
+              return yield* specs.markChecked(ref, "costing");
             }),
           )
           .pipe(

@@ -360,7 +360,7 @@ export class QueueRepo extends Context.Service<
                  w.quantity::float8 AS quantity, w.due_on::text AS "dueOn"
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
-          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
           LEFT JOIN specs s ON s.id = v.spec_id
           LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           LEFT JOIN sales_orders so ON so.order_no = l.order_no
