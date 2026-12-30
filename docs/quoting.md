@@ -271,6 +271,29 @@ it ("#35", "56#"), and falls back to any white adder for the grade as before. A 
 weight, with a warning when the shown book has none for the grade. The list is a shadcn Select
 rather than a native one, because a native option can't be bold in every browser.
 
+**Liner upgrades** (Trello card: "ECT32 upgraded from 35# liner to a 42# liner for BOTH sides, not
+just 1"). Some extras are priced for each liner they go on: the adder's `per` is `"liner"`, or its
+label says "per liner" (`isPerLiner`). Their chip asks which: **One liner**, **Outside liner**,
+**Inside liner** or **Both liners** (double wall has a centre one). `BoardSpec.linerUpgrades` keeps
+the answer by adder id; the price is the book's figure times the liners, shown once ("+ 5.00 ZZ
+kraft 35K → 42K, both liners (2 × 2.50)"). The rules are in `quoting/liner-upgrades.ts`:
+
+- **One liner** says nothing about the side. It is what the upgrade meant before it was asked, so a
+  saved quote keeps its price and its words. The books don't say which liner that is.
+- **What fits** comes from the book: the liners in the grade's combination that are the adder's
+  `from` (35K-23M-35K has two; 35K-23M-26K one), else the ones its label names, else every liner of
+  the wall. A white or coated outside liner is not one of them, and a liner takes one upgrade, so
+  the two sides can have different ones when the book lists both.
+- **When the board changes** (`fitLinerUpgrades`), an upgrade that no longer fits is lowered to the
+  liners left or taken off, and the picker says so. The pricer checks too, and warns, for a book
+  that changed under a saved quote.
+- **What is bought.** The price line shows the upgraded combination (42K-23M-42K), and the board's
+  label names the liners, on the copy and in the job notes. Converting gives the item that combination as
+  its own (`combinationOfMake`; the grade's fills in what the book leaves out), so the board PO,
+  the job sheet and the item page all say it. Not when another board, or a stock sheet, was
+  picked. With the side not said, its note is "one 35K liner upgraded to 42K". A laminated
+  item keeps one combination, its outer board's: its sleeve's goes in the job notes.
+
 ### A board that isn't listed
 
 Office feedback: an unusual board (say 93 ECT) meant leaving the quote in the old system to
@@ -851,7 +874,7 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
 - **Style, packing, die and print.** The RL One style whose number or name matches the quote's
   style (RSC is 0201, HSC 0200, FOL 0203, ...), on the board's flute; the joint and closure
   where the quote says (flat work has no joint; glued or stapled boxes are closed that way);
-  pallet quantity from box freight; the existing die's number; flexo print in the quote's ink
+  pallet quantity from box freight; the die's number, new or existing; flexo print in the quote's ink
   colours, with a placeholder (`Colour 2`) for each one the quote leaves unnamed, to be named on
   the spec. The dialog lets the user change each but the colours, which it lists.
 - **Steps with no machine.** The dialog lists route steps whose rate row names no RL One
@@ -893,11 +916,12 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
 - **Print and die on a custom quote.** Its **Ink colours** section (`CustomInputs.print`) says how many
   colours and which: they print on the customer's copy and go on the item. The cost stays where
   it was, in operations, extras and tooling. A custom or partition quote can also name the
-  existing die it runs on (`dieRef`).
+  die it runs on (`dieRef`), new or existing.
 - **Tooling to order.** A die or plates the quote charges for, or leaves to be confirmed, ticks
   **New die needed** or **New print plate needed** on the quote (`chargedTooling`), and the
-  dialog's **New die** and **New print plates** for a quote saved before. A die that has a number
-  is not made again.
+  dialog's **New die** and **New print plates** for a quote saved before. A die that has its number
+  already is ordered all the same when the quote charges for it: the number goes on the item, and
+  Tooling to order shows it beside the die (`ToolingNeed.dieNumber`).
 - **Board decisions.** With an order, **Send for a board decision** sends its jobs that need
   board, a kit's component jobs too. It starts as the system setting says (Setup › Document
   numbers › Order entry, `getOrderEntrySettings`), as the tick on an order line does.
@@ -1492,6 +1516,21 @@ Each can also say what it is (`status`, `TOOLING_STATUSES`), printed after its n
 | Shared cost | your share | the amount, which is the customer's share |
 | One-time | nothing more: every one of them prints as one-time | the amount |
 
+**A die's number and its cost** are two answers (`CuttingDie`; the staff's request, December 2026: "there
+will be times that we need to order a new die but we already have the die number for it"). The
+number names the die: it goes on the job and the item. The cost, or to be confirmed, or on file or
+the customer's own, says what is billed, whether or not there is a number (`isExistingDie`):
+
+| Number | Cost | Means |
+| --- | --- | --- |
+| yes | none | a die there already is: no charge, "Uses your existing cutting die" on the copy |
+| yes | an amount, or to be confirmed | a new die whose number is known: billed, and ordered at conversion |
+| none | an amount, or to be confirmed | a new die, numbered when it is bought |
+
+It is the same on die cut boxes, each break's own process, laminated boxes, partitions and custom
+quotes. A quote saved before kept the number as `existingId` and hid any cost under it: it reads as
+an existing die with no cost, so it doesn't reprice.
+
 A charge can belong to some breaks only (`quantities`), as a die does when each break has its own
 process. `oneTimeForQty` is what an order at one break pays: converting bills those and lists the
 others in the internal notes.
@@ -1584,7 +1623,7 @@ to a stroke unless a number out is typed (`numberOut`). For Q good pieces, f = p
 The number out sets only the strokes: each piece's blank and sheet stay as typed, and stripping is
 by the piece.
 
-The die is a one-time charge, to be confirmed if need be, and none for the customer's existing die.
+The die is a one-time charge, to be confirmed if need be, and none for a number with no cost.
 Converting adds the die-cutting step (and hand stripping) after laminating, and the die's number.
 
 ### Gluing a laminated quote

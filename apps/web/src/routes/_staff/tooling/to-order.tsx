@@ -170,7 +170,11 @@ function ToolingToOrderPage() {
           } satisfies Column<ToolingNeed>,
         ]
       : []),
-    { header: "Tooling", cell: (n) => <OneLine>{whatOf(n)}</OneLine>, sort: whatOf },
+    {
+      header: "Tooling",
+      cell: (n) => <OneLine>{[whatOf(n), n.dieNumber].filter(Boolean).join(" ")}</OneLine>,
+      sort: whatOf,
+    },
     { header: "Item", cell: (n) => <SpecLink specNo={n.specNo} />, sort: (n) => n.specNo },
     {
       header: "Description",

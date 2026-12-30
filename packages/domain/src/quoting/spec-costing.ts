@@ -222,7 +222,7 @@ export const seedSpecCosting = (
     ...(type === "diecut"
       ? { dcShape: "flat", dcPrinted: facts.printed, ...(cutter ? { dcMachine: cutter } : {}) }
       : {}),
-    die: { cost: 0, existingId: facts.dieRef },
+    die: { cost: 0, number: facts.dieRef },
   };
   return { quoteType: type, inputs: engines[type].normalize(raw, ctx), notes };
 };

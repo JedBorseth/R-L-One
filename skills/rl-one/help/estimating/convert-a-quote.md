@@ -41,13 +41,17 @@ requote. Greyed while the quote still needs approval or AI checking.
      it converts, it goes on the board list from the roll grade's supplier. If it says no roll
      grade matches, set one up first or pick a board; you can still convert without.
    - **Inner sleeve board** (laminated quotes), **Style** (matched from the quote's style),
-     **Pallet quantity**, **Pallet type** and **Die number** (blank = new die). Change any of them.
+     **Pallet quantity**, **Pallet type** and **Die number** (the quote's; it can be a new die's).
+     Change any of them.
    - **Pallet type** is matched from the quote's pallet size to the pallet types on Setup › Code
      tables. If it says no type matches, pick one: without it the item's jobs are left out of
      [Pallets to order](../purchasing-stock/empty-pallets.md).
    - **Tooling to order**: **New die** and **New print plates** start ticked when the quote charges
-     for them (or was ticked for them). Typing a **Die number** unticks a die that was only
-     charged for. Untick anything RL already has.
+     for them (or was ticked for them), also when the new die has its **Die number** already.
+     Untick anything RL already has.
+   - A liner upgrade on the quote (one liner or both) goes on the item as its own linerboard
+     combination, so the board order and the job sheet say it. Not if you pick another board or a
+     stock sheet: those come as they are. A laminated box's sleeve has it in the job notes.
    - A quote made of pieces (a custom quote with several board lines, or one line at more than
      one piece per unit) becomes a kit with one item per piece; pick each piece's board.
    - A partition becomes one item. Cut separately, its long pieces are the item's blank and its

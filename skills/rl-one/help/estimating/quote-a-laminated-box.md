@@ -83,8 +83,9 @@ cutting** (both types):
 2. **Number out on the die** is how many laminated pieces one stroke cuts: 1 unless you change it.
    More out means fewer strokes, so less cutting time in the price. It doesn't change the sheets:
    type a blank that carries them if the pieces are laminated together.
-3. Type the **Customer's existing die** number (no charge), or what the **New die (one-time)**
-   costs. Tick **To be confirmed** when you don't know yet.
+3. Type the **Die number** if the die has one, and what a **New die (one-time)** costs. A number
+   with no cost is a die they already have: no charge. Both together is a new die whose number you
+   know. Tick **To be confirmed** when you don't know the cost yet.
 
 It is cut at the cutter's double-wall speed from the Boxes card on
 [Quoting rates](quoting-rates.md). Set-up, running and stripping go in the price; the die is billed

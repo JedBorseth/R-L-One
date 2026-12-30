@@ -53,6 +53,7 @@ export * from "./copied-rates.ts";
 export * from "./hourly.ts";
 export * from "./job-print.ts";
 export * from "./join.ts";
+export * from "./liner-upgrades.ts";
 export * from "./msf-bands.ts";
 export * from "./new-tooling.ts";
 export * from "./one-time.ts";
@@ -123,10 +124,10 @@ const partitions = withDieProcesses<PartitionInputs>(partitionEngine, {
       strip: p.stripDiff > 0,
       stripDiff: Math.min(3, Math.max(1, p.stripDiff)),
       // One charge for its dies, however many it takes.
-      dieCost: p.die.existingId ? 0 : p.die.cost,
-      ...(p.die.toConfirm && !p.die.existingId ? { dieToConfirm: true as const } : {}),
+      dieCost: p.die.cost,
+      ...(p.die.toConfirm ? { dieToConfirm: true as const } : {}),
       ...(p.die.status ? { dieStatus: p.die.status } : {}),
-      ...(p.die.existingId ? { dieRef: p.die.existingId } : {}),
+      ...(p.die.number ? { dieRef: p.die.number } : {}),
       ...(p.up ? { sheet: { ...rest.sheet, sets: p.up } } : {}),
       ...(cutting
         ? {

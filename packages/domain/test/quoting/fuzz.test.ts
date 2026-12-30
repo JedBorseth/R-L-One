@@ -234,7 +234,7 @@ const gen = (r: Rng) => {
       stripDiff: pick([1, 2, 3]),
       dcPrinted: rnd() < 0.3,
       print: print(),
-      die: { cost: pick([0, 350, 900]), existingId: "" },
+      die: { cost: pick([0, 350, 900]), number: "" },
       padSheet: {
         mode: pick(["stock", "custom", "manual"]),
         stockW: pick([48, 60]),

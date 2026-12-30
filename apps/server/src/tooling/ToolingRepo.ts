@@ -455,6 +455,7 @@ export class ToolingRepo extends Context.Service<
                v.description AS "itemDescription", s.customer_code AS "customerCode",
                c.name AS "customerName", n.sales_order_no AS "salesOrderNo",
                q.quote_no AS "quoteNo", q.reference AS "quoteReference", n.colours,
+               CASE WHEN n.kind = 'die' THEN v.die_ref ELSE '' END AS "dieNumber",
                n.charge::float8 AS charge,
                sug.supplier_code AS "suggestedSupplierCode",
                sug.supplier_name AS "suggestedSupplierName",

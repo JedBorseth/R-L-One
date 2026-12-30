@@ -370,11 +370,9 @@ function ConvertForm({
   const dieRef = diePicked ?? preview?.dieRef ?? "";
   const palletType =
     palletTypePicked !== undefined ? palletTypePicked : (preview?.suggestedPalletType ?? null);
-  // What goes on Tooling to order: the quote's ticks, and what it charges new tooling for. A die
-  // that has a number already is not made again.
-  const newDie =
-    newDiePicked ??
-    (quote.tooling.newDie || (preview?.chargedTooling.die === true && dieRef.trim() === ""));
+  // What goes on Tooling to order: the quote's ticks, and what it charges new tooling for, a die
+  // that has its number already included.
+  const newDie = newDiePicked ?? (quote.tooling.newDie || preview?.chargedTooling.die === true);
   const newPlates =
     newPlatesPicked ?? (quote.tooling.newPlates || preview?.chargedTooling.plates === true);
   const boardDecision = boardDecisionPicked ?? boardDecisionDefault;

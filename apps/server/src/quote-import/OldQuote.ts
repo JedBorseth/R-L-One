@@ -228,7 +228,7 @@ export const oldQuoteShape = (read: OldItem, ctx: QuotingContext): OldQuoteShape
           board,
           dcShape: "flat",
           dcPrinted: item.printed,
-          die: { cost: 0, existingId: item.dieRef },
+          die: { cost: 0, number: item.dieRef },
           ...print,
         },
         { die: true },

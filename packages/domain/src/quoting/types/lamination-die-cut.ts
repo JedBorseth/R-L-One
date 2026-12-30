@@ -1,4 +1,5 @@
 import { clamp, intText, marginOf, num, numOr, priceFromMargin } from "../common.ts";
+import { isFreeTooling } from "../one-time.ts";
 import type {
   BaseInputs,
   CalcColumn,
@@ -8,7 +9,7 @@ import type {
   QuotingContext,
   SpecRouteDraft,
 } from "../types.ts";
-import { dieCharges, dieText, noCutterRate } from "./boxes/calc.ts";
+import { dieCharges, dieText, isExistingDie, noCutterRate } from "./boxes/calc.ts";
 import { DIE_CUTTER_LABELS, DIE_CUTTERS, strippedByHand } from "./boxes/geometry.ts";
 import { type CuttingDie, type DieCutter, readDie } from "./boxes/inputs.ts";
 import { machineCalc } from "./boxes/rates.ts";
@@ -31,7 +32,7 @@ export interface LaminationDieCut {
   readonly stripDiff: number;
   /** Laminated pieces the die cuts to a stroke; left out for one, as on every older quote. */
   readonly numberOut?: number;
-  /** One-time die cost (or still to be confirmed), or the die they already have (no charge). */
+  /** The die's number, and its one-time cost (or still to be confirmed) when it is a new one. */
   readonly die: CuttingDie;
 }
 
@@ -45,7 +46,7 @@ export const LAMINATION_DIE_CUTTERS = DIE_CUTTER_LABELS;
 export const newLaminationDieCut = (): LaminationDieCut => ({
   machine: "flatbed",
   stripDiff: 1,
-  die: { cost: 0, existingId: "" },
+  die: { cost: 0, number: "" },
 });
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -65,6 +66,12 @@ const readDieCut = (raw: unknown): LaminationDieCut | null => {
     ...(out > 1 ? { numberOut: out } : {}),
     die: readDie(raw.die),
   };
+};
+
+/** "die ZZ-1", "new die", "new die ZZ-1": the die for the job notes. */
+const dieNoteText = (die: CuttingDie): string => {
+  const has = isExistingDie(die) || isFreeTooling(die.status);
+  return [has ? "die" : "new die", die.number].filter(Boolean).join(" ");
 };
 
 /** The cutter as this job runs it: its set-up, its double-wall speed and what they cost. */
@@ -201,7 +208,7 @@ export const withLaminationDieCut = <I extends LaminationDieCutInputs>(
           lines: [
             ...d.lines,
             `${LAMINATION_DIE_CUTTERS[dc.machine]} die cut after laminating`,
-            ...(dc.die.existingId ? ["Uses your existing cutting die"] : []),
+            ...(isExistingDie(dc.die) ? ["Uses your existing cutting die"] : []),
           ],
         }
       : d;
@@ -240,11 +247,11 @@ export const withLaminationDieCut = <I extends LaminationDieCutInputs>(
       ...draft,
       description: `${draft.description}, die cut`,
       dieCut: true,
-      ...(dc.die.existingId ? { dieRef: dc.die.existingId } : {}),
+      ...(dc.die.number ? { dieRef: dc.die.number } : {}),
       route: [...draft.route, ...steps],
       jobNotes: [
         ...draft.jobNotes,
-        `${label}: ${dc.die.existingId ? `die ${dc.die.existingId}` : "new die"}, ${
+        `${label}: ${dieNoteText(dc.die)}, ${
           laminationNumberOut(dc) > 1
             ? `${laminationNumberOut(dc)} laminated pieces to a stroke`
             : "one laminated piece to a stroke"

@@ -146,7 +146,7 @@ export const rlErpBookInput = (raw: Raw, supplierCode: string | null): Raw => {
           // per-1000-lineal-ft adders have no $/MSF; the pricer reads per1000lf for them. A
           // missing $/MSF is 0, which the pricer never picks as an option (no price).
           perMSF: numOrUndefined(a.perMSF) ?? 0,
-          per: a.per === "medium" ? "medium" : "msf",
+          per: a.per === "medium" || a.per === "liner" ? a.per : "msf",
           wall: a.wall === "SW" || a.wall === "DW" ? a.wall : undefined,
           topMin: numOrUndefined(a.topMin),
           topMax: numOrUndefined(a.topMax),

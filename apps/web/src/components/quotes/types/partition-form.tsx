@@ -890,7 +890,7 @@ export function PartitionForm({
             />
             <span
               className="flex items-center gap-2"
-              title="0 = an existing die. A new one is billed separately."
+              title="0 = no charge: an existing die. A new one is billed separately."
             >
               <span className="text-muted-foreground text-xs font-medium" aria-hidden>
                 {h.dies === 2 ? "New die, long pieces" : "New die (one-time)"}
@@ -922,18 +922,16 @@ export function PartitionForm({
                 )
               }
             />
-            {!(I.dieCost > 0 && !isFreeTooling(I.dieStatus)) && !I.dieToConfirm && (
-              <TextInput
-                aria-label="Existing die"
-                className="w-40"
-                value={I.dieRef ?? ""}
-                placeholder="Existing die number"
-                onChange={(typed) => {
-                  const { dieRef: _, ...rest } = I;
-                  onChange(typed === "" ? rest : { ...rest, dieRef: typed });
-                }}
-              />
-            )}
+            <TextInput
+              aria-label="Die number"
+              className="w-40"
+              value={I.dieRef ?? ""}
+              placeholder="Die number"
+              onChange={(typed) => {
+                const { dieRef: _, ...rest } = I;
+                onChange(typed === "" ? rest : { ...rest, dieRef: typed });
+              }}
+            />
             {cut && h.dies === 2 && (
               <>
                 <span

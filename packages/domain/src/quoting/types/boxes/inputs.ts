@@ -70,21 +70,31 @@ export interface BoxOrderLine {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** A cutting die on a quote: what it costs once, or the die they already have. */
+/**
+ * A cutting die on a quote. The number names the die; the cost, "to be confirmed" and the status
+ * say what is billed. A number with none of those is a die they already have, at no charge; with
+ * a cost it is a new die made to that number (docs/quoting.md, "Plates, dies and tooling").
+ */
 export interface CuttingDie {
   readonly cost: number;
-  /** An existing die's number: no charge. */
-  readonly existingId: string;
+  /** The die's number, new or existing; "" when it has none yet. */
+  readonly number: string;
   readonly toConfirm?: true;
   readonly status?: ToolingStatus;
 }
 
-/** Tolerant read of a stored die. */
+/**
+ * Tolerant read of a stored die. Quotes saved before a die could have both a number and a cost
+ * keep the number as `existingId`, which meant no charge whatever cost was left behind it: they
+ * read as that number alone, so none of them is repriced.
+ */
 export const readDie = (raw: unknown): CuttingDie => {
   const die = isRecord(raw) ? raw : {};
+  const existing = typeof die.existingId === "string" ? die.existingId.trim() : "";
+  if (typeof die.number !== "string" && existing !== "") return { cost: 0, number: existing };
   return {
     cost: Math.max(0, numOr(die.cost, 0)),
-    existingId: typeof die.existingId === "string" ? die.existingId.trim() : "",
+    number: typeof die.number === "string" ? die.number.trim() : "",
     ...toConfirmIf(die.toConfirm),
     ...toolingStatusIf(die.status),
   };
@@ -176,7 +186,7 @@ export interface BoxesInputs {
   readonly dcPrinted: boolean;
   /** Flatbed and handfed hand stripping difficulty 0-4. */
   readonly stripDiff: number;
-  /** One-time die cost (or still to be confirmed), or the customer's existing die (no charge). */
+  /** The die's number, and its one-time cost (or still to be confirmed) when it is a new one. */
   readonly die: CuttingDie;
   /** More one-time charges, which every quote type takes (`withOneTimeCharges`). */
   readonly oneTimeCharges?: ReadonlyArray<OneTimeInput>;
@@ -231,7 +241,7 @@ export const boxDefaults = (style: BoxStyleId, ctx?: QuotingContext): BoxesInput
     dcShape: "flat",
     dcPrinted: false,
     stripDiff: 1,
-    die: { cost: 0, existingId: "" },
+    die: { cost: 0, number: "" },
   };
   switch (style) {
     case "slotted":

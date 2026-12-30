@@ -831,9 +831,9 @@ function ToolingSection({
     <QuoteSection title="Tooling & freight">
       <FieldGrid cols={3}>
         <TextInput
-          label="Existing die"
+          label="Die number"
           value={inputs.dieRef ?? ""}
-          placeholder="Die number, if there is one"
+          placeholder="New or existing, if it has one"
           onChange={(typed) => {
             const { dieRef: _, ...rest } = inputs;
             onChange(typed === "" ? rest : { ...rest, dieRef: typed });

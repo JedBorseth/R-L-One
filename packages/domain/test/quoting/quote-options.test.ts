@@ -342,19 +342,19 @@ describe("a die cutting process for each break", () => {
     machine: "rotary",
     stripDiff: 0,
     up: 2,
-    die: { cost: 900, existingId: "" },
+    die: { cost: 900, number: "" },
   };
   const dieCut: ReadonlyArray<readonly [QuoteTypeId, (i: AnyInputs) => AnyInputs, string]> = [
     [
       "diecut",
-      (i) => ({ ...i, dcMachine: "flatbed", stripDiff: 2, die: { cost: 300, existingId: "" } }),
+      (i) => ({ ...i, dcMachine: "flatbed", stripDiff: 2, die: { cost: 300, number: "" } }),
       "m_flatbed",
     ],
     [
       "lamination",
       (i) => ({
         ...i,
-        dieCut: { machine: "flatbed", stripDiff: 2, die: { cost: 300, existingId: "" } },
+        dieCut: { machine: "flatbed", stripDiff: 2, die: { cost: 300, number: "" } },
       }),
       "dcRun",
     ],
@@ -362,7 +362,7 @@ describe("a die cutting process for each break", () => {
       "custom_lamination",
       (i) => ({
         ...i,
-        dieCut: { machine: "flatbed", stripDiff: 2, die: { cost: 300, existingId: "" } },
+        dieCut: { machine: "flatbed", stripDiff: 2, die: { cost: 300, number: "" } },
       }),
       "dcRun",
     ],

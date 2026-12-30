@@ -324,7 +324,7 @@ export interface SpecDraft {
    * in roll demand.
    */
   readonly rollGrade?: string;
-  /** The existing cutting die the quote uses. */
+  /** The number of the cutting die the quote names, existing or new. */
   readonly dieRef?: string;
   /** Hand holes, when the quote prices them (a box quote's hand holes extra). */
   readonly handHoles?: SpecHandHoles;
