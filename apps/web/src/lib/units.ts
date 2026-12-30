@@ -5,7 +5,7 @@
  * Board sheets are bought and stocked in inches and show inches only.
  */
 
-import { inchesText } from "@rl-one/domain";
+import { fractionsToDecimals, inchesText } from "@rl-one/domain";
 
 /**
  * Sixteenths as decimal inches, to 4 places with trailing zeros dropped, no unit mark: 244 → "15.25", 293 → "18.3125", 192 → "12". A sixteenth is exactly 0.0625″.
@@ -70,9 +70,98 @@ export const boardSizeOf = (partNo: string | null | undefined) => {
   return board ? sheetSizeText(board.deckle16ths, board.chop16ths) : null;
 };
 
-/** "ECT 32 C · 15.25 × 62.75 in" for a board part, else the part number. */
-export const describePartNo = (partNo: string) => {
-  const board = parseBoardPartNo(partNo);
-  if (!board) return partNo;
+/** A part to name, with what its stock record says of its board when the caller has it. */
+export interface NamedPart {
+  readonly partNo: string;
+  readonly grade?: string | null | undefined;
+  readonly deckle16ths?: number | null | undefined;
+  readonly chop16ths?: number | null | undefined;
+  readonly isTrim?: boolean | undefined;
+}
+
+/**
+ * A board part's grade and sheet size, from its stock record, else from its part number; null
+ * for a part that is not board. Trim keeps the "TRIM" its part number starts with.
+ */
+export const boardSheetOf = (part: NamedPart): BoardSheet | null => {
+  const parsed = parseBoardPartNo(part.partNo);
+  const deckle16ths = part.deckle16ths || parsed?.deckle16ths;
+  const chop16ths = part.chop16ths || parsed?.chop16ths;
+  if (!deckle16ths || !chop16ths) return null;
+  const grade = part.grade?.trim();
+  const trim = part.isTrim === true || /^TRIM\s/i.test(part.partNo);
+  return {
+    grade: grade ? `${trim ? "TRIM " : ""}${grade}` : (parsed?.grade ?? part.partNo),
+    deckle16ths,
+    chop16ths,
+  };
+};
+
+/**
+ * "ECT 32 C · 15.25 × 62.75 in" for a board part, else the part number: how board reads on
+ * board POs and wherever staff choose it.
+ */
+export const describePart = (part: NamedPart) => {
+  const board = boardSheetOf(part);
+  if (!board) return part.partNo;
   return `${board.grade} · ${sheetSizeText(board.deckle16ths, board.chop16ths)}`;
 };
+
+/** The same for a board lot or a move to trim, which name the size width and length. */
+export const describeSheets = (row: {
+  readonly partNo: string;
+  readonly grade: string | null;
+  readonly width16ths: number | null;
+  readonly length16ths: number | null;
+}) =>
+  describePart({
+    partNo: row.partNo,
+    grade: row.grade,
+    deckle16ths: row.width16ths,
+    chop16ths: row.length16ths,
+  });
+
+/** The same from the part number alone. */
+export const describePartNo = (partNo: string) => describePart({ partNo });
+
+/** A sheet size typed in a search, and what was typed around it. */
+export interface SizeSearch {
+  readonly width16ths: number;
+  /** The length as far as it is typed, in inches; "" for none yet. */
+  readonly length: string;
+  /** The rest of the search: a grade, say. */
+  readonly rest: string;
+}
+
+const TYPED_SIZE =
+  /(?<![\d.])(\d+(?:\.\d+)?)\s*(?:"|″|in)?\s*[x×*]\s*(?:(\d+(?:\.\d*)?)\s*(?:"|″|in\b)?|$)/i;
+
+/**
+ * The sheet size in a search: "48 x 96", "48x96", "48 × 96", "48 1/2 x 96" or, still being
+ * typed, "48 x". Four or more digits are sixteenths, as in a board part number. Null when no
+ * size is typed.
+ */
+export const sizeSearch = (search: string): SizeSearch | null => {
+  const typed = fractionsToDecimals(search);
+  const m = TYPED_SIZE.exec(typed);
+  if (!m?.[1]) return null;
+  const length = m[2] ?? "";
+  return {
+    width16ths: partNoSize(m[1]),
+    length: /^\d{4,}$/.test(length)
+      ? inchText(Number(length))
+      : length.includes(".")
+        ? length.replace(/\.?0*$/, "")
+        : length,
+    rest: `${typed.slice(0, m.index)} ${typed.slice(m.index + m[0].length)}`.replace(
+      /^[\s·,-]+|[\s·,-]+$/g,
+      "",
+    ),
+  };
+};
+
+/** The sheet is the size searched for, width × length, or starts with what is typed of it. */
+export const isSizeSearched = (
+  size: SizeSearch,
+  sheet: Pick<BoardSheet, "deckle16ths" | "chop16ths">,
+) => sheet.deckle16ths === size.width16ths && inchText(sheet.chop16ths).startsWith(size.length);

@@ -670,6 +670,8 @@ export const RPC_PERMISSIONS = {
   // A job's leftovers go to trim when it is reconciled (production); stock board moved to trim
   // is a write-off, which the handler holds to `stock.adjust`.
   moveToTrim: ["stock.adjust", "production.book"],
+  // Adds to the count, as an adjustment does.
+  addTrimLot: "stock.adjust",
   moveTrimToRack: "stock.adjust",
   listTrimMoves: "stock.view",
   getJobTrim: "production.view",

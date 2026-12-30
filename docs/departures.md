@@ -4144,9 +4144,11 @@ and dockets printed each sheet size in millimetres beside the inches.
 writes a sheet size width × length in inches (`48 × 80 in`, `39.25 × 78.5 in`; "Sizes in decimal
 inches" below). A machine's chop limits are its **cut length** (the sheet length it
 cuts or feeds), apart from its sheet length limits. Wherever board parts are listed (the Board
-stock panel, the stock list and part page, PO lines and prints, receiving, valuations, the
-board pickers) the size leads and the part number is muted beside it (`PartNo` in
-`apps/web/src/components/stock/part-no.tsx`). New board parts are numbered in inches,
+stock panel, the stock list and part page, PO lines and prints, receiving, valuations) the size
+leads and the part number is muted beside it (`PartNo` in
+`apps/web/src/components/stock/part-no.tsx`). Where staff choose a board (Move to trim, Board
+decisions, a PO line, issuing and reconciling a job, a quote's stock sheets) it is named by grade
+and size alone, `ECT 32 C · 48 × 96 in`, and typing `48 x 96` finds it. New board parts are numbered in inches,
 `ECT 32 C-48x80` or `ECT 32 C-39.25x78.5` (`newBoardPartNo` in `StockRepo.ts`); existing and
 imported part numbers keep their sixteenths, since they are keys other records and the
 old-system import match on, and adding a part for a grade and size that already has one,
@@ -5223,6 +5225,14 @@ on a rack nobody counts, and a job that runs on them books nothing.
   otherwise) are no longer counted as with the job, so reconciling it, then or later, does not
   also return them to stock. Stock board excess (Inventory › Trim, tracing and audit › Trim) is taken out of stock and its cost written off, with
   a reason, shown on the move.
+- **Add trim** (the Trim screen) puts in trim that was never on a job or in stock in RL One,
+  such as the full count loaded at go-live or sheets found on the floor: size, grade, sheets, the
+  PO on the load tag or PO unknown, and a reason, which is required. It goes on the same tracked
+  trim part at $0; nothing comes off a job or stock board and nothing is written off. It needs
+  `stock.adjust`, as an adjustment does, and follows the same cut-off. The form sends sheets RL
+  One still has to Move to trim, which takes them out of where they were, so nothing is counted
+  twice. The Trim history lists each lot added with who, when and why, and tracing its PO finds
+  it and the jobs that used it. Lots are entered one at a time: a list can't be imported.
 - The **trim cut-off** (the Trim screen's Settings; default 50 sheets, and an optional minimum
   sheet Width and Length, blank for no check) warns before tracking less: under it, trim
   normally goes to the rack, and moving it anyway needs a tick. A trim lot run down to a few
@@ -5237,7 +5247,8 @@ on a rack nobody counts, and a job that runs on them books nothing.
 Why: the owner wants usable trim reused and traced like any board, with no cost because the job
 it came from already paid for it (Trello card 100, https://trello.com/c/vfuHOyVV). Migration
 `20270207160000_board_by_sheet_and_trim.sql` (`trim_moves`, `job_rack_trim`, company
-settings `trim_min_*`); `BoardLotRepo.moveToTrim`, `apps/web/src/routes/_staff/stock/trim.tsx`.
+settings `trim_min_*`) and `20270212171106_trim_added_by_hand.sql` (`trim_moves.source` `added`);
+`BoardLotRepo.moveToTrim`, `BoardLotRepo.addTrim`, `apps/web/src/routes/_staff/stock/trim.tsx`.
 
 ## Dies and plates can be flagged for repair
 

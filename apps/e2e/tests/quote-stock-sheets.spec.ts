@@ -75,8 +75,7 @@ const board = (ect: number) => ({
 });
 
 const card = (page: Page) => page.getByRole("region", { name: "Stock sheets" });
-const row = (page: Page, partNo: string) =>
-  card(page).getByRole("listitem").filter({ hasText: partNo });
+const row = (page: Page, partNo: string) => card(page).getByTestId(`stock-sheet-${partNo}`);
 
 test("pads: lists matching stock sheets least trim first, and Use cuts from one", async ({
   page,
@@ -142,7 +141,7 @@ test("pads: picking Stock sheet opens the stock sheets with the board used, to c
   await cutFrom.getByRole("button", { name: "Stock sheet" }).click();
   const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
   await expect(dialog).toContainText("86 ECT C flute kraft");
-  const pick = (partNo: string) => dialog.getByRole("listitem").filter({ hasText: partNo });
+  const pick = (partNo: string) => dialog.getByTestId(`stock-sheet-${partNo}`);
   // 10 × 30 pads: 8 up on 40 × 60 uses all of it; 12 up on 48 × 96 uses 78.1%.
   await expect(pick(exact)).toContainText("8 up");
   await expect(pick(exact)).toContainText("100.0% board used");

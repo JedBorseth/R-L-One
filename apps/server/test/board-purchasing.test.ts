@@ -1,5 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import {
+  BoardLotRpcs,
   type BoardProposal,
   BoardSupplierRuleRpcs,
   bandPrice,
@@ -18,6 +19,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { BoardSupplierRuleHandlers } from "../src/purchasing/BoardSupplierRules.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
+import { BoardLotHandlers } from "../src/stock/boardLotHandlers.ts";
 import { SupplierHandlers } from "../src/suppliers/handlers.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
 
@@ -27,6 +29,7 @@ const TestLive = testLayer(
     SupplierHandlers,
     ProductionHandlers,
     BoardSupplierRuleHandlers,
+    BoardLotHandlers,
   ),
 );
 
@@ -735,6 +738,41 @@ layer(TestLive)("job board proposals", (it) => {
       expect(stock?.message).toContain("4 up");
       expect(p!.stockSheets.map((s) => [s.partId, s.onHand, s.unitCost])).toEqual([
         [stockPart, 500, 0.5],
+      ]);
+    }),
+  );
+
+  it.effect("suggests trim added by hand to a job it fits, first and at $0", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const lots = yield* RpcTest.makeClient(BoardLotRpcs);
+      const supplier = yield* fixtures.supplier();
+      const { materialId, supplierMaterialIds } = yield* grade([
+        { supplierCode: supplier, bands: [[0, 99999, 100]] },
+      ]);
+      const { woNo } = yield* job(supplierMaterialIds[supplier]!, 100);
+      const stockPart = yield* firstId(sql`
+        INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths, is_stock_board,
+                           sheet_cost)
+        VALUES (${zz("SB")}, 'board', ${materialId}, 768, 1536, true, 9)
+        RETURNING id
+      `);
+      yield* sql`
+        INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${stockPart}, 500, 0.5)
+      `.pipe(Effect.orDie);
+      // 40" x 48" takes the 18 5/16" x 46" blank 2 up: 50 of the 80 sheets make the 100 boxes.
+      const added = yield* lots.addTrimLot({
+        materialId,
+        width16ths: 640,
+        length16ths: 768,
+        quantity: 80,
+        poRef: null,
+        reason: "ZZ opening count",
+      });
+      const p = yield* proposalFor(woNo);
+      expect(p!.stockSheets.map((s) => [s.partId, s.onHand, s.unitCost, s.isTrim])).toEqual([
+        [added.partId, 80, 0, true],
+        [stockPart, 500, 0.5, false],
       ]);
     }),
   );

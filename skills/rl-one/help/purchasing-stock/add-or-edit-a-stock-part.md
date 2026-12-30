@@ -52,13 +52,14 @@ lists under Inventory's **Warehouse use** tab and gets the **Used in warehouse**
 - Adding a board part for a grade and size that already has one is refused, whatever its number.
   Trim of a size is a part of its own, apart from full sheets of that size: one trim part a
   grade and size.
-- Bring trim into stock with [Adjust stock](adjust-stock.md), or move unused board onto it with
+- Bring trim into stock with [Add trim](trim.md), or move unused board onto it with
   **Transfer** ([Transfer and allocate](transfer-and-allocate-stock.md)): board moves to any
   board part, stock sheet, custom sheet or trim.
 - Trim is issued to jobs like any other board. It is never bought, so it is not on Board inventory's
   re-order list.
 - Older board part numbers keep their sizes in sixteenths of an inch; the size shows beside
-  them in inches everywhere.
+  them in inches. Where you choose a board, the list shows its grade and size in inches instead
+  of the part number, and typing a size (`48 x 96`) finds it.
 - A board size has to exist before it can go on a PO line.
 
 ## Related
