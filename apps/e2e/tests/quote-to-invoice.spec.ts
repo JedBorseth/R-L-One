@@ -2,7 +2,7 @@ import { type APIRequestContext, expect, type Locator, type Page, test } from "@
 import { STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { printCount, stubPrint } from "./print-helpers.ts";
+import { stubPrint } from "./print-helpers.ts";
 import {
   acquireQuotingSettingsLock,
   newTaxCode,
