@@ -2,7 +2,7 @@
 title: Cancel a goods receipt
 summary: Undo a receipt booked by mistake, putting its stock and PO quantities back.
 screens: ["/goods-in/$grnNo", "/purchasing/$poNo"]
-roles: [purchasing, manager, admin]
+roles: [purchasing, orderdesk, manager, admin]
 ---
 
 # Cancel a goods receipt
@@ -13,7 +13,9 @@ To send good stock back to a supplier, [return it](return-goods-to-supplier.md) 
 ## Where
 
 The GRN's page, or the **Goods received** panel on the PO's page → **Cancel receipt**. Needs
-`goods.receive` (Purchasing, Warehouse / Shipping, Manager, Admin).
+`goods.receive` (Purchasing, Warehouse / Shipping, Manager, Admin). A receipt of goods
+[delivered straight to the customer](#goods-delivered-straight-to-the-customer) needs only
+`purchasing.edit`, which Order desk has.
 
 ## Steps
 
@@ -28,6 +30,13 @@ The GRN's page, or the **Goods received** panel on the PO's page → **Cancel re
 - Any outwork step it completed is reopened.
 - Its supplier follow-ups are cleared.
 - The receipt is kept, marked cancelled with who, when and why.
+
+## Goods delivered straight to the customer
+
+A receipt marked **Delivered to: Straight to the customer** put nothing into stock, so cancelling it
+only makes the PO expected again. Order desk can do it as well as whoever receives goods. The
+**Reason** must be filled in before **Cancel receipt** can be clicked. Without `goods.receive`, the
+button isn't on any other receipt: ask Purchasing or Warehouse / Shipping.
 
 ## When it is refused
 

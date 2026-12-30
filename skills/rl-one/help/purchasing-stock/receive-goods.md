@@ -51,10 +51,12 @@ what the customer was sent and click **Book receipt**: the lines close and the s
 has a receipt to match, but nothing goes into stock and no pallets are asked for. Untick it if the
 goods came here after all.
 
-Order desk can record this too (`purchasing.edit`). Without `goods.receive` the tick can't come off:
-goods that came here are booked by someone who receives goods, and so is cancelling a receipt.
+Order desk can record this too (`purchasing.edit`), and
+[cancel it](cancel-a-goods-receipt.md#goods-delivered-straight-to-the-customer) with a reason. Without
+`goods.receive` the tick can't come off: goods that came here are booked, and their receipts
+cancelled, by someone who receives goods.
 
-The receipt says **Delivered to: The customer, by the supplier**. See
+The receipt says **Delivered to: Straight to the customer**. See
 [Ship direct from the supplier](../despatch-finance/ship-direct-from-supplier.md).
 
 ## Over and short

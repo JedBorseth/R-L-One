@@ -35,6 +35,8 @@ Delivery and invoicing → **Shipping**. Needs `despatch.edit`.
 
 ## Good to know
 
+- Recorded it by mistake? [Cancel the receipt](../purchasing-stock/cancel-a-goods-receipt.md) with a
+  reason (`purchasing.edit` or `goods.receive`); the PO is expected again.
 - A direct line takes no stock off pallets; the BOL and invoice are raised as usual.
 - The shipment alone doesn't close the PO line: until the PO is received, it still shows as on
   order and turns up on the [chase list](../purchasing-stock/chase-late-purchase-orders.md).

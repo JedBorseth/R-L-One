@@ -1,5 +1,5 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
@@ -294,6 +294,48 @@ test("goods a supplier took to the customer are received from their BOL, with no
   await expect(page.getByRole("region", { name: "Shipped by the supplier" })).toHaveCount(0, SEEN);
   const po = await rpc<{ status: string }>(request, "getPurchaseOrder", { poNo });
   expect(po.status).toBe("complete");
+});
+
+test("the order desk cancels a receipt of goods the customer never got, saying why", async ({
+  browser,
+  request,
+}) => {
+  const receive = async (deliverTo: "customer" | "company") => {
+    const { poNo } = await boughtForOrder(request, { deliverTo });
+    const po = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getPurchaseOrder", {
+      poNo,
+    });
+    const { grnNo } = await rpc<{ grnNo: number }>(request, "receiveGoods", {
+      poNo,
+      ...(deliverTo === "customer" ? { directToCustomer: true } : {}),
+      lines: [{ poLineId: po.lines[0]!.id, quantity: 250 }],
+    });
+    return { poNo, grnNo };
+  };
+  const direct = await receive("customer");
+  const dock = await receive("company");
+  const page = await pageAs(browser, ["orderdesk"]);
+
+  // Goods that came here aren't theirs to cancel: the receipt opens, without the button.
+  const title = (grnNo: number) =>
+    page.getByRole("heading", { name: `Goods received note ${grnNo}` });
+  const cancel = page.getByRole("button", { name: "Cancel receipt" });
+  await page.goto(`/goods-in/${dock.grnNo}`);
+  await expect(title(dock.grnNo)).toBeVisible(SEEN);
+  await expect(page.getByText("Nothing from this receipt has gone back")).toBeVisible(SEEN);
+  await expect(cancel).toHaveCount(0);
+
+  await page.goto(`/purchasing/${direct.poNo}`);
+  await page.getByRole("button", { name: new RegExp(`GRN\\s*${direct.grnNo}`) }).click(SEEN);
+  await cancel.click(SEEN);
+  const dialog = page.getByRole("dialog", { name: `Cancel GRN ${direct.grnNo}?` });
+  const confirm = dialog.getByRole("button", { name: "Cancel receipt" });
+  await expect(confirm).toBeDisabled();
+  await dialog.getByLabel("Reason").fill("ZZ the truck never came");
+  await confirm.click();
+  await expect(dialog).toBeHidden(SEEN);
+  await expect(page.getByText(/cancelled .*: ZZ the truck never came/)).toBeVisible(SEEN);
+  await page.context().close();
 });
 
 test("a supplier's new date takes a line off the overdue chase list", async ({ page, request }) => {
