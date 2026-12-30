@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
@@ -118,11 +119,18 @@ test("adds a collection stop between drops and the driver collects it on the pho
     await expect(page.getByRole("heading", { name: `Drop list ${label}` })).toBeVisible({
       timeout: 30_000,
     });
-    const pickupRow = page.getByRole("row").filter({ hasText: "PICK-UP" });
-    await expect(pickupRow).toContainText(`Collect from ${supplierName}`);
-    await expect(pickupRow).toContainText("9 ZZ Mill Lane");
-    await expect(pickupRow).toContainText(`PO ${po.poNo}/1`);
-    await expect(pickupRow).toContainText(`PO ${po.poNo}/2`);
+    // The PDF's text: the pick-up row first, before the first drop.
+    const { text, pages } = await downloadPdf(page);
+    expect(pages).toHaveLength(1);
+    expect(text).toMatch(/Received by \/ time\s*PICK-UP/);
+    const pickupRow = text.slice(text.indexOf("PICK-UP"));
+    expect(pickupRow).toContain(`Collect from ${supplierName}`);
+    expect(pickupRow).toContain("9 ZZ Mill Lane");
+    expect(pickupRow).toContain(`PO ${po.poNo}/1`);
+    expect(pickupRow).toContain(`PO ${po.poNo}/2`);
+    expect(pickupRow.indexOf(`PO ${po.poNo}/2`)).toBeLessThan(
+      pickupRow.indexOf(String(second.despatchNo)),
+    );
 
     // Driver mode on a phone: the stop in its place, collected with one tap.
     await page.setViewportSize({ width: 375, height: 800 });

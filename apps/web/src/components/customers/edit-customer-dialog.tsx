@@ -11,7 +11,7 @@ import {
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PencilIcon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import {
   DeliveryTermsDraftSchema,
@@ -26,19 +26,20 @@ import {
   locationText,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
-import { HelpTip } from "@/components/help-tip";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+  FormColumn,
+  FormSection,
+  PAIRS,
+  THIRDS,
+  WIDE_FORM,
+  WideFormBody,
+  WideFormContent,
+  WideFormFooter,
+  WideFormHeader,
+} from "@/components/wide-form";
 import { useAccess } from "@/lib/access";
-import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
   customerKeys,
@@ -224,57 +225,13 @@ export function EditCustomerDialog({ customer }: { readonly customer: Customer }
           Edit
         </Button>
       </DialogTrigger>
-      <DialogContent className="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(90rem,calc(100%-2rem))]">
-        <DialogHeader className="flex-row flex-wrap items-baseline gap-x-3 gap-y-1 border-b py-3 pr-12 pl-5 text-left">
-          <DialogTitle className="text-base">Edit {customer.name}</DialogTitle>
-          <DialogDescription>
-            Account <span className="font-mono">{customer.code}</span>
-          </DialogDescription>
-        </DialogHeader>
+      <WideFormContent>
+        <WideFormHeader title={`Edit ${customer.name}`}>
+          Account <span className="font-mono">{customer.code}</span>
+        </WideFormHeader>
         {open && <EditCustomerFields customer={customer} onDone={() => setOpen(false)} />}
-      </DialogContent>
+      </WideFormContent>
     </Dialog>
-  );
-}
-
-/** Two fields to a row, on a phone too. */
-const PAIRS = "grid grid-cols-2 gap-x-3 gap-y-2.5 compact:gap-y-2";
-/** Three short fields to a row where the group is wide enough for them, else two. */
-const THIRDS = cn(PAIRS, "@[22rem]:grid-cols-3");
-/** A column of groups. Its text boxes start two lines tall and grow with what they hold. */
-const COLUMN =
-  "grid min-w-0 content-start gap-5 compact:gap-4 [&_textarea]:min-h-14 compact:[&_textarea]:min-h-12";
-
-/** A group of fields. `help` says what they do, a field a line, behind a "?" by the title. */
-function Section({
-  title,
-  help,
-  children,
-}: {
-  readonly title: string;
-  readonly help: ReadonlyArray<readonly [field: string, text: string]>;
-  readonly children: ReactNode;
-}) {
-  const id = useId();
-  return (
-    <fieldset
-      aria-labelledby={id}
-      className="compact:gap-2 @container grid min-w-0 content-start gap-2.5"
-    >
-      <div className="flex items-center gap-1 border-b pb-1">
-        <h3 id={id} className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-          {title}
-        </h3>
-        <HelpTip label={title}>
-          {help.map(([field, text]) => (
-            <p key={field}>
-              <span className="text-foreground font-medium">{field}:</span> {text}
-            </p>
-          ))}
-        </HelpTip>
-      </div>
-      {children}
-    </fieldset>
   );
 }
 
@@ -459,11 +416,11 @@ function EditCustomerFields({
         e.preventDefault();
         form.handleSubmit();
       }}
-      className="flex min-h-0 flex-1 flex-col"
+      className={WIDE_FORM}
     >
-      <div className="grid min-h-0 flex-1 content-start gap-x-7 gap-y-5 overflow-y-auto px-5 pt-3 pb-4 md:grid-cols-2 xl:grid-cols-3">
-        <div className={COLUMN}>
-          <Section title="Account and contact" help={HELP.account}>
+      <WideFormBody>
+        <FormColumn>
+          <FormSection title="Account and contact" help={HELP.account}>
             <div className={THIRDS}>
               <div className="col-span-2">
                 <form.AppField name="name">
@@ -525,8 +482,8 @@ function EditCustomerFields({
                 {(f) => <f.TextField label="Email" type="email" />}
               </form.AppField>
             </div>
-          </Section>
-          <Section title="Billing address" help={HELP.address}>
+          </FormSection>
+          <FormSection title="Billing address" help={HELP.address}>
             <form.AppField name="address">
               {(f) => (
                 <f.TextareaField label="Street address" placeholder="One line per row, up to 4" />
@@ -578,10 +535,10 @@ function EditCustomerFields({
                 </form.AppField>
               </div>
             </div>
-          </Section>
-        </div>
-        <div className={COLUMN}>
-          <Section
+          </FormSection>
+        </FormColumn>
+        <FormColumn>
+          <FormSection
             title="Credit, tax and trading"
             help={canSetHouse ? [...HELP.trading, HELP_HOUSE] : HELP.trading}
           >
@@ -673,8 +630,8 @@ function EditCustomerFields({
                 </form.AppField>
               )}
             </div>
-          </Section>
-          <Section title="Sales" help={HELP.sales}>
+          </FormSection>
+          <FormSection title="Sales" help={HELP.sales}>
             <div className={THIRDS}>
               <form.AppField name="pipelineStage">
                 {(f) => (
@@ -722,15 +679,10 @@ function EditCustomerFields({
                 </form.AppField>
               </div>
             </div>
-          </Section>
-        </div>
-        <div
-          className={cn(
-            COLUMN,
-            "gap-x-7 compact:gap-x-7 md:col-span-2 md:grid-cols-2 xl:col-span-1 xl:grid-cols-1",
-          )}
-        >
-          <Section title="Delivery" help={HELP.delivery}>
+          </FormSection>
+        </FormColumn>
+        <FormColumn className="md:col-span-2 md:grid-cols-2 xl:col-span-1 xl:grid-cols-1">
+          <FormSection title="Delivery" help={HELP.delivery}>
             <form.AppField name="delivery">{() => <DeliveryTermsField dense />}</form.AppField>
             <div className={PAIRS}>
               <form.AppField name="deliveryCode">
@@ -760,8 +712,8 @@ function EditCustomerFields({
                 ))}
               </div>
             </fieldset>
-          </Section>
-          <Section title="Instructions and notes" help={HELP.notes}>
+          </FormSection>
+          <FormSection title="Instructions and notes" help={HELP.notes}>
             <form.AppField name="deliveryInstructions">
               {(f) => (
                 <f.TextareaField
@@ -773,22 +725,25 @@ function EditCustomerFields({
             <form.AppField name="notes">
               {(f) => <f.TextareaField label="Account notes" />}
             </form.AppField>
-          </Section>
-        </div>
-      </div>
-      <DialogFooter className="bg-muted/30 flex-row flex-wrap items-center justify-end border-t px-5 py-3">
-        {formError && (
-          <p role="alert" className="text-destructive mr-auto text-sm">
-            {formError}
-          </p>
-        )}
+          </FormSection>
+        </FormColumn>
+      </WideFormBody>
+      <WideFormFooter
+        error={
+          formError && (
+            <p role="alert" className="text-destructive">
+              {formError}
+            </p>
+          )
+        }
+      >
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
         <form.AppForm>
           <form.SubmitButton>Save</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </WideFormFooter>
     </form>
   );
 }

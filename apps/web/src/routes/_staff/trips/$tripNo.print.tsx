@@ -1,27 +1,27 @@
 import { useAtomValue } from "@effect/atom-react";
-import { tripLabel } from "@rl-one/domain";
+import { type TripSheet, tripLabel } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
+import { useMemo } from "react";
+import { PdfPrintPage } from "@/components/pdf/pdf-view";
+import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import {
-  DocumentSkeleton,
-  PrintButton,
-  PrintNotice,
-  PrintShell,
-} from "@/components/print/print-page";
-import {
-  DropListDocument,
-  PickListDocument,
   TRIP_DOCUMENT_TITLES,
   type TripDocumentKind,
-} from "@/components/trips/trip-documents";
+  tripPdfTitle,
+} from "@/components/trips/pdf/trip-pdf-doc";
+import { useTripPdf } from "@/components/trips/pdf/use-trip-pdf";
 import { Button } from "@/components/ui/button";
 import { literal, searchParams } from "@/lib/search-params";
 import { tripSheetAtom } from "@/rpc/trips";
 
 const printSearch = searchParams({ doc: literal(["pick", "drop"] as const) });
 
-/** A trip's pick list or drop list, ready to print (docs/transport.md, "Trip documents"). */
+/**
+ * A trip's pick list or drop list as a one-page PDF, made in the browser, to print or download
+ * (docs/transport.md, "Trip documents").
+ */
 export const Route = createFileRoute("/_staff/trips/$tripNo/print")({
   validateSearch: printSearch,
   component: TripPrintPage,
@@ -91,38 +91,50 @@ function TripPrint({
     );
   }
   const sheet = result.value;
-  const other: TripDocumentKind = doc === "pick" ? "drop" : "pick";
-  return (
-    <PrintShell
-      title={title}
-      back={<BackToTrips date={sheet.trip.tripDate} />}
-      actions={
-        <>
-          <Button variant="outline" asChild>
-            <Link
-              to="/trips/$tripNo/print"
-              params={{ tripNo: String(tripNo) }}
-              search={{ doc: other }}
-            >
-              {TRIP_DOCUMENT_TITLES[other]}
-            </Link>
-          </Button>
-          <PrintButton />
-        </>
-      }
-    >
-      {sheet.trip.stops.length === 0 &&
-      sheet.trip.lines.length === 0 &&
-      sheet.trip.pickups.length === 0 ? (
+  const trip = sheet.trip;
+  if (trip.stops.length === 0 && trip.lines.length === 0 && trip.pickups.length === 0) {
+    return (
+      <PrintShell title={title} back={<BackToTrips date={trip.tripDate} />}>
         <PrintNotice
           title="Nothing to print"
           reasons={[`${tripLabel(tripNo)} has no stops yet.`]}
         />
-      ) : doc === "pick" ? (
-        <PickListDocument sheet={sheet} />
-      ) : (
-        <DropListDocument sheet={sheet} />
-      )}
-    </PrintShell>
+      </PrintShell>
+    );
+  }
+  return <TripPdfPage sheet={sheet} doc={doc} title={title} />;
+}
+
+function TripPdfPage({
+  sheet,
+  doc,
+  title,
+}: {
+  readonly sheet: TripSheet;
+  readonly doc: TripDocumentKind;
+  readonly title: string;
+}) {
+  const input = useMemo(() => ({ kind: doc, sheet }), [doc, sheet]);
+  const pdf = useTripPdf(input);
+  const other: TripDocumentKind = doc === "pick" ? "drop" : "pick";
+  return (
+    <PdfPrintPage
+      pdf={pdf}
+      title={title}
+      back={<BackToTrips date={sheet.trip.tripDate} />}
+      fileName={tripPdfTitle(input)}
+      frameTitle={`${TRIP_DOCUMENT_TITLES[doc]} PDF`}
+      actions={
+        <Button variant="outline" asChild>
+          <Link
+            to="/trips/$tripNo/print"
+            params={{ tripNo: String(sheet.trip.tripNo) }}
+            search={{ doc: other }}
+          >
+            {TRIP_DOCUMENT_TITLES[other]}
+          </Link>
+        </Button>
+      }
+    />
   );
 }

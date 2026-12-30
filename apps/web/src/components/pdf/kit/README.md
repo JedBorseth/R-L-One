@@ -21,6 +21,7 @@ built on it. Port the others the same way.
 | `text.ts` | `TNUM`, `timesSigns`, `INLINE_GAP` | Tabular figures; "12 x 10" written as "12 × 10"; a gap that does not break. |
 | `sheet-parts.tsx` | `Rem`, `remOf`, `PdfLetterhead`, `PdfFacts`, `PdfSectionHeading`, `PdfAddress` | The letterhead (logo, title, facts under it), section headings and addresses of the letter-style documents (`print-page.tsx`'s pieces), sized in rem so they shrink with the page. The purchase order and the price increase letter use them. |
 | `pdf-frame.tsx` | `MadePdf`, `PdfState`, `useMadePdf`, `usePdfViewer`, `PdfFrame`, `DownloadPdfButton`, `printPdfFrame` | A print page's PDF: made again when its input changes, shown in the browser's viewer, with **Download PDF** and a **Print** that waits for the viewer. The quote keeps its own copy in `quote-pdf-view.tsx`. |
+| `one-page.ts` | `fitAlwaysOnePage`, `OnePageFit`, `LAST_RESORT_SCALE` | The page rule for floor paperwork: one page always. Full size, else tightened, else shrunk as far as it takes; says whether the smallest text is still readable. The trip sheets (`components/trips/pdf/`) use it. |
 
 ## The page rule for customer documents
 
@@ -39,8 +40,9 @@ built on it. Port the others the same way.
 `fitOnePage(pagesAt, { floor, short })` covers steps 1–4. The document itself chooses how to
 break over pages (step 5), because only it knows its blocks. For an example, see
 `components/quotes/pdf/quote-pdf-fit.tsx`: it moves the closing over, splits an item between
-its price rows, and falls back to letting rows flow. Floor paperwork such as dockets and job
-sheets is always one page (step 3 without step 5).
+its price rows, and falls back to letting rows flow. Floor paperwork such as dockets, job
+sheets and trip sheets is always one page: `fitAlwaysOnePage` (one-page.ts) tightens, then
+shrinks past the floor rather than run onto a second page.
 
 ## Writing a document
 

@@ -1,15 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
-import { tripLabel } from "@rl-one/domain";
+import { type CollectionTrip, tripLabel } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
+import { type ReactNode, useMemo } from "react";
+import { PdfPrintPage } from "@/components/pdf/pdf-view";
 import {
   DocumentSkeleton,
   PrintButton,
   PrintNotice,
   PrintShell,
 } from "@/components/print/print-page";
-import { CollectionSheetDocument } from "@/components/trips/collection-sheet";
+import { tripPdfTitle } from "@/components/trips/pdf/trip-pdf-doc";
+import { useTripPdf } from "@/components/trips/pdf/use-trip-pdf";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -28,8 +31,9 @@ const WHOLE_TRIP = "__whole";
 const printSearch = searchParams({ supplier: code });
 
 /**
- * A collection trip's collection sheet, ready to print: the whole trip's for the driver, or
- * one supplier's (OrderlineBOX's SupplierSheet), picked on the page.
+ * A collection trip's collection sheet as a one-page PDF, made in the browser, to print or
+ * download: the whole trip's for the driver, or one supplier's (OrderlineBOX's SupplierSheet),
+ * picked on the page.
  */
 export const Route = createFileRoute("/_staff/trips/collections/$tripNo_/print")({
   validateSearch: printSearch,
@@ -99,52 +103,86 @@ function SheetPrint({ tripNo, title }: { readonly tripNo: number; readonly title
     supplier === undefined || suppliers.some(([supplierCode]) => supplierCode === supplier);
   const showSheetFor = (next: string | undefined) =>
     void navigate({ search: next === undefined ? {} : { supplier: next }, replace: true });
+  // A supplier no longer on the trip is no choice: the select then shows none chosen.
+  const sheetFor = suppliers.length > 1 && (
+    <Select
+      value={known ? (supplier ?? WHOLE_TRIP) : ""}
+      onValueChange={(v) => showSheetFor(v === WHOLE_TRIP ? undefined : v)}
+    >
+      <SelectTrigger className="w-64" aria-label="Sheet for">
+        <SelectValue placeholder="Sheet for…" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={WHOLE_TRIP}>Whole trip</SelectItem>
+        {suppliers.map(([supplierCode, supplierName]) => (
+          <SelectItem key={supplierCode} value={supplierCode}>
+            {supplierName}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+  if (trip.collections.length === 0 || !known) {
+    return (
+      <PrintShell
+        title={title}
+        back={back}
+        actions={
+          <>
+            {sheetFor}
+            <PrintButton disabled />
+          </>
+        }
+      >
+        {trip.collections.length === 0 ? (
+          <PrintNotice
+            title="Nothing to print"
+            reasons={[`${tripLabel(tripNo)} collects nothing yet.`]}
+          />
+        ) : (
+          <PrintNotice
+            title="Nothing to print"
+            reasons={[`${tripLabel(tripNo)} collects nothing from ${supplier}.`]}
+          >
+            <Button variant="outline" onClick={() => showSheetFor(undefined)}>
+              Show the whole trip
+            </Button>
+          </PrintNotice>
+        )}
+      </PrintShell>
+    );
+  }
   return (
-    <PrintShell
+    <SheetPdf trip={trip} supplierCode={supplier} title={title} back={back} actions={sheetFor} />
+  );
+}
+
+function SheetPdf({
+  trip,
+  supplierCode,
+  title,
+  back,
+  actions,
+}: {
+  readonly trip: CollectionTrip;
+  readonly supplierCode: string | undefined;
+  readonly title: string;
+  readonly back: ReactNode;
+  readonly actions: ReactNode;
+}) {
+  const input = useMemo(
+    () => ({ kind: "collection" as const, trip, supplierCode }),
+    [trip, supplierCode],
+  );
+  const pdf = useTripPdf(input);
+  return (
+    <PdfPrintPage
+      pdf={pdf}
       title={title}
       back={back}
-      actions={
-        <>
-          {suppliers.length > 1 && (
-            // A supplier no longer on the trip is no choice: the select then shows none chosen.
-            <Select
-              value={known ? (supplier ?? WHOLE_TRIP) : ""}
-              onValueChange={(v) => showSheetFor(v === WHOLE_TRIP ? undefined : v)}
-            >
-              <SelectTrigger className="w-64" aria-label="Sheet for">
-                <SelectValue placeholder="Sheet for…" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={WHOLE_TRIP}>Whole trip</SelectItem>
-                {suppliers.map(([supplierCode, supplierName]) => (
-                  <SelectItem key={supplierCode} value={supplierCode}>
-                    {supplierName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-          <PrintButton disabled={trip.collections.length === 0 || !known} />
-        </>
-      }
-    >
-      {trip.collections.length === 0 ? (
-        <PrintNotice
-          title="Nothing to print"
-          reasons={[`${tripLabel(tripNo)} collects nothing yet.`]}
-        />
-      ) : !known ? (
-        <PrintNotice
-          title="Nothing to print"
-          reasons={[`${tripLabel(tripNo)} collects nothing from ${supplier}.`]}
-        >
-          <Button variant="outline" onClick={() => showSheetFor(undefined)}>
-            Show the whole trip
-          </Button>
-        </PrintNotice>
-      ) : (
-        <CollectionSheetDocument trip={trip} supplierCode={supplier} />
-      )}
-    </PrintShell>
+      fileName={tripPdfTitle(input)}
+      frameTitle="Collection sheet PDF"
+      actions={actions}
+    />
   );
 }

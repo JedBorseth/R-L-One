@@ -1,13 +1,14 @@
 ---
 title: Print a trip's pick and drop lists
-summary: Print the loading list (last drop first, with pallets and locations) and the driver's stop list for a trip.
+summary: Print or download the loading list (last drop first, with pallets and locations) and the driver's stop list for a trip, each a one-page PDF.
 screens: ["/trips/$tripNo/print", "/trips", "/trips/list"]
 roles: [purchasing, manager, admin, sales, readonly]
 ---
 
 # Print a trip's pick and drop lists
 
-Two one-page sheets for each trip: one for the people loading, one for the driver.
+Two one-page sheets for each trip: one for the people loading, one for the driver. Each is a
+PDF, shown on the page.
 
 ## Where
 
@@ -33,12 +34,14 @@ stop is a **PICK-UP** row: the supplier, its address, the PO lines and pallets t
 
 ## Steps
 
-1. Open the list from the card.
-2. Click **Print**.
+1. Open the list from the card. The page makes the PDF and shows it.
+2. Click **Print** to print it, or **Download PDF** to save it. **Pick list** or **Drop list**
+   at the top switches to the other sheet.
 
 ## Good to know
 
-- Each sheet fits one letter page.
+- Each sheet is always one letter page. A long trip's sheet first closes up its spacing, then
+  prints smaller, as small as it takes to fit; it never runs onto a second page.
 - A driver using driver mode has the same stops on the phone; the drop list is the paper
   back-up.
 

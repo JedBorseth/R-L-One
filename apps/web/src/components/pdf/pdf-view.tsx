@@ -1,0 +1,192 @@
+import { DownloadIcon } from "lucide-react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { DocumentSkeleton, PrintButton, PrintShell } from "@/components/print/print-page";
+import { Button } from "@/components/ui/button";
+
+/**
+ * A document's print page when the document is a PDF made in the browser (kit/README.md):
+ * the PDF in the browser's own viewer, with Download PDF and Print (the PDF, not the page)
+ * beside the page's other actions. `useMadePdf` makes the PDF; `PdfPrintPage` shows it. The
+ * quote has its own (quotes/pdf/quote-pdf-view.tsx); the transport paperwork uses this one.
+ */
+
+/** A made PDF: its bytes and how many pages it took. */
+export interface MadePdf {
+  readonly blob: Blob;
+  readonly pageCount: number;
+}
+
+export type PdfState =
+  | { readonly status: "making" }
+  | ({ readonly status: "ready"; readonly url: string } & MadePdf)
+  | { readonly status: "failed"; readonly message: string };
+
+/**
+ * The PDF `make` makes of `input`, made again whenever `input` changes (null: still loading),
+ * with a `blob:` URL to show, print and download it; the URL is let go when a newer PDF
+ * replaces it or the page closes. Until the PDF of the current `input` is made the state is
+ * "making", never the last input's PDF, so Download never hands over an out-of-date file.
+ * `make` must not change between renders (a module-level function).
+ */
+export function useMadePdf<I>(input: I | null, make: (input: I) => Promise<MadePdf>): PdfState {
+  const [made, setMade] = useState<{ readonly input: I; readonly state: PdfState } | null>(null);
+  useEffect(() => {
+    if (input === null) return;
+    let live = true;
+    let url: string | null = null;
+    make(input).then(
+      (pdf) => {
+        if (!live) return;
+        url = URL.createObjectURL(pdf.blob);
+        setMade({ input, state: { status: "ready", url, ...pdf } });
+      },
+      (error: unknown) => {
+        if (live) {
+          const message = error instanceof Error ? error.message : String(error);
+          setMade({ input, state: { status: "failed", message } });
+        }
+      },
+    );
+    return () => {
+      live = false;
+      if (url !== null) URL.revokeObjectURL(url);
+    };
+  }, [input, make]);
+  return input !== null && made?.input === input ? made.state : { status: "making" };
+}
+
+/** A print page that shows a PDF and prints or downloads it. */
+export function PdfPrintPage({
+  pdf,
+  title,
+  back,
+  fileName,
+  frameTitle,
+  actions,
+  children,
+}: {
+  readonly pdf: PdfState;
+  readonly title: ReactNode;
+  readonly back: ReactNode;
+  /** The download's name, without `.pdf`. */
+  readonly fileName: string;
+  /** What the PDF frame is called, for screen readers. */
+  readonly frameTitle: string;
+  /** Actions before Download and Print. */
+  readonly actions?: ReactNode;
+  /** Shown above the PDF. */
+  readonly children?: ReactNode;
+}) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  // The URL the frame has finished loading: Print waits for the viewer, or it prints a blank.
+  const [shown, setShown] = useState<string | null>(null);
+  const url = pdf.status === "ready" ? pdf.url : null;
+  return (
+    <PrintShell
+      fileName={fileName}
+      title={title}
+      back={back}
+      actions={
+        <>
+          {actions}
+          <DownloadPdf url={url} fileName={fileName} />
+          <PrintButton
+            disabled={url === null || shown !== url}
+            print={() => url !== null && printFrame(frame.current, url)}
+          />
+        </>
+      }
+    >
+      {children}
+      <PdfFrame
+        pdf={pdf}
+        frame={frame}
+        title={frameTitle}
+        onLoad={() => {
+          if (url !== null) setShown(url);
+        }}
+      />
+    </PrintShell>
+  );
+}
+
+/**
+ * Prints the PDF in `frame` through the browser's PDF viewer; where the browser won't print a
+ * frame (or shows no viewer), the PDF opens in a tab of its own to print from there.
+ */
+const printFrame = (frame: HTMLIFrameElement | null, url: string) => {
+  try {
+    const view = frame?.contentWindow;
+    if (!view) throw new Error("No PDF viewer");
+    view.focus();
+    view.print();
+  } catch {
+    window.open(url, "_blank", "noopener");
+  }
+};
+
+function DownloadPdf({
+  url,
+  fileName,
+}: {
+  readonly url: string | null;
+  readonly fileName: string;
+}) {
+  const label = (
+    <>
+      <DownloadIcon />
+      Download PDF
+    </>
+  );
+  return url === null ? (
+    <Button variant="outline" disabled>
+      {label}
+    </Button>
+  ) : (
+    <Button variant="outline" asChild>
+      <a href={url} download={`${fileName}.pdf`}>
+        {label}
+      </a>
+    </Button>
+  );
+}
+
+function PdfFrame({
+  pdf,
+  frame,
+  title,
+  onLoad,
+}: {
+  readonly pdf: PdfState;
+  readonly frame: RefObject<HTMLIFrameElement | null>;
+  readonly title: string;
+  readonly onLoad: () => void;
+}) {
+  if (pdf.status === "failed") {
+    return (
+      <div className="bg-card shadow-card rounded-xl p-5">
+        <h2 className="text-sm font-semibold">Couldn't make the PDF</h2>
+        <p className="text-critical-ink bg-critical-soft mt-3 rounded-md px-3 py-2 text-sm">
+          {pdf.message}. Reload the page to try again.
+        </p>
+      </div>
+    );
+  }
+  if (pdf.status === "making") {
+    return (
+      <div role="status" aria-busy="true" aria-label="Making the PDF">
+        <DocumentSkeleton />
+      </div>
+    );
+  }
+  return (
+    <iframe
+      ref={frame}
+      key={pdf.url}
+      src={pdf.url}
+      title={title}
+      onLoad={onLoad}
+      className="bg-card shadow-card h-[calc(100dvh-14rem)] min-h-[32rem] w-full rounded-xl"
+    />
+  );
+}

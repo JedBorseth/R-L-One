@@ -529,6 +529,14 @@ export const overlays = (
     },
   },
   {
+    name: "edit supplier",
+    path: `/suppliers/${r.supplier}`,
+    show: async (page) => {
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+    },
+  },
+  {
     name: "stock part side sheet",
     path: `/stock?q=${r.specNo}`,
     show: async (page) => {
