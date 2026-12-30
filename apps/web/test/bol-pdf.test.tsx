@@ -1,10 +1,13 @@
 import type { DespatchDetail } from "@rl-one/domain";
 import { extractText, getDocumentProxy, getMeta } from "unpdf";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { bolsFileName } from "@/components/despatch/bol-copy";
 import { bolPdfFile, draftBolPdfFile } from "@/components/despatch/pdf/bol-pdf-file";
 import * as fx from "../scripts/pdf/bol-fixtures.ts";
 import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
+
+// Rendering a run of BOLs, fitted one by one, outlasts vitest's 5 s on a slow CI runner.
+vi.setConfig({ testTimeout: 30_000 });
 
 /**
  * The BOL PDFs (components/despatch/pdf/): a blind one names nothing of R&L Packaging's, a short
