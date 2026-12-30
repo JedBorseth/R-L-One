@@ -183,7 +183,7 @@ export const readJobCheckFacts = (sql: SqlClient.SqlClient, woNo: number) =>
       FROM works_orders w
       JOIN parts p ON p.id = w.part_id
       LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-      LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+      LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
       WHERE w.wo_no = ${woNo}
     `.pipe(Effect.flatMap(decodeFacts));
     if (!row) return undefined;

@@ -58,7 +58,7 @@ const PROBLEM_SQL = `
   LEFT JOIN works_orders w ON w.wo_no = f.wo_no
   LEFT JOIN parts p ON p.id = w.part_id
   LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-  LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+  LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
   LEFT JOIN sales_orders so ON so.order_no = l.order_no
   LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
   LEFT JOIN reference_codes op ON op.kind = 'operator' AND op.code = f.operator_code

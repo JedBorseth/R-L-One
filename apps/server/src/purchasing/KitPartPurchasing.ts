@@ -110,7 +110,7 @@ export class KitPartPurchasing extends Context.Service<
           LEFT JOIN spec_versions kv ON kv.id = kp.spec_version_id
           LEFT JOIN spec_components sc ON sc.spec_version_id = kp.spec_version_id
                                       AND sc.seq = k.seq
-          LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           LEFT JOIN sales_orders so ON so.order_no = l.order_no
           LEFT JOIN customers c ON c.code = coalesce(so.customer_code, kp.customer_code)
           WHERE k.bought_in AND w.status IN ('open', 'in_progress')

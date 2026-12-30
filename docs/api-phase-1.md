@@ -298,6 +298,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `pageBookings` | `listBookings` a page at a time with no cap ([paging](#paged-lists)). |
 | `issueMaterial`, `reverseMaterialIssue` | Issue board to a job from its stock as a whole (the job's own sheets first, then free ones oldest PO first; one issue row per lot it came off, each with its PO), from one PO lot (`fromPoRef`, as on the load tag) or from one named pallet; or return an issue to the lot (and PO) it came from. |
 | `completeOperation`, `completeWorksOrder`, `reopenWorksOrder`, `cancelWorksOrder` | Close out operations and jobs, and reopen a complete job. |
+| `splitWorksOrder`, `mergeWorksOrders`, `mergeableJobs` | Split a job nothing was done on, part of its quantity going onto a new job for the same order line (or for stock); merge such jobs of one line, or of stock, into one; and the jobs one can be merged with. |
 | `holdWorksOrder`, `releaseWorksOrder` | Put an open job on hold with a reason, so no timer is started or resumed on it, and take it off again. Its plan stays, and the office can still book it. |
 
 ### Production plan: `ProductionPlanRpcs`

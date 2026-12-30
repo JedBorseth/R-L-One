@@ -60,6 +60,7 @@ import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverr
 import { JobFactory } from "../production/JobFactory.ts";
 import { settleJobBoard } from "../production/jobBoard.ts";
 import { completeJob } from "../production/jobCompletion.ts";
+import { liveSplits } from "../production/jobSplitSql.ts";
 import { KitJobs } from "../production/KitJobs.ts";
 import { settleMadeStock } from "../production/madeStock.ts";
 import { requireNoTimer } from "../production/runningTimers.ts";
@@ -1708,6 +1709,28 @@ export class SalesOrderRepo extends Context.Service<
         return yield* line(input.lineId);
       });
 
+      /** The open jobs split off job `woNo`, locked, with whether anything was done on each. */
+      const jobSplitsToClose = Effect.fn("SalesOrderRepo.jobSplitsToClose")(function* (
+        woNo: number,
+      ) {
+        const open: Array<{
+          woNo: number;
+          started: boolean;
+          outworkPoNos: ReadonlyArray<number>;
+        }> = [];
+        for (const split of yield* liveSplits(sql, woNo)) {
+          const job = yield* jobs.progressOfJob(split);
+          if (job === undefined || !job.dueCanMove) continue;
+          yield* requireNoTimer(sql, { woNo: split });
+          open.push({
+            woNo: split,
+            started: job.bookings + job.receipts + job.issues > 0,
+            outworkPoNos: job.outworkPoNos,
+          });
+        }
+        return open;
+      });
+
       /** `cancelLine` in the caller's transaction. */
       const cancelLineIn = Effect.fn("SalesOrderRepo.cancelLineIn")(function* (
         lineId: number,
@@ -1755,6 +1778,22 @@ export class SalesOrderRepo extends Context.Service<
               `a supplier is doing it on PO ${current.outworkPoNos.join(", ")}: cancel its line on the PO first`,
             );
           }
+          // Jobs split off the line's go the way it does: completed as they stand once started,
+          // cancelled otherwise. What they made is held under the line's own job, settled below.
+          const splits = current.woNo === null ? [] : yield* jobSplitsToClose(current.woNo);
+          for (const split of splits) {
+            if (split.outworkPoNos.length > 0) {
+              return yield* lineState(
+                current.id,
+                `a supplier is doing job ${split.woNo} on PO ${split.outworkPoNos.join(", ")}: cancel its line on the PO first`,
+              );
+            }
+            yield* settleJobBoard(sql, ledger, {
+              woNo: split.woNo,
+              boardPo,
+              reference: `WO ${split.woNo} ${split.started ? "completed" : "cancelled"} with its order line`,
+            });
+          }
           // An item bought in whole is cancelled on its PO with the line, when asked to.
           const linked = yield* linkedPurchaseLines(sql, {
             lineId: current.id,
@@ -1787,6 +1826,17 @@ export class SalesOrderRepo extends Context.Service<
               yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${current.woNo}`;
             }
             yield* kits.release(current.woNo);
+          }
+          for (const split of splits) {
+            if (split.started) yield* completeJob(sql, split.woNo);
+            yield* sql`
+              UPDATE works_orders SET ${
+                split.started
+                  ? sql`completion_reason = 'Order line cancelled'`
+                  : sql`status = 'cancelled'`
+              }
+              WHERE wo_no = ${split.woNo}
+            `;
           }
           // The order closes once no line is open.
           yield* sql`
@@ -1925,7 +1975,7 @@ export class SalesOrderRepo extends Context.Service<
             SELECT complaint_id FROM complaint_links
             WHERE order_no = ${orderNo} OR wo_no IN (
               SELECT w.wo_no FROM works_orders w
-              JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+              JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
               WHERE l.order_no = ${orderNo})
             ORDER BY 1 LIMIT 1
           `;
@@ -2194,6 +2244,12 @@ export class SalesOrderRepo extends Context.Service<
             return yield* lineState(
               current.id,
               `job ${job.woNo} has started (bookings, material issued or stock received), so it stays on ${was}: ${instead}; cancelling completes the job as it stands`,
+            );
+          }
+          if (job.splits.length > 0) {
+            return yield* lineState(
+              current.id,
+              `job ${job.woNo} is split (job ${job.splits.join(", ")}), so it stays on ${was}: merge the jobs first`,
             );
           }
           yield* requireNoTimer(sql, { woNo: job.woNo });

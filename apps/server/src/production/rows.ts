@@ -324,7 +324,8 @@ export const JOB_HOLD_JSON = `(CASE WHEN w.held_at IS NOT NULL AND w.status IN (
  * Job `w` is rush: marked itself, or its order line is. A kit's component is when its kit is.
  */
 export const JOB_RUSH = `EXISTS (
-  SELECT 1 FROM works_orders rw LEFT JOIN sales_order_lines rl ON rl.id = rw.sales_order_line_id
+  SELECT 1 FROM works_orders rw LEFT JOIN sales_order_lines rl
+    ON rl.id = job_line_id(rw.sales_order_line_id, rw.split_from_wo_no)
   WHERE rw.wo_no = coalesce(w.kit_wo_no, w.wo_no) AND (rw.rush OR coalesce(rl.rush, false)))`;
 
 /** The notes of the sample job `w` makes, as they are now; empty for every other job. */
@@ -333,7 +334,7 @@ export const JOB_SAMPLE_NOTES = `coalesce((
 
 /** Select list for `works_orders w` with `WORKS_ORDER_JOINS`. */
 export const WORKS_ORDER_COLUMNS = `
-  w.wo_no AS "woNo", w.sales_order_line_id AS "salesOrderLineId", l.order_no AS "orderNo",
+  w.wo_no AS "woNo", l.id AS "salesOrderLineId", l.order_no AS "orderNo",
   l.line_no AS "lineNo", coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
   coalesce(v.customer_ref, '') AS "customerRef",
   c.code AS "customerCode", c.name AS "customerName",
@@ -361,7 +362,7 @@ export const WORKS_ORDER_JOINS = `
   JOIN parts p ON p.id = w.part_id
   LEFT JOIN spec_versions v ON v.id = p.spec_version_id
   LEFT JOIN specs s ON s.id = v.spec_id
-  LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+  LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
   LEFT JOIN sales_orders so ON so.order_no = l.order_no
   LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)`;
 

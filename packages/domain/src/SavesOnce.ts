@@ -62,6 +62,7 @@ export const SAVES_ONCE = [
   "createSpecSample",
   "createStatusLink",
   "createStockWorksOrder",
+  "splitWorksOrder",
   "createStocktake",
   "createStyle",
   "createSupplier",

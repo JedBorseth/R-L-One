@@ -185,6 +185,11 @@ export const reorderJobOperationsAtom = RlOneClient.mutation("reorderJobOperatio
 /** Re-planning a job's dates and cancelling it, from its page. */
 export const replanWorksOrderAtom = RlOneClient.mutation("replanWorksOrder");
 export const cancelWorksOrderAtom = RlOneClient.mutation("cancelWorksOrder");
+/** Splitting a job nobody has started, and merging such jobs back into one. */
+export const splitWorksOrderAtom = RlOneClient.mutation("splitWorksOrder");
+export const mergeWorksOrdersAtom = RlOneClient.mutation("mergeWorksOrders");
+export const mergeableJobsQuery = (woNo: number) =>
+  RlOneClient.query("mergeableJobs", { woNo }, { reactivityKeys: [productionKey] });
 /** A job on hold can't be started on the tablets until it is released. */
 export const holdWorksOrderAtom = RlOneClient.mutation("holdWorksOrder");
 export const releaseWorksOrderAtom = RlOneClient.mutation("releaseWorksOrder");

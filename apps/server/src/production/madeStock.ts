@@ -7,13 +7,14 @@ import type { StockLedger } from "../shared/StockLedger.ts";
 
 /**
  * Pallet `alias` holds finished stock its job made: booked to stock from one of the job's own
- * receipts, or split off such a pallet, and not yet despatched or moved on. Filter on
+ * receipts or those of a job split from it, or split off such a pallet, and not yet despatched or moved on. Filter on
  * `<alias>.works_order_no` for one job.
  */
 export const MADE_STOCK_WHERE = (alias: string) => `${alias}.quantity > 0
   AND EXISTS (SELECT 1 FROM pallets src JOIN job_receipts r ON r.id = src.source_job_receipt_id
+              JOIN works_orders rw ON rw.wo_no = r.wo_no
               WHERE src.id = coalesce(${alias}.split_from, ${alias}.id)
-                AND r.wo_no = ${alias}.works_order_no)`;
+                AND ${alias}.works_order_no IN (rw.wo_no, rw.split_from_wo_no))`;
 
 const HeldPallet = Schema.Struct({
   id: Schema.Int,

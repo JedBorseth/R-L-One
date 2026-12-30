@@ -14,8 +14,8 @@ const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(OrderLineJob));
 /**
  * The jobs made for a sales order's lines, read from the order (`orders.view`): the order's
  * Lines panel shows where each job has got, and opens its sheet without production access.
- * A job belongs to the order when it is made for one of its lines, or is a component job of
- * a kit job that is.
+ * A job belongs to the order when it is made for one of its lines, is split from a job that is,
+ * or is a component job of a kit job that is.
  */
 export class OrderLineJobs extends Context.Service<
   OrderLineJobs,
@@ -34,6 +34,7 @@ export class OrderLineJobs extends Context.Service<
       const list = Effect.fn("OrderLineJobs.list")(function* (orderNo: number, asOf: IsoDate) {
         return yield* sql`
           SELECT w.wo_no AS "woNo", l.id AS "salesOrderLineId", w.kit_wo_no AS "kitWoNo",
+                 w.split_from_wo_no AS "splitFrom",
                  p.part_no AS "partNo", w.status, w.quantity::float8 AS quantity,
                  w.due_on::text AS "dueOn", w.job_sheet_printed_at AS "jobSheetPrintedAt",
                  nx.code AS "nextMachineCode",
@@ -47,17 +48,17 @@ export class OrderLineJobs extends Context.Service<
                  CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "boardDueOn"
           FROM (SELECT ${asOf}::date AS d) today, ${sql.literal(BOARD_JOBS_FROM)}
           CROSS JOIN LATERAL (SELECT ${sql.literal(NEXT_PLACE)} AS code) nx
-          LEFT JOIN works_orders k ON k.wo_no = w.kit_wo_no
+          LEFT JOIN works_orders k ON k.wo_no = coalesce(w.kit_wo_no, w.split_from_wo_no)
           JOIN sales_order_lines l ON l.id = coalesce(w.sales_order_line_id, k.sales_order_line_id)
           WHERE l.order_no = ${orderNo}
-          ORDER BY l.line_no, w.kit_wo_no NULLS FIRST, w.wo_no
+          ORDER BY l.line_no, w.kit_wo_no NULLS FIRST, w.split_from_wo_no NULLS FIRST, w.wo_no
         `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
       });
 
       const sheet = Effect.fn("OrderLineJobs.sheet")(function* (orderNo: number, woNo: number) {
         const [row] = yield* sql`
           SELECT 1 AS found FROM works_orders w
-          LEFT JOIN works_orders k ON k.wo_no = w.kit_wo_no
+          LEFT JOIN works_orders k ON k.wo_no = coalesce(w.kit_wo_no, w.split_from_wo_no)
           JOIN sales_order_lines l ON l.id = coalesce(w.sales_order_line_id, k.sales_order_line_id)
           WHERE w.wo_no = ${woNo} AND l.order_no = ${orderNo}
         `.pipe(Effect.orDie);

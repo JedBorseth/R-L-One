@@ -169,7 +169,7 @@ export class ComplaintRepo extends Context.Service<
                                   AND s.order_no = ${input.orderNo})
                      OR EXISTS (SELECT 1 FROM complaint_links l
                                 LEFT JOIN works_orders w ON w.wo_no = l.wo_no
-                                LEFT JOIN sales_order_lines s ON s.id = w.sales_order_line_id
+                                LEFT JOIN sales_order_lines s ON s.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
                                 WHERE l.complaint_id = k.id
                                   AND (l.order_no = ${input.orderNo}
                                        OR s.order_no = ${input.orderNo})))`,
@@ -223,7 +223,7 @@ export class ComplaintRepo extends Context.Service<
             SELECT o.customer_code AS "customerCode", '' AS type, NULL::integer AS "despatchNo",
                    w.status
             FROM works_orders w
-            LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+            LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
             LEFT JOIN sales_orders o ON o.order_no = l.order_no
             WHERE w.wo_no = ${no}`,
           creditNote: sql`

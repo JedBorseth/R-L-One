@@ -1552,6 +1552,9 @@ owner asked for it, by job.
   time booked would otherwise read as all profit.
 - A kit carries its components, in the material it took in; its component jobs, stock jobs, samples
   and make-only lines have no sale and are left out.
+- An order line made by several jobs ("A job can be split, and jobs merged") sells once: its first
+  job carries the sale and all their costs, and the jobs split from it show no margin. The report
+  has the line on the day the last of them is completed.
 - US dollar orders count in Canadian dollars at the order's rate, as every other total does.
 - The report goes by the day the job was completed, not by invoice date.
 
@@ -4811,3 +4814,48 @@ docket type, or one type at a time, since each type goes on its own coloured car
 
 Why: the audit of 2026-12-29 (O-4, O-6): the assembly crew wrote the parts on by hand.
 `apps/web/src/components/production/pdf/job-sheet-pdf.tsx`.
+
+## A job can be split, and jobs merged
+
+**The old system** makes an order line on one works order for its whole quantity, and has no way to
+split a works order or join two.
+
+**RL One** splits a job nobody has started (**More → Split job**, `splitWorksOrder`): part of the
+quantity goes onto a new job with the same steps and notes and a due date of its own, for the same
+order line, or for stock when the job is for stock. **Merge jobs** (`mergeWorksOrders`) puts such
+jobs back into one, due on the earliest of their dates, and cancels the others. How they behave:
+
+- An order line keeps one job of its own, the first (`works_orders.sales_order_line_id` stays
+  unique). A job split off points at it (`split_from_wo_no`), and what it makes is held for the
+  line under the first job's number, so shipping finds all the boxes. Merging a line's jobs always
+  keeps the first.
+- Jobs of one order line merge, and jobs for stock of one item version. Jobs for different order
+  lines do not, though they make the same item: each line's boxes, costs and paperwork follow its
+  own job.
+- Both are refused once a job has production, board, stock, rack trim or a running timer on it,
+  while its board or outside work is on order or its board is with someone to decide, and for a
+  kit's, a kit component's or a sample's job. Board already in stays with the first job; allocate
+  the new job its share.
+- A sheet already printed is void, and the job says so until it is printed again.
+- While a line's job is split, changing the line's quantity leaves the jobs alone, and its item
+  can't be swapped. A new due date moves the jobs due on the old one. Cancelling the line cancels
+  its split jobs, or completes the ones that have started.
+- The line's margin is on its first job, with the costs of every job that made it ("Job margin and
+  gross profit by job").
+
+Why: part of an order is often wanted early, or runs on another day or machine, and the owner
+approved it (audit gap M-18, 2026-12-29). Migration `20270210140000_split_and_merge_jobs.sql`;
+`JobSplits`.
+
+## Pallet weights are in pounds
+
+**The old system** keeps a pallet type's weight in kilograms (`PCKm030`), next to shipping weights in
+pounds.
+
+**RL One** shows and takes them in pounds: Setup > Code tables > Pallet types, and Empty pallets.
+They are still stored in kilograms (`weightKg`), as they came over, and converted where they are
+read and typed (`kgToLb`, `lbToKg`), so no stored weight changed and a bill of lading weighs the
+same. The metric roll weights on the sheeter's quote stay in kilograms: they are the mill's.
+
+Why: every other weight in RL One is in pounds, and a weight typed in the wrong unit puts a load out
+by half (audit gap M-18, approved 2026-12-29).

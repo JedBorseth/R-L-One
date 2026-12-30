@@ -427,7 +427,8 @@ export class StockReportRepo extends Context.Service<
                      0)), 0) AS to_make
             FROM works_orders wo
             WHERE wo.part_id = ANY (i.part_ids) AND wo.status IN ('open', 'in_progress')
-              AND wo.sales_order_line_id IS NULL AND wo.kit_wo_no IS NULL
+              AND job_line_id(wo.sales_order_line_id, wo.split_from_wo_no) IS NULL
+              AND wo.kit_wo_no IS NULL
               AND wo.spec_sample_id IS NULL
           ) w
           CROSS JOIN LATERAL (
