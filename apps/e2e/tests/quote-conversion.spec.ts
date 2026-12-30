@@ -457,8 +457,8 @@ test("a custom quote's print, pallet and tooling go on its item, and its job to 
   await page.getByRole("combobox", { name: "Printed" }).selectOption({ label: "2 colours" });
   await page.getByRole("textbox", { name: "Colour 1" }).fill("Black");
   await page.getByRole("textbox", { name: "Colour 2" }).fill("ZZ Blue");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeVisible();
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
 
   await page.getByRole("button", { name: "Convert to order" }).click();
   const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
