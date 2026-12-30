@@ -31,6 +31,10 @@ rule on 2026-12-24 and again on 2026-12-30; this page keeps it that way.
   new one's Close button (`call-offs.spec.ts`), or wait for the old one to leave the page first
   (`command-menu.ts` finds the menu's input in the page, because a modal form hides the closing
   menu from `getByRole`).
+- A test presses a key a few milliseconds after the screen changes, sooner than React hands a
+  new handler to the library holding the old one. A handler such a library keeps (Radix's Escape
+  and click-outside) reads what it needs from a ref, not from the render it was made in
+  (`useDirtyGuard` in `confirm.tsx`: Escape used to close a credit note a button had just filled).
 - A row that names one record can name others too: a code also shows where a setting says "The
   default (code)". Find the row by its exact code cell (`charge-items.spec.ts`).
 - A table leaves out columns that don't fit, and another test's long row can take the room. Set a
