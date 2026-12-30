@@ -48,7 +48,6 @@ const line = (
     palletPrice?: number | null;
     palletQty?: number | null;
     orderType?: string;
-    deliveryRef?: string;
     callOffs?: ReadonlyArray<{ seq: number; dueOn: string; quantity: number; reference: string }>;
   },
 ) => {
@@ -66,7 +65,6 @@ const line = (
     description: fields.description,
     customerRef: fields.customerRef ?? "",
     customerPo: fields.customerPo ?? "",
-    deliveryRef: fields.deliveryRef ?? "",
     quoteDescription: fields.quoteDescription ?? "",
     quantity: fields.quantity,
     price: fields.price,

@@ -1945,11 +1945,13 @@ export class SalesOrderRepo extends Context.Service<
             yield* checkDeliveryAddress(deliveryAddressId, customerCode);
           }
           const by = yield* actorId;
-          // The acknowledgement went to the wrong customer: theirs is still to send.
+          // The acknowledgement went to the wrong customer: theirs is still to send. Whoever
+          // ordered is the old customer's contact.
           yield* sql`
             UPDATE sales_orders
             SET customer_code = ${customerCode}, delivery_address_id = ${deliveryAddressId},
-                ack_sent_at = NULL, ack_sent_by = NULL, ack_sent_digest = NULL, updated_at = now()
+                contact_id = NULL, ack_sent_at = NULL, ack_sent_by = NULL, ack_sent_digest = NULL,
+                updated_at = now()
             WHERE order_no = ${orderNo}
           `;
           // The old customer's links would show them another customer's order.

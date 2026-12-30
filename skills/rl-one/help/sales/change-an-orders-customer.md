@@ -32,6 +32,7 @@ Needs `orders.edit` (Sales / CSR, Manager, Admin).
 - The **acknowledgement** counts as not sent.
 - **Status links** the first customer has to the order stop working.
 - A price change waiting for approval is withdrawn.
+- **Ordered by** is cleared: it named one of the first customer's contacts.
 - The **PO** stays: [change it](change-order-details.md) if theirs is another.
 
 ## When it can't be changed

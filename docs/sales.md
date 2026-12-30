@@ -278,8 +278,8 @@ cancelled stops it and is named. Shipped lines stay, and the order is then compl
 a draft or has been invoiced, and no complaint names it. The new customer must be able to order, in the same currency, and
 every item must be theirs or a stock item. A line at a price on file takes the new customer's (kept
 as an amendment); one at a typed price keeps it, and so does one the new customer has no price for,
-marked typed. The delivery address is the new customer's, the acknowledgement counts as not sent,
-the order's status links stop working, and a price awaiting approval is withdrawn.
+marked typed. The delivery address is the new customer's, Ordered by is cleared, the acknowledgement counts as
+not sent, the order's status links stop working, and a price awaiting approval is withdrawn.
 
 ## Following orders
 
