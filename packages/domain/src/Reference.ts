@@ -218,7 +218,7 @@ export const DeliveryPriceAttributes = Schema.Struct({
 /**
  * A rep: the email and phone printed with their name on the customer's copy of a quote, so the
  * customer knows who to ask, and the percentage of their commission base they are paid
- * (`salesByRep`; `commissionPct` is left out for staff without `invoices.issue`). All optional.
+ * (`salesByRep`; `commissionPct` is left out for staff without `periods.close`). All optional.
  */
 export const RepAttributes = Schema.StructWithRest(
   Schema.Struct({
@@ -279,7 +279,7 @@ export class ReferenceCode extends Schema.Class<ReferenceCode>("ReferenceCode")(
   /**
    * Kind-specific values; see `referenceAttributesSchema`. A delivery price is left out for
    * staff without `prices.view`, and a classification's margins and a cost centre's costing
-   * percentages without `costs.view`, and a rep's commission without `invoices.issue`.
+   * percentages without `costs.view`, and a rep's commission without `periods.close`.
    */
   attributes: LooseAttributes,
   sortOrder: Schema.Int,

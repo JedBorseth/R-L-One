@@ -3,7 +3,7 @@ import { ReferenceCode, type ReferenceCodeKind, type StaffUser } from "@rl-one/d
 /**
  * The attributes of a code kind `user` may not see: a delivery code's, zone's or charge
  * item's price is a selling price (`prices.view`); a classification's target margins and a cost centre's costing
- * percentages need `costs.view`; what a rep is paid needs `invoices.issue`, as the sales by rep
+ * percentages need `costs.view`; what a rep is paid needs `periods.close`, as the sales by rep
  * report does.
  */
 export const hiddenAttributes = (
@@ -20,7 +20,7 @@ export const hiddenAttributes = (
     case "cost_centre":
       return user.can("costs.view") ? [] : ["materialPct", "overheadPct", "subcontractPct"];
     case "rep":
-      return user.can("invoices.issue") ? [] : ["commissionPct"];
+      return user.can("periods.close") ? [] : ["commissionPct"];
     default:
       return [];
   }

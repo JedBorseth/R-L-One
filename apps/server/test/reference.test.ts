@@ -498,7 +498,8 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
         .pipe(asRoles(["sales"]));
       expect(find(margins, classification)).toEqual({});
 
-      // What a rep is paid is for whoever runs the commission report, not for Sales.
+      // What a rep is paid is for whoever runs the commission report, not for Sales or the
+      // order desk, who issues invoices.
       const rep = zz("R");
       yield* client.upsertReferenceCode({
         kind: "rep",
@@ -508,6 +509,7 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
       const repsAs = (role: Role) =>
         client.listReferenceCodes({ kind: "rep", limit: 500 }).pipe(asRoles([role]));
       expect(find(yield* repsAs("sales"), rep)).toEqual({ phone: "555-0100" });
+      expect(find(yield* repsAs("orderdesk"), rep)).toEqual({ phone: "555-0100" });
       expect(find(yield* repsAs("accounts"), rep)).toEqual({
         phone: "555-0100",
         commissionPct: 5,

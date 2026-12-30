@@ -179,7 +179,7 @@ order name no charge item, so they go to the account set for an order's charges.
 
 ## Sales by rep
 
-`salesByRep` (Reports > Sales by rep, `invoices.issue`) adds up the invoices and credit notes dated in
+`salesByRep` (Reports > Sales by rep, `periods.close`) adds up the invoices and credit notes dated in
 a range, issued or posted, by `invoices.rep_code`: the customer's rep when the invoice was issued, or
 the credited invoice's rep on a credit note. Goods before tax, less the charges that earn no
 commission, is the commission base; a rep with a `commissionPct` on their code gets a commission

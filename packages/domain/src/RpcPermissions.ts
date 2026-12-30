@@ -912,8 +912,9 @@ export const RPC_PERMISSIONS = {
   setIncomeAccountRule: ["setup.edit", "invoicing.edit"],
   listItemAccounts: "invoicing.view",
   setItemAccounts: ["setup.edit", "invoicing.edit"],
-  // What reps are paid: Accounts, Manager and Admin only, not Sales, who see other margins.
-  salesByRep: "invoices.issue",
+  // What reps are paid: Accounts, Manager and Admin only. Not Sales, who see other margins, nor
+  // the order desk, who issue invoices.
+  salesByRep: "periods.close",
   getCommissionSettings: "setup.view",
   setCommissionSettings: "setup.edit",
   amendIssuedInvoice: "invoices.amend",

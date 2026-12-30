@@ -12,8 +12,8 @@ worked out on.
 
 ## Where
 
-Reports → **Sales by rep**. Needs `invoices.issue` (Accounts, Manager, Admin). Sales and other staff
-can't open it or see the percentages.
+Reports → **Sales by rep**. Needs `periods.close` (Accounts, Manager, Admin). Sales, the order
+desk and other staff can't open it or see the percentages.
 
 ## Steps
 
