@@ -13,13 +13,13 @@ history and other printable lists have **Export CSV** or **Download CSV** at the
 
 ## Which lists have it
 
-- **Sales**: customers, quotes, customer requests, CRM tasks, customer prices and price changes,
+- **Sales**: customers, quotes, quote requests, customer requests, CRM tasks, customer prices and price changes,
   price increases, sales orders, the order schedule, complaints.
 - **Items**: items, samples, dies, printing plates, tooling to order and tooling repairs.
 - **Production**: jobs, problems from the shop floor.
 - **Shipping**: BOLs, the trips list, collection trips, customer returns.
 - **Purchasing**: purchase orders, the chase list, supplier quote requests, the collection
-  schedule, goods received, suppliers.
+  schedule, goods received, supplier invoices, suppliers.
 - **Stock**: stock, pallets, stock by part and by location, customer stock by location, rolls,
   trim, ink, empty pallets, stock movements, stocktakes, valuation and parts below their minimum.
 - **Finance**: invoices and credit notes, credit overrides.

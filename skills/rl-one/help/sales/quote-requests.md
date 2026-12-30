@@ -34,6 +34,7 @@ Sales → **Quote requests**. Needs `sales.view` to read, and `estimating.edit` 
 
 The list shows what is still **To be priced**, the soonest due first; a late one says so. Filter by
 **Status**, **Customer**, **Assigned to** or **Assigned to nobody**, or search for words in it.
+**Export CSV** downloads the list as filtered.
 
 | Status | Means |
 | --- | --- |

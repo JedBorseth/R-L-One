@@ -84,6 +84,9 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("merging customers", (it) => 
         customerCode: from,
         inputs: { columns: { mode: "qty", values: [1000] }, unitCost: 1, gpPct: 50 },
       });
+      yield* client.createQuoteRequest({ customerCode: from, title: "ZZ tray" });
+      // One line goes to the account's own address whatever its order says.
+      yield* sql`UPDATE sales_order_lines SET own_ship_to = true WHERE order_no = ${old.orderNo}`;
       // Both price one shared part; the duplicate also prices another. Entering the orders made
       // each customer's own price already.
       yield* sql`
@@ -101,6 +104,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("merging customers", (it) => 
       expect(Object.fromEntries(preview.moves.map((m) => [m.what, m.count]))).toEqual({
         orders: 1,
         quotes: 1,
+        quoteRequests: 1,
         items: 1,
         contacts: 1,
         addresses: 1,
@@ -134,6 +138,12 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("merging customers", (it) => 
         SELECT delivery_address_id AS address FROM sales_orders WHERE order_no = ${old.orderNo}
       `;
       expect(moved!.address).toBe(addresses[2]!.id);
+      const [line] = yield* sql<{ address: number | null }>`
+        SELECT delivery_address_id AS address FROM sales_order_lines WHERE order_no = ${old.orderNo}
+      `;
+      expect(line!.address).toBe(addresses[2]!.id);
+      const requests = yield* client.pageQuoteRequests({ customerCode: into, limit: 10 });
+      expect(requests.rows.map((r) => r.title)).toEqual(["ZZ tray"]);
       const [untouched] = yield* sql<{ address: number | null }>`
         SELECT delivery_address_id AS address FROM sales_orders WHERE order_no = ${kept.orderNo}
       `;

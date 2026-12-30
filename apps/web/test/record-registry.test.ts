@@ -21,6 +21,7 @@ const RECORD_PAGES: Readonly<Record<string, string>> = {
   "orders/$orderNo": "salesOrder",
   "production/$woNo": "job",
   "purchasing/$poNo": "purchaseOrder",
+  "quote-requests/$requestNo": "quoteRequest",
   "quotes/$quoteNo": "quote",
   "returns/$returnNo": "customerReturn",
   "specs/$specNo": "spec",

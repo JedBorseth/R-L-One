@@ -167,12 +167,12 @@ prices and invoices stay split between the two.
 shows what would move, and moves it in one transaction. It needs `setup.edit` (Manager, Admin),
 like a change of code, and can't be undone.
 
-- Orders, quotes, items, BOLs, invoices, complaints, prices, contacts, addresses, CRM records,
+- Orders, quotes, quote requests, items, BOLs, invoices, complaints, prices, contacts, addresses, CRM records,
   files, comments, watchers and status links go to the survivor. The numbers on documents don't change, and a
   document already printed isn't redrawn.
 - The survivor's own details stand: name, address, terms, credit limit and status, notes. The
-  duplicate's address becomes one more delivery address when it is a different place, and an order
-  or BOL that went there still says so.
+  duplicate's address becomes one more delivery address when it is a different place, and an order,
+  order line or BOL that went there still says so.
 - Where both price the same item, the survivor's price stands and the duplicate's stays behind on
   it. A credit pass not yet used is cancelled: it was given to the other account.
 - The duplicate is not deleted (no account is). It stays on file inactive, off the lists, naming

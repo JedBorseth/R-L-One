@@ -139,7 +139,7 @@ can't be undone, so check which one to keep first.
 1. Open the **duplicate**: the one to close. Press **Merge into…**. Needs `setup.edit` (Manager,
    Admin).
 2. Pick the **Customer that stays**. The window lists what would move: how many orders, quotes,
-   items, BOLs, invoices, complaints, contacts, delivery addresses, CRM tasks and files.
+   quote requests, items, BOLs, invoices, complaints, contacts, delivery addresses, CRM tasks and files.
 3. Press **Merge customers**. The customer that stays opens, with all of it.
 
 - The one that stays keeps its own name, address, terms, credit and notes. Copy anything you want

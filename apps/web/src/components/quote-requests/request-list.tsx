@@ -1,4 +1,4 @@
-import type { QuoteRequest } from "@rl-one/domain";
+import { QUOTE_REQUEST_STATUS_LABELS, type QuoteRequest } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink } from "@/components/links";
@@ -53,12 +53,17 @@ const columns = (today: string): ReadonlyArray<Column<QuoteRequest>> => [
         <CustomerLink code={r.customerCode}>{r.company}</CustomerLink>
       ),
     sort: (r) => r.company,
+    csv: [
+      { header: "Customer code", value: (r) => r.customerCode },
+      { header: "Customer", value: (r) => r.company },
+    ],
     wrap: true,
   },
   {
     header: "Status",
     cell: (r) => <StatusBadge kind="quoteRequest" status={r.status} />,
     sort: (r) => r.status,
+    csv: (r) => QUOTE_REQUEST_STATUS_LABELS[r.status],
   },
   {
     header: "Due",
@@ -77,7 +82,12 @@ const columns = (today: string): ReadonlyArray<Column<QuoteRequest>> => [
     sort: (r) => r.assignedToName ?? r.assignedTo,
     priority: 1,
   },
-  { header: "Quotes", cell: (r) => <RequestQuotes request={r} />, priority: 1 },
+  {
+    header: "Quotes",
+    cell: (r) => <RequestQuotes request={r} />,
+    csv: (r) => r.quotes.map((q) => q.reference).join(", "),
+    priority: 1,
+  },
   { header: "Files", cell: (r) => r.files, sort: (r) => r.files, numeric: true, priority: 3 },
 ];
 
@@ -91,6 +101,7 @@ export function QuoteRequestTable({
   return (
     <DataTable
       label="Quote requests"
+      exportAs="quote-requests"
       rows={requests}
       columns={columns(todayIso())}
       rowKey={(r) => r.requestNo}
