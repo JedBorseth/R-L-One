@@ -273,7 +273,8 @@ export class InvoiceService extends Context.Service<
     readonly issue: (
       invoiceNos: ReadonlyArray<number>,
       invoiceDate?: string,
-    ) => Effect.Effect<ReadonlyArray<InvoiceSummary>, NotFound | InvalidState>;
+      withoutPoReason?: string,
+    ) => Effect.Effect<ReadonlyArray<InvoiceSummary>, NotFound | InvalidState, CurrentUser>;
     readonly markPosted: (
       invoiceNos: ReadonlyArray<number>,
       postingRef: string,
@@ -282,6 +283,11 @@ export class InvoiceService extends Context.Service<
     readonly voidInvoice: (
       invoiceNo: number,
       reason: string,
+    ) => Effect.Effect<InvoiceDetail, NotFound | InvalidState, CurrentUser>;
+    /** Sets or, with null, clears a pending invoice's price-dispute hold. */
+    readonly setPriceHold: (
+      invoiceNo: number,
+      reason: string | null,
     ) => Effect.Effect<InvoiceDetail, NotFound | InvalidState, CurrentUser>;
     readonly updatePending: (
       input: UpdatePendingInvoicePayload,
@@ -1250,10 +1256,10 @@ export class InvoiceService extends Context.Service<
       );
 
       /** All-or-nothing status move: every invoice must exist and be in `from`. */
-      const advance = (
+      const advance = <R>(
         invoiceNos: ReadonlyArray<number>,
         from: InvoiceStatus,
-        apply: (locked: ReadonlyArray<LockedInvoice>) => Effect.Effect<void, InvalidState>,
+        apply: (locked: ReadonlyArray<LockedInvoice>) => Effect.Effect<void, InvalidState, R>,
       ) =>
         Effect.gen(function* () {
           const unique = [...new Set(invoiceNos)];
@@ -1280,11 +1286,53 @@ export class InvoiceService extends Context.Service<
 
       /**
        * Issue: `invoiceDate` given, every invoice takes it; omitted, each keeps its own. Lines
-       * with no tax code take the customer's first, and none issue while it has none.
+       * with no tax code take the customer's first, and none issue while it has none. Nor
+       * while one is on a price hold, or misses a PO its customer requires, unless
+       * `withoutPoReason` says why it goes without.
        */
-      const issue = (invoiceNos: ReadonlyArray<number>, invoiceDate?: string) =>
+      const issue = (
+        invoiceNos: ReadonlyArray<number>,
+        invoiceDate?: string,
+        withoutPoReason?: string,
+      ) =>
         advance(invoiceNos, "pending", (locked) =>
           Effect.gen(function* () {
+            const checks = yield* store.summaries(locked.map((row) => row.invoiceNo));
+            const refuse = (invoiceNo: number, message: string) =>
+              new InvalidState({ entity: "Invoice", key: String(invoiceNo), message });
+            for (const { invoiceNo, priceHold, heldOrderNos } of checks) {
+              if (priceHold !== null) {
+                return yield* refuse(
+                  invoiceNo,
+                  `Invoice ${invoiceNo} is on hold for a price dispute: clear the hold first`,
+                );
+              }
+              if (heldOrderNos.length > 0) {
+                return yield* refuse(
+                  invoiceNo,
+                  `Invoice ${invoiceNo} bills order ${heldOrderNos.join(", ")}, on hold for a price dispute: clear the order's hold first`,
+                );
+              }
+            }
+            const withoutPo = checks.filter((check) => check.poMissing);
+            const [first] = withoutPo;
+            if (first && withoutPoReason === undefined) {
+              return yield* refuse(
+                first.invoiceNo,
+                `Invoice ${first.invoiceNo} has no customer PO, and ${first.customerName} asks for one on every order: add it, or give a reason to issue it without`,
+              );
+            }
+            if (first && withoutPoReason !== undefined) {
+              yield* sql`
+                UPDATE invoices
+                SET po_waived_reason = ${withoutPoReason}, po_waived_at = now(),
+                    po_waived_by = ${yield* actorId}
+                WHERE ${sql.in(
+                  "invoice_no",
+                  withoutPo.map((check) => check.invoiceNo),
+                )}
+              `.pipe(Effect.orDie);
+            }
             for (const invoice of locked) yield* store.fillMissingTax(invoice);
             yield* sql`
               UPDATE invoices
@@ -1498,6 +1546,39 @@ export class InvoiceService extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** Goods bill whatever the hold: it only stops the invoice going out (`issue`). */
+      const setPriceHold = Effect.fn("InvoiceService.setPriceHold")(
+        function* (invoiceNo: number, reason: string | null) {
+          yield* sql.withTransaction(
+            Effect.gen(function* () {
+              const invoice = yield* store.lock(invoiceNo);
+              if (
+                reason !== null &&
+                (invoice.status !== "pending" || invoice.type === "credit_note")
+              ) {
+                return yield* new InvalidState({
+                  entity: "Invoice",
+                  key: String(invoiceNo),
+                  message:
+                    invoice.type === "credit_note"
+                      ? "A credit note is not held: it settles a dispute"
+                      : `Invoice ${invoiceNo} is ${statusLabel[invoice.status]}: only one not issued yet can be held`,
+                });
+              }
+              yield* sql`
+                UPDATE invoices
+                SET price_hold_reason = ${reason ?? ""},
+                    price_hold_at = ${reason === null ? null : sql`now()`},
+                    price_hold_by = ${reason === null ? null : yield* actorId}
+                WHERE id = ${invoice.id}
+              `.pipe(Effect.orDie);
+            }),
+          );
+          return yield* store.get(invoiceNo).pipe(Effect.orDie);
+        },
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
       /**
        * Correct a pending invoice or manual invoice before it is issued: header PO and notes,
        * each line's price, tax code, PO and gap above it, and a charge's quantity (how many
@@ -1623,6 +1704,7 @@ export class InvoiceService extends Context.Service<
       return InvoiceService.of({
         invoiceableOrders,
         updatePending,
+        setPriceHold,
         lineDefaults,
         createManualInvoice,
         createCreditNote,

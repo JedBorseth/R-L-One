@@ -7,6 +7,7 @@ import {
   OrderLineItemChangePreview,
   OrderLinePreview,
   OrderLinePriceChange,
+  type PriceHold,
   SalesOrder,
   SalesOrderCharge,
   SalesOrderLine,
@@ -17,6 +18,10 @@ import {
 } from "@rl-one/domain";
 import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { redactLastOrder } from "./lastOrder.ts";
+
+/** A price hold without what is in dispute for staff without `prices.view`. */
+export const redactHold = (user: StaffUser, hold: PriceHold | null): PriceHold | null =>
+  hold === null || user.can("prices.view") ? hold : { ...hold, reason: "" };
 
 /** An order line as `user` may see it: price and value need `prices.view`, cost `costs.view`. */
 export const redactOrderLine = (user: StaffUser, line: SalesOrderLine): SalesOrderLine => {
@@ -149,6 +154,7 @@ export const redactOrder = (user: StaffUser, order: SalesOrder): SalesOrder =>
           customerCashAccount: false,
           specialInstructions: withoutContacts(order.specialInstructions),
         }),
+    priceHold: redactHold(user, order.priceHold),
     lines: order.lines.map((l) => redactOrderLine(user, l)),
     charges: order.charges.map((c) => redactCharge(user, c)),
     amendments: order.amendments.map((a) => redactAmendment(user, a)),

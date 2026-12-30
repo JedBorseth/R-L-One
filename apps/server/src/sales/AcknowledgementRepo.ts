@@ -128,7 +128,13 @@ export class AcknowledgementRepo extends Context.Service<
                    AS "lineValue",
                  l.pallet_price::float8 AS "palletPrice", nullif(v.pallet_qty, 0) AS "palletQty",
                  l.order_type AS "orderType",
-                 l.due_on::text AS "dueOn"
+                 l.due_on::text AS "dueOn", l.delivery_ref AS "deliveryRef",
+                 coalesce((SELECT json_agg(json_build_object(
+                             'seq', co.seq, 'dueOn', co.due_on::text,
+                             'quantity', co.quantity::float8, 'reference', co.reference)
+                             ORDER BY co.seq)
+                           FROM sales_order_call_offs co
+                           WHERE co.sales_order_line_id = l.id), '[]'::json) AS "callOffs"
           FROM sales_order_lines l
           JOIN sales_orders so ON so.order_no = l.order_no
           JOIN parts p ON p.id = l.part_id

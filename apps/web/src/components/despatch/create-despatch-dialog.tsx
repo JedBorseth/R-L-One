@@ -40,6 +40,7 @@ import {
   freightChoiceValid,
   freightPayload,
 } from "@/components/freight/despatch-freight";
+import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -67,7 +68,6 @@ import {
   createDespatchAtom,
   createDraftDespatchAtom,
   despatchAddressesAtom,
-  despatchCustomerAtom,
   despatchKey,
 } from "@/rpc/despatch";
 import { stockKey } from "@/rpc/stock";
@@ -75,6 +75,7 @@ import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
 import { canShipBlind, deliverToLabel, draftLabel, type ReadyRow } from "./model";
 import { despatchPalletCount, palletWeightHint } from "./pallet-weight";
+import { useDespatchCustomer } from "./use-despatch-customer";
 
 /** Pallet types and what each weighs empty, for the gross weight hint. */
 const palletTypeCodesAtom = RlOneClient.query(
@@ -685,6 +686,12 @@ export function CreateDespatchBody({
             </tbody>
           </table>
         </div>
+        <ShippingWithoutPoWarning
+          customer={customer}
+          lines={rows
+            .filter((r) => !gone.has(r.id) && !r.customerPo.trim() && !customerPos[r.id]?.trim())
+            .map((r) => r.orderRef)}
+        />
 
         <div className="grid gap-5 sm:grid-cols-3">
           <form.AppField name="despatchDate">
@@ -1080,23 +1087,6 @@ const shipsShort = (r: ReadyRow, quantity: number | undefined) =>
 
 const onStopMessage = (name: string | undefined) =>
   `${name ?? "The customer"} is on stop: nothing can be shipped to it.`;
-
-const noCustomer: Atom.Atom<AsyncResult.AsyncResult<Customer | null, unknown>> = Atom.make(
-  AsyncResult.success(null),
-);
-
-/**
- * The customer being despatched to, read when the dialog opens: its credit status, so an
- * account on stop is flagged before anyone presses the button (the server refuses it too),
- * and its usual delivery terms. Null while loading or for staff who can't read customers.
- */
-function useDespatchCustomer(customerCode: string | undefined): Customer | null {
-  const allowed = useAccess().canCall("getCustomer");
-  const result = useAtomValue(
-    customerCode && allowed ? despatchCustomerAtom(customerCode) : noCustomer,
-  );
-  return AsyncResult.getOrElse(result, () => null) ?? null;
-}
 
 const noAddresses: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<DeliveryAddress>, unknown>> =
   Atom.make(AsyncResult.success([]));

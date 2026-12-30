@@ -93,6 +93,7 @@ import {
   useLineJobs,
   useOrderLineJobs,
 } from "@/components/orders/line-jobs";
+import { OrderActions, OrderPriceHoldNotice } from "@/components/orders/order-actions";
 import { OrderNextStep } from "@/components/orders/order-next-step";
 import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
 import { LinePriceNotes } from "@/components/orders/price-notes";
@@ -290,6 +291,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
                 {order.ackSentAt ? "Acknowledgement" : "Order acknowledgement"}
               </Link>
             </Button>
+            <OrderActions order={order} />
           </>
         }
         title={
@@ -305,6 +307,10 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               <span className="font-mono tracking-tight">{order.orderNo}</span>
             )}
             <OrderStatusBadge status={order.status} late={late} />
+            {order.priceHold !== null && <StatusBadge tone="warning">Price hold</StatusBadge>}
+            {prices && openLines.some((l) => l.priceSource === "manual") && (
+              <StatusBadge tone="neutral">Price typed</StatusBadge>
+            )}
           </span>
         }
         description={
@@ -331,6 +337,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           </span>
         }
       />
+      <OrderPriceHoldNotice order={order} />
       <OrderNextStep order={order} />
     </>
   );
@@ -393,6 +400,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
       <OrderLineJobsProvider orderNo={order.orderNo}>
         <LinesPanel
           lines={order.lines}
+          priceChanges={order.priceChanges}
           prices={prices}
           jobs={hasJobs}
           progress={hasJobs && canCall("listOrderLineJobs")}
@@ -444,7 +452,12 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               )}
               <Term label="Customer PO">
                 <span className="inline-flex items-center justify-end gap-1">
-                  {order.customerPo || <Muted>None</Muted>}
+                  {order.customerPo ||
+                    (order.customerPoRequired && order.status !== "cancelled" ? (
+                      <StatusBadge tone="warning">Required, not given</StatusBadge>
+                    ) : (
+                      <Muted>None</Muted>
+                    ))}
                   {canEdit && (
                     <Button
                       variant="ghost"
@@ -855,7 +868,9 @@ const lineColumns = lineHelper.columns([
 const LineMenuContext = createContext<{
   readonly openId: number | null;
   readonly setOpenId: (id: number | null) => void;
-}>({ openId: null, setOpenId: () => {} });
+  /** Lines whose new item's price awaits approval: only an approver may change their price. */
+  readonly priceAwaited: ReadonlySet<number>;
+}>({ openId: null, setOpenId: () => {}, priceAwaited: new Set() });
 
 /** Each kit line's components and their progress (nothing when the order has no kits). */
 function OrderKits({ orderNo }: { readonly orderNo: number }) {
@@ -872,11 +887,13 @@ function OrderKits({ orderNo }: { readonly orderNo: number }) {
 
 function LinesPanel({
   lines,
+  priceChanges,
   prices,
   jobs,
   progress,
 }: {
   readonly lines: ReadonlyArray<SalesOrderLine>;
+  readonly priceChanges: SalesOrder["priceChanges"];
   /** The user sees selling prices; without, the price and value columns are hidden. */
   readonly prices: boolean;
   /** A line has a job: shows the Job column. */
@@ -912,12 +929,13 @@ function LinesPanel({
     initialState: { columnVisibility: { price: prices, lineValue: prices } },
   });
   const [openId, setOpenId] = useState<number | null>(null);
+  const priceAwaited = useMemo(() => new Set(priceChanges.map((c) => c.lineId)), [priceChanges]);
   return (
     <Panel
       title="Lines"
       description={`${lines.length} line${lines.length === 1 ? "" : "s"} on this order`}
     >
-      <LineMenuContext.Provider value={{ openId, setOpenId }}>
+      <LineMenuContext.Provider value={{ openId, setOpenId, priceAwaited }}>
         <DataTable
           table={table}
           onRowClick={(row) => setOpenId(row.original.id)}
@@ -1095,7 +1113,14 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
           onClose={() => setBuying(false)}
         />
       )}
-      {canAmend && <AmendLineDialog line={line} open={amending} onOpenChange={setAmending} />}
+      {canAmend && (
+        <AmendLineDialog
+          line={line}
+          priceAwaited={menu.priceAwaited.has(line.id)}
+          open={amending}
+          onOpenChange={setAmending}
+        />
+      )}
       {canChangeItem && (
         <ChangeItemDialog line={line} open={changingItem} onOpenChange={setChangingItem} />
       )}

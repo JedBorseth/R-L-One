@@ -1,7 +1,8 @@
-import { useAtomSet } from "@effect/atom-react";
-import type { CustomerRequest, IsoDate, QuoteTypeId } from "@rl-one/domain";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { CustomerCode, CustomerRequest, IsoDate, QuoteTypeId } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, CalculatorIcon, ShoppingCartIcon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +10,7 @@ import { Page as AppPage, PageHeader, Panel } from "@/components/app/page";
 import { kindLabel, RequestStatusBadge } from "@/components/customer-requests/model";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, OrderLink, QuoteLink, SpecLink } from "@/components/links";
+import { DuplicatePoWarning, RequiredPoWarning } from "@/components/orders/po-warnings";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { QuoteTypePicker } from "@/components/quotes/type-picker";
 import { StatusBadge } from "@/components/status-badge";
@@ -27,6 +29,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, qty, text } from "@/lib/format";
+import { queryIf } from "@/rpc/allowed";
+import { customerAtom } from "@/rpc/customers";
 import {
   acceptOrderRequestAtom,
   acceptQuoteRequestAtom,
@@ -288,6 +292,13 @@ function AcceptOrderDialog({
   const [quantity, setQuantity] = useState(String(request.quantities[0] ?? ""));
   const [dueOn, setDueOn] = useState(request.wantedOn ?? "");
   const [customerPo, setCustomerPo] = useState(request.customerPo);
+  const { canCall } = useAccess();
+  const account = useAtomValue(
+    queryIf(open && canCall("getCustomer"), () =>
+      customerAtom(request.customerCode as CustomerCode),
+    ),
+  );
+  const customer = AsyncResult.isSuccess(account) ? account.value : null;
   const [reply, setReply] = useState("");
   const [pending, setPending] = useState(false);
   const qtyValue = Number(quantity);
@@ -360,6 +371,8 @@ function AcceptOrderDialog({
               maxLength={30}
               onChange={(e) => setCustomerPo(e.target.value)}
             />
+            <RequiredPoWarning customer={customer} customerPo={customerPo} />
+            <DuplicatePoWarning customerCode={request.customerCode} customerPo={customerPo} />
           </div>
           <ReplyField value={reply} onChange={setReply} />
           <DialogFooter>

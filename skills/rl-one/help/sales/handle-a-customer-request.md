@@ -30,7 +30,9 @@ Sales → **Customer requests** → the request. Accepting or declining a **quot
 
 1. Read **What they want to order**: the item, quantity, their PO and when they want it.
 2. Press **Create order**.
-3. Check **Quantity**, **Due** and **Customer PO** (filled in from the request).
+3. Check **Quantity**, **Due** and **Customer PO** (filled in from the request). A warning shows
+   when the customer wants a PO on every order and there is none, or when another of their orders
+   already has this PO (with a link to it). Neither stops you.
 4. Optionally write a **Reply to the customer**.
 5. Press **Enter order**. The order is entered with a job, at the item's price on file, and opens.
 6. Send the acknowledgement as for any order

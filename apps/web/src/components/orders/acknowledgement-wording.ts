@@ -58,7 +58,14 @@ export const termsText = (ack: OrderAcknowledgement) =>
 export const enclosedText = (d: OrderAcknowledgement["documents"][number]) =>
   `${d.reference} (${d.lineNos.length === 1 ? "line" : "lines"} ${d.lineNos.join(", ")})`;
 
-/** Sub-lines under a line's description: part, their ref, the quote, a PO or date of its own. */
+/** One delivery of a line's call-off schedule: "Delivery 2: 500 on Mar 4, 2027 (release 88)". */
+const callOffText = (c: OrderAcknowledgement["lines"][number]["callOffs"][number]) =>
+  `Delivery ${c.seq}: ${qty(c.quantity)} on ${date(c.dueOn)}${c.reference ? ` (your ref ${c.reference})` : ""}`;
+
+/**
+ * Sub-lines under a line's description: part, their ref, the quote, a PO, delivery reference or
+ * date of its own, and its delivery schedule when it is called off.
+ */
 export const lineDetails = (
   ack: OrderAcknowledgement,
   line: OrderAcknowledgement["lines"][number],
@@ -68,7 +75,10 @@ export const lineDetails = (
     line.customerRef && `Your ref ${line.customerRef}`,
     line.quoteDescription && line.quoteDescription !== line.description && line.quoteDescription,
     line.customerPo && `Your PO ${line.customerPo}`,
-    line.dueOn !== ack.shipBy && `Ships ${date(line.dueOn)}`,
+    line.deliveryRef && `Your delivery ref ${line.deliveryRef}`,
+    // A schedule gives the dates itself.
+    line.callOffs.length === 0 && line.dueOn !== ack.shipBy && `Ships ${date(line.dueOn)}`,
+    ...line.callOffs.map(callOffText),
   ].filter((s): s is string => typeof s === "string" && s !== "");
 
 const pad = (s: string, n: number, right = false) =>
@@ -81,13 +91,14 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
   const rule = "-".repeat(74);
   const pallets = palletRows(ack);
   const rows = [
-    ...ack.lines.map(
-      (l) =>
-        pad(l.description || l.partNo, 38) +
+    ...ack.lines.flatMap((l) => [
+      pad(l.description || l.partNo, 38) +
         pad(qty(l.quantity), 10, true) +
         pad(`${linePrice(l).price} ${linePrice(l).unit}`.trim(), 14, true) +
         pad(linePrice(l).amount, 12, true),
-    ),
+      ...(l.deliveryRef ? [`  Your delivery ref ${l.deliveryRef}`] : []),
+      ...l.callOffs.map((c) => `  ${callOffText(c)}`),
+    ]),
     ...ack.charges.map(
       (c) =>
         pad(`${c.description} (${c.recurring ? "each shipment" : "one-time"})`, 38) +

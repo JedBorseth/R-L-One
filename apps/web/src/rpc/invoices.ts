@@ -59,6 +59,8 @@ export const markInvoicesPostedMutation = RlOneClient.mutation("markInvoicesPost
 export const createManualInvoiceMutation = RlOneClient.mutation("createManualInvoice");
 export const createCreditNoteMutation = RlOneClient.mutation("createCreditNote");
 export const voidInvoiceMutation = RlOneClient.mutation("voidInvoice");
+/** Puts a pending invoice on hold for a price dispute, or clears it. */
+export const setInvoicePriceHoldMutation = RlOneClient.mutation("setInvoicePriceHold");
 /** Correct a pending invoice (prices, tax codes, POs, notes) before it is issued. */
 export const updatePendingInvoiceMutation = RlOneClient.mutation("updatePendingInvoice");
 /** What a manual invoice line for a part starts from (price, unit, cost); read on demand. */

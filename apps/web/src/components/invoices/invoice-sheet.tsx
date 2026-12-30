@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { invoiceAtom, invoiceCustomerAtom } from "@/rpc/invoices";
 import { InvoiceActions } from "./invoice-actions";
 import { ConfirmBatchDialog } from "./invoice-batch";
+import { InvoiceChecks } from "./invoice-checks";
 import {
   InvoiceStatusBadge,
   InvoiceTypeBadge,
@@ -170,6 +171,7 @@ function InvoiceView({
       </div>
 
       <div className="flex flex-1 flex-col gap-7 px-6 py-6">
+        <InvoiceChecks invoice={invoice} />
         <InvoiceTaxWarning invoice={invoice} />
 
         {/* Facts + bill to */}

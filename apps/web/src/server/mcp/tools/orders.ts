@@ -148,7 +148,8 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "the preview) changes those PO lines too and needs purchasing rights; leave it out and a " +
       "back-to-back PO line for exactly the old quantity follows by itself; send [] to leave every " +
       "PO alone. The price is kept: only when the person asks, priceOption reprice (the price for " +
-      "the new quantity) or set (with price), which need the right to change prices. " +
+      "the new quantity) or set (with price). While a new item's price for the line awaits " +
+      "approval, changing the price needs the right to change prices. " +
       "BelowMinimumOrderValue means the line is too small for its price break: send " +
       "acceptBelowMinimum true only if the person accepts that. The quantity can't go below what " +
       "is shipped or scheduled in call-offs, and one equal to the shipped quantity closes " +
@@ -166,7 +167,9 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Changes an order's customer PO, delivery address or special instructions; what you leave " +
       'out stays. customerPo also replaces the PO on every open line, even one with its own; "" ' +
-      "clears it. deliveryAddressId is one of that customer's (listDeliveryAddresses), or null for " +
+      "clears it. When the order has pendingInvoiceNos (getSalesOrder), updatePendingInvoices true " +
+      "puts the PO on those invoices too, where they have none or the old one: ask first. " +
+      "deliveryAddressId is one of that customer's (listDeliveryAddresses), or null for " +
       "the account address; prices don't change with it. specialInstructions replaces the whole text. " +
       "Not on a cancelled order. If the acknowledgement was sent it may need sending again." +
       CONFIRM,

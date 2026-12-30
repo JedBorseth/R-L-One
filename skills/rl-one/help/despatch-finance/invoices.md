@@ -33,7 +33,9 @@ PO; filter by Type, Customer or Status. In To issue, sort **By customer** or **B
 
 Columns: Number, Type (Invoice, Manual invoice, Credit note), Code, Customer, Date, Customer PO,
 Order, BOL, Credits (the invoice a credit note credits), Total and Status (**To issue**,
-**Issued**, **Posted**, **Void**). Tick Email, Items, Goods excl. charges, Charges, Goods and Tax
+**Issued**, **Posted**, **Void**). Beside a To issue status, **Price hold** means the invoice or its
+order is held for a price dispute, and **No PO** that its customer wants a PO and it has none
+([issue and post](issue-and-post-invoices.md)). Tick Email, Items, Goods excl. charges, Charges, Goods and Tax
 under **View → Columns** to see them too.
 
 An order's **All invoices** link opens the register for that order only, headed **Order 123**;

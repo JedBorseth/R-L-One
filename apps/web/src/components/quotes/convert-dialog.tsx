@@ -32,6 +32,7 @@ import { toast } from "sonner";
 import { CreditStatusBadge, creditStatusMeta } from "@/components/customers/customer-meta";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
+import { DuplicatePoWarning, RequiredPoWarning } from "@/components/orders/po-warnings";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -1013,6 +1014,12 @@ function ConvertForm({
                 <Label htmlFor={ids.po}>Customer PO / reference</Label>
                 <Input id={ids.po} value={poRef} onChange={(e) => setPoRef(e.target.value)} />
               </div>
+              <RequiredPoWarning customer={customer} customerPo={poRef} className="sm:col-span-2" />
+              <DuplicatePoWarning
+                customerCode={quote.customerCode ?? ""}
+                customerPo={poRef}
+                className="sm:col-span-2"
+              />
               {below && !priceBreak && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:col-span-2">
                   <p className="text-destructive text-xs">

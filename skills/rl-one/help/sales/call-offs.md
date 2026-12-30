@@ -53,6 +53,7 @@ and status (To deliver, Part shipped, Shipped).
   balance ("Not scheduled").
 - The line is **late** when its next unshipped instalment's date has passed.
 - The invoice line reads "… (call-off REF)" so the customer can match it.
+- The acknowledgement lists each instalment with its quantity, date and reference.
 - The customer's status page lists the instalments with their progress and ETA.
 
 ## Good to know

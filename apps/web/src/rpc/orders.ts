@@ -1,4 +1,9 @@
-import type { IsoDate, ListOrderAcknowledgementsInput, SalesOrderSummary } from "@rl-one/domain";
+import type {
+  IsoDate,
+  ListOrderAcknowledgementsInput,
+  ListOrdersWithPoInput,
+  SalesOrderSummary,
+} from "@rl-one/domain";
 import { firstPageAtom, type PagedPayload, wholeListAtom } from "@/lib/paged-list";
 import { despatchableKey, despatchKey } from "@/rpc/despatch";
 import { stockKey } from "@/rpc/stock";
@@ -56,6 +61,22 @@ export const orderInvoicesQuery = (orderNo: number) =>
   );
 
 export const cancelOrderLineAtom = RlOneClient.mutation("cancelOrderLine");
+
+/** Cancels every open line of an order, all or none. */
+export const cancelSalesOrderAtom = RlOneClient.mutation("cancelSalesOrder");
+
+/** Moves an order nothing has shipped or been invoiced on to another customer. */
+export const changeOrderCustomerAtom = RlOneClient.mutation("changeOrderCustomer");
+
+/** Puts an order on hold for a price dispute, or clears it. */
+export const setOrderPriceHoldAtom = RlOneClient.mutation("setOrderPriceHold");
+
+/** The customer's other orders with the same PO: a warning against entering one twice. */
+export const ordersWithPoQuery = (input: ListOrdersWithPoInput) =>
+  RlOneClient.query("listOrdersWithPo", input, {
+    reactivityKeys: [salesOrdersKey],
+    staleTime: "5 seconds",
+  });
 
 /** Puts an open line (and its unstarted job) on another item or version. */
 export const changeOrderLineItemAtom = RlOneClient.mutation("changeOrderLineItem");

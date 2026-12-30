@@ -20,6 +20,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
+import { PriceHold, PriceHoldReason } from "./PriceHold.ts";
 import { PieceMeasures } from "./PriceUnit.ts";
 import { inDifferentProvinces } from "./Province.ts";
 
@@ -83,6 +84,11 @@ export const InvoiceLine = Schema.Struct({
    * "Your ref". "" when not set or not a made item.
    */
   customerRef: Schema.String,
+  /**
+   * The order line's delivery reference (the customer's release number) when it was invoiced;
+   * "" when none. A call-off's own reference is in the description.
+   */
+  deliveryRef: Schema.String,
   description: Schema.String,
   quantity: Schema.Number,
   price: Schema.NullOr(Schema.Number),
@@ -213,6 +219,23 @@ export const InvoiceSummary = Schema.Struct({
    * customer's, for `invoiceTaxWarning`; null on every other.
    */
   taxCheck: Schema.NullOr(InvoiceTaxCheck),
+  /**
+   * A pending invoice whose customer asks for a PO on every order, with goods that have none
+   * (neither the invoice nor the line). Issuing it needs `withoutPoReason`.
+   */
+  poMissing: Schema.Boolean,
+  /** Issued without that PO: why, when and by whom; null otherwise. */
+  poWaived: Schema.NullOr(
+    Schema.Struct({
+      reason: Schema.String,
+      waivedAt: Schema.Date,
+      waivedBy: Schema.NullOr(Schema.String),
+    }),
+  ),
+  /** On hold for a price dispute itself; null when it is not. */
+  priceHold: Schema.NullOr(PriceHold),
+  /** Orders a pending invoice bills that are on hold for a price dispute, which hold it too. */
+  heldOrderNos: Schema.Array(RowId),
 });
 export type InvoiceSummary = typeof InvoiceSummary.Type;
 
@@ -568,6 +591,13 @@ export const IssueInvoicesPayload = Schema.Struct({
   invoiceNos: InvoiceNos,
   /** The invoice date to give them all; omitted, each keeps its own (a despatch's date). */
   invoiceDate: Schema.optionalKey(IsoDate),
+  /**
+   * Issue the ones missing a PO their customer requires (`poMissing`) all the same, and why:
+   * kept on each. Without it they are refused (`InvalidState`).
+   */
+  withoutPoReason: Schema.optionalKey(
+    Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(500)),
+  ),
 });
 export type IssueInvoicesPayload = typeof IssueInvoicesPayload.Type;
 
@@ -617,10 +647,20 @@ export class InvoiceRpcs extends RpcGroup.make(
     success: InvoiceDetail,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
-  /** Issue pending invoices: they become final (sent to the customer). */
+  /**
+   * Issue pending invoices: they become final (sent to the customer). All or none: refused with
+   * `InvalidState` while one is on a price hold (its own or its order's), or misses a PO its
+   * customer requires and no reason is given.
+   */
   Rpc.make("issueInvoices", {
     payload: IssueInvoicesPayload,
     success: Schema.Array(InvoiceSummary),
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Puts a pending invoice on hold for a price dispute, or with a null reason clears it. */
+  Rpc.make("setInvoicePriceHold", {
+    payload: { invoiceNo: InvoiceNo, reason: PriceHoldReason },
+    success: InvoiceDetail,
     error: Schema.Union([NotFound, InvalidState]),
   }),
   /** Correct a pending invoice before it is issued (price, PO, tax code, notes). */

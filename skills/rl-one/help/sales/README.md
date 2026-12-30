@@ -59,6 +59,9 @@ Tasks:
 - [Add lines to an open order](add-lines-to-an-order.md)
 - [Amend an order line](amend-an-order-line.md)
 - [Cancel an order line](cancel-an-order-line.md)
+- [Cancel an order](cancel-an-order.md)
+- [Change an order's customer](change-an-orders-customer.md)
+- [Hold an order or invoice for a price dispute](hold-for-a-price-dispute.md)
 - [Change an order's PO, delivery or line details](change-order-details.md)
 - [Charges on an order](order-charges.md)
 - [Schedule call-offs](call-offs.md)
@@ -97,6 +100,9 @@ Tasks:
 - **Price increase**: a supplier increase raises a board price book; a customer increase raises
   customers' selling prices from an effective date. **Record only**: an increase the prices
   already include, kept so reorders show it.
+- **Price typed**: an open order line at a price nothing on file gives.
+- **Price hold**: an order or invoice held for a price dispute. Its invoice can't be issued until
+  the hold is cleared.
 - **Roll back**: put an order line back to its price before an increase, as an exception.
 - **Customer PO**: the customer's purchase order number. RL One shows it first, with our order
   number small beside it ("PO 4521 300052").

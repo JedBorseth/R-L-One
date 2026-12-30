@@ -26,7 +26,9 @@ Value, Last ordered.
    limit and cash account flag show underneath, and so do the customer's **standing
    instructions** (what applies to every order) when it has any. The house account is not
    offered: it never orders. Once there are lines, remove them to pick another customer.
-2. **Customer PO**: their purchase order number.
+2. **Customer PO**: their purchase order number. If the customer already has an order with it, a
+   warning links to that order, so the same PO isn't entered twice. You can still save: one PO is
+   sometimes two orders.
 3. **Order date**: today by default. Prices are as of this date, and new lines are due from it.
 4. **Deliver to**: starts as the customer's default delivery address, else the billing
    (account) address. Each choice shows its street and town; pick another of its delivery addresses if needed (the pin button beside
@@ -91,7 +93,9 @@ price choice to make. It shows:
 - **Prospect**: convert it first; the page offers **Convert to customer**
   ([Convert a prospect](convert-a-prospect.md)).
 - **No PO** for a customer that requires one: a warning shows; press **Enter order** again to
-  save without it.
+  save without it. The goods can be made and shipped, but the invoice can't be issued without
+  the PO unless accounts give a reason ([Issue and post
+  invoices](../despatch-finance/issue-and-post-invoices.md)).
 - A **Stock item** badge marks RL's own generic boxes, the items of the
   [house account](edit-a-customer.md#the-house-account). Any customer can order them. The
   first time a customer orders one it is priced from the item's quoted breaks, and that price

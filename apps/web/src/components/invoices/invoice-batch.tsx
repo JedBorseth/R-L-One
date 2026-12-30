@@ -23,6 +23,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import {
   accountingCalendarAtom,
@@ -31,6 +32,7 @@ import {
   periodLabel,
 } from "@/rpc/finance";
 import { invoicesKey, issueInvoicesMutation, markInvoicesPostedMutation } from "@/rpc/invoices";
+import { isHeld } from "./invoice-checks";
 import { formatBatchValue } from "./invoice-table";
 import { BatchTaxWarning } from "./invoice-tax-warning";
 
@@ -170,12 +172,17 @@ export function ConfirmBatchDialog({
   const [withFile, setWithFile] = useState(true);
   const [postingRef, setPostingRef] = useState("");
   const [invoiceDate, setInvoiceDate] = useState("");
+  const [withoutPo, setWithoutPo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const held = action === "issue" ? rows.filter(isHeld) : [];
+  const poMissing = action === "issue" ? rows.filter((r) => r.poMissing) : [];
+  const blocked = held.length > 0 || (poMissing.length > 0 && withoutPo.trim() === "");
 
   const close = () => {
     if (busy) return;
     setError(null);
+    setWithoutPo("");
     setPostingRef("");
     setInvoiceDate("");
     setPeriodChoice(null);
@@ -202,6 +209,7 @@ export function ConfirmBatchDialog({
               ...(/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)
                 ? { invoiceDate: invoiceDate as IsoDate }
                 : {}),
+              ...(poMissing.length > 0 ? { withoutPoReason: withoutPo.trim() } : {}),
             },
             reactivityKeys: [invoicesKey],
           });
@@ -227,6 +235,7 @@ export function ConfirmBatchDialog({
       );
       setPostingRef("");
       setInvoiceDate("");
+      setWithoutPo("");
       setPeriodChoice(null);
       onClose();
       onDone();
@@ -275,6 +284,37 @@ export function ConfirmBatchDialog({
         </div>
 
         {action === "issue" && <BatchTaxWarning rows={rows} />}
+        {held.length > 0 && (
+          <p
+            role="alert"
+            className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm"
+          >
+            {held.length === 1
+              ? `Invoice ${held[0]?.invoiceNo} is`
+              : `Invoices ${held.map((r) => r.invoiceNo).join(", ")} are`}{" "}
+            on hold for a price dispute. Clear the hold on the invoice or its order
+            {rows.length > held.length && ", or leave it out of the batch,"} before issuing.
+          </p>
+        )}
+        {poMissing.length > 0 && (
+          <div className="grid gap-2">
+            <Label htmlFor="issue-without-po">Why issue without the customer's PO?</Label>
+            <Textarea
+              id="issue-without-po"
+              rows={2}
+              maxLength={500}
+              value={withoutPo}
+              onChange={(e) => setWithoutPo(e.target.value)}
+              placeholder="e.g. They confirmed by phone that none is needed"
+            />
+            <p className="text-muted-foreground text-xs">
+              {poMissing.length === 1
+                ? `${poMissing[0]?.customerName} asks for a PO on every order, and invoice ${poMissing[0]?.invoiceNo} has none.`
+                : `Invoices ${poMissing.map((r) => r.invoiceNo).join(", ")} have no PO, and their customers ask for one on every order.`}{" "}
+              Add it with Edit instead if you have it. The reason is kept on the invoice.
+            </p>
+          </div>
+        )}
 
         {!post && (
           <div className="grid gap-2">
@@ -352,7 +392,7 @@ export function ConfirmBatchDialog({
           <Button variant="outline" onClick={close} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={confirm} disabled={busy || rows.length === 0}>
+          <Button onClick={confirm} disabled={busy || rows.length === 0 || blocked}>
             {busy && <Loader2Icon className="animate-spin" />}
             {post ? "Mark posted" : "Issue"}
           </Button>

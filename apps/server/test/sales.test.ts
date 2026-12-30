@@ -546,7 +546,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
     }),
   );
 
-  it.effect("needs prices.edit to type a line's price", () =>
+  it.effect("needs prices.edit to change a line's price per pallet, not its price", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(SalesOrderRpcs);
       const { specNo } = yield* setup();
@@ -555,9 +555,9 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
         quantity: 1000,
         dueOn: day("2033-03-04"),
       });
-      // Sales / CSR edit orders but not prices: other fields still change, a price does not.
+      // Sales / CSR price the lines they enter; the pallet price comes from Setup.
       const refused = yield* client
-        .updateOrderLine({ lineId: line.id, price: 0.5 })
+        .updateOrderLine({ lineId: line.id, price: 0.5, palletPrice: 12 })
         .pipe(asRoles(["sales"]), Effect.flip);
       expect(refused).toMatchObject({ _tag: "Forbidden", permission: "prices.edit" });
       const described = yield* client
@@ -566,7 +566,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       expect(described.price).toBe(1.5);
       const priced = yield* client
         .updateOrderLine({ lineId: line.id, price: 1.6 })
-        .pipe(asRoles(["estimating", "sales"]));
+        .pipe(asRoles(["sales"]));
       expect(priced.price).toBe(1.6);
     }),
   );

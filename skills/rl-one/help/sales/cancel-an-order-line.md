@@ -16,6 +16,8 @@ worked on is completed as it stands.
 Sales → Sales orders → the order → click the line → **Cancel line…**. Needs `orders.edit`
 (Sales / CSR, Manager, Admin).
 
+To cancel every line at once, see [Cancel an order](cancel-an-order.md).
+
 ## Steps
 
 1. Choose **Cancel line…** on the line's menu.
@@ -60,5 +62,6 @@ Replaces deleting a line on Sales Order (`PCKt014`).
 ## Related
 
 - [A sales order](sales-order-record.md)
+- [Cancel an order](cancel-an-order.md)
 - [Amend an order line](amend-an-order-line.md)
 - [Change an order line's item or version](change-a-line-item.md)

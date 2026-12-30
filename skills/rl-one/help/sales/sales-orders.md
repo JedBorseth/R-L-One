@@ -53,12 +53,19 @@ To check a rep's week: **Due this week**, then pick the rep (or My orders), and 
 | Status | Open, **Late** (open and past its next due date), Complete or Cancelled. |
 | Production | How far an open order has got: Waiting for materials, Waiting for production, In production, Ready to ship or Part shipped, as [Orders by stage](../general/dashboard-panels.md#orders-by-stage) decides. Blank once the order is closed. |
 | Acknowledgement | Not sent, Sent, or Changed since sent. |
+| Price check | **Price typed** (an open line at a price nothing on file gives) and **On price hold** (held for a price dispute). |
 | Lines | How many lines. |
 | Value, Outstanding | Hidden without `prices.view`. |
 
 **Search orders, customers, POs…** finds an order by any of those. Filter by **Customer**,
-**Status**, **Production** and **Acknowledgement**; click a heading to sort. Click a row to open the order
+**Status**, **Production**, **Acknowledgement** and **Price check**; click a heading to sort. Click a row to open the order
 ([A sales order](sales-order-record.md)).
+
+To go through typed prices, filter **Price check** by **Price typed** and open each order: re-price
+the line from file, or leave it if the price is right
+([typed prices](how-a-line-is-priced.md#typed-prices)). To see what is
+[held for a price dispute](hold-for-a-price-dispute.md), go to **All orders** (a held order may have
+shipped) and filter by **On price hold**.
 
 ## Actions
 

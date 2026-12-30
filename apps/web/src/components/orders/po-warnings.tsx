@@ -1,0 +1,110 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { CustomerCode } from "@rl-one/domain";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { TriangleAlertIcon } from "lucide-react";
+import { Fragment, type ReactNode } from "react";
+import { OrderLink } from "@/components/links";
+import { useSettled } from "@/hooks/use-settled";
+import { useAccess } from "@/lib/access";
+import { formatDate } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
+import { ordersWithPoQuery } from "@/rpc/orders";
+
+/** A line of warning beside a customer PO field. It never stops anything being saved. */
+export function PoWarning({
+  children,
+  className,
+}: {
+  readonly children: ReactNode;
+  readonly className?: string;
+}) {
+  return (
+    <p role="alert" className={cn("text-warning-ink flex gap-1.5 text-xs", className)}>
+      <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/**
+ * Says so when the customer already has an order with this PO, with a link to it. Only a
+ * warning: one PO is sometimes entered as two orders on purpose.
+ */
+export function DuplicatePoWarning({
+  customerCode,
+  customerPo,
+  exceptOrderNo,
+  className,
+}: {
+  readonly customerCode: string;
+  readonly customerPo: string;
+  /** The order being edited, which is not its own duplicate. */
+  readonly exceptOrderNo?: number;
+  readonly className?: string;
+}) {
+  const allowed = useAccess().canCall("listOrdersWithPo");
+  const po = useSettled(customerPo.trim());
+  const result = useAtomValue(
+    queryIf(allowed && po !== "" && customerCode !== "", () =>
+      ordersWithPoQuery({
+        customerCode: customerCode as CustomerCode,
+        customerPo: po,
+        ...(exceptOrderNo === undefined ? {} : { exceptOrderNo }),
+      }),
+    ),
+  );
+  const orders = AsyncResult.isSuccess(result) ? (result.value ?? []) : [];
+  // Not while another PO is being typed: the answer is for the last one.
+  if (orders.length === 0 || po !== customerPo.trim()) return null;
+  return (
+    <PoWarning {...(className === undefined ? {} : { className })}>
+      PO {po} is already on {orders.length === 1 ? "order" : "orders"}{" "}
+      {orders.map((order, i) => (
+        <Fragment key={order.orderNo}>
+          {i > 0 && ", "}
+          <OrderLink orderNo={order.orderNo} /> ({formatDate(order.orderDate)}, {order.status})
+        </Fragment>
+      ))}
+      . Check this one isn't being entered twice.
+    </PoWarning>
+  );
+}
+
+/** Lines about to ship without the PO their customer asks for on every order. */
+export function ShippingWithoutPoWarning({
+  customer,
+  lines,
+}: {
+  readonly customer: { readonly name: string; readonly poRequired: boolean } | null;
+  /** The lines with none, as "order/line". */
+  readonly lines: ReadonlyArray<string>;
+}) {
+  if (!customer?.poRequired || lines.length === 0) return null;
+  return (
+    <PoWarning>
+      {customer.name} asks for a PO number on every order, and {lines.join(", ")}{" "}
+      {lines.length === 1 ? "has" : "have"} none. It can ship, but its invoice can't be issued until
+      the PO is on it, unless accounts give a reason.
+    </PoWarning>
+  );
+}
+
+/** The customer asks for a PO on every order and there is none yet. */
+export function RequiredPoWarning({
+  customer,
+  customerPo,
+  className,
+}: {
+  readonly customer: { readonly name: string; readonly poRequired: boolean } | null | undefined;
+  readonly customerPo: string;
+  readonly className?: string;
+}) {
+  if (!customer?.poRequired || customerPo.trim() !== "") return null;
+  return (
+    <PoWarning {...(className === undefined ? {} : { className })}>
+      {customer.name} asks for a PO number on every order. Without one, its invoice can't be issued
+      unless accounts give a reason.
+    </PoWarning>
+  );
+}

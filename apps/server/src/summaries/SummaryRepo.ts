@@ -7,7 +7,7 @@ import {
   InvoiceMonth,
   InvoiceQueue,
   type InvoiceRegisterSummary,
-  InvoiceSummary,
+  type InvoiceSummary,
   type InvoiceSummaryInput,
   InvoiceTypeMonth,
   type IsoDate,
@@ -27,6 +27,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import {
   SUMMARY_COLUMNS as INVOICE_SUMMARY_COLUMNS,
   SUMMARY_FROM as INVOICE_SUMMARY_FROM,
+  StoredSummary,
 } from "../invoicing/InvoiceStore.ts";
 import { addDays, weekday } from "../production/Calendar.ts";
 import { hasSchedule, nextDueOn, outstandingDeliveries } from "../sales/deliveries.ts";
@@ -85,7 +86,7 @@ const decodeInvoiceSummary = Schema.decodeUnknownEffect(
   }),
 );
 
-const decodeInvoices = Schema.decodeUnknownEffect(Schema.Array(InvoiceSummary));
+const decodeInvoices = Schema.decodeUnknownEffect(Schema.Array(StoredSummary));
 
 const Taken = Schema.Struct({ count: Schema.Int, value: Schema.Number });
 const decodeDashboard = Schema.decodeUnknownEffect(

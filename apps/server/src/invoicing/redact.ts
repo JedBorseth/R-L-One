@@ -5,6 +5,7 @@ import type {
   ManualInvoiceLineDefaults,
   StaffUser,
 } from "@rl-one/domain";
+import { redactHold } from "../sales/redact.ts";
 
 /**
  * Invoices as `user` may see them. Every amount on an invoice is a selling value, so staff
@@ -14,7 +15,14 @@ import type {
 export const redactInvoiceSummary = (user: StaffUser, invoice: InvoiceSummary): InvoiceSummary =>
   user.can("prices.view")
     ? invoice
-    : { ...invoice, goodsTotal: null, taxTotal: null, total: null, chargesTotal: null };
+    : {
+        ...invoice,
+        goodsTotal: null,
+        taxTotal: null,
+        total: null,
+        chargesTotal: null,
+        priceHold: redactHold(user, invoice.priceHold),
+      };
 
 export const redactInvoice = (user: StaffUser, invoice: InvoiceDetail): InvoiceDetail => {
   const prices = user.can("prices.view");
@@ -23,6 +31,7 @@ export const redactInvoice = (user: StaffUser, invoice: InvoiceDetail): InvoiceD
   return {
     ...invoice,
     ...(prices ? {} : { goodsTotal: null, taxTotal: null, total: null, chargesTotal: null }),
+    priceHold: redactHold(user, invoice.priceHold),
     lines: invoice.lines.map((l) => ({
       ...l,
       price: prices ? l.price : null,

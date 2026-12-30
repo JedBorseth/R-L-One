@@ -98,12 +98,13 @@ export const lineTaxText = (inv: InvoiceDetail, l: InvoiceLine) => {
 
 /**
  * The references a line names of its own: theirs, its PO when it differs from the invoice's,
- * and our order when the invoice covers several. "" when none.
+ * its delivery reference, and our order when the invoice covers several. "" when none.
  */
 export const lineRefText = (inv: InvoiceDetail, l: InvoiceLine) =>
   [
     l.customerRef && `Your ref ${l.customerRef}`,
     l.customerPo && l.customerPo !== inv.customerPo && `Your PO ${l.customerPo}`,
+    l.deliveryRef && `Your delivery ref ${l.deliveryRef}`,
     inv.salesOrderNo === null && l.orderNo !== null && `Our order ${l.orderNo}`,
   ]
     .filter(Boolean)

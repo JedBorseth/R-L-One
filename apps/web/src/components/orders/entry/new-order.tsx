@@ -29,6 +29,7 @@ import {
   DeliveryAddressSelect,
   useDeliveryAddresses,
 } from "@/components/orders/delivery-address-select";
+import { DuplicatePoWarning, PoWarning } from "@/components/orders/po-warnings";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
@@ -379,12 +380,12 @@ function OrderDetails({
           </Labelled>
         </div>
         {poMissing && poWarned && (
-          <p role="alert" className="text-warning-ink flex gap-1.5 text-xs">
-            <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <PoWarning>
             No PO number: {customer?.name} asks for one on every order. Enter it, or press Enter
             order again to save without it.
-          </p>
+          </PoWarning>
         )}
+        <DuplicatePoWarning customerCode={code} customerPo={customerPo} />
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
           <AccountFacts code={code} onConverted={onConverted} />
           <Labelled

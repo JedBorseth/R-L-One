@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type AcknowledgementState,
   type IsoDate,
+  type OrderPriceFlag,
   type OrderStage,
   type SalesOrderStatus,
   type SalesOrderSummary,
@@ -353,6 +354,34 @@ function AcknowledgementBadge({ state }: { readonly state: AcknowledgementState 
   );
 }
 
+const priceFlagOptions: ReadonlyArray<{ readonly value: OrderPriceFlag; readonly label: string }> =
+  [
+    { value: "typed", label: "Price typed" },
+    { value: "held", label: "On price hold" },
+  ];
+
+const priceFlagsOf = (order: SalesOrderSummary): ReadonlyArray<OrderPriceFlag> => [
+  ...(order.priceHeld ? (["held"] as const) : []),
+  ...(order.typedPriceLines > 0 ? (["typed"] as const) : []),
+];
+
+/** Prices to look at: a dispute holding the order's invoices, or lines typed by hand. */
+function PriceFlagBadges({ order }: { readonly order: SalesOrderSummary }) {
+  if (!order.priceHeld && order.typedPriceLines === 0) {
+    return <span className="text-muted-foreground/50">—</span>;
+  }
+  return (
+    <span className="inline-flex gap-1.5">
+      {order.priceHeld && <StatusBadge tone="warning">Price hold</StatusBadge>}
+      {order.typedPriceLines > 0 && (
+        <StatusBadge tone="neutral">
+          {order.lineCount > 1 ? `${order.typedPriceLines} typed` : "Price typed"}
+        </StatusBadge>
+      )}
+    </span>
+  );
+}
+
 const columnHelper = createDataTableColumns<SalesOrderSummary>();
 
 const columns = columnHelper.columns([
@@ -441,6 +470,14 @@ const columns = columnHelper.columns([
     filterFn: "oneOf",
     meta: { priority: 2, label: "Acknowledgement", facet: { options: acknowledgementOptions } },
   }),
+  columnHelper.accessor((row) => priceFlagsOf(row).join(" "), {
+    id: "priceFlags",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Price check" />,
+    cell: (info) => <PriceFlagBadges order={info.row.original} />,
+    enableSorting: false,
+    filterFn: "oneOf",
+    meta: { priority: 2, label: "Price check", facet: { options: priceFlagOptions } },
+  }),
   columnHelper.accessor("lineCount", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
     cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
@@ -525,13 +562,14 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
 
   const payload = useMemo((): PagedPayload<"pageSalesOrders"> => {
     const today = todayIso();
-    const { status, acknowledgement, stage } = query.filters;
+    const { status, acknowledgement, stage, priceFlags } = query.filters;
     return {
       ...(view === "open" ? { status: "open" as const } : {}),
       ...(view === "week" ? { status: "open" as const, dueBy: iso(weekAhead(today)) } : {}),
       ...(view === "acknowledge" ? { awaitingAcknowledgement: true } : {}),
       ...(repCodes ? { repCodes } : {}),
       ...(stage ? { stages: stage as ReadonlyArray<OrderStage> } : {}),
+      ...(priceFlags ? { priceFlags: priceFlags as ReadonlyArray<OrderPriceFlag> } : {}),
       ...(range === "all" ? {} : rangeDates(range, today)),
       ...(search.starred ? { starredOnly: true } : {}),
       ...(query.search ? { search: query.search } : {}),

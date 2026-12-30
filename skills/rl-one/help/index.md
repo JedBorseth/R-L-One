@@ -67,9 +67,11 @@ README: what the area is for, its screens and its words.
 - [Add lines to an open order](sales/add-lines-to-an-order.md): Put more items on an order already entered, priced and saved the same way as a new order.
 - [Add, edit, complete or delete a CRM task](sales/manage-a-crm-task.md): Raise a follow-up on an account or item, change it, close it with an outcome and the next step, or delete one raised by mistake.
 - [Amend an order line](sales/amend-an-order-line.md): Change an open line's quantity, due date or price, and choose whether its job and price follow.
+- [Cancel an order](sales/cancel-an-order.md): Cancel every open line of an order in one go, with its jobs, and decide what happens to stock already made and to POs raised for it.
 - [Cancel an order line](sales/cancel-an-order-line.md): Stop making and shipping one line of an order, with its job, and decide what happens to board or a PO bought for it.
 - [Change a customer's prices](sales/change-customer-prices.md): Edit the price bands of a customer's price list for a part, with the reason kept in the price history.
 - [Change an order line's item or version](sales/change-a-line-item.md): Put an order line, and its job, on the corrected version of the item or on another of the customer's items, so the job sheet prints the right size and drawing.
+- [Change an order's customer](sales/change-an-orders-customer.md): Move an order entered for the wrong account to the right one, while nothing has shipped or been invoiced.
 - [Change an order's PO, delivery or line details](sales/change-order-details.md): Correct the customer's PO, where an order is delivered and its special instructions, or a line's own PO, delivery reference, description and flags.
 - [Charges on an order](sales/order-charges.md): Add or correct the extra charges billed with an order (plates, dies, freight), once or with every shipment, and see what its pallets will cost.
 - [Complaints](sales/complaints.md): Record what a customer complained about, link the return, redo and credit note that answered it, and close it.
@@ -82,6 +84,7 @@ README: what the area is for, its screens and its words.
 - [Enter a sales order](sales/enter-a-sales-order.md): Take a customer's order for one or more items, each line with its own quantity, due date, price and job, and save it all at once.
 - [Follow orders to delivery](sales/follow-orders.md): Star the orders you care about, see each one go from the customer's PO to delivery on your dashboard, hear when it is made and shipped, and narrow the order, production and shipping lists to one rep's customers.
 - [Handle a customer request](sales/handle-a-customer-request.md): Turn a customer's quote request into a quote, or their repeat-order request into an order, or decline it with a reply they see on their status page.
+- [Hold an order or invoice for a price dispute](sales/hold-for-a-price-dispute.md): Stop an invoice from being issued while a customer disputes the price, on the order or on the invoice, and clear the hold once it is settled.
 - [How an order line is priced](sales/how-a-line-is-priced.md): Where an order line's proposed price comes from (quoted break, customer price list, typed), the minimum order value, and the last order with the increases since.
 - [Log a call, visit or email](sales/log-customer-contact.md): Record a contact with a customer in its contact log, and raise a follow-up task at the same time.
 - [Manage delivery addresses](sales/delivery-addresses.md): Add, edit, make default, deactivate and reactivate the other places a customer's goods are delivered, in Canada or the US, and how the tax code is picked for goods going to another province.

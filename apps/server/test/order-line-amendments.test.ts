@@ -367,7 +367,7 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, DespatchHandlers, InvoiceHand
         }),
     );
 
-    it.effect("blanks amendment prices and costs, and keeps re-pricing to prices.edit", () =>
+    it.effect("blanks amendment costs for sales, and prices for read-only staff", () =>
       Effect.gen(function* () {
         const client = yield* RpcTest.makeClient(SalesOrderRpcs);
         const { specNo } = yield* setup;
@@ -377,17 +377,13 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, DespatchHandlers, InvoiceHand
           dueOn: day("2033-05-04"),
         });
 
-        // Sales/CSR: sees prices, not costs, and may not change a price.
+        // Sales/CSR: sees prices, not costs.
         const sales = asRoles(["sales"]);
         const preview = yield* client
           .previewOrderLineAmendment({ lineId: line.id, quantity: 500, dueOn: day("2033-05-04") })
           .pipe(sales);
         expect(preview).toMatchObject({ price: 1.5, repricedPrice: 2, costPrice: null });
         expect(preview.newCostPrice).toBeNull();
-        const refused = yield* client
-          .amendOrderLine({ lineId: line.id, quantity: 500, priceOption: "reprice" })
-          .pipe(sales, Effect.flip);
-        expect(refused).toMatchObject({ _tag: "Forbidden", permission: "prices.edit" });
         const amended = yield* client
           .amendOrderLine({ lineId: line.id, quantity: 500, note: "ZZ cut" })
           .pipe(sales);

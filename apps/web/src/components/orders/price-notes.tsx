@@ -4,7 +4,8 @@ import { dateTime, formatMoneyIn } from "@/lib/format";
 
 /**
  * What staff should know about a line's price, beside it: rolled back from a price increase
- * (who, when, why), accepted below the break's minimum order value, or carrying an increase.
+ * (who, when, why), typed by hand rather than taken from file, accepted below the break's
+ * minimum order value, or carrying an increase.
  */
 export function LinePriceNotes({ line }: { readonly line: SalesOrderLine }) {
   const notes: Array<{ label: string; detail: string; tone: string }> = [];
@@ -27,6 +28,14 @@ export function LinePriceNotes({ line }: { readonly line: SalesOrderLine }) {
       label: "New price",
       detail: `Includes "${line.priceIncreaseName}" (was ${formatMoneyIn(line.preIncreasePrice, line.currencyCode)})`,
       tone: "text-muted-foreground",
+    });
+  }
+  if (line.priceSource === "manual") {
+    notes.push({
+      label: "Price typed",
+      detail:
+        "Typed by hand, not the quote's or the customer's price on file. Amend the line to re-price it from file.",
+      tone: "text-info-ink",
     });
   }
   if (line.belowMinOrderValue !== null) {

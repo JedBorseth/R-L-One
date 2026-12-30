@@ -8,6 +8,7 @@ import {
   InvoiceType,
   type ListInvoicesPayload,
   NotFound,
+  PriceHold,
   PrintedAddress,
   TaxCodeAttributes,
 } from "@rl-one/domain";
@@ -111,8 +112,17 @@ const decodeRates = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ rate: Schema.NullOr(Schema.Number) })),
 );
 /** Invoices as stored, every value present; handlers blank them for the caller. */
-const StoredSummary = Schema.Struct({
+export const StoredSummary = Schema.Struct({
   ...InvoiceSummary.fields,
+  // From JSON columns (`SUMMARY_COLUMNS`), which carry a time as text.
+  priceHold: Schema.NullOr(Schema.Struct({ ...PriceHold.fields, heldAt: Schema.DateFromString })),
+  poWaived: Schema.NullOr(
+    Schema.Struct({
+      reason: Schema.String,
+      waivedAt: Schema.DateFromString,
+      waivedBy: Schema.NullOr(Schema.String),
+    }),
+  ),
   goodsTotal: Schema.Number,
   taxTotal: Schema.Number,
   total: Schema.Number,
@@ -187,7 +197,28 @@ export const SUMMARY_COLUMNS = `
                        FROM invoice_lines tl WHERE tl.invoice_id = i.id))
     FROM delivery_addresses ta
     WHERE ta.id = i.delivery_address_id AND (ta.region, ta.country) <> (c.region, c.country)
-  ) END AS "taxCheck"`;
+  ) END AS "taxCheck",
+  (i.status = 'pending' AND i.type <> 'credit_note' AND c.po_required
+   AND btrim(i.customer_po) = ''
+   AND EXISTS (SELECT 1 FROM invoice_lines nl
+               WHERE nl.invoice_id = i.id AND btrim(nl.customer_po) = ''
+                 AND (NOT nl.is_charge OR coalesce(il.items, 0) = 0))) AS "poMissing",
+  CASE WHEN i.po_waived_at IS NOT NULL THEN json_build_object(
+    'reason', i.po_waived_reason, 'waivedAt', i.po_waived_at,
+    'waivedBy', (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u
+                 WHERE u.id = i.po_waived_by)) END AS "poWaived",
+  CASE WHEN i.price_hold_at IS NOT NULL THEN json_build_object(
+    'reason', i.price_hold_reason, 'heldAt', i.price_hold_at,
+    'heldBy', (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u
+               WHERE u.id = i.price_hold_by)) END AS "priceHold",
+  CASE WHEN i.status = 'pending' AND i.type <> 'credit_note' THEN (
+    SELECT coalesce(json_agg(ho.order_no ORDER BY ho.order_no), '[]'::json)
+    FROM sales_orders ho
+    WHERE ho.price_hold_at IS NOT NULL
+      AND (ho.order_no = i.sales_order_no
+           OR ho.order_no IN (SELECT hl.sales_order_no FROM invoice_lines hl
+                              WHERE hl.invoice_id = i.id))
+  ) ELSE '[]'::json END AS "heldOrderNos"`;
 
 export const SUMMARY_FROM = `
   invoices i
@@ -212,7 +243,7 @@ const DETAIL_LISTS = `
             p.part_no AS "partNo",
             (SELECT s.item_no FROM specs s WHERE s.id = v.spec_id) AS "specNo",
             v.version_no AS "versionNo", coalesce(v.customer_ref, '') AS "customerRef",
-            l.description, l.quantity::float8 AS quantity,
+            l.delivery_ref AS "deliveryRef", l.description, l.quantity::float8 AS quantity,
             l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
             l.goods_value::float8 AS "goodsValue", l.tax_code AS "taxCode",
             l.tax_rate_pct::float8 AS "taxRatePct", l.tax_value::float8 AS "taxValue",
@@ -372,7 +403,7 @@ export class InvoiceStore extends Context.Service<
                                      tax_code, tax_rate_pct, tax_value, cost_price, is_charge,
                                      plussage_pct, discount_pct, price_credit, sales_order_no,
                                      customer_po, space_before, income_account, bills_ahead,
-                                     prebill_released_qty)
+                                     prebill_released_qty, delivery_ref)
           SELECT ${input.invoiceId}, ${input.lineNo}, ${input.salesOrderLineId ?? null},
                  ${input.despatchLineId ?? null}, ${input.creditedLineId ?? null},
                  ${input.salesOrderChargeId ?? null}, ${input.partId ?? null},
@@ -397,7 +428,11 @@ export class InvoiceStore extends Context.Service<
                           (SELECT a.code FROM reference_codes a
                            WHERE a.kind = 'income_account' AND a.active
                              AND a.attributes @> '{"isDefault": true}')),
-                 ${input.billsAhead ?? false}, ${input.prebillReleasedQty ?? 0}
+                 ${input.billsAhead ?? false}, ${input.prebillReleasedQty ?? 0},
+                 -- As the order line has it now: a later release changes the order line, not
+                 -- what this invoice was for.
+                 coalesce((SELECT ol.delivery_ref FROM sales_order_lines ol
+                           WHERE ol.id = ${input.salesOrderLineId ?? null}::integer), '')
           FROM (
             -- The quantity and price as stored (2 and 4 decimals), so the printed price times
             -- the printed quantity comes to the goods value.
