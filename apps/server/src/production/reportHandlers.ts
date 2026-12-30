@@ -20,6 +20,7 @@ export const ProductionReportHandlers = ProductionReportRpcs.toLayer(
             redactJobProfit(user, line),
           );
         }),
+      redoCosts: (input) => reports.redoCosts(input),
       productionDowntime: (input) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;

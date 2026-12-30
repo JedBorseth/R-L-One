@@ -30,6 +30,7 @@ const decodeProblems = Schema.decodeUnknownEffect(
       outcome: DeliveryOutcome,
       note: Schema.String,
       handled: Schema.NullOr(ProblemHandled),
+      returnsToCredit: Schema.Array(Schema.Int),
     }),
   ),
 );
@@ -141,7 +142,7 @@ export class DeliveryFollowUps extends Context.Service<
 
       const problemOf = (despatchNo: number) =>
         sql`
-          SELECT p.outcome, p.note, p.handled
+          SELECT p.outcome, p.note, p.handled, p.returns_to_credit AS "returnsToCredit"
           FROM despatch_notes d CROSS JOIN LATERAL ${sql.literal(DELIVERY_PROBLEM)} p
           WHERE d.despatch_no = ${despatchNo}
         `.pipe(
@@ -201,6 +202,11 @@ export class DeliveryFollowUps extends Context.Service<
           const problem = yield* problemOf(despatchNo);
           if (problem === null)
             return yield* refuse(despatchNo, `BOL ${despatchNo} has no delivery problem`);
+          if (problem.returnsToCredit.length > 0)
+            return yield* refuse(
+              despatchNo,
+              `Return ${problem.returnsToCredit.join(", ")} is not credited yet: credit it, or mark it as needing no credit`,
+            );
           if (problem.handled === "return" || problem.handled === "credit")
             return yield* refuse(
               despatchNo,

@@ -27,6 +27,7 @@ import {
   kindLabel,
   pctText,
 } from "@/components/quotes/increases/increase-meta";
+import { WaitingLinesNotice } from "@/components/quotes/increases/waiting-lines";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatDate } from "@/lib/format";
@@ -190,7 +191,12 @@ function PriceIncreasesContent({
         />
       </Panel>
     ))
-    .onSuccess((rows) => <PriceIncreasesTable increases={rows} onNew={onNew} />)
+    .onSuccess((rows) => (
+      <>
+        <WaitingLinesNotice increases={rows} />
+        <PriceIncreasesTable increases={rows} onNew={onNew} />
+      </>
+    ))
     .render();
 }
 

@@ -43,6 +43,8 @@ export const customerReturnAtom = (returnNo: number) =>
   RlOneClient.query("getCustomerReturn", { returnNo }, keys);
 
 export const recordCustomerReturnAtom = RlOneClient.mutation("recordCustomerReturn");
+export const makeReturnReplacementsAtom = RlOneClient.mutation("makeReturnReplacements");
 export const cancelCustomerReturnAtom = RlOneClient.mutation("cancelCustomerReturn");
 export const creditCustomerReturnAtom = RlOneClient.mutation("creditCustomerReturn");
+export const setCustomerReturnNoCreditAtom = RlOneClient.mutation("setCustomerReturnNoCredit");
 export const linkCustomerReturnCreditAtom = RlOneClient.mutation("linkCustomerReturnCredit");

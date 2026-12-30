@@ -24,6 +24,7 @@ const line = (over: Partial<DespatchableLine>): DespatchableLine =>
     draftNo: null,
     dropShipPoNo: null,
     creditStatus: "clear",
+    prepaymentDue: false,
     ...over,
   }) as DespatchableLine;
 
@@ -44,6 +45,7 @@ describe("what an order could ship now", () => {
       lines: 2,
       quantity: 140,
       onStop: false,
+      unpaid: false,
       draftNo: null,
     });
   });

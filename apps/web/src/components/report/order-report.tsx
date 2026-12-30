@@ -50,6 +50,7 @@ export function OrderReportPage<T>({
   groupBy,
   parameters,
   filters,
+  summary,
   empty,
 }: {
   readonly title: string;
@@ -63,6 +64,8 @@ export function OrderReportPage<T>({
   /** What the report was run for, as words: printed under its name. */
   readonly parameters: ReadonlyArray<readonly [string, string]>;
   readonly filters: ReactNode;
+  /** What stands above the table: figures, and what they leave out. */
+  readonly summary?: ReactNode;
   readonly empty: string;
 }) {
   const name = `${filename}-${todayIso()}`;
@@ -94,6 +97,7 @@ export function OrderReportPage<T>({
       />
       <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
         <ListHead className="print:hidden">{filters}</ListHead>
+        {summary}
         <QueryView atom={atom}>
           {(rows) => (
             <ReportTable

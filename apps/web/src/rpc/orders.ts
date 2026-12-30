@@ -73,6 +73,10 @@ export const changeOrderCustomerAtom = RlOneClient.mutation("changeOrderCustomer
 /** Puts an order on hold for a price dispute, or clears it. */
 export const setOrderPriceHoldAtom = RlOneClient.mutation("setOrderPriceHold");
 
+/** A payment made before an order ships, which lets it ship. */
+export const recordOrderPaymentAtom = RlOneClient.mutation("recordOrderPayment");
+export const removeOrderPaymentAtom = RlOneClient.mutation("removeOrderPayment");
+
 /** The customer's other orders with the same PO: a warning against entering one twice. */
 export const ordersWithPoQuery = (input: ListOrdersWithPoInput) =>
   RlOneClient.query("listOrdersWithPo", input, {
@@ -113,5 +117,13 @@ export const orderLineAmendmentPreviewQuery = (lineId: number, quantity: number,
   RlOneClient.query(
     "previewOrderLineAmendment",
     { lineId, quantity, dueOn },
+    { reactivityKeys: [salesOrdersKey], staleTime: "5 seconds" },
+  );
+
+/** What cancelling a line would do: its job, its PO lines and the item's other lines' prices. */
+export const orderLineCancelPreviewQuery = (lineId: number) =>
+  RlOneClient.query(
+    "previewOrderLineAmendment",
+    { lineId, cancel: true },
     { reactivityKeys: [salesOrdersKey], staleTime: "5 seconds" },
   );

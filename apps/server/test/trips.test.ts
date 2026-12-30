@@ -25,6 +25,7 @@ import {
   fixtures,
   orderEntry,
   rolledBack,
+  takeNumbers,
   testLayer,
   testUser,
   zz,
@@ -289,6 +290,7 @@ layer(
   it.effect("plans the day into the fewest trips, morning stops first", () =>
     rolledBack(
       Effect.gen(function* () {
+        yield* takeNumbers;
         const rpc = yield* RpcTest.makeClient(TripRpcs);
         const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
         const date = testDate();
@@ -349,6 +351,7 @@ layer(
   it.effect("plans the day round trips with order lines on them, and says what it replaces", () =>
     rolledBack(
       Effect.gen(function* () {
+        yield* takeNumbers;
         const rpc = yield* RpcTest.makeClient(TripRpcs);
         const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
         const date = testDate();
@@ -430,6 +433,7 @@ layer(
   it.effect("counts the drops of its planned lines in a trip's return time and km", () =>
     rolledBack(
       Effect.gen(function* () {
+        yield* takeNumbers;
         const rpc = yield* RpcTest.makeClient(TripRpcs);
         const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
         const date = testDate();
@@ -472,6 +476,7 @@ layer(
   it.effect("plans each load onto a truck that can carry it", () =>
     rolledBack(
       Effect.gen(function* () {
+        yield* takeNumbers;
         const rpc = yield* RpcTest.makeClient(TripRpcs);
         const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
         const date = testDate();

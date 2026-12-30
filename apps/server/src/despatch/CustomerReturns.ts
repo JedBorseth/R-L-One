@@ -1,15 +1,17 @@
 import {
   businessDate,
   CUSTOMER_RETURN_REASON_LABELS,
-  type CurrentUser,
+  CurrentUser,
   CustomerReturn,
   CustomerReturnLine,
   CustomerReturnReason,
   InvalidState,
   type IsoDate,
   type ListCustomerReturnsPayload,
+  laterDate,
   NotFound,
   type RecordCustomerReturnPayload,
+  ReturnNoCredit,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -19,9 +21,16 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { InvoiceService } from "../invoicing/InvoiceService.ts";
+import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.ts";
+import { activeWith, canOpen, staffWhere } from "../notifications/recipients.ts";
+import { JobFactory } from "../production/JobFactory.ts";
 import { actorId } from "../shared/Actor.ts";
+import { withoutContacts } from "../shared/Contacts.ts";
 import { References } from "../shared/References.ts";
+import { findRecords } from "../shared/recordNames.ts";
+import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { RETURN_TO_CREDIT } from "./returnsToCredit.ts";
 
 export interface CreditCustomerReturnInput {
   readonly returnNo: number;
@@ -30,9 +39,10 @@ export interface CreditCustomerReturnInput {
   readonly creditRef?: string;
 }
 
-const HeadRow = CustomerReturn.mapFields(
-  ({ lines, totalQuantity, scrappedValue, ...rest }) => rest,
-);
+const HeadRow = CustomerReturn.mapFields(({ lines, totalQuantity, scrappedValue, ...rest }) => ({
+  ...rest,
+  noCredit: Schema.NullOr(Schema.toCodecJson(ReturnNoCredit)),
+}));
 const LineRow = Schema.Struct({ ...CustomerReturnLine.fields, returnId: Schema.Int });
 const decodeHeads = Schema.decodeUnknownEffect(Schema.Array(HeadRow));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
@@ -103,6 +113,38 @@ const CancelLineRow = Schema.Struct({
 });
 const decodeCancelLines = Schema.decodeUnknownEffect(Schema.Array(CancelLineRow));
 
+const ToReplaceRow = Schema.Struct({
+  id: Schema.Int,
+  salesOrderLineId: Schema.Int,
+  partId: Schema.Int,
+  quantity: Schema.Number,
+  ownWoNo: Schema.NullOr(Schema.Int),
+});
+const decodeToReplace = Schema.decodeUnknownEffect(Schema.Array(ToReplaceRow));
+
+/** The live job making again what return line `l` scrapped. */
+const REPLACEMENT_WO_NO = `(SELECT max(rw.wo_no) FROM works_orders rw
+  WHERE rw.customer_return_line_id = l.id AND rw.status <> 'cancelled')`;
+
+/**
+ * How many of what return line `l` (of return `r`, for order line `sol`) scrapped a job could
+ * make again: up to what the line still has to ship, less what other returns' jobs are making for
+ * it. None once a job does, nor for a kit or an item bought in.
+ */
+const TO_REPLACE = `(CASE
+  WHEN l.disposition = 'scrap' AND r.reopen_lines AND r.cancelled_at IS NULL
+       AND sol.status = 'open' AND ${REPLACEMENT_WO_NO} IS NULL
+       AND NOT EXISTS (SELECT 1 FROM parts rp JOIN spec_versions rv ON rv.id = rp.spec_version_id
+                       WHERE rp.id = sol.part_id
+                         AND (rv.bought_in OR EXISTS (SELECT 1 FROM spec_components sc
+                                                      WHERE sc.spec_version_id = rv.id)))
+  THEN greatest(least(l.quantity, sol.quantity - sol.despatched_qty
+    - coalesce((SELECT sum(ow.quantity) FROM works_orders ow
+                JOIN customer_return_lines ol ON ol.id = ow.customer_return_line_id
+                WHERE ol.sales_order_line_id = sol.id AND ow.status IN ('open', 'in_progress')), 0)),
+    0)
+  ELSE 0 END)::float8`;
+
 /** A quantity to 2 decimals, as stored. */
 const qty = (value: number) => Math.round(value * 100) / 100;
 
@@ -124,6 +166,11 @@ export class CustomerReturns extends Context.Service<
       NotFound | InvalidState | ValidationFailed | UnknownReference,
       CurrentUser
     >;
+    /** Raises a job for each scrapped line still wanted, due `dueOn`. */
+    readonly replace: (
+      returnNo: number,
+      dueOn: IsoDate,
+    ) => Effect.Effect<CustomerReturn, NotFound | InvalidState, CurrentUser>;
     readonly list: (
       input: ListCustomerReturnsPayload,
     ) => Effect.Effect<ReadonlyArray<CustomerReturn>>;
@@ -135,6 +182,11 @@ export class CustomerReturns extends Context.Service<
       returnNo: number,
       creditNoteNo: number | null,
     ) => Effect.Effect<CustomerReturn, NotFound | InvalidState | ValidationFailed>;
+    /** It needs no credit, and why; null puts it back on the list of returns to credit. */
+    readonly setNoCredit: (
+      returnNo: number,
+      reason: string | null,
+    ) => Effect.Effect<CustomerReturn, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     readonly cancel: (
       returnNo: number,
       reason: string,
@@ -148,6 +200,49 @@ export class CustomerReturns extends Context.Service<
       const ledger = yield* StockLedger;
       const references = yield* References;
       const invoices = yield* InvoiceService;
+      const notifications = yield* NotificationRepo;
+
+      /**
+       * Tells accounts a return waits for its credit note (docs/notifications.md): whoever holds
+       * the Accounts role, or with nobody in it, everyone who may raise credit notes.
+       */
+      const tellAccounts = Effect.fn("CustomerReturns.tellAccounts")(function* (
+        ret: CustomerReturn,
+      ) {
+        const user = yield* CurrentUser;
+        const key = String(ret.returnNo);
+        const record = (yield* findRecords(sql, "customerReturn", [key]).pipe(Effect.orDie)).get(
+          key,
+        );
+        if (record === undefined) return;
+        const may = (yield* staffWhere(sql, sql.literal(activeWith("invoices.credit")))).filter(
+          (person) => canOpen("customerReturn", person),
+        );
+        const accounts = may.filter((person) => person.roles.includes("accounts"));
+        const items = ret.lines.map((l) => `${l.quantity} of ${l.partNo}`).join(", ");
+        yield* notifications.notify(
+          (accounts.length > 0 ? accounts : may)
+            .filter((person) => person.id !== user.id)
+            .map((person) => ({
+              kind: "problem" as const,
+              userId: person.id,
+              actorId: user.id,
+              actorName: user.name || user.email,
+              recordKind: "customerReturn" as const,
+              recordKey: key,
+              recordLabel: record.label,
+              path: record.path,
+              commentId: null,
+              excerpt: excerptOf(
+                `Goods returned, not credited yet: ${items}${
+                  ret.notes === "" ? "" : ` (${withoutContacts(ret.notes)})`
+                }`,
+              ),
+            })),
+        );
+      });
+      const jobs = yield* JobFactory;
+      const sequences = yield* Sequences;
 
       const selectHeads = sql`
         SELECT r.id AS "returnNo", r.despatch_no AS "despatchNo", i.invoice_no AS "invoiceNo",
@@ -155,6 +250,10 @@ export class CustomerReturns extends Context.Service<
                c.name AS "customerName", r.returned_on::text AS "returnedOn", r.reason, r.notes,
                r.location_code AS "locationCode", r.reopen_lines AS "reopenLines",
                cn.invoice_no AS "creditNoteNo", cn.status AS "creditNoteStatus",
+               CASE WHEN r.no_credit_at IS NOT NULL THEN json_build_object(
+                 'reason', r.no_credit_reason, 'at', r.no_credit_at,
+                 'by', (SELECT u.name FROM auth_user u WHERE u.id = r.no_credit_by)) END
+                 AS "noCredit",
                r.cancelled_at AS "cancelledAt",
                (SELECT u.name FROM auth_user u WHERE u.id = r.cancelled_by) AS "cancelledByName",
                r.cancel_reason AS "cancelReason", r.created_at AS "createdAt",
@@ -176,8 +275,11 @@ export class CustomerReturns extends Context.Service<
                    coalesce(nullif(sol.description, ''), p.description) AS description,
                    l.quantity::float8 AS quantity, l.disposition, l.pallet_id AS "palletId",
                    l.unit_cost::float8 AS "unitCost",
-                   round(l.quantity * l.unit_cost, 2)::float8 AS value
+                   round(l.quantity * l.unit_cost, 2)::float8 AS value,
+                   ${sql.literal(REPLACEMENT_WO_NO)} AS "replacementWoNo",
+                   ${sql.literal(TO_REPLACE)} AS "toReplace"
             FROM customer_return_lines l
+            JOIN customer_returns r ON r.id = l.return_id
             JOIN sales_order_lines sol ON sol.id = l.sales_order_line_id
             JOIN parts p ON p.id = l.part_id
             WHERE l.return_id IN ${sql.in(heads.map((h) => h.returnNo))}
@@ -213,11 +315,10 @@ export class CustomerReturns extends Context.Service<
               ]
             : []),
           ...(input.creditNoteNo ? [sql`cn.invoice_no = ${input.creditNoteNo}`] : []),
-          // "Not credited" is work left to do: a cancelled return needs no credit.
           ...(input.credited === true
             ? [sql`cn.id IS NOT NULL AND cn.status <> 'void'`]
             : input.credited === false
-              ? [sql`(cn.id IS NULL OR cn.status = 'void') AND r.cancelled_at IS NULL`]
+              ? [sql.literal(RETURN_TO_CREDIT("r"))]
               : []),
           ...(input.returnedFrom ? [sql`r.returned_on >= ${input.returnedFrom}::date`] : []),
           ...(input.returnedTo ? [sql`r.returned_on <= ${input.returnedTo}::date`] : []),
@@ -360,6 +461,10 @@ export class CustomerReturns extends Context.Service<
                     locationCode: locationCode ?? "WHSE",
                     reference,
                     reasonText: CUSTOMER_RETURN_REASON_LABELS[input.reason],
+                    movedOn: laterDate(
+                      input.returnedOn ?? businessDate(),
+                      despatch.despatchDate as IsoDate,
+                    ),
                   })
                 : null;
             yield* sql`
@@ -402,7 +507,9 @@ export class CustomerReturns extends Context.Service<
                             WHERE sol.order_no = so.order_no AND sol.status = 'open')
             `.pipe(Effect.orDie);
           }
-          return yield* get(returnNo).pipe(Effect.orDie);
+          const recorded = yield* get(returnNo).pipe(Effect.orDie);
+          yield* tellAccounts(recorded);
+          return recorded;
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
@@ -424,11 +531,72 @@ export class CustomerReturns extends Context.Service<
           return row;
         });
 
+      const replace = Effect.fn("CustomerReturns.replace")(
+        function* (returnNo: number, dueOn: IsoDate) {
+          yield* holdNumbers(sql, "job");
+          yield* lockReturn(returnNo);
+          // The order lines, so nothing ships, amends or cancels them meanwhile.
+          yield* sql`
+            SELECT id FROM sales_order_lines WHERE id IN (
+              SELECT sales_order_line_id FROM customer_return_lines WHERE return_id = ${returnNo})
+            ORDER BY id FOR UPDATE
+          `;
+          const lineIds = yield* sql`
+            SELECT id FROM customer_return_lines WHERE return_id = ${returnNo} ORDER BY id
+          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          let raised = 0;
+          for (const { id } of lineIds) {
+            // One at a time: two lines of the return may be for one order line.
+            const [line] = yield* sql`
+              SELECT l.id, sol.id AS "salesOrderLineId", sol.part_id AS "partId",
+                     ${sql.literal(TO_REPLACE)} AS quantity,
+                     (SELECT w.wo_no FROM works_orders w WHERE w.sales_order_line_id = sol.id)
+                       AS "ownWoNo"
+              FROM customer_return_lines l
+              JOIN customer_returns r ON r.id = l.return_id
+              JOIN sales_order_lines sol ON sol.id = l.sales_order_line_id
+              WHERE l.id = ${id}
+            `.pipe(Effect.flatMap(decodeToReplace), Effect.orDie);
+            if (!line || line.quantity <= 0) continue;
+            const woNo = yield* sequences.next("job");
+            // An order line keeps one job of its own; another for it is split from that one, so
+            // what it makes is held for the line and shipped with it.
+            yield* jobs.create({
+              woNo,
+              salesOrderLineId: line.ownWoNo === null ? line.salesOrderLineId : null,
+              splitFrom: line.ownWoNo ?? undefined,
+              customerReturnLineId: line.id,
+              partId: line.partId,
+              quantity: line.quantity,
+              dueOn,
+            });
+            yield* sql`
+              UPDATE works_orders
+              SET job_notes = concat_ws(E'\n', ${`Replaces goods scrapped on return ${returnNo}.`}::text,
+                                        nullif(job_notes, ''))
+              WHERE wo_no = ${woNo}
+            `;
+            raised += 1;
+          }
+          if (raised === 0) {
+            return yield* new InvalidState({
+              entity: "CustomerReturn",
+              key: String(returnNo),
+              message: `Return ${returnNo} has nothing for a job to make again`,
+            });
+          }
+          return yield* get(returnNo).pipe(Effect.orDie);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
       const credit = Effect.fn("CustomerReturns.credit")(
         function* (input: CreditCustomerReturnInput) {
           const key = String(input.returnNo);
           const refuse = (message: string) =>
             Effect.fail(new InvalidState({ entity: "CustomerReturn", key, message }));
+          yield* holdNumbers(sql, "credit_note");
           const ret = yield* lockReturn(input.returnNo);
           if (ret.cancelled) return yield* refuse(`Return ${ret.id} is cancelled`);
           if (ret.creditNoteNo !== null && ret.creditNoteStatus !== "void") {
@@ -484,7 +652,8 @@ export class CustomerReturns extends Context.Service<
             .pipe(Effect.catchTag("UnknownReference", Effect.die));
           yield* sql`
             UPDATE customer_returns
-            SET credit_note_id = (SELECT id FROM invoices WHERE invoice_no = ${note.invoiceNo})
+            SET credit_note_id = (SELECT id FROM invoices WHERE invoice_no = ${note.invoiceNo}),
+                no_credit_at = NULL, no_credit_by = NULL, no_credit_reason = ''
             WHERE id = ${ret.id}
           `.pipe(Effect.orDie);
           return yield* get(ret.id).pipe(Effect.orDie);
@@ -529,9 +698,47 @@ export class CustomerReturns extends Context.Service<
             creditId = note.id;
           }
           yield* sql`
-            UPDATE customer_returns SET credit_note_id = ${creditId} WHERE id = ${ret.id}
+            UPDATE customer_returns
+            SET credit_note_id = ${creditId}
+                ${
+                  creditId === null
+                    ? sql``
+                    : sql`, no_credit_at = NULL, no_credit_by = NULL, no_credit_reason = ''`
+                }
+            WHERE id = ${ret.id}
           `.pipe(Effect.orDie);
           return yield* get(ret.id).pipe(Effect.orDie);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const setNoCredit = Effect.fn("CustomerReturns.setNoCredit")(
+        function* (returnNo: number, reason: string | null) {
+          const refuse = (message: string) =>
+            Effect.fail(
+              new InvalidState({ entity: "CustomerReturn", key: String(returnNo), message }),
+            );
+          const ret = yield* lockReturn(returnNo);
+          const why = reason?.trim() ?? "";
+          if (reason !== null) {
+            if (why === "") {
+              return yield* new ValidationFailed({ message: "Say why it needs no credit" });
+            }
+            if (ret.cancelled) return yield* refuse(`Return ${returnNo} is cancelled`);
+            if (ret.creditNoteNo !== null && ret.creditNoteStatus !== "void") {
+              return yield* refuse(
+                `Return ${returnNo} is already credited by credit note ${ret.creditNoteNo}`,
+              );
+            }
+          }
+          yield* sql`
+            UPDATE customer_returns
+            SET no_credit_reason = ${why}, no_credit_by = ${reason === null ? null : yield* actorId},
+                no_credit_at = ${reason === null ? null : sql`now()`}
+            WHERE id = ${returnNo}
+          `.pipe(Effect.orDie);
+          return yield* get(returnNo).pipe(Effect.orDie);
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
@@ -554,6 +761,16 @@ export class CustomerReturns extends Context.Service<
           `.pipe(Effect.orDie);
           const ret = yield* lockReturn(returnNo);
           if (ret.cancelled) return yield* refuse(`Return ${returnNo} is already cancelled`);
+          const remakes = yield* sql<{ woNo: number }>`
+            SELECT w.wo_no AS "woNo" FROM works_orders w
+            JOIN customer_return_lines l ON l.id = w.customer_return_line_id
+            WHERE l.return_id = ${returnNo} AND w.status <> 'cancelled' ORDER BY w.wo_no
+          `.pipe(Effect.orDie);
+          if (remakes.length > 0) {
+            return yield* refuse(
+              `Job ${remakes.map((job) => job.woNo).join(", ")} replaces what return ${returnNo} scrapped: cancel that first`,
+            );
+          }
           if (ret.creditNoteNo !== null && ret.creditNoteStatus !== "void") {
             return yield* refuse(
               ret.creditNoteStatus === "posted"
@@ -649,7 +866,16 @@ export class CustomerReturns extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return CustomerReturns.of({ record, list, get, credit, linkCredit, cancel });
+      return CustomerReturns.of({
+        record,
+        replace,
+        list,
+        get,
+        credit,
+        linkCredit,
+        setNoCredit,
+        cancel,
+      });
     }),
-  );
+  ).pipe(Layer.provide(NotificationRepo.layer));
 }

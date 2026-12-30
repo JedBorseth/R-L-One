@@ -15,7 +15,7 @@ Click an invoice number anywhere, or **Open full page** in the register's side s
 ## What's on it
 
 - **Tax warning**: on a To issue invoice for goods sent to another province but taxed at the
-  customer's code. It stays above the tabs. See [Correct a pending invoice](correct-a-pending-invoice.md).
+  customer's code instead of that province's. It stays above the tabs. See [Correct a pending invoice](correct-a-pending-invoice.md).
 - **On hold for a price dispute**: the invoice, or an order it bills, is held, so it can't be
   issued. **Clear hold** releases the invoice; an order's hold is cleared on the order. See
   [Hold an order or invoice for a price dispute](../sales/hold-for-a-price-dispute.md).
@@ -23,7 +23,9 @@ Click an invoice number anywhere, or **Open full page** in the register's side s
   with **Edit**, or give a reason when issuing. The reason then shows here.
 - **Delivery warning**: the goods it bills were short, damaged, refused or not delivered, and nothing
   has been returned or credited yet. Open the BOL it names to
-  [deal with it](deliveries-with-a-problem.md). You can still issue and post the invoice.
+  [deal with it](deliveries-with-a-problem.md). You can still issue and post the invoice. It warns the same way
+  when goods it bills came back and are [not credited yet](credit-a-return.md), or when it bills goods a
+  second time after they came back and shipped again.
 
 Under the header are the invoice's tabs: **Details** (below), **Comments** and **History** (who
 changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:
@@ -32,7 +34,7 @@ changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:
   invoice carries its order's US$ prices and rate, never converted again
   ([Orders in US dollars](../sales/orders-in-us-dollars.md)).
 - **Details**: Customer, Date, BOL, Customer PO, Sales order ("Several: see the lines" for a
-  BOL of more than one order), Due, Credits invoice (on a credit note), Issued, Posted,
+  BOL of more than one order), Rep, Terms, Due, Credits invoice (on a credit note), Issued, Posted,
   **Accounting period**, Posting reference, Narrative, Goods returned (credit notes), Invoice
   only (manual invoices) and Created, and the BOL's shipping details (Shipped on, Haulier,
   weights, volume, stillages).
@@ -44,6 +46,10 @@ changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:
   the reason.
 - **Credit notes against this invoice**, **Returns it credits** and **Goods returned against
   its BOL**.
+
+An issued invoice keeps the customer's address, terms (so its due date) tax number and rep, and the
+delivery address, from the day it was issued: changing the customer later doesn't change it. One
+still To issue follows the customer.
 
 ## Buttons
 

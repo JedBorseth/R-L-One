@@ -9,7 +9,7 @@ import {
   sheetFt2Of,
   withOverage,
 } from "@rl-one/domain";
-import { itemNumber } from "@rl-one/domain/literals";
+import { itemNumber, lineInstructions } from "@rl-one/domain/literals";
 import type { BoardLiner } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
 import { ItemFlags } from "@/components/item-flags";
@@ -342,6 +342,7 @@ function DocketHeader({
   readonly subtitle: string | undefined;
 }) {
   const specRef = sheet.specNo !== null ? itemNumber(sheet.specNo, sheet.versionNo) : "";
+  const instructions = lineInstructions(sheet);
   return (
     <>
       {/* No logo: the docket stays in the plant. Title and barcode share one row. */}
@@ -353,6 +354,9 @@ function DocketHeader({
             {sheet.sample && ` · ${sampleText(sheet.sample)}`}
           </div>
           {subtitle && <div className="text-muted-foreground text-xs">{subtitle}</div>}
+          {instructions.length > 0 && (
+            <div className="text-sm font-bold">{instructions.join(" · ")}</div>
+          )}
           {/* The item's flags with their names: the sheet may print in black and white. */}
           <ItemFlags ids={sheet.flagIds} variant="print" className="text-sm" />
         </div>

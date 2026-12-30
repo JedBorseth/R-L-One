@@ -37,7 +37,7 @@ at the top of it.
    reference** and, if it belongs to a job, **Allocate to job** (blank = free stock). Choose its
    **Pallet type** if you want one recorded (see below). A new pallet also takes a **Cost per
    unit** (costs only); leave it blank for the usual cost (see below).
-4. Optionally a **Reason code**, then the **Reason** (for example "Stock count found 40 more on
+4. **Date**: the day it happened (see below). Optionally a **Reason code**, then the **Reason** (for example "Stock count found 40 more on
    the pallet").
 5. Board and bought-in parts are shared stock: tick **Confirm shared stock adjustment**.
 6. Click **Save adjustment**.
@@ -52,7 +52,7 @@ at the top of it.
 2. To add pallets: **Pallets** (how many, 1–100), **Quantity on each**, **Location**,
    **Reference**, **Allocate to job**, **Pallet type** (see below), and **Cost per unit** (costs
    only; blank = the usual cost, see below).
-3. **Reason code** (optional) and **Reason** (for example "Recounted the bay").
+3. **Date** (see below), **Reason code** (optional) and **Reason** (for example "Recounted the bay").
 4. Tick **Confirm shared stock adjustment** for board and bought-in parts.
 5. Click **Save adjustment**. All of it saves, or none.
 
@@ -90,6 +90,8 @@ only).
 
 ## Good to know
 
+- **Date** is the day it happened, today unless you change it, never ahead. The stock value at a date
+  goes by it, so stock used in December and keyed in January still counts in December.
 - The reason is typed, not picked from a list; it must say why (at least a few words).
 - Damaged goods recorded at goods in stay in stock until you adjust them out (or
   [return them](return-goods-to-supplier.md)).

@@ -145,10 +145,13 @@ The owner's daily figures, under the work queues:
 - **Efficiency**, last seven days: standard hours over hours booked on finished job steps.
 - **Revenue per labour hour**, month to date, against the target an admin sets on
   [Company details](company-details.md) ("No target set" until then).
+- **Redo material**, this week and this month: what the material issued to jobs that make goods
+  again cost, and how many jobs. It opens [Redo cost](../production/report-redo-cost.md).
 
 Everyone who sees production gets downtime and efficiency. On-time shipping needs the right
 to view shipments. Quotes won and revenue per labour hour need the right to see selling prices, so Shop floor,
-Production, Purchasing, Warehouse / Shipping and Read-only never get them.
+Production, Purchasing, Warehouse / Shipping and Read-only never get them. Redo material needs the
+right to see costs.
 
 ## Good to know
 

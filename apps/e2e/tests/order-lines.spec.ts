@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
+import { newTaxCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 // Several RPCs and two despatches; a busy dev server can take a while.
@@ -51,6 +52,7 @@ async function approvedSpec(request: APIRequestContext, customerCode: string, na
 }
 
 interface OrderLine {
+  readonly id: number;
   readonly lineNo: number;
   readonly worksOrderNo: number | null;
 }
@@ -168,6 +170,7 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   );
   const orderNo = created.order.orderNo;
   const woNo = created.line.worksOrderNo;
+  await rpc(request, "markJobSheetPrinted", { woNo });
 
   await page.goto(`/orders/${orderNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(String(orderNo));
@@ -185,6 +188,7 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
     dialog.getByRole("checkbox", { name: "Change the job quantity to 500" }),
   ).toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: /Move the job's due date to/ })).toBeChecked();
+  await expect(dialog.getByText(/makes that copy void: reprint it/)).toBeVisible();
   const reprice = dialog.getByRole("radio", { name: /Re-price to \$2\.000 ea/ });
   await expect(reprice).toBeEnabled();
   await reprice.check();
@@ -205,6 +209,89 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   const job = await rpc<{ quantity: number; dueOn: string }>(request, "getWorksOrder", { woNo });
   expect(job.quantity).toBe(500);
   expect(job.dueOn).toBe(newDue);
+
+  // The sheet on the floor still says 1,000.
+  await page.goto(`/production/${woNo}`);
+  await expect(page.getByText(/is void: quantity changed from 1,000/).first()).toBeVisible();
+});
+
+test("closes the job of a line cut to what has shipped", async ({ page, request }) => {
+  const code = testCode();
+  const tax = await newTaxCode(request, 0);
+  await rpc(request, "createCustomer", { code, name: `ZZ Cut ${code}`, taxCode: tax.code });
+  const specNo = await approvedSpec(request, code, "ZZ cut carton");
+  const { order, line } = await rpc<{ order: { orderNo: number }; line: OrderLine }>(
+    request,
+    "createOrderFromSpec",
+    { specNo, quantity: 1000, dueOn: businessDaysFromToday(10) },
+  );
+  const woNo = line.worksOrderNo;
+  await rpc(request, "bookToStock", { woNo, quantity: 450 });
+  await rpc(request, "createDespatch", {
+    customerCode: code,
+    lines: [{ salesOrderLineId: line.id, quantity: 400 }],
+  });
+
+  await page.goto(`/orders/${order.orderNo}`);
+  await page.getByRole("button", { name: "Actions for line 1" }).click();
+  await page.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Amend line 1" });
+  await dialog.getByLabel("Quantity", { exact: true }).fill("400");
+  await expect(dialog.getByRole("checkbox", { name: `Close job ${woNo}` })).toBeChecked();
+  // Fifty it made didn't ship: they go somewhere.
+  await expect(dialog.getByRole("button", { name: "Save amendment" })).toBeDisabled();
+  await dialog.getByRole("radio", { name: "Keep them as free stock" }).check();
+  await dialog.getByRole("button", { name: "Save amendment" }).click();
+  await expect(page.getByText(`Job ${woNo} was closed with it.`)).toBeVisible();
+  const job = await rpc<{ status: string }>(request, "getWorksOrder", { woNo });
+  expect(job.status).toBe("complete");
+});
+
+test("lines for one item share its price break, and re-price together", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Depots ${code}` });
+  const specNo = await approvedSpec(request, code, "ZZ depot carton");
+  const due = businessDaysFromToday(10);
+  const { order } = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 500,
+    dueOn: due,
+  });
+  const { orderNo } = order;
+  const pricesOf = async () => {
+    const saved = await rpc<{ lines: ReadonlyArray<{ status: string; price: number }> }>(
+      request,
+      "getSalesOrder",
+      { orderNo },
+    );
+    return saved.lines.filter((l) => l.status === "open").map((l) => l.price);
+  };
+
+  // Another 500 makes 1,000: the new line takes that break, and the first is offered it.
+  await page.goto(`/orders/${orderNo}/add-lines`);
+  await page.getByRole("button", { name: "Add line" }).click();
+  await page.getByRole("option").filter({ hasText: "ZZ depot carton" }).click();
+  const added = page.getByRole("region", { name: "Line 2", exact: true });
+  await added.getByLabel("Quantity", { exact: true }).fill("500");
+  await added.getByLabel("Due date", { exact: true }).fill(due);
+  const others = page.getByRole("list", { name: "Other lines for the same item" });
+  await expect(others).toContainText("Line 1 · 500: $2.000 ea → $1.500 ea");
+  await expect(page.getByRole("radio", { name: "Re-price it too" })).toBeChecked();
+  await page.getByRole("button", { name: "Add to order" }).click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
+  expect(await pricesOf()).toEqual([1.5, 1.5]);
+
+  // Cancelling one leaves 500, back at that break.
+  await page.getByRole("button", { name: "Actions for line 2" }).click();
+  await page.getByRole("menuitem", { name: "Cancel line" }).click();
+  const dialog = page.getByRole("dialog", { name: "Cancel line 2?" });
+  await expect(dialog.getByRole("listitem")).toHaveText("Line 1 · 500: $1.500 ea → $2.000 ea");
+  await dialog.getByRole("button", { name: "Cancel line" }).click();
+  await expect(page.getByText("Line 1 was re-priced with it.")).toBeVisible();
+  expect(await pricesOf()).toEqual([2]);
 });
 
 test("opening a line's menu leaves the columns as they were", async ({ page, request }) => {

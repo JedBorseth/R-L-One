@@ -68,8 +68,8 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listSupplierContacts", {
     title: "List a supplier's contacts",
     description:
-      "The people at one supplier, main contact first: name, job title, phone, mobile and " +
-      "email. Use it to say whom to call about a late order. supplierCode is the account code " +
+      "The people at one supplier, main contact first: name, job title, phone, mobile, email " +
+      "and whether remittances go to them (isRemittance). Use it to say whom to call about a late order. supplierCode is the account code " +
       "(listSuppliers), which also gives the supplier's own phone and purchase order email, for " +
       "a supplier with no contacts entered.",
     defaults: { limit: PAGE },
@@ -255,7 +255,7 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Goods received that no supplier invoice has been matched to, oldest first, with the " +
       "quantity and value at the PO price (homeValue is in CAD). Use it for what suppliers have " +
-      "still to bill us. Narrow by supplierCode or poNo. asOf gives the position at the end of " +
+      "still to bill us; homeValue is null on a PO in another currency with no exchange rate. Narrow by supplierCode or poNo. asOf gives the position at the end of " +
       "a past day, such as a month end; leave it out for now.",
     defaults: { limit: PAGE },
   }),

@@ -202,6 +202,9 @@ export const plainRsc = sheet({});
 
 /** A printed RSC on white board, with notes and a document to remember: PRINTED on the blank. */
 export const printedBox = sheet({
+  exactQty: true,
+  disposablePallets: true,
+  vOnFlats: true,
   woNo: 990102,
   partNo: "ZZBLOOM-MAIL16",
   specNo: "ZZ9102",
@@ -247,6 +250,9 @@ export const printedBox = sheet({
 
 /** A laminated box: the outer printed, the inner sleeve worked out from the outer's scores. */
 export const laminatedBox = sheet({
+  exactQty: true,
+  disposablePallets: true,
+  vOnFlats: true,
   woNo: 990103,
   docketType: "laminated",
   partNo: "ZZHEAVY-LAM20",

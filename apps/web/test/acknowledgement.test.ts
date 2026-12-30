@@ -1,0 +1,62 @@
+import { expect, it } from "vitest";
+import {
+  cancelledAck,
+  fullAck,
+  longAck,
+  unbrokenAck,
+} from "../scripts/pdf/acknowledgement-fixtures.ts";
+import {
+  acknowledgementText,
+  overUnderText,
+} from "../src/components/orders/acknowledgement-wording.ts";
+
+/**
+ * What an acknowledgement promises about quantities, and its "Copy text", which goes to the
+ * customer in place of the PDF and so has to say what the PDF does.
+ */
+
+it("never tells a customer who takes the exact quantity that it may run over", () => {
+  const [first, ...rest] = fullAck.lines;
+  expect(overUnderText(longAck)).toMatch(/^Quantities may run 10% over or under/);
+  expect(overUnderText(fullAck)).toBe(
+    "Line 1 is for the exact quantity: we ship no more than ordered. Other quantities may run 10% over or under and are invoiced as shipped.",
+  );
+  expect(
+    overUnderText({ ...fullAck, lines: [first!, ...rest.map((l) => ({ ...l, exactQty: true }))] }),
+  ).not.toContain("over or under");
+});
+
+it("copies as text what the PDF says of each line", () => {
+  const text = acknowledgementText(fullAck);
+  for (const said of [
+    "ZZFRESH-001",
+    "BERRY-FLAT-A",
+    "Your PO ZZ-PO-77121",
+    "ZZ-DOCK-8841",
+    "Exact quantity: no more than ordered",
+    "Disposable pallets",
+    "Special instructions:",
+    "Call the receiving dock 30 minutes before arrival; no deliveries on Fridays.",
+  ]) {
+    expect(text).toContain(said);
+  }
+  // A line due on a day of its own says so; one due with the order doesn't.
+  const later = longAck.lines.filter((l) => l.dueOn !== longAck.shipBy);
+  expect(later.length).toBeGreaterThan(0);
+  expect(acknowledgementText(longAck).match(/ {2}Ships /g)).toHaveLength(later.length);
+  // Nothing is cut short.
+  expect(acknowledgementText(unbrokenAck)).toContain(unbrokenAck.lines[0]!.description);
+  for (const word of longAck.lines[1]!.description.split(" ")) {
+    expect(acknowledgementText(longAck)).toContain(word);
+  }
+});
+
+it("lists what a cancelled order was for, and asks nothing for it", () => {
+  const text = acknowledgementText(cancelledAck);
+  expect(text).toContain("this order will not be made or shipped");
+  expect(text).toContain("ZZGONE-1");
+  expect(text).toMatch(/2,000 .*Cancelled/);
+  expect(text).not.toContain("ZZ cutting die");
+  expect(text).not.toContain("over or under");
+  expect(text).not.toContain("Pallets for line");
+});

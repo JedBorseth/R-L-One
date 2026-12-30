@@ -17,7 +17,7 @@ README: what the area is for, its screens and its words.
 - [Code tables](general/code-tables.md): Add, change, retire and restore the small code lists other records refer to (reps, areas, units, tax codes, reasons, stock locations…).
 - [Command menu (⌘K)](general/command-menu.md): Press ⌘K or Ctrl+K to open any screen, find a record by number or name, start a new one, or run an action.
 - [Comments, @mentions and notifications](general/comments-and-notifications.md): Talk about a quote, order, trip or any record on the record itself, @mention someone to tell them, watch a record to hear of its comments and changes, and choose what the bell and your phone tell you.
-- [Company details](general/company-details.md): RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage, the yield tolerance for finished jobs, how often ink is counted and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
+- [Company details](general/company-details.md): RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage, the yield tolerance for finished jobs, how often ink is counted, how many first orders a pro forma customer prepays and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
 - [Connect Claude](general/connect-claude.md): Connect RL One to Claude so it can run your daily brief, look things up for you, raise a complaint from an email, add comments and files, and make other changes if you allow it, as you, in Claude for Team, Pro or Max, or Claude Code.
 - [Dashboard panels and morning numbers](general/dashboard-panels.md): What each panel and figure on the dashboards shows (board decisions sent back, late, at risk, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, my orders this week, orders I'm following, quote figures, quote follow-ups, ready to send, lead times).
 - [Day one: Accounts](general/day-one-accounts.md): For accounts staff, what your dashboard shows and the things you'll do most (issue and post invoices, credit notes, supplier invoices, sales tax, periods and credit overrides).
@@ -49,6 +49,7 @@ README: what the area is for, its screens and its words.
 - [Screens update themselves](general/live-updates.md): Every screen refreshes on its own within a second or two when anyone changes something, and shows who else is editing the page you are on.
 - [Sign in and sign out](general/sign-in-and-out.md): Sign in with your @rlpackaging.ca Microsoft 365 account, and sign out when you're done.
 - [Staff alerts](general/staff-alerts.md): Send a message, with pictures if you like, to everybody who uses RL One or only to the roles and people you pick, and see who has read it.
+- [Tax by province](general/tax-by-province.md): Set the sales tax code goods take when they are delivered to another province, the United States or another country, and what overrides it.
 - [User preferences](general/user-preferences.md): Set a user's default stock location, sales rep, rows to load at a time, print immediately and access hours.
 - [Users and roles](general/users-and-roles.md): The admin screen listing everyone who has signed in, with their roles and status, and the Roles and Activity tabs.
 - [Waiting for access, disabled, or outside your hours](general/waiting-for-access.md): The three pages you see instead of RL One when you have no role yet, are disabled, or are outside your access hours.
@@ -73,7 +74,7 @@ README: what the area is for, its screens and its words.
 - [Change a customer's prices](sales/change-customer-prices.md): Edit the price bands of a customer's price list for a part, with the reason kept in the price history.
 - [Change an order line's item or version](sales/change-a-line-item.md): Put an order line, and its job, on the corrected version of the item or on another of the customer's items, so the job sheet prints the right size and drawing.
 - [Change an order's customer](sales/change-an-orders-customer.md): Move an order entered for the wrong account to the right one, while nothing has shipped or been invoiced.
-- [Change an order's PO, delivery or line details](sales/change-order-details.md): Correct the customer's PO, where an order is delivered and its special instructions, or a line's own PO, delivery reference, description and flags.
+- [Change an order's PO, delivery or line details](sales/change-order-details.md): Correct the customer's PO, the order date, where an order is delivered and its special instructions, or a line's own PO, delivery reference, description and flags.
 - [Charges on an order](sales/order-charges.md): Add or correct the extra charges billed with an order (plates, dies, freight), once or with every shipment, and see what its pallets will cost.
 - [Complaints](sales/complaints.md): Record what a customer complained about, link the return, redo and credit note that answered it, and close it.
 - [Convert a prospect to a customer](sales/convert-a-prospect.md): Record the new customer form and credit application, then turn a prospect into a trading customer when its first purchase order arrives.
@@ -91,13 +92,14 @@ README: what the area is for, its screens and its words.
 - [Manage delivery addresses](sales/delivery-addresses.md): Add, edit, make default, deactivate and reactivate the other places a customer's goods are delivered, in Canada or the US, and how the tax code is picked for goods going to another province.
 - [Order schedule](sales/order-lines.md): Every line of every order, filtered by customer, status, due date and order date: what is outstanding and when it is due.
 - [Orders in US dollars](sales/orders-in-us-dollars.md): How a customer on US dollars is ordered and invoiced in US dollars, at the US$ selling divisor fixed on each order, and how totals treat them.
-- [Price increases](sales/price-increases.md): The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, orders at the new prices and letters.
+- [Orders paid for before they ship](sales/orders-paid-before-shipping.md): Set how many of a customer's orders are prepaid, record the payment on the order, and let it ship.
+- [Price increases](sales/price-increases.md): The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, open orders to raise, orders at the new prices and letters.
 - [Print price increase letters](sales/price-increase-letters.md): Print, download as PDF, or copy into an email, the letter telling each customer their prices before and after a customer price increase.
 - [Put an account on stop, or lift it](sales/put-an-account-on-stop.md): Set a customer's credit status (Clear, Refer, Over limit, Pro forma, New / closed, On stop) and what each one does to orders and shipments.
 - [Quote requests](sales/quote-requests.md): Record what somebody asked us to price, who is to price it and by when, work through the queue, and start the quote from it.
 - [Record a supplier increase](sales/record-a-supplier-increase.md): Raise a board supplier's price book by a %, or record an increase its list already includes, so quotes cost at the new board prices.
 - [Roll an order back to the old price](sales/roll-back-a-price-increase.md): Let one or several order lines keep the price from before a customer increase, as an exception, with a reason.
-- [Run a customer price increase](sales/run-a-customer-price-increase.md): Raise selling prices for chosen customers by a % from an effective date, check the impact, approve, and undo if needed.
+- [Run a customer price increase](sales/run-a-customer-price-increase.md): Raise selling prices for chosen customers by a % from an effective date, check the impact, approve, raise the open orders, and undo if needed.
 - [Sales orders](sales/sales-orders.md): The order book: every customer order, what it is worth, what is left to ship, where production has got to, a rep's own orders and what is due this week, and which acknowledgements still need sending.
 - [Schedule call-offs](sales/call-offs.md): Split an order line into planned delivery instalments, each with a date, quantity and the customer's call-off reference, and shipped and invoiced on its own.
 - [Send a customer an order-status link](sales/order-status-links.md): Give a customer a web link, with no sign-in, showing one order's or all their open orders' progress, shipments and ETAs, and optionally let them send requests.
@@ -189,6 +191,7 @@ README: what the area is for, its screens and its words.
 - [Raise a stock job](production/raise-a-stock-job.md): Make an item for stock, with no sales order, using the item's route.
 - [Reconcile a job](production/reconcile-job.md): Put what a job planned against what really happened (board, number up, sheets, good, scrap, pallets) and, in one step, issue or return board, book a board switch, book scrap and correct the stock count.
 - [Record downtime on the tablet](production/floor-downtime.md): Start the downtime clock when the machine is down, with a reason, and go back to run or setup.
+- [Redo cost](production/report-redo-cost.md): What the material issued to jobs that make goods again cost each week, by job, with the return or complaint behind it.
 - [Report a problem from the shop floor](production/floor-problems.md): Operators report a problem with the job from the machine's tablet, with a photo; the people set for that kind are alerted and answer Seen or Fixed with a short reply.
 - [Request sheets and the Forklift screen](production/forklift.md): Operators ask the forklift for sheets from the machine's tablet; the driver sees the requests, what each machine runs and what is next.
 - [Reschedule overdue steps](production/reschedule-overdue-steps.md): Move steps that were planned before today and are still not done onto one day.
@@ -255,7 +258,7 @@ README: what the area is for, its screens and its words.
 - [Run a stocktake](purchasing-stock/run-a-stocktake.md): Freeze a count list, have people count on phones and tablets, watch the variances, and post the adjustments in one step.
 - [Set minimum stock and re-order levels](purchasing-stock/set-minimum-stock.md): Give a part or board size a minimum and re-order level, and a finished item a maximum, and see what has dropped below it.
 - [Stock lists (reports)](purchasing-stock/stock-reports.md): Material stock list, minimum stock list, finished stock cover (usage, weeks of cover, maximum), customer stock status and customer stock retention, to filter, print and download.
-- [Supplier contacts and addresses](purchasing-stock/supplier-contacts-and-addresses.md): Add the people you deal with at a supplier, and its order or collection addresses.
+- [Supplier contacts and addresses](purchasing-stock/supplier-contacts-and-addresses.md): Add the people you deal with at a supplier, who gets remittances, and its order or collection addresses.
 - [Supplier follow-ups](purchasing-stock/supplier-follow-ups.md): Flags raised at goods in to ask a supplier for credit or to send the rest, and how to clear them.
 - [Supplier prices](purchasing-stock/supplier-prices.md): A supplier's board prices by grade and area band, and its prices for bought-in products.
 - [Supplier quote requests](purchasing-stock/supplier-quote-requests.md): Ask a supplier to price an item, or a list of items, at the quantities you need, record how it went, enter their prices, and use them on a quote.
@@ -286,10 +289,11 @@ README: what the area is for, its screens and its words.
 - [Collection stop on a delivery trip](despatch-finance/collection-stops.md): Have a delivery trip call at a supplier on the way and bring purchase order lines back.
 - [Collection trips](despatch-finance/collection-trips.md): Runs on our own trucks to fetch purchase order lines from suppliers; list them and start one.
 - [Connect QuickBooks](despatch-finance/quickbooks.md): Link RL One to the company's QuickBooks Online books, check the link works, and disconnect it.
-- [Correct a pending invoice](despatch-finance/correct-a-pending-invoice.md): Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, and the gaps between its lines before it is issued.
+- [Correct a pending invoice](despatch-finance/correct-a-pending-invoice.md): Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, and the gaps between its lines, or add a forgotten charge, before it is issued.
 - [Cover for a driver in driver mode](despatch-finance/cover-for-a-driver.md): Shipping staff open any driver's day in driver mode and record deliveries for them, for a driver whose phone is flat.
 - [Create a manual invoice](despatch-finance/raise-a-manual-invoice.md): Invoice something no shipment bills, such as tooling or a one-off charge, from free-text lines, charge items or a customer's parts.
 - [Credit a customer return](despatch-finance/credit-a-return.md): Raise a credit note from a return at the invoiced price, or link one already raised by hand.
+- [Customer pallets](despatch-finance/customer-pallets.md): Empty pallets drivers collected that accounts still has to credit, and each customer's pallets billed, collected and credited.
 - [Customer pickups](despatch-finance/customer-pickup.md): Mark a pickup BOL ready, tell the customer with a message to copy, and have them sign on screen when they collect.
 - [Customer returns](despatch-finance/customer-returns.md): The list of goods customers sent back against a BOL, restocked or scrapped, and whether they are credited yet.
 - [Deliveries with a problem](despatch-finance/deliveries-with-a-problem.md): Find deliveries that were short, damaged or refused, and deal with each: a return, a credit note, or a reason why neither is needed.
@@ -324,6 +328,7 @@ README: what the area is for, its screens and its words.
 - [Record a customer return](despatch-finance/record-a-customer-return.md): Take goods back against the BOL they went out on, restock or scrap each line, and reopen the order if they ship again.
 - [Record a delivery (proof of delivery)](despatch-finance/record-a-delivery.md): At the customer's door, record who received the load, whether it was all good, a signature and an optional photo.
 - [Record a delivery from the office](despatch-finance/record-delivery-from-the-office.md): Record how a carrier's delivery or a customer pickup went, on the BOL: who received it, any problem, a signature or the signed BOL.
+- [Sales by rep and commission](despatch-finance/sales-by-rep.md): What each rep sold on issued invoices between two dates, credit notes taken off, the commission base without tooling, plates, freight, pallets and tax, and their commission.
 - [Sales tax for a filing period](despatch-finance/sales-tax.md): The GST, PST and other tax charged on invoices between two dates, less credit notes, and the tax paid to suppliers, for the tax returns.
 - [Send a blind BOL](despatch-finance/blind-bol.md): Ship on a customer's behalf with a packing slip that shows no RL Packaging name, logo or address.
 - [Set up a driver for driver mode](despatch-finance/set-up-a-driver.md): Add a driver with their work email and give their account the Driver role, so their phone shows their own trips.

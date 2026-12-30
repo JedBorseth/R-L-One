@@ -39,8 +39,8 @@ describe("navRows", () => {
 
   it("lists a section's own screens first, then its sub-groups", () => {
     const rows = shape(section("Reports"));
-    expect(rows[0]).toBe("Exports");
-    expect(rows.slice(1).map((row) => row[0])).toEqual([
+    expect(rows.slice(0, 2)).toEqual(["Exports", "Sales by rep"]);
+    expect(rows.slice(2).map((row) => row[0])).toEqual([
       "Order reports",
       "Purchase reports",
       "Production reports",

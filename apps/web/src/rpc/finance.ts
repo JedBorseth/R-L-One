@@ -1,4 +1,4 @@
-import type { InvoiceExportPayload, IsoDate } from "@rl-one/domain";
+import type { InvoiceExportPayload, IsoDate, SalesByRepPayload } from "@rl-one/domain";
 import { wholeListAtom } from "@/lib/paged-list";
 import { invoicesKey } from "@/rpc/invoices";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -51,6 +51,17 @@ export const itemAccountsAtom = RlOneClient.query("listItemAccounts", undefined,
   reactivityKeys: [incomeAccountRulesKey, keys.referenceCodes],
 });
 export const setItemAccountsAtom = RlOneClient.mutation("setItemAccounts");
+
+/** Sales by rep changes with the invoices, a rep's name or percentage, and the words left out. */
+export const commissionSettingsKey = "commissionSettings";
+export const salesByRepQuery = (input: SalesByRepPayload) =>
+  RlOneClient.query("salesByRep", input, {
+    reactivityKeys: [invoicesKey, keys.referenceCodes, commissionSettingsKey],
+  });
+export const commissionSettingsAtom = RlOneClient.query("getCommissionSettings", undefined, {
+  reactivityKeys: [commissionSettingsKey],
+});
+export const setCommissionSettingsMutation = RlOneClient.mutation("setCommissionSettings");
 
 export const amendIssuedInvoiceMutation = RlOneClient.mutation("amendIssuedInvoice");
 export const invoiceAmendmentsAtom = (invoiceNo: number) =>

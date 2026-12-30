@@ -52,6 +52,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       converted_at converted_by converted_without_checks po_required next_item_no
       delivery_method delivery_window freight_terms call_ahead call_ahead_note house_account
       email_proof_of_delivery signed_bol_required merged_into_code merged_at merged_by
+      prepay_orders
     `),
     contact: fields(`
       address_lines postcode phone fax email credit_limit credit_status payment_terms city
@@ -102,7 +103,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     contact: fields("address_lines postcode phone city region country latitude longitude"),
   },
   supplier_contacts: {
-    open: fields("id supplier_code is_main"),
+    open: fields("id supplier_code is_main is_remittance"),
     contact: fields(`
       surname forename salutation job_title phone mobile email notes fax contact_code
     `),
@@ -188,7 +189,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     open: fields(`
       price_unit id quote_no quote_type customer_code title quote_date valid_days status
       lost_reason_code lost_note sent_at decided_at customer_notes internal_notes notes_doc
-      approval_status spec_id sales_order_no created_by description quote_code requote_of_id
+      approval_status approval_asked spec_id sales_order_no created_by description quote_code requote_of_id
       family_id requote_reason win_rating_pct item_no item_version our_ref your_ref join_type
       printed copy_hidden_quantities copy_show_delivered copy_note copy_special_instructions
       copy_approved_by ai_source_file ai_converted_at ai_confidence ai_reviewed_at
@@ -230,6 +231,12 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     `),
     price: fields("old_price new_price price_source price_increase_id pre_increase_price"),
   },
+  order_payments: {
+    open: fields(`
+      id order_no received_on reference note created_by removed_at removed_by removed_reason
+    `),
+    price: fields("amount"),
+  },
   sales_order_call_offs: {
     open: fields("id sales_order_line_id seq due_on promised_on quantity reference created_by"),
   },
@@ -257,7 +264,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       job_sheet_printed_at completed_at created_by kit_wo_no completion_reason auto_completed
       board_required_on board_no_overage board_overage_pct spec_sample_id
       board_issue_completed_at job_sheet_void_note roll_waste_ft held_at held_by hold_reason rush
-      split_from_wo_no merged_into_wo_no
+      split_from_wo_no merged_into_wo_no customer_return_line_id
     `),
     cost: fields("unit_cost"),
   },
@@ -354,8 +361,9 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       credited_invoice_id invoice_date customer_po narrative currency_code return_goods status
       issued_at posted_at posting_ref created_by haulier note_no credit_ref invoice_only
       period_year_no period_no exchange_rate price_hold_at price_hold_by po_waived_reason
-      po_waived_at po_waived_by
+      po_waived_at po_waived_by customer_tax_number rep_code
     `),
+    contact: fields("bill_to ship_to payment_terms"),
     price: fields("goods_total tax_total total price_hold_reason"),
   },
   invoice_lines: {
@@ -363,7 +371,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       price_unit_code plussage_pct discount_pct price_credit id invoice_id line_no
       sales_order_line_id despatch_line_id credited_line_id part_id description quantity
       tax_code tax_rate_pct is_charge sales_order_charge_id sales_order_no customer_po
-      space_before income_account bills_ahead prebill_released_qty delivery_ref
+      space_before income_account bills_ahead prebill_released_qty delivery_ref added_by_hand
     `),
     price: fields("price goods_value tax_value"),
     cost: fields("cost_price"),
@@ -413,10 +421,14 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       cancelled_at cancelled_by cancel_reason
     `),
   },
+  pallet_credits: {
+    open: fields("despatch_no quantity credit_note_id reason settled_by settled_at"),
+  },
   customer_returns: {
     open: fields(`
       id despatch_no customer_code returned_on reason notes location_code reopen_lines
-      credit_note_id created_by cancelled_at cancelled_by cancel_reason
+      credit_note_id created_by cancelled_at cancelled_by cancel_reason no_credit_reason
+      no_credit_by no_credit_at
     `),
   },
   customer_return_lines: {
@@ -560,12 +572,15 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     open: fields(`
       id name address_lines city region postcode country phone email tax_registrations
       payment_instructions stock_board_overage_pct yield_tolerance_pct trim_min_sheets
-      trim_min_width_16ths trim_min_length_16ths ink_count_days
+      trim_min_width_16ths trim_min_length_16ths ink_count_days prepay_orders_default
     `),
     price: fields("revenue_per_labour_hour_target"),
   },
+  province_tax_codes: { open: fields("tax_code") },
   system_parameters: {
-    open: fields("id sales_lead_days purchase_lead_days send_for_board_decision"),
+    open: fields(
+      "id sales_lead_days purchase_lead_days send_for_board_decision commission_excluded_words",
+    ),
   },
   // `attributes` go through `hiddenAttributes` as well: some kinds have a price in them.
   reference_codes: { open: fields("kind code description attributes sort_order active") },

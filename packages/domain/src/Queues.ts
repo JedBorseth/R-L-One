@@ -92,6 +92,12 @@ export const WorkQueues = Schema.Struct({
    * `invoices.issue`).
    */
   deliveriesWithProblem: Schema.NullOr(Schema.Int),
+  /** Goods customers sent back that nobody has credited, nor said need no credit (`invoices.credit`). */
+  returnsToCredit: Schema.NullOr(Schema.Int),
+  /** BOLs drivers collected empty pallets on, waiting for a credit or a reason (`invoices.credit`). */
+  palletsToCredit: Schema.NullOr(Schema.Int),
+  /** Open orders to be paid for before they ship, with no payment recorded (`credit.override`). */
+  ordersToPrepay: Schema.NullOr(Schema.Int),
   /** Customers' quote and order requests waiting for an answer (`estimating.edit`). */
   customerRequests: Schema.NullOr(Schema.Int),
   /** Open CRM tasks assigned to the signed-in user, due on or before `asOf` (`sales.edit`). */
@@ -171,6 +177,9 @@ export const QUEUE_PERMISSIONS = {
   despatchesMissingProof: "despatch.edit",
   // Despatch take the goods back, the order desk talk to the customer, accounts credit them.
   deliveriesWithProblem: ["despatch.edit", "orders.edit", "invoices.issue"],
+  returnsToCredit: "invoices.credit",
+  palletsToCredit: "invoices.credit",
+  ordersToPrepay: "credit.override",
   customerRequests: "estimating.edit",
   myCrmTasksDue: "sales.edit",
   quotesAwaitingReply: "estimating.edit",

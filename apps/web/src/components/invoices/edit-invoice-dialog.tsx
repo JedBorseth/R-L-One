@@ -3,7 +3,7 @@ import type { InvoiceDetail, InvoiceLine } from "@rl-one/domain";
 import { roundLinePrice } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertCircleIcon, Loader2Icon } from "lucide-react";
+import { AlertCircleIcon, Loader2Icon, PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
@@ -36,6 +36,7 @@ import { formatMoney, formatNumber, formatRate } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { cn } from "@/lib/utils";
 import {
+  chargeItemsAtom,
   invoiceKey,
   invoicesKey,
   invoiceTaxCodesAtom,
@@ -45,7 +46,8 @@ import {
 /**
  * A pending despatch or manual invoice can be corrected before accounting issues it: the
  * customer's PO and notes, each line's price, tax code and PO, a charge's quantity (how many
- * pallets), and the blank gap printed above a line (layout only, it changes no value). An issued invoice is
+ * pallets), and the blank gap printed above a line (layout only, it changes no value). A charge
+ * that was forgotten can be added, and one added here taken off again. An issued invoice is
  * amended (`amend-invoice-dialog.tsx`) or credited, and a credit note is voided and raised again.
  */
 export const canEditInvoice = (invoice: InvoiceDetail) =>
@@ -61,7 +63,21 @@ interface LineDraft {
   incomeAccount: string;
 }
 
+/** A line to add: a charge item (Setup > Codes), or one typed. */
+interface NewLine {
+  readonly key: number;
+  /** "" = typed. */
+  chargeType: string;
+  description: string;
+  quantity: string;
+  price: string;
+  taxCode: string;
+  incomeAccount: string;
+}
+
 const NO_TAX = "__none__";
+/** Select value for a new line that is typed, not a charge item. */
+const TYPED = "__typed__";
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 export function EditInvoiceDialog({
@@ -80,8 +96,8 @@ export function EditInvoiceDialog({
           <DialogTitle>Edit invoice {invoice.invoiceNo}</DialogTitle>
           <DialogDescription>
             Not issued yet, so it can still be corrected. Goods, tax and the total are worked out
-            again when you save. Once issued it is amended with a reason until it is posted, and
-            after that corrected by a credit note.
+            again when you save. Add a charge that was forgotten with Add charge. Once issued it is
+            amended with a reason until it is posted, and after that corrected by a credit note.
           </DialogDescription>
         </DialogHeader>
         {open && <EditInvoiceForm invoice={invoice} onDone={() => onOpenChange(false)} />}
@@ -121,6 +137,11 @@ function EditInvoiceForm({
     ),
   );
   const [lines, setLines] = useState(opened);
+  const charges = AsyncResult.getOrElse(useAtomValue(chargeItemsAtom), () => []);
+  const [added, setAdded] = useState<ReadonlyArray<NewLine>>([]);
+  /** Lines added here before and now taken off. */
+  const [removed, setRemoved] = useState<ReadonlySet<number>>(new Set());
+  const kept = invoice.lines.filter((line) => !removed.has(line.id));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const per = new Map(invoice.priceUnits.map((u) => [u.code, u.perValue]));
@@ -147,21 +168,69 @@ function EditInvoiceForm({
     const goods = round2(priced);
     return { goods, tax: round2((goods * rateOf(draft.taxCode, line)) / 100) };
   };
-  const totals = invoice.lines.reduce(
-    (sum, line) => {
-      const value = lineValue(line, lines[line.id]!);
-      return value === null
-        ? sum
-        : { goods: sum.goods + value.goods, tax: round2(sum.tax + value.tax) };
-    },
+  const newLineValue = (line: NewLine) => {
+    const quantity = Number(line.quantity);
+    const price = roundLinePrice(Number(line.price));
+    if (line.quantity.trim() === "" || line.price.trim() === "") return null;
+    if (!Number.isFinite(quantity) || !Number.isFinite(price)) return null;
+    const goods = round2(round2(quantity) * price);
+    const rate = line.taxCode === NO_TAX ? 0 : (taxCodeRate(taxCodes, line.taxCode) ?? 0);
+    return { goods, tax: round2((goods * rate) / 100) };
+  };
+  const totals = [
+    ...kept.map((line) => lineValue(line, lines[line.id]!)),
+    ...added.map(newLineValue),
+  ].reduce<{ goods: number; tax: number }>(
+    (sum, value) =>
+      value === null ? sum : { goods: sum.goods + value.goods, tax: round2(sum.tax + value.tax) },
     { goods: 0, tax: 0 },
   );
 
   const setLine = (id: number, change: Partial<LineDraft>) =>
     setLines((current) => ({ ...current, [id]: { ...current[id]!, ...change } }));
 
+  // A new line starts at the tax code of the invoice's other lines: they go to the same place.
+  const usualTax = invoice.lines[0]?.taxCode ?? NO_TAX;
+  const addLine = () =>
+    setAdded((current) => [
+      ...current,
+      {
+        key: (current.at(-1)?.key ?? 0) + 1,
+        chargeType: "",
+        description: "",
+        quantity: "1",
+        price: "",
+        taxCode: usualTax,
+        incomeAccount: "",
+      },
+    ]);
+  const setNew = (key: number, change: Partial<NewLine>) =>
+    setAdded((current) =>
+      current.map((line) => (line.key === key ? { ...line, ...change } : line)),
+    );
+  /** A charge item fills in what it is set up with; every value stays editable. */
+  const pickCharge = (key: number, code: string) => {
+    const charge = charges.find((c) => c.code === code);
+    if (!charge) {
+      setNew(key, { chargeType: "" });
+      return;
+    }
+    const { price, taxCode, incomeAccount } = charge.attributes;
+    // Its price is in Canadian dollars.
+    const rate = invoice.currencyCode === "CAD" ? null : invoice.exchangeRate;
+    setNew(key, {
+      chargeType: code,
+      description: charge.description,
+      price: typeof price === "number" ? String(rate === null ? price : round2(price / rate)) : "",
+      taxCode: typeof taxCode === "string" ? taxCode : usualTax,
+      incomeAccount: typeof incomeAccount === "string" ? incomeAccount : "",
+    });
+  };
+
   useDirtyDialog(
-    customerPo !== invoice.customerPo ||
+    added.length > 0 ||
+      removed.size > 0 ||
+      customerPo !== invoice.customerPo ||
       narrative !== invoice.narrative ||
       JSON.stringify(lines) !== JSON.stringify(opened),
   );
@@ -169,7 +238,7 @@ function EditInvoiceForm({
   const submit = async () => {
     setError(null);
     const changes = [];
-    for (const line of invoice.lines) {
+    for (const line of kept) {
       const draft = lines[line.id]!;
       const price = Number(draft.price);
       if (draft.price.trim() === "" || !Number.isFinite(price) || price < 0) {
@@ -198,6 +267,32 @@ function EditInvoiceForm({
       };
       if (Object.keys(change).length > 1) changes.push(change);
     }
+    const addLines = [];
+    for (const [index, line] of added.entries()) {
+      const name = `New line ${index + 1}`;
+      const quantity = Number(line.quantity);
+      const price = Number(line.price);
+      if (line.description.trim() === "") {
+        setError(`${name} needs a description.`);
+        return;
+      }
+      if (line.quantity.trim() === "" || !Number.isFinite(quantity) || quantity <= 0) {
+        setError(`${name} needs a quantity over 0.`);
+        return;
+      }
+      if (line.price.trim() === "" || !Number.isFinite(price) || price < 0) {
+        setError(`${name} needs a price of 0 or more.`);
+        return;
+      }
+      addLines.push({
+        ...(line.chargeType === "" ? {} : { chargeType: line.chargeType }),
+        description: line.description.trim(),
+        quantity,
+        price,
+        ...(line.taxCode === NO_TAX ? {} : { taxCode: line.taxCode }),
+        ...(line.incomeAccount === "" ? {} : { incomeAccount: line.incomeAccount }),
+      });
+    }
     setBusy(true);
     const exit = await update({
       payload: {
@@ -205,6 +300,8 @@ function EditInvoiceForm({
         ...(customerPo.trim() !== invoice.customerPo ? { customerPo: customerPo.trim() } : {}),
         ...(narrative.trim() !== invoice.narrative ? { narrative: narrative.trim() } : {}),
         lines: changes,
+        ...(addLines.length > 0 ? { addLines } : {}),
+        ...(removed.size > 0 ? { removeLineIds: [...removed] } : {}),
       },
       reactivityKeys: [invoicesKey, invoiceKey(invoice.invoiceNo)],
     });
@@ -220,6 +317,9 @@ function EditInvoiceForm({
   };
 
   const someOrders = invoice.lines.some((line) => line.orderNo !== null);
+  const someGaps = invoice.lines.length > 1;
+  // Only a line added by hand can come off: the others bill what was despatched.
+  const someTakeOff = added.length > 0 || kept.some((line) => line.addedByHand);
 
   return (
     <form
@@ -261,7 +361,7 @@ function EditInvoiceForm({
               <th className="text-left">Item</th>
               <th className={cn(fillColumn, "text-left")}>Description</th>
               {someOrders && <th className="text-left">Order</th>}
-              {invoice.lines.length > 1 && <th className="text-center">Gap above</th>}
+              {someGaps && <th className="text-center">Gap above</th>}
               <th className="text-left">Income account</th>
               <th className="text-right">Quantity</th>
               <th className="text-right">Price</th>
@@ -269,10 +369,15 @@ function EditInvoiceForm({
               <th className="text-left">Tax code</th>
               <th className="text-left">PO</th>
               <th className="text-right">Goods</th>
+              {someTakeOff && (
+                <th>
+                  <span className="sr-only">Take off</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
-            {invoice.lines.map((line, index) => {
+            {kept.map((line, index) => {
               const draft = lines[line.id]!;
               const value = lineValue(line, draft);
               return (
@@ -296,7 +401,7 @@ function EditInvoiceForm({
                     </td>
                   )}
                   {/* Nothing prints above the first line, so it has no gap to set. */}
-                  {invoice.lines.length > 1 && (
+                  {someGaps && (
                     <td className="text-center">
                       {index > 0 && (
                         <Checkbox
@@ -394,12 +499,157 @@ function EditInvoiceForm({
                   <td className="text-right tabular">
                     {value === null ? "—" : formatMoney(value.goods)}
                   </td>
+                  {someTakeOff && (
+                    <td>
+                      {line.addedByHand && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-8"
+                          aria-label={`Take off line ${line.lineNo}`}
+                          onClick={() => setRemoved((current) => new Set([...current, line.id]))}
+                        >
+                          <XIcon />
+                        </Button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+            {added.map((line, index) => {
+              const value = newLineValue(line);
+              const name = `new line ${index + 1}`;
+              return (
+                <tr key={`new-${line.key}`} className="border-t [&>td]:px-2 [&>td]:py-1.5">
+                  <td />
+                  <td>
+                    {charges.length > 0 && (
+                      <Select
+                        value={line.chargeType || TYPED}
+                        onValueChange={(code) => pickCharge(line.key, code)}
+                      >
+                        <SelectTrigger
+                          aria-label={`Charge item, ${name}`}
+                          size="sm"
+                          className="w-40"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={TYPED}>Typed</SelectItem>
+                          {charges.map((c) => (
+                            <SelectItem key={c.code} value={c.code}>
+                              {c.description ? `${c.code} · ${c.description}` : c.code}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </td>
+                  <td>
+                    <Input
+                      aria-label={`Description, ${name}`}
+                      className="h-8 min-w-48"
+                      maxLength={500}
+                      placeholder="What it is for"
+                      value={line.description}
+                      onChange={(e) => setNew(line.key, { description: e.target.value })}
+                    />
+                  </td>
+                  {someOrders && <td />}
+                  {someGaps && <td />}
+                  <td>
+                    <IncomeAccountSelect
+                      className="h-8 w-44 text-xs"
+                      label={`Income account, ${name}`}
+                      accounts={accounts}
+                      value={line.incomeAccount}
+                      onChange={(incomeAccount) => setNew(line.key, { incomeAccount })}
+                    />
+                  </td>
+                  <td>
+                    <Input
+                      aria-label={`Quantity, ${name}`}
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      className="ml-auto h-8 w-20 text-right tabular"
+                      value={line.quantity}
+                      onChange={(e) => setNew(line.key, { quantity: e.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <Input
+                      aria-label={`Price, ${name}`}
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      className="h-8 w-24 text-right tabular"
+                      value={line.price}
+                      onChange={(e) => setNew(line.key, { price: e.target.value })}
+                    />
+                  </td>
+                  <td />
+                  <td>
+                    <Select
+                      value={line.taxCode}
+                      onValueChange={(taxCode) => setNew(line.key, { taxCode })}
+                    >
+                      <SelectTrigger aria-label={`Tax code, ${name}`} size="sm" className="w-36">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {line.taxCode === NO_TAX && (
+                          <SelectItem value={NO_TAX}>The customer's</SelectItem>
+                        )}
+                        {taxCodes
+                          .filter((t) => t.active || t.code === line.taxCode)
+                          .map((t) => (
+                            <SelectItem key={t.code} value={t.code}>
+                              {taxCodeLabel(taxCodes, t.code)}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </td>
+                  <td />
+                  <td className="text-right tabular">
+                    {value === null ? "—" : formatMoney(value.goods)}
+                  </td>
+                  <td>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-8"
+                      aria-label={`Take off ${name}`}
+                      onClick={() =>
+                        setAdded((current) => current.filter((l) => l.key !== line.key))
+                      }
+                    >
+                      <XIcon />
+                    </Button>
+                  </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="justify-self-start"
+        onClick={addLine}
+      >
+        <PlusIcon />
+        Add charge
+      </Button>
 
       <dl className="ml-auto grid w-64 gap-1 text-sm">
         <div className="flex justify-between">

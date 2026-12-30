@@ -14,6 +14,8 @@ import { Button } from "@/components/ui/button";
 export interface MadePdf {
   readonly blob: Blob;
   readonly pageCount: number;
+  /** What was left out of it, each a sentence to show above it. */
+  readonly leftOut?: ReadonlyArray<string>;
 }
 
 export type PdfState =

@@ -51,6 +51,10 @@ export const RPC_PERMISSIONS = {
   // What order entry and Convert start with: anyone may read them.
   getOrderEntrySettings: "signedIn",
   setOrderEntrySettings: "setup.edit",
+  // Tax by province. Delivery addresses show the code their goods will take.
+  listProvinceTaxCodes: "signedIn",
+  saveProvinceTaxCodes: "setup.edit",
+  taxForShipTo: "sales.view",
   // The company's own details print on every document (invoices, despatch notes, quotes).
   getCompanySettings: "signedIn",
   // Only admins change the company's legal details and tax numbers; `users.manage` is the
@@ -128,7 +132,7 @@ export const RPC_PERMISSIONS = {
   customerListSummary: "sales.view",
   getCustomer: "sales.view",
   // Credit is accounting's: the handlers also ask for `credit.edit` to set or change the
-  // credit status, credit limit or payment terms.
+  // credit status, prepaid orders, credit limit or payment terms.
   createCustomer: "sales.edit",
   updateCustomer: "sales.edit",
   recordOnboardingCheck: "sales.edit",
@@ -323,6 +327,9 @@ export const RPC_PERMISSIONS = {
   changeOrderCustomer: "orders.edit",
   listOrdersWithPo: "orders.view",
   setOrderPriceHold: "orders.edit",
+  // Payment before shipping: accounts take the money, so they release the order.
+  recordOrderPayment: "credit.override",
+  removeOrderPayment: "credit.override",
   // Using the new item's price without `prices.edit` asks for it instead (checked in the handler).
   changeOrderLineItem: "orders.edit",
   previewOrderLineItemChange: "orders.edit",
@@ -348,6 +355,7 @@ export const RPC_PERMISSIONS = {
   productionValuation: "costs.view",
   // Gross profit by job: what each job sold for is null without `prices.view`.
   jobProfit: "costs.view",
+  redoCosts: "costs.view",
   // The downtime cost is null for staff without `costs.view`.
   productionDowntime: "production.view",
   productionWaste: "production.view",
@@ -578,6 +586,7 @@ export const RPC_PERMISSIONS = {
   // and credit notes and correct them; accounting marks one posted once it is keyed, as for
   // sales invoices.
   listUnallocatedReceipts: "purchasing.view",
+  receivedNotInvoiced: "purchasing.view",
   listPurchaseVariances: "purchasing.view",
   listUnbilledPurchaseCharges: "purchasing.view",
   listLandedCosts: "purchasing.view",
@@ -743,12 +752,19 @@ export const RPC_PERMISSIONS = {
   setDespatchDelivery: "despatch.edit",
   // Customer returns: despatch records what came back; crediting it is a credit note.
   recordCustomerReturn: "despatch.edit",
+  /** It raises jobs for an order, as entering one does. */
+  makeReturnReplacements: "orders.edit",
   cancelCustomerReturn: "despatch.edit",
   listCustomerReturns: "despatch.view",
   pageCustomerReturns: "despatch.view",
   getCustomerReturn: "despatch.view",
   creditCustomerReturn: "invoices.credit",
   linkCustomerReturnCredit: "invoices.credit",
+  setCustomerReturnNoCredit: "invoices.credit",
+  // Empty pallets drivers collect: whether they earn a credit is accounts' to say.
+  pagePalletCollections: "invoicing.view",
+  listPalletBalances: "invoicing.view",
+  settlePalletCollection: "invoices.credit",
   // Complaints: the office answers them with the orders. Linking changes nothing on the return,
   // job or credit note itself.
   createComplaint: "orders.edit",
@@ -903,6 +919,11 @@ export const RPC_PERMISSIONS = {
   setIncomeAccountRule: ["setup.edit", "invoicing.edit"],
   listItemAccounts: "invoicing.view",
   setItemAccounts: ["setup.edit", "invoicing.edit"],
+  // What reps are paid: Accounts, Manager and Admin only. Not Sales, who see other margins, nor
+  // the order desk, who issue invoices.
+  salesByRep: "periods.close",
+  getCommissionSettings: "setup.view",
+  setCommissionSettings: "setup.edit",
   amendIssuedInvoice: "invoices.amend",
   listInvoiceAmendments: "invoicing.view",
   // Who let which account on stop through is a credit-control matter.
@@ -979,6 +1000,9 @@ export const RPC_PERMISSIONS = {
   applyPriceIncrease: "prices.edit",
   undoPriceIncrease: "prices.edit",
   priceIncreaseLetters: "prices.view",
+  listIncreaseOrderLines: "prices.view",
+  raiseOrderLinePrices: "prices.edit",
+  keepOrderLinePrices: "prices.edit",
 
   // Queues: whose turn it is. Each count is null for staff without the permission of the
   // action that clears it (`QUEUE_PERMISSIONS`), so anyone signed in may ask.

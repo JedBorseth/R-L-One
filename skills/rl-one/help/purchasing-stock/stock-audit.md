@@ -24,9 +24,10 @@ it the page says so). See [Adjust stock](adjust-stock.md); the adjustment then s
 
 ## Filters and columns
 
-Filter by **Type**, **From** / **To** dates and part.
+Filter by **Type**, **From** / **To** dates (by **Date**) and part.
 
-Columns: **When**, **Part**, **Pallet**, **Type**, **Unit cost** (costs only), **Reference**,
+Columns: **Date** (the day it happened, from its receipt, BOL, issue or adjustment; stock value at a
+date goes by it), **Keyed** (when it was entered), **Part**, **Pallet**, **Type**, **Unit cost** (costs only), **Reference**,
 **Reason code**, **Reason**, **By** (who made the movement; blank for imported history),
 **Adjustment** (how much the movement added or took away, whatever its type) and **Stock on hand**
 (the part's stock after the movement).

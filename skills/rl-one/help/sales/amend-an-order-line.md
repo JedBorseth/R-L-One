@@ -22,7 +22,12 @@ an **open** line. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin),
    they know. **Customer asked** and **Date was entered wrong** make it the new promise; for any
    other reason, on-time shipping still counts from the day first promised.
 3. **Job**: tick **Change the job quantity to …** and **Move the job's due date to …** for the
-   job to follow. Leave unticked to change the line alone.
+   job to follow. Leave unticked to change the line alone. If its job sheet is already printed, the
+   dialog says changing the job makes that copy void: reprint it.
+   - When the new quantity is exactly what has shipped, nothing is left to make, and **Close job …:
+     everything ordered has shipped** is ticked instead. A job nothing was done on is cancelled; a
+     started one is completed as it stands. If it made boxes that didn't ship, say where they go
+     (**Write them off to waste** or **Keep them as free stock**). Untick it to leave the job open.
 4. **Trip**: when the line is planned on a delivery trip and you change its due date, the dialog
    says **Planned on RT-…** with the trip's day. **Take it off RT-…** is ticked: the line goes
    back to unplanned, ready to plan again for the new date. Untick it to leave the line on the
@@ -33,10 +38,15 @@ an **open** line. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin),
    - **Another price**: type a **New price**. One that nothing on file gives marks the line
      **Price typed** ([typed prices](how-a-line-is-priced.md#typed-prices)).
 
+   When the new quantity moves other lines for the same item to another price break, they are listed
+   ("Line 2 · 400: $1.500 ea → $2.000 ea"). Pick **Re-price it too** or **Keep its price**. It
+   starts with whatever you chose for this line: re-pricing one re-prices them all.
+
    While a new item's price for the line awaits approval, only someone with `prices.edit`
    (Order desk, Quoting, Manager, Admin) can change the price; for anyone else it is kept.
 6. If anything is on order for the line (a bought-in PO line, board for the job), **On order for
    this line** offers each at its new quantity, ticked. Untick any that should stay as they are.
+   When the job is closing, it offers to cancel the board on order for it.
 7. **Reason** (optional): kept on the line's history.
 8. Press **Save amendment**. "Line n amended" confirms it, with "It was taken off RT-…" when
    the line left its trip.
@@ -50,6 +60,10 @@ the customer for you.
 
 ## Good to know
 
+- Production is told of a new quantity or date, whether the job follows or not. A sheet printed
+  before is void: the job page and the tablets say **Reprint needed** until it is printed again
+  ([Print job sheets](../production/print-job-sheets.md)). A new due date voids it only before the
+  job starts.
 - The cost price follows the quantity, and the dialog shows it changing.
 - A kit line lists what the change does to each component.
 - A new quantity or price that takes the line below its minimum order value asks you to accept

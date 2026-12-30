@@ -1,5 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { SalesOrderLine } from "@rl-one/domain";
+import { LINE_INSTRUCTION_LABELS } from "@rl-one/domain/literals";
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -19,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { moneyUnit } from "@/lib/format";
 import { readPalletPrice } from "@/lib/pallet-charge";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey, updateOrderLineAtom } from "@/rpc/orders";
@@ -174,7 +176,7 @@ function DetailsForm({
       </div>
       {canPrice && (
         <div className="grid gap-2">
-          <Label htmlFor={`${id}-pallet`}>Price per pallet ($)</Label>
+          <Label htmlFor={`${id}-pallet`}>Price per pallet ({moneyUnit(line.currencyCode)})</Label>
           <Input
             id={`${id}-pallet`}
             value={palletText}
@@ -200,20 +202,20 @@ function DetailsForm({
         />
         <FlagField
           id={`${id}-exact`}
-          label="Exact quantity"
+          label={LINE_INSTRUCTION_LABELS.exactQty}
           hint="Ship no more than ordered: no over/under allowance."
           checked={exactQty}
           onChange={setExactQty}
         />
         <FlagField
           id={`${id}-disposable`}
-          label="Disposable pallets"
+          label={LINE_INSTRUCTION_LABELS.disposablePallets}
           checked={disposablePallets}
           onChange={setDisposablePallets}
         />
         <FlagField
           id={`${id}-flats`}
-          label="V on flats"
+          label={LINE_INSTRUCTION_LABELS.vOnFlats}
           checked={vOnFlats}
           onChange={setVOnFlats}
         />

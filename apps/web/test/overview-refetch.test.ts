@@ -52,6 +52,7 @@ const answers: Record<string, (payload: Record<string, unknown>) => unknown> = {
       rate: null,
     },
     revenuePerLabourHour: null,
+    redos: null,
   }),
   invoiceSummary: () => ({
     months: [],

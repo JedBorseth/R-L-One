@@ -78,7 +78,7 @@ import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
-import { Sequences } from "../shared/Sequences.ts";
+import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { type ReceiveInput, StockLedger } from "../shared/StockLedger.ts";
 import {
   attachNeeds,
@@ -1822,6 +1822,7 @@ export class PurchasingRepo extends Context.Service<
 
       const createPurchaseOrder = Effect.fn("PurchasingRepo.createPurchaseOrder")(
         function* (input: CreatePurchaseOrderInput) {
+          yield* holdNumbers(sql, "purchase");
           const [supplier] = yield* sql`
             SELECT code, currency_code AS "currencyCode", inactive
             FROM suppliers WHERE code = ${input.supplierCode}
@@ -2421,6 +2422,7 @@ export class PurchasingRepo extends Context.Service<
       const receiveInTransaction = Effect.fn("PurchasingRepo.receiveInTransaction")(function* (
         input: ReceiveGoodsInput,
       ) {
+        yield* holdNumbers(sql, "grn");
         const earlier = yield* replay(input.idempotencyKey, input.poNo);
         if (earlier) return earlier;
         yield* lockHeader(input.poNo);
@@ -2435,6 +2437,7 @@ export class PurchasingRepo extends Context.Service<
             message: "Goods can't be received on a date still to come",
           });
         }
+        const receivedOn = input.receivedOn ?? businessDate();
         const locked = yield* lockLines(ids);
         const byId = new Map(locked.map((l) => [l.id, l]));
         for (const request of input.lines) {
@@ -2547,7 +2550,7 @@ export class PurchasingRepo extends Context.Service<
             INSERT INTO goods_receipts (grn_no, po_no, supplier_advice_no, received_on,
                                         idempotency_key, created_by)
             VALUES (${grnNo}, ${input.poNo}, ${input.supplierAdviceNo ?? ""},
-                    coalesce(${input.receivedOn ?? null}::date, current_date),
+                    ${receivedOn}::date,
                     ${input.idempotencyKey ?? null}, ${yield* actorId})
             ON CONFLICT (idempotency_key) DO NOTHING
             RETURNING grn_no AS id
@@ -2631,6 +2634,7 @@ export class PurchasingRepo extends Context.Service<
                 worksOrderNo: line.worksOrderNo,
                 sourceGrnLineId: grnLineId,
                 reference,
+                movedOn: receivedOn,
                 palletReference: `PO ${line.poNo}/${line.lineNo}`,
                 // Board is traced by the PO on its load tag, and rolls by the PO they came on.
                 poRef:

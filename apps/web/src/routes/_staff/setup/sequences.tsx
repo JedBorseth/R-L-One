@@ -11,6 +11,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { useAppForm } from "@/components/form";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { CommissionSettingsForm } from "@/components/setup/commission-settings";
 import { LeadTimesForm } from "@/components/setup/lead-times";
 import { OrderEntrySettingsForm } from "@/components/setup/order-entry-settings";
 import { Button } from "@/components/ui/button";
@@ -113,6 +114,12 @@ function SequencesPage() {
         description="Ticked: every new job that needs board goes to Board decisions, where someone picks stock sheets or a supplier, unless whoever enters the order or converts the quote unticks it. Unticked: jobs go to Board to order unless it is ticked for them."
       >
         <OrderEntrySettingsForm />
+      </Section>
+      <Section
+        title="Commission"
+        description="Sales by rep leaves a charge out of the commission base when its description has one of these words, or its plural. Separate them with commas. Items are never left out."
+      >
+        <CommissionSettingsForm />
       </Section>
     </Page>
   );

@@ -54,6 +54,11 @@ export const ComplaintLink = Schema.Struct({
   no: RowId,
   /** Its own status ("open", "issued"); a return is "recorded" or "cancelled". */
   status: Schema.String,
+  /**
+   * What the material issued to a redo job, or to a redo order's jobs or a return's, has cost,
+   * in Canadian dollars; null for a link with no such job, and without `costs.view`.
+   */
+  material: Schema.NullOr(Schema.Number),
 });
 export type ComplaintLink = typeof ComplaintLink.Type;
 

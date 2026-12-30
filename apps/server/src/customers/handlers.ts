@@ -46,11 +46,11 @@ const each =
     rows.map((row) => redact(user, row));
 
 /**
- * An account's credit status, credit limit and payment terms are accounting's to set
+ * An account's credit status, prepaid orders, credit limit and terms are accounting's to set
  * (`credit.edit`); sales keep the rest of the account (docs/departures.md, "Fixed roles, not
  * security groups").
  */
-const CREDIT_FIELDS = ["creditStatus", "creditLimit", "paymentTerms"] as const;
+const CREDIT_FIELDS = ["creditStatus", "prepayOrders", "creditLimit", "paymentTerms"] as const;
 
 const mayKeepCredit = Effect.gen(function* () {
   if (!(yield* CurrentUser).can("credit.edit")) {
@@ -186,7 +186,7 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
           // A form sends the credit fields it opened with: only a change needs the permission.
           if (CREDIT_FIELDS.some((field) => input[field] !== undefined)) {
             const current = yield* customers.get(input.code);
-            const same = (a: string | number, b: string | number) =>
+            const same = (a: string | number | null, b: string | number | null) =>
               typeof a === "string" && typeof b === "string" ? a.trim() === b.trim() : a === b;
             const changed = CREDIT_FIELDS.some((field) => {
               const value = input[field];

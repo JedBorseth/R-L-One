@@ -74,8 +74,11 @@ export class UnallocatedReceipt extends Schema.Class<UnallocatedReceipt>("Unallo
   unitCost: Schema.Number,
   /** `unallocatedQty` at the PO price, in the PO's currency. */
   unallocatedValue: Schema.Number,
-  /** The same in home currency, at the PO's exchange rate. */
-  homeValue: Schema.Number,
+  /**
+   * The same in home currency, at the PO's exchange rate; null when the PO is in another currency
+   * and has no rate, so what is owed is not known in home currency.
+   */
+  homeValue: Schema.NullOr(Schema.Number),
   currencyCode: Schema.String,
   /**
    * The expense account its invoice line starts with: the PO line's (sundry and tooling lines),
@@ -83,6 +86,21 @@ export class UnallocatedReceipt extends Schema.Class<UnallocatedReceipt>("Unallo
    */
   nominal: Schema.String,
 }) {}
+
+/** Goods received and not invoiced as at a day: the accrual, whose totals cover every line. */
+export class ReceivedNotInvoiced extends Schema.Class<ReceivedNotInvoiced>("ReceivedNotInvoiced")({
+  asOf: IsoDate,
+  /** The oldest receipts first, at most `RECEIVED_NOT_INVOICED_LIMIT` of them. */
+  lines: Schema.Array(UnallocatedReceipt),
+  /** Every line, however many `lines` holds. */
+  lineCount: Schema.Int,
+  /** The home value of every line that has one. */
+  homeTotal: Schema.Number,
+  /** Lines on a PO in another currency with no exchange rate: `homeTotal` leaves them out. */
+  noRateLines: Schema.Int,
+}) {}
+
+export const RECEIVED_NOT_INVOICED_LIMIT = 5000;
 
 /** One line of a supplier invoice: part or all of a receipt line, or a charge. */
 export class PurchaseInvoiceLine extends Schema.Class<PurchaseInvoiceLine>("PurchaseInvoiceLine")({
@@ -322,8 +340,8 @@ export const UnbilledPurchaseCharge = Schema.Struct({
   value: Schema.Number,
   nominal: Schema.String,
   currencyCode: Schema.String,
-  /** In home currency, at the PO's exchange rate. */
-  homeValue: Schema.Number,
+  /** In home currency, at the PO's exchange rate; null when it is in another and has none. */
+  homeValue: Schema.NullOr(Schema.Number),
   /** Some of the PO has come in, so the charge is owed; false while nothing has. */
   received: Schema.Boolean,
 });
@@ -415,6 +433,17 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
       ...Paging,
     },
     success: Schema.Array(UnallocatedReceipt),
+  }),
+  /**
+   * The goods-received-not-invoiced accrual (`PCKp066`) as at the end of a day, default today:
+   * `listUnallocatedReceipts` with the totals of every line.
+   */
+  Rpc.make("receivedNotInvoiced", {
+    payload: {
+      supplierCode: Schema.optionalKey(AccountCode),
+      asOf: Schema.optionalKey(IsoDate),
+    },
+    success: ReceivedNotInvoiced,
   }),
   /** What suppliers billed off the PO price, and their extra charges, by invoice date. */
   Rpc.make("listPurchaseVariances", {

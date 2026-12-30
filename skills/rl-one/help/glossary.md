@@ -75,8 +75,8 @@ People who used the old system may use its words. RL One says:
 - **Credit note**: a negative invoice against an issued or posted one. **Price credit**: a
   credit line for an overcharge.
 - **Credit override**: lets one order or one shipment through for an account on stop.
-- **Credit status**: Clear, Refer, Over limit, Pro forma, New / closed or **On stop**; only On
-  stop blocks orders and shipments.
+- **Credit status**: Clear, Refer, Over limit, Pro forma, New / closed or **On stop**. On stop
+  blocks orders and shipments; Pro forma holds shipments until the order is paid for.
 - **Crew**: the operators on a machine for the week, or on a hand-work job.
 - **CRM task**: a follow-up for someone to do by a date.
 - **Custom sheets** (job board, mill board): board bought for one job at the item's sheet size.

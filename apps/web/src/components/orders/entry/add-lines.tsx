@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Page, PageHeader } from "@/components/app/page";
 import { CashAccountBadge } from "@/components/customers/customer-meta";
 import { addressLabel, useDeliveryAddresses } from "@/components/orders/delivery-address-select";
+import { OtherLines } from "@/components/orders/other-lines";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { useReportEditing } from "@/lib/editing";
 import { formatDate } from "@/lib/format";
@@ -20,6 +21,7 @@ export function AddLines({ order }: { readonly order: SalesOrder }) {
   const entry = useEntryLines();
   const add = useAtomSet(addSalesOrderLinesAtom, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
+  const [repriceOthers, setRepriceOthers] = useState(true);
   const leaving = useRef(false);
   const address = useDeliveryAddresses(order.customerCode)?.find(
     (a) => a.id === order.deliveryAddressId,
@@ -32,7 +34,12 @@ export function AddLines({ order }: { readonly order: SalesOrder }) {
     if (!collected) return;
     setPending(true);
     const exit = await add({
-      payload: { orderNo: order.orderNo, ...collected },
+      payload: {
+        orderNo: order.orderNo,
+        ...collected,
+        // Only lines that were shown: none is re-priced unseen.
+        ...(entry.otherLines.length > 0 ? { repriceOtherLines: repriceOthers } : {}),
+      },
       reactivityKeys: orderEntryKeys,
     });
     setPending(false);
@@ -89,6 +96,13 @@ export function AddLines({ order }: { readonly order: SalesOrder }) {
           orderDate={order.orderDate}
           firstNumber={Math.max(0, ...order.lines.map((l) => l.lineNo)) + 1}
           taken={order.lines.filter((l) => l.status !== "cancelled").map((l) => l.partNo)}
+          notice={
+            <OtherLines
+              lines={entry.otherLines}
+              reprice={repriceOthers}
+              onReprice={setRepriceOthers}
+            />
+          }
           pending={pending}
           saveLabel="Add to order"
           onCancel={() => void back()}

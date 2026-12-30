@@ -54,6 +54,7 @@ import {
   ReceiptIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
+  RotateCcwIcon,
   RouteIcon,
   RulerIcon,
   ScaleIcon,
@@ -850,6 +851,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         icon: BanknoteIcon,
         keywords: ["on stop", "credit check", "override"],
       },
+      {
+        title: "Customer pallets",
+        to: "/finance/pallets",
+        requires: "invoicing.view",
+        icon: PackageOpenIcon,
+        keywords: ["empty pallets", "collected", "pallet credit", "pallet balance"],
+      },
     ],
   },
   {
@@ -870,6 +878,13 @@ export const navSections: ReadonlyArray<NavSection> = [
           "pcks023",
           "pcks027",
         ],
+      },
+      {
+        title: "Sales by rep",
+        to: "/reports/sales-by-rep",
+        requires: "periods.close",
+        icon: TrendingUpIcon,
+        keywords: ["commission", "salesperson", "credit notes", "pckp051"],
       },
       {
         title: "Outstanding orders",
@@ -1000,6 +1015,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["margin", "gp", "job profit", "quoted against actual", "pckp035"],
       },
       {
+        title: "Redo cost",
+        group: productionReports,
+        to: "/reports/redo-cost",
+        requires: "costs.view",
+        icon: RotateCcwIcon,
+        keywords: ["rework", "remake", "redos", "scrapped", "complaints", "material cost"],
+      },
+      {
         title: "Material stock list",
         group: stockReports,
         to: "/reports/material-stock",
@@ -1076,6 +1099,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "setup.view",
         icon: Building2Icon,
         keywords: ["company details", "letterhead", "tax registration", "gst number"],
+      },
+      {
+        title: "Tax by province",
+        group: companySetup,
+        to: "/setup/tax-by-province",
+        requires: "setup.view",
+        icon: PercentIcon,
+        keywords: ["tax codes", "gst", "pst", "hst", "qst", "sales tax", "ship to", "states"],
       },
       {
         title: "Document numbers",

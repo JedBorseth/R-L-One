@@ -63,8 +63,8 @@ comment, and when something important happens to it:
 | Customer | put on stop, taken off stop |
 | Supplier, goods received note, supplier invoice, return, CRM task | comments only |
 
-Other edits, such as a changed date or price, don't notify anyone; see the record's
-[History](record-history.md).
+Other edits, such as a changed date or price, don't notify people watching; see the record's
+[History](record-history.md). Production staff do hear of order changes that reach a job (below).
 
 To see everything you watch, open **Notification settings** → **Watching**. Click a record to open
 it, or **Stop** to stop watching it.
@@ -137,13 +137,16 @@ Edge show an install button in the address bar.
 - **New jobs** reach the bell of staff with the Production / Planning role when somebody else
   enters an order, converts a quote or raises a stock job: "Job 1001", or "3 jobs" for several
   raised together. Push is off until you turn it on.
+- **Changed jobs** reach the same staff when the office changes an order's quantity, due date, item
+  or instructions, or cancels a line: what changed, and whether to reprint the job sheet or take it
+  off the floor. **Changes to records you watch** turns them off.
 - **Quote approvals** reach the bell without watching the quote: approvers hear when one is
   submitted to them, and each working morning of those still waiting; its author hears when it is
   approved, sent back or rejected. See
   [Submit a quote for approval](../estimating/approve-a-quote.md).
 - **Problems with deliveries** reach the customer's rep and whoever entered the order when a load
   was short, damaged or refused, and anyone watching the BOL or the order. With none of those,
-  everyone in Sales / CSR or Order desk is told. See
+  everyone in Sales / CSR or Order desk is told. When goods come back, Accounts is told the return is to credit. See
   [Deliveries with a problem](../despatch-finance/deliveries-with-a-problem.md).
 - **Staff alerts** come from an admin ("Alert from SYSTEM"), to everybody or to the people they picked. The bell shows the whole message and any pictures;
   click it to mark it read. See [Staff alerts](staff-alerts.md).

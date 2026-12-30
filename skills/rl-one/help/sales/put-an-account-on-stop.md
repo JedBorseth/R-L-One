@@ -7,14 +7,14 @@ roles: [sales, accounts, manager, admin]
 
 # Put an account on stop, or lift it
 
-An account's **credit status** tells everyone how it stands with credit control. Only **On
-stop** blocks anything: an account on stop can't take a new order or a shipment.
+An account's **credit status** tells everyone how it stands with credit control. **On
+stop** blocks new orders and shipments; **Pro forma** holds shipments until the order is paid for.
 
 ## Where
 
 Sales → Customers → the account → **Edit** → **Credit, tax and trading** → **Credit status**.
-Changing it, the credit limit or the payment terms needs `credit.edit` (Accounts, Manager,
-Admin). Everyone else who can edit customers sees the three fields greyed out: ask Accounts.
+Changing it, the prepaid orders, the credit limit or the payment terms needs `credit.edit`
+(Accounts, Manager, Admin). Everyone else who can edit customers sees them greyed out: ask Accounts.
 
 ## Steps
 
@@ -32,7 +32,7 @@ To lift a stop, set the status back to **Clear** (or whatever applies) the same 
 | Clear | Trading normally | Nothing. |
 | Refer | Check with accounts before accepting orders | Shown in order entry; does not block. |
 | Over limit | Balance is over the credit limit | Shown in order entry; does not block. |
-| Pro forma | Pays before goods are shipped | Shown; does not block. |
+| Pro forma | Pays before goods are shipped | Orders are taken but can't ship until a [payment is recorded](orders-paid-before-shipping.md): every order, or the first few. |
 | New / closed | No credit account open | Shown; does not block. |
 | On stop | Orders and shipping are refused | New orders, added lines and shipments are refused. |
 
@@ -66,5 +66,6 @@ despatch through").
 
 ## Related
 
+- [Orders paid for before they ship](orders-paid-before-shipping.md)
 - [Edit a customer's details](edit-a-customer.md)
 - [Enter a sales order](enter-a-sales-order.md)

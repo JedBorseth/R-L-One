@@ -51,12 +51,12 @@ import {
 import { COUNTRY_OPTIONS, NO_CODE, useAccountCodeOptions, useTaxCodeOptions } from "./code-choices";
 import { describeCustomerError, failureOf } from "./customer-meta";
 import { restrictionLabels } from "./delivery-restrictions";
-import { AddressTaxWarning } from "./tax-warning";
+import { AddressTaxNote } from "./tax-warning";
 
 export { restrictionLabels } from "./delivery-restrictions";
 
-/** The tax code select's value for "use the customer's". */
-const CUSTOMERS_CODE = "__customer";
+/** The tax code select's value for an address with no code of its own. */
+const BY_PROVINCE = "__province";
 
 export const restrictions = Object.keys(restrictionLabels) as Array<DeliveryRestriction>;
 
@@ -114,7 +114,7 @@ const valuesOf = (a: DeliveryAddress | undefined): AddressForm => ({
   phone: a?.phone ?? "",
   contactName: a?.contactName ?? "",
   contactEmail: a?.contactEmail ?? "",
-  taxCode: a?.taxCode ?? CUSTOMERS_CODE,
+  taxCode: a?.taxCode ?? BY_PROVINCE,
   deliveryCode: a?.deliveryCode ?? NO_CODE,
   zoneCode: a?.zoneCode ?? NO_CODE,
   location: locationText(a?.location ?? null),
@@ -143,7 +143,7 @@ const fieldsOf = (value: AddressForm) => ({
   phone: value.phone.trim(),
   contactName: value.contactName.trim(),
   contactEmail: value.contactEmail.trim(),
-  taxCode: value.taxCode === CUSTOMERS_CODE ? null : value.taxCode,
+  taxCode: value.taxCode === BY_PROVINCE ? null : value.taxCode,
   deliveryCode: value.deliveryCode === NO_CODE ? null : value.deliveryCode,
   zoneCode: value.zoneCode === NO_CODE ? null : value.zoneCode,
   location: locationOf(value.location),
@@ -393,11 +393,8 @@ function AddressFields({
           {(f) => (
             <f.SelectField
               label="Tax code"
-              description="Goods delivered here are taxed at this code."
-              options={[
-                { value: CUSTOMERS_CODE, label: "The customer's tax code" },
-                ...taxCodes.options,
-              ]}
+              description="By province: the customer's code in its own province, else the one in Setup."
+              options={[{ value: BY_PROVINCE, label: "By province" }, ...taxCodes.options]}
             />
           )}
         </form.AppField>
@@ -410,12 +407,12 @@ function AddressFields({
         })}
       >
         {({ region, country, taxCode }) => (
-          <AddressTaxWarning
+          <AddressTaxNote
             customerCode={customerCode}
             address={{
               region,
               country,
-              taxCode: taxCode === CUSTOMERS_CODE ? null : taxCode,
+              taxCode: taxCode === BY_PROVINCE ? null : taxCode,
             }}
           />
         )}

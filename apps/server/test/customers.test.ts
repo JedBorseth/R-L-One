@@ -77,6 +77,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
         { creditLimit: 9000 },
         { creditStatus: "refer" as const },
         { paymentTerms: "90 days" },
+        { prepayOrders: 1 },
       ]) {
         const refused = yield* client.updateCustomer({ code, ...change }).pipe(sales, Effect.flip);
         expect(refused).toMatchObject({ _tag: "Forbidden", permission: "credit.edit" });

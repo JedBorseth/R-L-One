@@ -331,6 +331,25 @@ test.describe("approval", () => {
       await expect(drawer).toBeHidden();
       await expect(waiting).toHaveCount(0);
 
+      // An approver's own quote needs no approval, but can be submitted for it.
+      const own = await newQuote(request, {
+        quoteType: "partition",
+        customerCode: customer.code,
+      });
+      await openQuote(page, own);
+      await expect(sendButton(page)).toBeEnabled();
+      await page.getByRole("button", { name: "More actions" }).click();
+      await page.getByRole("menuitem", { name: "Submit for approval" }).click();
+      const ownDialog = page.getByRole("dialog", {
+        name: `Submit quote ${own.reference} for approval`,
+      });
+      await expect(ownDialog).toContainText("This quote needs no approval");
+      await ownDialog.getByRole("button", { name: "Submit for approval" }).click();
+      await expect(approverBar).toContainText("Waiting for approval");
+      await expect(sendButton(page)).toBeDisabled();
+      await page.goto("/quotes?tab=approval");
+      await expect(page.getByRole("row").filter({ hasText: own.reference })).toBeVisible();
+
       await authorPage.reload();
       await expect(bar).toContainText("Approved by");
       await expect(authorPage.getByRole("textbox", { name: "Partition height" })).toHaveValue("20");

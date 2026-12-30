@@ -35,6 +35,7 @@ that day has the old values.
 ## What's in the file
 
 One row per invoice line, with the invoice's values: invoice no, type, status, invoice date,
+terms and due date (as the invoice was issued; empty on credit notes),
 posting date, posting reference, period, customer code and name, currency, **exchange rate** (C$ per unit of the invoice's currency,
 the rate of the order it bills; empty for C$), BOL, the invoice a
 credit note credits, narrative, line, order no, customer PO, product, description, whether it

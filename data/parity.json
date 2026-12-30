@@ -250,7 +250,7 @@
         "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later).",
         "\"Last quote\" on the customer's record is the date the account's last item version was made, not its last quote: writing or sending a quote in Quotes does not move it, and importing or revising an item does."
       ],
-      "notes": "Tax code (the old system `vat`, chosen from Setup > Codes) and currency are set when the account is added and on its Edit sheet; a customer account (not a prospect) cannot be added without a tax code, and an invoice line with no tax code is not issued until the customer has one (docs/departures.md, \"Invoices need a tax code\"). A per-customer \"PO number required\" flag makes order entry ask for the customer's PO (docs/departures.md, \"PO number required\"). Of the old system's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The old-system import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live. Each customer has its delivery terms (our truck, carrier or customer pickup; a delivery window; freight terms; call ahead with a note), set on the Edit sheet and copied onto each despatch (docs/transport.md). One account can be the house account, which holds RL's generic stock items (the old system's STOCK customer): a House account box on the Edit sheet for setup.edit, a badge on the record, and a houseAccount filter on listCustomers. The account's own address is its bill-to; adding an account can take a separate ship-to (createCustomer shipTo), saved in the same transaction as its default delivery address, which new orders, quotes and freight use (else the bill-to), and the buyer's name, email and phone (createCustomer buyer), saved as its first contact. The record shows Bill to and Default ship to side by side, and the account's delivery instructions as Standing instructions, editable in place and shown in order entry and on each sales order as well as on every BOL. A US state as the province / state makes the country US (a mismatch is refused), and a US account is pointed to the zero-rated export tax code. The account's classification, area, market, sector, enquiry source, alternate code, Email Invoices? tick, delivery code, zone and its own delivery restrictions (the Access button's res1..res5) are set on Edit customer; each code select but the delivery code shows once its code table has codes. The Sales Diary's No Further Contact tick and Lapsed Reason are set on Edit customer (the Lapsed reason select shows once Setup > Codes has lapsed reasons), and a contact's Salutation on the contact dialog. The old Delete, for an account keyed under the wrong code, is answered by Change code beside the code on the customer's record (renameCustomer, which needs setup.edit until the owner says who may change a code) plus Inactive; no account is deleted (docs/departures.md, \"Account codes can change\"). A rename also carries order-status links, stocktakes, draft despatches, ink parts, past recost lines and the deleted items list. An account an import brought is remembered by its former code (account_former_codes), so the next old-system import lands on the renamed account instead of adding it again."
+      "notes": "Tax code (the old system `vat`, chosen from Setup > Codes) and currency are set when the account is added and on its Edit sheet; a customer account (not a prospect) cannot be added without a tax code, and an invoice line with no tax code is not issued until the customer has one (docs/departures.md, \"Invoices need a tax code\"). A per-customer \"PO number required\" flag makes order entry ask for the customer's PO (docs/departures.md, \"PO number required\"). Of the old system's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The old-system import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live. Each customer has its delivery terms (our truck, carrier or customer pickup; a delivery window; freight terms; call ahead with a note), set on the Edit sheet and copied onto each despatch (docs/transport.md). One account can be the house account, which holds RL's generic stock items (the old system's STOCK customer): a House account box on the Edit sheet for setup.edit, a badge on the record, and a houseAccount filter on listCustomers. The account's own address is its bill-to; adding an account can take a separate ship-to (createCustomer shipTo), saved in the same transaction as its default delivery address, which new orders, quotes and freight use (else the bill-to), and the buyer's name, email and phone (createCustomer buyer), saved as its first contact. The record shows Bill to and Default ship to side by side, and the account's delivery instructions as Standing instructions, editable in place and shown in order entry and on each sales order as well as on every BOL. A US state as the province / state makes the country US (a mismatch is refused), and the tax code is suggested from Setup > Tax by province for the account's province or country. The account's classification, area, market, sector, enquiry source, alternate code, Email Invoices? tick, delivery code, zone and its own delivery restrictions (the Access button's res1..res5) are set on Edit customer; each code select but the delivery code shows once its code table has codes. The Sales Diary's No Further Contact tick and Lapsed Reason are set on Edit customer (the Lapsed reason select shows once Setup > Codes has lapsed reasons), and a contact's Salutation on the contact dialog. The old Delete, for an account keyed under the wrong code, is answered by Change code beside the code on the customer's record (renameCustomer, which needs setup.edit until the owner says who may change a code) plus Inactive; no account is deleted (docs/departures.md, \"Account codes can change\"). A rename also carries order-status links, stocktakes, draft despatches, ink parts, past recost lines and the deleted items list. An account an import brought is remembered by its former code (account_former_codes), so the next old-system import lands on the renamed account instead of adding it again."
     },
     "PCKm008": {
       "area": "finance",
@@ -466,20 +466,25 @@
         "updateDeliveryAddress",
         "listCustomerPrices",
         "pageCustomerPrices",
-        "setCustomerPriceBands"
+        "setCustomerPriceBands",
+        "taxForShipTo",
+        "listProvinceTaxCodes",
+        "saveProvinceTaxCodes"
       ],
       "screens": [
         "apps/web/src/routes/_staff/customers/index.tsx",
-        "apps/web/src/routes/_staff/customers/$code.tsx"
+        "apps/web/src/routes/_staff/customers/$code.tsx",
+        "apps/web/src/routes/_staff/setup/tax-by-province.tsx"
       ],
       "gaps": [],
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/deliver-to-prices.spec.ts",
         "apps/e2e/tests/customer-setup.spec.ts",
-        "apps/e2e/tests/bol-paperwork.spec.ts"
+        "apps/e2e/tests/bol-paperwork.spec.ts",
+        "apps/e2e/tests/tax-by-province.spec.ts"
       ],
-      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker and from the manual invoice (New address). Every address has a name, which a blind despatch note prints instead of the customer's. An address can have a short name, which the Deliver to picker shows in place of its name. It can also have its own contact name and email beside its phone: the name and phone print on the BOL and drop list and show to the driver. An address in another province or country than the customer's, with no tax code of its own, warns that its goods are taxed at the customer's code, as does a pending invoice to it; the code is never picked from the province (docs/departures.md). A delivery address's own delivery code and zone are set on its dialog (an address with no delivery code takes the customer's; one with no zone takes the zone its post code maps to, then the customer's). A delivery address has a country, Canada or the US, set from its province or state on its dialog (on the record, from order entry and from a manual invoice) and by the server for every caller; a state given with the other country is refused. The BOL, draft BOL and drop list print a country other than Canada. An address marked Always ship blind starts its BOLs blind."
+      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker and from the manual invoice (New address). Every address has a name, which a blind despatch note prints instead of the customer's. An address can have a short name, which the Deliver to picker shows in place of its name. It can also have its own contact name and email beside its phone: the name and phone print on the BOL and drop list and show to the driver. An address in another province or country than the customer's, with no tax code of its own, is taxed at its province's code from Setup > Tax by province, and warns, as does a pending invoice to it, when there is none (docs/departures.md, \"Tax codes come from a table by province\"). A delivery address's own delivery code and zone are set on its dialog (an address with no delivery code takes the customer's; one with no zone takes the zone its post code maps to, then the customer's). A delivery address has a country, Canada or the US, set from its province or state on its dialog (on the record, from order entry and from a manual invoice) and by the server for every caller; a state given with the other country is refused. The BOL, draft BOL and drop list print a country other than Canada. An address marked Always ship blind starts its BOLs blind."
     },
     "POPm004": {
       "area": "purchasing",
@@ -758,20 +763,25 @@
         "takeOffEmptyPallets",
         "emptyPalletHistory",
         "emptyPalletsToOrder",
-        "raiseEmptyPalletOrder"
+        "raiseEmptyPalletOrder",
+        "pagePalletCollections",
+        "listPalletBalances",
+        "settlePalletCollection"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/codes.tsx",
         "apps/web/src/routes/_staff/stock/empty-pallets.tsx",
-        "apps/web/src/routes/_staff/to-order/empty-pallets.tsx"
+        "apps/web/src/routes/_staff/to-order/empty-pallets.tsx",
+        "apps/web/src/routes/_staff/finance/pallets.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/codes.spec.ts",
         "apps/e2e/tests/empty-pallets.spec.ts",
-        "apps/e2e/tests/to-order.spec.ts"
+        "apps/e2e/tests/to-order.spec.ts",
+        "apps/e2e/tests/customer-pallets.spec.ts"
       ],
       "gaps": [],
-      "notes": "Reference code kind pallet_type, with the empty pallet's weight in kg (weightKg). A BOL's gross weight is typed in, so Create BOL says what its empty pallets weigh beside it (in lb) when the lines' items share a pallet type with a weight and the pallet count is given; it never changes the weight typed. Empty pallets (Trello card 110, docs/empty-pallets.md): each size is listed once on Stock, Empty pallets (the old system's import made each twice, \"4048\" and \"40 x 48\"; one is kept and items moved to it), and a stocked size is a stock part with a supplier, cost, minimum and usual order. Staff type a new count over on hand (saved with who, when, old and new), add reused pallets at no cost and take off broken ones with a reason; booking finished goods onto pallets takes one off per pallet and a reversed booking puts them back; Pallets to order proposes a PO per supplier from open jobs and the minimum. The old system kept no stock of empty pallets (docs/departures.md, \"Empty pallets are stocked\")."
+      "notes": "Reference code kind pallet_type, with the empty pallet's weight in kg (weightKg). A BOL's gross weight is typed in, so Create BOL says what its empty pallets weigh beside it (in lb) when the lines' items share a pallet type with a weight and the pallet count is given; it never changes the weight typed. Empty pallets (Trello card 110, docs/empty-pallets.md): each size is listed once on Stock, Empty pallets (the old system's import made each twice, \"4048\" and \"40 x 48\"; one is kept and items moved to it), and a stocked size is a stock part with a supplier, cost, minimum and usual order. Staff type a new count over on hand (saved with who, when, old and new), add reused pallets at no cost and take off broken ones with a reason; booking finished goods onto pallets takes one off per pallet and a reversed booking puts them back; Pallets to order proposes a PO per supplier from open jobs and the minimum. The old system kept no stock of empty pallets (docs/departures.md, \"Empty pallets are stocked\"). Empty pallets collected on a BOL wait on Finance, Customer pallets for accounts to link a credit note or say why none is due, with each customer's pallets billed, collected and credited (docs/empty-pallets.md)."
     },
     "WIPm019": {
       "area": "production",
@@ -1273,14 +1283,14 @@
         "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/invoices.spec.ts",
+        "apps/e2e/tests/invoices.spec.ts", "apps/e2e/tests/invoice-corrections.spec.ts",
         "apps/e2e/tests/invoicing-parity.spec.ts",
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/finance.spec.ts",
         "apps/e2e/tests/invoices-by-part.spec.ts"
       ],
-      "notes": "An issued invoice's customer PO is amended with a reason (amendIssuedInvoice, invoices.amend), recorded in its history; the owner has not said RL wants this. Invoices are looked up by part from the part's page: its Invoices button opens the register for that part only (/invoices?part=, `listInvoices` `partId`), the old invoice lookup's list by part. It lists the newest 500 and says so when a part has more; the button is on the part's full page only, not on the Inventory sheet or the item page."
+      "notes": "An issued invoice's customer PO is amended with a reason (amendIssuedInvoice, invoices.amend), recorded in its history; the owner has not said RL wants this. Invoices are looked up by part from the part's page: its Invoices button opens the register for that part only (/invoices?part=, `listInvoices` `partId`), the old invoice lookup's list by part. The register shows the last 12 months and, by date, anything older (`pageInvoices`). An issued invoice keeps the address, terms, tax number and rep it was issued with (docs/departures.md, \"An issued invoice keeps the account's details\"). The by-part list shows the newest 500 and says so when a part has more; the button is on the part's full page only, not on the Inventory sheet or the item page."
     },
     "PCKe013": {
       "area": "finance",
@@ -1839,7 +1849,7 @@
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/price-increases.spec.ts"
       ],
-      "notes": "Several specs of one customer are entered as lines of one order, saved together. A new delivery address can be added from the Deliver to picker without leaving the order; a customer flagged \"PO number required\" is asked for it once before an order is entered without one. The old system's batch number (`batchorder`) is not needed: \"one order with many lines is enough\" (go-live questionnaire S1, 2026-12-14). Each job line can carry a board required date (it becomes the board PO's due date) and, with purchasing.edit, order its board there and then from the item's board supplier, for the sheets the job needs (qty ÷ number up) at the supplier's price, in the same transaction as the order. Each line shows the customer's last order of the item (date, order, quantity and price) and the customer increases since, with the last price raised by them, which one click puts on the line; the item page shows the same (docs/sales.md, \"The last order and the increases since\"). The screen is one compact header row and a table of lines; a new line is due on the order date plus the sales lead time and follows the order date until a date is typed, and \"New item\" makes a pending item for the customer without leaving the order (docs/departures.md, \"A new order line is due from the order date\")."
+      "notes": "Several specs of one customer are entered as lines of one order, saved together. A new delivery address can be added from the Deliver to picker without leaving the order; a customer flagged \"PO number required\" is asked for it once before an order is entered without one. The old system's batch number (`batchorder`) is not needed: \"one order with many lines is enough\" (go-live questionnaire S1, 2026-12-14). Each job line can carry a board required date (it becomes the board PO's due date) and, with purchasing.edit, order its board there and then from the item's board supplier, for the sheets the job needs (qty ÷ number up) at the supplier's price, in the same transaction as the order. Each line shows the customer's last order of the item (date, order, quantity and price) and the customer increases since, with the last price raised by them, which one click puts on the line; the item page shows the same (docs/sales.md, \"The last order and the increases since\"). Under the line are the item's past complaints, returns and redo jobs for that customer, and its last job's notes. The screen is one compact header row and a table of lines; a new line is due on the order date plus the sales lead time and follows the order date until a date is typed, and \"New item\" makes a pending item for the customer without leaving the order (docs/departures.md, \"A new order line is due from the order date\")."
     },
     "PCKt014": {
       "area": "sales",
@@ -1877,7 +1887,9 @@
         "addSalesOrderLines",
         "listOrderLineJobs",
         "getOrderJobSheet",
-        "recordCustomerTold"
+        "recordCustomerTold",
+        "recordOrderPayment",
+        "removeOrderPayment"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -1915,9 +1927,10 @@
         "apps/e2e/tests/order-line-trip.spec.ts",
         "apps/e2e/tests/order-desk.spec.ts",
         "apps/e2e/tests/bol-paperwork.spec.ts",
-        "apps/e2e/tests/rush-and-moved-dates.spec.ts"
+        "apps/e2e/tests/rush-and-moved-dates.spec.ts",
+        "apps/e2e/tests/prepayment.spec.ts"
       ],
-      "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where the old system asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules. One order holds many lines, each with its own job, due date, despatches and invoices (go-live questionnaire S1, 2026-12-14). Amending a line's quantity or due date lets staff choose whether the job's quantity and due date follow and whether the price is kept, re-priced or typed; the cost price follows the quantity and each change is kept on the line's history (go-live questionnaire S2, 2026-12-14; docs/departures.md, \"Order line amendments\"). Orders are entered on screen with all their lines, call-offs and charges at once, and lines are added to open orders; every line is priced by one rule (docs/sales.md, \"How a line is priced\"), amendments included (go-live questionnaire S1, Q2, Q6 and S6, 2026-12-14). Amending a kit line carries to its component jobs and the stock held for it (docs/departures.md, \"Kits\"). Order line flags (2026-12-15): Exact quantity ships no more than ordered (no over/under allowance at despatch); Disposable pallets and V on flats are recorded on the line and carried to the despatch line and job data, not acted on. Cancelling a line whose job has board on order asks what to do with it: cancel the board PO lines not yet received (needs purchasing.edit) or keep them as free stock; part-received lines, and lines on a printed (locked) PO, are unlinked from the job. A bought-in line's back-to-back PO line is cancelled with it once confirmed, and amending a line's quantity offers its back-to-back and board PO lines at the new quantity in the same save; a PO line received on or locked is never changed from the order (docs/departures.md, \"Delivery notes over several POs, and back-to-back orders\"). Stock items (the house account's, the old system's stocked specs of STOCK) are ordered by any customer: order entry lists them after the customer's own, marked Stock item; createOrderFromSpec takes the ordering customer and addOrderLine accepts a stock item's part. Each customer gets their own price list and last order for it; the house account never orders (docs/departures.md, \"Stock items belong to a house account any customer orders from\"). A customer on US dollars is ordered in US dollars: the order keeps its currency and the manual US$ selling divisor of the day it was entered, and its lines are priced from the customer's US$ price list, else the quote's US$ price, else the Canadian price ÷ the divisor (docs/sales.md, \"Orders in US dollars\"; docs/departures.md, \"US dollar orders are priced at the selling divisor and keep it\"). A line drawn wrong is moved to the corrected item with Change item or version: the ordered version stays frozen, the line and its job (while nothing is booked, issued or received on it) move to the new version or another of the customer's approved items, and the job sheet prints the new design and is marked unprinted; the old system let staff save over the ordered version instead (docs/departures.md, \"Spec versions are frozen\"). Cancelling a line whose job has started completes the job as it stands and writes off or frees the stock it made, as staff choose. A line or job on an older version than the item's latest approved one shows Switch to latest version on the order, the job and the item page (Switch all that can there); the dialog previews price and cost either side, a printed job sheet is recorded void until reprinted (job page and floor warn), and a new version's price needs prices.edit or waits for approval (Trello card 60; docs/departures.md, \"Spec versions are frozen\"). An open order line shows the delivery trip it is planned on, and amending the due date of a planned line says so and offers to take it off the trip (amendOrderLine removeFromTrip, ticked by default in the dialog: the old \"ORDER PLANNED - AMEND AND DELETE FROM TRIP?\"); the line's history keeps \"Taken off RT-n\". A trip that has left keeps its lines. An open order is cancelled whole, or moved to another customer while nothing has shipped or been invoiced; a PO the customer already gave on another order is warned about, and one that arrives after shipping goes onto the invoices not issued yet; a price nothing on file gives is marked Price typed and filtered on in the order book, and whoever enters orders may type or re-price at entry and on amend alike; an order can be held for a price dispute, which stops its invoices being issued (docs/sales.md, \"Customer POs\", \"Price disputes\" and \"Changing an order as a whole\"). Ordered by is the customer's contact who placed the order, printed on the acknowledgement; the order links its quotes."
+      "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where the old system asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules. One order holds many lines, each with its own job, due date, despatches and invoices (go-live questionnaire S1, 2026-12-14). Amending a line's quantity or due date lets staff choose whether the job's quantity and due date follow and whether the price is kept, re-priced or typed, and whether the order's other lines for the item, which share its price break, are re-priced too (docs/departures.md, \"A price break is set by the item's whole quantity on the order\"); the cost price follows the quantity and each change is kept on the line's history (go-live questionnaire S2, 2026-12-14; docs/departures.md, \"Order line amendments\"). Orders are entered on screen with all their lines, call-offs and charges at once, and lines are added to open orders; every line is priced by one rule (docs/sales.md, \"How a line is priced\"), amendments included (go-live questionnaire S1, Q2, Q6 and S6, 2026-12-14). Amending a kit line carries to its component jobs and the stock held for it (docs/departures.md, \"Kits\"). Order line flags (2026-12-15): Exact quantity ships no more than ordered (no over/under allowance at despatch); Disposable pallets and V on flats are recorded on the line and carried to the despatch line and job data, not acted on. Cancelling a line whose job has board on order asks what to do with it: cancel the board PO lines not yet received (needs purchasing.edit) or keep them as free stock; part-received lines, and lines on a printed (locked) PO, are unlinked from the job. A bought-in line's back-to-back PO line is cancelled with it once confirmed, and amending a line's quantity offers its back-to-back and board PO lines at the new quantity in the same save; a PO line received on or locked is never changed from the order (docs/departures.md, \"Delivery notes over several POs, and back-to-back orders\"). Stock items (the house account's, the old system's stocked specs of STOCK) are ordered by any customer: order entry lists them after the customer's own, marked Stock item; createOrderFromSpec takes the ordering customer and addOrderLine accepts a stock item's part. Each customer gets their own price list and last order for it; the house account never orders (docs/departures.md, \"Stock items belong to a house account any customer orders from\"). A customer on US dollars is ordered in US dollars: the order keeps its currency and the manual US$ selling divisor of the day it was entered, and its lines are priced from the customer's US$ price list, else the quote's US$ price, else the Canadian price ÷ the divisor (docs/sales.md, \"Orders in US dollars\"; docs/departures.md, \"US dollar orders are priced at the selling divisor and keep it\"). A line drawn wrong is moved to the corrected item with Change item or version: the ordered version stays frozen, the line and its job (while nothing is booked, issued or received on it) move to the new version or another of the customer's approved items, and the job sheet prints the new design and is marked unprinted; the old system let staff save over the ordered version instead (docs/departures.md, \"Spec versions are frozen\"). Cancelling a line whose job has started completes the job as it stands and writes off or frees the stock it made, as staff choose. A line or job on an older version than the item's latest approved one shows Switch to latest version on the order, the job and the item page (Switch all that can there); the dialog previews price and cost either side, a printed job sheet is recorded void until reprinted (job page and floor warn), and a new version's price needs prices.edit or waits for approval (Trello card 60; docs/departures.md, \"Spec versions are frozen\"). An open order line shows the delivery trip it is planned on, and amending the due date of a planned line says so and offers to take it off the trip (amendOrderLine removeFromTrip, ticked by default in the dialog: the old \"ORDER PLANNED - AMEND AND DELETE FROM TRIP?\"); the line's history keeps \"Taken off RT-n\". A trip that has left keeps its lines. An open order is cancelled whole, or moved to another customer while nothing has shipped or been invoiced; a PO the customer already gave on another order is warned about, and one that arrives after shipping goes onto the invoices not issued yet; a price nothing on file gives is marked Price typed and filtered on in the order book, and whoever enters orders may type or re-price at entry and on amend alike; an order can be held for a price dispute, which stops its invoices being issued (docs/sales.md, \"Customer POs\", \"Price disputes\" and \"Changing an order as a whole\"). Ordered by is the customer's contact who placed the order, printed on the acknowledgement; the order links its quotes. A pro forma customer's order can't ship until a payment is recorded on it, for every order or its first few (docs/sales.md, \"Prepayment\")."
     },
     "PCKt018": {
       "area": "purchasing",
@@ -2130,7 +2143,7 @@
         "apps/web/src/routes/_staff/setup/company.tsx"
       ],
       "gaps": [
-        "Printing does not email invoices to customers with `emailInvoices` set (left for later)."
+        "Printing does not email invoices to customers with `emailInvoices` set: staff will send them with a button, never automatically (decided 2026-12-30, owner delegated the choice), not built yet."
       ],
       "e2e": [
         "apps/e2e/tests/invoice-print.spec.ts",
@@ -2152,7 +2165,7 @@
         "invoiceRegister"
       ],
       "gaps": [
-        "Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser, with the shipment's signed BOL after it in one PDF when there is one."
+        "Issuing invoices does not email them to customers with `emailInvoices` set: staff will send them with a button, never automatically (decided 2026-12-30, owner delegated the choice), not built yet. They print from the browser, one or a batch, with each shipment's signed BOL after its invoice in one PDF when there is one."
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -2167,7 +2180,7 @@
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/order-desk.spec.ts"
       ],
-      "notes": "Issuing gives each line with no tax code the delivery address's or customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/departures.md, \"Invoices need a tax code\"). The printed invoice leaves a blank gap above a line marked `spaceBefore`: a new invoice marks its first charge after goods, and staff move, add or remove gaps with Edit while it is pending (updatePendingInvoice; docs/departures.md, \"Gaps between invoice lines\"). It also refuses an invoice held for a price dispute, or billing an order that is, and one without the PO its customer requires unless a reason is given (docs/departures.md, \"Price disputes hold the invoice\" and \"An invoice without a required PO needs a reason\"). A customer can be set to need the signed BOL: its shipment invoices can't be issued until the BOL has a proof of delivery (docs/departures.md, \"An invoice can wait for the signed BOL\")."
+      "notes": "Issuing gives each line with no tax code the delivery address's, its province's or the customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/departures.md, \"Invoices need a tax code\"). The printed invoice leaves a blank gap above a line marked `spaceBefore`: a new invoice marks its first charge after goods, and staff move, add or remove gaps with Edit while it is pending (updatePendingInvoice; docs/departures.md, \"Gaps between invoice lines\"). It also refuses an invoice held for a price dispute, or billing an order that is, and one without the PO its customer requires unless a reason is given (docs/departures.md, \"Price disputes hold the invoice\" and \"An invoice without a required PO needs a reason\"). A customer can be set to need the signed BOL: its shipment invoices can't be issued until the BOL has a proof of delivery (docs/departures.md, \"An invoice can wait for the signed BOL\")."
     },
     "PCKt007": {
       "area": "finance",
@@ -2191,7 +2204,7 @@
         "apps/e2e/tests/usd-orders.spec.ts",
         "apps/e2e/tests/manual-invoice-new-address.spec.ts"
       ],
-      "notes": "'Our order no.' picks one of the customer's open orders and fills the invoice from it (as Sage does); its lines are billed ahead of despatch and its one-off charges marked invoiced, so the despatch bills only the rest (docs/departures.md). Unticking 'Invoice only' issues each part line's quantity from the part's free pallets (oldest first, or named pallets), recorded on the line; no BOL is raised. Voiding the pending invoice puts the stock back. A stock item's part (the house account's) can be invoiced to any customer. A line can also be a charge item (Setup > Codes, charge_type), which fills its description, price, unit, tax code and income account; every line is charged to an income account, which the old system has no notion of (docs/departures.md, 'Income accounts on invoice lines, and charge items'). A price typed per 1000 ft², ft², pound or pallet is saved as the price per 1,000 pieces it comes to from the part's size, weight or pallet quantity, and refused when that is not on file; the old system bills it as pieces (docs/departures.md). A manual invoice naming an order is in the order's currency at its rate; one without is in the account's currency, at today's US$ selling divisor for US dollars. New address under Delivered to (on its own when the customer has no delivery address yet) adds a delivery address to the customer without leaving the invoice and picks it (the old screen's New); it needs sales.edit.",
+      "notes": "'Our order no.' picks one of the customer's open orders and fills the invoice from it (as Sage does); its lines are billed ahead of despatch and its one-off charges marked invoiced, so the despatch bills only the rest (docs/departures.md). Unticking 'Invoice only' issues each part line's quantity from the part's free pallets (oldest first, or named pallets), recorded on the line; no BOL is raised. Voiding the pending invoice puts the stock back. A stock item's part (the house account's) can be invoiced to any customer. A line can also be a charge item (Setup > Codes, charge_type), which fills its description, price, unit, tax code and income account; every line is charged to an income account, which the old system has no notion of (docs/departures.md, 'Income accounts on invoice lines, and charge items'). A price typed per 1000 ft², ft², pound or pallet is saved as the price per 1,000 pieces it comes to from the part's size, weight or pallet quantity, and refused when that is not on file; the old system bills it as pieces (docs/departures.md). A manual invoice naming an order is in the order's currency at its rate; one without is in the account's currency, at today's US$ selling divisor for US dollars. New address under Delivered to (on its own when the customer has no delivery address yet) adds a delivery address to the customer without leaving the invoice and picks it (the old screen's New); it needs sales.edit. Each line can have its own slip number, printed as the delivery reference.",
       "gaps": [
         "Staff on the Accounts role alone cannot add a delivery address from the manual invoice: New address needs sales.edit, which Accounts does not hold (whether to let invoicing staff add addresses is the owner's decision)."
       ]
@@ -2223,6 +2236,7 @@
         "createCreditNote",
         "voidInvoice",
         "recordCustomerReturn",
+        "makeReturnReplacements",
         "listCustomerReturns",
         "pageCustomerReturns",
         "getCustomerReturn",
@@ -2234,7 +2248,9 @@
         "pageComplaints",
         "getComplaint",
         "linkComplaint",
-        "unlinkComplaint"
+        "unlinkComplaint",
+        "setCustomerReturnNoCredit",
+        "redoCosts"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -2243,6 +2259,7 @@
         "apps/web/src/routes/_staff/returns/$returnNo.tsx",
         "apps/web/src/routes/_staff/complaints/index.tsx",
         "apps/web/src/routes/_staff/complaints/$complaintNo.tsx",
+        "apps/web/src/routes/_staff/reports/redo-cost.tsx",
         "apps/web/src/routes/_staff/despatches/$despatchNo.tsx"
       ],
       "e2e": [
@@ -2254,7 +2271,7 @@
         "apps/e2e/tests/invoice-corrections.spec.ts",
         "apps/e2e/tests/record-links.spec.ts"
       ],
-      "notes": "'Return Goods' puts each credited part line's quantity back on a new pallet at the line's cost (WHSE unless another location is given); price credits and charges return nothing. Voiding the pending credit note takes the stock off again, and is refused once it has gone. Goods back from a despatch are a customer return instead (docs/quote-to-invoice-gaps.md 5.10, docs/departures.md): recorded on the BOL by line with a reason, each line restocked on a new labelled pallet at the despatched cost or scrapped as a loss, optionally reopening the order lines to ship again, and credited by a credit note raised from the return (without restocking twice) or an existing one linked to it. A return keyed by mistake is cancelled with a reason until it is credited. An issued credit note is amended or voided with a reason until it is posted. A complaint (a record the old system does not have) links the return, the redo order or job and the credit note that answered it."
+      "notes": "'Return Goods' puts each credited part line's quantity back on a new pallet at the line's cost (WHSE unless another location is given); price credits and charges return nothing. Voiding the pending credit note takes the stock off again, and is refused once it has gone. Goods back from a despatch are a customer return instead (docs/quote-to-invoice-gaps.md 5.10, docs/departures.md): recorded on the BOL by line with a reason, each line restocked on a new labelled pallet at the despatched cost or scrapped as a loss, optionally reopening the order lines to ship again (with a job raised to make scrapped goods again, makeReturnReplacements), and credited by a credit note raised from the return (without restocking twice) or an existing one linked to it. A return keyed by mistake is cancelled with a reason until it is credited. An issued credit note is amended or voided with a reason until it is posted. A complaint (a record the old system does not have) links the return, the redo order or job and the credit note that answered it. A return waits on Returns to credit until it has a credit note or a reason why it needs none, and the invoices that bill the goods, or bill them again after they ship a second time, warn until then (docs/transport.md, \"Returns to credit\"). Reports > Redo cost gives the material issued to redo jobs by week (redoCosts)."
     },
     "SAGESOPs008": {
       "area": "finance",
@@ -2545,7 +2562,8 @@
         "recordSupplierCredit",
         "listUnbilledPurchaseCharges",
         "listLandedCosts",
-        "getSupplierPostingTotals"
+        "getSupplierPostingTotals",
+        "receivedNotInvoiced"
       ],
       "screens": [
         "apps/web/src/routes/_staff/supplier-invoices/index.tsx",
@@ -3211,7 +3229,7 @@
       "gaps": [
         "Finished stock can only be valued at pallet cost, not at selling price, board cost or total spec cost (`value_using`); which to offer waits on the month-end valuation method (go-live questionnaire A17)."
       ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17). Inventory value adds raw material, work in progress and finished goods figures, and stock by asset account."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17). Inventory value adds raw material, work in progress and finished goods figures, and stock by asset account. Stock counts from the date on its receipt, BOL, issue or adjustment, not the day it was keyed; the total covers every part however many are listed, and stock held at no cost is counted and can be listed alone (docs/departures.md, \"Stock reports value stock at pallet cost\")."
     },
     "PCKp017": {
       "area": "reports",
@@ -3230,7 +3248,7 @@
         "apps/e2e/tests/stock.spec.ts"
       ],
       "gaps": [],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17). Inventory value adds raw material, work in progress and finished goods figures, and stock by asset account."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17). Inventory value adds raw material, work in progress and finished goods figures, and stock by asset account. Stock counts from the date on its receipt, BOL, issue or adjustment, not the day it was keyed; the total covers every part however many are listed, and stock held at no cost is counted and can be listed alone (docs/departures.md, \"Stock reports value stock at pallet cost\")."
     },
     "PCKp022": {
       "area": "reports",
@@ -3367,8 +3385,14 @@
     },
     "PCKp051": {
       "area": "reports",
-      "plan": "wont-build",
-      "why": "Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14)."
+      "plan": "phase-1",
+      "rpcs": ["salesByRep", "getCommissionSettings", "setCommissionSettings"],
+      "screens": [
+        "apps/web/src/routes/_staff/reports/sales-by-rep.tsx",
+        "apps/web/src/routes/_staff/setup/sequences.tsx"
+      ],
+      "e2e": ["apps/e2e/tests/finance.spec.ts"],
+      "notes": "Moved to phase-1 on 2026-12-30 (owner delegated the choice; the go-live questionnaire R1 had left it out). Sales and the commission base by the rep each invoice was issued under, over any dates; no cost or margin (docs/departures.md, \"Sales by rep and the commission base\")."
     },
     "PCKp062": {
       "area": "purchasing",
@@ -3476,7 +3500,8 @@
       "plan": "phase-1",
       "rpcs": [
         "listUnallocatedReceipts",
-        "listUnbilledPurchaseCharges"
+        "listUnbilledPurchaseCharges",
+        "receivedNotInvoiced"
       ],
       "screens": [
         "apps/web/src/routes/_staff/reports/unallocated-purchase-receipts.tsx"
@@ -3485,7 +3510,7 @@
       "e2e": [
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Receipts no supplier invoice covers, as at a day (receipts, returns and invoices dated on or before it), per supplier, valued at the PO price in the PO's and the home currency: the goods-received-not-invoiced accrual. Charges on their POs still to be billed are listed too."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Receipts no supplier invoice covers, as at a day (receipts, returns and invoices dated on or before it), per supplier, valued at the PO price in the PO's and the home currency: the goods-received-not-invoiced accrual. The total covers every line even when only the oldest 5,000 are listed, and lines on a PO in another currency with no exchange rate are flagged and left out of it. Charges on their POs still to be billed are listed too, by the same rule."
     },
     "PCKm025": {
       "area": "transport",
@@ -3838,7 +3863,10 @@
         "priceIncreaseImpact",
         "applyPriceIncrease",
         "undoPriceIncrease",
-        "priceIncreaseLetters"
+        "priceIncreaseLetters",
+        "listIncreaseOrderLines",
+        "raiseOrderLinePrices",
+        "keepOrderLinePrices"
       ],
       "screens": [
         "apps/web/src/routes/_staff/price-increases/index.tsx",
@@ -3852,7 +3880,7 @@
       "gaps": [
         "The customer list on a price increase does not show when each customer's prices were last updated (the old Last Updated column), so who is due an increase has to be looked up in the past increases one by one."
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A customer increase is drafted, approved and takes effect on its effective date: orders dated before it keep the old prices; a printable letter per customer lists their prices before and after; open order lines can be rolled back to the old price as an exception, recorded on the line (go-live questionnaire Q7, 2026-12-14). An increase changes the prices of approved and live spec versions in place and raises no new version, on the owner's word (go-live questionnaire Q1 and Q5, 2026-12-14; docs/departures.md). A customer increase can be recorded only (`recordOnly`), for one the prices already include such as an increase from before RL One: it changes no price and sends no letter, but counts in the increases since a quote or an item's last order. Single items and board grades can be left out of a customer increase."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A customer increase is drafted, approved and takes effect on its effective date, by the day goods ship: open orders entered before it are listed to raise or keep, and a despatch on or after it bills the new price (docs/departures.md, \"Price increases apply by ship date\"); a printable letter per customer lists their prices before and after; open order lines can be rolled back to the old price as an exception, recorded on the line (go-live questionnaire Q7, 2026-12-14). An increase changes the prices of approved and live spec versions in place and raises no new version, on the owner's word (go-live questionnaire Q1 and Q5, 2026-12-14; docs/departures.md). A customer increase can be recorded only (`recordOnly`), for one the prices already include such as an increase from before RL One: it changes no price and sends no letter, but counts in the increases since a quote or an item's last order. Single items and board grades can be left out of a customer increase."
     },
     "PCKs004": {
       "area": "estimating",
@@ -4028,7 +4056,7 @@
         "apps/e2e/tests/finance.spec.ts",
         "apps/e2e/tests/charge-items.spec.ts"
       ],
-      "notes": "A plain CSV, one row per invoice line, by invoice or posting date; posting a batch downloads it for the batch. After the invoice tax total it has one column per tax charged (Invoice GST, PST, HST, QST), split as the printed invoice is, and each line names its income account. What QuickBooks should receive is still open (A3, A4), so no QuickBooks link. Each line's income account comes from a map by style and kind of charge (Setup > Codes > Income accounts), else the default; an item's own account and an order charge's charge item come before the map. Control totals give the file's counts and totals by day, account and tax code, and what to look at before keying. Sales tax adds up GST and PST for a filing period, each invoice once."
+      "notes": "A plain CSV, one row per invoice line with the terms and due date the invoice was issued with, by invoice or posting date; posting a batch downloads it for the batch. After the invoice tax total it has one column per tax charged (Invoice GST, PST, HST, QST), split as the printed invoice is, and each line names its income account. What QuickBooks should receive is still open (A3, A4), so no QuickBooks link. Each line's income account comes from a map by style and kind of charge (Setup > Codes > Income accounts), else the default; an item's own account and an order charge's charge item come before the map. Control totals give the file's counts and totals by day, account and tax code, and what to look at before keying. Sales tax adds up GST and PST for a filing period, each invoice once."
     },
     "PCKs011": {
       "area": "reports",
@@ -4288,9 +4316,9 @@
         "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/finance.spec.ts"
+        "apps/e2e/tests/finance.spec.ts", "apps/e2e/tests/invoice-corrections.spec.ts"
       ],
-      "notes": "Issued, not posted invoices only, with a reason; each changed value is kept. Also amends a line's quantity, which the old system only shows, and its income account (docs/departures.md). Posted invoices are corrected by credit note."
+      "notes": "Issued, not posted invoices only, with a reason; each changed value is kept. Also amends a line's quantity, which the old system only shows, and its income account, and can take the account's address, terms and tax number as they are now (docs/departures.md). Posted invoices are corrected by credit note."
     },
     "PCKs026": {
       "area": "admin",

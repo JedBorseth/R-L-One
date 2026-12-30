@@ -21,6 +21,7 @@ const SELECT = `
          stock_board_overage_pct::float8 AS "stockBoardOveragePct",
          yield_tolerance_pct::float8 AS "yieldTolerancePct",
          ink_count_days AS "inkCountDays",
+         prepay_orders_default AS "prepayOrdersDefault",
          updated_at AS "updatedAt"
   FROM company_settings WHERE id`;
 
@@ -78,6 +79,7 @@ export class CompanyRepo extends Context.Service<
               stock_board_overage_pct = ${input.stockBoardOveragePct},
               yield_tolerance_pct = ${input.yieldTolerancePct},
               ink_count_days = ${input.inkCountDays},
+              prepay_orders_default = ${input.prepayOrdersDefault},
               updated_at = now(), updated_by = ${updatedBy}
           `;
           return yield* get;

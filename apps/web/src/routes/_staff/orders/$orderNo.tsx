@@ -15,6 +15,7 @@ import {
   type SalesOrderLineAmendment,
   tripLabel,
 } from "@rl-one/domain";
+import { lineInstructions } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -104,7 +105,12 @@ import {
 import { CustomerTold, PromisedDate } from "@/components/orders/new-date";
 import { OrderActions, OrderPriceHoldNotice } from "@/components/orders/order-actions";
 import { OrderNextStep } from "@/components/orders/order-next-step";
+import { OrderPaymentsPanel, OrderPrepaymentNotice } from "@/components/orders/order-prepayment";
 import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
+import {
+  OrderPalletPricesDialog,
+  palletPriceLines,
+} from "@/components/orders/pallet-prices-dialog";
 import { LinePriceNotes } from "@/components/orders/price-notes";
 import { RepeatOrderButton } from "@/components/orders/repeat-order";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
@@ -134,7 +140,6 @@ import {
   each as formatEach,
   formatExchangeRate,
   formatInteger,
-  formatMoney,
   formatMoneyIn,
   formatNumber,
   todayIso,
@@ -319,6 +324,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               <span className="font-mono tracking-tight">{order.orderNo}</span>
             )}
             <OrderStatusBadge status={order.status} late={late} />
+            {order.prepayment?.due && <StatusBadge tone="warning">To be paid</StatusBadge>}
             {order.priceHold !== null && <StatusBadge tone="warning">Price hold</StatusBadge>}
             {live.some((l) => isCrossBorder(l.shipToCountry)) && <CrossBorderBadge />}
             {prices && openLines.some((l) => l.priceSource === "manual") && (
@@ -350,6 +356,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           </span>
         }
       />
+      <OrderPrepaymentNotice order={order} />
       <OrderPriceHoldNotice order={order} />
       <OrderNextStep order={order} />
     </>
@@ -406,6 +413,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         </Figure>
       </div>
 
+      <OrderPaymentsPanel order={order} />
       <PriceChangeNotices order={order} />
       {order.status === "open" && <OutdatedVersionNotices filter={{ orderNo: order.orderNo }} />}
       {order.status === "open" && <ToolingRepairNotices filter={{ salesOrderNo: order.orderNo }} />}
@@ -531,7 +539,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
                       variant="ghost"
                       size="icon-sm"
                       className="text-muted-foreground -my-1 size-6"
-                      aria-label="Edit delivery and instructions"
+                      aria-label="Edit order date, delivery and instructions"
                       onClick={() => setEditingDelivery(true)}
                     >
                       <PencilIcon className="size-3.5" />
@@ -629,13 +637,10 @@ function Muted({ children }: { readonly children: ReactNode }) {
 /* ------------------------------------------------------------------------------------------ */
 
 /** The order line flags that are set, as staff read them. */
-const lineFlags = (line: SalesOrderLine) =>
-  [
-    line.rush && "Rush",
-    line.exactQty && "Exact quantity",
-    line.disposablePallets && "Disposable pallets",
-    line.vOnFlats && "V on flats",
-  ].filter((f): f is string => typeof f === "string");
+const lineFlags = (line: SalesOrderLine) => [
+  ...(line.rush ? ["Rush"] : []),
+  ...lineInstructions(line),
+];
 
 const lineHelper = createDataTableColumns<SalesOrderLine>();
 
@@ -1340,20 +1345,44 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
     order.status !== "cancelled" &&
     (chargesBillable(order) || order.charges.some((c) => !c.invoiced));
   const pallets = palletLines(order.lines.filter((l) => l.status !== "cancelled"));
+  const mayEditPallets =
+    canCall("updateOrderLine") &&
+    can("prices.view") &&
+    can("prices.edit") &&
+    order.status === "open" &&
+    palletPriceLines(order).length > 0;
   const [editing, setEditing] = useState(false);
+  const [editingPallets, setEditingPallets] = useState(false);
   return (
     <Panel
       title="Charges"
       description="Tooling, pallets and other extras billed beside the goods"
       action={
-        mayEdit && (
-          <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
-            <PencilIcon />
-            Edit charges
-          </Button>
+        (mayEdit || mayEditPallets) && (
+          <div className="flex flex-wrap justify-end gap-1">
+            {mayEditPallets && (
+              <Button size="sm" variant="ghost" onClick={() => setEditingPallets(true)}>
+                <PencilIcon />
+                Edit pallet price
+              </Button>
+            )}
+            {mayEdit && (
+              <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+                <PencilIcon />
+                Edit charges
+              </Button>
+            )}
+          </div>
         )
       }
     >
+      {mayEditPallets && (
+        <OrderPalletPricesDialog
+          order={order}
+          open={editingPallets}
+          onOpenChange={setEditingPallets}
+        />
+      )}
       {mayEdit && <EditChargesDialog order={order} open={editing} onOpenChange={setEditing} />}
       {order.charges.length === 0 && pallets.length === 0 ? (
         <p className="text-muted-foreground text-sm">No extra charges.</p>
@@ -1372,14 +1401,14 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
                 <div className="text-muted-foreground mt-0.5 text-xs">
                   {estimate.pallets === null
                     ? "No quantity per pallet on the item. "
-                    : `${palletSumText(estimate.pallets, estimate.price)}. `}
+                    : `${palletSumText(estimate.pallets, estimate.price, order.currencyCode)}. `}
                   Each invoice bills the pallets shipped.
                 </div>
               </div>
               <span className="font-medium tabular">
                 {estimate.total === null
-                  ? palletPriceText(estimate.price)
-                  : formatMoney(estimate.total)}
+                  ? palletPriceText(estimate.price, order.currencyCode)
+                  : formatMoneyIn(estimate.total, order.currencyCode)}
               </span>
             </li>
           ))}

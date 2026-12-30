@@ -17,6 +17,7 @@ import {
 } from "./Common.ts";
 import { InvoiceDetail, InvoiceNo, InvoiceStatus, InvoiceType } from "./Invoice.ts";
 import { PostingTotals } from "./PostingTotals.ts";
+import { CommissionSettings, SalesByRep, SalesByRepPayload } from "./SalesByRep.ts";
 
 /**
  * Finance routines: the accounting calendar and period end (UTLm009, UTLm009a, SOPs010),
@@ -142,6 +143,9 @@ export const InvoiceExportRow = Schema.Struct({
   type: InvoiceType,
   status: InvoiceStatus,
   invoiceDate: IsoDate,
+  /** The payment terms it was issued on, and the date they give; blank on credit notes. */
+  paymentTerms: Schema.String,
+  dueOn: Schema.NullOr(IsoDate),
   postedOn: Schema.NullOr(IsoDate),
   postingRef: Schema.String,
   periodYearNo: Schema.NullOr(Schema.Int),
@@ -370,6 +374,11 @@ export const InvoiceAmendmentField = Schema.Literals([
   "taxCode",
   "costPrice",
   "incomeAccount",
+  /** The account's details kept at issue, taken again (`accountDetails`). */
+  "billTo",
+  "shipTo",
+  "paymentTerms",
+  "customerTaxNumber",
   /** An issued credit note voided. */
   "status",
 ]);
@@ -408,6 +417,11 @@ export const AmendIssuedInvoicePayload = Schema.Struct({
   customerPo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
   narrative: Schema.optionalKey(Schema.String),
   invoiceDate: Schema.optionalKey(IsoDate),
+  /**
+   * Take the billing and delivery address, payment terms and tax number from the customer's
+   * account as it is now, in place of the ones kept when it was issued.
+   */
+  accountDetails: Schema.optionalKey(Schema.Boolean),
   lines: Schema.optionalKey(Schema.Array(IssuedInvoiceLineChange)),
 });
 export type AmendIssuedInvoicePayload = typeof AmendIssuedInvoicePayload.Type;
@@ -530,6 +544,17 @@ export class FinanceRpcs extends RpcGroup.make(
     payload: SetItemAccountsPayload,
     success: Schema.Array(ItemAccounts),
     error: Schema.Union([NotFound, UnknownReference]),
+  }),
+  /** What each rep sold on the invoices dated in a range, credit notes taken off. */
+  Rpc.make("salesByRep", {
+    payload: SalesByRepPayload,
+    success: SalesByRep,
+    error: ValidationFailed,
+  }),
+  Rpc.make("getCommissionSettings", { success: CommissionSettings }),
+  Rpc.make("setCommissionSettings", {
+    payload: CommissionSettings,
+    success: CommissionSettings,
   }),
   Rpc.make("amendIssuedInvoice", {
     payload: AmendIssuedInvoicePayload,

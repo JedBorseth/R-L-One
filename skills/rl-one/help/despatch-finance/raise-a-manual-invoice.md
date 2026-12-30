@@ -25,8 +25,9 @@ Delivery and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
    [Invoice from an open order](#invoice-from-an-open-order)), **Haulier** and **Delivery note
    no.** (optional).
 3. **Delivered to**: Account address or a delivery address. It shows once the customer has a
-   delivery address; until then the invoice goes to the account address. Tax follows the
-   delivery address when it has its own tax code. **New address**, under it, adds a delivery
+   delivery address; until then the invoice goes to the account address. Tax follows
+   where the goods go
+   ([Which tax code is used](../sales/delivery-addresses.md#which-tax-code-is-used)). **New address**, under it, adds a delivery
    address to the customer without leaving the invoice, and picks it. The button needs
    `sales.edit`, which Accounts, Order desk, Manager and Admin all hold. The address can also
    be added on the customer's [Delivery addresses](../sales/delivery-addresses.md) tab first.
@@ -40,7 +41,9 @@ Delivery and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
    **Cost** is what the line cost RL, for the margin; it is not printed on the invoice.
    **Account** under the description is the income account
    the line is charged to: the charge item's, else the default. A part or an order line says **As
-   set for this item**: the account Setup gives its style.
+   set for this item**: the account Setup gives its style. **Slip no.** (optional) is the
+   packing slip or release number that line's goods went on. It prints on the line as "Your
+   delivery ref". Left empty on an order's line, the order line's own delivery reference prints.
 6. **Notes**: printed on the invoice.
 7. Check Goods, Tax and Total (in the order's currency when you picked **Our order no.**;
    prices are kept to 3 decimals) and click **Create invoice**. It waits as **To issue**.

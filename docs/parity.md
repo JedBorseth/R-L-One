@@ -11,13 +11,13 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
-| In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 160 | 99% |
-| Has a screen | 160 | 99% |
-| Browser-tested | 159 | 99% |
-| Done | 122 | 76% |
+| In scope (not `wont-build`) | 162 of 192 | |
+| Has an API | 161 | 99% |
+| Has a screen | 161 | 99% |
+| Browser-tested | 160 | 99% |
+| Done | 123 | 76% |
 
-Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
+Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 
 ## sales
 
@@ -32,7 +32,7 @@ Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
 | `PCKm034` | Sectors | `phase-1` | `done` | 3 |  |
 | `PCKm035` | Enquiry Source | `phase-1` | `done` | 3 |  |
 | `PCKm036` | Lapsed Reason | `phase-1` | `done` | 3 |  |
-| `PCKm015` | Delivery Addresses | `phase-1` | `done` | 6 |  |
+| `PCKm015` | Delivery Addresses | `phase-1` | `done` | 9 |  |
 | `PCKm022` | CRM Tasks | `phase-1` | `done` | 3 |  |
 | `PCKm029` | Portal Customers | `later` | `e2e` | 7 | Customers have no portal logons: they cannot sign in to see past orders, quotes or invoices (the portal stays later, go-live questionnaire S5); quote and order requests come through status links (PCKt022, PCKt023). |
 | `PCKe004` | Orders by Customer | `phase-1` | `done` | 14 |  |
@@ -40,7 +40,7 @@ Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `done` | 6 |  |
 | `PCKe008d` | My CRM | `phase-1` | `done` | 23 |  |
 | `PCKt030` | Batch Order Entry | `phase-1` | `done` | 7 |  |
-| `PCKt014` | Sales Order | `phase-1` | `e2e` | 33 | The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open). |
+| `PCKt014` | Sales Order | `phase-1` | `e2e` | 35 | The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open). |
 | `PCKt022` | Customer Quote Requests | `phase-1` | `e2e` | 7 | Accepting, declining or replying to a quote request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
 | `PCKt023` | Customer Order Requests | `phase-1` | `e2e` | 7 | Accepting, declining or replying to an order request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
 | `PCKp033` | Order Acknowledgements | `phase-1` | `e2e` | 4 | The acknowledgement is not emailed from RL One (PCKz002, never used at RL); staff print or download its PDF, or copy its text into an email, and mark it sent. |
@@ -68,7 +68,7 @@ Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
 | `PCKm009` | Material Import Costs | `wont-build` | `none` | 0 | Import (transport) costs have no place in RL One's pricing: the price books are the suppliers' delivered prices (a book can carry its own freight adder) and rl-erp has no import-cost adder. docs/departures.md, "Bulk price changes and recosts". |
 | `PCKm010` | Pallet Import Costs | `wont-build` | `none` | 0 | Pallet and material import costs have no place in RL One's pricing: the price books are the suppliers' delivered prices, freight to the customer is quoted from pallets and trucks, and rl-erp has no import-cost adder. docs/departures.md, "Bulk price changes and recosts". |
 | `PCKs008` | Spec Rate Change | `phase-1` | `done` | 4 |  |
-| `PCKm004` | Selling Prices - Global Change | `phase-1` | `e2e` | 7 | The customer list on a price increase does not show when each customer's prices were last updated (the old Last Updated column), so who is due an increase has to be looked up in the past increases one by one. |
+| `PCKm004` | Selling Prices - Global Change | `phase-1` | `e2e` | 10 | The customer list on a price increase does not show when each customer's prices were last updated (the old Last Updated column), so who is due an increase has to be looked up in the past increases one by one. |
 | `PCKs004` | Delete Specifications | `phase-1` | `done` | 3 |  |
 | `PCKs020` | Archive Specifications | `phase-1` | `done` | 5 |  |
 | `PCKs022` | Amend Specification Customer | `phase-1` | `done` | 2 |  |
@@ -132,7 +132,7 @@ Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
 | `STKm003` | Units | `phase-1` | `done` | 3 |  |
 | `PCKm041` | Warehouses | `phase-1` | `done` | 3 |  |
 | `PCKm021` | Stock Locations | `phase-1` | `done` | 3 |  |
-| `PCKm030` | Pallets | `phase-1` | `done` | 11 |  |
+| `PCKm030` | Pallets | `phase-1` | `done` | 14 |  |
 | `PCKp046` | Location Stock | `phase-1` | `done` | 11 |  |
 | `PCKp048` | Customer Location Stock | `phase-1` | `done` | 2 |  |
 | `PCKp078` | Located Stock | `phase-1` | `done` | 2 |  |
@@ -181,16 +181,16 @@ Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
 | `SOPe002` | Invoice/Credit Notes | `phase-1` | `done` | 9 |  |
 | `PCKe013` | Invoices Not Updated | `phase-1` | `done` | 7 |  |
 | `PCKt021` | Approve Proformas | `later` | `none` | 0 | Pro-forma orders and their approval are left for later; the pro-forma module is off at RL (docs/api-phase-1.md, Sales). |
-| `SOPp016` | Print Invoice Batch / Print Invoices | `phase-1` | `e2e` | 7 | Printing does not email invoices to customers with `emailInvoices` set (left for later). |
-| `PCKm012` | Print Invoices | `phase-1` | `e2e` | 6 | Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser, with the shipment's signed BOL after it in one PDF when there is one. |
+| `SOPp016` | Print Invoice Batch / Print Invoices | `phase-1` | `e2e` | 7 | Printing does not email invoices to customers with `emailInvoices` set: staff will send them with a button, never automatically (decided 2026-12-30, owner delegated the choice), not built yet. |
+| `PCKm012` | Print Invoices | `phase-1` | `e2e` | 6 | Issuing invoices does not email them to customers with `emailInvoices` set: staff will send them with a button, never automatically (decided 2026-12-30, owner delegated the choice), not built yet. They print from the browser, one or a batch, with each shipment's signed BOL after its invoice in one PDF when there is one. |
 | `PCKt007` | Create Manual Invoice | `phase-1` | `e2e` | 4 | Staff on the Accounts role alone cannot add a delivery address from the manual invoice: New address needs sales.edit, which Accounts does not hold (whether to let invoicing staff add addresses is the owner's decision). |
 | `SAGESOPs001` | Update Invoices | `later` | `e2e` | 2 | Posting does not send invoices to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks the batch posted and downloads its export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
-| `PCKt013` | Create Manual Credit | `phase-1` | `done` | 15 |  |
+| `PCKt013` | Create Manual Credit | `phase-1` | `done` | 18 |  |
 | `SAGESOPs008` | Update Credit Notes | `later` | `ui` | 2 | Posting does not send credit notes to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks them posted and downloads their export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
-| `PCKt017` | Allocate PO Invoice | `phase-1` | `done` | 15 |  |
+| `PCKt017` | Allocate PO Invoice | `phase-1` | `done` | 16 |  |
 | `SAGEpops001` | Update PO Invoice to Sage | `later` | `e2e` | 2 | Supplier invoices are not sent to the accounting system: Export CSV on Supplier invoices downloads their lines for accounting to key or import, but the old system's Update can write them to it (PO invoices are N/A at RL), and RL One only marks one posted once accounting has keyed it (what goes to QuickBooks Online is open, A3). |
 | `SOPp043` | Reprint Invoices | `phase-1` | `done` | 3 |  |
-| `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 2 |  |
+| `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 3 |  |
 | `PCKs013` | Export Invoice Details | `phase-1` | `done` | 7 |  |
 | `PCKs017` | Override Credit Check | `phase-1` | `e2e` | 4 | Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15).; A shipment override cannot be used from the Shipping screen: an account on stop has its lines locked there and no "Ship this order" button even with an unused override, and a draft BOL is refused. Only the Ship button on trips, the delivery schedule and the delivery board, or a manual invoice that ships stock, can use it. |
 | `SOPs010` | Period End | `phase-1` | `e2e` | 2 | Period end's 'Re-number Retained Items' and 'Clearing Periods' options are not built: what they do is undocumented and RL One has no retained-items ledger. |
@@ -238,7 +238,7 @@ Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
 | `PCKp035` | Gross Profit Analysis | `phase-1` | `done` | 1 |  |
 | `PCKp049` | Customer Sales Volume | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp068` | Sales Comparison | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
-| `PCKp051` | Valuation By Rep | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
+| `PCKp051` | Valuation By Rep | `phase-1` | `done` | 3 |  |
 | `WIPp028` | Production Efficiency | `phase-1` | `done` | 4 |  |
 | `PCKp019` | Quote Conversion Analysis | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp063` | Production Valuation | `phase-1` | `done` | 1 |  |

@@ -7,6 +7,7 @@ import {
   FileCheckIcon,
   GaugeIcon,
   type LucideIcon,
+  RotateCcwIcon,
   TimerOffIcon,
   TruckIcon,
   WalletIcon,
@@ -26,7 +27,8 @@ const WARN_BELOW = 0.85;
 
 /**
  * The owner's morning numbers (rl-erp's home screen): on-time shipping, downtime this week,
- * quotes won, plant efficiency and revenue per labour hour against its target. The server
+ * quotes won, plant efficiency, revenue per labour hour against its target, and what making
+ * goods again cost in material. The server
  * leaves out what the user may not see (`redactMorningNumbers`), and so does this.
  */
 export function MorningNumbersSection({
@@ -46,8 +48,16 @@ export function MorningNumbersSection({
       <h2 id="morning-numbers" className="text-sm font-semibold">
         Morning numbers
       </h2>
-      {/* One column on a phone, three on a laptop (revenue spans two), five on a wide screen. */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+      {/*
+        One column on a phone, three on a laptop, all in a row on a wide screen. Without redos
+        there are five, and revenue spans two on a laptop.
+      */}
+      <div
+        className={cn(
+          "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
+          numbers?.redos ? "2xl:grid-cols-6" : "2xl:grid-cols-5",
+        )}
+      >
         {numbers ? <Tiles numbers={numbers} today={today} /> : <TileSkeletons />}
       </div>
     </section>
@@ -55,7 +65,7 @@ export function MorningNumbersSection({
 }
 
 function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly today: string }) {
-  const { onTime, downtime, quotesWon, efficiency, revenuePerLabourHour: rph } = numbers;
+  const { onTime, downtime, quotesWon, efficiency, revenuePerLabourHour: rph, redos } = numbers;
   return (
     <>
       {onTime && (
@@ -155,15 +165,34 @@ function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly 
           </>
         )}
       </Tile>
-      {rph && <RevenueTile rph={rph} />}
+      {rph && <RevenueTile rph={rph} wide={!redos} />}
+      {redos && (
+        <Tile
+          label="Redo material"
+          period="this week"
+          icon={RotateCcwIcon}
+          link={{ to: "/reports/redo-cost", search: { from: redos.week.from, to: today } }}
+          value={formatMoney(redos.week.material)}
+        >
+          <p>{redoJobs(redos.week.jobs)} making goods again</p>
+          <p>
+            This month {formatMoney(redos.month.material)} · {redoJobs(redos.month.jobs)}
+          </p>
+        </Tile>
+      )}
     </>
   );
 }
 
+const redoJobs = (jobs: number) => `${formatInteger(jobs)} ${jobs === 1 ? "job" : "jobs"}`;
+
 function RevenueTile({
   rph,
+  wide,
 }: {
   readonly rph: NonNullable<MorningNumbers["revenuePerLabourHour"]>;
+  /** Two columns wide, to fill its row. */
+  readonly wide: boolean;
 }) {
   const { value, target } = rph;
   const max = Math.max((target ?? 0) * 1.5, (value ?? 0) * 1.1, 1);
@@ -174,7 +203,7 @@ function RevenueTile({
       period="month to date"
       icon={WalletIcon}
       link={{ to: "/invoices" }}
-      className="sm:col-span-2 lg:col-span-2 2xl:col-span-1"
+      {...(wide ? { className: "sm:col-span-2 lg:col-span-2 2xl:col-span-1" } : {})}
       value={value === null ? "—" : formatMoney(value)}
       badge={
         value === null || target === null ? undefined : onTarget ? (

@@ -1,29 +1,20 @@
 import { useAtomSet } from "@effect/atom-react";
 import { DELIVERY_OUTCOME_LABELS, type DespatchDetail, RECEIPT_NOTE_MAX } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { Loader2Icon, TriangleAlertIcon } from "lucide-react";
-import { useState } from "react";
+import { TriangleAlertIcon } from "lucide-react";
+import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { RaiseComplaintButton } from "@/components/complaints/complaints";
-import { InvoiceLink } from "@/components/links";
+import { CustomerReturnLink, InvoiceLink } from "@/components/links";
+import { ReasonDialog } from "@/components/reason-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
 import { deliveryProblemKeys, resolveDeliveryProblemAtom } from "@/rpc/despatch";
 
 const HANDLED = {
-  return: "a customer return is recorded",
+  return: "the goods came back, and the return is credited or needs no credit",
   credit: "a credit note is raised",
   no_action: "nothing more needed",
 } as const;
@@ -40,7 +31,7 @@ export function DeliveryProblemPanel({ despatch: d }: { readonly despatch: Despa
   const problem = d.deliveryProblem;
   if (problem === null) return null;
   const mayResolve = canCall("resolveDeliveryProblem");
-  const { resolution } = problem;
+  const { resolution, returnsToCredit: toCredit } = problem;
 
   const save = async (note: string | null): Promise<string | null> => {
     setBusy(true);
@@ -100,11 +91,24 @@ export function DeliveryProblemPanel({ despatch: d }: { readonly despatch: Despa
             <span className="font-medium">{DELIVERY_OUTCOME_LABELS[problem.outcome]}:</span>{" "}
             {problem.note}
           </p>
-          <p>
-            Record a return, or credit{" "}
-            {d.invoiceNo === null ? "the invoice" : <InvoiceLink invoiceNo={d.invoiceNo} />}. If it
-            needs neither, say why.
-          </p>
+          {toCredit.length > 0 ? (
+            <p>
+              The goods came back on return{" "}
+              {toCredit.map((returnNo, i) => (
+                <Fragment key={returnNo}>
+                  {i > 0 && ", "}
+                  <CustomerReturnLink returnNo={returnNo} />
+                </Fragment>
+              ))}
+              , not credited yet. Open it to credit the customer, or to say why it needs no credit.
+            </p>
+          ) : (
+            <p>
+              Record a return, or credit{" "}
+              {d.invoiceNo === null ? "the invoice" : <InvoiceLink invoiceNo={d.invoiceNo} />}. If
+              it needs neither, say why.
+            </p>
+          )}
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -117,87 +121,28 @@ export function DeliveryProblemPanel({ despatch: d }: { readonly despatch: Despa
             notes: `${DELIVERY_OUTCOME_LABELS[problem.outcome]}: ${problem.note}`,
           }}
         />
-        {mayResolve && (
+        {mayResolve && toCredit.length === 0 && (
           <Button variant="outline" size="sm" onClick={() => setClosing(true)}>
             Nothing more needed…
           </Button>
         )}
       </div>
-      <NothingMoreDialog
-        despatchNo={d.despatchNo}
+      <ReasonDialog
+        title={`Nothing more needed for BOL ${d.despatchNo}?`}
+        description="It leaves Deliveries with a problem, and its invoice stops warning about it."
+        label="Why no return or credit is needed"
+        placeholder="e.g. The customer keeps them and pays in full"
+        missing="Say why nothing more is needed."
+        action="Close the problem"
+        maxLength={RECEIPT_NOTE_MAX}
         open={closing}
-        busy={busy}
         onOpenChange={setClosing}
-        onSave={save}
+        onSave={async (note) => {
+          const failed = await save(note);
+          if (!failed) toast.success(`Delivery problem on BOL ${d.despatchNo} closed`);
+          return failed;
+        }}
       />
     </section>
-  );
-}
-
-function NothingMoreDialog({
-  despatchNo,
-  open,
-  busy,
-  onOpenChange,
-  onSave,
-}: {
-  readonly despatchNo: number;
-  readonly open: boolean;
-  readonly busy: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly onSave: (note: string) => Promise<string | null>;
-}) {
-  const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const close = () => {
-    setNote("");
-    setError(null);
-    onOpenChange(false);
-  };
-  return (
-    <Dialog open={open} onOpenChange={(next) => !next && !busy && close()}>
-      <DialogContent className="sm:max-w-md" dirty={note.trim() !== ""}>
-        <DialogHeader>
-          <DialogTitle>Nothing more needed for BOL {despatchNo}?</DialogTitle>
-          <DialogDescription>
-            It leaves Deliveries with a problem, and its invoice stops warning about it.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-2">
-          <Label htmlFor="problem-resolution">Why no return or credit is needed</Label>
-          <Textarea
-            id="problem-resolution"
-            rows={2}
-            maxLength={RECEIPT_NOTE_MAX}
-            placeholder="e.g. The customer keeps them and pays in full"
-            value={note}
-            onChange={(e) => setNote(e.currentTarget.value)}
-          />
-        </div>
-        {error && (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        )}
-        <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={close}>
-            Cancel
-          </Button>
-          <Button
-            disabled={busy}
-            onClick={async () => {
-              if (note.trim() === "") return setError("Say why nothing more is needed.");
-              const failed = await onSave(note.trim());
-              if (failed) return setError(failed);
-              toast.success(`Delivery problem on BOL ${despatchNo} closed`);
-              close();
-            }}
-          >
-            {busy && <Loader2Icon className="animate-spin" />}
-            Close the problem
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

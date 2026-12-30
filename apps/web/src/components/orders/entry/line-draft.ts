@@ -11,6 +11,7 @@ import type {
 import { roundLinePrice, specChargeAt } from "@rl-one/domain";
 import { type CallOffRow, callOffInput, callOffProblem } from "@/components/orders/call-off-rows";
 import { formatInteger } from "@/lib/format";
+import { readPalletPrice } from "@/lib/pallet-charge";
 import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
 
 /** An order line as it is being typed. */
@@ -24,6 +25,11 @@ export interface LineDraft {
   /** Take the price before the increase the break or band carries, with the reason. */
   readonly rollBack: { readonly source: PriceSource; readonly reason: string } | null;
   readonly acceptBelowMinimum: boolean;
+  /**
+   * The price per pallet staff typed, in the order's currency ("" for no pallet charge); null
+   * follows the item's.
+   */
+  readonly palletText: string | null;
   readonly orderType: SalesOrderEntryType;
   readonly planOn: string;
   readonly customerPo: string;
@@ -34,6 +40,11 @@ export interface LineDraft {
   readonly useComponentStock: boolean;
   /** Wanted before others: shown on its job, the plan, the tablets and the delivery board. */
   readonly rush: boolean;
+  /** Ships no more than ordered. */
+  readonly exactQty: boolean;
+  readonly disposablePallets: boolean;
+  /** The print is V on flats; only for a line that makes a job. */
+  readonly vOnFlats: boolean;
   readonly callOffs: ReadonlyArray<CallOffRow>;
   /** When the job's board is wanted; empty: its first planned step, else its due date. */
   readonly boardRequiredOn: string;
@@ -54,6 +65,7 @@ export const newLine = (key: number, item: OrderItem, sendForBoardDecision = fal
   priceText: null,
   rollBack: null,
   acceptBelowMinimum: false,
+  palletText: null,
   orderType: "sales_and_works",
   planOn: "",
   customerPo: "",
@@ -62,6 +74,9 @@ export const newLine = (key: number, item: OrderItem, sendForBoardDecision = fal
   description: item.description,
   useComponentStock: true,
   rush: false,
+  exactQty: false,
+  disposablePallets: false,
+  vOnFlats: false,
   callOffs: [],
   boardRequiredOn: "",
   orderBoard: false,
@@ -142,6 +157,16 @@ export const optionLabel = (option: LinePriceOption) => {
   return option.fromQuantity > 0 ? `${list}, from ${formatInteger(option.fromQuantity)}` : list;
 };
 
+/** How many of a line's item the other lines being entered take: together they set its break. */
+export const quantityOnOthers = (line: LineDraft, lines: ReadonlyArray<LineDraft>) =>
+  lines.reduce(
+    (sum, other) =>
+      other.key !== line.key && other.item.partNo === line.item.partNo
+        ? sum + (parseQuantity(other.quantity) ?? 0)
+        : sum,
+    0,
+  );
+
 /** Whether a line is filled in far enough to be priced but has no price yet. */
 export const awaitsPrice = (line: LineDraft, preview: OrderLinePreview | null) =>
   preview === null &&
@@ -163,6 +188,9 @@ export function lineProblem(line: LineDraft, preview: OrderLinePreview | null): 
   }
   if (preview.belowMinimum && !line.acceptBelowMinimum) {
     return "The line is below its minimum order value: accept that, or change the line";
+  }
+  if (line.palletText !== null && readPalletPrice(line.palletText) === undefined) {
+    return "Enter a price per pallet: 0 for free, or blank for no pallet charge";
   }
   if (line.planOn !== "" && !isDate(line.planOn)) return "Pick a plan date, or clear it";
   if (line.boardRequiredOn !== "" && !isDate(line.boardRequiredOn)) {
@@ -188,6 +216,7 @@ export const lineInput = (line: LineDraft, preview: OrderLinePreview): NewOrderL
     ? { rollBackReason: line.rollBack.reason.trim() }
     : {}),
   ...(preview.belowMinimum ? { acceptBelowMinimum: true } : {}),
+  ...(line.palletText === null ? {} : { palletPrice: readPalletPrice(line.palletText) ?? null }),
   ...(line.item.boughtIn ? {} : { orderType: line.orderType }),
   dueOn: line.dueOn as IsoDate,
   ...(line.planOn && line.orderType !== "sales_only" && !line.item.boughtIn
@@ -198,6 +227,9 @@ export const lineInput = (line: LineDraft, preview: OrderLinePreview): NewOrderL
   ...(line.deliveryAddressId === undefined ? {} : { deliveryAddressId: line.deliveryAddressId }),
   description: line.description.trim() || line.item.description,
   ...(line.rush ? { rush: true } : {}),
+  ...(line.exactQty ? { exactQty: true } : {}),
+  ...(line.disposablePallets ? { disposablePallets: true } : {}),
+  ...(makesJob(line) && line.vOnFlats ? { vOnFlats: true } : {}),
   ...(line.item.kit ? { useComponentStock: line.useComponentStock } : {}),
   ...(line.callOffs.length > 0 ? { callOffs: line.callOffs.map(callOffInput) } : {}),
   ...(makesJob(line) && line.boardRequiredOn

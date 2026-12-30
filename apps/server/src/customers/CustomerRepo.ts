@@ -221,6 +221,11 @@ export class CustomerRepo extends Context.Service<
                payment_terms AS "paymentTerms", alt_code AS "altCode",
                home_or_export AS "homeOrExport", cash_account AS "cashAccount",
                apply_delivery_charge AS "applyDeliveryCharge", po_required AS "poRequired",
+               prepay_orders AS "prepayOrders",
+               (credit_status = 'pro_forma' AND (prepay_orders IS NULL OR (
+                  SELECT count(*) FROM sales_orders o
+                  WHERE o.customer_code = customers.code AND o.status <> 'cancelled')
+                  < prepay_orders)) AS "prepaysNextOrder",
                item_prefix AS "itemPrefix", house_account AS "houseAccount", notes, inactive,
                merged_into_code AS "mergedInto",
                ARRAY(SELECT d.code FROM customers d WHERE d.merged_into_code = customers.code
@@ -303,6 +308,28 @@ export class CustomerRepo extends Context.Service<
       /** Account fields (and `name`, `accountType`) as columns. */
       const accountColumns = (input: AccountFields & { readonly [key: string]: unknown }) =>
         columnsOf(input, ["code", "shipTo", "buyer", "moveFollowUps"]);
+
+      /**
+       * An account put on pro forma with no number of orders given keeps the one it has, or takes
+       * the company's. Null is given only on purpose: every order.
+       */
+      const prepayDefault = Effect.fnUntraced(function* (
+        input: Pick<AccountFields, "creditStatus" | "prepayOrders">,
+        current: Pick<Customer, "creditStatus" | "prepayOrders"> | null,
+      ) {
+        if (
+          input.creditStatus !== "pro_forma" ||
+          input.prepayOrders !== undefined ||
+          current?.creditStatus === "pro_forma" ||
+          (current?.prepayOrders ?? null) !== null
+        ) {
+          return {};
+        }
+        const [company] = yield* sql<{ orders: number }>`
+          SELECT prepay_orders_default AS orders FROM company_settings WHERE id
+        `;
+        return { prepay_orders: company!.orders };
+      });
 
       /**
        * A province or state and the country it is in go together: a new account in a US state
@@ -438,6 +465,7 @@ export class CustomerRepo extends Context.Service<
           const createdBy = yield* actorId;
           const columns: Record<string, unknown> = {
             ...accountColumns(input),
+            ...(yield* prepayDefault(input, null)),
             ...(yield* placeCountry(input, true)),
           };
           if (input.itemPrefix !== undefined) {
@@ -465,7 +493,10 @@ export class CustomerRepo extends Context.Service<
           }
           yield* checkCodes(input);
           yield* placeCountry(input, false);
-          const columns = accountColumns(input);
+          const columns: Record<string, unknown> = {
+            ...accountColumns(input),
+            ...(yield* prepayDefault(input, current ?? null)),
+          };
           const itemPrefix =
             input.itemPrefix === undefined
               ? undefined

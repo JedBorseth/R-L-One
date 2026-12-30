@@ -38,6 +38,10 @@ On the complaint, under **Done about it**, click **Link**, pick **Return**, **Re
 **Redo job** or **Credit note**, and type its number. A linked return's credit note shows by
 itself. **Unlink** takes one off.
 
+With `costs.view`, **Redo material** shows what the material issued to the redo job, the redo
+order's jobs or the return's replacement jobs has cost. Every redo is on
+[Redo cost](../production/report-redo-cost.md), by week.
+
 Linking only points at the record. The return, order and credit note are made on their own
 screens, as always: [record a return](../despatch-finance/record-a-customer-return.md),
 [enter an order](enter-a-sales-order.md),
@@ -53,6 +57,8 @@ with **Open again**. The list shows open complaints until **Status** says otherw
 - A record of another customer can't be linked, nor a cancelled return or a void credit note.
 - The order complained about can't be linked as its own redo.
 - The reasons are kept on Setup → Code tables → **Complaint reasons**.
+- The next time the item is ordered, [order entry](enter-a-sales-order.md) shows the complaint
+  under the line.
 - Who changed what is on the **History** tab.
 
 ## Coming from the old system

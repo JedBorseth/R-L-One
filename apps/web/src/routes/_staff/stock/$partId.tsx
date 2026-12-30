@@ -175,7 +175,13 @@ const splitColumn = (onSplit: (pallet: SplitPalletTarget) => void): Column<Stock
 });
 
 const movementColumns: ReadonlyArray<Column<StockMovement>> = [
-  { header: "When", cell: (m) => dateTime(m.occurredAt), sort: (m) => m.occurredAt.toISOString() },
+  { header: "Date", cell: (m) => formatDate(m.movedOn), sort: (m) => m.movedOn },
+  {
+    header: "Keyed",
+    priority: 2,
+    cell: (m) => dateTime(m.occurredAt),
+    sort: (m) => m.occurredAt.toISOString(),
+  },
   {
     header: "Pallet",
     cell: (m) => <span className="font-mono">{m.palletId}</span>,

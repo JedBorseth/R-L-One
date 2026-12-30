@@ -2,7 +2,7 @@ import type { CurrentUser } from "@rl-one/domain";
 import {
   BUSINESS_TIME_ZONE,
   InvalidState,
-  type InvoiceDetail,
+  InvoiceDetail,
   InvoiceLine,
   InvoiceStatus,
   InvoiceSummary,
@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { INVOICE_RETURNS_JSON } from "../despatch/returnsToCredit.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { INVOICE_PROBLEM_JSON } from "../transport/deliveryProblems.ts";
@@ -60,6 +61,8 @@ export interface InvoiceLineInput {
   readonly customerPo?: string;
   readonly partId?: number | null;
   readonly description: string;
+  /** Omitted: the order line's, or for a credit note line the credited line's. */
+  readonly deliveryRef?: string;
   readonly quantity: number;
   readonly price: number;
   readonly priceUnitCode: string;
@@ -72,6 +75,8 @@ export interface InvoiceLineInput {
    * first charge and goods come before it, so the charges stand apart from the goods.
    */
   readonly spaceBefore?: boolean;
+  /** Put on a pending invoice with Edit, so Edit can take it off again. */
+  readonly addedByHand?: boolean;
   readonly plussagePct?: number;
   readonly discountPct?: number;
   readonly priceCredit?: boolean;
@@ -156,6 +161,7 @@ const decodePrinted = Schema.decodeUnknownEffect(
       deliveryAddress: Schema.NullOr(PrintedAddress),
       paymentTerms: Schema.String,
       customerTaxNumber: Schema.String,
+      rep: InvoiceDetail.fields.rep,
     }),
   ),
 );
@@ -173,7 +179,7 @@ const decodeJsonCodes = decodeJsonRows(
 
 /** An address row as a `PrintedAddress` JSON object. */
 const addressJson = (alias: string, name: string) => `
-  json_build_object('name', ${name}, 'lines', ${alias}.address_lines, 'city', ${alias}.city,
+  jsonb_build_object('name', ${name}, 'lines', ${alias}.address_lines, 'city', ${alias}.city,
                     'region', ${alias}.region, 'postcode', ${alias}.postcode,
                     'country', ${alias}.country, 'phone', ${alias}.phone)`;
 /**
@@ -198,7 +204,10 @@ export const SUMMARY_COLUMNS = `
       'customer', json_build_object('region', c.region, 'country', c.country),
       'customerTaxCode', c.tax_code,
       'address', json_build_object('region', ta.region, 'country', ta.country),
-      'addressNumber', ta.number, 'addressTaxCode', ta.tax_code,
+      'addressNumber', ta.number, 'ownTaxCode', ta.tax_code IS NOT NULL,
+      'addressTaxCode', coalesce(ta.tax_code, (
+        SELECT CASE WHEN pt.basis <> 'none' THEN pt.code END
+        FROM tax_for_place(c.code, ta.region, ta.country) pt)),
       'lineTaxCodes', (SELECT coalesce(json_agg(DISTINCT tl.tax_code), '[]'::json)
                        FROM invoice_lines tl WHERE tl.invoice_id = i.id))
     FROM delivery_addresses ta
@@ -226,6 +235,7 @@ export const SUMMARY_COLUMNS = `
                               WHERE hl.invoice_id = i.id))
   ) ELSE '[]'::json END AS "heldOrderNos",
   ${INVOICE_PROBLEM_JSON} AS "deliveryProblem",
+  ${INVOICE_RETURNS_JSON} AS "returnsToCredit",
   CASE WHEN i.type = 'credit_note' OR i.despatch_no IS NULL THEN NULL
        WHEN EXISTS (SELECT 1 FROM despatch_proofs sp WHERE sp.despatch_no = i.despatch_no)
          THEN 'kept'
@@ -261,6 +271,7 @@ const DETAIL_LISTS = `
             l.cost_price::float8 AS "costPrice", l.is_charge AS "isCharge",
             l.plussage_pct::float8 AS "plussagePct", l.discount_pct::float8 AS "discountPct",
             l.price_credit AS "priceCredit", l.space_before AS "spaceBefore",
+            l.added_by_hand AS "addedByHand",
             l.income_account AS "incomeAccount", coalesce(ia.description, '') AS "incomeAccountName",
             l.bills_ahead AS "billsAhead",
             coalesce((SELECT json_agg(json_build_object('palletId', ilp.pallet_id,
@@ -328,8 +339,8 @@ export class InvoiceStore extends Context.Service<
     readonly refreshTotals: (invoiceId: number) => Effect.Effect<void>;
     /**
      * Before an invoice is issued: give each line with no tax code the tax code it should
-     * have had (the delivery address's, else the customer's) at that code's rate, and redo
-     * the totals. Fails with `InvalidState` naming the customer when neither has one, so an
+     * have had (the delivery address's or its province's, else the customer's) at that code's
+     * rate, and redo the totals. Fails with `InvalidState` naming the customer when neither has one, so an
      * invoice never goes out at 0% by accident; an exempt customer has a zero-rated code.
      * Credit note lines that credit an invoice line keep that line's tax.
      *
@@ -415,7 +426,7 @@ export class InvoiceStore extends Context.Service<
                                      tax_code, tax_rate_pct, tax_value, cost_price, is_charge,
                                      plussage_pct, discount_pct, price_credit, sales_order_no,
                                      customer_po, space_before, income_account, bills_ahead,
-                                     prebill_released_qty, delivery_ref)
+                                     prebill_released_qty, added_by_hand, delivery_ref)
           SELECT ${input.invoiceId}, ${input.lineNo}, ${input.salesOrderLineId ?? null},
                  ${input.despatchLineId ?? null}, ${input.creditedLineId ?? null},
                  ${input.salesOrderChargeId ?? null}, ${input.partId ?? null},
@@ -466,9 +477,13 @@ export class InvoiceStore extends Context.Service<
                            WHERE a.kind = 'income_account' AND a.active
                              AND a.attributes @> '{"isDefault": true}')),
                  ${input.billsAhead ?? false}, ${input.prebillReleasedQty ?? 0},
+                 ${input.addedByHand ?? false},
                  -- As the order line has it now: a later release changes the order line, not
                  -- what this invoice was for.
-                 coalesce((SELECT ol.delivery_ref FROM sales_order_lines ol
+                 coalesce(${input.deliveryRef || null}::text,
+                          (SELECT cl.delivery_ref FROM invoice_lines cl
+                           WHERE cl.id = ${input.creditedLineId ?? null}::integer),
+                          (SELECT ol.delivery_ref FROM sales_order_lines ol
                            WHERE ol.id = ${input.salesOrderLineId ?? null}::integer), '')
           FROM (
             -- The quantity and price as stored (2 and 4 decimals), so the printed price times
@@ -497,14 +512,13 @@ export class InvoiceStore extends Context.Service<
           WHERE id = ${invoiceId}
         `.pipe(Effect.asVoid, Effect.orDie, Effect.withSpan("InvoiceStore.refreshTotals"));
 
-      /** Lines with no tax code take the delivery address's, else the customer's. */
+      /** Lines with no tax code take the delivery address's or its province's, else the customer's. */
       const fillFromAccount = Effect.fn("InvoiceStore.fillFromAccount")(function* (
         invoice: LockedInvoice,
       ) {
         const [account] = yield* sql`
-          SELECT coalesce(a.tax_code, c.tax_code) AS "taxCode"
+          SELECT ship_to_tax_code(c.code, ${invoice.deliveryAddressId}) AS "taxCode"
           FROM customers c
-          LEFT JOIN delivery_addresses a ON a.id = ${invoice.deliveryAddressId}
           WHERE c.code = ${invoice.customerCode}
         `.pipe(Effect.flatMap(decodeTaxCodes), Effect.orDie);
         const taxCode = account?.taxCode ?? null;
@@ -623,11 +637,22 @@ export class InvoiceStore extends Context.Service<
                             JOIN despatch_pallets dp ON dp.despatch_line_id = dl.id
                             WHERE dl.despatch_no = d.despatch_no)
                  END AS stillages,
-                 ${sql.literal(addressJson("c", "c.name"))} AS "invoiceAddress",
-                 CASE WHEN da.id IS NULL THEN NULL
-                      ELSE ${sql.literal(addressJson("da", "coalesce(nullif(da.name, ''), c.name)"))}
+                 -- Kept at issue (the keep_invoice_account trigger); the account's until then.
+                 coalesce(i.bill_to, ${sql.literal(addressJson("c", "c.name"))}) AS "invoiceAddress",
+                 CASE WHEN i.bill_to IS NOT NULL THEN i.ship_to
+                      WHEN da.id IS NOT NULL
+                      THEN ${sql.literal(addressJson("da", "coalesce(nullif(da.name, ''), c.name)"))}
                  END AS "deliveryAddress",
-                 c.payment_terms AS "paymentTerms", c.tax_number AS "customerTaxNumber",
+                 coalesce(i.payment_terms, c.payment_terms) AS "paymentTerms",
+                 coalesce(i.customer_tax_number, c.tax_number) AS "customerTaxNumber",
+                 -- A credit note takes the rep of the invoice it credits.
+                 (SELECT jsonb_build_object('code', r.code,
+                                            'name', coalesce(nullif(r.description, ''), r.code))
+                  FROM reference_codes r
+                  WHERE r.kind = 'rep'
+                    AND r.code = CASE WHEN i.bill_to IS NOT NULL THEN i.rep_code
+                                      WHEN ci.bill_to IS NOT NULL THEN ci.rep_code
+                                      ELSE c.rep_code END) AS rep,
                  ${sql.literal(DETAIL_LISTS)}
           FROM h, ${sql.literal(SUMMARY_FROM)}
           LEFT JOIN delivery_addresses da ON da.id = i.delivery_address_id
@@ -669,6 +694,7 @@ export class InvoiceStore extends Context.Service<
               ? null
               : (dueDate(printed!.paymentTerms, summary!.invoiceDate) as InvoiceDetail["dueOn"]),
           customerTaxNumber: printed!.customerTaxNumber,
+          rep: printed!.rep,
           taxes: taxBreakdown(lines, taxInfo),
           priceUnits,
           deliveryAddressId: extra!.deliveryAddressId,

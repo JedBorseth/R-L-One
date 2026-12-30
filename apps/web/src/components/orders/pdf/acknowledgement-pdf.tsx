@@ -2,14 +2,18 @@ import { Text, View } from "@react-pdf/renderer";
 import type { OrderAcknowledgement } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import {
+  CANCELLED_TEXT,
   chargeNote,
+  chargeRows,
+  closingText,
   enclosedText,
+  isCancelled,
   lineDetails,
   linePrice,
   NO_PO_TEXT,
   notInTotal,
-  overUnderText,
   palletRows,
+  shipDateText,
   termsText,
 } from "@/components/orders/acknowledgement-wording";
 import { documentStart } from "@/components/pdf/kit/batch";
@@ -100,7 +104,7 @@ function AcknowledgementPage({
   const shipTo = ack.deliveryAddress ?? ack.invoiceAddress;
   const pallets = palletRows(ack);
   const leftOut = notInTotal(
-    ack.charges.some((c) => c.recurring),
+    chargeRows(ack).some((c) => c.recurring),
     pallets.length > 0,
   );
   const facts: ReadonlyArray<PdfFact> = [
@@ -153,9 +157,11 @@ function AcknowledgementPage({
               }
             />
           </View>
-          <View style={{ marginTop: u(4) }}>
-            <TotalRow label={<Text>Taxes</Text>} value={<Text>extra as applicable</Text>} />
-          </View>
+          {isCancelled(ack) ? null : (
+            <View style={{ marginTop: u(4) }}>
+              <TotalRow label={<Text>Taxes</Text>} value={<Text>extra as applicable</Text>} />
+            </View>
+          )}
           {leftOut ? (
             <Text
               style={{ marginTop: u(4), color: COLORS.muted, ...textSize(u(10), LEADING.normal) }}
@@ -176,10 +182,7 @@ function AcknowledgementPage({
           ...textSize(u(11), LEADING.normal),
         }}
       >
-        <Text>
-          {overUnderText(ack)} Please check the details above and tell us within one business day if
-          anything needs to change. Thank you for your order.
-        </Text>
+        <Text>{closingText(ack)}</Text>
         <Text style={{ marginTop: u(2), ...textSize(u(10), LEADING.normal) }}>
           RL Packaging · Order acknowledgement {ack.orderNo}
         </Text>
@@ -198,7 +201,7 @@ function AcknowledgementPage({
         </PdfLetterhead>
       </View>
 
-      {ack.status === "cancelled" ? (
+      {isCancelled(ack) ? (
         <View
           style={{
             marginTop: gap,
@@ -218,7 +221,7 @@ function AcknowledgementPage({
               textTransform: "uppercase",
             }}
           >
-            Cancelled: this order will not be made or shipped.
+            {CANCELLED_TEXT}
           </Text>
         </View>
       ) : null}
@@ -235,9 +238,7 @@ function AcknowledgementPage({
         </View>
         <View style={{ flex: 1, marginLeft: u(24) }}>
           <PdfSectionHeading u={u}>Ship date</PdfSectionHeading>
-          <Text style={{ fontWeight: 600 }}>
-            {ack.shipBy ? date(ack.shipBy) : "To be confirmed"}
-          </Text>
+          <Text style={{ fontWeight: 600 }}>{shipDateText(ack)}</Text>
           <View style={{ marginTop: t(12, 6) }}>
             <PdfSectionHeading u={u}>Terms</PdfSectionHeading>
             <Text>{termsText(ack)}</Text>
@@ -288,7 +289,7 @@ const tableRows = (
   pallets: ReturnType<typeof palletRows>,
 ): ReadonlyArray<Row> => [
   ...ack.lines.map((l) => {
-    const p = linePrice(l);
+    const p = linePrice(ack, l);
     return {
       key: `line-${l.lineNo}`,
       title: timesSigns(l.description || "—"),
@@ -300,7 +301,7 @@ const tableRows = (
       amountNote: "",
     };
   }),
-  ...ack.charges.map((c) => ({
+  ...chargeRows(ack).map((c) => ({
     key: `charge-${c.id}`,
     title: c.description,
     notes: [chargeNote(c)],

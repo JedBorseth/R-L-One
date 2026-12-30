@@ -28,6 +28,41 @@ import { OrderDateMove, OrderDateReason } from "./OrderDates.ts";
 import { PalletPrice } from "./PalletCharge.ts";
 import { PriceHold, PriceHoldReason } from "./PriceHold.ts";
 
+/** A payment the customer made on an order before it shipped. QuickBooks keeps the money. */
+export const OrderPayment = Schema.Struct({
+  id: RowId,
+  receivedOn: IsoDate,
+  /** In the order's currency; 0 lets it ship unpaid (`note` says why). Null without `prices.view`. */
+  amount: Schema.NullOr(Schema.Number),
+  /** The cheque, transfer or card reference. */
+  reference: Schema.String,
+  note: Schema.String,
+  recordedAt: Schema.Date,
+  recordedBy: Schema.NullOr(Schema.String),
+});
+export type OrderPayment = typeof OrderPayment.Type;
+
+/** An order its customer pays for before it ships (docs/sales.md, "Prepayment"). */
+export const OrderPrepayment = Schema.Struct({
+  /** The customer is on pro forma and this order is one it prepays (`Customer.prepayOrders`). */
+  required: Schema.Boolean,
+  /** Nothing is recorded yet, so no BOL can be made for it. */
+  due: Schema.Boolean,
+  payments: Schema.Array(OrderPayment),
+});
+export type OrderPrepayment = typeof OrderPrepayment.Type;
+
+export const RecordOrderPaymentPayload = Schema.Struct({
+  orderNo: PositiveInt,
+  /** Not in the future. */
+  receivedOn: IsoDate,
+  /** In the order's currency. 0 lets the order ship without a payment, and needs a `note`. */
+  amount: NonNegative,
+  reference: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(100))),
+  note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+});
+export type RecordOrderPaymentPayload = typeof RecordOrderPaymentPayload.Type;
+
 /** `OrderStage` (Summary.ts, which can't be imported here without a cycle). */
 const OrderStage = Schema.Literals(orderStages);
 
@@ -100,7 +135,8 @@ export class BelowMinimumOrderValue extends Schema.TaggedError<BelowMinimumOrder
  * Order line flags (OrderlineBOX's Exact Qty?, Disposable Pallets? and V on Flats?).
  * `exactQty`: the customer takes exactly the quantity ordered, so a despatch may not ship
  * over it by the over/under %. `disposablePallets`: the goods go on one-way pallets.
- * `vOnFlats`: the print is V on flats. The last two are carried to the job and the BOL.
+ * `vOnFlats`: the print is V on flats. All three print on the job sheet, the first two on the
+ * acknowledgement, and disposable pallets on the BOL.
  * `rush`: the line is wanted before others; its job, plan, tablet and delivery cards say so.
  */
 export const OrderLineFlags = {
@@ -362,17 +398,22 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
   typedPriceLines: Schema.Int,
   /** On hold for a price dispute (`PriceHold`): its invoices can't be issued. */
   priceHeld: Schema.Boolean,
+  /** Open, and waiting for its customer's payment before it can ship (`OrderPrepayment.due`). */
+  prepaymentDue: Schema.Boolean,
   /** A line not cancelled ships outside Canada (`isCrossBorder`). */
   crossBorder: Schema.Boolean,
 }) {}
 
-/** The order book's price filter: an open line at a typed price, or a price-dispute hold. */
-export const OrderPriceFlag = Schema.Literals(["typed", "held"]);
+/**
+ * The order book's price filter: an open line at a typed price, a price-dispute hold, or a
+ * payment to come before it ships.
+ */
+export const OrderPriceFlag = Schema.Literals(["typed", "held", "unpaid"]);
 export type OrderPriceFlag = typeof OrderPriceFlag.Type;
 
 /**
  * What an amendment did to the line's price: `keep` left it, `reprice` took it from the
- * spec's break for exactly the new quantity, else the customer's price bands, `set` is a
+ * spec's break for exactly what the order takes of the item, else the customer's price bands, `set` is a
  * price staff typed. The customer's price list never changes (go-live questionnaire Q3).
  */
 export const AmendPriceOption = Schema.Literals(["keep", "reprice", "set"]);
@@ -445,6 +486,22 @@ export class SalesOrderLineAmendment extends Schema.Class<SalesOrderLineAmendmen
 }) {}
 
 /**
+ * Another open line of the order for the same item, whose price changes with how many of the item
+ * the order takes: a break is set by all its lines together (docs/departures.md, "A price break is
+ * set by the item's whole quantity on the order"). Only a line at a price on file is one: a typed,
+ * rolled-back or lot price stays, as does one whose new item's price awaits approval.
+ */
+export class OtherLinePrice extends Schema.Class<OtherLinePrice>("OtherLinePrice")({
+  lineId: RowId,
+  lineNo: Schema.Int,
+  quantity: Schema.Number,
+  priceUnitCode: Code,
+  /** Its price now and re-priced; null without `prices.view`. */
+  price: Schema.NullOr(Schema.Number),
+  newPrice: Schema.NullOr(Schema.Number),
+}) {}
+
+/**
  * What amending a line to a new quantity or due date would do, before staff choose: the
  * price it would re-price to, the cost price it takes, and whether its job can follow.
  */
@@ -462,12 +519,20 @@ export class OrderLineAmendmentPreview extends Schema.Class<OrderLineAmendmentPr
   repriceSource: Schema.NullOr(RepriceSource),
   repriceNote: Schema.String,
   /**
-   * The minimum order value of the break the new quantity falls in, when it has one. An
-   * amendment below it needs `acceptBelowMinimum`. Null without `prices.view`.
+   * The minimum order value of the break `orderQuantity` falls in, when it has one. An
+   * amendment that leaves that many, at the line's price, below it needs `acceptBelowMinimum`.
+   * Null without `prices.view`.
    */
   minimum: Schema.NullOr(
     Schema.Struct({ breakQuantity: Schema.Number, minOrderValue: Schema.Number }),
   ),
+  /**
+   * How many of the item the order would take on all its lines, this one included: what its break
+   * and `minimum` go by.
+   */
+  orderQuantity: Schema.Number,
+  /** The order's other lines for the item that `repriceOtherLines` would re-price. */
+  otherLines: Schema.Array(OtherLinePrice),
   /** How many the price is for: 1 each, 1000 per thousand, 0 a lot. */
   priceUnitPer: Schema.Number,
   /** Null without `costs.view`. */
@@ -665,6 +730,8 @@ export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   priceChanges: Schema.Array(OrderLinePriceChange),
   /** On hold for a price dispute; null when it is not. */
   priceHold: Schema.NullOr(PriceHold),
+  /** Payment before shipping; null when the order needs none and has none. */
+  prepayment: Schema.NullOr(OrderPrepayment),
   /** Invoices billing this order that are not issued yet, lowest number first. */
   pendingInvoiceNos: Schema.Array(Schema.Int),
 }) {}
@@ -724,6 +791,9 @@ export class AcknowledgementLine extends Schema.Class<AcknowledgementLine>("Ackn
   shipTo: Schema.NullOr(PrintedAddress),
   /** Its call-off schedule in date order; empty without one. */
   callOffs: Schema.Array(AcknowledgementCallOff),
+  /** Ships no more than ordered: the over/under tolerance is not the line's. */
+  exactQty: Schema.Boolean,
+  disposablePallets: Schema.Boolean,
 }) {}
 
 /**
@@ -763,17 +833,21 @@ export class OrderAcknowledgement extends Schema.Class<OrderAcknowledgement>(
   orderedBy: Schema.String,
   /** The quotes the order's parts were priced on, as numbered (CPP0001), oldest first. */
   quoteNos: Schema.Array(Schema.String),
-  /** The earliest due date of the lines; null with no lines. */
+  /** The earliest due date of the lines; null with no lines, and on a cancelled order. */
   shipBy: Schema.NullOr(IsoDate),
   paymentTerms: Schema.String,
   currencyCode: Code,
   specialInstructions: Schema.String,
+  /** The lines not cancelled; of a cancelled order, those that were. */
   lines: Schema.Array(AcknowledgementLine),
   /** The lines' spec documents to send with the acknowledgement. */
   documents: Schema.Array(AcknowledgementSpecDocument),
   /** Every charge: one-time charges are billed on the first invoice, recurring with each despatch. */
   charges: Schema.Array(SalesOrderCharge),
-  /** Lines plus one-time charges; taxes are extra, and so are the pallets, an estimate. */
+  /**
+   * Lines plus one-time charges; taxes are extra, and so are the pallets, an estimate. 0 on a
+   * cancelled order.
+   */
   total: Schema.NullOr(Schema.Number),
   /** Quantities may run this % over or under (quoting settings). */
   overUnderPct: Schema.Number,
@@ -940,6 +1014,16 @@ export type AddOrderLineInput = typeof AddOrderLineInput.Type;
 
 export const UpdateSalesOrderInput = Schema.Struct({
   orderNo: PositiveInt,
+  /**
+   * Corrects the date the order was placed, which decides the prices it takes around an
+   * increase. Refused once any of it has shipped (`InvalidState`).
+   */
+  orderDate: Schema.optionalKey(IsoDate),
+  /**
+   * With a new `orderDate`, put the open lines on the prices on file at that date. A price typed
+   * by hand, rolled back or awaiting approval stays. Refused once an invoice bills the order.
+   */
+  repriceLines: Schema.optionalKey(Schema.Boolean),
   /** Copied onto the order's open lines. */
   customerPo: Schema.optionalKey(Schema.String),
   /**
@@ -954,6 +1038,12 @@ export const UpdateSalesOrderInput = Schema.Struct({
   contactId: Schema.optionalKey(Schema.NullOr(RowId)),
 });
 export type UpdateSalesOrderInput = typeof UpdateSalesOrderInput.Type;
+
+/**
+ * Re-price the order's other open lines for the same item (`OtherLinePrice`), whose break the
+ * change moves: recorded on each line's history. They keep their prices otherwise.
+ */
+export const RepriceOtherLines = Schema.optionalKey(Schema.Boolean);
 
 /** What to do with everything on order for, or made for, the lines being cancelled. */
 const CancelChoices = {
@@ -1004,7 +1094,7 @@ export const UpdateOrderLineInput = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   /** Take the new quantity or price although the line is below its minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
-  /** The price per pallet (needs `prices.edit`); despatches already invoiced keep theirs. */
+  /** The price per pallet, in the order's currency (needs `prices.edit`); despatches already invoiced keep theirs. */
   palletPrice: Schema.optionalKey(PalletPrice),
   ...OrderLineFlagsInput,
 });
@@ -1068,6 +1158,8 @@ export const PreviewOrderLineAmendmentInput = Schema.Struct({
   quantity: Schema.optionalKey(PositiveInt),
   /** Defaults to the line's due date. */
   dueOn: Schema.optionalKey(IsoDate),
+  /** The line is to be cancelled: `otherLines` are the ones that would re-price. */
+  cancel: Schema.optionalKey(Schema.Boolean),
 });
 export type PreviewOrderLineAmendmentInput = typeof PreviewOrderLineAmendmentInput.Type;
 
@@ -1107,6 +1199,8 @@ export const AmendOrderLineInput = Schema.Struct({
   /** Default `keep`. `set` needs `price`. */
   priceOption: Schema.optionalKey(AmendPriceOption),
   price: Schema.optionalKey(NonNegative),
+  /** Defaults to true with `reprice`, else false. */
+  repriceOtherLines: RepriceOtherLines,
   /** Take the new quantity or price although the line is below its minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
   note: Schema.optionalKey(Schema.String),
@@ -1118,6 +1212,16 @@ export const AmendOrderLineInput = Schema.Struct({
    * nothing has been received on it and its PO is not locked, as OrderlineBOX does.
    */
   purchaseLines: Schema.optionalKey(Schema.Array(PurchaseLineChange)),
+  /**
+   * With the quantity down to what has shipped, close the line's job too, as cancelling a line
+   * does: an unstarted job is cancelled, a started one completed as it stands. `madeStock` says
+   * where finished stock it made and didn't ship goes (`ValidationFailed` without it), `boardPo`
+   * what happens to board still to come for it (`BoardOnOrder` without it). Default false: the
+   * job stays open. Ignored while the line stays open.
+   */
+  closeJob: Schema.optionalKey(Schema.Boolean),
+  boardPo: Schema.optionalKey(CancelLineBoardPo),
+  madeStock: Schema.optionalKey(CancelLineMadeStock),
 });
 export type AmendOrderLineInput = typeof AmendOrderLineInput.Type;
 
@@ -1241,7 +1345,8 @@ export class SalesOrderRpcs extends RpcGroup.make(
     success: SalesOrder,
     /**
      * `Forbidden` when the price changes, without `prices.edit`, while a new item's price for the
-     * line awaits approval.
+     * line awaits approval. `BoardOnOrder` when `closeJob` finds board on order for the job and
+     * no `boardPo` says what to do with it.
      */
     error: Schema.Union([
       Forbidden,
@@ -1249,6 +1354,7 @@ export class SalesOrderRpcs extends RpcGroup.make(
       InvalidState,
       ValidationFailed,
       BelowMinimumOrderValue,
+      BoardOnOrder,
     ]),
   }),
   /** The customer has been told of the date a move left (`OrderDateMove.changeId`). */
@@ -1267,7 +1373,7 @@ export class SalesOrderRpcs extends RpcGroup.make(
    * (`Forbidden`). A running timer or outside work on the job is refused (`InvalidState`).
    */
   Rpc.make("cancelOrderLine", {
-    payload: { lineId: RowId, ...CancelChoices },
+    payload: { lineId: RowId, ...CancelChoices, repriceOtherLines: RepriceOtherLines },
     success: SalesOrderLine,
     error: Schema.Union([Forbidden, NotFound, InvalidState, ValidationFailed, BoardOnOrder]),
   }),
@@ -1299,6 +1405,25 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("listOrdersWithPo", {
     payload: ListOrdersWithPoInput,
     success: Schema.Array(OrderWithPo),
+  }),
+  /**
+   * The customer paid for the order before it ships: any payment lets its BOLs be made. Refused on
+   * a cancelled order (`InvalidState`), a date to come, or nothing paid and no reason
+   * (`ValidationFailed`).
+   */
+  Rpc.make("recordOrderPayment", {
+    payload: RecordOrderPaymentPayload,
+    success: SalesOrder,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** Takes off a payment recorded by mistake; the order's History keeps it. */
+  Rpc.make("removeOrderPayment", {
+    payload: {
+      paymentId: RowId,
+      reason: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(500)),
+    },
+    success: SalesOrder,
+    error: NotFound,
   }),
   /** Puts an order on hold for a price dispute, or with a null reason clears it. */
   Rpc.make("setOrderPriceHold", {

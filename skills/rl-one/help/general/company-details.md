@@ -1,6 +1,6 @@
 ---
 title: Company details
-summary: RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage, the yield tolerance for finished jobs, how often ink is counted and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
+summary: RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage, the yield tolerance for finished jobs, how often ink is counted, how many first orders a pro forma customer prepays and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
 screens: ["/setup/company"]
 roles: [admin, manager, sales, estimating, production, purchasing, accounts, readonly]
 ---
@@ -35,6 +35,9 @@ Setup → Company and access → **Company**. Anyone who can view setup can look
 - **Counting ink**: **Count ink every (days)**, 30 unless changed, from 1 to 365.
   [Ink to order](../purchasing-stock/ink-to-order.md) flags an ink whose on hand hasn't been
   counted in that many days as **Count due**.
+- **New customers paying first**: **First orders paid for before shipping**, 2 unless changed, from 1 to 99. A
+  customer put on credit status **Pro forma** starts with this number; customers already on it keep
+  theirs. See [Orders paid for before they ship](../sales/orders-paid-before-shipping.md).
 - **Morning numbers**: **Revenue per labour hour target ($)**, which the dashboard compares
   with invoiced goods per labour hour booked, month to date. Leave it empty for no target.
   Only shown to staff who can see selling prices.

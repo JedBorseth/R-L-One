@@ -93,6 +93,7 @@ export const SAVES_ONCE = [
   "raiseJobBoardPurchaseOrders",
   "raiseKitPartPurchaseOrders",
   "raiseLineOrder",
+  "raiseOrderLinePrices",
   "raiseOutworkOrder",
   "raiseRollPurchaseOrder",
   "raiseRollStockOrder",
@@ -100,6 +101,8 @@ export const SAVES_ONCE = [
   "raiseStockBoardPurchaseOrders",
   "receiveCustomerSheets",
   "recordCustomerReturn",
+  "recordOrderPayment",
+  "makeReturnReplacements",
   "recordPurchaseOrderSent",
   "recordStocktakeCount",
   "recordSupplierRequestReply",
@@ -128,6 +131,8 @@ export const SAVES_ONCE = [
   "takeOffEmptyPallets",
   "transferCustomerLocationStock",
   "transferStock",
+  // Its `addLines` would go on twice.
+  "updatePendingInvoice",
 ] as const satisfies ReadonlyArray<RpcName>;
 
 const savesOnce: ReadonlySet<string> = new Set(SAVES_ONCE);

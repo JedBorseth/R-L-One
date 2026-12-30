@@ -1,4 +1,4 @@
-import { type CurrentUser, InsufficientStock, NotFound } from "@rl-one/domain";
+import { type CurrentUser, InsufficientStock, type IsoDate, NotFound } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -54,6 +54,12 @@ export interface MovementNote {
   readonly reference: string;
   readonly reasonCode?: string | null | undefined;
   readonly reasonText?: string | undefined;
+  /**
+   * The day it happened: the date on the document, which may be keyed later (or, for a BOL,
+   * earlier). Stock is valued as at a day by it. Default today; a day before the pallet's stock
+   * came to be counts as that day.
+   */
+  readonly movedOn?: IsoDate | undefined;
 }
 
 export interface ReceiveInput extends MovementNote {
@@ -215,11 +221,11 @@ export class StockLedger extends Context.Service<
           actorId,
           (createdBy) => sql`
             INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, unit_cost,
-                                         reference, reason_code, reason_text, stock_after,
-                                         created_by)
+                                         reference, reason_code, reason_text, moved_on,
+                                         stock_after, created_by)
             VALUES (${input.partId}, ${input.palletId}, ${input.type}, ${input.delta},
                     ${input.unitCost}, ${input.note.reference}, ${input.note.reasonCode ?? null},
-                    ${input.note.reasonText ?? ""},
+                    ${input.note.reasonText ?? ""}, ${input.note.movedOn ?? null}::date,
                     (SELECT coalesce(sum(quantity), 0) FROM pallets
                      WHERE part_id = ${input.partId} AND quantity > 0),
                     ${createdBy})
@@ -248,6 +254,7 @@ export class StockLedger extends Context.Service<
           reference: input.reference,
           reason_code: input.reasonCode ?? null,
           reason_text: input.reasonText ?? "",
+          moved_on: input.movedOn ?? null,
         }));
         const rows = yield* sql`
           WITH input AS MATERIALIZED (
@@ -256,7 +263,7 @@ export class StockLedger extends Context.Service<
               location_code text, warehouse_code text, pallet_type_code text,
               works_order_no int, source_grn_line_id int, source_job_receipt_id int,
               pallet_reference text, po_ref text, split_from int,
-              reference text, reason_code text, reason_text text)
+              reference text, reason_code text, reason_text text, moved_on date)
           ),
           stock AS (${sql.literal(STOCK_BEFORE)}),
           added AS (
@@ -273,10 +280,10 @@ export class StockLedger extends Context.Service<
           numbered AS (SELECT id, quantity, row_number() OVER (ORDER BY id) - 1 AS n FROM added),
           moved AS (
             INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, unit_cost,
-                                         reference, reason_code, reason_text, stock_after,
-                                         created_by)
+                                         reference, reason_code, reason_text, moved_on,
+                                         stock_after, created_by)
             SELECT i.part_id, a.id, i.type, i.quantity, i.unit_cost, i.reference, i.reason_code,
-                   i.reason_text,
+                   i.reason_text, i.moved_on,
                    s.quantity + sum(a.quantity) OVER (PARTITION BY i.part_id ORDER BY i.n),
                    ${yield* actorId}
             FROM input i JOIN numbered a USING (n) JOIN stock s USING (part_id)
@@ -325,6 +332,7 @@ export class StockLedger extends Context.Service<
             reference: change.reference,
             reason_code: change.reasonCode ?? null,
             reason_text: change.reasonText ?? "",
+            moved_on: change.movedOn ?? null,
           });
         }
         if (changes.length === 0) return pallets;
@@ -334,7 +342,7 @@ export class StockLedger extends Context.Service<
             SELECT i.*, p.quantity AS was, p.unit_cost
             FROM json_to_recordset(${JSON.stringify(changes)}::json) AS i(
               n int, pallet_id int, part_id int, taken boolean, delta numeric, type text,
-              reference text, reason_code text, reason_text text)
+              reference text, reason_code text, reason_text text, moved_on date)
             JOIN pallets p ON p.id = i.pallet_id
             ORDER BY i.n
           ),
@@ -347,10 +355,10 @@ export class StockLedger extends Context.Service<
             RETURNING p.id, p.quantity
           )
           INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, unit_cost,
-                                       reference, reason_code, reason_text, stock_after,
-                                       created_by)
+                                       reference, reason_code, reason_text, moved_on,
+                                       stock_after, created_by)
           SELECT i.part_id, i.pallet_id, i.type, i.delta, i.unit_cost, i.reference,
-                 i.reason_code, i.reason_text,
+                 i.reason_code, i.reason_text, i.moved_on,
                  s.quantity + sum(c.quantity - i.was) OVER (PARTITION BY i.part_id ORDER BY i.n),
                  ${yield* actorId}
           FROM input i JOIN changed c ON c.id = i.pallet_id JOIN stock s USING (part_id)

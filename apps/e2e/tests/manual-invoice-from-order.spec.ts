@@ -78,6 +78,7 @@ test("fills a manual invoice from an open order and bills its lines ahead of shi
 
   // Bill 800 of the boxes and the plates: 800 x 0.75 + 180.
   await dialog.getByLabel("Quantity, line 1").fill("800");
+  await dialog.getByLabel("Slip no., line 1").fill(`ZZ-SLIP-${code}`);
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("780.00");
   await dialog.getByRole("button", { name: /invoice$/ }).click();
   await expect(dialog).toBeHidden({ timeout: 15_000 });
@@ -86,6 +87,7 @@ test("fills a manual invoice from an open order and bills its lines ahead of shi
     timeout: 15_000,
   });
   await expect(sheet.getByText("ZZ print plates")).toBeVisible();
+  await expect(sheet.getByText(`ZZ-SLIP-${code}`)).toBeVisible();
 
   // The order now counts them invoiced: the line shows what was billed ahead.
   await page.goto(`/orders/${orderNo}`);

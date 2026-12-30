@@ -236,6 +236,17 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
         [second.id, false],
       ]);
 
+      // Who is told when we pay them is marked apart from it.
+      const remittances = yield* client.updateSupplierContact({
+        id: second.id,
+        isRemittance: true,
+      });
+      expect(remittances).toMatchObject({ isMain: false, isRemittance: true });
+      expect((yield* client.listSupplierContacts({ supplierCode }))[0]).toMatchObject({
+        id: first.id,
+        isRemittance: false,
+      });
+
       // Unmarking leaves the supplier with no main contact.
       yield* client.updateSupplierContact({ id: first.id, isMain: false });
       expect((yield* client.getSupplier({ code: supplierCode })).mainContactName).toBeNull();

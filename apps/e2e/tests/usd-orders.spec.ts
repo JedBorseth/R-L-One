@@ -78,6 +78,72 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
   expect(invoices[0]).toMatchObject({ currencyCode: "USD", exchangeRate: order.exchangeRate });
 });
 
+test("a US$ order's pallet price is seen and set in US dollars, at entry and once saved", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  const taxCode = await newTaxCode(request);
+  await rpc(request, "createCustomer", {
+    code,
+    name: `ZZ Pallets ${code}`,
+    addressLines: ["9 ZZ Harbor Way"],
+    city: "Zedton",
+    region: "WA",
+    postcode: "98000",
+    country: "US",
+    taxCode: taxCode.code,
+    currencyCode: "USD",
+  });
+  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: "ZZ palletised shipper",
+    palletQty: 300,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo,
+    breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecPalletPrice", { specNo, versionNo: 1, palletPrice: 18 });
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+
+  await page.goto(`/orders/new?customer=${code}`);
+  await page.getByLabel("Customer PO").fill(`ZZPO-${code}`);
+  await page.getByRole("button", { name: "Add line" }).click();
+  await page
+    .getByPlaceholder("Item, part number, their reference or description…")
+    .fill("ZZ palletised shipper");
+  await page.getByRole("option").filter({ hasText: "ZZ palletised shipper" }).first().click();
+  const line = page.getByRole("region", { name: "Line 1", exact: true });
+  await line.getByLabel("Quantity", { exact: true }).fill("1000");
+  await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(15));
+
+  // The item's Canadian price, converted, is on the line before anything is saved.
+  const pallets = line.getByRole("group", { name: "Pallet charge" });
+  await expect(pallets).toContainText("The item's $18.00 CAD is", { timeout: 20_000 });
+  const price = pallets.getByLabel("Price per pallet ($ USD)");
+  await expect(price).not.toHaveValue("18");
+  await price.fill("12");
+  await expect(pallets).toContainText("About 4 pallets, $48.00 USD");
+  await page.getByRole("button", { name: "Enter order" }).click();
+  const heading = page.getByRole("heading", { name: /^Order \d+ entered$/ });
+  await expect(heading).toBeVisible({ timeout: 20_000 });
+  const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
+
+  // On the saved order it is changed beside the charge, for that order only.
+  await page.goto(`/orders/${orderNo}`);
+  const row = page.getByRole("listitem").filter({ hasText: "Pallets, line 1 (estimate)" });
+  await expect(row).toContainText("4 pallets × $12.00 USD", { timeout: 20_000 });
+  await page.getByRole("button", { name: "Edit pallet price" }).click();
+  const dialog = page.getByRole("dialog", { name: `Pallet price on order ${orderNo}` });
+  await dialog.getByLabel("Line 1, price per pallet ($ USD)").fill("12.50");
+  await expect(dialog).toContainText("About 4 pallets, $50.00 USD");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toContainText("4 pallets × $12.50 USD");
+  await expect(row).toContainText("$50.00 USD");
+});
+
 test("a US state on a new customer makes the country US", async ({ page }) => {
   const code = testCode();
   await page.goto("/customers");

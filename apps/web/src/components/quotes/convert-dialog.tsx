@@ -30,7 +30,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { CreditStatusBadge, creditStatusMeta } from "@/components/customers/customer-meta";
+import { CreditStatusBadge, creditStatusHint } from "@/components/customers/customer-meta";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { DuplicatePoWarning, RequiredPoWarning } from "@/components/orders/po-warnings";
@@ -993,9 +993,7 @@ function ConvertForm({
               <span className="text-muted-foreground">credit</span>
               <CreditStatusBadge status={customer.creditStatus} />
               {customer.creditStatus !== "clear" && (
-                <span className="text-muted-foreground text-xs">
-                  {creditStatusMeta[customer.creditStatus].hint}
-                </span>
+                <span className="text-muted-foreground text-xs">{creditStatusHint(customer)}</span>
               )}
             </div>
           )}

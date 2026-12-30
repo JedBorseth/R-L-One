@@ -82,6 +82,57 @@ test("editing an invoice keeps a colleague's change made meanwhile, and asks bef
   expect(amended.lines[0]!.price).toBe(3.25);
 });
 
+test("a forgotten charge goes on a pending invoice, and comes off again", async ({
+  page,
+  request,
+}) => {
+  // 100 at 2.00, no tax.
+  const { invoiceNo } = await pendingInvoice(request);
+  await page.goto(`/invoices/${invoiceNo}`);
+  const editButton = page.getByRole("button", { name: "Edit", exact: true });
+  await editButton.click();
+  const edit = page.getByRole("dialog", { name: `Edit invoice ${invoiceNo}` });
+  await edit.getByRole("button", { name: "Add charge" }).click();
+  await edit.getByRole("button", { name: "Save invoice" }).click();
+  await expect(edit.getByRole("alert")).toContainText("New line 1 needs a description");
+  await edit.getByLabel("Description, new line 1").fill("ZZ rush charge");
+  await edit.getByLabel("Quantity, new line 1").fill("2");
+  await edit.getByLabel("Price, new line 1").fill("45");
+  await expect(edit.getByTestId("edit-invoice-total")).toContainText("290.00");
+  await edit.getByRole("button", { name: "Save invoice" }).click();
+  await expect(edit).toBeHidden();
+  await expect(page.locator("main")).toContainText("ZZ rush charge");
+  await expect(page.locator("main")).toContainText("290.00");
+
+  await editButton.click();
+  await edit.getByRole("button", { name: "Take off line 2" }).click();
+  await expect(edit.getByTestId("edit-invoice-total")).toContainText("200.00");
+  await edit.getByRole("button", { name: "Save invoice" }).click();
+  await expect(edit).toBeHidden();
+  await expect(page.locator("main")).not.toContainText("ZZ rush charge");
+});
+
+test("an issued invoice keeps its terms when the customer's change, until it is amended", async ({
+  page,
+  request,
+}) => {
+  const { code, invoiceNo } = await pendingInvoice(request);
+  await rpc(request, "updateCustomer", { code, paymentTerms: "Net 30" });
+  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  await rpc(request, "updateCustomer", { code, paymentTerms: "Net 60" });
+
+  await page.goto(`/invoices/${invoiceNo}`);
+  await expect(page.locator("main")).toContainText("Net 30");
+  await expect(page.locator("main")).not.toContainText("Net 60");
+  await page.getByRole("button", { name: "Amend", exact: true }).click();
+  const amend = page.getByRole("dialog", { name: `Amend invoice ${invoiceNo}` });
+  await amend.getByLabel("Use the customer's address, terms and tax number").check();
+  await amend.getByLabel("Reason for the amendment").fill("ZZ issued on the wrong terms");
+  await amend.getByRole("button", { name: "Save amendment" }).click();
+  await expect(amend).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByRole("row").filter({ hasText: "Payment terms" })).toContainText("Net 60");
+});
+
 test("a credit shows the full unit price, and only the value earlier credits left", async ({
   page,
   request,

@@ -9,6 +9,7 @@ import type {
   InvoiceSummary,
   ManualInvoiceLineDefaults,
   ManualInvoiceLineDefaultsPayload,
+  PendingInvoiceNewLine,
   UpdatePendingInvoicePayload,
 } from "@rl-one/domain";
 import {
@@ -38,7 +39,7 @@ import { isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { IS_LOT_UNIT, KEPT_QTY, LINE_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { References } from "../shared/References.ts";
-import { Sequences } from "../shared/Sequences.ts";
+import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { specCostEach } from "../shared/specCost.ts";
 import {
@@ -109,8 +110,15 @@ const decodeEditableLines = Schema.decodeUnknownEffect(
       lineNo: Schema.Int,
       isCharge: Schema.Boolean,
       taxCode: Schema.NullOr(Schema.String),
+      addedByHand: Schema.Boolean,
     }),
   ),
+);
+const decodeLastLine = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ lineNo: Schema.Int })),
+);
+const decodeTaxDefaults = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ taxCode: Schema.NullOr(Schema.String) })),
 );
 
 /** An order line a manual invoice line names, with what it defaults to. */
@@ -581,11 +589,11 @@ export class InvoiceService extends Context.Service<
             return yield* new NotFound({ entity: "Customer", key: input.customerCode });
           }
           // Tax follows where the goods go: a line's own code, else the delivery
-          // address's, else the customer's.
+          // address's or its province's, else the customer's.
           let defaultTaxCode = customer.taxCode;
           if (input.deliveryAddressId !== undefined) {
             const [address] = yield* sql`
-              SELECT customer_code AS "customerCode", tax_code AS "taxCode"
+              SELECT customer_code AS "customerCode", ship_to_tax_code(customer_code, id) AS "taxCode"
               FROM delivery_addresses
               WHERE id = ${input.deliveryAddressId}
             `.pipe(Effect.flatMap(decodeAddressRows), Effect.orDie);
@@ -594,7 +602,7 @@ export class InvoiceService extends Context.Service<
                 message: `Delivery address ${input.deliveryAddressId} is not an address of ${customer.code}`,
               });
             }
-            defaultTaxCode = address.taxCode ?? defaultTaxCode;
+            defaultTaxCode = address.taxCode;
           }
           // 'Our order no': one of our sales orders, for this customer (ValidateOrder). The
           // invoice is in its currency at its rate; with no order, in the account's.
@@ -758,6 +766,8 @@ export class InvoiceService extends Context.Service<
               incomeAccount,
             );
             const n = index + 1;
+            const slip =
+              line.deliveryRef === undefined ? {} : { deliveryRef: line.deliveryRef.trim() };
             if (line.salesOrderLineId !== undefined && line.salesOrderChargeId !== undefined) {
               return yield* new ValidationFailed({
                 message: `Line ${n} bills an order line or an order charge, not both`,
@@ -788,6 +798,7 @@ export class InvoiceService extends Context.Service<
               const taxCode = lineTaxCode ?? defaultTaxCode;
               lines.push({
                 description: description === "" ? charge.description : description,
+                ...slip,
                 partId: null,
                 salesOrderChargeId: charge.id,
                 salesOrderNo: charge.orderNo,
@@ -842,6 +853,7 @@ export class InvoiceService extends Context.Service<
               ahead.push({ index, line: orderLine, quantity: line.quantity });
               lines.push({
                 description: description === "" ? orderLine.description : description,
+                ...slip,
                 partId: orderLine.partId,
                 salesOrderLineId: orderLine.id,
                 salesOrderNo: orderLine.orderNo,
@@ -925,6 +937,7 @@ export class InvoiceService extends Context.Service<
             const taxCode = lineTaxCode ?? defaultTaxCode;
             lines.push({
               description,
+              ...slip,
               partId: line.partId ?? null,
               ...(incomeAccount !== undefined ? { incomeAccount } : {}),
               quantity: line.quantity,
@@ -941,6 +954,7 @@ export class InvoiceService extends Context.Service<
 
           const invoiceNo = yield* sql.withTransaction(
             Effect.gen(function* () {
+              yield* holdNumbers(sql, "manual_invoice");
               if (ahead.length > 0) {
                 // Lock the order lines (in id order, as a despatch does), then read what each
                 // has left in a fresh statement, so it sees a despatch committed meanwhile.
@@ -1063,6 +1077,7 @@ export class InvoiceService extends Context.Service<
           yield* references.check("returnLocationCode", "location", input.returnLocationCode);
           const creditNoteNo = yield* sql.withTransaction(
             Effect.gen(function* () {
+              yield* holdNumbers(sql, "credit_note");
               const invoice = yield* store.lock(input.invoiceNo);
               if (invoice.type === "credit_note") {
                 return yield* new InvalidState({
@@ -1588,11 +1603,88 @@ export class InvoiceService extends Context.Service<
       );
 
       /**
+       * Adds `input.addLines` to a pending invoice, after its last line. Each bills its quantity
+       * times its price, as a shipment's own charges do, so Edit and Amend work the same on it.
+       */
+      const addPendingLines = Effect.fn("InvoiceService.addPendingLines")(function* (
+        invoice: LockedInvoice,
+        added: ReadonlyArray<PendingInvoiceNewLine>,
+      ) {
+        const [account] = yield* sql`
+          SELECT ship_to_tax_code(c.code, ${invoice.deliveryAddressId}) AS "taxCode"
+          FROM customers c WHERE c.code = ${invoice.customerCode}
+        `.pipe(Effect.flatMap(decodeTaxDefaults), Effect.orDie);
+        const [last] = yield* sql`
+          SELECT coalesce(max(line_no), 0)::int AS "lineNo" FROM invoice_lines
+          WHERE invoice_id = ${invoice.id}
+        `.pipe(Effect.flatMap(decodeLastLine), Effect.orDie);
+        for (const [index, line] of added.entries()) {
+          const charge = line.chargeType === undefined ? null : yield* chargeItem(index, line);
+          const description = line.description?.trim() || charge?.description || "";
+          if (description === "") {
+            return yield* new ValidationFailed({
+              message: `New line ${index + 1} needs a description or a charge item`,
+            });
+          }
+          // A charge item's price is set up in Canadian dollars.
+          const usual = charge?.attributes.price;
+          const price =
+            newPrice(line.price) ??
+            (usual === undefined
+              ? null
+              : amountIn(usual, { code: invoice.currencyCode, rate: invoice.exchangeRate }));
+          if (price === null) {
+            return yield* new ValidationFailed({ message: `New line ${index + 1} needs a price` });
+          }
+          const taxCode = line.taxCode ?? charge?.attributes.taxCode ?? account?.taxCode ?? null;
+          const incomeAccount = line.incomeAccount ?? charge?.attributes.incomeAccount;
+          yield* references.checkAll([
+            [`addLines[${index}].taxCode`, "tax_code", line.taxCode ?? charge?.attributes.taxCode],
+            [`addLines[${index}].incomeAccount`, "income_account", incomeAccount],
+          ]);
+          yield* store.insertLine({
+            invoiceId: invoice.id,
+            lineNo: last!.lineNo + index + 1,
+            customerPo: line.customerPo?.trim() ?? "",
+            description,
+            quantity: line.quantity,
+            price,
+            priceUnitCode: "EAC",
+            taxCode,
+            taxRatePct: yield* store.taxRate(taxCode),
+            costPrice: 0,
+            isCharge: true,
+            addedByHand: true,
+            ...(incomeAccount !== undefined ? { incomeAccount } : {}),
+          });
+        }
+      });
+
+      /** The active charge item a new line names. */
+      const chargeItem = Effect.fn("InvoiceService.chargeItem")(function* (
+        index: number,
+        line: PendingInvoiceNewLine,
+      ) {
+        const [charge] = yield* sql`
+          SELECT description, attributes FROM reference_codes
+          WHERE kind = 'charge_type' AND code = ${line.chargeType ?? null} AND active
+        `.pipe(Effect.flatMap(decodeChargeItems), Effect.orDie);
+        if (!charge) {
+          return yield* new UnknownReference({
+            field: `addLines[${index}].chargeType`,
+            value: line.chargeType ?? "",
+          });
+        }
+        return charge;
+      });
+
+      /**
        * Correct a pending invoice or manual invoice before it is issued: header PO and notes,
        * each line's price, tax code, PO and gap above it, and a charge's quantity (how many
        * pallets). A changed price or quantity works the goods out
        * again as when the line was raised (price unit, plussage and discount; a charge is its
-       * quantity times its price), and a changed price or tax code the tax, then the totals. A credit note is
+       * quantity times its price), and a changed price or tax code the tax, then the totals.
+       * A forgotten charge is added, and one added that way taken off again. A credit note is
        * voided and raised again instead: its values are capped by what is left to credit.
        */
       const updatePending = Effect.fn("InvoiceService.updatePending")(
@@ -1625,7 +1717,8 @@ export class InvoiceService extends Context.Service<
                 });
               }
               const lines = yield* sql`
-                SELECT id, line_no AS "lineNo", is_charge AS "isCharge", tax_code AS "taxCode"
+                SELECT id, line_no AS "lineNo", is_charge AS "isCharge", tax_code AS "taxCode",
+                       added_by_hand AS "addedByHand"
                 FROM invoice_lines WHERE invoice_id = ${invoice.id}
               `.pipe(Effect.flatMap(decodeEditableLines), Effect.orDie);
               const byId = new Map(lines.map((line) => [line.id, line]));
@@ -1695,6 +1788,26 @@ export class InvoiceService extends Context.Service<
                   WHERE l.id = v.id
                 `.pipe(Effect.orDie);
               }
+              const removed = input.removeLineIds ?? [];
+              for (const id of removed) {
+                const line = byId.get(id);
+                if (!line) {
+                  return yield* new ValidationFailed({
+                    message: `Invoice line ${id} is not on invoice ${invoice.invoiceNo}`,
+                  });
+                }
+                if (!line.addedByHand) {
+                  return yield* new ValidationFailed({
+                    message: `Line ${line.lineNo} was raised with the invoice, so it stays: set its price to 0 to bill nothing for it`,
+                  });
+                }
+              }
+              if (removed.length > 0) {
+                yield* sql`DELETE FROM invoice_lines WHERE id IN ${sql.in(removed)}`.pipe(
+                  Effect.orDie,
+                );
+              }
+              yield* addPendingLines(invoice, input.addLines ?? []);
               yield* sql`
                 UPDATE invoices
                 SET customer_po = coalesce(${input.customerPo?.trim() ?? null}::text, customer_po),

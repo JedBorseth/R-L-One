@@ -48,6 +48,7 @@ const ContactForm = Schema.Struct({
   ),
   notes: Schema.String,
   isMain: Schema.Boolean,
+  isRemittance: Schema.Boolean,
 });
 type ContactForm = typeof ContactForm.Type;
 
@@ -244,26 +245,28 @@ function ContactFields({
     email: contact?.email ?? "",
     notes: contact?.notes ?? "",
     isMain: contact?.isMain ?? startAsMain,
+    isRemittance: contact?.isRemittance ?? false,
   };
   const form = useAppForm({
     defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(ContactForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
-      const { isMain, ...text } = value;
+      const { isMain, isRemittance, ...text } = value;
       const trimmed = Object.fromEntries(
         Object.entries(text).map(([k, v]) => [k, v.trim()] as const),
       );
       const reactivityKeys = [supplierKey(supplierCode)];
       const exit: Exit.Exit<SupplierContact, unknown> = contact
         ? await updateContact({
-            payload: decodeUpdate({ ...trimmed, isMain, id: contact.id }),
+            payload: decodeUpdate({ ...trimmed, isMain, isRemittance, id: contact.id }),
             reactivityKeys,
           })
         : await createContact({
             payload: decodeCreate({
               ...Object.fromEntries(Object.entries(trimmed).filter(([, v]) => v !== "")),
               ...(isMain ? { isMain } : {}),
+              ...(isRemittance ? { isRemittance } : {}),
               supplierCode,
             }),
             reactivityKeys,
@@ -330,6 +333,15 @@ function ContactFields({
             <f.CheckboxField
               label="Main contact"
               description="Replaces the supplier's current main contact."
+              className="sm:col-span-2"
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="isRemittance">
+          {(f) => (
+            <f.CheckboxField
+              label="Remittances"
+              description="Who we tell when we pay them."
               className="sm:col-span-2"
             />
           )}

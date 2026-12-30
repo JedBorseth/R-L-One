@@ -69,7 +69,8 @@ import { actorId } from "../shared/Actor.ts";
  * A customer increase takes effect on its effective date (go-live questionnaire Q7): it is
  * drafted, then approved (`apply`, status `applied`), which writes the new prices and the
  * change rows at once; order entry reads prices through the `price_on` SQL function, which
- * gives the old price to an order dated before the effective date. Customer increases take
+ * gives the old price to an order dated before the effective date. What such an order has
+ * not shipped by that date bills the new price (`OpenOrderIncreases`). Customer increases take
  * effect in date order, so one cannot be approved with an effective date before another
  * approved increase for the same customer. `letters` gives the customer letter.
  */
@@ -1311,6 +1312,21 @@ export class PriceIncreaseRepo extends Context.Service<
             FROM restored
           `.pipe(Effect.orDie);
           yield* clearApprovals(h);
+          // Open orders entered before it and raised to it since (`OpenOrderIncreases`) go back
+          // too, unless priced again: what has shipped stays billed as it was.
+          yield* sql`
+            WITH put_back AS (
+              UPDATE sales_order_lines l
+              SET price = l.pre_increase_price, price_increase_id = NULL, pre_increase_price = NULL
+              FROM sales_orders so, price_increases i
+              WHERE so.order_no = l.order_no AND i.id = ${h.id} AND l.price_increase_id = i.id
+                AND l.status = 'open' AND l.pre_increase_price IS NOT NULL
+                AND (so.order_date < i.effective_date OR l.created_at < i.applied_at)
+              RETURNING l.order_no
+            )
+            UPDATE sales_orders SET updated_at = now()
+            WHERE order_no IN (SELECT order_no FROM put_back)
+          `.pipe(Effect.orDie);
         });
 
       const undo = Effect.fn("PriceIncreaseRepo.undo")(function* (id: number) {

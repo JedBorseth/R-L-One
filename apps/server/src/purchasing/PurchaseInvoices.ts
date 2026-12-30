@@ -1,5 +1,6 @@
 import {
   BUSINESS_TIME_ZONE,
+  businessDate,
   type CurrentUser,
   dueDate,
   InvalidState,
@@ -17,6 +18,8 @@ import {
   PurchaseInvoiceTotals,
   type PurchaseInvoiceType,
   PurchaseVariance,
+  RECEIVED_NOT_INVOICED_LIMIT,
+  ReceivedNotInvoiced,
   UnallocatedReceipt,
   UnbilledPurchaseCharge,
   type UnknownReference,
@@ -215,6 +218,7 @@ const decodeIds = rowsOf(IdRow);
 const decodeChargeLines = rowsOf(ChargeLineRow);
 const decodeValues = rowsOf(ValueRow);
 const decodeUnallocated = rowsOf(UnallocatedReceipt);
+const decodeAccrual = rowsOf(ReceivedNotInvoiced);
 const decodeVariances = rowsOf(PurchaseVariance);
 const decodeSummaries = rowsOf(PurchaseInvoiceSummary);
 const decodeLines = rowsOf(PurchaseInvoiceLine);
@@ -244,6 +248,10 @@ export class PurchaseInvoices extends Context.Service<
     readonly unallocated: (
       input: ListUnallocatedReceiptsInput,
     ) => Effect.Effect<ReadonlyArray<UnallocatedReceipt>>;
+    readonly receivedNotInvoiced: (input: {
+      readonly supplierCode?: string;
+      readonly asOf?: IsoDate;
+    }) => Effect.Effect<ReceivedNotInvoiced>;
     readonly variances: (
       input: ListPurchaseVariancesInput,
     ) => Effect.Effect<ReadonlyArray<PurchaseVariance>>;
@@ -342,15 +350,13 @@ export class PurchaseInvoices extends Context.Service<
         `;
       };
 
-      const unallocated = Effect.fn("PurchaseInvoices.unallocated")(function* (
-        input: ListUnallocatedReceiptsInput,
-      ) {
+      const unallocatedRows = (input: ListUnallocatedReceiptsInput) => {
         const where = [
           ...(input.supplierCode ? [sql`po.supplier_code = ${input.supplierCode}`] : []),
           ...(input.poNo ? [sql`l.po_no = ${input.poNo}`] : []),
           ...(input.grnLineIds ? [sql`gl.id IN ${sql.in(input.grnLineIds)}`] : []),
         ];
-        return yield* sql`
+        return sql`
           SELECT x.grn_line_id AS "grnLineId", x.grn_no AS "grnNo",
                  x.received_on::text AS "receivedOn", x.supplier_advice_no AS "supplierAdviceNo",
                  po.supplier_code AS "supplierCode", s.name AS "supplierName",
@@ -361,7 +367,9 @@ export class PurchaseInvoices extends Context.Service<
                  l.unit_code AS "unitCode", l.price::float8 AS price,
                  l.price_basis AS "priceBasis", ${unitCost}::float8 AS "unitCost",
                  worth.value::float8 AS "unallocatedValue",
-                 round(worth.value * coalesce(po.exchange_rate, 1), 2)::float8 AS "homeValue",
+                 -- With no rate its worth in C$ is not known: never one for one.
+                 round(worth.value * CASE WHEN po.currency_code = ${HOME_CURRENCY} THEN 1
+                                           ELSE po.exchange_rate END, 2)::float8 AS "homeValue",
                  po.currency_code AS "currencyCode", ${startingNominal} AS nominal
           FROM (${receiptRows(input.asOf, where)}) x
           JOIN purchase_order_lines l ON l.id = x.po_line_id
@@ -373,9 +381,38 @@ export class PurchaseInvoices extends Context.Service<
           ) worth
           WHERE x.received - x.allocated > 0
           ORDER BY x.received_on, x.grn_no, l.line_no, x.grn_line_id
-          LIMIT ${Math.min(input.limit ?? 1000, 5000)} OFFSET ${input.offset ?? 0}
+        `;
+      };
+
+      const unallocated = Effect.fn("PurchaseInvoices.unallocated")(function* (
+        input: ListUnallocatedReceiptsInput,
+      ) {
+        return yield* sql`
+          ${unallocatedRows(input)}
+          LIMIT ${Math.min(input.limit ?? 1000, RECEIVED_NOT_INVOICED_LIMIT)}
+          OFFSET ${input.offset ?? 0}
         `.pipe(Effect.flatMap(decodeUnallocated), Effect.orDie);
       });
+
+      const receivedNotInvoiced = Effect.fn("PurchaseInvoices.receivedNotInvoiced")(
+        function* (input: { readonly supplierCode?: string; readonly asOf?: IsoDate }) {
+          const asOf = input.asOf ?? businessDate();
+          // One statement, so the totals and the lines are of the same moment.
+          const [row] = yield* sql`
+            WITH r AS MATERIALIZED (${unallocatedRows({ ...input, asOf })})
+            SELECT ${asOf}::text AS "asOf", count(*)::int AS "lineCount",
+                   coalesce(sum(r."homeValue"::numeric), 0)::float8 AS "homeTotal",
+                   (count(*) FILTER (WHERE r."homeValue" IS NULL))::int AS "noRateLines",
+                   coalesce((SELECT json_agg(x) FROM (
+                     SELECT * FROM r
+                     ORDER BY r."receivedOn", r."grnNo", r."lineNo", r."grnLineId"
+                     LIMIT ${RECEIVED_NOT_INVOICED_LIMIT}
+                   ) x), '[]'::json) AS lines
+            FROM r
+          `.pipe(Effect.flatMap(decodeAccrual), Effect.orDie);
+          return row!;
+        },
+      );
 
       const variances = Effect.fn("PurchaseInvoices.variances")(function* (
         input: ListPurchaseVariancesInput,
@@ -1317,7 +1354,8 @@ export class PurchaseInvoices extends Context.Service<
           SELECT c.id, c.po_no AS "poNo", po.supplier_code AS "supplierCode",
                  s.name AS "supplierName", c.description, c.value::float8 AS value, c.nominal,
                  po.currency_code AS "currencyCode",
-                 round(c.value * coalesce(po.exchange_rate, 1), 2)::float8 AS "homeValue",
+                 round(c.value * CASE WHEN po.currency_code = ${HOME_CURRENCY} THEN 1
+                                           ELSE po.exchange_rate END, 2)::float8 AS "homeValue",
                  r.received
           FROM purchase_order_charges c
           JOIN purchase_orders po ON po.po_no = c.po_no
@@ -1431,6 +1469,7 @@ export class PurchaseInvoices extends Context.Service<
 
       return PurchaseInvoices.of({
         unallocated,
+        receivedNotInvoiced,
         variances,
         unbilledCharges,
         landedCosts,

@@ -27,6 +27,7 @@ export const priceChangeKeys = (increase: PriceIncrease) => [
   ...(increase.kind === "supplier" && increase.bookCode ? [priceBookKey(increase.bookCode)] : []),
   specsKey,
   customerPricesKey,
+  salesOrdersKey,
 ];
 
 export const priceIncreasesAtom = RlOneClient.query(
@@ -64,6 +65,24 @@ export const priceIncreaseLinesQuery = (id: number) =>
     { priceIncreaseId: id, limit: 500 },
     { reactivityKeys: [priceIncreasesKey, `priceIncrease:${id}`, salesOrdersKey] },
   );
+
+/** Open order lines entered before an increase that it has still to raise. */
+export const waitingLinesQuery = (id: number) =>
+  RlOneClient.query(
+    "listIncreaseOrderLines",
+    { increaseId: id },
+    { reactivityKeys: [priceIncreasesKey, `priceIncrease:${id}`, salesOrdersKey] },
+  );
+
+/** The same for every increase, for the notice on the list of increases. */
+export const allWaitingLinesAtom = RlOneClient.query(
+  "listIncreaseOrderLines",
+  {},
+  { reactivityKeys: [priceIncreasesKey, salesOrdersKey] },
+);
+
+export const raiseOrderLinePricesMutation = RlOneClient.mutation("raiseOrderLinePrices");
+export const keepOrderLinePricesMutation = RlOneClient.mutation("keepOrderLinePrices");
 
 export const savePriceIncreaseMutation = RlOneClient.mutation("savePriceIncrease");
 export const deletePriceIncreaseMutation = RlOneClient.mutation("deletePriceIncrease");

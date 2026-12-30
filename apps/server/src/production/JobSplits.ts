@@ -1,7 +1,5 @@
 import {
-  businessDate,
   type CurrentUser,
-  dateText,
   InvalidState,
   type IsoDate,
   MergeableJob,
@@ -16,10 +14,11 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
-import { Sequences } from "../shared/Sequences.ts";
+import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
+import { voidJobSheet } from "./jobChanges.ts";
 import { OUTWORK_PO_NOS } from "./outworkSql.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
 import { RACK_TRIM } from "./rows.ts";
@@ -50,7 +49,6 @@ const JobFacts = Schema.Struct({
   boardDecided: Schema.Boolean,
   jobNotes: Schema.String,
   specialRequirements: Schema.String,
-  printedAt: Schema.NullOr(Schema.Date),
 });
 type JobFacts = typeof JobFacts.Type;
 const decodeFacts = Schema.decodeUnknownEffect(Schema.Array(JobFacts));
@@ -82,8 +80,7 @@ const FACTS = `
                          OR (bd.status = 'processed' AND bd.choice = 'stock')))
           OR EXISTS (SELECT 1 FROM job_rolls jr
                      WHERE jr.wo_no = w.wo_no AND jr.used_at IS NULL)) AS "boardDecided",
-         w.job_notes AS "jobNotes", w.special_requirements AS "specialRequirements",
-         w.job_sheet_printed_at AS "printedAt"
+         w.job_notes AS "jobNotes", w.special_requirements AS "specialRequirements"
   FROM works_orders w`;
 
 /** Why a job can't be split or merged now; null when it can. */
@@ -164,19 +161,9 @@ export class JobSplits extends Context.Service<
         return found;
       });
 
-      /** A sheet already printed says the old quantity: it is void until printed again. */
-      const voidSheet = (job: JobFacts, because: string) =>
-        job.printedAt === null
-          ? Effect.void
-          : sql`
-              UPDATE works_orders
-              SET job_sheet_printed_at = NULL,
-                  job_sheet_void_note = ${`Job sheet printed ${dateText(businessDate(job.printedAt))} is void: ${because}`}
-              WHERE wo_no = ${job.woNo}
-            `.pipe(Effect.orDie);
-
       const split = Effect.fn("JobSplits.split")(function* (input: SplitWorksOrderInput) {
         return yield* Effect.gen(function* () {
+          yield* holdNumbers(sql, "job");
           const [job] = yield* lock([input.woNo]);
           if (input.quantity >= job!.quantity) {
             return yield* new ValidationFailed({
@@ -189,11 +176,12 @@ export class JobSplits extends Context.Service<
           yield* sql`
             INSERT INTO works_orders (wo_no, split_from_wo_no, part_id, quantity, due_on, job_notes,
                                       special_requirements, board_required_on, unit_cost,
-                                      held_at, held_by, hold_reason, rush, created_by)
+                                      held_at, held_by, hold_reason, rush,
+                                      customer_return_line_id, created_by)
             SELECT ${woNo}::int, ${from}::int, part_id, ${input.quantity}::numeric,
                    ${input.dueOn ?? job!.dueOn}::date, job_notes, special_requirements,
                    board_required_on, unit_cost, held_at, held_by, hold_reason, rush,
-                   ${yield* actorId}
+                   customer_return_line_id, ${yield* actorId}
             FROM works_orders WHERE wo_no = ${job!.woNo}
           `;
           // The steps as they are on the job, changes made to its route included.
@@ -206,11 +194,12 @@ export class JobSplits extends Context.Service<
                    round(planned_qty * ${input.quantity}::numeric / ${job!.quantity}::numeric)
             FROM job_operations WHERE wo_no = ${job!.woNo}
           `;
+          // A sheet already printed says the old quantity. Voided first, so it says why.
+          yield* voidJobSheet(sql, job!.woNo, `part of the job was split off to job ${woNo}`);
           yield* jobs.follow({ woNo: job!.woNo, quantity: job!.quantity - input.quantity });
           yield* suggestions.plan(woNo);
           yield* setStockCost(sql, job!.woNo);
           yield* setStockCost(sql, woNo);
-          yield* voidSheet(job!, `part of the job was split off to job ${woNo}`);
           return woNo;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
       });
@@ -261,6 +250,11 @@ export class JobSplits extends Context.Service<
             `;
           }
           const dueOn = found.map((job) => job.dueOn).sort()[0]! as IsoDate;
+          yield* voidJobSheet(
+            sql,
+            kept.woNo,
+            `job ${others.map((job) => job.woNo).join(", ")} was merged into it`,
+          );
           yield* jobs.follow({
             woNo: kept.woNo,
             quantity: found.reduce((sum, job) => sum + job.quantity, 0),
@@ -289,10 +283,6 @@ export class JobSplits extends Context.Service<
                           )})
           `;
           yield* setStockCost(sql, kept.woNo);
-          yield* voidSheet(
-            kept,
-            `job ${others.map((job) => job.woNo).join(", ")} was merged into it`,
-          );
           return kept.woNo;
         }).pipe(
           sql.withTransaction,

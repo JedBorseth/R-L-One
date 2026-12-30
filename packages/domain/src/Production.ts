@@ -431,10 +431,10 @@ export type JobBoardLayout = typeof JobBoardLayout.Type;
 export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   ...WorksOrderSummaryFields,
   /**
-   * The job moved to another item after its sheet was printed, so that copy is void: "Job
-   * sheet printed 12/18/26 is void: item changed to ZZ100.1". Empty when no copy was voided.
-   * Until the sheet is printed again (`jobSheetPrintedAt` null) it needs a reprint. Splitting
-   * or merging the job voids its sheet likewise.
+   * The job changed after its sheet was printed, so that copy is void: "Job sheet printed
+   * 12/18/26 is void: item changed to ZZ100.1". Empty when no copy was voided. Until the sheet is
+   * printed again (`jobSheetPrintedAt` null) it needs a reprint. Its item, quantity and order
+   * line's instructions void it, splitting or merging the job, and its due date until it starts.
    */
   jobSheetVoidNote: Schema.String,
   /**
@@ -753,7 +753,7 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   dueOn: IsoDate,
   jobSheetPrintedAt: Schema.NullOr(Schema.Date),
   /**
-   * The earlier printed copy this sheet replaces, void since the job moved to another item
+   * The earlier printed copy this sheet replaces, void since the job changed
    * (`WorksOrder.jobSheetVoidNote`); empty when none.
    */
   jobSheetVoidNote: Schema.String,
@@ -767,7 +767,7 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   orderInstructions: Schema.String,
   /**
    * The order line's flags (all false for a job with no order line): exactly the quantity
-   * ordered, disposable pallets, V on flats. Data only: the printed sheet does not show them.
+   * ordered, disposable pallets, V on flats. Printed at the top of the sheet.
    */
   exactQty: Schema.Boolean,
   disposablePallets: Schema.Boolean,

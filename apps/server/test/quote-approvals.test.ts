@@ -196,6 +196,56 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("quote approvals", (it) => {
     }).pipe(rolledBack),
   );
 
+  it.effect("holds an approver's own quote once they submit it", () =>
+    Effect.gen(function* () {
+      const t = yield* setUp;
+      const { quoteNo } = yield* t.client
+        .createQuote({ quoteType: "partition", customerCode: t.customerCode })
+        .pipe(as(t.mike));
+      const q = { quoteNo };
+      const submit = t.client.submitQuote(q).pipe(as(t.mike));
+      /** Whether it is on `user`'s Needs my approval (other tests' quotes may be too). */
+      const waitingFor = (user: StaffUser) =>
+        t.client.pageQuotes({ awaitingMyApproval: true }).pipe(
+          as(user),
+          Effect.map((page) => page.rows.some((row) => row.quoteNo === quoteNo)),
+        );
+      const send = t.client.setQuoteStatus({ ...q, status: "sent" }).pipe(as(t.mike));
+      expect(yield* t.client.getQuote(q)).toMatchObject({ needsApproval: false });
+
+      // It waits for either approver, its author included, and can't go to the customer.
+      expect(yield* submit).toMatchObject({
+        approvalStatus: "submitted",
+        needsApproval: true,
+        canApprove: true,
+      });
+      expect(yield* waitingFor(t.mike)).toBe(true);
+      expect(yield* waitingFor(t.dana)).toBe(true);
+      expect((yield* Effect.flip(send))._tag).toBe("InvalidState");
+      // An approver's edit, or the settings saved again, doesn't let it go.
+      yield* t.client.saveQuote({ ...q, title: "ZZ tidied" }).pipe(as(t.mike));
+      yield* t.name([t.mike, t.dana]);
+      expect(yield* waitingFor(t.mike)).toBe(true);
+
+      // Sent back, it is still held, and can be submitted again.
+      const back = yield* t.client
+        .decideQuote({ ...q, decision: "changes", note: "ZZ check the board" })
+        .pipe(as(t.dana));
+      expect(back).toMatchObject({ approvalStatus: "changes", needsApproval: true });
+      expect((yield* Effect.flip(send))._tag).toBe("InvalidState");
+      yield* submit;
+
+      // Withdrawn, it needs no approval, as before.
+      expect(yield* t.client.withdrawQuote(q).pipe(as(t.mike))).toMatchObject({
+        approvalStatus: "none",
+        needsApproval: false,
+      });
+      yield* submit;
+      yield* t.client.decideQuote({ ...q, decision: "approved" }).pipe(as(t.mike));
+      expect((yield* send).status).toBe("sent");
+    }).pipe(rolledBack),
+  );
+
   it.effect("gives an imported quote to whoever first works on it", () =>
     Effect.gen(function* () {
       const t = yield* setUp;

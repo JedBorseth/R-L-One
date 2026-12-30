@@ -66,7 +66,10 @@ test("prints an invoice with GST and PST apart, and leaves it pending", async ({
   await expect(page).toHaveURL(new RegExp(`/invoices/${no}/print$`));
 
   const pdf = await downloadPdf(page);
-  expect(pdf.fileName).toBe(`Invoice ${no}.pdf`);
+  // Named as the office files it: the customer's PO, the invoice and its date.
+  expect(pdf.fileName).toMatch(
+    new RegExp(`^PO-${code} - Invoice ${no} - \\d{4}-\\d{2}-\\d{2}\\.pdf$`),
+  );
   const doc = pdf.text;
   expect(doc).toContain(`ZZ Invoice ${code}`);
   expect(doc).toContain("1 ZZ Mill Road");
@@ -168,4 +171,21 @@ test("holds an invoice for the signed BOL, then prints the two as one PDF", asyn
   await expect
     .poll(async () => (await downloadPdf(page)).pages.length, { timeout: 60_000 })
     .toBe(alone.pages.length * 2);
+
+  // In a batch each signed BOL comes after its own invoice, and one without is named.
+  const second = await delivery(request, testDate(), { lat: 49.1, lng: -122.3 });
+  const other = await rpc<{ invoiceNo: number }>(request, "getDespatch", {
+    despatchNo: second.despatchNo,
+  });
+  await page.goto(`/invoices/print?nos=${invoiceNo},${other.invoiceNo}`);
+  await page.getByRole("checkbox", { name: "With signed BOLs" }).check();
+  await expect(
+    page.getByText(`No signed BOL to send with invoice ${other.invoiceNo}:`),
+  ).toBeVisible();
+  await expect
+    .poll(async () => (await downloadPdf(page)).pages.length, { timeout: 60_000 })
+    .toBe(alone.pages.length * 2 + 1);
+  const batch = await downloadPdf(page);
+  expect(batch.pages.at(-2)).toContain(`Invoice ${invoiceNo}`);
+  expect(batch.pages.at(-1)).toContain(`Invoice ${other.invoiceNo}`);
 });

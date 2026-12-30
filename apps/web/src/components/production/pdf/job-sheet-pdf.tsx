@@ -11,7 +11,7 @@ import {
   sheetFt2Of,
   withOverage,
 } from "@rl-one/domain";
-import { itemNumber } from "@rl-one/domain/literals";
+import { itemNumber, lineInstructions } from "@rl-one/domain/literals";
 import type { BoardLiner } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
 import type { OnLayout } from "@/components/pdf/kit/layout";
@@ -542,6 +542,7 @@ function DocketHeader({
   readonly subtitle: string | undefined;
 }) {
   const specRef = sheet.specNo !== null ? itemNumber(sheet.specNo, sheet.versionNo) : "";
+  const instructions = lineInstructions(sheet);
   return (
     <>
       <View
@@ -570,6 +571,11 @@ function DocketHeader({
             {sheet.sample ? ` · ${sampleText(sheet.sample)}` : ""}
           </Text>
           {subtitle && <Text style={{ fontSize: s(12), lineHeight: 1.33 }}>{subtitle}</Text>}
+          {instructions.length > 0 && (
+            <Text style={{ fontSize: s(14), lineHeight: 1.43, fontWeight: 700 }}>
+              {instructions.join(" · ")}
+            </Text>
+          )}
           <Flags s={s} flags={flags} size={14} />
         </View>
         <PdfBarcode value={String(sheet.woNo)} width={s(288)} height={s(44)} />

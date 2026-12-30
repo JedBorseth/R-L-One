@@ -892,7 +892,10 @@ const QuoteSummaryFields = {
   validUntil: IsoDate,
   status: QuoteStatus,
   approvalStatus: ApprovalStatus,
-  /** Approval is required by the settings and not yet given (or auto-given). */
+  /**
+   * Approval is required by the settings, or was asked for on a quote they let through
+   * (`submitQuote`), and not yet given.
+   */
   needsApproval: Schema.Boolean,
   breaks: Schema.Array(QuoteBreak),
   /** Largest break total. Null for staff without `prices.view`. */
@@ -1750,6 +1753,68 @@ export class PriceIncreaseLetter extends Schema.Class<PriceIncreaseLetter>("Pric
   items: Schema.Array(PriceIncreaseLetterItem),
 }) {}
 
+/**
+ * How an open order line's price goes up with an increase:
+ *
+ * - `file`: its price is one the increase raised, so it takes the price raised from it;
+ * - `percent`: it came from file but nothing there is at it any more, so it goes up by the
+ *   customer's %;
+ * - `typed`: somebody typed it, or rolled it back from an earlier increase. The % is proposed,
+ *   and only a person puts it on: shipping leaves it alone.
+ */
+export const IncreaseLineBasis = Schema.Literals(["file", "percent", "typed"]);
+export type IncreaseLineBasis = typeof IncreaseLineBasis.Type;
+
+/**
+ * An open order line entered before a customer increase, with something left to ship and
+ * invoice, that is still at its price before it (docs/sales.md, "Increases on open orders").
+ */
+export class IncreaseOrderLine extends Schema.Class<IncreaseOrderLine>("IncreaseOrderLine")({
+  lineId: RowId,
+  orderNo: PositiveInt,
+  lineNo: PositiveInt,
+  orderDate: IsoDate,
+  customerCode: AccountCode,
+  customerPo: Schema.String,
+  partId: RowId,
+  partNo: Schema.String,
+  specNo: Schema.NullOr(ItemNo),
+  versionNo: Schema.NullOr(PositiveInt),
+  description: Schema.String,
+  /** The next date it is due: a call-off's, when it has a schedule. */
+  nextDueOn: IsoDate,
+  quantity: Schema.Number,
+  /** What has not shipped: what the new price is for. */
+  leftToShip: Schema.Number,
+  currencyCode: Schema.String,
+  priceUnitCode: Schema.String,
+  /** Per the line's price unit, in the order's currency. */
+  price: Schema.Number,
+  newPrice: Schema.Number,
+  basis: IncreaseLineBasis,
+  /** The increase the new price goes up to: the latest, when it waits for several. */
+  increaseId: RowId,
+  increaseName: Schema.String,
+  effectiveDate: IsoDate,
+}) {}
+
+/** Raise open order lines to an increase, at the prices on the list when it was read. */
+export const RaiseOrderLinePricesInput = Schema.Struct({
+  increaseId: RowId,
+  lines: Schema.NonEmptyArray(Schema.Struct({ lineId: RowId, newPrice: Schema.Number })).check(
+    Schema.isMaxLength(500),
+  ),
+});
+export type RaiseOrderLinePricesInput = typeof RaiseOrderLinePricesInput.Type;
+
+/** Leave open order lines at the price before an increase, as an exception, with the reason. */
+export const KeepOrderLinePricesInput = Schema.Struct({
+  increaseId: RowId,
+  lineIds: Schema.NonEmptyArray(RowId).check(Schema.isMaxLength(500)),
+  reason: Schema.NonEmptyString,
+});
+export type KeepOrderLinePricesInput = typeof KeepOrderLinePricesInput.Type;
+
 // ---------------------------------------------------------------------------------------
 // Stock sheets (rl-erp round 21): full stock sheets on hand for a quote's board
 
@@ -2004,6 +2069,11 @@ export class QuoteRpcs extends RpcGroup.make(
     success: Quote,
     error: Schema.Union([NotFound, InvalidState]),
   }),
+  /**
+   * Sends a quote to the approvers. One the settings let through (an approver's own, or under
+   * the auto-approve limit) may be submitted too, and is then held until it is approved or
+   * withdrawn, as any other. Refused when approval is off.
+   */
   Rpc.make("submitQuote", {
     payload: { ...QuoteRef, note: Schema.optionalKey(Schema.String) },
     success: Quote,
@@ -2137,6 +2207,26 @@ export class QuoteRpcs extends RpcGroup.make(
     payload: { id: RowId, customerCode: Schema.optionalKey(AccountCode) },
     success: Schema.Array(PriceIncreaseLetter),
     error: NotFound,
+  }),
+  /**
+   * Open order lines still at their price before a customer increase: of one approved increase,
+   * or without `increaseId` of every one in effect.
+   */
+  Rpc.make("listIncreaseOrderLines", {
+    payload: { increaseId: Schema.optionalKey(RowId) },
+    success: Schema.Array(IncreaseOrderLine),
+    error: NotFound,
+  }),
+  /** From the increase's effective date; refused when a line's price has moved since it was read. */
+  Rpc.make("raiseOrderLinePrices", {
+    payload: RaiseOrderLinePricesInput,
+    success: Schema.Struct({ lines: NonNegativeInt }),
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  Rpc.make("keepOrderLinePrices", {
+    payload: KeepOrderLinePricesInput,
+    success: Schema.Struct({ lines: NonNegativeInt }),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("undoPriceIncrease", {
     payload: { id: RowId },

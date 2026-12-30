@@ -13,6 +13,7 @@ import { taxCodeLabel } from "@/components/invoices/tax-codes";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -122,6 +123,7 @@ function AmendForm({
   const [narrative, setNarrative] = useState(invoice.narrative);
   const [invoiceDate, setInvoiceDate] = useState<string>(invoice.invoiceDate);
   const [reason, setReason] = useState("");
+  const [accountDetails, setAccountDetails] = useState(false);
   const [opened] = useState<Record<number, LineDraft>>(() =>
     Object.fromEntries(
       invoice.lines.map((l) => [
@@ -146,6 +148,7 @@ function AmendForm({
 
   useDirtyDialog(
     reason !== "" ||
+      accountDetails ||
       customerPo !== invoice.customerPo ||
       narrative !== invoice.narrative ||
       invoiceDate !== invoice.invoiceDate ||
@@ -222,6 +225,7 @@ function AmendForm({
         ...(customerPo.trim() !== invoice.customerPo ? { customerPo: customerPo.trim() } : {}),
         ...(narrative.trim() !== invoice.narrative ? { narrative: narrative.trim() } : {}),
         ...(invoiceDate !== invoice.invoiceDate ? { invoiceDate: invoiceDate as IsoDate } : {}),
+        ...(accountDetails ? { accountDetails } : {}),
         ...(changes.length > 0 ? { lines: changes } : {}),
       },
       reactivityKeys: [
@@ -447,6 +451,21 @@ function AmendForm({
             })}
           </tbody>
         </table>
+      </div>
+
+      <div className="flex items-start gap-2">
+        <Checkbox
+          id="amend-account-details"
+          checked={accountDetails}
+          onCheckedChange={(checked) => setAccountDetails(checked === true)}
+        />
+        <Label htmlFor="amend-account-details" className="grid gap-0.5 font-normal">
+          <span>Use the customer's address, terms and tax number as they are now</span>
+          <span className="text-muted-foreground text-xs">
+            The {document} keeps the ones from the day it was issued. Correct the customer or
+            delivery address first, then tick this.
+          </span>
+        </Label>
       </div>
 
       <div className="grid gap-2">

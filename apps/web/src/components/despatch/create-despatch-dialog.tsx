@@ -225,6 +225,12 @@ export function CreateDespatchBody({
   // A credit override (PCKs017) lets one despatch through; the server uses it up.
   const override = useOpenCreditOverride(first?.customerCode, "despatch", stopped);
   const onStop = stopped && override === null;
+  // Orders their customer pays for before they ship; the server refuses them until it has.
+  const unpaid = [
+    ...new Set(
+      rows.filter((r) => !gone.has(r.id) && r.line.prepaymentDue).map((r) => r.line.orderNo),
+    ),
+  ];
   // Freight: what the freight settings propose unless the shipper changes or removes it.
   const [freight, setFreight] = useState<FreightChoice>({ kind: "proposed" });
   const { can: canDo, canCall } = useAccess();
@@ -371,6 +377,7 @@ export function CreateDespatchBody({
   const problemWith = (value: FormValues): string | null => {
     if (!first) return "Pick the lines to ship";
     if (onStop) return onStopMessage(first.customerName);
+    if (unpaid.length > 0) return "The customer pays before these lines ship: record the payment.";
     if (mixedAddresses) {
       return "These lines go to different delivery addresses: ship them separately.";
     }
@@ -573,7 +580,8 @@ export function CreateDespatchBody({
           creditStatus !== null &&
           !stopped &&
           creditStatus !== "clear" &&
-          creditStatus !== "new_or_closed" && (
+          creditStatus !== "new_or_closed" &&
+          creditStatus !== "pro_forma" && (
             <div className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm">
               <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
               <p>
@@ -582,6 +590,19 @@ export function CreateDespatchBody({
               </p>
             </div>
           )
+        )}
+        {!onStop && unpaid.length > 0 && (
+          <div
+            role="alert"
+            className="bg-critical-soft text-critical-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm"
+          >
+            <BanIcon className="mt-0.5 size-4 shrink-0" />
+            <p>
+              <span className="font-medium">Waiting for payment.</span> {first?.customerName} pays
+              for {unpaid.length === 1 ? "order" : "orders"} {unpaid.join(", ")} before shipping:
+              record the payment on the order first.
+            </p>
+          </div>
         )}
         {goneRefs.length > 0 && (
           <div
@@ -1195,7 +1216,9 @@ export function CreateDespatchBody({
           </Button>
         )}
         <form.AppForm>
-          <form.SubmitButton disabled={onStop || busy}>Ship and invoice</form.SubmitButton>
+          <form.SubmitButton disabled={onStop || unpaid.length > 0 || busy}>
+            Ship and invoice
+          </form.SubmitButton>
         </form.AppForm>
       </DialogFooter>
     </form>

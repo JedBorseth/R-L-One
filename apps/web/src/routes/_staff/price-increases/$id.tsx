@@ -37,6 +37,7 @@ import {
   pctText,
   roundingOptions,
 } from "@/components/quotes/increases/increase-meta";
+import { WaitingLinesPanel } from "@/components/quotes/increases/waiting-lines";
 import { MarginImpact } from "@/components/quotes/price-books/margin-impact";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -136,7 +137,7 @@ function AppliedNote({ increase }: { readonly increase: PriceIncrease }) {
         : increase.kind === "customer" &&
           (increase.inEffect
             ? ` · in effect since ${formatDate(increase.effectiveDate)}`
-            : ` · takes effect ${formatDate(increase.effectiveDate)}; orders dated before then keep the old prices`)}
+            : ` · takes effect ${formatDate(increase.effectiveDate)}; what ships before then bills the old prices`)}
       {increase.bookPending &&
         ` · the book keeps its prices until ${formatDate(increase.effectiveDate)}`}
     </span>
@@ -424,6 +425,7 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
       />
       <CustomerIncreaseEditor draft={draft} onChange={setDraft} readOnly={applied || !canChange} />
       <ImpactPanel increase={increase} stale={dirty} />
+      {applied && !increase.recordOnly && <WaitingLinesPanel increase={increase} />}
       {applied && !increase.recordOnly && <IncreaseLinesPanel increase={increase} />}
       <IncreaseActionDialog
         increase={increase}

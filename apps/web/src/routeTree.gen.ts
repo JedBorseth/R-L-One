@@ -59,6 +59,7 @@ import { Route as StaffExpectedDeliveriesForkliftRouteImport } from './routes/_s
 import { Route as StaffFinanceCalendarRouteImport } from './routes/_staff/finance/calendar'
 import { Route as StaffFinanceCreditOverridesRouteImport } from './routes/_staff/finance/credit-overrides'
 import { Route as StaffFinanceExportRouteImport } from './routes/_staff/finance/export'
+import { Route as StaffFinancePalletsRouteImport } from './routes/_staff/finance/pallets'
 import { Route as StaffFinanceSalesTaxRouteImport } from './routes/_staff/finance/sales-tax'
 import { Route as StaffGoodsInIndexRouteImport } from './routes/_staff/goods-in/index'
 import { Route as StaffGoodsInGrnNoRouteImport } from './routes/_staff/goods-in/$grnNo'
@@ -114,6 +115,8 @@ import { Route as StaffReportsProductionRouteImport } from './routes/_staff/repo
 import { Route as StaffReportsProductionEfficiencyRouteImport } from './routes/_staff/reports/production-efficiency'
 import { Route as StaffReportsProductionValuationRouteImport } from './routes/_staff/reports/production-valuation'
 import { Route as StaffReportsPurchaseOrdersBySupplierRouteImport } from './routes/_staff/reports/purchase-orders-by-supplier'
+import { Route as StaffReportsRedoCostRouteImport } from './routes/_staff/reports/redo-cost'
+import { Route as StaffReportsSalesByRepRouteImport } from './routes/_staff/reports/sales-by-rep'
 import { Route as StaffReportsSupplierPriceDifferencesRouteImport } from './routes/_staff/reports/supplier-price-differences'
 import { Route as StaffReportsSupplierReturnsRouteImport } from './routes/_staff/reports/supplier-returns'
 import { Route as StaffReportsUnallocatedPurchaseReceiptsRouteImport } from './routes/_staff/reports/unallocated-purchase-receipts'
@@ -137,6 +140,7 @@ import { Route as StaffSetupRollGradesRouteImport } from './routes/_staff/setup/
 import { Route as StaffSetupSequencesRouteImport } from './routes/_staff/setup/sequences'
 import { Route as StaffSetupSheetLimitsRouteImport } from './routes/_staff/setup/sheet-limits'
 import { Route as StaffSetupSupplierPricesRouteImport } from './routes/_staff/setup/supplier-prices'
+import { Route as StaffSetupTaxByProvinceRouteImport } from './routes/_staff/setup/tax-by-province'
 import { Route as StaffSetupTransportRouteImport } from './routes/_staff/setup/transport'
 import { Route as StaffSetupUsersRouteImport } from './routes/_staff/setup/users'
 import { Route as StaffSpecsIndexRouteImport } from './routes/_staff/specs/index'
@@ -463,6 +467,11 @@ const StaffFinanceExportRoute = StaffFinanceExportRouteImport.update({
   path: '/finance/export',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffFinancePalletsRoute = StaffFinancePalletsRouteImport.update({
+  id: '/finance/pallets',
+  path: '/finance/pallets',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffFinanceSalesTaxRoute = StaffFinanceSalesTaxRouteImport.update({
   id: '/finance/sales-tax',
   path: '/finance/sales-tax',
@@ -757,6 +766,16 @@ const StaffReportsPurchaseOrdersBySupplierRoute =
     path: '/reports/purchase-orders-by-supplier',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffReportsRedoCostRoute = StaffReportsRedoCostRouteImport.update({
+  id: '/reports/redo-cost',
+  path: '/reports/redo-cost',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffReportsSalesByRepRoute = StaffReportsSalesByRepRouteImport.update({
+  id: '/reports/sales-by-rep',
+  path: '/reports/sales-by-rep',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffReportsSupplierPriceDifferencesRoute =
   StaffReportsSupplierPriceDifferencesRouteImport.update({
     id: '/reports/supplier-price-differences',
@@ -876,6 +895,11 @@ const StaffSetupSupplierPricesRoute =
     path: '/setup/supplier-prices',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffSetupTaxByProvinceRoute = StaffSetupTaxByProvinceRouteImport.update({
+  id: '/setup/tax-by-province',
+  path: '/setup/tax-by-province',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffSetupTransportRoute = StaffSetupTransportRouteImport.update({
   id: '/setup/transport',
   path: '/setup/transport',
@@ -1287,6 +1311,7 @@ export interface FileRoutesByFullPath {
   '/finance/calendar': typeof StaffFinanceCalendarRoute
   '/finance/credit-overrides': typeof StaffFinanceCreditOverridesRoute
   '/finance/export': typeof StaffFinanceExportRoute
+  '/finance/pallets': typeof StaffFinancePalletsRoute
   '/finance/sales-tax': typeof StaffFinanceSalesTaxRoute
   '/goods-in/$grnNo': typeof StaffGoodsInGrnNoRoute
   '/goods-in/by-supplier': typeof StaffGoodsInBySupplierRoute
@@ -1332,6 +1357,8 @@ export interface FileRoutesByFullPath {
   '/reports/production-efficiency': typeof StaffReportsProductionEfficiencyRoute
   '/reports/production-valuation': typeof StaffReportsProductionValuationRoute
   '/reports/purchase-orders-by-supplier': typeof StaffReportsPurchaseOrdersBySupplierRoute
+  '/reports/redo-cost': typeof StaffReportsRedoCostRoute
+  '/reports/sales-by-rep': typeof StaffReportsSalesByRepRoute
   '/reports/supplier-price-differences': typeof StaffReportsSupplierPriceDifferencesRoute
   '/reports/supplier-returns': typeof StaffReportsSupplierReturnsRoute
   '/reports/unallocated-purchase-receipts': typeof StaffReportsUnallocatedPurchaseReceiptsRoute
@@ -1354,6 +1381,7 @@ export interface FileRoutesByFullPath {
   '/setup/sequences': typeof StaffSetupSequencesRoute
   '/setup/sheet-limits': typeof StaffSetupSheetLimitsRoute
   '/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
+  '/setup/tax-by-province': typeof StaffSetupTaxByProvinceRoute
   '/setup/transport': typeof StaffSetupTransportRoute
   '/setup/users': typeof StaffSetupUsersRoute
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
@@ -1484,6 +1512,7 @@ export interface FileRoutesByTo {
   '/finance/calendar': typeof StaffFinanceCalendarRoute
   '/finance/credit-overrides': typeof StaffFinanceCreditOverridesRoute
   '/finance/export': typeof StaffFinanceExportRoute
+  '/finance/pallets': typeof StaffFinancePalletsRoute
   '/finance/sales-tax': typeof StaffFinanceSalesTaxRoute
   '/goods-in/$grnNo': typeof StaffGoodsInGrnNoRoute
   '/goods-in/by-supplier': typeof StaffGoodsInBySupplierRoute
@@ -1529,6 +1558,8 @@ export interface FileRoutesByTo {
   '/reports/production-efficiency': typeof StaffReportsProductionEfficiencyRoute
   '/reports/production-valuation': typeof StaffReportsProductionValuationRoute
   '/reports/purchase-orders-by-supplier': typeof StaffReportsPurchaseOrdersBySupplierRoute
+  '/reports/redo-cost': typeof StaffReportsRedoCostRoute
+  '/reports/sales-by-rep': typeof StaffReportsSalesByRepRoute
   '/reports/supplier-price-differences': typeof StaffReportsSupplierPriceDifferencesRoute
   '/reports/supplier-returns': typeof StaffReportsSupplierReturnsRoute
   '/reports/unallocated-purchase-receipts': typeof StaffReportsUnallocatedPurchaseReceiptsRoute
@@ -1551,6 +1582,7 @@ export interface FileRoutesByTo {
   '/setup/sequences': typeof StaffSetupSequencesRoute
   '/setup/sheet-limits': typeof StaffSetupSheetLimitsRoute
   '/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
+  '/setup/tax-by-province': typeof StaffSetupTaxByProvinceRoute
   '/setup/transport': typeof StaffSetupTransportRoute
   '/setup/users': typeof StaffSetupUsersRoute
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
@@ -1683,6 +1715,7 @@ export interface FileRoutesById {
   '/_staff/finance/calendar': typeof StaffFinanceCalendarRoute
   '/_staff/finance/credit-overrides': typeof StaffFinanceCreditOverridesRoute
   '/_staff/finance/export': typeof StaffFinanceExportRoute
+  '/_staff/finance/pallets': typeof StaffFinancePalletsRoute
   '/_staff/finance/sales-tax': typeof StaffFinanceSalesTaxRoute
   '/_staff/goods-in/$grnNo': typeof StaffGoodsInGrnNoRoute
   '/_staff/goods-in/by-supplier': typeof StaffGoodsInBySupplierRoute
@@ -1728,6 +1761,8 @@ export interface FileRoutesById {
   '/_staff/reports/production-efficiency': typeof StaffReportsProductionEfficiencyRoute
   '/_staff/reports/production-valuation': typeof StaffReportsProductionValuationRoute
   '/_staff/reports/purchase-orders-by-supplier': typeof StaffReportsPurchaseOrdersBySupplierRoute
+  '/_staff/reports/redo-cost': typeof StaffReportsRedoCostRoute
+  '/_staff/reports/sales-by-rep': typeof StaffReportsSalesByRepRoute
   '/_staff/reports/supplier-price-differences': typeof StaffReportsSupplierPriceDifferencesRoute
   '/_staff/reports/supplier-returns': typeof StaffReportsSupplierReturnsRoute
   '/_staff/reports/unallocated-purchase-receipts': typeof StaffReportsUnallocatedPurchaseReceiptsRoute
@@ -1750,6 +1785,7 @@ export interface FileRoutesById {
   '/_staff/setup/sequences': typeof StaffSetupSequencesRoute
   '/_staff/setup/sheet-limits': typeof StaffSetupSheetLimitsRoute
   '/_staff/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
+  '/_staff/setup/tax-by-province': typeof StaffSetupTaxByProvinceRoute
   '/_staff/setup/transport': typeof StaffSetupTransportRoute
   '/_staff/setup/users': typeof StaffSetupUsersRoute
   '/_staff/specs/$specNo': typeof StaffSpecsSpecNoRoute
@@ -1882,6 +1918,7 @@ export interface FileRouteTypes {
     | '/finance/calendar'
     | '/finance/credit-overrides'
     | '/finance/export'
+    | '/finance/pallets'
     | '/finance/sales-tax'
     | '/goods-in/$grnNo'
     | '/goods-in/by-supplier'
@@ -1927,6 +1964,8 @@ export interface FileRouteTypes {
     | '/reports/production-efficiency'
     | '/reports/production-valuation'
     | '/reports/purchase-orders-by-supplier'
+    | '/reports/redo-cost'
+    | '/reports/sales-by-rep'
     | '/reports/supplier-price-differences'
     | '/reports/supplier-returns'
     | '/reports/unallocated-purchase-receipts'
@@ -1949,6 +1988,7 @@ export interface FileRouteTypes {
     | '/setup/sequences'
     | '/setup/sheet-limits'
     | '/setup/supplier-prices'
+    | '/setup/tax-by-province'
     | '/setup/transport'
     | '/setup/users'
     | '/specs/$specNo'
@@ -2079,6 +2119,7 @@ export interface FileRouteTypes {
     | '/finance/calendar'
     | '/finance/credit-overrides'
     | '/finance/export'
+    | '/finance/pallets'
     | '/finance/sales-tax'
     | '/goods-in/$grnNo'
     | '/goods-in/by-supplier'
@@ -2124,6 +2165,8 @@ export interface FileRouteTypes {
     | '/reports/production-efficiency'
     | '/reports/production-valuation'
     | '/reports/purchase-orders-by-supplier'
+    | '/reports/redo-cost'
+    | '/reports/sales-by-rep'
     | '/reports/supplier-price-differences'
     | '/reports/supplier-returns'
     | '/reports/unallocated-purchase-receipts'
@@ -2146,6 +2189,7 @@ export interface FileRouteTypes {
     | '/setup/sequences'
     | '/setup/sheet-limits'
     | '/setup/supplier-prices'
+    | '/setup/tax-by-province'
     | '/setup/transport'
     | '/setup/users'
     | '/specs/$specNo'
@@ -2277,6 +2321,7 @@ export interface FileRouteTypes {
     | '/_staff/finance/calendar'
     | '/_staff/finance/credit-overrides'
     | '/_staff/finance/export'
+    | '/_staff/finance/pallets'
     | '/_staff/finance/sales-tax'
     | '/_staff/goods-in/$grnNo'
     | '/_staff/goods-in/by-supplier'
@@ -2322,6 +2367,8 @@ export interface FileRouteTypes {
     | '/_staff/reports/production-efficiency'
     | '/_staff/reports/production-valuation'
     | '/_staff/reports/purchase-orders-by-supplier'
+    | '/_staff/reports/redo-cost'
+    | '/_staff/reports/sales-by-rep'
     | '/_staff/reports/supplier-price-differences'
     | '/_staff/reports/supplier-returns'
     | '/_staff/reports/unallocated-purchase-receipts'
@@ -2344,6 +2391,7 @@ export interface FileRouteTypes {
     | '/_staff/setup/sequences'
     | '/_staff/setup/sheet-limits'
     | '/_staff/setup/supplier-prices'
+    | '/_staff/setup/tax-by-province'
     | '/_staff/setup/transport'
     | '/_staff/setup/users'
     | '/_staff/specs/$specNo'
@@ -2802,6 +2850,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffFinanceExportRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/finance/pallets': {
+      id: '/_staff/finance/pallets'
+      path: '/finance/pallets'
+      fullPath: '/finance/pallets'
+      preLoaderRoute: typeof StaffFinancePalletsRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/finance/sales-tax': {
       id: '/_staff/finance/sales-tax'
       path: '/finance/sales-tax'
@@ -3187,6 +3242,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffReportsPurchaseOrdersBySupplierRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/reports/redo-cost': {
+      id: '/_staff/reports/redo-cost'
+      path: '/reports/redo-cost'
+      fullPath: '/reports/redo-cost'
+      preLoaderRoute: typeof StaffReportsRedoCostRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/reports/sales-by-rep': {
+      id: '/_staff/reports/sales-by-rep'
+      path: '/reports/sales-by-rep'
+      fullPath: '/reports/sales-by-rep'
+      preLoaderRoute: typeof StaffReportsSalesByRepRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/reports/supplier-price-differences': {
       id: '/_staff/reports/supplier-price-differences'
       path: '/reports/supplier-price-differences'
@@ -3346,6 +3415,13 @@ declare module '@tanstack/react-router' {
       path: '/setup/supplier-prices'
       fullPath: '/setup/supplier-prices'
       preLoaderRoute: typeof StaffSetupSupplierPricesRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/setup/tax-by-province': {
+      id: '/_staff/setup/tax-by-province'
+      path: '/setup/tax-by-province'
+      fullPath: '/setup/tax-by-province'
+      preLoaderRoute: typeof StaffSetupTaxByProvinceRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/setup/transport': {
@@ -3860,6 +3936,7 @@ interface StaffRouteChildren {
   StaffFinanceCalendarRoute: typeof StaffFinanceCalendarRoute
   StaffFinanceCreditOverridesRoute: typeof StaffFinanceCreditOverridesRoute
   StaffFinanceExportRoute: typeof StaffFinanceExportRoute
+  StaffFinancePalletsRoute: typeof StaffFinancePalletsRoute
   StaffFinanceSalesTaxRoute: typeof StaffFinanceSalesTaxRoute
   StaffGoodsInGrnNoRoute: typeof StaffGoodsInGrnNoRoute
   StaffGoodsInBySupplierRoute: typeof StaffGoodsInBySupplierRoute
@@ -3905,6 +3982,8 @@ interface StaffRouteChildren {
   StaffReportsProductionEfficiencyRoute: typeof StaffReportsProductionEfficiencyRoute
   StaffReportsProductionValuationRoute: typeof StaffReportsProductionValuationRoute
   StaffReportsPurchaseOrdersBySupplierRoute: typeof StaffReportsPurchaseOrdersBySupplierRoute
+  StaffReportsRedoCostRoute: typeof StaffReportsRedoCostRoute
+  StaffReportsSalesByRepRoute: typeof StaffReportsSalesByRepRoute
   StaffReportsSupplierPriceDifferencesRoute: typeof StaffReportsSupplierPriceDifferencesRoute
   StaffReportsSupplierReturnsRoute: typeof StaffReportsSupplierReturnsRoute
   StaffReportsUnallocatedPurchaseReceiptsRoute: typeof StaffReportsUnallocatedPurchaseReceiptsRoute
@@ -3927,6 +4006,7 @@ interface StaffRouteChildren {
   StaffSetupSequencesRoute: typeof StaffSetupSequencesRoute
   StaffSetupSheetLimitsRoute: typeof StaffSetupSheetLimitsRoute
   StaffSetupSupplierPricesRoute: typeof StaffSetupSupplierPricesRoute
+  StaffSetupTaxByProvinceRoute: typeof StaffSetupTaxByProvinceRoute
   StaffSetupTransportRoute: typeof StaffSetupTransportRoute
   StaffSetupUsersRoute: typeof StaffSetupUsersRoute
   StaffSpecsSpecNoRoute: typeof StaffSpecsSpecNoRoute
@@ -4043,6 +4123,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffFinanceCalendarRoute: StaffFinanceCalendarRoute,
   StaffFinanceCreditOverridesRoute: StaffFinanceCreditOverridesRoute,
   StaffFinanceExportRoute: StaffFinanceExportRoute,
+  StaffFinancePalletsRoute: StaffFinancePalletsRoute,
   StaffFinanceSalesTaxRoute: StaffFinanceSalesTaxRoute,
   StaffGoodsInGrnNoRoute: StaffGoodsInGrnNoRoute,
   StaffGoodsInBySupplierRoute: StaffGoodsInBySupplierRoute,
@@ -4094,6 +4175,8 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffReportsProductionValuationRoute: StaffReportsProductionValuationRoute,
   StaffReportsPurchaseOrdersBySupplierRoute:
     StaffReportsPurchaseOrdersBySupplierRoute,
+  StaffReportsRedoCostRoute: StaffReportsRedoCostRoute,
+  StaffReportsSalesByRepRoute: StaffReportsSalesByRepRoute,
   StaffReportsSupplierPriceDifferencesRoute:
     StaffReportsSupplierPriceDifferencesRoute,
   StaffReportsSupplierReturnsRoute: StaffReportsSupplierReturnsRoute,
@@ -4118,6 +4201,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSetupSequencesRoute: StaffSetupSequencesRoute,
   StaffSetupSheetLimitsRoute: StaffSetupSheetLimitsRoute,
   StaffSetupSupplierPricesRoute: StaffSetupSupplierPricesRoute,
+  StaffSetupTaxByProvinceRoute: StaffSetupTaxByProvinceRoute,
   StaffSetupTransportRoute: StaffSetupTransportRoute,
   StaffSetupUsersRoute: StaffSetupUsersRoute,
   StaffSpecsSpecNoRoute: StaffSpecsSpecNoRoute,

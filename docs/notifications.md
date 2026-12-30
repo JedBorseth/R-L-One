@@ -87,8 +87,9 @@ comment, and about these **key changes**, as "updated" with what changed:
 | Supplier, goods receipt, supplier invoice, return either way, CRM task | none: comments only |
 
 RL One has no "on hold" for an order; a held account is its customer going on stop. An order
-completes when nothing is left to despatch. Other edits (a date, a price, a note) tell nobody;
-they are in the record's History.
+completes when nothing is left to despatch. Other edits (a date, a price, a note) tell no
+watcher; they are in the record's History. Production hears of those that change a job
+([Jobs the office changes](#jobs-the-office-changes)).
 
 ### An order in the plant
 
@@ -224,9 +225,10 @@ When a delivery is recorded as short, damaged or refused, or a carrier's or pick
 delivered, the customer's rep (the person whose preferences hold the customer's rep code) and
 whoever entered the BOL's orders are told, with what went wrong. It comes under **Problems** too.
 Whoever watches the BOL or one of its orders is told as a watcher instead, once. With nobody of
-either kind, everyone with the Sales or Order desk role is told. Marking a pickup **Ready for pickup** tells the
+either kind, everyone with the Sales or Order desk role is told. Recording a customer return tells the Accounts
+role that it is to credit, under **Problems** as well. Marking a pickup **Ready for pickup** tells the
 same people, under **Changes to records you watch**
-([transport.md](transport.md), "Deliveries with a problem" and "Ready for pickup").
+([transport.md](transport.md), "Deliveries with a problem", "Returns to credit" and "Ready for pickup").
 
 ## New jobs
 
@@ -238,6 +240,32 @@ raised them, never a disabled account; other roles can see the jobs but aren't t
 is its own row in the settings, on the bell and not pushed unless someone turns push on. The
 works order inserts note themselves in the transaction (`JobFactory`), and
 `apps/server/src/watching/newJobs.ts` sends the notices at the end of the save.
+
+A job that makes scrapped goods again says so: "Replacing returned goods: 150 of ZZ100.1, due
+Jun 1" ([sales.md](sales.md#goods-made-again)).
+
+## Jobs the office changes
+
+Production plans and runs from a printed job sheet, so a change to an order that reaches its job is
+told to everyone with the **Production** role, except whoever made it:
+
+- the line's quantity or due date was amended, whether the job followed ("Quantity 1,000 → 700.")
+  or was left ("The order is now for 800, was 700; the job still makes 700.");
+- the line's item changed;
+- **Exact quantity**, **Disposable pallets** or **V on flats** was added or taken off;
+- the line was cancelled, or cut to what had shipped with its job closed: "Take its job sheet off
+  the floor."
+
+"Reprint its job sheet: the printed copy is out of date." follows when the change voided a printed
+copy. `voidJobSheet` does that: the job then has `job_sheet_void_note` and no
+`job_sheet_printed_at`, which the job page, the plan and the tablets show as **Reprint needed**
+until it is printed again. A due date voids the copy only while the job has not started: once it
+runs, the date on the paper steers nothing.
+
+It comes as an "updated" (`change`) notification on the job, so the **Changes** setting turns it
+off. One call sends one, however many jobs it changed. The services note the job as they change it
+(`noteJobChange`, `apps/server/src/production/jobChanges.ts`), and `changedJobNotices`
+(`apps/server/src/watching/newJobs.ts`) sends the notice at the end of the call.
 
 ## Quote approvals
 

@@ -1,24 +1,38 @@
 import {
   CUSTOMER_RETURN_DISPOSITION_LABELS,
   CUSTOMER_RETURN_REASON_LABELS,
+  type CustomerReturn,
   type CustomerReturnLine,
+  returnToCredit,
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { PrinterIcon, ReceiptTextIcon, Undo2Icon } from "lucide-react";
+import { HammerIcon, PrinterIcon, ReceiptTextIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { ComplaintsSection, RaiseComplaintButton } from "@/components/complaints/complaints";
 import { type Column, DataTable } from "@/components/data-table";
 import {
   CancelCustomerReturnDialog,
   CreditReturnDialog,
+  MakeAgainDialog,
+  NoCreditDialog,
   ReturnCredit,
+  useSaveNoCredit,
 } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
-import { CustomerLink, DespatchLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
+import {
+  CustomerLink,
+  DespatchLink,
+  InvoiceLink,
+  JobLink,
+  OrderLink,
+  PartLink,
+} from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { cancelledText } from "@/components/purchasing/supplier-returns";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
+import { ReportWarning } from "@/components/report/valuation-notes";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -44,6 +58,17 @@ const lineColumns = (costs: boolean): ReadonlyArray<Column<CustomerReturnLine>> 
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
   { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
   { header: "Goods", cell: (l) => CUSTOMER_RETURN_DISPOSITION_LABELS[l.disposition] },
+  {
+    header: "Made again by",
+    cell: (l) =>
+      l.replacementWoNo !== null ? (
+        <JobLink woNo={l.replacementWoNo} />
+      ) : l.toReplace > 0 ? (
+        <span className="text-warning-ink">No job yet</span>
+      ) : (
+        "—"
+      ),
+  },
   { header: "Pallet", cell: (l) => (l.palletId ? `#${l.palletId}` : "—"), className: "font-mono" },
   ...(costs
     ? [
@@ -75,7 +100,11 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
   const costs = can("costs.view");
   const mayCredit = canCall("creditCustomerReturn");
   const mayCancel = canCall("cancelCustomerReturn");
+  const mayRemake = canCall("makeReturnReplacements");
+  const [remaking, setRemaking] = useState(false);
   const [crediting, setCrediting] = useState(false);
+  const mayWaive = canCall("setCustomerReturnNoCredit");
+  const [waiving, setWaiving] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   return (
     <QueryView
@@ -84,6 +113,7 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
     >
       {(r) => {
         const live = r.cancelledAt === null;
+        const toReplace = r.lines.some((l) => l.toReplace > 0);
         const credited = r.creditNoteNo !== null && r.creditNoteStatus !== "void";
         return (
           <Page
@@ -105,10 +135,23 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
                     }}
                   />
                 )}
+                {mayWaive && <NoCreditDialog ret={r} open={waiving} onOpenChange={setWaiving} />}
                 {mayCancel && live && (
                   <Button variant="outline" onClick={() => setCancelling(true)}>
                     <Undo2Icon />
                     Cancel return
+                  </Button>
+                )}
+                {mayWaive && returnToCredit(r) && (
+                  <Button variant="outline" onClick={() => setWaiving(true)}>
+                    No credit needed…
+                  </Button>
+                )}
+                {mayWaive && r.noCredit && <CreditAfterAllButton ret={r} />}
+                {mayRemake && toReplace && (
+                  <Button variant="outline" onClick={() => setRemaking(true)}>
+                    <HammerIcon />
+                    Make them again
                   </Button>
                 )}
                 {mayCredit && live && !credited && (
@@ -128,11 +171,19 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
               </div>
             }
           >
+            {mayRemake && <MakeAgainDialog ret={r} open={remaking} onOpenChange={setRemaking} />}
             {mayCredit && (
               <CreditReturnDialog ret={r} open={crediting} onOpenChange={setCrediting} />
             )}
             {mayCancel && live && (
               <CancelCustomerReturnDialog ret={r} open={cancelling} onOpenChange={setCancelling} />
+            )}
+            {returnToCredit(r) && (
+              <ReportWarning>
+                The customer has not been credited for these goods yet.
+                {r.reopenLines &&
+                  " They ship again on a new BOL, which bills them again: check that the customer is not billed twice."}
+              </ReportWarning>
             )}
             <RecordTabs
               kind="customerReturn"
@@ -199,5 +250,26 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
         );
       }}
     </QueryView>
+  );
+}
+
+/** Puts a return marked as needing no credit back on the list of returns to credit. */
+function CreditAfterAllButton({ ret }: { readonly ret: CustomerReturn }) {
+  const save = useSaveNoCredit(ret);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      variant="outline"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        const failed = await save(null);
+        setBusy(false);
+        if (failed) toast.error(failed);
+        else toast.success(`Return ${ret.returnNo} waits for a credit again`);
+      }}
+    >
+      Needs a credit after all
+    </Button>
   );
 }

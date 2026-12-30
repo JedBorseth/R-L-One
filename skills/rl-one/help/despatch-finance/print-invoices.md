@@ -25,13 +25,15 @@ Needs `invoicing.view`.
 3. Tick **Reprint: mark every page "Copy"** for documents already sent.
 4. Click **Show invoices**. It says how many documents will print, and shows them as one PDF,
    each starting a new page.
-5. Click **Print**, or **Download PDF** to keep or attach the file.
+5. Click **Print**, or **Download PDF** to keep or attach the file. One invoice's file is named by
+   the customer's PO, the items, the invoice number and its date; a batch's says how many it holds.
 
 ## Print an invoice with its signed BOL
 
 On one invoice's print page, tick **With signed BOL**. The PDF then has the signed BOL after the
-invoice, ready to send as one file. The tick shows only when the invoice is for a shipment whose
-BOL has a [proof of delivery](proof-of-delivery.md), and for staff with `contacts.view`. A
+invoice, ready to send as one file. For a ticked batch or a range, **With signed BOLs** puts each
+one after its own invoice, and names the invoices that have none to send, or whose file can't be
+read. The tick shows only when an invoice is for a shipment whose BOL has a [proof of delivery](proof-of-delivery.md), and for staff with `contacts.view`. A
 delivery our driver recorded goes in as the customer's copy: the signature, never the photo or the
 driver's note.
 

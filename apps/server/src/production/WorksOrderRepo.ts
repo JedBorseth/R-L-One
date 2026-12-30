@@ -75,6 +75,7 @@ import { JobFactory } from "./JobFactory.ts";
 import { settleJobBoard } from "./jobBoard.ts";
 import { JOB_BOARD_COSTING_JSON } from "./jobBoardCosting.ts";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
+import { dueMove, noteJobChange, quantityMove, REPRINT, voidSheetFor } from "./jobChanges.ts";
 import { completeJob, reopenJob } from "./jobCompletion.ts";
 import { JOB_MARGIN_JSON, LANDED_COST, MATERIAL_COST } from "./jobProfitSql.ts";
 import { liveSplits } from "./jobSplitSql.ts";
@@ -264,6 +265,7 @@ const JobRow = Schema.Struct({
   woNo: Schema.Int,
   status: Schema.String,
   quantity: Schema.Number,
+  dueOn: Schema.String,
   partId: Schema.Int,
   salesOrderLineId: Schema.NullOr(Schema.Int),
 });
@@ -804,7 +806,7 @@ export class WorksOrderRepo extends Context.Service<
       const lockJob = Effect.fn("WorksOrderRepo.lockJob")(function* (woNo: number) {
         const rows = yield* sql`
           SELECT wo_no AS "woNo", status, quantity::float8 AS quantity, part_id AS "partId",
-                 sales_order_line_id AS "salesOrderLineId"
+                 due_on::text AS "dueOn", sales_order_line_id AS "salesOrderLineId"
           FROM works_orders WHERE wo_no = ${woNo} FOR UPDATE
         `.pipe(Effect.flatMap(decodeJobRows), Effect.orDie);
         const [row] = rows;
@@ -949,6 +951,16 @@ export class WorksOrderRepo extends Context.Service<
           if (input.quantity !== undefined) patch.quantity = input.quantity;
           if (input.dueOn !== undefined) patch.due_on = input.dueOn;
           if (Object.keys(patch).length > 0) {
+            const quantity = input.quantity ?? job.quantity;
+            const dueOn = input.dueOn ?? job.dueOn;
+            const voided = yield* voidSheetFor(sql, job, { quantity, dueOn });
+            const said = [
+              ...(quantity === job.quantity ? [] : [quantityMove(job.quantity, quantity)]),
+              ...(dueOn === job.dueOn ? [] : [dueMove(job.dueOn, dueOn)]),
+            ];
+            if (said.length > 0) {
+              yield* noteJobChange(sql, job.woNo, `${said.join(". ")}.${voided ? REPRINT : ""}`);
+            }
             yield* sql`UPDATE works_orders SET ${sql.update(patch)} WHERE wo_no = ${job.woNo}`;
           }
           if (input.rush !== undefined) {

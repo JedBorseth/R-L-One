@@ -6,6 +6,7 @@ import type {
   InvoiceTax,
 } from "@rl-one/domain";
 import { companyAddressLines } from "@/lib/company-address";
+import { fileNameOf, namedInFile } from "@/lib/file-name";
 import { formatDate, formatInteger, formatNumber, formatRate } from "@/lib/format";
 
 /**
@@ -18,12 +19,28 @@ import { formatDate, formatInteger, formatNumber, formatRate } from "@/lib/forma
 export const documentTitle = (type: InvoiceDetail["type"]) =>
   type === "credit_note" ? "Credit note" : "Invoice";
 
-/** The PDF's title and file name: "Invoice 500123", or how many a batch holds. */
+/** The PDF's title: "Invoice 500123", or how many a batch holds. */
 export const invoicesTitle = (invoices: ReadonlyArray<InvoiceDetail>) => {
   const [only] = invoices;
   return invoices.length === 1 && only
     ? `${documentTitle(only.type)} ${only.invoiceNo}`
     : `${invoices.length} invoices and credit notes`;
+};
+
+/**
+ * What the PDF is saved as. One document is named the way the office files them: the customer's
+ * PO, the items, the number and the date. A batch says how many it holds.
+ */
+export const invoicesFileName = (invoices: ReadonlyArray<InvoiceDetail>) => {
+  const [only] = invoices;
+  const title = invoicesTitle(invoices);
+  if (invoices.length !== 1 || !only) return title;
+  return fileNameOf(
+    only.customerPo || namedInFile(only.lines.map((l) => l.customerPo)),
+    namedInFile(only.lines.map((l) => l.partNo ?? "")),
+    title,
+    only.invoiceDate,
+  );
 };
 
 /** "per 1,000", "each", "lot": how a line's price reads. */

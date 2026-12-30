@@ -28,7 +28,8 @@ Value, Last ordered.
    offered: it never orders. Once there are lines, remove them to pick another customer.
 2. **Customer PO**: their purchase order number. If the customer already has an order with it, a
    warning links to that order, so the same PO isn't entered twice. You can still save: one PO is
-   sometimes two orders. **Ordered by** (optional) is which of their contacts placed it.
+   sometimes two orders. **Attach the customer's PO** keeps the file they sent (several if need be):
+   it goes on the order's **Files** when you enter the order. **Ordered by** (optional) is which of their contacts placed it.
 3. **Order date**: today by default. Prices are as of this date, and new lines are due from it.
 4. **Deliver to**: starts as the customer's default delivery address, else the billing
    (account) address. Each choice shows its street and town; pick another of its delivery addresses if needed (the pin button beside
@@ -47,14 +48,25 @@ Value, Last ordered.
    price. **Last ordered** shows when the customer last ordered the item and at what price (hover
    for the order and any increases since); **Use $…** there puts the last price plus those
    increases on the line.
-8. Add more lines the same way. The same item on another date is another line, with its own job.
+   Under the line, **Price per pallet** starts at the item's price, in the order's currency, with
+   about how many pallets it makes. For a US dollar customer it also shows the item's Canadian
+   price and the exchange rate. With `prices.edit` (Order desk, Manager, Admin) you can type
+   another for this order, such as 12 for US$12: it is not converted, and the item keeps its own.
+   0 is free, blank is no pallet charge.
+   Under the line, **Past problems** lists this customer's complaints, bad returns and redo jobs for
+   the item, newest first, each a link that opens in a new tab. **Notes on job …** are the notes on
+   the item's last job, such as a correction to make next time.
+8. Add more lines the same way. The same item on another date, or to another ship-to, is another
+   line, with its own job. Its lines share a price break
+   ([Split deliveries](how-a-line-is-priced.md#good-to-know)).
 9. Add **Charges** if needed (plates, dies, freight): **Add charge**, a description and value,
    and tick **Every shipment** for one billed on each shipment.
 10. Check the totals and press **Enter order**.
 
 The order opens as "Order … entered", listing each line with links to its item and job. From
 there: **Order acknowledgement** (send it next:
-[Send an order acknowledgement](order-acknowledgement.md)), **Print job sheet** (or **Print 3 job
+[Send an order acknowledgement](order-acknowledgement.md)), its **Files** (add the customer's PO here
+if you didn't on the form), **Print job sheet** (or **Print 3 job
 sheets**: every line's, in one run), **Open order**, **Another for** the same customer, or **Order
 for another customer**.
 
@@ -63,8 +75,8 @@ for another customer**.
 1. Open the earlier order (from Sales orders, or the customer's Orders tab) and press **Repeat
    order**. Any order will do: open, complete or cancelled.
 2. Tick the lines to order again and press **Repeat … lines**. An order of one line skips this.
-3. Order entry opens with those lines: the item, quantity, order type, description and ship-to of
-   each, and the order's own **Deliver to** while that address is still in use.
+3. Order entry opens with those lines: the item, quantity, order type, description, ship-to and
+   instructions (exact quantity, disposable pallets, V on flats) of each, and the order's own **Deliver to** while that address is still in use.
 4. Change the quantities and due dates, type the new **Customer PO**, and press **Enter order**.
 
 Prices are today's, worked out like any other line's; the old price is not copied. Due dates start
@@ -100,6 +112,10 @@ price choice to make. It shows:
 
 - **Rush**: goes before others; shown on the job, the plan, the tablets, the job sheet and the
   delivery board.
+- **Exact quantity**: ship no more than ordered, with no over/under allowance. It prints on the job
+  sheet and the acknowledgement.
+- **Disposable pallets**: prints on the job sheet, the acknowledgement and the BOL.
+- **V on flats**: prints on the job sheet.
 - **Order type**: Make & sell (the default), Make only, Sell from stock.
 - **Plan date** (empty: the due date), **Line PO** (empty: the order's PO), **Delivery
   reference**, **Description on documents**.
@@ -115,7 +131,9 @@ price choice to make. It shows:
 ## Good to know
 
 - **On stop**: the account can't take the order unless Accounts has given a credit override for
-  one order. Other credit statuses are shown and don't block.
+  one order. A **Pro forma** account's order is taken, but may have to be
+  [paid for before it ships](orders-paid-before-shipping.md): the entry screen says so. Other credit
+  statuses are shown and don't block.
 - **Prospect**: convert it first; the page offers **Convert to customer**
   ([Convert a prospect](convert-a-prospect.md)).
 - **No PO** for a customer that requires one: a warning shows; press **Enter order** again to
@@ -132,6 +150,7 @@ price choice to make. It shows:
 - A line below its minimum order value needs **Take the line below the minimum** ticked.
 - Each line raises its own job (works order), which production plans from the due date.
 - If one line is refused, nothing is saved and the line at fault says why.
+- If the order is entered but a file didn't upload, the next page says which. Upload it again there.
 - Leaving the page before entering the order throws it away (it asks first).
 
 ## Coming from the old system

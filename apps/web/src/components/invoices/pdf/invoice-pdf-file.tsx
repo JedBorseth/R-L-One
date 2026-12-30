@@ -1,5 +1,5 @@
 import type { CompanySettings, InvoiceDetail } from "@rl-one/domain";
-import { fitEach } from "@/components/pdf/kit/batch";
+import { fitEach, pagesByDocument } from "@/components/pdf/kit/batch";
 import { shrinkFloor } from "@/components/pdf/kit/fit";
 import { fitTable, fullTable, type TableFit } from "@/components/pdf/kit/fit-table";
 import { renderPdf } from "@/components/pdf/kit/layout";
@@ -50,6 +50,8 @@ export const invoicePdfFile = async (
 ): Promise<{
   readonly blob: Blob;
   readonly pageCount: number;
+  /** The pages each invoice takes, in order. */
+  readonly pagesEach: ReadonlyArray<number>;
   readonly fits: ReadonlyArray<TableFit>;
 } | null> => {
   if (input.invoices.length === 0) return null;
@@ -64,5 +66,10 @@ export const invoicePdfFile = async (
         carries: CARRIES,
       }),
   );
-  return { blob: rendered.blob, pageCount: rendered.pages.length, fits: settings };
+  return {
+    blob: rendered.blob,
+    pageCount: rendered.pages.length,
+    pagesEach: pagesByDocument(rendered.pages, input.invoices.length).map((p) => p.length),
+    fits: settings,
+  };
 };

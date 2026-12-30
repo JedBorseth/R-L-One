@@ -187,7 +187,7 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `listCustomerRequests` | `sales.view` | quote and repeat-order requests from status links |
 | `listCreditOverrides` | `sales.view` | overrides for accounts on stop |
 | **Complaints** (`complaints.ts`) | | |
-| `listComplaints` / `getComplaint` | `orders.view` | complaints by customer, order, reason or date, with the return, redo and credit linked to each; one complaint |
+| `listComplaints` / `getComplaint` | `orders.view` | complaints by customer, order, reason or date, with the return, redo and credit linked to each, and what the redo's material cost (`costs.view`); one complaint |
 | **Estimating** (`estimating.ts`) | | |
 | `listStyles` / `getStyle`, `listFlutes`, `listMaterials` | signed in | box styles, flutes, board grades |
 | `listSpecs` / `searchSpecsBySize` / `getSpec` | `estimating.view` | specs by number or text; near a size; one spec |
@@ -275,8 +275,8 @@ They need `rlone:write`.
 | `listOrderItems`, `previewOrderLine` | `orders.edit` | nothing: what a customer can order, and what a line of it would cost |
 | `enterSalesOrder` / `addSalesOrderLines` | `orders.edit` (buying with it `purchasing.edit`) | enters an order with its lines, jobs and charges; adds lines to one |
 | `previewOrderLineAmendment` | `orders.edit` | nothing: what `amendOrderLine` would do |
-| `amendOrderLine` | `orders.edit` (PO lines `purchasing.edit`; the price `prices.edit` while a new item's price awaits approval) | a line's quantity, due date or price, its job, and with `removeFromTrip` its place on a planned trip |
-| `updateSalesOrder` | `orders.edit` | an order's PO, delivery address or instructions |
+| `amendOrderLine` | `orders.edit` (PO lines `purchasing.edit`; the price `prices.edit` while a new item's price awaits approval) | a line's quantity, due date or price, its job (closed with `closeJob` when cut to what has shipped), and with `removeFromTrip` its place on a planned trip |
+| `updateSalesOrder` | `orders.edit` | an order's PO, date, delivery address or instructions |
 | `setCallOffs` | `orders.edit` | replaces a line's whole call-off schedule |
 | `addOrderNote` | `despatch.edit` | adds a staff note |
 | `planOperation` / `moveOperation` / `unplanOperation` | `production.edit` | puts a step on a day; moves it to a machine, day or place; takes it off the plan |
@@ -355,7 +355,7 @@ Claude gives. Add an RPC there when a person can't put right what it does:
 | --- | --- |
 | every `delete…`, merging customers, discarding a timer | gone for good |
 | roles, disabling staff, access hours, operator accounts, company settings, the QuickBooks connection | who may use RL One, and what it is connected to |
-| deciding quotes, deliver-to prices and price changes; credit overrides; the settings that say which quotes need approval | a person's sign-off |
+| deciding quotes, deliver-to prices and price changes; credit overrides; payments that release an order to ship; saying a return or collected pallets need no credit; the settings that say which quotes need approval | a person's sign-off |
 | emailing quotes and proofs, order-status links, declining a customer's request, recording a trip's delivery (it emails the proof) | reaches a customer |
 | issuing, posting, voiding, crediting and amending invoices; periods, years and number sequences | final in the accounts |
 | posting a stocktake, archiving old items, re-costing items, pallet charges on every item | many records at once, with no way back |
@@ -380,7 +380,9 @@ attention today" in one call, with the screens' own SQL so the two agree:
 | `outstandingJobSheets` | job sheets not printed, planned or due by the next working day |
 
 A section is null for staff without its `view` permission. Each list has a full `count` and its
-most urgent rows: 15 from the tool unless `limit` asks for more (up to 50).
+most urgent rows: 15 from the tool unless `limit` asks for more (up to 50). A brief too long for one
+answer (100,000 characters) is cut to the same number of rows in every list, as many as fit, and
+`notShown` says how many of each list are shown out of how many (`trimBrief`).
 
 The server's `instructions` (`apps/web/src/server/mcp/instructions.ts`) tell Claude how RL One
 writes things: account codes rather than names, sizes in sixteenths of an inch, spec numbers

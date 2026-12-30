@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type AmendPriceOption,
+  type CancelLineMadeStock,
   type IsoDate,
   KitComponentChange,
   type OrderLineAmendmentPreview,
@@ -16,9 +17,11 @@ import { InfoIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { MadeStockChoice } from "@/components/orders/cancel-line-dialog";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
-import { usePurchaseLineChanges } from "@/components/orders/purchase-lines";
+import { OtherLines, repricedText } from "@/components/orders/other-lines";
+import { useCancelPurchases, usePurchaseLineChanges } from "@/components/orders/purchase-lines";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -110,7 +113,8 @@ function KitChanges({
 
 /**
  * Amend an open line's quantity or due date (go-live questionnaire S2). Staff choose whether
- * the works order's quantity and due date follow and whether the price stays, re-prices at
+ * the works order's quantity and due date follow (or, down to what has shipped, whether the job
+ * closes with the line) and whether the price stays, re-prices at
  * the new quantity or takes a typed price; the cost price follows the quantity. The server
  * records the change on the order's line history.
  */
@@ -160,6 +164,8 @@ function AmendForm({
   const [dueOn, setDueOn] = useState<string>(line.dueOn);
   const [adjustJob, setAdjustJob] = useState(true);
   const [moveJobDue, setMoveJobDue] = useState(true);
+  const [closeJob, setCloseJob] = useState(true);
+  const [madeStock, setMadeStock] = useState<CancelLineMadeStock | null>(null);
   const [offTrip, setOffTrip] = useState(true);
   const [priceOption, setPriceOption] = useState<AmendPriceOption>("keep");
   const [priceText, setPriceText] = useState(line.price === null ? "" : String(line.price));
@@ -169,6 +175,8 @@ function AmendForm({
   const [note, setNote] = useState("");
   const [move, setMove] = useState(NO_ANSWER);
   const [acceptMinimum, setAcceptMinimum] = useState(false);
+  /** The other lines for the item; until answered, they go with this line's price. */
+  const [othersAnswer, setOthersAnswer] = useState<boolean | null>(null);
   const [pending, setPending] = useState(false);
 
   // The line's own quantity stands as it is: an old line may hold part of one.
@@ -189,11 +197,21 @@ function AmendForm({
   const current = AsyncResult.isSuccess(preview) ? preview.value : undefined;
 
   const quantityChanged = quantityValid && quantity !== line.quantity;
+  // Down to what has shipped, nothing is left to make: the line closes, and its job can too.
+  const canCloseJob =
+    quantityChanged &&
+    quantity === line.despatchedQty &&
+    (current?.jobStatus === "open" || current?.jobStatus === "in_progress");
+  const closesJob = canCloseJob && closeJob;
   // PO lines bought for the line change with it only as ticked here.
   const purchases = usePurchaseLineChanges(current?.purchaseLines, {
     quantityChanged,
-    jobFollows: adjustJob && (current?.jobQuantityCanFollow ?? false),
+    jobFollows: adjustJob && !closesJob && (current?.jobQuantityCanFollow ?? false),
   });
+  const closing = useCancelPurchases(
+    closesJob ? current?.purchaseLines.filter((l) => l.kind === "board") : undefined,
+  );
+  const madeQty = closesJob ? (current?.jobMadeQty ?? 0) : 0;
   // The PO quantities on offer were worked out for the quantity typed.
   const previewCurrent = current?.quantity === (quantityValid ? quantity : line.quantity);
   const dueChanged = dueValid && dueOn !== line.dueOn;
@@ -214,11 +232,14 @@ function AmendForm({
       : priceOption === "set"
         ? typedPrice
         : (current?.repricedPrice ?? null);
+  // The minimum is held against what the whole order takes of the item, at this line's price.
   const newValue =
     current && quantityValid && priceValid && newPrice !== null
-      ? current.priceUnitPer === 0
-        ? newPrice
-        : Math.round((quantity / current.priceUnitPer) * newPrice * 100) / 100
+      ? Math.round(
+          (current.priceUnitPer === 0
+            ? newPrice * (current.orderQuantity / current.quantity)
+            : (current.orderQuantity / current.priceUnitPer) * newPrice) * 100,
+        ) / 100
       : null;
   // The server checks the same when the quantity or price changes.
   const belowMinimum =
@@ -228,6 +249,8 @@ function AmendForm({
     (quantityChanged || newPrice !== line.price)
       ? current.minimum
       : null;
+  const otherLines = quantityChanged && canPrice ? (current?.otherLines ?? []) : [];
+  const repriceOthers = othersAnswer ?? priceOption === "reprice";
   const canSave =
     quantityValid &&
     dueValid &&
@@ -236,6 +259,7 @@ function AmendForm({
     !belowShipped &&
     !pending &&
     purchases.valid &&
+    (madeQty === 0 || madeStock !== null) &&
     (!quantityChanged || previewCurrent) &&
     (belowMinimum === null || acceptMinimum);
 
@@ -249,11 +273,20 @@ function AmendForm({
         ...(later && move.reason !== null
           ? { dueReason: move.reason, customerTold: move.told }
           : {}),
-        adjustJobQuantity: adjustJob && (current?.jobQuantityCanFollow ?? false),
+        adjustJobQuantity: adjustJob && !closesJob && (current?.jobQuantityCanFollow ?? false),
         moveJobDue,
+        ...(closesJob
+          ? {
+              closeJob: true,
+              ...(closing.boardPo === undefined ? {} : { boardPo: closing.boardPo }),
+              ...(madeStock === null ? {} : { madeStock }),
+            }
+          : {}),
         ...(leavesTrip ? { removeFromTrip: true } : {}),
         priceOption,
         ...(priceOption === "set" ? { price: typedPrice } : {}),
+        // Always said, so no other line changes price unless it was shown.
+        repriceOtherLines: otherLines.length > 0 && repriceOthers,
         ...(belowMinimum ? { acceptBelowMinimum: true } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
         // Always said, so no PO line changes unless ticked.
@@ -278,7 +311,9 @@ function AmendForm({
         purchases.changes.length > 0
           ? `${purchases.changes.length === 1 ? "A PO line was" : `${purchases.changes.length} PO lines were`} changed with it.`
           : null,
+        closesJob ? `Job ${line.worksOrderNo} was closed with it.` : null,
         cameOff && trip ? `It was taken off ${tripLabel(trip.tripNo)}.` : null,
+        otherLines.length > 0 && repriceOthers ? repricedText(otherLines) : null,
       ].filter((text) => text !== null);
       toast.success(`Line ${line.lineNo} amended`, {
         description: notes.length > 0 ? notes.join(" ") : undefined,
@@ -299,7 +334,9 @@ function AmendForm({
               ? "The line no longer exists. Reload the order."
               : error?._tag === "BelowMinimumOrderValue"
                 ? "The line would be below its minimum order value."
-                : "The server did not answer.",
+                : error?._tag === "BoardOnOrder"
+                  ? "Board has been ordered for its job since you opened this. Close it and amend the line again."
+                  : "The server did not answer.",
     });
   };
 
@@ -362,6 +399,16 @@ function AmendForm({
           onAdjustJob={setAdjustJob}
           moveJobDue={moveJobDue}
           onMoveJobDue={setMoveJobDue}
+          close={canCloseJob ? closeJob : null}
+          onClose={setCloseJob}
+        />
+      )}
+      {madeQty > 0 && (
+        <MadeStockChoice
+          title={`The ${formatInteger(madeQty)} job ${line.worksOrderNo} made and didn't ship`}
+          madeQty={madeQty}
+          value={madeStock}
+          onChange={setMadeStock}
         />
       )}
 
@@ -369,7 +416,7 @@ function AmendForm({
         <TripOption trip={trip} dueOn={dueOn} remove={offTrip} onRemove={setOffTrip} />
       )}
 
-      {purchases.element}
+      {closesJob ? closing.element : purchases.element}
 
       <fieldset className="grid gap-3">
         <legend className="mb-2 text-sm font-medium">Price</legend>
@@ -432,6 +479,8 @@ function AmendForm({
             )}
         </p>
       </fieldset>
+
+      <OtherLines lines={otherLines} reprice={repriceOthers} onReprice={setOthersAnswer} />
 
       {belowMinimum && newValue !== null && (
         <MinimumWarning
@@ -553,6 +602,8 @@ function JobOptions({
   onAdjustJob,
   moveJobDue,
   onMoveJobDue,
+  close,
+  onClose,
 }: {
   readonly preview: OrderLineAmendmentPreview | undefined;
   readonly loading: boolean;
@@ -562,6 +613,9 @@ function JobOptions({
   readonly onAdjustJob: (value: boolean) => void;
   readonly moveJobDue: boolean;
   readonly onMoveJobDue: (value: boolean) => void;
+  /** Whether the job closes with the line; null when the change doesn't close the line. */
+  readonly close: boolean | null;
+  readonly onClose: (value: boolean) => void;
 }) {
   const id = useId();
   if (loading || !preview) return <Skeleton className="h-16 w-full" />;
@@ -578,7 +632,26 @@ function JobOptions({
           {preview.jobDueOn ? formatDate(preview.jobDueOn) : "—"}
         </span>
       </div>
-      {quantity !== null && (
+      {close !== null && (
+        <div className="flex items-start gap-2.5">
+          <Checkbox
+            id={`${id}-job-close`}
+            checked={close}
+            onCheckedChange={(checked) => onClose(checked === true)}
+          />
+          <div className="grid gap-0.5">
+            <Label htmlFor={`${id}-job-close`} className="font-normal">
+              Close job {woNo}: everything ordered has shipped
+            </Label>
+            <span className="text-muted-foreground text-xs">
+              {preview.jobStarted
+                ? "It is completed as it stands: what was booked and issued stays on it, and board not yet used is freed."
+                : "Nothing has been done on it, so it is cancelled and its board freed."}
+            </span>
+          </div>
+        </div>
+      )}
+      {quantity !== null && close !== true && (
         <div className="flex items-center gap-2.5">
           <Checkbox
             id={`${id}-job-qty`}
@@ -591,7 +664,7 @@ function JobOptions({
           </Label>
         </div>
       )}
-      {dueOn !== null && (
+      {dueOn !== null && close !== true && (
         <div className="flex items-center gap-2.5">
           <Checkbox
             id={`${id}-job-due`}
@@ -606,10 +679,10 @@ function JobOptions({
       )}
       <KitChanges
         changes={preview.kitChanges}
-        resized={quantity !== null && adjustJob && preview.jobQuantityCanFollow}
-        moved={dueOn !== null && moveJobDue && preview.jobDueCanFollow}
+        resized={close !== true && quantity !== null && adjustJob && preview.jobQuantityCanFollow}
+        moved={close !== true && dueOn !== null && moveJobDue && preview.jobDueCanFollow}
       />
-      {preview.jobNotes.map((text) => (
+      {(close === true ? [] : preview.jobNotes).map((text) => (
         <p key={text} className="text-muted-foreground flex gap-1.5 text-xs">
           <InfoIcon className="mt-px size-3.5 shrink-0" />
           {text}

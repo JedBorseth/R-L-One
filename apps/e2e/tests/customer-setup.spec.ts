@@ -304,7 +304,7 @@ test("adds, edits, defaults and deactivates a delivery address on the customer",
   await expect(card).not.toContainText("Inactive");
 });
 
-test("warns that goods to another province take the customer's tax code until the address has one", async ({
+test("warns that goods to a province with no tax code take the customer's until the address has one", async ({
   page,
   request,
 }) => {
@@ -328,8 +328,15 @@ test("warns that goods to another province take the customer's tax code until th
   await dialog.getByLabel("Name", { exact: true }).fill("ZZ Far Yard");
   await dialog.getByLabel("City").fill("Othertown");
   const warning = dialog.getByRole("note", { name: "Tax warning" });
-  await dialog.getByLabel("Province").fill("on");
-  await expect(warning).toContainText("in Ontario, but the customer is billed in Alberta");
+  // Nothing to say while the province is blank, half typed or the customer's own.
+  await dialog.getByLabel("Province").fill("a");
+  await expect(warning).toHaveCount(0);
+  await dialog.getByLabel("Province").fill("ab");
+  await expect(warning).toHaveCount(0);
+  // Setup > Tax by province starts with no code for Nova Scotia: accounting has none for 15%.
+  await dialog.getByLabel("Province").fill("ns");
+  await expect(warning).toContainText("no tax code for Nova Scotia");
+  await expect(warning).toContainText("the customer is billed in Alberta");
   await expect(warning).toContainText(gst.label);
   // It warns and does not block.
   await dialog.getByRole("button", { name: "Add address" }).click();
@@ -359,7 +366,7 @@ test("warns that goods to another province take the customer's tax code until th
   await expect(sheet.getByRole("note", { name: "Tax warning" })).toBeVisible({ timeout: 30_000 });
   await sheet.getByRole("button", { name: "Issue", exact: true }).click();
   const issue = page.getByRole("dialog", { name: "Issue 1 document?" });
-  await expect(issue.getByRole("note", { name: "Tax warning" })).toContainText("Ontario");
+  await expect(issue.getByRole("note", { name: "Tax warning" })).toContainText("Nova Scotia");
   await issue.getByRole("button", { name: "Cancel" }).click();
 
   // Choosing a code clears it in the form at once, and on the card once saved.
@@ -385,9 +392,12 @@ test("warns that goods to another province take the customer's tax code until th
   });
   await expect(onInvoice).toHaveCount(0);
   await page.goto(`/invoices/${before.invoiceNo}`);
-  await expect(onInvoice).toContainText("does not change an invoice already raised", {
-    timeout: 30_000,
-  });
+  await expect(onInvoice).toContainText(
+    "An invoice already raised keeps the code it was raised with",
+    {
+      timeout: 30_000,
+    },
+  );
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const lines = page.getByRole("dialog").filter({ hasText: String(before.invoiceNo) });
   await lines.getByRole("combobox", { name: /Tax code/ }).click();

@@ -78,17 +78,25 @@ One rule (`OrderPricing.price`) prices a line everywhere: order entry and its pr
 `createOrderFromSpec`, `addOrderLine`, re-pricing an amended line, and manual invoice lines
 (go-live questionnaire Q2 and S6, 2026-12-14). A price typed on the line wins. Otherwise:
 
-1. The spec's quantity break quoted for **exactly** the line's quantity.
+1. The spec's quantity break quoted for **exactly** the quantity.
 2. Else the customer's price list: the live deliver-to list of the order's delivery address if it
    has a band at or below the quantity, else the default list's band.
 3. Else nothing: the line needs a typed price.
+
+The quantity is what the order takes of the item on all its lines (`orderQuantity`), so one line per
+depot shares a break; the line's own quantity prices it when that is cheaper, or when nothing prices
+them together. A change to one line offers to re-price the others (`repriceOtherLines` on
+`amendOrderLine`, `cancelOrderLine` and `addSalesOrderLines`; the previews list them as
+`otherLines`). [departures.md](departures.md), "A price break is set by the item's whole quantity on
+the order".
 
 A break or band at $0 counts as no price at every step, so a price nobody filled in (a kit
 piece's break, an imported $0) is never proposed as free; a $0 line has to be typed, and a first
 order at $0 starts no price list.
 
-Breaks and bands are read as they stood on the order date (`price_on`), so a price increase
-applies from its effective date. The line keeps where its price came from (`price_source`:
+Breaks and bands are read as they stood on the order date (`price_on`), and an amended line is
+priced again at today's. An order entered before a price increase and shipped after it is raised by
+"Increases on open orders", below. The line keeps where its price came from (`price_source`:
 break, band or manual) and the increase it carries. Changing a line's price never changes the
 price list or the spec (Q3).
 
@@ -134,6 +142,35 @@ when its quantity or price is amended; `acceptBelowMinimum` takes it anyway and 
 the minimum and who accepted it. When a rolled-back line's price changes, it is no longer shown
 as rolled back.
 
+## Increases on open orders
+
+A customer price increase applies by the day goods ship (docs/departures.md, "Price increases apply
+by ship date"). `OpenOrderIncreases` finds the open lines an approved increase still has to raise:
+entered before it, priced above $0, with something left to ship and bill, for a customer it covers
+and an item it raised a price of. What it leaves out never appears, and neither does a line already
+at the new price or one kept at the old price.
+
+The new price is worked out from the line's own, one increase at a time in date order:
+
+| The line's price is | New price | On its own at despatch |
+| --- | --- | --- |
+| The break or band the increase changed (`file`) | The price it changed it to | Yes |
+| From file, but file has moved since (`percent`) | Its price + the customer's % | Yes |
+| Typed, or an earlier exception (`typed`) | Its price + the customer's % | No: raised from the list only |
+
+Prices are compared and rounded per the line's price unit, and a US dollar order's in its own dollars
+at the rate it was entered at.
+
+- `listIncreaseOrderLines` lists them, for one increase or all in effect.
+- `raiseOrderLinePrices` puts lines at the price they were shown at. It refuses before the effective
+  date, and when a price has moved since the list was read.
+- `keepOrderLinePrices` records an exception with a reason, as a roll-back does, from the approval on.
+- `createDespatch` raises what is left before it bills (`OpenOrderIncreases.ship`), and the line keeps
+  the price. A despatch dated before the increase the line carries bills the price before it.
+
+The line shows the increase it carries and the price before it, so it can be rolled back like any
+other.
+
 ## Orders in US dollars
 
 A customer on US dollars (the account's currency) is ordered and invoiced in US dollars (gap
@@ -167,7 +204,8 @@ US$) on Setup > Quoting rates. Staff set it by hand; it never follows the Bank o
   dollars: an account on another currency is refused at ordering until its currency is changed.
 
 The customer form sets the country to US when the province / state is a US state, refuses a
-state with the wrong country, and suggests the zero-rated export tax code (Z) for a US account.
+state with the wrong country, and suggests the tax code Setup > Tax by province has for the
+customer's province or country.
 
 ## The last order and the increases since
 
@@ -182,6 +220,13 @@ line priced in the same unit, **Use $x** puts that price on the line (a typed pr
 list is not changed). It is a reference, not the proposed price, which still comes from the
 breaks and bands ("How a line is priced").
 
+Order entry also says what went wrong with the item before (`itemHistoryOf`, on
+`previewOrderLine`'s `itemHistory`), whatever the version, for the customer ordering: complaints
+about an order or BOL with it, goods sent back damaged, wrong or faulty, and jobs that made it
+again, newest first, five shown and all counted. A return linked to a complaint is told by the
+complaint. Beside it are the notes on the item's last job that had any, where a correction for the
+next run is written.
+
 Only orders the spec's customer placed count, of any version, cancelled lines excepted.
 Increases from before RL One are entered as **record-only** customer increases (docs/quoting.md,
 "Price increases"): they change no price, since the prices already include them, but count
@@ -195,17 +240,25 @@ Staff enter an order at `/orders/new`, from the order book, the customer's recor
 editor.
 
 - **Customer.** The account's credit status, credit limit and cash account flag are shown and do
-  not block. An account on stop is refused, as before. A prospect is converted first, with the
+  not block. An account on stop is refused, as before. A pro forma account is told when the order
+  must be paid for before it ships ("Prepayment" below). A prospect is converted first, with the
   checks and override of its record ("Convert to customer"); converting a quote with an order
   offers the same step (S3).
 - **Delivery address.** The account's own or one of its delivery addresses. It decides which
   deliver-to prices apply. Changing the address of a saved order does not re-price its lines.
 - **Ordered by.** Which of the customer's contacts placed it (`sales_orders.contact_id`),
-  optional, on order entry and in "Edit delivery and instructions". A converted quote's order
+  optional, on order entry and in "Edit order date, delivery and instructions". A converted quote's order
   takes the quote's contact. It prints on the acknowledgement, and is the order's contact for the
   proof of delivery email ([transport.md](transport.md)). Needs `contacts.view`.
 - **Quotes.** The order's Details link the quotes behind it: the one that raised it, and the one
   each line's item version was last quoted on (the quotes its acknowledgement names).
+- **The customer's PO as a file.** "Attach the customer's PO" keeps files on the form until the
+  order is saved, then uploads them to its Files ([attachments.md](attachments.md)). The order
+  stands when an upload fails: the next page says which file, and takes it again.
+- **Instructions.** Each line can be marked **Exact quantity** (no over/under allowance),
+  **Disposable pallets** and **V on flats** (a job line). All three print at the top of the job
+  sheet, the first two on the acknowledgement, and disposable pallets on the BOL. The
+  acknowledgement doesn't offer over/under on an exact quantity line.
 - **Due dates.** A new line is due on the order date plus the sales lead time, and follows the
   order date until staff type a date (lines added to a saved order start from today).
 - **New item.** "New item" in the lines makes a pending spec for the customer without leaving
@@ -225,6 +278,11 @@ editor.
   the break below is offered but never proposed. What is on screen is what is saved: a price that
   matches one on file keeps its source, any other is "manual". Staff who may change prices
   (`prices.edit`) can roll an increase back on the line, with a reason.
+- **Pallets.** Each line shows its price per pallet in the order's currency, with the item's own
+  Canadian price and the rate beside it on a US$ order, before anything is saved. With
+  `prices.edit` it can be typed over (`NewOrderLineInput.palletPrice`), in the order's currency
+  and never converted. On a saved order **Edit pallet price** on the Charges panel changes it for
+  each open line. Both are for that order only: the item keeps its price.
 - **Charges.** One-time charges, filled in from the quote's plates, dies and tooling on the
   spec's first order, and editable. A charge with amounts per quantity break is offered at the
   amount for the break the line's quantity falls in (below the first break, its price), and
@@ -245,7 +303,8 @@ that asks where a line goes reads it through `LINE_SHIP_TO` (`shared/lineShipTo.
 order: delivery requirements, drafts, BOLs, trips, the delivery board and schedule, job sheets. A
 BOL goes to one place, so lines for different places are refused on one BOL.
 
-- A new line is priced as delivered to its own ship-to, with that address's deliver-to list.
+- A new line is priced as delivered to its own ship-to, with that address's deliver-to list, at the
+  break for everything the order takes of the item.
   Changing the ship-to of a saved line does not re-price it, as for an order's address.
 - Naming the order's own address is the same as naming none: the line follows the order.
 - Moving the order moves only the lines that follow it. Moving a BOL's orders to its address
@@ -257,7 +316,7 @@ BOL goes to one place, so lines for different places are refused on one BOL.
 ### Repeating an order
 
 "Repeat order" on an order opens order entry (`/orders/new?repeat=…&lines=1,3`) with the ticked
-lines' items, quantities, order types, descriptions and ship-tos. Nothing is saved until the order
+lines' items, quantities, order types, descriptions, ship-tos and instructions. Nothing is saved until the order
 is entered, and it goes through `enterSalesOrder` like any other, so prices, minimums, versions and
 credit are checked as they are today. The old price, PO, instructions, charges and call-offs are not
 copied. A line whose item has no approved or live version is left out and named.
@@ -292,6 +351,57 @@ An order or a pending invoice can be put on hold for a price dispute, with a rea
 it). `issueInvoices` refuses an invoice that is on hold, or that bills an order on hold, until it is
 cleared. Jobs and shipping carry on: the dispute is about the money. The invoice can still be
 corrected with Edit. A credit note is never held, since it may be what settles the dispute.
+
+## Prepayment
+
+A customer on credit status **Pro forma** pays before its goods ship. `customers.prepay_orders` says
+how many of its first orders: empty is every order, 2 is the first two (cancelled orders don't
+count), after which orders ship on account without anyone changing the status. The definition is
+`PREPAYMENT_DUE` in `apps/server/src/sales/prepayment.ts`, worked out each time, so changing the
+status or the number holds or releases open orders at once. An account put on pro forma with no
+number given takes `company_settings.prepay_orders_default` (Setup, Company; 2 unless changed), and
+one that had a number keeps it. Changing the setting leaves customers as they are.
+
+- **Order entry** says the next order can't ship until it is paid for. The order is still taken, and
+  its jobs and board go ahead.
+- **Shipping.** `createDespatch`, whichever screen calls it, refuses an order waiting for payment. A
+  draft BOL can still be saved.
+- **Recording the payment** (`recordOrderPayment`, `credit.override`): the day, amount and reference
+  on the order. Any amount releases the order, since a deposit may be what was agreed; 0 with a note
+  releases it unpaid. A payment is removed with a reason, and the order's History keeps it. It is a
+  shipping release, not accounting: QuickBooks holds the money.
+- **Orders waiting for payment** is counted under Waiting on you for those who can record it, and is
+  a **Price check** filter in the order book.
+
+## Changes that reach a job
+
+Amending a line's quantity or due date, its instructions or its item voids the job sheet already
+printed for its job and tells Production
+([notifications.md](notifications.md#jobs-the-office-changes)). The amend dialog says when a
+reprint will be needed.
+
+**Cut to what has shipped.** A quantity brought down to what has shipped closes the line. The amend
+dialog then offers to close its job, ticked (`closeJob`), by the rules of cancelling a line
+(`closeLineJob`): cancelled when nothing was done on it, else completed as it stands, with the same
+questions about stock it made and board on order. Left unticked, the job stays open.
+
+### Goods made again
+
+A customer return whose goods were scrapped and are to ship again (**Ship them again**) needs
+making again. The return dialog offers the job with it, and the return's page after
+(`makeReturnReplacements`): one job for each scrapped line, for what the order line still has to
+ship at most, split from the line's own job so it ships on that line. It is linked to the return
+(`works_orders.customer_return_line_id`), which can't be cancelled while the job stands. A kit or a
+bought-in item gets none: its order line is open, and is bought or raised as before.
+
+## The order date
+
+The order date decides which prices on file an order is entered at; a price increase still applies by
+ship date ([Increases on open orders](#increases-on-open-orders)). It can be corrected on the order until
+any of it ships (`updateSalesOrder`'s `orderDate`), and is kept in History. The prices stay unless
+**Re-price the lines** is ticked: then open lines take the prices on file at the new date, each
+kept as an amendment. A price typed, rolled back or awaiting approval stays, and so does a lot
+price. An order already billed can't be re-priced.
 
 ## Changing an order as a whole
 

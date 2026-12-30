@@ -565,7 +565,7 @@ the price is fixed once, on the line, never re-converted at despatch; and one se
 by hand on Setup is easier to keep right than a rate on every spec.
 [sales.md](sales.md#orders-in-us-dollars); `apps/server/src/sales/currency.ts`.
 
-## Price increases can be undone, and take effect on their date
+## Price increases apply by ship date
 
 **The old system**'s global price changes (`PCKs005`, `PCKm004`) either print what would change
 or update and print; an update cannot be reversed, and it changes prices the moment it runs.
@@ -578,13 +578,14 @@ prices), records every price it changes, and can undo an applied increase if not
 changed the prices since. A supplier increase raises a price book. A customer increase is
 **approved** (`applyPriceIncrease`), which sets the chosen customers' spec break prices and
 price bands to the new prices and records each old and new price, and then **takes effect on
-its effective date**: order entry reads a break or band through the `price_on` SQL function,
-which gives an order dated before the effective date the price before the increase, and one
-dated on or after it the new price. The increase shows "Approved" until its date, then "In
-effect". Customer increases take effect in date order: one cannot be approved with a date
-before another approved increase for the same customer. A part's first order placed between
-approval and the date starts its price list at the new price, carrying the increase, so its
-repeats follow the same rule and undo still puts it back.
+its effective date**, by the day goods ship. What ships before the date bills the old price and what
+ships on or after it the new one, whenever the order was entered ("By ship date", below). Order
+entry reads a break or band through the `price_on` SQL function, which gives an order dated before
+the effective date the price before the increase, and one dated on or after it the new price. The
+increase shows "Approved" until its date, then "In effect". Customer increases take effect in date
+order: one cannot be approved with a date before another approved increase for the same customer. A
+part's first order placed between approval and the date starts its price list at the new price,
+carrying the increase, so its repeats follow the same rule and undo still puts it back.
 
 The increase raises the version of an item that is on sale. A newer version still being worked on
 is raised with it, but only the breaks still at the price on sale, so a draft someone has already
@@ -592,6 +593,24 @@ repriced is not raised twice. A version raised after the approval carries the in
 as does a copy for the same customer while the increase waits for its date; a copy for another
 customer starts at the price of the day. Undo puts every one of them back, and is refused when a
 newer version came from a won quote, whose prices may include the increase.
+
+**By ship date.** Decided 2026-12-30 (owner delegated the choice): a customer increase applies by
+ship date, not order date, because the letter tells the customer prices go up as of a date, and
+goods billed after it at the old price would lose the increase on every blanket order. How it works
+(`OpenOrderIncreases`, [sales.md](sales.md#increases-on-open-orders)):
+
+- The increase lists the open lines entered before it that still have goods to ship and bill, with
+  their price now and the new one. Somebody raises them, or keeps some at the old price with a
+  reason, which stands whatever the ship date. What the increase leaves out (items, board grades and
+  its other limits) is left out here.
+- A despatch dated on or after the effective date bills the new price even if nobody went through
+  the list, and the line keeps it. One dated before bills the old price, also when it is keyed
+  after the line went up. So a blanket order's call-offs bill by the day each ships.
+- A price typed on the order was agreed for that order, so it is only proposed: it goes up from the
+  list, never by itself.
+- Undoing the increase puts back the open lines entered before it. What was billed stays billed.
+- A lot price is billed whole with its first shipment, so it follows that shipment's date. An
+  invoice raised ahead of shipping bills the price on the order that day.
 
 - **Letters.** `priceIncreaseLetters` gives one letter per customer whose prices change: the %,
   the date, and each of their prices before and after (their price list where a part has one,
@@ -608,15 +627,47 @@ newer version came from a won quote, whose prices may include the increase.
 
 Why effective-dated prices rather than a job that applies the increase on the day: nothing has
 to run on time (a missed or doubled cron run would leave prices wrong or raised twice), the
-new prices can be checked on the specs and in the letters before the date, an order is priced
-by its own date whenever it is keyed (backdated orders included), and undo and the price
-history work the same before and after the date. Won specs are not recosted from board
+new prices can be checked on the specs and in the letters before the date, a shipment is priced
+by its own date whenever it is keyed, and undo and the price history work the same before and
+after the date. Won specs are not recosted from board
 prices: the won price plus increases is enough (go-live questionnaire Q1, 2026-12-14).
 A supplier increase changes its price book on its date ("Prices with a date to come wait for it",
 below); quotes always cost from the current book. Migration `20261220100000_effective_prices.sql`; `PriceIncreaseRepo`, `SalesOrderRepo`.
 
 A customer increase can leave out single items and whole board grades (`excludeItems`,
 `excludeGrades`), which the old system's selections (style, corrugated or not, status) cannot.
+
+## A price break is set by the item's whole quantity on the order
+
+**The old system** prices an order line at the break for the quantity on the line, and each delivery
+of it is a line or a call-off entered by hand.
+
+**RL One** sets the break from everything the order takes of the item, however it is split.
+Call-offs, part shipments and a changed ship-to never price a line again: 1,000 called off 300 at a
+time stays at the price for 1,000.
+
+Split deliveries share a break. A line has one ship-to and one job, so an item going to two depots
+is two lines: 600 and 400 of it on one order are each priced as 1,000.
+
+- **The same item** is the same version of it, on lines not cancelled, whatever their dates and
+  ship-tos. A line still takes its own ship-to's price list.
+- **The price** is what one line for them all would take (a quoted break for exactly that many, else
+  the customer's price list). A line keeps its own quantity's price when nothing prices them all
+  together or when its own is cheaper, so adding a line never makes another dearer.
+- **The minimum order value** is that of the break they fall in together, held against what they
+  come to together at the line's price.
+- **The cost** stays each line's own: each has a job, so a set-up, of its own.
+
+Amending a line's quantity, cancelling it or adding one for the same item can move the others'
+break. Staff see each other line's price now and re-priced, and choose whether to re-price it; it is
+kept on that line's history. Only lines the change itself moves are offered. A typed price, a
+rolled-back one, a lot price, a line that is complete and one whose new item's price awaits approval
+all stay. Goods already invoiced stay as billed. Putting a line on another item prices it with that
+item's other lines, and leaves the lines it was with at their prices until somebody re-prices them.
+
+Why: Decided 2026-12-30 (owner delegated the choice): the customer buys one quantity, and where it
+is delivered shouldn't cost them the break. `OrderPricing.price` (`orderQuantity`),
+`OrderLineAmendments.otherLines` and `repriceOthers`; `same-item-lines.test.ts`.
 
 ## Prices with a date to come wait for it
 
@@ -755,7 +806,8 @@ carries. There is no batch number: one order holds the lines a batch was groupin
 own job and due date. The same item on two dates is two lines, so two jobs (400 one day and 200
 another are two runs). When one run covers several deliveries, its line takes a call-off
 schedule instead. Credit status, credit limit and the cash account flag are shown
-while entering and do not block; an account on stop is still refused.
+while entering and do not block; an account on stop is still refused, and a pro forma account's
+order waits for its payment before it ships.
 
 Why: "One order with many lines is enough", each produced, shipped and invoiced on its own dates
 (go-live questionnaire S1, 2026-12-14). The same item twice was refused until the owner
@@ -938,6 +990,37 @@ imported invoices to show its rate and is left as it is, with no rate, for accou
 or replace on Setup > Codes. Invoice screens name each code by its description ("G · GST 5%")
 and show a code with no rate as "no rate set", never as 0%.
 
+## Tax codes come from a table by province
+
+**The old system** taxes an invoice at the customer's tax code wherever the goods go.
+
+**RL One** keeps a tax code for each province on Setup > Tax by province (`province_tax_codes`), one
+for the United States and one for other countries. Goods delivered to another province than the
+customer is billed in take that province's code, on the BOL's invoice, a manual invoice and freight
+alike. It started from accounting's list: BC GP, ON H, QC GQ, SK GPS, AB, MB, YT, NT and NU G, and
+the United States and other countries GE. NB, NS, PE and NL (15% HST) have no code in that list, so
+they start blank. What decides, first to last (`ship_to_tax_code`, `tax_for_place`):
+
+- The delivery address's own tax code, when it has one. Its choice is otherwise "By province".
+- The customer's code, in its own province, or when either province is blank or unknown.
+- The customer's code when it is a 0% one and the goods stay in its country: an exemption goes with
+  the customer, not the province.
+- The province's code from Setup.
+- The customer's code, with a warning on the address and on the pending invoice, when Setup has
+  none for the province or its code is retired.
+
+The customer form suggests the same table's code for the customer's own province or country, so
+there is one place to change what the United States is taxed at.
+
+Accounting can put any code on a pending invoice's lines. The table is read when an invoice is
+raised, so a change reaches new invoices and leaves the ones raised alone; a pending one whose lines
+are at the customer's code says so when the province has another.
+
+Why: Decided 2026-12-30 (owner delegated the choice): sales tax in Canada follows where goods are
+delivered, and picking the code by hand for each address was forgotten. The table is a setting, so
+accounting can change it when a rate or a code changes. Migration
+`20270211233744_tax_by_province.sql`; `ProvinceTaxRepo`.
+
 ## Acknowledgements are marked sent, not printed
 
 **The old system** prints an order acknowledgement from the sales order ("Prt Ackn") or in a batch
@@ -952,6 +1035,23 @@ invoice, the total with taxes extra, and the over/under % (quoting settings, `ov
 
 Why: as with invoices, what matters is that the customer has it, however it went. Migration
 `20261217000100_order_acknowledgement.sql`.
+
+A cancelled order's acknowledgement still lists the lines it had, marked cancelled and with nothing
+to pay, so the customer can see what won't be made.
+
+## A changed job's printed sheet is void
+
+**The old system** prints a works docket and leaves it: amending the order line afterwards changes
+neither the works order's quantity nor the paper on the floor, and nobody is told.
+
+**RL One** voids the printed copy when the office changes what it says: the job's item, quantity or
+its line's instructions (exact quantity, disposable pallets, V on flats), and its due date until the
+job starts. The job page, the plan and the tablets ask for a reprint, naming what the old copy had
+wrong, and Production is told ([notifications.md](notifications.md#jobs-the-office-changes)). A line
+cut to what has shipped offers to close its job.
+
+Why: the paper is what the floor runs from, so a figure changed only on the screen is a wrong run
+(order desk audit, 2026-12-29). `apps/server/src/production/jobChanges.ts`.
 
 ## Quote charges are billed on the order
 
@@ -1216,7 +1316,8 @@ as the line's total despatched stays within its order quantity plus the over/und
 quoting setting `overUnderPct`, 10%, the same figure the order acknowledgement quotes to the
 customer). More is refused with `OverShipment`, and the despatch screen says how much the line
 can still take. Stock must still be on the pallets. A line flagged
-**Exact quantity** takes no allowance: it ships no more than ordered. There is no other
+**Exact quantity** takes no allowance: it ships no more than ordered, and the acknowledgement says
+so for that line instead of quoting the %. There is no other
 per-customer or per-order percentage.
 
 Why: the owner said a line can ship more than ordered "up to the over/under %", 10% (go-live
@@ -1373,6 +1474,10 @@ Why: the stock, the order and the money each need to know what came back
 for credits with no BOL, such as manual invoices; a credit note that ticked it cannot be linked
 to a return, so goods are never restocked twice.
 
+**Goods to make again.** Scrapped goods the customer still wants need a job. The return offers to
+raise it (`makeReturnReplacements`), and it makes them for the order line they came back from. The
+old system has staff enter the redo as an order of its own, tied to nothing.
+
 ## A return keyed by mistake is cancelled
 
 **The old system** has no customer return, and no way back from a supplier return (`PCKt001err`)
@@ -1400,8 +1505,15 @@ redo order or job and the credit note are linked to it. It is only a record: lin
 nothing on what it links, and closing one checks nothing. It shows on the order, BOL, return and
 customer.
 
+A job is a **redo** when it was raised from a return to make scrapped goods again, or when a
+complaint links it or the order it is for; a job split off one is one too. **Reports → Redo cost**
+gives the material issued to redo jobs by week, the dashboard's morning numbers have this week's
+and this month's, and the complaint shows it beside each link. It is material only, at the cost of
+the pallets issued, less what came back: labour and outwork are on the job.
+
 Why: the three answers to one complaint sat on three screens with nothing to say they belonged
-together (`ComplaintRepo`).
+together (`ComplaintRepo`), and nobody could say what redos cost (`REDO_JOBS` in
+`apps/server/src/production/redoSql.ts`, `ProductionReportRepo.redoCosts`).
 
 ## Dies and plates are a register of their own
 
@@ -1634,6 +1746,34 @@ It takes `costs.view` to see costs and `prices.view` as well to see a sale or a 
 `apps/server/src/production/jobProfitSql.ts`, `ProductionReportRepo.jobProfit`,
 `apps/web/src/routes/_staff/reports/job-profit.tsx`.
 
+## Sales by rep and the commission base
+
+**The old system** has Valuation By Rep (`PCKp051`): sales, cost and margin per rep by period. The
+owner's list of the reports anyone uses (go-live questionnaire R1, 2026-12-14) left it out, so RL
+One was not going to have one, and had no commission figures.
+
+Decided 2026-12-30 (owner delegated the choice): **RL One** has Reports → **Sales by rep**
+(`salesByRep`), for the invoices dated in a range, by the rep each was issued under ("An issued
+invoice keeps the account's details").
+
+- It counts issued and posted invoices before tax, in Canadian dollars at the invoice's rate. A
+  credit note is taken off the rep of the invoice it credits, on the credit note's own date.
+- The **commission base** leaves out tooling, plates, freight, pallets and tax. An invoice keeps a
+  charge's words and not what kind it is, so a charge is left out when its description has one of
+  the words on Setup → Document numbers (`commission_excluded_words`), and a BOL's freight line
+  always. An item is never left out. Any other charge, such as a rush charge, counts. The report
+  names every line it left out.
+- A rep's **Commission %** is on their code in Setup → Codes, and blank shows no commission figure.
+  It is read when the report runs, so a new percentage changes past dates too.
+- No cost or margin: the commission is on sales.
+
+Who sees it: staff with `periods.close` (Accounts, Manager, Admin), the percentages too. Sales see
+margins on quotes, and the order desk issues invoices, but neither sees what each rep is paid.
+
+Why: reps are paid a commission that leaves those charges out, and nothing in RL One could work it
+out. Migration `20270211181923_sales_by_rep_commission.sql`;
+`apps/server/src/finance/SalesByRepRepo.ts`, `apps/web/src/routes/_staff/reports/sales-by-rep.tsx`.
+
 ## Downtime, waste and OEE
 
 **The old system** records down hours and scrap on each booking, with one reason code per
@@ -1691,6 +1831,9 @@ home screen does, each linking to the list or report behind it:
   the setup, run and down hours booked, against a target an admin sets on Setup > Company
   (none until set; rl-erp defaults it). Booked hours stand in for rl-erp's clocked labour
   time, so a crew's hours count once.
+
+- **Redo material**, this week and this month: the material issued to jobs that make goods again,
+  and how many jobs ("Complaints are a record of their own"). rl-erp has none. Needs `costs.view`.
 
 Everyone who sees production gets downtime and efficiency (operators included, as in rl-erp);
 on-time shipping needs `despatch.view`; quotes won, revenue per labour hour and its target need
@@ -2262,6 +2405,14 @@ approval; it needs the stock adjustment permission. Migration
 **RL One** values both at each pallet's own unit cost (what it was received, booked or
 adjusted at), rebuilt as at any date from the stock audit, and every valuation screen says
 so.
+
+Stock counts from the day it moved, by its own document: the date on the receipt, BOL, material
+issue, return or count, or the date given on an adjustment. The old system's audit goes by when a
+movement was keyed, so a receipt dated in December and keyed in January was missing at year end.
+Movements made before this was built took the date of the document they came from. Stock held at $0
+that should have a cost is counted and can be listed alone; trim, reused pallets and pallets
+collected at a delivery are $0 on purpose and are not. A PO in another currency with no exchange rate is
+shown as **No rate** in goods received not invoiced and left out of its C$ total, not counted at 1.
 
 Why: the month-end valuation method is still open (go-live questionnaire A17); until it is
 decided the reports use the cost the system already holds. The six stock reports people use
@@ -2921,8 +3072,9 @@ rates all needed Manager, which gave them everything. So:
 - **Receiving is split from buying** (`goods.receive`): the warehouse books goods in and
   returns them without being able to raise or change a purchase order. Purchasing no longer
   ships.
-- **Credit status, credit limit and payment terms are accounting's** (`credit.edit`). Sales
-  keep the rest of the account and see those three greyed out. The old system keeps them on
+- **Credit status, credit limit and payment terms are accounting's** (`credit.edit`), and so is
+  how many orders a pro forma customer prepays. Sales keep the rest of the account and see
+  those greyed out. The old system keeps them on
   Customer Details, open to anyone who can open the screen.
 - **What quotes are priced from is quoting's** (`rates.edit`: rate tables, board prices,
   grades, supplier prices). The quoting settings, with the approver list, stay with managers.
@@ -3272,23 +3424,56 @@ customer PO, price, per, VAT code, cost price, date and narrative, each behind a
 keeps no record of what changed.
 
 **RL One** corrects a pending invoice or manual invoice freely ("Edit" on the invoice,
-`updatePendingInvoice`, the `invoicing.edit` permission that raises manual invoices): the
-customer PO and notes, each line's price, tax code and PO, and a charge's quantity (how many
-pallets). The invoice date is set when it
-is issued (`issueInvoices`). Once issued and until posted, it is amended ("Amend",
-`amendIssuedInvoice`, the `invoices.amend` permission) with the same values as `PCKs025` and
-each line's quantity, which the old system only shows, and a reason is required: every changed
-value is kept with the old and new value, who and when (`invoice_amendments`). A posted invoice is corrected by a credit note, and a credited line keeps its quantity, price, per and tax
-code. An amended quantity changes what is billed only: the BOL, the order and stock keep theirs.
-An issued credit note is amended or voided under the same rule, a reason kept and nothing after
-posting: its quantities and price credits stay within what the invoice has left to credit, and a
-line that put goods back into stock keeps its quantity.
+`updatePendingInvoice`, the `invoicing.edit` permission that raises manual invoices): the customer
+PO and notes, each line's price, tax code and PO, and a charge's quantity (how many pallets), and
+adds a charge that was forgotten. The invoice date is set when it is issued (`issueInvoices`). Once
+issued and until posted, it is amended ("Amend", `amendIssuedInvoice`, the `invoices.amend`
+permission) with the same values as `PCKs025` and each line's quantity, which the old system only
+shows, and a reason is required: every changed value is kept with the old and new value, who and
+when (`invoice_amendments`). A posted invoice is corrected by a credit note, and a credited line
+keeps its quantity, price, per and tax code. An amended quantity changes what is billed only: the
+BOL, the order and stock keep theirs. An issued credit note is amended or voided under the same
+rule, a reason kept and nothing after posting: its quantities and price credits stay within what the
+invoice has left to credit, and a line that put goods back into stock keeps its quantity.
 
 Why: in RL One the pending state is the one the old system's "printed, not updated" stands for,
 and an issued invoice has reached the customer ("Invoices are issued, not printed"). Amending it
 leaves the customer's copy and ours different, so RL One says who changed what and why, and
 stops once accounting has posted it ([finance.md](finance.md)). The quantity was added because
 accounting needs to correct it before posting, without a credit note (2026-12-17).
+
+## An issued invoice keeps the account's details
+
+**The old system** reprints an invoice from what it holds (`SOPp043`). Our notes don't say whether
+the address and terms on a reprint are the invoice's own or the account's of that day.
+
+**RL One** keeps them with the invoice when it is issued: the billing and delivery address, the
+payment terms (so the due date), the customer's tax number and its rep (`rep_code`). Changing the
+account later changes no invoice already issued. A pending invoice follows the account. Issued on
+the wrong details, an invoice takes the account's again with **Amend** and a reason
+(`accountDetails`), kept in its history, until it is posted; its rep stays. A credit note takes the
+rep of the invoice it credits, so it comes off the sales of whoever had them. The register and the
+export file still name the customer as it is called now.
+
+Why: moving a new customer from prepaid to 30 days gave every old invoice a new due date, and a
+reprint for an auditor no longer matched what was sent. Decided 2026-12-30 (owner delegated the
+choice): the rep is kept too, because moving an account to another rep must not move its past sales.
+See "Sales by rep and the commission base". The database keeps them, whatever issues the invoice
+(the `keep_invoice_account` trigger). Migration `20270211171922_invoice_account_snapshot.sql`, which
+gave the invoices already issued the details they showed that day: nothing older was on file.
+
+## A forgotten charge is added to a pending invoice
+
+**The old system** bills a shipment's charges from its order, and seems to let pallet charges be
+added to an invoice before it is printed (`PCKm012p`, inferred). Any other charge missed at shipping
+needs a manual invoice (`SOPe002`).
+
+**RL One** adds it to the invoice while it is pending: **Edit**, then **Add charge** (a charge item
+from Setup > Codes, or typed; `updatePendingInvoice`, `addLines`). A line added this way can be taken
+off again until the invoice is issued; the lines the shipment raised stay. It bills its quantity
+times its price and marks no charge on the order as invoiced.
+
+Why: the customer gets one invoice for one shipment, not a second one for the die charge.
 
 ## A credit override lets one order or one despatch through
 
@@ -4424,10 +4609,6 @@ counted.
   stocked line must have one, whether to ask for a stock location or pallet type at goods in,
   whether received pallets get a load tag, and whether Receive by supplier should offer the
   split are the owner's to decide.
-- **Province to tax code.** A delivery address can name its tax code; choosing it from the
-  region automatically needs the owner's tax table. Until then RL One warns, and changes
-  nothing, when goods go to another province at the customer's own code: on the address and on
-  the pending invoice (`inDifferentProvinces`, `invoiceTaxWarning`).
 - **Invoicing stock at a customer location.** RL One moves stock to and from a customer's own
   site and keeps it in RL's stock and valuation until it is despatched. Whether RL invoices it
   when it is transferred to the site or when the customer reports using it (and then how use is
@@ -4849,8 +5030,11 @@ so. Manual invoices and credit notes, which bill no shipment, never wait. The in
 puts the signed BOL after the invoice in one PDF; a driver's receipt goes in as the customer's
 copy, with no photo, location or note, as for the emailed proof.
 
-Why: some customers don't pay an invoice without the signed BOL. Emailing the two together waits
-on the open question about email beyond quotes. Migration
+A batch does the same, each BOL after its own invoice, and names the invoices that have none.
+
+Why: some customers don't pay an invoice without the signed BOL. Decided
+2026-12-30 (owner delegated the choice): staff will email the two together with a button, never
+automatically; not built yet. Migration
 `20270211024033_signed_bol_required.sql`; `InvoiceService.issue`,
 `apps/web/src/components/invoices/pdf/append-proof.ts`.
 
@@ -4992,7 +5176,8 @@ two or three pages is not. Code: `apps/web/src/components/purchasing/pdf/` and
 no place to say that one drop was short, damaged or refused, and the invoice goes out as raised.
 
 **RL One** keeps a delivery that was short, damaged, refused or not taken open until there is a
-customer return, a credit note, or someone says why nothing more is needed. Until then it is
+credit note, a customer return that is credited (or marked as needing no credit), or someone says
+why nothing more is needed. Until then it is
 counted under "Deliveries with a problem", the customer's rep and whoever entered the order are
 told, and its invoice warns when it is looked at, issued or posted. The warning never stops the
 invoice: accounts may have good reason to send it. Carrier and pickup deliveries are recorded on
@@ -5003,6 +5188,42 @@ Why: a full invoice for goods that never arrived costs a dispute and a credit la
 the office hears of it from the driver's phone alone. Migration
 `20270210072112_delivery_problems_and_pickup.sql`; [transport.md](transport.md) ("Deliveries with a
 problem").
+
+## Goods sent back wait for their credit
+
+**The old system** has no customer return: a manual credit can tick "Return Goods" (`PCKt013`).
+
+**RL One** keeps a return on a list for accounts until it has a credit note or a reason why it needs
+none, tells them when one is recorded, and warns on the invoices that bill the goods. When the goods
+ship again, the next invoice bills them a second time and says so until the first bill is credited.
+Empty pallets drivers collect wait for accounts the same way, with each customer's balance.
+
+Decided 2026-12-30 (owner delegated the choice): a collected pallet earns a credit at the price it
+was billed to that customer, up to the number billed and not credited yet, the oldest billed first.
+Pallets past that number, or never billed (the customer's own, or free), earn none. RL One says what
+is due and from which invoice; accounts still raise the credit note. The standard terms bill pallets
+when they ship and credit them when they come back.
+
+Why: the audit of 2026-12-29 found that recording a return cleared the delivery problem with nothing
+credited, and that nobody in accounts heard of pallets coming back. [transport.md](transport.md)
+("Returns to credit"), [empty-pallets.md](empty-pallets.md).
+
+## A pro forma customer's orders are held until paid
+
+**The old system** can raise a proforma invoice for approval (`PCKt021`), but the module is off, and
+a customer on credit status Proforma ships like any other.
+
+**RL One** refuses the BOL of a pro forma customer's order until a payment is recorded on it, for
+every order or the first few, as set on the customer ([sales.md](sales.md), "Prepayment"). There is
+no proforma invoice; the payment is a release, not an accounting entry.
+
+Decided 2026-12-30 (owner delegated the choice): a new customer pays for its **first two** orders. A
+customer put on Pro forma gets that number, which is a setting (**Setup, Company**) and can be changed
+on the customer; emptied there, it is every order. Two is what the new-customer email and package say,
+and they are newer than the terms that say one.
+
+Why: staff said new customers pay for their first orders before they ship, and nothing held them.
+Customers already on Pro forma when this was built pay for every order until a number is set.
 
 ## A moved date keeps the first promise
 

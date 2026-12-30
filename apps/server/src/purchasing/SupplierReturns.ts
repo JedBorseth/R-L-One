@@ -1,7 +1,8 @@
 import {
+  businessDate,
   type CurrentUser,
   InvalidState,
-  type IsoDate,
+  IsoDate,
   NotFound,
   SupplierReturn,
   ValidationFailed,
@@ -54,6 +55,7 @@ const ReceiptLineRow = Schema.Struct({
 });
 const CancelRow = Schema.Struct({
   id: Schema.Int,
+  returnedOn: IsoDate,
   grnNo: Schema.Int,
   poNo: Schema.Int,
   poLineId: Schema.Int,
@@ -254,11 +256,12 @@ export class SupplierReturns extends Context.Service<
             }
           }
 
+          const returnedOn = input.returnedOn ?? businessDate();
           const [made] = yield* sql`
             INSERT INTO supplier_returns (grn_line_id, quantity, retain_stock, expect_replacement,
                                           reason, returned_on, created_by)
             VALUES (${input.grnLineId}, ${quantity}, ${retain}, ${replace}, ${reason},
-                    coalesce(${input.returnedOn ?? null}::date, current_date), ${yield* actorId})
+                    ${returnedOn}::date, ${yield* actorId})
             RETURNING id
           `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
           const returnId = made!.id;
@@ -284,7 +287,13 @@ export class SupplierReturns extends Context.Service<
                 if (toTake <= 0) break;
                 const take = qty(Math.min(pallet.quantity, toTake));
                 yield* ledger
-                  .take({ type: "supplier_return", palletId: pallet.id, quantity: take, reference })
+                  .take({
+                    type: "supplier_return",
+                    palletId: pallet.id,
+                    quantity: take,
+                    reference,
+                    movedOn: returnedOn,
+                  })
                   .pipe(Effect.orDie);
                 toTake = qty(toTake - take);
               }
@@ -360,6 +369,7 @@ export class SupplierReturns extends Context.Service<
             SELECT r.id, gl.grn_no AS "grnNo", l.po_no AS "poNo", l.id AS "poLineId",
                    l.line_no AS "lineNo", l.part_id AS "partId", r.quantity::float8 AS quantity,
                    r.retain_stock AS "retainStock", r.expect_replacement AS "expectReplacement",
+                   r.returned_on::text AS "returnedOn",
                    r.cancelled_at IS NOT NULL AS cancelled, l.quantity::float8 AS ordered,
                    l.received_qty::float8 AS "receivedQty", l.status,
                    EXISTS (SELECT 1 FROM goods_receipt_lines cl
@@ -409,6 +419,8 @@ export class SupplierReturns extends Context.Service<
                   quantity: pallet.quantity,
                   reference: `Return ${id} cancelled / GRN ${ret.grnNo} / PO ${ret.poNo}`,
                   reasonText: why,
+                  // The return never happened: received not invoiced leaves it out of every day.
+                  movedOn: ret.returnedOn,
                 })
                 .pipe(Effect.orDie);
             }

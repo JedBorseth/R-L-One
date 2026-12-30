@@ -46,34 +46,43 @@ export const actsAsApprover = (
   user: { readonly email: string; readonly can: (permission: "quotes.approve") => boolean },
 ) => (isApprover(rules, user.email) || rules.anyoneMayApprove) && user.can("quotes.approve");
 
+/** Whether quotes go through approval at all: it is required, and at least one approver is named. */
+export const approvalOn = (rules: ApprovalRules) =>
+  rules.required === "all" && rules.approvers.length > 0;
+
 /**
- * Whether a quote is subject to approval at all: approval is required for every quote, at
- * least one approver is named, whoever priced it (`pricedByEmail`) is not an approver, and its
- * largest break total is not under the auto-approve limit.
+ * Whether the rules send a quote to an approver: approval is on, whoever priced it
+ * (`pricedByEmail`) is not an approver, and its largest break total is not under the
+ * auto-approve limit.
  */
 export const approvalApplies = (
   rules: ApprovalRules,
   pricedByEmail: string | null,
   topTotal: number,
 ) =>
-  rules.required === "all" &&
-  rules.approvers.length > 0 &&
+  approvalOn(rules) &&
   !isApprover(rules, pricedByEmail) &&
   !(rules.autoApproveUnder > 0 && topTotal > 0 && topTotal < rules.autoApproveUnder);
 
-/** Approval applies and has not been given, on a quote still going to the customer. */
+/**
+ * Approval applies, or was asked for on a quote the rules let through (`approvalAsked`), and has
+ * not been given, on a quote still going to the customer. Asking lasts until the quote is
+ * approved or withdrawn (back to `none`), so one sent back or rejected is still held.
+ */
 export const needsApproval = (
   rules: ApprovalRules,
   q: {
     readonly status: QuoteStatus;
     readonly approvalStatus: ApprovalStatus;
+    readonly approvalAsked: boolean;
     readonly pricedByEmail: string | null;
     readonly topTotal: number;
   },
 ) =>
   (q.status === "draft" || q.status === "sent") &&
   q.approvalStatus !== "approved" &&
-  approvalApplies(rules, q.pricedByEmail, q.topTotal);
+  ((approvalOn(rules) && q.approvalAsked && q.approvalStatus !== "none") ||
+    approvalApplies(rules, q.pricedByEmail, q.topTotal));
 
 /** SQL for a quote `q`'s largest break total. */
 export const topTotalSql = (sql: SqlClient.SqlClient) =>
@@ -84,16 +93,17 @@ export const topTotalSql = (sql: SqlClient.SqlClient) =>
  * joined on `coalesce(q.priced_by, q.created_by)`), under `rules`.
  */
 export const needsApprovalSql = (sql: SqlClient.SqlClient, rules: ApprovalRules) =>
-  rules.required !== "all" || rules.approvers.length === 0
+  !approvalOn(rules)
     ? sql`false`
     : sql`(q.status IN ('draft', 'sent') AND q.approval_status <> 'approved'
-           AND NOT coalesce(lower(btrim(pu.email)) IN ${sql.in(rules.approvers)}, false)
-           ${
-             rules.autoApproveUnder > 0
-               ? sql`AND NOT (${topTotalSql(sql)} > 0
-                              AND ${topTotalSql(sql)} < ${rules.autoApproveUnder}::numeric)`
-               : sql``
-           })`;
+           AND ((q.approval_asked AND q.approval_status <> 'none')
+             OR (NOT coalesce(lower(btrim(pu.email)) IN ${sql.in(rules.approvers)}, false)
+                 ${
+                   rules.autoApproveUnder > 0
+                     ? sql`AND NOT (${topTotalSql(sql)} > 0
+                                    AND ${topTotalSql(sql)} < ${rules.autoApproveUnder}::numeric)`
+                     : sql``
+                 })))`;
 
 /** The stored quoting settings (null without a row), for `settingsFrom`. */
 export const SETTINGS_VALUE = "(SELECT value FROM quoting_settings WHERE id = 1)";

@@ -1,13 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
 import type {
   IsoDate,
+  ItemProblem,
   LastOrder,
   LinePriceOption,
   OrderLinePreview,
   PreviewOrderLineInput,
   SalesOrderEntryType,
 } from "@rl-one/domain";
-import { itemNumber } from "@rl-one/domain/literals";
+import { palletEstimate } from "@rl-one/domain";
+import { itemNumber, LINE_INSTRUCTION_LABELS } from "@rl-one/domain/literals";
+import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ChevronDownIcon, Trash2Icon, Undo2Icon } from "lucide-react";
@@ -32,7 +35,15 @@ import {
 import { type PriceUnits, usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatExchangeRate, formatInteger, formatMoneyIn } from "@/lib/format";
+import {
+  formatDate,
+  formatExchangeRate,
+  formatInteger,
+  formatMoney,
+  formatMoneyIn,
+  moneyUnit,
+} from "@/lib/format";
+import { countPallets, palletPriceText, readPalletPrice } from "@/lib/pallet-charge";
 import { cn } from "@/lib/utils";
 import { orderLinePreviewQuery } from "@/rpc/order-entry";
 import { itemSize, StockItemBadge } from "./item-picker";
@@ -69,6 +80,67 @@ const priceUnit = (units: PriceUnits, code: string) => {
   return per === 0 ? "for the lot" : per === 1 ? "each" : `per ${formatInteger(per)}`;
 };
 
+const PROBLEM_LABELS = { complaint: "Complaint", return: "Return", redo: "Redo job" } as const;
+
+/** A past problem's page, in a new tab so the order being typed stays. */
+function ProblemLink({ problem }: { readonly problem: ItemProblem }) {
+  const no = String(problem.no);
+  const label = `${PROBLEM_LABELS[problem.kind]} ${no}`;
+  const props = {
+    target: "_blank",
+    className: "font-medium underline underline-offset-2",
+    children: label,
+  } as const;
+  switch (problem.kind) {
+    case "complaint":
+      return <Link to="/complaints/$complaintNo" params={{ complaintNo: no }} {...props} />;
+    case "return":
+      return <Link to="/returns/$returnNo" params={{ returnNo: no }} {...props} />;
+    case "redo":
+      return <Link to="/production/$woNo" params={{ woNo: no }} {...props} />;
+  }
+}
+
+/** What went wrong with the item before, and what its last job was told, to put right this time. */
+function ItemHistoryNote({ history }: { readonly history: OrderLinePreview["itemHistory"] }) {
+  const { problems, problemCount, lastJobNote } = history;
+  return (
+    <>
+      {problems.length > 0 && (
+        <p
+          role="note"
+          aria-label="Past problems"
+          className="text-warning-ink flex flex-wrap gap-x-3 gap-y-0.5 text-xs"
+        >
+          <span className="font-medium">Past problems:</span>
+          {problems.map((p) => (
+            <span key={`${p.kind}-${p.no}`}>
+              <ProblemLink problem={p} /> {formatDate(p.on)}, {p.reason}
+            </span>
+          ))}
+          {problemCount > problems.length && (
+            <span>and {formatInteger(problemCount - problems.length)} more</span>
+          )}
+        </p>
+      )}
+      {lastJobNote && (
+        <p role="note" aria-label="Last job's notes" className="text-muted-foreground text-xs">
+          Notes on job{" "}
+          <Link
+            to="/production/$woNo"
+            params={{ woNo: String(lastJobNote.woNo) }}
+            target="_blank"
+            className="underline underline-offset-2"
+          >
+            {lastJobNote.woNo}
+          </Link>
+          : <span className="whitespace-pre-line">{lastJobNote.note}</span>
+        </p>
+      )}
+    </>
+  );
+}
+
 /** One order line being entered: what, how many, when, and the price with its source. */
 export function LineCard({
   line,
@@ -77,6 +149,7 @@ export function LineCard({
   orderNo,
   deliveryAddressId,
   orderDate,
+  otherQuantity = 0,
   problem,
   onChange,
   onRemove,
@@ -90,6 +163,8 @@ export function LineCard({
   readonly orderNo?: number;
   readonly deliveryAddressId: number | null;
   readonly orderDate: string;
+  /** How many of the item the other lines being entered take: they share its price break. */
+  readonly otherQuantity?: number;
   readonly problem: string | null;
   readonly onChange: (key: number, patch: Partial<LineDraft>) => void;
   readonly onRemove: (key: number) => void;
@@ -99,8 +174,8 @@ export function LineCard({
   const id = useId();
   const units = usePriceUnits();
   const { unitPrice } = units;
-  /** Rolling an increase back changes a selling price on file, so it needs `prices.edit`. */
-  const canRollBack = useAccess().can("prices.edit");
+  /** Rolling an increase back and setting a price per pallet need `prices.edit`. */
+  const canEditPrices = useAccess().can("prices.edit");
   const { item, key } = line;
   const change = (patch: Partial<LineDraft>) => onChange(key, patch);
   const [more, setMore] = useState(false);
@@ -119,6 +194,7 @@ export function LineCard({
           versionNo: item.versionNo,
           customerCode,
           quantity,
+          ...(otherQuantity > 0 ? { otherQuantity } : {}),
           ...(asked === undefined ? {} : { price: asked }),
           deliveryAddressId:
             line.deliveryAddressId === undefined ? deliveryAddressId : line.deliveryAddressId,
@@ -323,6 +399,7 @@ export function LineCard({
             {itemNumber(item.specNo, item.versionNo)}.
           </p>
         )}
+        {shown && <ItemHistoryNote history={shown.itemHistory} />}
         {showMore && shown && (
           <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             <PriceSourceNote
@@ -346,13 +423,13 @@ export function LineCard({
               .filter((o) => o !== shown.proposed)
               .map((o) => (
                 <LinkButton
-                  key={o.source}
+                  key={`${o.source}/${o.fromQuantity}/${o.deliverTo?.id}`}
                   onClick={() => change({ priceText: String(o.price), acceptBelowMinimum: false })}
                 >
                   Use {optionLabel(o).toLowerCase()}: {unitPrice(o.price, item.priceUnitCode)}
                 </LinkButton>
               ))}
-            {option?.increase && canRollBack && (
+            {option?.increase && canEditPrices && (
               <LinkButton
                 onClick={() =>
                   change({
@@ -400,11 +477,21 @@ export function LineCard({
 
         {shown?.belowMinimum && shown.minimum && (
           <MinimumWarning
-            lineValue={shown.lineValue ?? 0}
+            lineValue={shown.orderQuantityValue ?? 0}
             minimum={shown.minimum}
             currencyCode={shown.currencyCode}
             accepted={line.acceptBelowMinimum}
             onAccept={(acceptBelowMinimum) => change({ acceptBelowMinimum })}
+          />
+        )}
+
+        {shown && line.orderType !== "works_only" && (
+          <PalletCharge
+            line={line}
+            preview={shown}
+            quantity={quantity}
+            canEdit={canEditPrices}
+            onChange={change}
           />
         )}
 
@@ -517,6 +604,9 @@ function PriceSourceNote({
     return (
       <span className="text-foreground">
         {optionLabel(option)}
+        {preview.orderQuantity > preview.quantity && (
+          <> · {formatInteger(preview.orderQuantity)} of the item on this order</>
+        )}
         {option.increase && (
           <span className="text-muted-foreground">
             {" "}
@@ -536,6 +626,80 @@ function PriceSourceNote({
         ? "Not a quoted quantity, so there is no price to propose."
         : "The customer has no price for this quantity."}
     </span>
+  );
+}
+
+/**
+ * What the line charges for pallets, in the order's currency: the item's price converted, or the
+ * one typed here for this order only, and what the pallets should come to.
+ */
+function PalletCharge({
+  line,
+  preview,
+  quantity,
+  canEdit,
+  onChange,
+}: {
+  readonly line: LineDraft;
+  readonly preview: OrderLinePreview;
+  readonly quantity: number | null;
+  readonly canEdit: boolean;
+  readonly onChange: (patch: Partial<LineDraft>) => void;
+}) {
+  const id = useId();
+  const { currencyCode, exchangeRate, palletPriceCad } = preview;
+  const typed = line.palletText === null ? undefined : readPalletPrice(line.palletText);
+  const price = line.palletText === null ? preview.palletPrice : (typed ?? null);
+  if (!canEdit && price === null) return null;
+  const estimate = palletEstimate({
+    quantity: quantity ?? 0,
+    palletPrice: price,
+    palletQty: preview.palletQty,
+  });
+  const rate = formatExchangeRate(currencyCode, exchangeRate);
+  return (
+    <fieldset
+      aria-label="Pallet charge"
+      className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+    >
+      {canEdit ? (
+        <div className="flex items-center gap-2">
+          <Label htmlFor={`${id}-pallet`} className="text-xs font-normal">
+            Price per pallet ({moneyUnit(currencyCode)})
+          </Label>
+          <Input
+            id={`${id}-pallet`}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="None"
+            className="w-20 text-right tabular"
+            aria-invalid={(line.palletText !== null && typed === undefined) || undefined}
+            value={
+              line.palletText ?? (preview.palletPrice === null ? "" : String(preview.palletPrice))
+            }
+            onChange={(e) => onChange({ palletText: e.target.value })}
+          />
+        </div>
+      ) : (
+        <span>Pallets: {palletPriceText(price, currencyCode)}</span>
+      )}
+      {estimate !== null && estimate.pallets !== null && (
+        <span className="tabular">
+          About {countPallets(estimate.pallets)}, {formatMoneyIn(estimate.total, currencyCode)}
+        </span>
+      )}
+      {rate !== null && palletPriceCad !== null && palletPriceCad > 0 && (
+        <span>
+          The item's {formatMoney(palletPriceCad)} CAD is{" "}
+          {formatMoneyIn(preview.palletPrice, currencyCode)} at {rate}
+        </span>
+      )}
+      {line.palletText !== null && (
+        <LinkButton onClick={() => onChange({ palletText: null })}>
+          Back to the item's ({palletPriceText(preview.palletPrice, currencyCode)})
+        </LinkButton>
+      )}
+    </fieldset>
   );
 }
 
@@ -636,15 +800,30 @@ function LineOptions({
           />
         </Labelled>
       </div>
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id={`${id}-rush`}
-          checked={line.rush}
-          onCheckedChange={(checked) => onChange({ rush: checked === true })}
-        />
-        <Label htmlFor={`${id}-rush`} className="font-normal">
-          Rush
-        </Label>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        {(
+          [
+            "rush",
+            "exactQty",
+            "disposablePallets",
+            ...(makes ? ["vOnFlats" as const] : []),
+          ] as const
+        ).map((flag) => (
+          <div key={flag} className="flex items-center gap-2">
+            <Checkbox
+              id={`${id}-${flag}`}
+              checked={line[flag]}
+              onCheckedChange={(checked) => onChange({ [flag]: checked === true })}
+            />
+            <Label
+              htmlFor={`${id}-${flag}`}
+              className="font-normal"
+              title={flag === "exactQty" ? "Ship no more than ordered" : undefined}
+            >
+              {flag === "rush" ? "Rush" : LINE_INSTRUCTION_LABELS[flag]}
+            </Label>
+          </div>
+        ))}
       </div>
       {item.kit && makes && (
         <div className="flex items-center gap-2">

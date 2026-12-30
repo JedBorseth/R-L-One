@@ -1,6 +1,7 @@
 import type { CustomerCode, CustomerSummary } from "@rl-one/domain";
 import { firstPageAtom, wholeListAtom } from "@/lib/paged-list";
 import { orderBookPaging } from "@/rpc/orders";
+import { provinceTaxKey } from "@/rpc/setup";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -87,6 +88,14 @@ export const allDeliveryAddressesAtom = (code: CustomerCode) =>
   );
 
 /** Tax codes (Setup > Codes) a customer or delivery address can be given. */
+/** What a customer's goods are taxed at when delivered to a place (Setup > Tax by province). */
+export const shipToTaxAtom = (customerCode: string, region: string, country: string) =>
+  RlOneClient.query(
+    "taxForShipTo",
+    { customerCode, region, country },
+    { reactivityKeys: [provinceTaxKey, customerKeys(customerCode).record] },
+  );
+
 export const taxCodeChoicesAtom = RlOneClient.query(
   "listReferenceCodes",
   { kind: "tax_code" },

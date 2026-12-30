@@ -7,6 +7,7 @@ import {
   OrderLineItemChangePreview,
   OrderLinePreview,
   OrderLinePriceChange,
+  OtherLinePrice,
   type PriceHold,
   SalesOrder,
   SalesOrderCharge,
@@ -98,6 +99,9 @@ export const redactItemChangePreview = (
   });
 };
 
+const withoutPrices = (lines: ReadonlyArray<OtherLinePrice>) =>
+  lines.map((l) => new OtherLinePrice({ ...l, price: null, newPrice: null }));
+
 /** An amendment preview without the prices (`prices.view`) or costs (`costs.view`). */
 export const redactAmendmentPreview = (
   user: StaffUser,
@@ -110,7 +114,14 @@ export const redactAmendmentPreview = (
     ...preview,
     ...(prices
       ? {}
-      : { price: null, repricedPrice: null, repriceSource: null, repriceNote: "", minimum: null }),
+      : {
+          price: null,
+          repricedPrice: null,
+          repriceSource: null,
+          repriceNote: "",
+          minimum: null,
+          otherLines: withoutPrices(preview.otherLines),
+        }),
     ...(costs ? {} : { costPrice: null, newCostPrice: null }),
   });
 };
@@ -128,8 +139,20 @@ export const redactOrderItem = (user: StaffUser, item: OrderItem): OrderItem =>
       });
 
 /** A line's price preview says nothing without `prices.view`. */
-export const redactLinePreview = (user: StaffUser, preview: OrderLinePreview): OrderLinePreview =>
-  user.can("prices.view")
+export const redactLinePreview = (user: StaffUser, seen: OrderLinePreview): OrderLinePreview => {
+  const { lastJobNote } = seen.itemHistory;
+  // No phone number or email typed in a job's notes without `contacts.view`.
+  const preview =
+    lastJobNote === null || seesContacts(user)
+      ? seen
+      : new OrderLinePreview({
+          ...seen,
+          itemHistory: {
+            ...seen.itemHistory,
+            lastJobNote: { ...lastJobNote, note: withoutContacts(lastJobNote.note) },
+          },
+        });
+  return user.can("prices.view")
     ? preview
     : new OrderLinePreview({
         ...preview,
@@ -137,9 +160,14 @@ export const redactLinePreview = (user: StaffUser, preview: OrderLinePreview): O
         options: [],
         price: null,
         lineValue: null,
+        orderQuantityValue: null,
+        otherLines: withoutPrices(preview.otherLines),
         minimum: null,
+        palletPrice: null,
+        palletPriceCad: null,
         lastOrder: redactLastOrder(preview.lastOrder),
       });
+};
 
 /**
  * An order as `user` may see it: line and charge money as above, and without `contacts.view`
@@ -157,6 +185,13 @@ export const redactOrder = (user: StaffUser, order: SalesOrder): SalesOrder =>
           contactName: "",
         }),
     priceHold: redactHold(user, order.priceHold),
+    prepayment:
+      order.prepayment === null || user.can("prices.view")
+        ? order.prepayment
+        : {
+            ...order.prepayment,
+            payments: order.prepayment.payments.map((p) => ({ ...p, amount: null })),
+          },
     lines: order.lines.map((l) => redactOrderLine(user, l)),
     charges: order.charges.map((c) => redactCharge(user, c)),
     amendments: order.amendments.map((a) => redactAmendment(user, a)),

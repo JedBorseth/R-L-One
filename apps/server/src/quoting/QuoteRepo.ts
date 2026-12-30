@@ -87,6 +87,8 @@ import {
   APPROVER_ABLE,
   type ApprovalRules,
   actsAsApprover,
+  approvalApplies,
+  approvalOn,
   isApprover,
   needsApproval,
   needsApprovalSql as needsApprovalUnder,
@@ -150,6 +152,8 @@ const QuoteSummaryRowFields = {
   validUntil: Schema.String,
   status: Schema.Literals(["draft", "sent", "won", "lost"]),
   approvalStatus: Schema.Literals(["none", "submitted", "approved", "changes", "rejected"]),
+  /** Submitted though the rules asked for no approval (`needsApproval`). */
+  approvalAsked: Schema.Boolean,
   specNo: Schema.NullOr(ItemNo),
   salesOrderNo: Schema.NullOr(Schema.Int),
   createdAt: Schema.Date,
@@ -434,7 +438,7 @@ const QUOTE_SUMMARY_SELECT = `
   q.customer_code AS "customerCode", c.name AS "customerName", c.rep_code AS "repCode",
   q.title, q.your_ref AS "yourRef", q.description, q.quote_date::text AS "quoteDate",
   (q.quote_date + q.valid_days)::text AS "validUntil", q.status,
-  q.approval_status AS "approvalStatus",
+  q.approval_status AS "approvalStatus", q.approval_asked AS "approvalAsked",
   s.item_no AS "specNo", q.sales_order_no AS "salesOrderNo", q.created_at AS "createdAt",
   q.created_by AS "createdBy", cu.name AS "createdByName", cu.email AS "createdByEmail",
   coalesce(q.priced_by, q.created_by) AS "pricedBy", pu.email AS "pricedByEmail",
@@ -2879,8 +2883,11 @@ export class QuoteRepo extends Context.Service<
             if (row.approvalStatus === "approved") {
               return yield* refuse("The quote is already approved");
             }
-            if (!locked.needsApproval) {
-              return yield* refuse("The quote does not need approval");
+            // One the rules let through (an approver's own) can be submitted all the same.
+            if (!approvalOn(locked.rules)) {
+              return yield* refuse(
+                "Quotes need no approval: Quoting rates has it off, or names no approver",
+              );
             }
             if (row.customerCode === null) {
               return yield* refuse("Pick a customer before submitting the quote");
@@ -2889,7 +2896,14 @@ export class QuoteRepo extends Context.Service<
               return yield* refuse("The quote has no prices yet");
             }
             yield* refuseUnchecked(row, "submitted for approval");
-            yield* touch(row.id, { approval_status: "submitted" });
+            yield* touch(row.id, {
+              approval_status: "submitted",
+              approval_asked: !approvalApplies(
+                locked.rules,
+                row.pricedByEmail,
+                topTotalOf(locked.breaks),
+              ),
+            });
             const said = note?.trim() ?? "";
             yield* event(row.id, "submitted", said);
             yield* approvals.submitted(row, locked.rules, said);

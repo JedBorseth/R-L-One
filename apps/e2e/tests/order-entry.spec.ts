@@ -13,6 +13,7 @@ test.use({ storageState: STAFF_STATE });
 interface SavedOrder {
   readonly deliveryAddressId: number | null;
   readonly customerPo: string;
+  readonly orderDate: string;
   readonly charges: ReadonlyArray<{ readonly description: string; readonly value: number }>;
   readonly lines: ReadonlyArray<{
     readonly lineNo: number;
@@ -116,6 +117,19 @@ test("enters a two-line order with different due dates from the order book", asy
   await expect(line(page, 1).getByLabel("Price each")).toHaveValue("1.5");
   await expect(line(page, 1)).toContainText("$1,500.00");
 
+  // What the floor and the customer have to know of the line, and their PO as they sent it.
+  await line(page, 1)
+    .getByRole("button", { name: /price choices/ })
+    .click();
+  await line(page, 1).getByLabel("Exact quantity").check();
+  await line(page, 1).getByLabel("Disposable pallets").check();
+  await page.getByLabel("Customer's PO file").setInputFiles({
+    name: "zz-po-100.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%%EOF\n"),
+  });
+  await expect(page.getByText("zz-po-100.pdf")).toBeVisible();
+
   await addLine(page, "ZZ inner carton");
   // Not a quoted quantity: staff pick the break below, or type a price.
   await fillLine(page, 2, 600, second);
@@ -138,6 +152,11 @@ test("enters a two-line order with different due dates from the order book", asy
     [1000, 1.5, "break", first],
     [600, 2, "break", second],
   ]);
+  expect(order.lines.map((l) => [l.exactQty, l.disposablePallets, l.vOnFlats])).toEqual([
+    [true, true, false],
+    [false, false, false],
+  ]);
+  await expect(page.getByText("zz-po-100.pdf").first()).toBeVisible();
   const jobs = order.lines.map((l) => l.worksOrderNo);
 
   // Every line leads to its job, and their sheets print in one run.
@@ -152,7 +171,9 @@ test("enters a two-line order with different due dates from the order book", asy
 
   await page.getByRole("link", { name: "Order acknowledgement" }).click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}/acknowledgement$`));
-  expect((await downloadPdf(page)).text).toContain("ZZPO-100");
+  const ack = (await downloadPdf(page)).text;
+  expect(ack).toContain("ZZPO-100");
+  expect(ack).toContain("Line 1 is for the exact quantity: we ship no more than ordered.");
   // Once it has gone out, the order is one press away.
   await expect(page.getByRole("link", { name: "Back to order" })).toHaveCount(0);
   await page.getByRole("button", { name: "Mark sent" }).click();
@@ -395,10 +416,13 @@ test("adds a line and a charge to an open order, and edits its details", async (
   await expect(page.getByRole("row").filter({ hasText: "ZZ second box" })).toContainText("500");
   await expect(page.getByText("ZZ printing plate")).toBeVisible();
 
-  await page.getByRole("button", { name: "Edit delivery and instructions" }).click();
+  await page.getByRole("button", { name: "Edit order date, delivery and instructions" }).click();
   await page.getByRole("combobox", { name: "Deliver to" }).click();
   await page.getByRole("option", { name: /ZZ south depot/ }).click();
   await page.getByLabel("Special instructions").fill("ZZ use dock 3");
+  const placed = businessDaysFromToday(-3);
+  await page.getByRole("dialog").getByLabel("Order date").fill(placed);
+  await expect(page.getByLabel(/^Re-price the lines as of/)).not.toBeChecked();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText(/ZZ south depot/)).toBeVisible();
@@ -417,6 +441,7 @@ test("adds a line and a charge to an open order, and edits its details", async (
   await expect(described).toBeVisible();
   await expect(described).toContainText("Exact quantity · V on flats");
   const saved = await rpc<SavedOrder>(request, "getSalesOrder", { orderNo: order.orderNo });
+  expect(saved.orderDate).toBe(placed);
   expect(saved.lines.map((l) => [l.lineNo, l.quantity, l.price])).toEqual([
     [1, 1000, 1.5],
     [2, 500, 2],

@@ -19,6 +19,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { MATERIAL_COST, withSplits } from "../production/jobProfitSql.ts";
 import { actorId } from "../shared/Actor.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
@@ -123,19 +124,28 @@ export class ComplaintRepo extends Context.Service<
               FROM complaint_links l WHERE l.complaint_id IN ${ids}
             )
             SELECT l.id, l."complaintId", 'return' AS kind, 1 AS seq, r.id AS no,
-                   CASE WHEN r.cancelled_at IS NULL THEN 'recorded' ELSE 'cancelled' END AS status
+                   CASE WHEN r.cancelled_at IS NULL THEN 'recorded' ELSE 'cancelled' END AS status,
+                   (SELECT round(sum(${sql.literal(MATERIAL_COST)}), 2)::float8
+                    FROM works_orders w
+                    JOIN customer_return_lines rl ON rl.id = w.customer_return_line_id
+                    WHERE rl.return_id = r.id) AS material
             FROM linked l JOIN customer_returns r ON r.id = l.return_no
             UNION ALL
-            SELECT l.id, l."complaintId", 'order', 2, o.order_no, o.status
+            SELECT l.id, l."complaintId", 'order', 2, o.order_no, o.status,
+                   (SELECT round(sum(${sql.literal(withSplits(MATERIAL_COST))}), 2)::float8
+                    FROM sales_order_lines ol
+                    JOIN works_orders w ON w.sales_order_line_id = ol.id
+                    WHERE ol.order_no = o.order_no)
             FROM linked l JOIN sales_orders o ON o.order_no = l.order_no
             UNION ALL
-            SELECT l.id, l."complaintId", 'job', 3, w.wo_no, w.status
+            SELECT l.id, l."complaintId", 'job', 3, w.wo_no, w.status, round(${sql.literal(withSplits(MATERIAL_COST))}, 2)::float8
             FROM linked l JOIN works_orders w ON w.wo_no = l.wo_no
             UNION ALL
-            SELECT l.id, l."complaintId", 'creditNote', 4, i.invoice_no, i.status
+            SELECT l.id, l."complaintId", 'creditNote', 4, i.invoice_no, i.status, NULL
             FROM linked l JOIN invoices i ON i.invoice_no = l.credit_note_no
             UNION ALL
-            SELECT DISTINCT NULL::integer, l."complaintId", 'creditNote', 4, i.invoice_no, i.status
+            SELECT DISTINCT NULL::integer, l."complaintId", 'creditNote', 4, i.invoice_no,
+                   i.status, NULL::float8
             FROM linked l
             JOIN customer_returns r ON r.id = l.return_no
             JOIN invoices i ON i.id = r.credit_note_id

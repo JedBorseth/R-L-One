@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { ReferenceRpcs, StaffUser } from "@rl-one/domain";
+import { ReferenceRpcs, type Role, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -493,6 +493,23 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
         .listReferenceCodes({ kind: "classification", limit: 500 })
         .pipe(asRoles(["sales"]));
       expect(find(margins, classification)).toEqual({});
+
+      // What a rep is paid is for whoever runs the commission report, not for Sales or the
+      // order desk, who issues invoices.
+      const rep = zz("R");
+      yield* client.upsertReferenceCode({
+        kind: "rep",
+        code: rep,
+        attributes: { phone: "555-0100", commissionPct: 5 },
+      });
+      const repsAs = (role: Role) =>
+        client.listReferenceCodes({ kind: "rep", limit: 500 }).pipe(asRoles([role]));
+      expect(find(yield* repsAs("sales"), rep)).toEqual({ phone: "555-0100" });
+      expect(find(yield* repsAs("orderdesk"), rep)).toEqual({ phone: "555-0100" });
+      expect(find(yield* repsAs("accounts"), rep)).toEqual({
+        phone: "555-0100",
+        commissionPct: 5,
+      });
 
       // Someone who may edit codes but not see prices keeps the stored price when saving.
       const editor = new StaffUser({

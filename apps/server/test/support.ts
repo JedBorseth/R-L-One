@@ -19,7 +19,7 @@ import * as Tracer from "effect/Tracer";
 import { AuthenticationLive, asActor } from "../src/Authentication.ts";
 import { FileStorage } from "../src/files/FileStorage.ts";
 import { PushSender } from "../src/notifications/PushSender.ts";
-import { SharedLive } from "../src/shared/index.ts";
+import { holdNumbers, SharedLive } from "../src/shared/index.ts";
 import { ChangeNotices } from "../src/watching/ChangeNotices.ts";
 
 /**
@@ -149,6 +149,16 @@ export const rolledBack = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       ),
     );
   });
+
+/**
+ * First in a `rolledBack` test that locks a row other files want (the transport settings) and also
+ * makes orders, purchase orders, BOLs or trips. The whole test is one transaction, so it keeps
+ * every number it takes to its end; two such tests taking theirs in different orders deadlock.
+ */
+export const takeNumbers = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* holdNumbers(sql, "sales_order", "purchase", "trip", "bol", "invoice");
+});
 
 /**
  * `rolledBack`, seeing the database as it stood at the start and its own changes only. For

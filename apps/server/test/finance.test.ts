@@ -481,6 +481,239 @@ layer(
     }),
   );
 
+  it.effect("keeps an issued invoice's address, terms and due date when the account changes", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const finance = yield* RpcTest.makeClient(FinanceRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const customerCode = yield* customer();
+      const account = (street: string, terms: string, taxNumber: string) => sql`
+        UPDATE customers SET address_lines = ${[street]}, city = 'Testville', region = 'BC',
+                             payment_terms = ${terms}, tax_number = ${taxNumber}
+        WHERE code = ${customerCode}
+      `;
+      yield* account("1 ZZ Street", "Prepaid", "ZZ-1");
+      const [site] = yield* sql`
+        INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city)
+        VALUES (${customerCode}, 1, 'ZZ Yard', ${["9 ZZ Yard"]}, 'Othertown')
+        RETURNING id
+      `.pipe(Effect.flatMap(decodeIds));
+      const raise = invoices.createManualInvoice({
+        customerCode,
+        deliveryAddressId: site!.id,
+        invoiceDate: day("2026-11-10"),
+        lines: [{ description: "ZZ boxes", quantity: 10, price: 2 }],
+      });
+      const issued = (yield* raise).invoiceNo;
+      const pending = (yield* raise).invoiceNo;
+      yield* invoices.issueInvoices({ invoiceNos: [issued] });
+
+      yield* account("2 ZZ Avenue", "Net 30", "ZZ-2");
+      yield* sql`UPDATE delivery_addresses SET city = 'Elsewhere' WHERE id = ${site!.id}`;
+      const kept = {
+        invoiceAddress: { lines: ["1 ZZ Street"] },
+        deliveryAddress: { name: "ZZ Yard", city: "Othertown" },
+        paymentTerms: "Prepaid",
+        dueOn: "2026-11-10",
+        customerTaxNumber: "ZZ-1",
+      };
+      expect(yield* invoices.getInvoice({ invoiceNo: issued })).toMatchObject(kept);
+      const [row] = yield* finance.exportInvoiceLines({ invoiceNos: [issued] });
+      expect(row).toMatchObject({ paymentTerms: "Prepaid", dueOn: "2026-11-10" });
+      // One not issued yet follows the account.
+      expect(yield* invoices.getInvoice({ invoiceNo: pending })).toMatchObject({
+        invoiceAddress: { lines: ["2 ZZ Avenue"] },
+        deliveryAddress: { city: "Elsewhere" },
+        paymentTerms: "Net 30",
+        dueOn: "2026-12-10",
+      });
+      yield* invoices.markInvoicesPosted({ invoiceNos: [issued], postingRef: "" });
+      expect(yield* invoices.getInvoice({ invoiceNo: issued })).toMatchObject(kept);
+
+      // Issued on the wrong details, it takes the account's again, with a reason.
+      yield* invoices.issueInvoices({ invoiceNos: [pending] });
+      yield* account("3 ZZ Road", "Net 30", "ZZ-2");
+      const amended = yield* finance.amendIssuedInvoice({
+        invoiceNo: pending,
+        reason: "ZZ moved",
+        accountDetails: true,
+      });
+      expect(amended.invoiceAddress.lines).toEqual(["3 ZZ Road"]);
+      expect(amended.amendedOn).not.toBeNull();
+      const history = yield* finance.listInvoiceAmendments({ invoiceNo: pending });
+      expect(history.map((a) => a.field)).toEqual(["billTo"]);
+      expect(history[0]!.oldValue).toContain("2 ZZ Avenue, Testville, BC");
+      expect(history[0]!.newValue).toContain("3 ZZ Road, Testville, BC");
+      const again = yield* finance
+        .amendIssuedInvoice({ invoiceNo: pending, reason: "ZZ again", accountDetails: true })
+        .pipe(Effect.flip);
+      expect(again).toMatchObject({ _tag: "ValidationFailed", message: "Nothing was changed" });
+    }),
+  );
+
+  it.effect("keeps the rep an invoice was issued under, on its credit note too", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const finance = yield* RpcTest.makeClient(FinanceRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const customerCode = yield* customer();
+      const first = yield* fixtures.referenceCode("rep", zz("R1"), {});
+      const second = yield* fixtures.referenceCode("rep", zz("R2"), {});
+      const moveTo = (rep: string) =>
+        sql`UPDATE customers SET rep_code = ${rep} WHERE code = ${customerCode}`;
+      const repOf = (invoiceNo: number) =>
+        sql<{ rep: string | null }>`
+          SELECT rep_code AS rep FROM invoices WHERE invoice_no = ${invoiceNo}
+        `.pipe(Effect.map((rows) => rows[0]!.rep));
+      const raise = invoices.createManualInvoice({
+        customerCode,
+        lines: [{ description: "ZZ boxes", quantity: 10, price: 2 }],
+      });
+      yield* moveTo(first);
+      const invoice = yield* raise;
+      expect(yield* repOf(invoice.invoiceNo)).toBeNull();
+      yield* invoices.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
+
+      yield* moveTo(second);
+      yield* sql`UPDATE customers SET payment_terms = 'Net 45' WHERE code = ${customerCode}`;
+      yield* finance.amendIssuedInvoice({
+        invoiceNo: invoice.invoiceNo,
+        reason: "ZZ new terms",
+        accountDetails: true,
+      });
+      expect(yield* repOf(invoice.invoiceNo)).toBe(first);
+      const credit = yield* invoices.createCreditNote({
+        invoiceNo: invoice.invoiceNo,
+        narrative: "ZZ damaged",
+        lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 1 }],
+      });
+      const next = yield* raise;
+      yield* invoices.issueInvoices({ invoiceNos: [credit.invoiceNo, next.invoiceNo] });
+      expect(yield* repOf(credit.invoiceNo)).toBe(first);
+      expect(yield* repOf(next.invoiceNo)).toBe(second);
+    }),
+  );
+
+  it.effect("posts an invoice dated before the first accounting year", () =>
+    withoutCalendar(
+      Effect.gen(function* () {
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        yield* finance.createAccountingYear(thisYear());
+        const { invoiceNo } = yield* invoices.createManualInvoice({
+          customerCode: yield* customer(),
+          lines: [{ description: "ZZ boxes", quantity: 1, price: 2 }],
+        });
+        yield* invoices.issueInvoices({ invoiceNos: [invoiceNo], invoiceDate: day("2020-03-02") });
+        const [posted] = yield* invoices.markInvoicesPosted({
+          invoiceNos: [invoiceNo],
+          postingRef: "ZZ",
+        });
+        expect(posted).toMatchObject({ status: "posted", invoiceDate: "2020-03-02" });
+      }),
+    ),
+  );
+
+  // The words left out are company-wide, so this runs rolled back.
+  it.effect(
+    "adds up each rep's sales, leaving tooling and freight out of the commission base",
+    () =>
+      rolledBack(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const finance = yield* RpcTest.makeClient(FinanceRpcs);
+          const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+          const customerCode = yield* customer();
+          const paid = yield* fixtures.referenceCode("rep", zz("R1"), { commissionPct: 5 });
+          const unpaid = yield* fixtures.referenceCode("rep", zz("R2"), {});
+          const moveTo = (rep: string) =>
+            sql`UPDATE customers SET rep_code = ${rep} WHERE code = ${customerCode}`;
+          const range = { from: day("2026-11-01"), to: day("2026-11-30") };
+          const raise = (
+            lines: ReadonlyArray<{ description: string; quantity: number; price: number }>,
+            invoiceDate = day("2026-11-10"),
+          ) => invoices.createManualInvoice({ customerCode, invoiceDate, lines });
+          const report = Effect.gen(function* () {
+            const all = yield* finance.salesByRep(range);
+            return {
+              paid: all.reps.find((r) => r.repCode === paid),
+              unpaid: all.reps.find((r) => r.repCode === unpaid),
+              invoices: all.invoices.filter((i) => i.customerCode === customerCode),
+            };
+          });
+
+          yield* moveTo(paid);
+          const sold = yield* raise([
+            { description: "ZZ boxes", quantity: 100, price: 2 },
+            { description: "ZZ cutting dies", quantity: 1, price: 50 },
+            { description: "ZZ rush charge", quantity: 1, price: 30 },
+            { description: "ZZ soldiers' boxes", quantity: 1, price: 20 },
+            { description: "ZZ truck", quantity: 1, price: 40 },
+          ]);
+          // A BOL's freight line is left out whatever it says.
+          yield* sql`
+          INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date, freight_invoice_line_id)
+          VALUES (999999901, ${customerCode}, '2026-11-10', ${sold.lines[4]!.id})
+        `;
+          // An item is never left out, even one called a pallet.
+          const pallet = yield* raise([{ description: "ZZ pallet boxes", quantity: 10, price: 1 }]);
+          yield* sql`
+          UPDATE invoice_lines SET part_id = (SELECT id FROM parts LIMIT 1)
+          WHERE id = ${pallet.lines[0]!.id}
+        `;
+          const later = yield* raise(
+            [{ description: "ZZ boxes", quantity: 1, price: 9 }],
+            day("2026-12-01"),
+          );
+          yield* raise([{ description: "ZZ not issued", quantity: 1, price: 7 }]);
+          yield* invoices.issueInvoices({
+            invoiceNos: [sold.invoiceNo, pallet.invoiceNo, later.invoiceNo],
+          });
+
+          // The account moves; what the first rep sold, and its credit, stay theirs.
+          yield* moveTo(unpaid);
+          const credit = yield* invoices.createCreditNote({
+            invoiceNo: sold.invoiceNo,
+            creditDate: day("2026-11-20"),
+            narrative: "ZZ short",
+            lines: [
+              { invoiceLineId: sold.lines[0]!.id, quantity: 10 },
+              { invoiceLineId: sold.lines[1]!.id, quantity: 1 },
+            ],
+          });
+          const next = yield* raise([{ description: "ZZ boxes", quantity: 1, price: 60 }]);
+          yield* invoices.issueInvoices({ invoiceNos: [credit.invoiceNo, next.invoiceNo] });
+
+          const found = yield* report;
+          // Sold 340 + 10, credited 70. Left out: the die 50 less its credit, and freight 40.
+          expect(found.paid).toMatchObject({
+            invoices: 2,
+            creditNotes: 1,
+            goods: 280,
+            leftOut: 40,
+            base: 240,
+            commissionPct: 5,
+            commission: 12,
+          });
+          expect(found.unpaid).toMatchObject({ goods: 60, base: 60, commission: null });
+          expect(
+            found.invoices.map((i) => [i.invoiceNo, i.goods, i.leftOut, i.leftOutLines]),
+          ).toEqual([
+            [sold.invoiceNo, 340, 90, "ZZ cutting dies, ZZ truck"],
+            [pallet.invoiceNo, 10, 0, ""],
+            [credit.invoiceNo, -70, -50, "ZZ cutting dies"],
+            [next.invoiceNo, 60, 0, ""],
+          ]);
+
+          yield* finance.setCommissionSettings({ excludedWords: ["Rush"] });
+          expect((yield* finance.getCommissionSettings()).excludedWords).toEqual(["rush"]);
+          expect((yield* report).paid).toMatchObject({ leftOut: 70, base: 210 });
+          yield* finance.setCommissionSettings({ excludedWords: [] });
+          expect((yield* report).paid).toMatchObject({ leftOut: 40, base: 240 });
+        }),
+      ),
+  );
+
   it.effect("exports each invoice's tax split into GST and PST", () =>
     Effect.gen(function* () {
       const finance = yield* RpcTest.makeClient(FinanceRpcs);

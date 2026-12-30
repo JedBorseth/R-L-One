@@ -243,7 +243,7 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   await page.getByRole("button", { name: "Approve increase" }).click();
   const apply = page.getByRole("dialog", { name: `Approve "${name}"?` });
   await expect(apply).toContainText("(1 items)");
-  await expect(apply).toContainText("orders dated before then are priced at the old prices");
+  await expect(apply).toContainText("what ships before then bills the old prices");
   await apply.getByRole("button", { name: "Approve increase" }).click();
   await expect(apply).toBeHidden();
   await expect(page.getByText(/Price increase approved; it takes effect/)).toBeVisible();
@@ -318,6 +318,72 @@ test("an approved increase prices new orders, and a line can be rolled back to t
   await expect(row).toContainText("$2.00");
   await row.getByRole("button", { name: "Rolled back" }).hover();
   await expect(page.getByRole("tooltip")).toContainText("ZZ long-standing order");
+});
+
+test("open orders entered before an increase are raised from its list, or kept as an exception", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const customer = await newCustomerWithSpec(request);
+  const enter = (price?: number) =>
+    rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+      specNo: customer.specNo,
+      quantity: 500,
+      dueOn: "2034-01-15",
+      orderDate: "2026-01-05",
+      ...(price === undefined ? {} : { price }),
+    }).then((r) => r.order.orderNo);
+  const [raised, kept, typed] = [await enter(), await enter(), await enter(1.8)];
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Vancouver" });
+  const increase = await rpc<{ id: number; name: string }>(request, "savePriceIncrease", {
+    kind: "customer",
+    name: `ZZ open orders ${customer.code}`,
+    effectiveDate: today,
+    defaultPct: 10,
+    customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
+  });
+  increasesToUndo.push(increase.id);
+  await rpc(request, "applyPriceIncrease", { id: increase.id });
+
+  // The list of increases says which one has orders to go through.
+  await openIncreases(page);
+  const notice = page.getByRole("note", { name: "Open orders to raise" });
+  await expect(notice).toContainText(`${increase.name} is in effect, and 3 lines on open orders`);
+  await notice.getByRole("link", { name: increase.name }).click();
+
+  const panel = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Open orders to raise" }) });
+  const tick = (orderNo: number) =>
+    panel.getByRole("checkbox", { name: `Select order ${orderNo} line 1` });
+  await expect(tick(raised)).toBeChecked({ timeout: 30_000 });
+  // A price typed on the order is nobody's to raise but whoever goes through the list.
+  await expect(tick(typed)).not.toBeChecked();
+
+  await tick(raised).click();
+  await panel.getByRole("button", { name: "Keep the old price (1)" }).click();
+  const keep = page.getByRole("dialog", { name: "Keep the old price?" });
+  const confirm = keep.getByRole("button", { name: "Keep the old price" });
+  await expect(confirm).toBeDisabled();
+  await keep.getByLabel("Reason").fill("ZZ agreed blanket price");
+  await confirm.click();
+  await expect(keep).toBeHidden();
+  await expect(tick(kept)).toHaveCount(0);
+
+  await panel.getByRole("button", { name: "Raise prices (1)" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Raise 1 line?" })
+    .getByRole("button", { name: "Raise prices" })
+    .click();
+  await expect(tick(raised)).toHaveCount(0);
+  await expect(tick(typed)).toBeVisible();
+
+  await page.goto(`/orders/${raised}`);
+  const line = page.getByRole("row").filter({ hasText: customer.specNo });
+  await expect(line).toContainText("$2.20", { timeout: 30_000 });
+  await page.goto(`/orders/${kept}`);
+  await expect(line).toContainText("$2.00", { timeout: 30_000 });
 });
 
 test("a past increase recorded only shows on a reorder with the last order's price", async ({

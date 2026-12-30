@@ -31,6 +31,7 @@ Values and costs are left out for staff who can't see them.
 | Report | For | Needs | Guide |
 | --- | --- | --- | --- |
 | Exports | Items, customer, marketing and supplier contact CSVs | see page | [Exports](exports.md) |
+| Sales by rep | What each rep sold, and their commission base | Close periods | [Sales by rep](../despatch-finance/sales-by-rep.md) |
 | Outstanding orders | Open order lines still to ship, with free stock | View sales orders | [Outstanding orders](../despatch-finance/outstanding-orders.md) |
 | Outstanding by customer | Open order lines, totalled per customer | View sales orders | [Outstanding orders by customer](../despatch-finance/outstanding-orders-by-customer.md) |
 | Orders due | What's due late, this week and by week, by customer, item or machine | View sales orders | [Orders due](../despatch-finance/orders-due.md) |
@@ -39,6 +40,7 @@ Values and costs are left out for staff who can't see them.
 | Production report, Production efficiency, Downtime, OEE by machine, Waste | Bookings, hours, stoppages and scrap | View jobs | [Production reports](../production/production-reports.md) |
 | Production valuation | Labour and overhead value of production | See costs | [Production valuation](../production/report-production-valuation.md) |
 | Gross profit by job | What each completed job sold for and cost, by customer or rep | See costs | [Gross profit by job](../production/report-job-profit.md) |
+| Redo cost | Material issued to jobs that make goods again, by week | See costs | [Redo cost](../production/report-redo-cost.md) |
 | Material stock list, Minimum stock list, Customer stock status, Customer stock retention | Board and parts on hand, on order and required; below minimum; customers' held and aged stock | View stock | [Inventory reports](../purchasing-stock/stock-reports.md) |
 | Material stock valuation, Finished stock valuation | Stock values | See costs | [Stock valuation reports](../purchasing-stock/stock-valuation-reports.md) |
 

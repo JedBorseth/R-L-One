@@ -29,7 +29,9 @@ Sales → Sales orders → the order → **Add lines**. Only on an **Open** orde
 
 - New lines take the next line numbers on the order.
 - An item already on the order says "On this order" in the picker but can be picked again: the
-  same item on another date is another line with its own job.
+  same item on another date, or to another ship-to, is another line with its own job. The lines share
+  a price break. If that changes the price of a line already on the order, it is listed above **Add to
+  order**: leave **Re-price it too** picked, or pick **Keep its price**.
 - An account that has gone on stop since can't take new lines, unless the order was let through
   with a credit override.
 - A complete or cancelled order can't take lines: "Order … is complete: enter a new order

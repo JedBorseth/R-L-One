@@ -31,8 +31,9 @@ Admin).
    - **Credit, tax and trading**: Credit status, Credit limit, Payment terms ("30 days net"), Tax
      code, Currency, Tax number and Home or export, then the ticks: **Cash account**, **PO number
      required**, **Email invoices** (the account takes its invoices by email), **Apply delivery
-     charge** and **House account** (Manager and Admin only, see below). A US account is pointed to
-     the zero-rated export code Z. A new currency applies to new orders; orders already entered
+     charge** and **House account** (Manager and Admin only, see below). When the tax code isn't
+     the one [Tax by province](../general/tax-by-province.md) has for the customer's province or
+     country, a note under it says which that is. A new currency applies to new orders; orders already entered
      keep theirs ([Orders in US dollars](orders-in-us-dollars.md)).
    - **Sales**: **Stage** (where it stands in the sales pipeline: Lead, Qualified, Quoted, Follow
      up, Not a fit or Lost; None takes it out), **Lapsed reason** (why it stopped buying; "Not
@@ -96,8 +97,8 @@ Admin).
   out by delivery code or by zone; a delivery address can carry its own.
 - **Cash account** is shown as a badge on the account and its orders. What else it should change
   is still being decided.
-- **Tax code**: once set it can't be cleared here, only changed. A delivery address can carry its
-  own tax code, which wins for goods delivered there ([Which tax code is
+- **Tax code**: once set it can't be cleared here, only changed. Goods delivered to another
+  province take that province's code, or the delivery address's own ([Which tax code is
   used](delivery-addresses.md#which-tax-code-is-used)).
 - **Item letters**: draft quotes take new letters straight away; items and sent quotes keep the
   numbers they have. The customer's count carries on: with `ZZA1000` and `ZZA1001` already made,
@@ -110,6 +111,8 @@ Admin).
   Accounts, Manager, Admin). Everyone else sees them greyed out and saves the rest of the
   account as usual. Credit status is described in
   [Put an account on stop](put-an-account-on-stop.md).
+- With credit status **Pro forma**, **First orders paid for before shipping** says how many of the
+  first orders are [prepaid](orders-paid-before-shipping.md); empty is every order. Accounts set it too.
 - The account code isn't in this window. To change it, see below.
 - Every change is kept: **History** on the record shows who changed what.
 

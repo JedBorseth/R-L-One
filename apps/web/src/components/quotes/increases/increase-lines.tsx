@@ -92,7 +92,7 @@ export function IncreaseLinesPanel({ increase }: { readonly increase: PriceIncre
   return (
     <Panel
       title="Orders at the new prices"
-      description="Order lines dated on or after the effective date. Roll back any that keep the old price."
+      description="Order lines priced at this increase: entered from its date on, or raised to it since. Roll back any that keep the old price."
       action={
         mayRollBack ? (
           <Button size="sm" disabled={chosen.length === 0} onClick={() => setOpen(true)}>

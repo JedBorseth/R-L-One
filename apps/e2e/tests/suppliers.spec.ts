@@ -163,9 +163,11 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   await page.getByRole("menuitem", { name: "Edit" }).click();
   dialog = page.getByRole("dialog", { name: "Edit contact" });
   await dialog.getByLabel("Job title").fill("Order desk");
+  await dialog.getByLabel("Remittances").check();
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
   await expect(robin).toContainText("Order desk");
+  await expect(robin).toContainText("Remittances");
   await page.getByRole("button", { name: "Actions for Robin Example" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();

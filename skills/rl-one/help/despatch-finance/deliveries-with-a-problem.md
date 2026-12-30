@@ -22,11 +22,12 @@ Open the BOL. A note above its tabs says what went wrong. Then do one of these:
 
 | What happened | Do this | Needs |
 | --- | --- | --- |
-| Goods came back to RL | [Record a return](record-a-customer-return.md) | `despatch.edit` |
+| Goods came back to RL | [Record a return](record-a-customer-return.md), then accounts [credits it](credit-a-return.md) or says it needs no credit | `despatch.edit`, then `invoices.credit` |
 | The customer shouldn't pay for all of it | [Raise a credit note](raise-a-credit-note.md) on the invoice, once it is issued | `invoices.credit` |
 | Neither is needed | **Nothing more needed…**, say why, **Close the problem** | `despatch.edit`, `orders.edit` or `invoices.issue` |
 
-It leaves the list at once, and the BOL says how it was dealt with. **Open again** undoes
+It then leaves the list, and the BOL says how it was dealt with. A return alone doesn't take it off:
+the note says which return waits for its credit. **Open again** undoes
 **Nothing more needed**.
 
 If the customer complained, **Raise complaint** in the note starts a
@@ -49,7 +50,7 @@ everyone in Sales / CSR or Order desk is told.
 
 - A load that came back on **our own truck** isn't here: it waits on the
   [delivery board](delivery-board.md) for another trip ([Not delivered](not-delivered.md)).
-- Only a credit note raised after the delivery counts. If it is voided, or the return is cancelled,
+- Only a credit note raised after the delivery counts. If it is voided, or the return is cancelled or needs a credit after all,
   the BOL comes back on the list.
 - [Correcting the delivery record](change-a-delivery-record.md) to **All good** takes it off too.
 

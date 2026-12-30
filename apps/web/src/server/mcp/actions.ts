@@ -64,6 +64,10 @@ const ON_SCREEN_ONLY: { readonly [Name in RpcName]?: string } = {
   approveDeliverToPrices: SIGN_OFF,
   decideOrderLinePriceChange: SIGN_OFF,
   createCreditOverride: SIGN_OFF,
+  recordOrderPayment: SIGN_OFF,
+  removeOrderPayment: SIGN_OFF,
+  setCustomerReturnNoCredit: SIGN_OFF,
+  settlePalletCollection: SIGN_OFF,
   updateQuotingSettings: "It sets which quotes need a sign-off.",
 
   emailQuote: OUTSIDE,

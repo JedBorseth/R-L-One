@@ -5,11 +5,14 @@ import * as Atom from "effect/reactivity/Atom";
 import { useMemo } from "react";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
+import { QueryView } from "@/components/query-view";
 import { CodeFilter, codeOf, OrderReportPage } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
-import { date, formatMoney, formatNumber, todayIso } from "@/lib/format";
+import { ReportFigure } from "@/components/report/stock-report";
+import { cutText, ReportWarning } from "@/components/report/valuation-notes";
+import { date, formatMoney, formatNumber, qty, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
-import { unallocatedReceiptsAtom, unbilledPurchaseChargesAtom } from "@/rpc/supplier-invoices";
+import { receivedNotInvoicedAtom, unbilledPurchaseChargesAtom } from "@/rpc/supplier-invoices";
 
 const unallocatedSearch = searchParams({ asOf: string, supplier: string });
 
@@ -64,20 +67,38 @@ const ofCharge = (c: UnbilledPurchaseCharge): Accrued => ({
   homeValue: c.homeValue,
 });
 
-const accruedAtom = (supplierCode: string | undefined, asOf: IsoDate) =>
-  Atom.make((get) =>
+/** The accrual as at a day: its rows, and figures that cover every receipt line and charge. */
+const accrualAtoms = (supplierCode: string | undefined, asOf: IsoDate) => {
+  const accrual = Atom.make((get) =>
     AsyncResult.map(
       AsyncResult.all([
-        get(unallocatedReceiptsAtom({ supplierCode, asOf })),
+        get(receivedNotInvoicedAtom({ supplierCode, asOf })),
         get(unbilledPurchaseChargesAtom({ supplierCode, asOf })),
       ]),
-      ([receipts, charges]): ReadonlyArray<Accrued> =>
-        // Each supplier's charges below its receipts. One on a PO with nothing in is not owed yet.
-        [...receipts.map(ofReceipt), ...charges.filter((c) => c.received).map(ofCharge)].sort(
-          (a, b) => a.supplierCode.localeCompare(b.supplierCode),
-        ),
+      ([receipts, unbilled]) => {
+        // A charge on a PO with nothing in is not owed yet.
+        const charges = unbilled.filter((c) => c.received);
+        // Each supplier's charges below its receipts.
+        const rows: ReadonlyArray<Accrued> = [
+          ...receipts.lines.map(ofReceipt),
+          ...charges.map(ofCharge),
+        ].sort((a, b) => a.supplierCode.localeCompare(b.supplierCode));
+        return {
+          rows,
+          homeTotal: charges.reduce((sum, c) => sum + (c.homeValue ?? 0), receipts.homeTotal),
+          listed: receipts.lines.length,
+          receiptLines: receipts.lineCount,
+          charges: charges.length,
+          noRate: receipts.noRateLines + charges.filter((c) => c.homeValue === null).length,
+        };
+      },
     ),
   );
+  return { accrual, rows: Atom.make((get) => AsyncResult.map(get(accrual), (a) => a.rows)) };
+};
+
+/** On a US$ PO, say, saved without an exchange rate: what it owes in C$ is not known. */
+const NO_RATE = "No rate";
 
 const bySupplier: ReportGrouping<Accrued> = {
   key: (r) => r.supplierCode,
@@ -119,7 +140,7 @@ const columns: ReadonlyArray<ReportColumn<Accrued>> = [
   },
   {
     header: "Home value",
-    value: (r) => r.homeValue,
+    value: (r) => r.homeValue ?? NO_RATE,
     format: (v) => formatMoney(v),
     numeric: true,
     total: "sum",
@@ -138,14 +159,14 @@ function UnallocatedPurchaseReceiptsPage() {
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const asOf = (search.asOf ?? todayIso()) as IsoDate;
   const supplierCode = codeOf(search.supplier);
-  const atom = useMemo(() => accruedAtom(supplierCode, asOf), [supplierCode, asOf]);
+  const atoms = useMemo(() => accrualAtoms(supplierCode, asOf), [supplierCode, asOf]);
 
   return (
     <OrderReportPage
       title="Unallocated purchase receipts"
       description="Goods received that no supplier invoice covers yet, as at the day, valued at the PO price, and the charges on their purchase orders still to be billed."
       filename="unallocated-purchase-receipts"
-      atom={atom}
+      atom={atoms.rows}
       columns={columns}
       rowKey={(r) => r.key}
       groupBy={bySupplier}
@@ -153,6 +174,37 @@ function UnallocatedPurchaseReceiptsPage() {
         ["As at", date(asOf)],
         ["Supplier", supplierCode ?? "All"],
       ]}
+      summary={
+        <QueryView atom={atoms.accrual} loading={null}>
+          {(accrual) => {
+            const cut = cutText(accrual.listed, accrual.receiptLines, "receipt lines");
+            return (
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-8">
+                  <ReportFigure label="Not invoiced (C$)" value={formatMoney(accrual.homeTotal)} />
+                  <ReportFigure label="Receipt lines" value={qty(accrual.receiptLines)} />
+                  {accrual.charges > 0 && (
+                    <ReportFigure label="Charges to be billed" value={qty(accrual.charges)} />
+                  )}
+                </div>
+                {cut && (
+                  <ReportWarning>
+                    {cut}, oldest first. The figures above cover all of them; the totals in the
+                    table only what it lists. Pick a supplier to list the rest.
+                  </ReportWarning>
+                )}
+                {accrual.noRate > 0 && (
+                  <ReportWarning>
+                    {accrual.noRate === 1 ? "1 row is" : `${qty(accrual.noRate)} rows are`} on a PO
+                    in another currency with no exchange rate, so the C$ total leaves{" "}
+                    {accrual.noRate === 1 ? "it" : "them"} out. Set the rate on the PO.
+                  </ReportWarning>
+                )}
+              </div>
+            );
+          }}
+        </QueryView>
+      }
       empty="Every receipt to this day is on a supplier invoice."
       filters={
         <FilterBar>

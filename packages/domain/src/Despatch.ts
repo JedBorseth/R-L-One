@@ -73,6 +73,8 @@ export const DespatchableLine = Schema.Struct({
    * staff without `contacts.view`, who also get `deliveryAddressCity` as "".
    */
   creditStatus: Schema.NullOr(CreditStatus),
+  /** Its order is to be paid for first and no payment is recorded: a BOL is refused. */
+  prepaymentDue: Schema.Boolean,
   /** The line's customer PO, or the order's when the line has none. */
   customerPo: Schema.String,
   /** Where the order delivers; null for the account's own address. */

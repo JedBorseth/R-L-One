@@ -17,10 +17,13 @@ import {
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { LastOrder } from "./LastOrder.ts";
+import { PalletPrice } from "./PalletCharge.ts";
 import {
   ExchangeRate,
   OrderLineFlagsInput,
+  OtherLinePrice,
   PriceSource,
+  RepriceOtherLines,
   SalesOrder,
   SalesOrderChargeInput,
   SalesOrderEntryType,
@@ -123,15 +126,47 @@ export class LinePriceOption extends Schema.Class<LinePriceOption>("LinePriceOpt
   ),
 }) {}
 
+/** Something that went wrong with the item before: a complaint, goods sent back, a redo job. */
+export const ItemProblem = Schema.Struct({
+  kind: Schema.Literals(["complaint", "return", "redo"]),
+  /** The complaint, return or job number. */
+  no: RowId,
+  on: IsoDate,
+  /** Why, in words. */
+  reason: Schema.String,
+});
+export type ItemProblem = typeof ItemProblem.Type;
+
+/** The most problems listed; `ItemHistory.problemCount` counts them all. */
+export const ITEM_PROBLEMS_SHOWN = 5;
+
+export const LastJobNote = Schema.Struct({ woNo: RowId, note: Schema.String });
+export type LastJobNote = typeof LastJobNote.Type;
+
+/** What to know before taking an item again, any version of it, for the customer ordering it. */
+export const ItemHistory = Schema.Struct({
+  problemCount: Schema.Int,
+  /** Newest first, at most `ITEM_PROBLEMS_SHOWN`. */
+  problems: Schema.Array(ItemProblem),
+  /** The notes on its last job with any, such as a correction to make next time; null for none. */
+  lastJobNote: Schema.NullOr(LastJobNote),
+});
+export type ItemHistory = typeof ItemHistory.Type;
+
 /**
  * What a line would cost the customer. The spec's quoted break for exactly the quantity comes
  * first, then the customer's price bands, the delivery address's own before the default ones
- * (go-live questionnaire Q2 and S6). Both as they stand on the order date.
+ * (go-live questionnaire Q2 and S6). Both as they stand on the order date, and for everything the
+ * order takes of the item (`orderQuantity`), unless the line's own quantity is cheaper.
  */
 export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLinePreview")({
   specNo: ItemNo,
   versionNo: PositiveInt,
   quantity: Schema.Number,
+  /** How many of the item the order takes on all its lines, this one included. */
+  orderQuantity: Schema.Number,
+  /** Lines already on the order for the item that `repriceOtherLines` would re-price. */
+  otherLines: Schema.Array(OtherLinePrice),
   priceUnitCode: Code,
   /**
    * The currency the line is priced in: the order's, else the customer's. Prices and values
@@ -143,21 +178,30 @@ export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLineP
   firstOrder: Schema.Boolean,
   /** The price the line takes unless another is given; null when one must be typed. */
   proposed: Schema.NullOr(LinePriceOption),
-  /** Every price on file that covers the quantity, the proposed one first. */
+  /** Every price on file that covers the quantity or `orderQuantity`, the proposed one first. */
   options: Schema.Array(LinePriceOption),
   /** The price asked about, else the proposed one. */
   price: Schema.NullOr(Schema.Number),
   lineValue: Schema.NullOr(Schema.Number),
-  /** The minimum order value of the break the quantity falls in, when it has one. */
+  /** What `orderQuantity` comes to at `price`: what `minimum` is held against. */
+  orderQuantityValue: Schema.NullOr(Schema.Number),
+  /** The minimum order value of the break `orderQuantity` falls in, when it has one. */
   minimum: Schema.NullOr(
     Schema.Struct({ breakQuantity: Schema.Number, minOrderValue: Schema.Number }),
   ),
   belowMinimum: Schema.Boolean,
+  /** What the line would charge per pallet unless another is given: the item's price, converted. */
+  palletPrice: PalletPrice,
+  /** The item's own price per pallet, in Canadian dollars. */
+  palletPriceCad: PalletPrice,
+  /** Pieces per pallet; null when the item has none, so its pallets can't be counted. */
+  palletQty: Schema.NullOr(Schema.Number),
   /**
    * The customer's last order of the item (any version) on or before the order date, with
    * the increases since; null when they have never ordered it.
    */
   lastOrder: Schema.NullOr(LastOrder),
+  itemHistory: ItemHistory,
 }) {}
 
 export const PreviewOrderLineInput = Schema.Struct({
@@ -166,6 +210,11 @@ export const PreviewOrderLineInput = Schema.Struct({
   /** Whose prices and last order: defaults to the spec's customer; give it for a stock item. */
   customerCode: Schema.optionalKey(AccountCode),
   quantity: PositiveInt,
+  /**
+   * How many of the item the other lines being entered with it take, so they share a break. Lines
+   * already on `orderNo` are counted without being given.
+   */
+  otherQuantity: Schema.optionalKey(NonNegative),
   /** Value the line at this price instead of the proposed one. */
   price: Schema.optionalKey(NonNegative),
   /** The line's delivery address, the order's unless it has its own; null or omitted for the account's own address. */
@@ -203,6 +252,11 @@ export const NewOrderLineInput = Schema.Struct({
    * reason kept on the line (as `rollBackOrderLinePrices` does afterwards).
    */
   rollBackReason: Schema.optionalKey(Schema.NonEmptyString),
+  /**
+   * The price per pallet, in the order's currency; null for no pallet charge. Omit to take the
+   * item's, converted at the order's rate. Needs `prices.edit`; the item keeps its own.
+   */
+  palletPrice: Schema.optionalKey(PalletPrice),
   /** Take the line although its value is below the break's minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
   /** Defaults to sales_and_works; a bought-in spec always becomes `bought_in`. */
@@ -284,6 +338,7 @@ export type EnterSalesOrderInput = typeof EnterSalesOrderInput.Type;
 export const AddSalesOrderLinesInput = Schema.Struct({
   orderNo: PositiveInt,
   lines: NewOrderLines,
+  repriceOtherLines: RepriceOtherLines,
   /** Added to the charges already on the order. */
   charges: Schema.optionalKey(Schema.Array(SalesOrderChargeInput)),
 });

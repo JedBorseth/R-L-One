@@ -84,4 +84,5 @@ export const redactMorningNumbers = (user: StaffUser, m: MorningNumbers): Mornin
   onTime: user.can("despatch.view") ? m.onTime : null,
   quotesWon: user.can("prices.view") ? m.quotesWon : null,
   revenuePerLabourHour: user.can("prices.view") ? m.revenuePerLabourHour : null,
+  redos: user.can("costs.view") ? m.redos : null,
 });

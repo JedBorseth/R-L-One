@@ -33,6 +33,7 @@ export const company: CompanySettings = {
   stockBoardOveragePct: 5,
   yieldTolerancePct: 5,
   inkCountDays: 30,
+  prepayOrdersDefault: 2,
   updatedAt: new Date("2026-12-01T00:00:00Z"),
 };
 
@@ -82,6 +83,7 @@ const line = (over: Partial<Line> & Pick<Line, "description" | "quantity">): Lin
     incomeAccount: null,
     incomeAccountName: "",
     spaceBefore: false,
+    addedByHand: false,
     plussagePct: 0,
     discountPct: 0,
     priceCredit: false,
@@ -154,6 +156,7 @@ const base = (
     priceHold: null,
     heldOrderNos: [],
     deliveryProblem: null,
+    returnsToCredit: [],
     signedBol: null,
     invoiceAddress: new PrintedAddress({
       name: "ZZ Acme Produce Ltd.",
@@ -176,6 +179,7 @@ const base = (
     paymentTerms: "Net 30",
     dueOn: "2027-01-17",
     customerTaxNumber: "",
+    rep: null,
     priceUnits,
     deliveryAddressId: null,
     narrative: "",
