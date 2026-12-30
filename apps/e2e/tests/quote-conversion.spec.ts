@@ -386,7 +386,9 @@ test("an old quote converts with the increase since, to its own Ship to, at the 
 
   // 2,000 was never quoted: the 1,000 price is offered, as order entry offers it.
   await dialog.getByRole("textbox", { name: "Quantity", exact: true }).fill("2000");
-  await expect(dialog.getByRole("alert")).toContainText("The quote has no price for 2,000");
+  await expect(
+    dialog.getByRole("alert").filter({ hasText: "The quote has no price for 2,000" }),
+  ).toBeVisible();
   await dialog.getByRole("button", { name: /^Use quoted break of 1,000/ }).click();
   await expect(dialog.getByText(/the 1,000 break's price/)).toBeVisible();
   await dialog.getByRole("button", { name: "Create item and order" }).click();
