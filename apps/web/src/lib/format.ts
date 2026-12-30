@@ -82,6 +82,8 @@ export const formatCompact = (value: number) =>
   Math.abs(value) < 10_000 ? integer.format(value) : compact.format(value);
 export const formatInteger = (value: number) => integer.format(value);
 export const formatNumber = (value: number) => decimal.format(value);
+/** "1,500 rows so far": what a button fetching a long list page by page says while it waits. */
+export const rowsSoFar = (rows: number) => `${integer.format(rows)} rows so far`;
 /** A tax rate as it is set, up to three decimals: Quebec's QST is 9.975 (add the % sign). */
 export const formatRate = (pct: number) => decimal3.format(pct);
 /** 0.125 → 12.5% */

@@ -239,6 +239,15 @@ const wholeRows = (list: Entry["list"]) => {
   return atom;
 };
 
+/**
+ * Fetches every row that matches, a page at a time. A list that takes more than one page says
+ * how many rows it has after each, so a button that waits on it can show it is still working;
+ * a list that fits one page never calls `onProgress`.
+ */
+export type FetchAll<Row> = (
+  onProgress?: (rowsSoFar: number) => void,
+) => Promise<ReadonlyArray<Row>>;
+
 export interface InfiniteList<Row, E> {
   /** Initial until the first page comes, a Failure when it fails. */
   readonly result: AsyncResult.AsyncResult<PagedList<Row>, E>;
@@ -251,7 +260,7 @@ export interface InfiniteList<Row, E> {
   /** Load the next page (nothing while one is loading or at the end); retries a failed one. */
   readonly loadMore: () => void;
   /** Every row that matches, fetched page by page: for an export or "Print all". */
-  readonly fetchAll: () => Promise<ReadonlyArray<Row>>;
+  readonly fetchAll: FetchAll<Row>;
 }
 
 /**
@@ -298,30 +307,34 @@ export function useInfiniteList<Tag extends PagedTag>(
   ) as unknown as (call: {
     readonly payload: object;
   }) => Promise<Exit.Exit<Page<PagedRow<Tag>>, unknown>>;
-  const fetchAll = useCallback(async () => {
-    const rows: Array<PagedRow<Tag>> = [];
-    // A row that moved to the next page while the pages were fetched is listed once, as on
-    // screen.
-    const seen = new Set<string | number>();
-    let after: string | null = null;
-    do {
-      const exit = await fetchPage({
-        payload: { ...payload, limit: 500, ...(after ? { after } : {}) },
-      });
-      if (Exit.isFailure(exit)) throw exit.cause;
-      for (const row of exit.value.rows) {
-        if (options.rowKey) {
-          const key = options.rowKey(row);
-          if (seen.has(key)) continue;
-          seen.add(key);
+  const fetchAll = useCallback<FetchAll<PagedRow<Tag>>>(
+    async (onProgress) => {
+      const rows: Array<PagedRow<Tag>> = [];
+      // A row that moved to the next page while the pages were fetched is listed once, as on
+      // screen.
+      const seen = new Set<string | number>();
+      let after: string | null = null;
+      do {
+        const exit = await fetchPage({
+          payload: { ...payload, limit: 500, ...(after ? { after } : {}) },
+        });
+        if (Exit.isFailure(exit)) throw exit.cause;
+        for (const row of exit.value.rows) {
+          if (options.rowKey) {
+            const key = options.rowKey(row);
+            if (seen.has(key)) continue;
+            seen.add(key);
+          }
+          rows.push(row);
         }
-        rows.push(row);
-      }
-      after = exit.value.next;
-    } while (after !== null);
-    return rows;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchPage, JSON.stringify(payload), options.rowKey]);
+        after = exit.value.next;
+        if (after !== null) onProgress?.(rows.length);
+      } while (after !== null);
+      return rows;
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    },
+    [fetchPage, JSON.stringify(payload), options.rowKey],
+  );
   return {
     result,
     rows: value?.rows,

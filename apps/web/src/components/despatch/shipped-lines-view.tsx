@@ -23,7 +23,16 @@ import { printTable } from "@/components/report/report-print";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
-import { date, formatDate, formatInteger, formatNumber, money, qty, todayIso } from "@/lib/format";
+import {
+  date,
+  formatDate,
+  formatInteger,
+  formatNumber,
+  money,
+  qty,
+  rowsSoFar,
+  todayIso,
+} from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
 import { type InfiniteList, pagedQuery } from "@/lib/paged-list";
 import { cn } from "@/lib/utils";
@@ -239,16 +248,18 @@ function ShippedLines({
   readonly prices: boolean;
 }) {
   const [busy, setBusy] = useState<"export" | null>(null);
+  const [fetched, setFetched] = useState<number | null>(null);
 
   const exportAll = async () => {
     setBusy("export");
     try {
-      const lines = list.hasMore ? await list.fetchAll() : loaded;
+      const lines = list.hasMore ? await list.fetchAll(setFetched) : loaded;
       downloadCsv(`shipped-lines-${todayIso()}.csv`, csvOf(csvColumns(prices), lines));
     } catch {
       toast.error("Couldn't export the shipped lines. Try again.");
     } finally {
       setBusy(null);
+      setFetched(null);
     }
   };
 
@@ -279,16 +290,20 @@ function ShippedLines({
           <PrintBolsButton
             despatchNos={loaded.map((l) => l.despatchNo)}
             {...(list.hasMore
-              ? { fetchAll: async () => (await list.fetchAll()).map((l) => l.despatchNo) }
+              ? {
+                  fetchAll: async (onProgress) =>
+                    (await list.fetchAll(onProgress)).map((l) => l.despatchNo),
+                }
               : {})}
           />
           <Button
             variant="outline"
+            className="tabular-nums"
             disabled={loaded.length === 0 || busy !== null}
             onClick={() => void exportAll()}
           >
             {busy === "export" ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
-            Export CSV
+            {fetched === null ? "Export CSV" : `Exporting… ${rowsSoFar(fetched)}`}
           </Button>
           <PrintPdfDialog
             title="Shipped lines"

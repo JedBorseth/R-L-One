@@ -43,10 +43,26 @@ test("a list loads more rows as you scroll, and searches, sorts and exports on t
   await expect(bodyRows(page)).toHaveCount(100);
   await expect(page.getByRole("button", { name: "Load more" })).toBeVisible();
 
-  // Export CSV covers every matching customer, not only the loaded page.
+  // Export CSV covers every matching customer, not only the loaded page. An export fetches 500
+  // rows a request; these ask for 50, so 105 customers take three, and the second waits until
+  // the button has been read: a long export says how many rows it has so far.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
+    const body = route.request().postData() ?? "";
+    if (!body.includes('"limit":500')) return route.continue();
+    if (body.includes('"after"')) await held;
+    await route.continue({ postData: body.replaceAll('"limit":500', '"limit":50') });
+  });
   const saved = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV" }).click();
+  await expect(page.getByRole("button", { name: "Exporting… 50 rows so far" })).toBeDisabled();
+  release();
   const csv = await readFile((await (await saved).path()) ?? "", "utf8");
+  await page.unroute(/\/rpc\/?(\?.*)?$/);
+  await expect(page.getByRole("button", { name: "Export CSV" })).toBeEnabled();
   const lines = csv
     .replace(/^\uFEFF/, "")
     .trimEnd()

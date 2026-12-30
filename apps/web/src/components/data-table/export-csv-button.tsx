@@ -4,7 +4,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
-import { todayIso } from "@/lib/format";
+import { rowsSoFar, todayIso } from "@/lib/format";
+import type { FetchAll } from "@/lib/paged-list";
 import type { DataTableInstance } from "./data-table";
 
 interface ExportProps<Row> {
@@ -15,12 +16,15 @@ interface ExportProps<Row> {
   /** The file's name without date or extension: "customers" saves customers-2026-12-15.csv. */
   readonly filename: string;
   /** Every row that matches, for a list the server pages: see `ExportCsvButton`. */
-  readonly fetchAll?: (() => Promise<ReadonlyArray<Row>>) | undefined;
+  readonly fetchAll?: FetchAll<Row> | undefined;
 }
 
 /**
  * Export CSV for a list that is not a `useDataTable`: saves `rows`, or what `fetchAll` brings.
  * A plain `DataTable` puts it above itself when given `exportAs`.
+ *
+ * A list long enough to take more than one request says how many rows it has so far while it
+ * fetches, so a slow export is seen to be working.
  */
 export function ExportRowsButton<Row>({
   rows,
@@ -34,31 +38,33 @@ export function ExportRowsButton<Row>({
   readonly loading?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
+  const [fetched, setFetched] = useState<number | null>(null);
   const save = (data: ReadonlyArray<Row>) =>
     downloadCsv(
       `${filename}-${todayIso()}.csv`,
       csvOf(typeof columns === "function" ? columns(data) : columns, data),
     );
-  const exportAll = async (fetch: () => Promise<ReadonlyArray<Row>>) => {
+  const exportAll = async (fetch: FetchAll<Row>) => {
     setBusy(true);
     try {
-      save(await fetch());
+      save(await fetch(setFetched));
     } catch {
       toast.error("Couldn't export the list. Try again.");
     } finally {
       setBusy(false);
+      setFetched(null);
     }
   };
   return (
     <Button
       variant="outline"
       size="sm"
-      className="h-8"
+      className="h-8 tabular-nums"
       disabled={rows.length === 0 || busy || loading}
       onClick={() => (fetchAll ? void exportAll(fetchAll) : save(rows))}
     >
       {busy || loading ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
-      Export CSV
+      {fetched === null ? "Export CSV" : `Exporting… ${rowsSoFar(fetched)}`}
     </Button>
   );
 }
