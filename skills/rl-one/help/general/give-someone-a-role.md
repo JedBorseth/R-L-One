@@ -24,8 +24,25 @@ Setup → Company and access → **Users and roles** → Users tab. Admins only.
 ### Before they first sign in
 
 1. Under **Not signed in yet**, click **Add someone**.
-2. Enter their **Work email**: the address they sign in to Microsoft 365 with.
+2. Enter their **Email**: the address they sign in to Microsoft 365 with.
 3. Tick their roles and click **Save roles**. They go straight in when they first sign in.
+
+### Someone outside the company
+
+For a person who is not staff, such as an outside designer who draws CADs and dies, and who has
+no @rlpackaging.ca address:
+
+1. Have them invited as a **guest** of the company's Microsoft 365 first (whoever looks after
+   Microsoft 365 does this, in Entra → Users → Invite external user). Without it Microsoft won't
+   sign them in.
+2. Under **Not signed in yet**, click **Add someone** and enter their own **Email**, the one
+   the invitation went to.
+3. Only **Outside designer** is offered: "This is not an @rlpackaging.ca address, so it can only
+   be given a role meant for someone outside the company." Tick it and click **Save roles**.
+4. They sign in to RL One with that address and land on the Items list.
+
+An outside address that hasn't been added here is refused at sign-in. To end their access,
+**Disable** them on the Users tab.
 
 To take a role away, untick it and save. With no roles ticked they're back to waiting for access
 ("Nothing: they'll wait for access.").
@@ -36,8 +53,13 @@ To take a role away, untick it and save. With no roles ticked they're back to wa
   so a CSR who also quotes can hold Sales / CSR and Quoting.
 - Give **Admin** sparingly: it's the only role that manages users and company details. Manager
   does everything else.
-- Shop floor users never see prices, costs or customer contact details. Someone who loads trucks
-  and needs addresses can also have Purchasing / Stores.
+- Shop floor users never see prices, costs, quotes or customer contact details. Someone who
+  loads trucks and needs addresses can also have Warehouse / Shipping.
+- **Order desk** is for whoever takes an order from entry to invoice; **Warehouse / Shipping**
+  for receiving, stock and shipping. Neither needs Manager.
+- An Outside designer sees items without prices or customer contact details, and the dies and
+  plates. They can add, edit and retire dies and plates, attach files to them, and add files to
+  an item; they can't change an item, or see quotes, customers, orders, jobs or stock.
 - Drivers get **Driver** only, and their email must be on their driver record (Setup → Transport).
 - Machine operators get **Shop floor**; link their account to their operator code
   ([Operator accounts](operator-accounts.md)).

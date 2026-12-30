@@ -1,6 +1,7 @@
 # Sign-in and access
 
-Staff sign in with their Microsoft 365 account. Only `@rlpackaging.ca` accounts get in.
+Staff sign in with their Microsoft 365 account. Only `@rlpackaging.ca` accounts get in, and
+the few [people outside the company](#people-outside-the-company) an admin has added.
 [Better Auth](https://www.better-auth.com) runs inside the website worker and keeps users and
 sessions in our own Postgres (`auth_*` tables).
 
@@ -141,16 +142,35 @@ permissions they grant are fixed in `packages/domain/src/Permissions.ts`:
 | Admin | everything, including users and roles |
 | Manager | everything except managing users |
 | Sales / CSR | edit customers, CRM, specs, quotes and orders; and an item's potential value; view the rest; see selling prices and profit margins, not costs (`margins.view`) |
-| Quoting | edit specs, quotes and samples, customer prices and price increases; approve quotes and spec prices; see prices and costs |
-| Production / Planning | edit works orders, planning and stock; book production |
-| Shop floor | view jobs, specs, orders, stock and despatch; book production; no prices, costs or customer contact details |
-| Purchasing / Stores | edit suppliers, purchase orders, goods in and stock (with adjustments); decide where a job's board comes from (`purchasing.decide`); despatch; see costs |
-| Accounts | match suppliers' invoices and record their tax and credit notes, create invoices, issue and post them, credit notes and voids, amend issued invoices, the accounting calendar and period end, credit overrides for accounts on stop; see prices and costs |
+| Order desk | everything an order passes through: customers, quotes, specs, customer prices, orders, purchase orders, jobs and their paperwork, dies and plates, despatch, and creating and issuing invoices; view the rest; see prices and costs |
+| Quoting | edit specs, quotes and samples, customers and CRM, customer prices and price increases; keep what quotes are priced from (`rates.edit`); approve quotes and spec prices; see prices and costs |
+| Production / Planning | edit works orders, planning, machines (`machines.edit`), dies and plates, and stock (with adjustments); book production; plan deliveries and despatch; view the rest; no prices or costs |
+| Shop floor | view jobs, specs, orders, dies and plates, stock and despatch; book production; no quotes, prices, costs or customer contact details |
+| Purchasing | edit suppliers and purchase orders; receive goods; edit stock (with adjustments); decide where a job's board comes from (`purchasing.decide`); view the rest; see costs |
+| Warehouse / Shipping | receive goods and return them to the supplier, issue board to jobs, edit stock (with adjustments), despatch; view jobs, specs, orders, dies and plates, suppliers and purchase orders; customer contact details, but no customers, quotes, invoices, prices or costs |
+| Accounts | match suppliers' invoices and record their tax and credit notes, create invoices, issue and post them, credit notes and voids, amend issued invoices, the accounting calendar and period end, credit overrides for accounts on stop; edit customers, and set their credit status, credit limit and payment terms (`credit.edit`); view the rest; see prices and costs |
 | Read-only | view every area; change nothing; no prices or costs |
 | Driver | driver mode only: their own trips, with addresses and phones, and recording deliveries; no prices |
+| Outside designer | for someone outside the company who draws CADs and dies: view specs, keep dies and plates and their files, add drawings to a spec; nothing else ([People outside the company](#people-outside-the-company)) |
 
-Every role but Shop floor can see customer contact details (`contacts.view`); see
-[Customer contact details](#customer-contact-details).
+Every role but Shop floor and Outside designer can see customer contact details
+(`contacts.view`); see [Customer contact details](#customer-contact-details).
+
+The roles are sized to the jobs people do, so nobody needs Manager or Admin to do their own
+work ([departures.md](departures.md), "Fixed roles, not security groups"). Some permissions
+exist to draw those lines:
+
+| Permission | What it separates |
+| --- | --- |
+| `quotes.view` | Quotes from specs. `estimating.view` shows specs and samples to the floor, the warehouse and an outside designer; quotes, with their prices and customers, need this, which only the office roles hold. |
+| `tooling.view`, `tooling.edit` | The die and plate register from jobs. Whoever keeps it can also add files to a spec (its CAD) without being able to change the spec or its other files (`ATTACHMENT_KIND_ACCESS.spec.upload`). |
+| `machines.edit` | Machines, operators' sign-ins and the floor's switches (sheet requests, problems and who they alert) from the rest of setup: the production office's. |
+| `goods.receive` | Receiving, and returning to the supplier, from buying (`purchasing.edit`): the warehouse books goods in without being able to raise or change a purchase order. Board goes to a job with `production.book` or `stock.edit`. |
+| `credit.edit` | A customer's credit status, credit limit and payment terms from the rest of the account (`sales.edit`): `createCustomer` and `updateCustomer` refuse a change to those three without it, and the form shows them greyed out. |
+| `rates.edit` | What quotes are priced from (the quoting rate tables, board price books, board and roll grades, supplier prices and price changes, supplier contracts for outside processes, the exchange-rate refresh) from the rest of setup. The quoting settings stay `setup.edit`: they hold the approver list. |
+
+Deleting specs for good and archiving old specs in bulk take `setup.edit` (Manager and Admin);
+archiving one spec stays with everyone who edits specs.
 
 A user can hold several roles; their permissions add up. Admins give and take them on
 **Setup > Users and roles**, which also disables accounts and shows the activity log
@@ -158,7 +178,7 @@ A user can hold several roles; their permissions add up. Admins give and take th
 
 - **New users wait.** Someone who signs in with Microsoft for the first time has no role and
   sees a "waiting for access" page until an admin gives them one.
-- **Roles before the first sign-in.** An admin can give roles to a work email that hasn't signed
+- **Roles before the first sign-in.** An admin can give roles to an email that hasn't signed
   in yet (Users tab, "Not signed in yet"). They wait in `expected_staff_roles`, because a role
   needs an `auth_user` row and only a Microsoft sign-in may make one: account linking is off, so
   a user row made in advance would lock its owner out. The first lookup that finds the person
@@ -187,12 +207,12 @@ built from the same panels, with the work that role acts on first:
 
 | Dashboard | For | Waiting on you | Then |
 | --- | --- | --- | --- |
-| Overview | Admin, Manager, Read-only | every hand-off from quote to invoice | morning numbers, orders by stage, supplier on-time, late, orders taken, sales, load, needs attention, recent orders |
+| Overview | Admin, Manager, Order desk, Read-only | every hand-off from quote to invoice | morning numbers, orders by stage, supplier on-time, late, orders taken, sales, load, needs attention, recent orders |
 | Sales | Sales / CSR | customer requests, my follow-ups due, quotes out, quotes and items to approve, orders to acknowledge, board decisions sent back | my orders this week (with each one's production stage), orders I'm following, quote follow-ups due, quotes ready to send, quote figures, orders taken, late, lead times, order intake, late orders and accounts on stop, recent orders |
 | Quoting | Quoting | quotes to approve, customer requests, items to approve, samples pending, quotes out | quote figures, orders taken, order intake, recent orders |
 | Production | Production / Planning | plan arrears, board decisions to make (if given `purchasing.decide`), jobs with no route, board to issue, jobs to book to stock, lines ready to ship | morning numbers, orders by stage, late, production load, parts below minimum, needs attention |
 | Shop floor | Shop floor | board to issue, jobs to book to stock | shortcuts to the machine tablet, bookings, planning board and jobs; late jobs, production load, morning numbers |
-| Purchasing | Purchasing / Stores | board decisions to make, to process and sent back, jobs needing board, bought-in lines to order, goods due in today, PO lines overdue, supplier follow-ups, lines ready to ship, trips today, proofs of delivery missing | supplier on-time, parts below minimum, late, production load, needs attention |
+| Purchasing | Purchasing, Warehouse / Shipping | board decisions to make, to process and sent back, jobs needing board, bought-in lines to order, goods due in today, PO lines overdue, supplier follow-ups, lines ready to ship, trips today, proofs of delivery missing | supplier on-time, parts below minimum, late, production load, needs attention |
 | Accounts | Accounts | invoices to issue and to post, supplier invoices to post | sales this month, to issue, the accounting period, accounts on stop, net sales, top customers |
 
 - **Several roles, several dashboards.** Someone holding more than one role gets a tab for
@@ -203,7 +223,12 @@ built from the same panels, with the work that role acts on first:
 - **A dashboard only chooses what to put first.** Permissions still decide what each panel
   shows: a queue (`workQueues`) is null for staff who don't hold the permission of the action
   that clears it (`QUEUE_PERMISSIONS`), and money needs `prices.view` as everywhere else.
-- **A driver's home is driver mode**, so the Driver role has no dashboard.
+- **A driver's home is driver mode**, so the Driver role has no dashboard. Nor has the Outside
+  designer, who sees no orders or jobs: their home is the item list (`/specs`).
+- **Two roles share a dashboard with another.** The Order desk takes an order from entry to
+  invoice, so it opens on the Overview with every hand-off. Warehouse / Shipping opens on
+  Purchasing, which has goods due in and what is ready to go out; the buying queues there are
+  null for it, as for anyone without the permission.
 - **Everyone can arrange their own.** **Customize** shows, hides and reorders a dashboard's
   panels (`PANELS` in `apps/web/src/components/dashboard/layout.tsx`), offering only those the
   user's permissions let them see; the choice is kept per user and dashboard
@@ -252,9 +277,9 @@ The plant owner's rule (from rl-erp) is that machine operators never see money o
 customer's contact details. They see the customer's **name and code**, because they label
 skids, but not its street addresses, phone numbers, emails, contact people, payment terms,
 credit standing or sales history. Prices and costs were already blanked; `contacts.view`
-does the same for contact details, and every role but Shop floor holds it. To let a shop
-floor user see them (someone loading trucks who needs the address), give them a second
-role, such as Purchasing / Stores, which also lets them despatch.
+does the same for contact details, and every role but Shop floor and Outside designer holds
+it. To let a shop floor user see them (someone loading trucks who needs the address), give
+them a second role, such as Warehouse / Shipping, which also lets them despatch.
 
 What a user without it gets (`apps/server/src/shared/Contacts.ts` and each area's redaction):
 
@@ -277,7 +302,8 @@ What a user without it gets (`apps/server/src/shared/Contacts.ts` and each area'
   numbers or emails.
 - **Quotes** (`getQuote` and the calls returning a quote): no recipients on each send, and
   notes without phone numbers or emails. (Without `prices.view` the prices each send and
-  version went out at are blanked too.)
+  version went out at are blanked too.) No role holds `quotes.view` without `contacts.view`
+  today: Shop floor, Warehouse / Shipping and Outside designer don't see quotes at all.
 - **Samples** (`listSpecSamples`, `getSamplePackingSlip`): no "requested by" or "replied by",
   which are usually the customer's people, no address it was sent to, and notes without phone
   numbers or emails.
@@ -289,8 +315,9 @@ What a user without it gets (`apps/server/src/shared/Contacts.ts` and each area'
   the Exports screen hides them. A list's Export CSV button writes only the rows the list
   already shows, blanked as on screen.
 
-The customer, contact, delivery address and CRM calls need `sales.view`, which Shop floor
-doesn't hold, and the ⌘K search indexes contact details only for kinds that need it.
+The customer, contact, delivery address and CRM calls need `sales.view`, which Shop floor,
+Warehouse / Shipping and Outside designer don't hold, and the ⌘K search indexes contact
+details only for kinds that need it.
 
 ## The @rlpackaging.ca lock
 
@@ -298,8 +325,12 @@ doesn't hold, and the ⌘K search indexes contact details only for kinds that ne
   directory.
 - Better Auth is given that **tenant ID** (not `common`), so it rejects tokens from any other
   tenant.
-- A Better Auth **user hook** refuses to create or rename a user outside `@rlpackaging.ca`.
-- The `auth_user.email` **check constraint** refuses it again in the database.
+- A Better Auth **user hook** refuses to create or rename a user outside `@rlpackaging.ca`,
+  unless an admin has added that address
+  ([People outside the company](#people-outside-the-company)).
+- The database is the backstop: `auth_user.email` is lower-case, and a trigger refuses a new
+  account, or a change of address, for an address that is neither the company's nor waiting in
+  `expected_staff_roles`.
 
 There are no passwords, magic links or other providers, and a session starts only by going
 through Microsoft's sign-in page (`disableIdTokenSignIn`, `disabledPaths`). Disabling someone in
@@ -315,6 +346,32 @@ open.
 A shorter limit doesn't cut off sessions already past it: they aren't renewed again, so they end
 within the 7 days they had left. A revoked session can live up to 5 more minutes in the cookie
 cache.
+
+## People outside the company
+
+Someone who works for us but is not staff (the person who draws our CADs and dies) can be let
+in with their own address, and holds the least access there is.
+
+- **Microsoft first.** The Entra app stays single tenant, so the person must be a **guest** of
+  RL Packaging's Microsoft 365 directory (Entra → Users → Invite external user). A guest signs
+  in through Microsoft with their own account and Microsoft reports their own address.
+- **Then an admin adds them** on Setup > Users and roles > "Not signed in yet" → **Add
+  someone**, with that address and the **Outside designer** role. Being on that list is what
+  lets an outside address sign in: `maySignIn` (`apps/web/src/server/auth-options.ts`) allows a
+  company address, an address waiting in `expected_staff_roles`, or one that already has an
+  `auth_user` row. Anyone else is refused as before, guest of the tenant or not.
+- **Outside roles only.** An outside address can hold only the roles in `OUTSIDE_ROLES`
+  (`packages/domain/src/Permissions.ts`), today Outside designer. The Users screen offers such
+  a person no other role, the server refuses any other (`AccessRepo.setRoles`,
+  `setExpectedRoles`), and a check on `expected_staff_roles` refuses an outside address waiting
+  for anything else. A company address can hold any role, Outside designer included.
+- **What they get.** `estimating.view`, `tooling.view` and `tooling.edit`: the item list and
+  item pages without prices, costs or customer contact details; the dies and printing plates,
+  which they add, edit, retire, flag for repair, link to inks and attach files to; and adding
+  files to an item. No dashboard, quotes, customers, orders, jobs, purchasing, stock, despatch or
+  invoices. Their home page is the item list.
+- **Taking it away.** Disable them on Users and roles, as for staff; removing their guest
+  account in Microsoft 365 stops new sign-ins only.
 
 ## Microsoft Entra app
 

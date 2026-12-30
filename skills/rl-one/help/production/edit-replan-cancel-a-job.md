@@ -10,7 +10,7 @@ roles: [production, manager, admin]
 ## Where
 
 On the job → **More** → **Edit job**, **Re-plan dates** or **Cancel job**. Needs `production.edit`
-(Production / Planning, Manager, Admin).
+(Order desk, Production / Planning, Manager, Admin).
 
 ## Edit a job
 

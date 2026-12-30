@@ -17,6 +17,7 @@ import { BoardCell } from "@/components/specs/spec-format";
 import { StatusBadge } from "@/components/status-badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
 import { date, formatDate, inches, qty, size, text } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { boolean, searchParams, string } from "@/lib/search-params";
@@ -369,17 +370,8 @@ function Matches({
     },
     { rowKey: (m) => m.spec.specNo },
   );
-  const quotes = pagedQuery(
-    "pageQuotesBySize",
-    {
-      length16ths: l,
-      width16ths: w,
-      depth16ths: d,
-      ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
-      ...(customer ? { customerCode: typedCustomerCode(customer) } : {}),
-    },
-    { rowKey: (m) => String(m.quoteNo) },
-  );
+  // Quotes are the office's: the shop floor, the warehouse and outside designers see items only.
+  const seesQuotes = useAccess().canCall("pageQuotesBySize");
   return (
     <CustomerCodeQuery customer={customer}>
       <div className="space-y-6">
@@ -395,26 +387,57 @@ function Matches({
             )}
           </PagedView>
         </MatchList>
-        <MatchList title="Quotes not yet made into items">
-          {style ? (
-            <p className="text-muted-foreground text-sm">
-              A quote has no item style until it is made into an item. Choose “Any style” to see
-              quotes too.
-            </p>
-          ) : (
-            <PagedView query={quotes} noun="quotes">
-              {(rows) => (
-                <DataTable
-                  rows={rows}
-                  columns={quoteColumns}
-                  rowKey={(m) => String(m.quoteNo)}
-                  empty="No quotes within the tolerance."
-                />
-              )}
-            </PagedView>
-          )}
-        </MatchList>
+        {seesQuotes && (
+          <MatchList title="Quotes not yet made into items">
+            {style ? (
+              <p className="text-muted-foreground text-sm">
+                A quote has no item style until it is made into an item. Choose “Any style” to see
+                quotes too.
+              </p>
+            ) : (
+              <QuoteMatches l={l} w={w} d={d} tolerance={tolerance} customer={customer} />
+            )}
+          </MatchList>
+        )}
       </div>
     </CustomerCodeQuery>
+  );
+}
+
+function QuoteMatches({
+  l,
+  w,
+  d,
+  tolerance,
+  customer,
+}: {
+  l: number;
+  w: number;
+  d: number;
+  tolerance: number | null;
+  customer: string | undefined;
+}) {
+  const quotes = pagedQuery(
+    "pageQuotesBySize",
+    {
+      length16ths: l,
+      width16ths: w,
+      depth16ths: d,
+      ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
+      ...(customer ? { customerCode: typedCustomerCode(customer) } : {}),
+    },
+    { rowKey: (m) => String(m.quoteNo) },
+  );
+  return (
+    <PagedView query={quotes} noun="quotes">
+      {(rows) => (
+        <DataTable
+          rows={rows}
+          columns={quoteColumns}
+          rowKey={(m) => String(m.quoteNo)}
+          empty="No quotes within the tolerance."
+        />
+      )}
+    </PagedView>
   );
 }

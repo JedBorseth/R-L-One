@@ -14,7 +14,7 @@ stays open and nothing you typed is lost.
 
 In the quote's board card, **+ Add a board that isn't listed**. It is there on every quote type
 with a board: boxes, pads, die cut, corrugated partitions, laminated boxes and custom quotes.
-Needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
+Needs `estimating.edit` (Sales / CSR, Order desk, Quoting, Manager, Admin).
 
 ## Steps
 
@@ -29,7 +29,8 @@ Needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
 6. Choose who it is for:
    - **Use it on this quote only**: the usual choice.
    - **Also add it to the board list for everyone**: every quote can pick it, and items and
-     purchase orders can use it. Only Managers and Admins see this choice (`setup.edit`).
+     purchase orders can use it. Only staff who keep the board prices see this choice
+     (`rates.edit`: Quoting, Manager, Admin).
 7. Click **Use this board**. The quote prices with it. Save the quote as usual.
 
 ## Good to know
@@ -52,8 +53,8 @@ Needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
 
 The factory has to buy the board, so it needs to be on the board list by then. If it isn't,
 **Convert to order** says no board matches and offers **Add it to the board list**, filled in from
-the quote (Managers and Admins). Anyone can pick another board there instead. See
-[Turn a won quote into an item and order](convert-a-quote.md).
+the quote (Quoting, Manager, Admin). Anyone can pick another board there instead. See [Turn a won
+quote into an item and order](convert-a-quote.md).
 
 ## Coming from the old system
 

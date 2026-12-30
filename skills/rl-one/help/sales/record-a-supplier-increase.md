@@ -13,8 +13,8 @@ check of the customer increase you raise in answer.
 
 ## Where
 
-Sales → Pricing → **Price increases** → **Supplier increase**. Needs `prices.edit` (Quoting, Manager,
-Admin); picking the price book needs `costs.view`.
+Sales → Pricing → **Price increases** → **Supplier increase**. Needs `prices.edit` (Order desk,
+Quoting, Manager, Admin); picking the price book needs `costs.view`.
 
 ## Steps
 

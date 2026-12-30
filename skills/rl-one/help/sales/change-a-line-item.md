@@ -23,7 +23,7 @@ version…**.
 - **Change item or version…**: Sales → Sales orders → the order → click the line →
   **Change item or version…**, to pick another version or another of the customer's items.
 
-Both need `orders.edit` (Sales / CSR, Manager, Admin).
+Both need `orders.edit` (Sales / CSR, Order desk, Manager, Admin).
 
 A grey notice with a lock instead of a button means the line stays on its version: its job has
 started (production booked, board issued or stock received) or is complete, part of the line
@@ -76,7 +76,7 @@ has shipped, or it is a bought-in or kit line. The notice says which.
 
 Ticking **Use new price** takes the new version's price and its price per pallet:
 
-- **With `prices.edit`** (Manager, Admin, Estimating): the line takes the new version's price
+- **With `prices.edit`** (Order desk, Manager, Admin): the line takes the new version's price
   straight away. The change shows under **Line changes** on the order.
 - **Without it**: the switch still goes through, but the line **keeps its price** and the order
   shows **Line 1: price change awaiting approval**, with both prices. Someone with

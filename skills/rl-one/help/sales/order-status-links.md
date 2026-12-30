@@ -16,8 +16,8 @@ order is: what was ordered, what has shipped, and when the rest should ship. No 
 - Every open order of a customer: Sales → Customers → the account → **Details** tab →
   **Customer status link** panel.
 
-Seeing links needs `orders.view`; creating, replacing and revoking them needs `orders.edit` (Sales / CSR,
-Manager, Admin).
+Seeing links needs `orders.view`; creating, replacing and revoking them needs `orders.edit` (Sales /
+CSR, Order desk, Manager, Admin).
 
 ## Create and send a link
 

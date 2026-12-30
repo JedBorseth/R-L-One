@@ -143,7 +143,8 @@ a kit's component the whole kit; Sales can also set it on
 
 When the job can't make its date:
 
-1. **More** → **New due date**. Needs `despatch.edit` (Purchasing, Manager, Admin).
+1. **More** → **New due date**. Needs `despatch.edit` (Order desk, Production / Planning, Warehouse
+   / Shipping, Manager, Admin).
 2. Pick the date, then **Why it moves**: Customer asked, Date was entered wrong, Board late,
    Machine down, No room in the plan, Die or plate not ready, Outside supplier late or Other.
 3. Tick **Customer told** if they know. Add a **Note** if it helps.
@@ -159,8 +160,8 @@ date, use [Edit job](edit-replan-cancel-a-job.md).
 
 ## Plan a step's day
 
-Needs `production.edit` (Production / Planning, Manager, Admin). Anyone else sees the date as a
-link to the planning board.
+Needs `production.edit` (Order desk, Production / Planning, Manager, Admin). Anyone else sees the
+date as a link to the planning board.
 
 1. In **Job status**, press the step's **Planned** date (or **No date yet**). A small calendar
    opens. Closed days are struck through; days already full are red.

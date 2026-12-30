@@ -12,11 +12,11 @@ go out until the price is settled. Jobs and shipping carry on.
 
 ## Where
 
-- **An order**: Sales → Sales orders → the order → **More order actions** (the three dots) →
-  **Hold for a price dispute…**. Needs `orders.edit` (Sales / CSR, Manager, Admin). It holds every
-  invoice for the order, also ones raised later.
-- **An invoice**: the invoice (page or side sheet) → **Price hold**. Only while it is **To
-  issue**. Needs `invoicing.edit` (Accounts, Manager, Admin). It holds that invoice alone.
+- **An order**: Sales → Sales orders → the order → **More order actions** (the three dots) → **Hold
+  for a price dispute…**. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin). It holds
+  every invoice for the order, also ones raised later.
+- **An invoice**: the invoice (page or side sheet) → **Price hold**. Only while it is **To issue**.
+  Needs `invoicing.edit` (Order desk, Accounts, Manager, Admin). It holds that invoice alone.
 
 ## Steps
 

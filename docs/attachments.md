@@ -33,15 +33,15 @@ can't see the files, and its buttons from staff who can't change them.
 | Record | See and download | Upload, rename, note, delete |
 | --- | --- | --- |
 | Customer | `sales.view` + `contacts.view` | `sales.edit` |
-| Quote | `estimating.view` + `contacts.view` | `estimating.edit` |
-| Item (spec) | `estimating.view` | `estimating.edit` |
+| Quote | `quotes.view` + `contacts.view` | `estimating.edit` |
+| Item (spec) | `estimating.view` | `estimating.edit`; `tooling.edit` may also upload |
 | Sales order | `orders.view` + `contacts.view` | `orders.edit` |
 | Job | `production.view` | `production.edit`; `production.book` may also upload |
 | Purchase order | `purchasing.view` | `purchasing.edit` |
 | Supplier | `purchasing.view` | `purchasing.edit` |
 | Despatch | `despatch.view` + `contacts.view` | `despatch.edit` |
-| Die or plate | `production.view` | `production.edit` |
-| Goods receipt, return to a supplier | `purchasing.view` | `purchasing.edit` |
+| Die or plate | `tooling.view` | `tooling.edit` |
+| Goods receipt, return to a supplier | `purchasing.view` | `purchasing.edit`; `goods.receive` may also upload |
 | Supplier invoice | `purchasing.view` + `costs.view` | `purchasing.edit`; `invoices.issue` may also upload |
 | Customer return, trip | `despatch.view` + `contacts.view` | `despatch.edit` |
 | CRM task | `sales.view` + `contacts.view` | `sales.edit` |
@@ -54,6 +54,9 @@ returns, trips and CRM tasks also need
 need only the area's `view`, because operators read them at the machine. The shop floor
 (`production.book`) may add a file to a job, but not rename, note or delete one, so the photo of
 a job's last-off can be taken at the machine when its stock is booked ([departures.md](departures.md#close-out-checks)).
+In the same way whoever keeps the dies and plates (`tooling.edit`, the outside designer among
+them) may add a file to an item, such as its CAD, without being able to change the item or its
+other files ([auth.md](auth.md#people-outside-the-company)).
 
 ## Original quote files
 
@@ -67,13 +70,13 @@ file it was read from. Staff add a missing one by hand in the **Original quote**
 on the Documents tab (`originalQuote=true` on the upload), which keeps them apart from the
 artwork.
 
-The old spreadsheets can show costs, margins, selling prices and the customer's address, so
-they need more than the other files: `ORIGINAL_QUOTE_VIEW` (`estimating.view`,
-`prices.view` and `contacts.view`; Sales / CSR, Quoting, Accounts, Manager and Admin). Adding,
-renaming or deleting one also needs `estimating.edit`; the shop floor's upload right never
-reaches them. For anyone else, `listAttachments` and the Documents tab's count leave them out,
-and opening, renaming or deleting one answers "not found". The shop floor's job screen never
-shows them, whoever is signed in: a CAD in an old quote folder is not the item's current CAD.
+The old spreadsheets can show costs, margins, selling prices and the customer's address, so they
+need more than the other files: `ORIGINAL_QUOTE_VIEW` (`estimating.view`, `prices.view` and
+`contacts.view`; Sales / CSR, Order desk, Quoting, Accounts, Manager and Admin). Adding, renaming or
+deleting one also needs `estimating.edit`; the shop floor's upload right never reaches them. For
+anyone else, `listAttachments` and the Documents tab's count leave them out, and opening, renaming
+or deleting one answers "not found". The shop floor's job screen never shows them, whoever is signed
+in: a CAD in an old quote folder is not the item's current CAD.
 
 ## A quote's files on its item
 

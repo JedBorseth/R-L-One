@@ -12,8 +12,9 @@ Logging one also moves the account's **Last contact** date, and can raise the ne
 
 ## Where
 
-Sales → Customers → the account → **Contact log** tab → **Log activity**. Needs `sales.edit`
-(Sales / CSR, Manager, Admin). Everyone who can open the record can read the log.
+Sales → Customers → the account → **Contact log** tab → **Log activity**. Needs `sales.edit` (Sales
+/ CSR, Order desk, Quoting, Accounts, Manager, Admin). Everyone who can open the record can read the
+log.
 
 ## Steps
 

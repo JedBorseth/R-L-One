@@ -51,16 +51,19 @@ adjustments, transfers and stocktakes all move pallets, and every move is writte
 
 | Role | In this area |
 | --- | --- |
-| Purchasing / Stores | Everything: suppliers, POs, board decisions, goods in, returns, stock adjustments and stocktakes. Sees costs. |
-| Production / Planning | Sees it all; edits stock parts, transfers and allocates pallets, counts stocktakes. Cannot adjust stock or post a stocktake. No costs. |
+| Purchasing | Everything: suppliers, POs, board decisions, goods in, returns, stock adjustments and stocktakes. Sees costs. |
+| Warehouse / Shipping | Receives goods and returns them to the supplier, issues board to jobs, edits stock parts, transfers, allocates, adjusts stock and runs stocktakes. Sees suppliers and POs but raises none. No costs. |
+| Order desk | Suppliers and POs: raises, changes and sends them. Sees costs. Receives nothing and changes no stock. |
+| Production / Planning | Sees it all; edits stock parts, transfers and allocates pallets, adjusts stock, counts and posts stocktakes. No costs. |
 | Accounts | Sees it all with costs; marks supplier invoices posted. |
 | Quoting | Sees it, with costs (so Board to order and Supplier invoices open). |
 | Sales / CSR, Read-only | Can look at suppliers, POs and stock, without costs; changes nothing here. |
 | Shop floor | Stock screens and Expected deliveries (to see what is coming, not change it), no costs. |
 | Manager, Admin | Everything. |
 
-Money (prices, PO values, stock values) shows only to people with **costs.view** (Purchasing,
-Quoting, Accounts, Manager, Admin). Others see quantities with the money columns left out.
+Money (prices, PO values, stock values) shows only to people with **costs.view** (Order desk,
+Quoting, Purchasing, Accounts, Manager, Admin). Others see quantities with the money columns left
+out.
 
 ## Pages in this area
 

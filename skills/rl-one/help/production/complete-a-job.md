@@ -14,7 +14,7 @@ finished another way, close it out to clear leftover stock, or reopen it to book
 
 On the job → **More** → **Complete job** (a button of its own once the order has shipped in
 full), **Close out** or **Reopen job**. Needs `production.edit`
-(Production / Planning, Manager, Admin).
+(Order desk, Production / Planning, Manager, Admin).
 
 ## Complete a job
 

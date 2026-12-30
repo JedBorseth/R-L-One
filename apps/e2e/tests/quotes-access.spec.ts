@@ -111,8 +111,8 @@ test("read-only staff see setup screens without edit buttons, rates or costs", a
   }
 });
 
-test("estimators see board prices but can't change them", async ({ browser }) => {
-  const page = await pageAs(browser, ["estimating"]);
+test("buyers see board prices but can't change them; quoting keeps them", async ({ browser }) => {
+  const page = await pageAs(browser, ["purchasing"]);
   try {
     await page.goto("/setup/board-prices");
     await expect(page.getByRole("heading", { name: "Board prices", level: 1 })).toBeVisible();
@@ -121,5 +121,14 @@ test("estimators see board prices but can't change them", async ({ browser }) =>
     await expect(page.getByRole("button", { name: "Paste new prices" })).toHaveCount(0);
   } finally {
     await page.context().close();
+  }
+  const quoting = await pageAs(browser, ["estimating"]);
+  try {
+    await quoting.goto("/setup/board-prices");
+    await expect(quoting.getByRole("button", { name: "New book" })).toBeVisible({
+      timeout: 30_000,
+    });
+  } finally {
+    await quoting.context().close();
   }
 });

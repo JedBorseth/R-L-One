@@ -47,6 +47,48 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     }),
   );
 
+  it.effect("leaves an account's credit status, limit and terms to accounts", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = newCode();
+      const sales = asRoles(["sales"]);
+      const refusedNew = yield* client
+        .createCustomer({ code: newCode(), name: "ZZ Nope", creditLimit: 5000 })
+        .pipe(sales, Effect.flip);
+      expect(refusedNew).toMatchObject({ _tag: "Forbidden", permission: "credit.edit" });
+      yield* client.createCustomer({ code, name: "ZZ Terms" }).pipe(sales);
+      yield* client
+        .updateCustomer({ code, creditLimit: 1000, paymentTerms: "30 days net" })
+        .pipe(asRoles(["accounts"]));
+
+      // A form sends back what it opened with: sales save the rest of the account...
+      const renamed = yield* client
+        .updateCustomer({
+          code,
+          name: "ZZ Terms Two",
+          creditStatus: "clear",
+          creditLimit: 1000,
+          paymentTerms: "30 days net",
+        })
+        .pipe(sales);
+      expect(renamed).toMatchObject({ name: "ZZ Terms Two", creditLimit: 1000 });
+      // ... and can't change the terms.
+      for (const change of [
+        { creditLimit: 9000 },
+        { creditStatus: "refer" as const },
+        { paymentTerms: "90 days" },
+      ]) {
+        const refused = yield* client.updateCustomer({ code, ...change }).pipe(sales, Effect.flip);
+        expect(refused).toMatchObject({ _tag: "Forbidden", permission: "credit.edit" });
+      }
+      expect(yield* client.getCustomer({ code })).toMatchObject({
+        creditLimit: 1000,
+        creditStatus: "clear",
+        paymentTerms: "30 days net",
+      });
+    }),
+  );
+
   it.effect("creates a full account and refuses unknown codes", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(CustomerRpcs);

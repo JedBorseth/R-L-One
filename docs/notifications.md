@@ -224,7 +224,7 @@ When a delivery is recorded as short, damaged or refused, or a carrier's or pick
 delivered, the customer's rep (the person whose preferences hold the customer's rep code) and
 whoever entered the BOL's orders are told, with what went wrong. It comes under **Problems** too.
 Whoever watches the BOL or one of its orders is told as a watcher instead, once. With nobody of
-either kind, everyone with the Sales role is told. Marking a pickup **Ready for pickup** tells the
+either kind, everyone with the Sales or Order desk role is told. Marking a pickup **Ready for pickup** tells the
 same people, under **Changes to records you watch**
 ([transport.md](transport.md), "Deliveries with a problem" and "Ready for pickup").
 
@@ -268,7 +268,7 @@ When a customer asks for a quote or orders again from their status page
 request:
 
 - **The account's rep**: whoever an admin linked to the customer's rep code.
-- **The order desk**: everyone in Sales who isn't linked to a rep code.
+- **The order desk**: everyone in Sales or Order desk who isn't linked to a rep code.
 
 Only people who may accept that kind of request are told (`estimating.edit` for a quote,
 `orders.edit` for an order). While that is nobody, managers and admins are. Once someone accepts
@@ -281,7 +281,8 @@ An admin tells everybody something on **Setup › Alerts to everyone** (`/setup/
 `users.manage`): a message of up to 500 characters, from their own name or from **SYSTEM**.
 
 - **Who gets it.** Everyone with a role whose account isn't disabled, whatever their roles, and
-  the sender too, so they see what everyone else sees.
+  the sender too, so they see what everyone else sees. Someone outside the company, who holds
+  only an outside role (Outside designer), gets none: it is company news.
 - **From SYSTEM**, the notification has no actor, so nothing anybody gets says who sent it. The
   alert itself keeps that (`staff_alerts.sent_by`), and admins see it in the list of alerts sent.
 - **It has no page.** The bell and the push show the whole message, its `path` is empty, and

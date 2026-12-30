@@ -13,7 +13,7 @@ and what it was worth.
 ## Where
 
 **Reports** in the sidebar. All need `production.view`; Production valuation needs
-`costs.view` (Manager, Admin, Quoting, Purchasing, Accounts).
+`costs.view` (Order desk, Quoting, Purchasing, Accounts, Manager, Admin).
 
 | Report | Answers |
 | --- | --- |

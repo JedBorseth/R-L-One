@@ -152,13 +152,22 @@ test("only staff who may change the board list are offered to add it for everyon
   browser,
   request,
 }) => {
-  const quote = await newQuote(request, { quoteType: "slotted", title: "ZZ estimator's board" });
-  const page = await pageAs(browser, ["estimating"]);
+  // The order desk quotes, but the board list is Quoting's to keep.
+  const quote = await newQuote(request, { quoteType: "slotted", title: "ZZ order desk's board" });
+  const page = await pageAs(browser, ["orderdesk"]);
   await openQuote(page, quote);
   await addLink(page).click();
   await expect(addDialog(page).getByRole("button", { name: "Use this board" })).toBeVisible();
   await expect(addDialog(page).getByRole("radio")).toHaveCount(0);
   await page.context().close();
+
+  const quoting = await pageAs(browser, ["estimating"]);
+  await openQuote(quoting, quote);
+  await addLink(quoting).click();
+  await expect(
+    addDialog(quoting).getByRole("radio", { name: "Also add it to the board list for everyone" }),
+  ).toBeVisible();
+  await quoting.context().close();
 });
 
 test("a board added for everyone is listed on the next quote", async ({ page, request }) => {

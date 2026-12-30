@@ -198,18 +198,16 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
           return { shown, inputs: field("inputs"), notes: field("notes_doc") };
         });
 
-      for (const role of [
-        "sales",
-        "estimating",
-        "production",
-        "purchasing",
-        "shopfloor",
-      ] as const) {
+      for (const role of ["sales", "estimating", "production", "purchasing"] as const) {
         const { shown, inputs, notes } = yield* quoteAs(role);
         expect(inputs?.hidden, role).toBe(shown.inputs === null);
         expect(notes?.after, role).toContain(JSON.stringify(shown.notesDoc[0]!.text));
-        expect(notes?.after?.includes("555"), role).toBe(role !== "shopfloor");
       }
+      // Quotes are the office's: the shop floor opens neither the quote nor its history.
+      expect(yield* quoteAs("shopfloor").pipe(Effect.flip)).toMatchObject({
+        _tag: "Forbidden",
+        permission: "quotes.view",
+      });
       expect((yield* quoteAs("sales")).inputs?.hidden).toBe(false);
       expect((yield* quoteAs("production")).inputs?.hidden).toBe(true);
     }),

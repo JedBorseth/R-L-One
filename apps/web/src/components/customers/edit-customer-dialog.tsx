@@ -216,6 +216,9 @@ const HELP_HOUSE = [
   "holds RL's own generic items (stock items): any customer can order them, and their stock is Finish stock. Only one account can be the house account, and it never orders.",
 ] as const;
 
+/** Shown to those who may not set them. */
+const HELP_CREDIT = ["Credit status, credit limit and payment terms", "set by Accounts."] as const;
+
 /** A code select's value as `updateCustomer` takes it. */
 const codeOf = (value: string) => (value === NO_CODE ? null : value);
 
@@ -257,6 +260,8 @@ function EditCustomerFields({
   const { can, canCall } = useAccess();
   /** Which account is the house account changes how its items sell: setup only. */
   const canSetHouse = can("setup.edit");
+  /** Credit status, credit limit and payment terms are accounting's to set. */
+  const canSetCredit = can("credit.edit");
   const suggestion = AsyncResult.getOrElse(
     useAtomValue(
       queryIf(canCall("suggestItemPrefix"), () => itemPrefixSuggestionAtom(customer.code)),
@@ -381,9 +386,13 @@ function EditCustomerFields({
     noFurtherContact: value.noFurtherContact,
     lapsedReasonCode: codeOf(value.lapsedReasonCode),
     pipelineStage: value.pipelineStage === NO_CODE ? null : (value.pipelineStage as PipelineStage),
-    creditStatus: value.creditStatus,
-    creditLimit: value.creditLimit ?? 0,
-    paymentTerms: value.paymentTerms.trim(),
+    ...(canSetCredit
+      ? {
+          creditStatus: value.creditStatus,
+          creditLimit: value.creditLimit ?? 0,
+          paymentTerms: value.paymentTerms.trim(),
+        }
+      : {}),
     taxNumber: value.taxNumber.trim(),
     emailInvoices: value.emailInvoices,
     // Not set stays not set: the form never clears a tax code.
@@ -590,13 +599,18 @@ function EditCustomerFields({
         <FormColumn>
           <FormSection
             title="Credit, tax and trading"
-            help={canSetHouse ? [...HELP.trading, HELP_HOUSE] : HELP.trading}
+            help={[
+              ...(canSetCredit ? [] : [HELP_CREDIT]),
+              ...HELP.trading,
+              ...(canSetHouse ? [HELP_HOUSE] : []),
+            ]}
           >
             <div className={THIRDS}>
               <form.AppField name="creditStatus">
                 {(f) => (
                   <f.SelectField
                     label="Credit status"
+                    disabled={!canSetCredit}
                     options={creditStatuses.map((s) => ({
                       value: s,
                       label: creditStatusMeta[s].label,
@@ -605,10 +619,18 @@ function EditCustomerFields({
                 )}
               </form.AppField>
               <form.AppField name="creditLimit">
-                {(f) => <f.NumberField label="Credit limit" min={0} step="100" />}
+                {(f) => (
+                  <f.NumberField label="Credit limit" min={0} step="100" disabled={!canSetCredit} />
+                )}
               </form.AppField>
               <form.AppField name="paymentTerms">
-                {(f) => <f.TextField label="Payment terms" placeholder="30 days net" />}
+                {(f) => (
+                  <f.TextField
+                    label="Payment terms"
+                    placeholder="30 days net"
+                    disabled={!canSetCredit}
+                  />
+                )}
               </form.AppField>
             </div>
             <div className={PAIRS}>

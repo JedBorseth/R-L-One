@@ -13,7 +13,7 @@ entering another.
 ## Where
 
 Sales → Sales orders → the order → **Add lines**. Only on an **Open** order. Needs `orders.edit`
-(Sales / CSR, Manager, Admin).
+(Sales / CSR, Order desk, Manager, Admin).
 
 ## Steps
 

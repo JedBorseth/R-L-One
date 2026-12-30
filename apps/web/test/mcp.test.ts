@@ -310,7 +310,7 @@ describe("the MCP write tools", () => {
       { kind: "die", number: number() },
     );
     expect(forbidden.isError).toBe(true);
-    expect(forbidden.text).toContain('"production.edit"');
+    expect(forbidden.text).toContain('"tooling.edit"');
   });
 });
 

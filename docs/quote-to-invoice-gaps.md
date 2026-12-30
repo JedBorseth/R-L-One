@@ -226,8 +226,9 @@ buttons. It fails today, and each step gets it further.
    bought for a job is reserved for it.
 6. **Spec approval**: who may approve a spec? Today the server allows anyone in Sales or
    Estimating.
-7. **Cancelling a despatch**: who may do it? Today the server allows Purchasing / Stores, managers
-   and admins, but not Accounts.
+7. **Cancelling a despatch**: who may do it? Today the server allows whoever ships
+   (`despatch.edit`: Order desk, Production / Planning, Warehouse / Shipping, managers and
+   admins), but not Accounts.
 8. **Tax by province**: the tax table, so a delivery address can pick its own code.
 
 The codes are questions in the go-live questionnaire.

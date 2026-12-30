@@ -14,7 +14,7 @@ note in one go.
 ## Where
 
 Purchasing → Goods received → **Receive by supplier**. Anyone with `purchasing.view` can look;
-booking needs `purchasing.edit`.
+booking needs `goods.receive` (Purchasing, Warehouse / Shipping, Manager, Admin).
 
 ## Steps
 

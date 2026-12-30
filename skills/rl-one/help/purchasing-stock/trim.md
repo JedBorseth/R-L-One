@@ -16,7 +16,8 @@ to bother counting go on the trim rack and are never counted.
 
 Inventory → Trim, tracing and audit → **Trim**. Needs `stock.view` to see it.
 
-- **Move stock board to trim** needs `stock.adjust` (Purchasing / Stores, Manager, Admin).
+- **Move stock board to trim** needs `stock.adjust` (Production / Planning, Purchasing, Warehouse /
+  Shipping, Manager, Admin).
 - **Cut-off** needs `setup.edit` (Manager, Admin).
 - A job's leftovers are moved from the [job page](../production/job-page.md) or
   [Reconcile job](../production/reconcile-job.md) (needs `production.book` or `stock.adjust`).

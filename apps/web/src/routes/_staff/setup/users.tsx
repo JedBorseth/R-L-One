@@ -1,14 +1,17 @@
 import { useAtomSet } from "@effect/atom-react";
 import {
   type AccessAuditEntry,
+  areOutsideRoles,
   type ExpectedStaff,
+  isStaffEmail,
+  OUTSIDE_ROLES,
   PERMISSION_LABELS,
   permissionsFor,
   ROLE_DEFINITIONS,
   ROLES,
   type Role,
+  SignInEmail,
   STAFF_EMAIL_DOMAIN,
-  StaffEmail,
   type StaffMember,
 } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
@@ -313,7 +316,7 @@ function RolesForm({
         </DialogDescription>
       </DialogHeader>
       <div className="grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
-        <RolePicker roles={roles} onChange={setRolesState} />
+        <RolePicker roles={roles} onChange={setRolesState} outside={!isStaffEmail(member.email)} />
         <ErrorNote message={error} />
       </div>
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
@@ -328,22 +331,35 @@ function RolesForm({
   );
 }
 
-/** Tick boxes for every role, and what the ticked ones allow in plain English. */
+/**
+ * Tick boxes for every role, and what the ticked ones allow in plain English. Someone
+ * `outside` the company (an address that is not the company's) is offered the outside roles
+ * only: the server refuses them any other.
+ */
 function RolePicker({
   roles,
   onChange,
+  outside = false,
 }: {
   readonly roles: ReadonlyArray<Role>;
   readonly onChange: (roles: ReadonlyArray<Role>) => void;
+  readonly outside?: boolean;
 }) {
   const granted = permissionsFor(roles);
   const toggle = (role: Role, on: boolean) =>
     onChange(ROLES.filter((r) => (r === role ? on : roles.includes(r))));
+  const offered = outside ? ROLES.filter((r) => OUTSIDE_ROLES.includes(r)) : ROLES;
   return (
     <>
+      {outside && (
+        <p className="text-muted-foreground text-sm">
+          This is not an @{STAFF_EMAIL_DOMAIN} address, so it can only be given a role meant for
+          someone outside the company.
+        </p>
+      )}
       <fieldset className="grid gap-3">
         <legend className="sr-only">Roles</legend>
-        {ROLES.map((role) => (
+        {offered.map((role) => (
           <div key={role} className="flex items-start gap-3">
             <Checkbox
               id={`role-${role}`}
@@ -462,8 +478,14 @@ function ExpectedStaffForm({
 
   const save = async (wanted: ReadonlyArray<Role>) => {
     const address = email.trim().toLowerCase();
-    if (!Schema.is(StaffEmail)(address)) {
-      setError(`Enter their work email, name@${STAFF_EMAIL_DOMAIN}.`);
+    if (!Schema.is(SignInEmail)(address)) {
+      setError(`Enter the email they sign in with, such as name@${STAFF_EMAIL_DOMAIN}.`);
+      return;
+    }
+    if (!isStaffEmail(address) && !areOutsideRoles(wanted)) {
+      setError(
+        `${address} is not an @${STAFF_EMAIL_DOMAIN} address, so it can only be given: ${OUTSIDE_ROLES.map(roleLabel).join(", ")}.`,
+      );
       return;
     }
     if (person === null && wanted.length === 0) {
@@ -502,7 +524,7 @@ function ExpectedStaffForm({
       <div className="grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
         {person === null && (
           <Field>
-            <FieldLabel htmlFor="expected-email">Work email</FieldLabel>
+            <FieldLabel htmlFor="expected-email">Email</FieldLabel>
             <Input
               id="expected-email"
               type="email"
@@ -511,10 +533,17 @@ function ExpectedStaffForm({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
-            <FieldDescription>The address they sign in to Microsoft 365 with.</FieldDescription>
+            <FieldDescription>
+              The address they sign in to Microsoft 365 with. Someone outside the company uses their
+              own address, and must first be invited as a guest in Microsoft 365.
+            </FieldDescription>
           </Field>
         )}
-        <RolePicker roles={roles} onChange={setRoles} />
+        <RolePicker
+          roles={roles}
+          onChange={setRoles}
+          outside={outsideAddress(person?.email ?? email)}
+        />
         <ErrorNote message={error} />
       </div>
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
@@ -606,6 +635,12 @@ function DisableDialog({
     </Dialog>
   );
 }
+
+/** True once `email` is a whole address that is not the company's. */
+const outsideAddress = (email: string) => {
+  const address = email.trim().toLowerCase();
+  return Schema.is(SignInEmail)(address) && !isStaffEmail(address);
+};
 
 /** What each role can do, with a button to see RL One as it. */
 function RolesReference() {

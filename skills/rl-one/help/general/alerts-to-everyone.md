@@ -33,8 +33,9 @@ people have read it.
 
 - An alert can't be changed or taken back once it's sent.
 - From SYSTEM, the people who get it don't see your name. Other admins do, under **Sent by**.
-- It goes to everyone with a role, you included. People still waiting for a role, and disabled
-  users, don't get it. Someone who joins later doesn't see earlier alerts.
+- It goes to everyone with a role, you included. People still waiting for a role, disabled
+  users, and someone outside the company who holds only the Outside designer role don't get it.
+  Someone who joins later doesn't see earlier alerts.
 - Nobody can turn alerts off on the bell. They can turn off the push, in **Notification settings**
   → **Alerts to everyone**.
 - "Read" means they clicked the alert, or **Mark all read**, on the bell.

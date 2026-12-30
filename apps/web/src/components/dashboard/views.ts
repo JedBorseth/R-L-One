@@ -206,6 +206,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "toolingToRepair",
       "sundryPosNotSent",
       "goodsDueToday",
+      "boardToIssue",
       "latePurchaseOrderLines",
       "supplierFollowUps",
       "linesReadyToShip",
@@ -237,18 +238,26 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
   },
 };
 
-/** The dashboard each role opens on. A driver's home is driver mode, so they have none. */
+/**
+ * The dashboard each role opens on. A driver's home is driver mode and an outside designer's is
+ * the item list, so they have none.
+ */
 export const ROLE_DASHBOARD: Record<Role, DashboardId | null> = {
   admin: "overview",
   manager: "overview",
   readonly: "overview",
   sales: "sales",
+  // The order desk takes a job from order to invoice, so it watches every hand-off.
+  orderdesk: "overview",
   estimating: "estimating",
   production: "production",
   shopfloor: "shopfloor",
   purchasing: "purchasing",
+  // Goods in and what is ready to go out are on the purchasing dashboard.
+  warehouse: "purchasing",
   accounts: "accounts",
   driver: null,
+  designer: null,
 };
 
 /**

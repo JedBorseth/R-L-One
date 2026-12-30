@@ -6,8 +6,8 @@ import { callRpc, callTool, handlerAs, pool, staff, toolJson, zz } from "./suppo
 const ME = "zz-mcp@rlpackaging.ca";
 const COLLEAGUE = "zz-mcp-colleague@rlpackaging.ca";
 const sales = handlerAs(() => staff(["sales"]));
-// Accounts see customers but may not change them.
-const viewer = handlerAs(() => staff(["accounts"]));
+// Read-only staff see customers but may not change them.
+const viewer = handlerAs(() => staff(["readonly"]));
 
 const today = businessDate();
 const addDays = (date: string, days: number) =>

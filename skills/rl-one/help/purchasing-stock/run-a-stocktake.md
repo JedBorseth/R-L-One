@@ -13,8 +13,9 @@ Nothing changes stock until you post.
 ## Where
 
 Inventory → **Stocktakes**. Needs `stock.view`. Starting one, counting, importing and cancelling
-need `stock.edit` (Purchasing / Stores, Production / Planning, Manager, Admin). **Post
-adjustments** needs `stock.adjust` (Purchasing / Stores, Manager, Admin).
+need `stock.edit` (Production / Planning, Purchasing, Warehouse / Shipping, Manager, Admin). **Post
+adjustments** needs `stock.adjust` (Production / Planning, Purchasing, Warehouse / Shipping,
+Manager, Admin).
 
 ## 1. Freeze the count list
 
@@ -52,7 +53,7 @@ list.
 
 ## What the stocktake is worth
 
-Values need `costs.view` (Quoting, Purchasing / Stores, Accounts, Manager, Admin); without it
+Values need `costs.view` (Order desk, Quoting, Purchasing, Accounts, Manager, Admin); without it
 they are left out of the screen, the print and the CSV.
 
 - **Counted value** is the stock counted, at each line's unit cost: the count times **Unit

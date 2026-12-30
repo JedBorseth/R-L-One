@@ -12,7 +12,7 @@ Before an invoice is issued it can be corrected freely, with no record needed.
 ## Where
 
 The invoice (page or side sheet) → **Edit**. Shown on an invoice or manual invoice that is
-**To issue**. Needs `invoicing.edit` and `prices.view` (Accounts, Manager, Admin).
+**To issue**. Needs `invoicing.edit` and `prices.view` (Order desk, Accounts, Manager, Admin).
 
 ## Steps
 

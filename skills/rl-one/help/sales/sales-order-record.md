@@ -164,7 +164,8 @@ Shown to staff who may use each item:
 A line with several jobs (a kit) lists these job items under each job's number.
 
 Printing a job sheet releases the job to the floor, so **Print job sheet** is only for
-Production / Planning, Manager and Admin; anyone who can see the order can view the sheet.
+Order desk, Production / Planning, Manager and Admin; anyone who can see the order can view the
+sheet.
 
 ## Good to know
 

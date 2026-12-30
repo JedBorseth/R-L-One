@@ -29,11 +29,11 @@ requote. Greyed while the quote still needs approval or AI checking.
 3. **The job**:
    - **Supply**: Make it here, Buy it in, receive into stock, or Buy it in, the supplier ships it.
      A bought-in item has no board or route and its order line goes to purchasing.
-   - **Board**: the board the job is cut from. Matches for the quoted board are listed first.
-     If "No RL One board matches it", pick one: without it the job can't reach Board to order.
-     For a board [typed on the quote](use-a-board-that-isnt-listed.md), **Add it to the board
-     list** (Managers and Admins) opens filled in from the quote and then picks it. The quote's
-     price doesn't change.
+   - **Board**: the board the job is cut from. Matches for the quoted board are listed first. If "No
+     RL One board matches it", pick one: without it the job can't reach Board to order. For a board
+     [typed on the quote](use-a-board-that-isnt-listed.md), **Add it to the board list** (Quoting,
+     Manager, Admin) opens filled in from the quote and then picks it. The quote's price doesn't
+     change.
    - **Roll grade** (chipboard partitions and sheeter quotes): the roll the job is cut from,
      matched to your [roll grades](../purchasing-stock/roll-grades.md) by name. The job then
      counts in roll demand and can have a roll planned. If the dialog says the grade is added when

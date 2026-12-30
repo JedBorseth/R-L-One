@@ -7,8 +7,9 @@ roles: [production]
 
 # Day one: Production / Planning
 
-With **Production / Planning** you edit jobs and planning, book production, and edit stock parts,
-transfers and allocations. You view every other area, without prices or costs.
+With **Production / Planning** you edit jobs and planning, book production, keep the machines and
+the dies and plates, edit and adjust stock, and plan deliveries and ship. You view every other
+area, without prices or costs.
 
 ## Your dashboard
 
@@ -40,9 +41,11 @@ week."
 
 ## Good to know
 
-- Where a job's board comes from is decided by Purchasing / Stores; ask for that role too if you
+- Where a job's board comes from is decided by Purchasing; ask for that role too if you
   decide board.
-- Machines and the production calendar are under Setup; Admin or Manager change them.
+- Machines and the production calendar are under Setup, and you can change them: machines, the
+  operators' accounts and the shop floor's switches with `machines.edit`, the calendar with
+  `production.edit`.
 
 ## Related
 

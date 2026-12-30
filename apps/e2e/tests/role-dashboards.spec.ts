@@ -109,7 +109,7 @@ test("purchasing sees the goods due in today and what to order", async ({ browse
     await page.goto("/");
     const due = queues(page).getByRole("link", { name: /^Goods due in today: / });
     await expect(due).toBeVisible({ timeout: 15_000 });
-    for (const queue of [/^Jobs needing board: /, /^Supplier follow-ups: /, /^Trips today: /]) {
+    for (const queue of [/^Jobs needing board: /, /^Supplier follow-ups: /]) {
       await expect(queues(page).getByRole("link", { name: queue })).toBeVisible();
     }
     await expect(

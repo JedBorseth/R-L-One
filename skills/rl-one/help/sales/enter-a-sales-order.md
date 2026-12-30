@@ -14,8 +14,7 @@ and job (works order); the whole order is saved together or not at all.
 
 Sales → Sales orders → **New order**. Also **New order** on a customer's record (the customer is
 filled in), from an item's page (the item is the first line), or **Repeat order** on an earlier
-order ([below](#repeat-an-order)). Needs `orders.edit` (Sales /
-CSR, Manager, Admin).
+order ([below](#repeat-an-order)). Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin).
 
 ## Steps
 

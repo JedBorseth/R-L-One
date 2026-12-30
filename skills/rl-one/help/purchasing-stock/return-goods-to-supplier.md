@@ -13,7 +13,8 @@ replacement or a credit.
 
 ## Where
 
-The GRN's page → **Return** on the line. Needs `purchasing.edit`. All returns are on Reports →
+The GRN's page → **Return** on the line. Needs `goods.receive` (Purchasing, Warehouse /
+Shipping, Manager, Admin). All returns are on Reports →
 **Supplier returns**.
 
 ## Steps

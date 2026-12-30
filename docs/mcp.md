@@ -191,12 +191,12 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | **Estimating** (`estimating.ts`) | | |
 | `listStyles` / `getStyle`, `listFlutes`, `listMaterials` | signed in | box styles, flutes, board grades |
 | `listSpecs` / `searchSpecsBySize` / `getSpec` | `estimating.view` | specs by number or text; near a size; one spec |
-| `searchQuotesBySize` | `estimating.view` | quotes not yet made into items near a size, without prices |
+| `searchQuotesBySize` | `quotes.view` | quotes not yet made into items near a size, without prices |
 | `getQuoteRequest` | `sales.view` | one quote request, with who asked and its quotes |
 | `listSpecSamples` | `estimating.view` | sample requests, when each was sent, and the customer's answers |
 | `listQuoteRequests` | `sales.view` | what people asked us to price, who has it and by when, with the quotes started from each |
-| `listQuotes` / `getQuote` / `summarizeQuotes` | `estimating.view` | quotes by status, customer or date; one in full; pipeline, won, and lost by reason |
-| `listQuoteApprovals` | `listQuotes` (`estimating.view`), `approvalStatus` fixed to submitted | quotes waiting for an approver; deciding stays on screen |
+| `listQuotes` / `getQuote` / `summarizeQuotes` | `quotes.view` | quotes by status, customer or date; one in full; pipeline, won, and lost by reason |
+| `listQuoteApprovals` | `listQuotes` (`quotes.view`), `approvalStatus` fixed to submitted | quotes waiting for an approver; deciding stays on screen |
 | `listCustomerPrices` / `listCustomerPriceHistory` | `prices.view` | a customer's price lists; price changes |
 | `listStockSheets` | `estimating.view` | free stock sheets of one board |
 | **Orders and invoices** (`orders.ts`) | | |
@@ -217,7 +217,7 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `weekCrew`, `runningTimers` | `production.view` | who is on which machine; what is running now |
 | `listOutwork` | `production.view` | work with suppliers, and what is still to order |
 | `productionReport`, `productionDowntime`, `productionWaste`, `productionOee` | `production.view` | what was made; down hours; scrap; OEE |
-| `listTooling` / `getTooling` | `production.view` | dies and plates |
+| `listTooling` / `getTooling` | `tooling.view` | dies and plates |
 | `listDieTypes` | signed in | the die types a die can be (Setup > Die types) |
 | `listFloorProblems` | `production.view` | problems reported from the tablets, and who answered |
 | **Purchasing** (`purchasing.ts`) | | |
@@ -283,10 +283,10 @@ They need `rlone:write`.
 | `replanWorksOrder`, `rescheduleArrears`, `acceptPlanSuggestions` | `production.edit` | re-plans a job from a day; moves late steps to one day; plans steps on their suggested days |
 | `updateWorksOrder` | `production.edit` | a job's quantity, due date and notes, and whether it is rush |
 | `holdWorksOrder` / `releaseWorksOrder` | `production.edit` | puts a job on hold with a reason; takes it off |
-| `flagToolingRepair` / `markToolingRepaired` | `production.edit` | marks a die or plate as needing repair; clears it |
+| `flagToolingRepair` / `markToolingRepaired` | `tooling.edit` | marks a die or plate as needing repair; clears it |
 | `answerFloorProblem` | `production.view` | answers a problem reported from the floor |
-| `createTooling` / `updateTooling` / `retireTooling` | `production.edit` | adds, changes or retires a die or plate |
-| `linkToolingSpec` | `production.edit` | names a die or plate on an item, or takes it off |
+| `createTooling` / `updateTooling` / `retireTooling` | `tooling.edit` | adds, changes or retires a die or plate |
+| `linkToolingSpec` | `tooling.edit` | names a die or plate on an item, or takes it off |
 | `setPurchaseOrderLineDueDate` | `updatePurchaseOrderLine` (`purchasing.edit`), `only` the date | a PO line's due date; refused while the PO is locked (printed or sent) |
 | `setPurchaseOrderLineAcknowledged` | `purchasing.edit` | records or clears the supplier's acknowledgement |
 | `clearPurchaseFollowUp` | `purchasing.edit` | clears a supplier follow-up; can't be undone |
@@ -300,7 +300,7 @@ They need `rlone:write`.
 | `setReadyForPickup` | `despatch.edit` | says a pickup is packed and waiting, or not |
 | `saveTaxCode` | `upsertReferenceCode` (`setup.edit` for tax codes), kind `tax_code` | adds or changes a tax code and its rate and components |
 | `setReferenceCodeActive` | `setup.edit` | retires or restores a code in any code table |
-| `applySupplierPriceChange` | `setup.edit` | raises or lowers a supplier's board prices (not idempotent) |
+| `applySupplierPriceChange` | `rates.edit` | raises or lowers a supplier's board prices (not idempotent) |
 
 `previewOrderLineAmendment`, `listOrderItems` and `previewOrderLine` change nothing, but their RPCs
 need an edit permission, so they count as writes: they need `rlone:write` too.

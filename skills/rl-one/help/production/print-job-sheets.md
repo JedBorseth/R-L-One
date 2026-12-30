@@ -17,12 +17,12 @@ job to the floor.
   They print **grouped by docket type** (all the box dockets, then laminated, and so on), so each
   coloured card goes in the printer once. To print one type at a time, pick it under **Dockets
   to print**, for example **Box dockets (4)**. The choice shows when the jobs have more than one type.
-- From a sales order: click the line → **Print job sheet** (Production / Planning, Manager and
-  Admin only). It opens the same print page. Anyone who can see the order can **View job sheet**
-  there instead, which opens the docket beside the order and records nothing; see
-  [A sales order](../sales/sales-order-record.md#a-lines-job).
+- From a sales order: click the line → **Print job sheet** (Order desk, Production / Planning,
+  Manager and Admin only). It opens the same print page. Anyone who can see the order can **View job
+  sheet** there instead, which opens the docket beside the order and records nothing; see [A sales
+  order](../sales/sales-order-record.md#a-lines-job).
 
-Anyone who can see production can print. Only staff with `production.edit` (Production /
+Anyone who can see production can print. Only staff with `production.edit` (Order desk, Production /
 Planning, Manager, Admin) record the print.
 
 ## From the shop floor tablet
@@ -30,8 +30,8 @@ Planning, Manager, Admin) record the print.
 On an open job, press **Print job sheet** (or **Reprint job sheet**). The sheet opens and the
 print dialog opens by itself; **Back to the machine** returns to the tablet.
 
-- The first print releases the job to the floor, so only Production / Planning, Manager and
-  Admin can print a sheet that has never been printed. An operator's button is greyed out until
+- The first print releases the job to the floor, so only Order desk, Production / Planning, Manager
+  and Admin can print a sheet that has never been printed. An operator's button is greyed out until
   then ("Not released to the floor yet").
 - Once released, operators can reprint it as often as they need.
 

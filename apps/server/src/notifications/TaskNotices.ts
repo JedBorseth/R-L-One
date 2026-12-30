@@ -56,7 +56,7 @@ const recordOf = (task: TaskRow) =>
         recordKey: String(task.quoteNo),
         recordLabel: `Quote ${task.quoteNo} · ${task.customerName}`,
         path: `/quotes/${task.quoteNo}`,
-        permission: "estimating.view" as Permission,
+        permission: "quotes.view" as Permission,
       }
     : {
         recordKind: "customer" as const,

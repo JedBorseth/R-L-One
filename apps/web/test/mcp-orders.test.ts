@@ -428,7 +428,7 @@ describe("the MCP order changes", () => {
 
   it("add a note to an order", async () => {
     const placed = await order(await item(await customer()), day(10));
-    await toolJson(as("purchasing"), "addOrderNote", {
+    await toolJson(as("production"), "addOrderNote", {
       orderNo: placed.orderNo,
       note: "ZZ ships on the early truck",
     });

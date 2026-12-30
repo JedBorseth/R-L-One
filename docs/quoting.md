@@ -280,7 +280,7 @@ date, typed over the open quote, whose unsaved edits stay.
   supplier or price. It replaces an older **Your $/MSF** (and a custom quote's $/sheet): the
   form hides those fields while the board is custom and the engines ignore them. Quotes without
   `custom` read and price exactly as they did.
-- **For everyone** (`addBoard`, `setup.edit`; staff without it don't see the choice). One board is
+- **For everyone** (`addBoard`, `rates.edit`; staff without it don't see the choice). One board is
   three records: the grade (`materials`), the supplier's price for it (`supplier_materials`)
   and a row in the supplier's price book, made in one transaction by `BoardList` through the
   repos those screens use. It uses the records that exist: a grade is the same board when its
@@ -371,7 +371,7 @@ lands on real machines.
 books) follows the bank's daily average rate (Valet series FXUSDCAD) plus a buffer while
 `fxAuto` is on, the default. The backend worker fetches the latest rate every day at 22:15 UTC (a Cron Trigger,
 `FX_REFRESH_CRON` in `apps/server/src/worker.ts`), after the bank publishes it by 16:30
-Eastern; staff with `setup.edit` can fetch it at once with `refreshFxRate`. Each business day's
+Eastern; staff with `rates.edit` can fetch it at once with `refreshFxRate`. Each business day's
 rate is saved in `fx_rates` as the bank published it, and the latest one plus the buffer is
 written to `fxUSDCAD` (`FxRateRepo`, `BankOfCanada`). The buffer (`fxBufferPct`, 0 to 20%,
 default 0) is the owner's cushion (2026-12-18): RL never buys US dollars at the bank's own
@@ -720,7 +720,7 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
   every other active board after; a quote that priced a board with no match on file cannot be
   converted until one is picked. Where nothing matches (a board typed on the quote, or a book's
   board nobody has entered), the preview carries the quoted `board` and the dialog offers **Add
-  it to the board list**, filled in from the quote, to staff with `setup.edit`: `addBoard` with
+  it to the board list**, filled in from the quote, to staff with `rates.edit`: `addBoard` with
   `onlyMissing`, which makes the grade and the supplier's price and leaves a price already
   listed alone. The new grade is then picked; the quote's price does not change. Kits need none.
 - **The roll grade.** A chipboard partition or a sheeter quote is cut from a roll

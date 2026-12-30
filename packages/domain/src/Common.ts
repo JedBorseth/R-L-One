@@ -159,6 +159,16 @@ const staffEmailPattern = new RegExp(`^[a-z0-9._%+'-]+@${STAFF_EMAIL_DOMAIN.repl
 /** A member of staff by their work email (lower case). They need not have signed in yet. */
 export const StaffEmail = Schema.String.pipe(Schema.check(Schema.isPattern(staffEmailPattern)));
 
+/**
+ * The address someone signs in with (lower case): a member of staff's work email, or the
+ * address of someone outside the company an admin lets in (docs/auth.md, "People outside the
+ * company").
+ */
+export const SignInEmail = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/)),
+  Schema.check(Schema.isMaxLength(254)),
+);
+
 /** Options for list endpoints. `limit` defaults to 100 and is capped at 500 by the server. */
 export const Paging = {
   limit: Schema.optionalKey(PositiveInt),

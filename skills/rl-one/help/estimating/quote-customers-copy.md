@@ -19,11 +19,10 @@ PDF ([Send a quote](send-a-quote.md)).
 
 ## Where
 
-On a quote, **Print**. Several of one customer's quotes on one document: tick them on the
-[quotes list](quotes-list.md) or the customer record's **Quotes** tab and click **Print
-together**, or use **Add more quotes from this customer** on a quote's copy. Needs
-`prices.view` (Sales / CSR, Quoting, Accounts, Manager, Admin) and the quote workings, so in
-practice Sales / CSR, Quoting, Manager and Admin.
+On a quote, **Print**. Several of one customer's quotes on one document: tick them on the [quotes
+list](quotes-list.md) or the customer record's **Quotes** tab and click **Print together**, or use
+**Add more quotes from this customer** on a quote's copy. Needs `prices.view` (Sales / CSR, Order
+desk, Quoting, Accounts, Manager, Admin).
 
 ## What is on it
 

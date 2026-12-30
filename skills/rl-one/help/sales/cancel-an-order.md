@@ -14,7 +14,7 @@ line is cancelled or none is.
 ## Where
 
 Sales → Sales orders → the order → **More order actions** (the three dots) → **Cancel order…**.
-Only on an open order. Needs `orders.edit` (Sales / CSR, Manager, Admin).
+Only on an open order. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin).
 
 ## Steps
 

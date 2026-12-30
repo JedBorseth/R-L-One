@@ -14,7 +14,7 @@ stock) are added here.
 ## Where
 
 Inventory → **New part**; Inventory → Board inventory → **New sheet size**; **Edit part** on a part. Needs
-`stock.edit` (Purchasing / Stores, Production / Planning, Manager, Admin).
+`stock.edit` (Production / Planning, Purchasing, Warehouse / Shipping, Manager, Admin).
 
 ## Add a part
 

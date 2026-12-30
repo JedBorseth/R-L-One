@@ -12,8 +12,8 @@ price at each quantity; saving stores the server's own run of the same sums.
 
 ## Where
 
-Sales → Quotes → click a quote, or **New quote**. Needs `estimating.view` to open; changing it
-needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
+Sales → Quotes → click a quote, or **New quote**. Needs `quotes.view` to open; changing it
+needs `estimating.edit` (Sales / CSR, Order desk, Quoting, Manager, Admin).
 
 ## New quote
 

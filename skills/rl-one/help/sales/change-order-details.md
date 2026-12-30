@@ -12,8 +12,8 @@ late, a new delivery address, or what a line prints on documents.
 
 ## Where
 
-Sales → Sales orders → the order. Needs `orders.edit` (Sales / CSR, Manager, Admin). Not on a
-cancelled order.
+Sales → Sales orders → the order. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin). Not
+on a cancelled order.
 
 ## The customer's PO
 
@@ -54,8 +54,8 @@ its own price list. A line with a **Ship to** of its own stays where it is.
    - **Ship to**: where this line goes when not where the order goes. **Same as the order** puts
      it back. The price stays as it is;
    - **Description on documents**;
-   - **Price per pallet** (needs `prices.edit`: Manager, Admin): billed for the pallets each
-     shipment uses; 0 for free, blank for no pallet charge;
+   - **Price per pallet** (needs `orders.edit` and `prices.edit`: Order desk, Manager, Admin):
+     billed for the pallets each shipment uses; 0 for free, blank for no pallet charge;
    - **Flags**: **Exact quantity** (ship no more than ordered: no over/under allowance),
      **Disposable pallets**, **V on flats**, and **Rush** (goes before others: shown on its job,
      the plan, the tablets, the job sheet and the delivery board; it moves no dates).

@@ -45,10 +45,10 @@ has no type, so it shows only the flags given to it on its own page.
 
 ## Give one item extra flags
 
-On the [item page](item-page.md), click **Flags** beside the item number (needs
-`estimating.edit`: Sales / CSR, Quoting, Manager, Admin). Click a flag to add it to this item
-or take it off. The flags its type gives it show as *from its type*; change those on this
-setup page. **Printed** is not given to any type at the start, so add it to printed items here.
+On the [item page](item-page.md), click **Flags** beside the item number (needs `estimating.edit`:
+Sales / CSR, Order desk, Quoting, Manager, Admin). Click a flag to add it to this item or take it
+off. The flags its type gives it show as *from its type*; change those on this setup page.
+**Printed** is not given to any type at the start, so add it to printed items here.
 
 ## Where flags show
 

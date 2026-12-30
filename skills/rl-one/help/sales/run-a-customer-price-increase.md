@@ -13,8 +13,8 @@ from that day.
 
 ## Where
 
-Sales → Pricing → **Price increases** → **Customer increase**. Needs `prices.edit` (Quoting, Manager,
-Admin).
+Sales → Pricing → **Price increases** → **Customer increase**. Needs `prices.edit` (Order desk,
+Quoting, Manager, Admin).
 
 ## Steps
 

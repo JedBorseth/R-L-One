@@ -313,7 +313,14 @@ layer(TestLive)("queues", (it) => {
       const buyer = yield* client.workQueues({ asOf: today }).pipe(asRoles(["purchasing"]));
       expect(buyer.jobsNeedingBoard).not.toBeNull();
       expect(buyer.latePurchaseOrderLines).not.toBeNull();
-      expect(buyer.linesReadyToShip).not.toBeNull();
+      // Shipping is the warehouse's and planning's, not the buyer's.
+      expect(buyer.linesReadyToShip).toBeNull();
+      expect(yield* client.workQueues({ asOf: today }).pipe(asRoles(["warehouse"]))).toMatchObject({
+        linesReadyToShip: expect.any(Number),
+        goodsDueToday: expect.any(Number),
+        boardToIssue: expect.any(Number),
+        latePurchaseOrderLines: null,
+      });
       expect(buyer.quotesToApprove).toBeNull();
       expect(buyer.ordersToAcknowledge).toBeNull();
       expect(buyer.floorProblemsOpen).not.toBeNull();
@@ -354,8 +361,14 @@ layer(TestLive)("queues", (it) => {
       const buyer = yield* queues(["purchasing"]);
       expect(buyer.goodsDueToday).not.toBeNull();
       expect(buyer.supplierFollowUps).not.toBeNull();
-      expect(buyer.tripsToday).not.toBeNull();
+      expect(buyer.tripsToday).toBeNull();
       expect(buyer.supplierInvoicesToPost).toBeNull();
+
+      // Goods in, board to issue and what goes out are the warehouse's.
+      const warehouse = yield* queues(["warehouse"]);
+      expect(warehouse.goodsDueToday).not.toBeNull();
+      expect(warehouse.tripsToday).not.toBeNull();
+      expect(warehouse.supplierFollowUps).toBeNull();
 
       const accounts = yield* queues(["accounts"]);
       expect(accounts.invoicesToIssue).not.toBeNull();

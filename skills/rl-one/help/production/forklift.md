@@ -19,7 +19,8 @@ It is off for every machine until a manager turns it on, so it can start on one 
 2. Under **Sheet requests**, switch on the machine. A machine with sizes (the Jumbo, the
    AOPACK) is one switch, for its tablet.
 
-Needs `setup.edit` (Manager, Admin). While a machine is off its tablet shows nothing new. The
+Needs `machines.edit` (Production / Planning, Manager, Admin). While a machine is off its tablet
+shows nothing new. The
 Forklift screen works either way and marks the machines that **Take requests**.
 
 ## Ask for sheets (operators)
@@ -64,8 +65,8 @@ it only when the forklift is stopped.
 - **Turn sound on** to chime when a new request comes in. The tablet remembers it.
 - **Deliveries coming in** opens the forklift view of Expected deliveries (with `stock.view`).
 
-Pressing **Got it** or **Delivered** needs `production.book` or `stock.edit` (Shop floor,
-Purchasing / Stores, Production / Planning).
+Pressing **Got it** or **Delivered** needs `production.book` or `stock.edit` (Production / Planning,
+Shop floor, Purchasing, Warehouse / Shipping).
 
 ## Good to know
 

@@ -11,12 +11,12 @@ Some information is hidden from people who don't need them. Where you can't see
 them, the field is blank or left out, everywhere: screens, lists, CSV exports, History,
 printed documents and Claude.
 
-| | Admin | Manager | Sales | Quoting | Production | Shop floor | Purchasing | Accounts | Read-only | Driver |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Selling prices | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | |
-| Margins on quotes and items | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | |
-| Costs, supplier prices | ✓ | ✓ | | ✓ | | | ✓ | ✓ | | |
-| Customer contact details | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | own trips |
+| | Admin | Manager | Sales | Order desk | Quoting | Production | Shop floor | Purchasing | Warehouse | Accounts | Read-only | Driver | Outside designer |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Selling prices | ✓ | ✓ | ✓ | ✓ | ✓ | | | | | ✓ | | | |
+| Margins on quotes and items | ✓ | ✓ | ✓ | ✓ | ✓ | | | | | ✓ | | | |
+| Costs, supplier prices | ✓ | ✓ | | ✓ | ✓ | | | ✓ | | ✓ | | | |
+| Customer contact details | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ | own trips | |
 
 ## Selling prices
 
@@ -50,13 +50,14 @@ Without it:
 - You can't open a proof of delivery (the signed scan shows the address).
 - Files on customers, quotes, orders and BOLs are hidden ([Files](files-on-records.md)).
 - The contact exports aren't offered ([Exports](exports.md)).
-- Customers and CRM aren't in the sidebar (they need **View customers and CRM**, which Shop floor
-  doesn't hold).
+- Customers and CRM aren't in the sidebar (they need **View customers and CRM**, which Shop
+  floor, Warehouse / Shipping and Outside designer don't hold).
+- Quotes aren't in the sidebar either (**View quotes**, which the same three don't hold).
 
 ## Need to see them?
 
 Ask an admin. A shop floor user who loads trucks and needs addresses can be given a second role
-such as Purchasing / Stores ([Getting more access](getting-access.md)).
+such as Warehouse / Shipping ([Getting more access](getting-access.md)).
 
 ## Related
 

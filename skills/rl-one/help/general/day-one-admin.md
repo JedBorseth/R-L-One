@@ -23,8 +23,9 @@ The **Overview** dashboard: "Here's how the plant and the order book look today.
 
 ## What admins do
 
-1. **Let new staff in**: add them by work email, or give them a role once they've signed in
-   ([Give someone a role](give-someone-a-role.md)).
+1. **Let new staff in**: add them by email, or give them a role once they've signed in
+   ([Give someone a role](give-someone-a-role.md)). Someone outside the company, such as an
+   outside designer, is added the same way and can hold only the Outside designer role.
 2. **Disable leavers** at once ([Disable or enable a user](disable-a-user.md)).
 3. **Set preferences and access hours** ([User preferences](user-preferences.md),
    [Access hours](access-hours.md)).

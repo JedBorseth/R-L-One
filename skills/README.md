@@ -65,8 +65,8 @@ Rules:
   `RPC_PERMISSIONS`. If the app doesn't do something yet, say so plainly or leave it out.
 - **Front matter**: `title`, `summary` (one line, used in the index), `screens` (the route
   paths the page covers, as in nav.ts and the route tree, `$param` for parameters), `roles`
-  (from `packages/domain/src/Permissions.ts`: admin, manager, sales, estimating, production,
-  shopfloor, purchasing, accounts, readonly, driver).
+  (from `packages/domain/src/Permissions.ts`: admin, manager, sales, orderdesk, estimating,
+  production, shopfloor, purchasing, warehouse, accounts, readonly, driver, designer).
 - **Shop language.** Sizes in decimal inches (12.375"; RL One stores sixteenths). Board is width and
   length, never deckle/chop, never millimetres. Customers and suppliers by code.
 - **No live business data.** Examples use made-up `ZZ` codes (customer `ZZACME`, item

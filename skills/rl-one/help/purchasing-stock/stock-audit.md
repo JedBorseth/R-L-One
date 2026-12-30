@@ -18,8 +18,9 @@ link here.
 ## Changing stock
 
 The audit only shows movements. To correct a quantity, click **Adjust stock** at the top (needs
-`stock.adjust`: Purchasing / Stores, Manager or Admin; without it the page says so). See
-[Adjust stock](adjust-stock.md); the adjustment then shows here as an **Adjustment**.
+`stock.adjust`: Production / Planning, Purchasing, Warehouse / Shipping, Manager or Admin; without
+it the page says so). See [Adjust stock](adjust-stock.md); the adjustment then shows here as an
+**Adjustment**.
 
 ## Filters and columns
 

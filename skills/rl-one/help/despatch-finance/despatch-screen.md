@@ -13,7 +13,8 @@ on a BOL. Each BOL made here also raises its invoice.
 ## Where
 
 Delivery and invoicing → **Shipping**. Anyone with `despatch.view` can look; ticking lines and
-shipping needs `despatch.edit` (Purchasing / Stores, Manager, Admin).
+shipping needs `despatch.edit` (Order desk, Production / Planning, Warehouse / Shipping, Manager,
+Admin).
 
 ## What's on it
 

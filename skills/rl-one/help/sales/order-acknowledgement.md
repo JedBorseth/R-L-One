@@ -16,8 +16,8 @@ to which address and under which PO. Send it after entering an order, and again 
   **Acknowledgement** once sent). The order-entered page links to it too.
 - A batch: Sales → Sales orders → **Print acknowledgements**.
 
-Viewing needs `orders.view`; **Mark sent** needs `orders.edit` (Sales / CSR, Manager, Admin).
-Staff without `prices.view` see it without prices.
+Viewing needs `orders.view`; **Mark sent** needs `orders.edit` (Sales / CSR, Order desk, Manager,
+Admin). Staff without `prices.view` see it without prices.
 
 ## One order
 

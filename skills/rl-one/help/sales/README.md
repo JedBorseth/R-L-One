@@ -15,12 +15,15 @@ in the same sidebar section but have their own guide: [Quoting and items](../est
 
 - **Sales / CSR** (`sales` role): customers, contacts, CRM, orders, status links. Sees selling
   prices but can't change price lists.
-- **Quoting**: changes customer prices, runs price increases, approves deliver-to prices.
-- **Accounts**: reads customers and orders, sees prices, lets an account on stop through with a
-  credit override.
+- **Order desk**: everything Sales / CSR does, and changes customer prices.
+- **Quoting**: customers, contacts and CRM; changes customer prices, runs price increases,
+  approves deliver-to prices.
+- **Accounts**: keeps customers' accounts, sets their credit status, credit limit and payment
+  terms, sees prices and orders, and lets an account on stop through with a credit override.
 - **Manager / Admin**: everything here.
 - **Production, Purchasing, Read-only**: can look at customers and orders, without prices
-  (Purchasing sees costs). **Shop floor** can see orders but not customers.
+  (Purchasing sees costs). **Shop floor** and **Warehouse / Shipping** can see orders but not
+  customers.
 
 ## Pages
 

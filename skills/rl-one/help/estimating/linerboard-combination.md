@@ -17,7 +17,7 @@ the board that comes in.
 ## Where it lives
 
 - **On the board grade** (Setup → Board and styles → **Board grades**, edit the grade): every item on the grade
-  shares it. Enter it here when the grade always has the same make-up. Needs `setup.edit`.
+  shares it. Enter it here when the grade always has the same make-up. Needs `rates.edit`.
 - **On one item** (the item's **Edit** → **Board** → **Linerboard combination** → **This item's
   own, for a special board**): for a special board on that item only. It wins over the grade's.
 - **On a quote**, in **+ Add a board that isn't listed** → **+ Linerboard combination**: it stays

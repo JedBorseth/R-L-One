@@ -1,5 +1,7 @@
 import { describe, expect, layer } from "@effect/vitest";
 import {
+  OUTSIDE_ROLES,
+  type Permission,
   permissionsFor,
   plantTimeOfDay,
   RlOneRpcs,
@@ -43,10 +45,30 @@ const as = (user: StaffUser) =>
 
 layer(RpcHandlers.pipe(Layer.provideMerge(SqlLive)))("roles and permissions", (it) => {
   describe("enforcement", () => {
-    it("keeps customer contact details from the shop floor alone", () => {
-      // The plant owner's rule: operators see customer names, not their contact details.
+    it("keeps customer contact details from the shop floor and the outside designer alone", () => {
+      // The plant owner's rule: operators see customer names, not their contact details. Nor
+      // does someone outside the company.
       const without = ROLES.filter((r) => !permissionsFor([r]).includes("contacts.view"));
-      expect(without).toEqual(["shopfloor"]);
+      expect(without).toEqual(["shopfloor", "designer"]);
+    });
+
+    it("keeps quotes, prices and costs to the office", () => {
+      const holding = (permission: Permission) =>
+        ROLES.filter((r) => permissionsFor([r]).includes(permission));
+      for (const role of ["shopfloor", "warehouse", "driver", "designer"] as const) {
+        for (const permission of ["quotes.view", "prices.view", "costs.view"] as const) {
+          expect(holding(permission), `${role} ${permission}`).not.toContain(role);
+        }
+      }
+      // Someone outside the company sees items and keeps dies, plates and drawings: no more.
+      expect(permissionsFor(OUTSIDE_ROLES)).toEqual([
+        "estimating.view",
+        "tooling.view",
+        "tooling.edit",
+      ]);
+      // An account's credit terms are accounting's; the rates quotes are priced from, quoting's.
+      expect(holding("credit.edit")).toEqual(["admin", "manager", "accounts"]);
+      expect(holding("rates.edit")).toEqual(["admin", "manager", "estimating"]);
     });
 
     it.effect("lets a role call what it grants and refuses the rest", () =>
@@ -171,6 +193,57 @@ layer(RpcHandlers.pipe(Layer.provideMerge(SqlLive)))("roles and permissions", (i
           .setExpectedStaffRoles({ email, roles: ["admin"] })
           .pipe(as(manager), Effect.flip);
         expect(forbidden).toMatchObject({ _tag: "Forbidden", permission: "users.manage" });
+      }),
+    );
+
+    it.effect("gives an address outside the company an outside role and no other", () =>
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(RlOneRpcs);
+        const sql = yield* SqlClient.SqlClient;
+        const admin = yield* makeUser(["admin"]);
+        const tag = zz("O").toLowerCase();
+        const email = `zz-${tag}@zz-outside.example`;
+
+        const staffRole = yield* client
+          .setExpectedStaffRoles({ email, roles: ["designer", "readonly"] })
+          .pipe(as(admin), Effect.flip);
+        expect(staffRole._tag).toBe("ValidationFailed");
+        yield* client.setExpectedStaffRoles({ email, roles: ["designer"] }).pipe(as(admin));
+        // The database draws the same line, whatever writes to it.
+        yield* sql
+          .withTransaction(
+            sql`INSERT INTO expected_staff_roles (email, role) VALUES (${email}, 'sales')`,
+          )
+          .pipe(Effect.flip);
+        expect(
+          (yield* client.listExpectedStaff().pipe(as(admin))).find((p) => p.email === email)?.roles,
+        ).toEqual(["designer"]);
+
+        // Only a listed address gets an account: the database refuses any other.
+        const account = (address: string) => sql`
+          INSERT INTO auth_user (id, name, email, email_verified)
+          VALUES (${`zz-${address}`}, ${`ZZ ${tag}`}, ${address}, true)
+        `;
+        yield* sql.withTransaction(account(`zz-x${tag}@zz-outside.example`)).pipe(Effect.flip);
+        yield* account(email);
+        const id = `zz-${email}`;
+        yield* sql`DELETE FROM expected_staff_roles WHERE email = ${email}`;
+
+        // Once they have signed in, the same holds for the roles in the Users list.
+        const refused = yield* client
+          .setStaffRoles({ userId: id, roles: ["designer", "readonly"] })
+          .pipe(as(admin), Effect.flip);
+        expect(refused._tag).toBe("ValidationFailed");
+        const granted = yield* client
+          .setStaffRoles({ userId: id, roles: ["designer"] })
+          .pipe(as(admin));
+        expect(granted.roles).toEqual(["designer"]);
+        // A company address may hold it too, beside its own roles.
+        const staff = yield* makeUser(["sales"]);
+        const both = yield* client
+          .setStaffRoles({ userId: staff.id, roles: ["sales", "designer"] })
+          .pipe(as(admin));
+        expect(both.roles).toEqual(["sales", "designer"]);
       }),
     );
 

@@ -15,9 +15,8 @@ an email.
 ## Where
 
 Purchasing → **Supplier quote requests**. Needs `purchasing.view`; making, sending and entering
-replies need `purchasing.edit` or `estimating.edit` (Purchasing, Quoting,
-Sales / CSR, Manager, Admin). Entering
-or seeing the prices that come back needs `costs.view`.
+replies need `purchasing.edit` or `estimating.edit` (Sales / CSR, Order desk, Quoting, Purchasing,
+Manager, Admin). Entering or seeing the prices that come back needs `costs.view`.
 
 ## Steps
 
@@ -56,8 +55,8 @@ Once a reply is saved, click **Use these prices** on the request.
    grade and flute, and confirm. The quote's board is now at that price.
 
 **Add to the board list** puts the price in the supplier's price book for everyone instead (needs
-`setup.edit`: Manager, Admin). Only a draft quote can take a price: requote a sent one first. A price
-for finished pieces or a service, not board, is typed on the quote by hand.
+`rates.edit`: Quoting, Manager, Admin). Only a draft quote can take a price: requote a sent one
+first. A price for finished pieces or a service, not board, is typed on the quote by hand.
 
 ## The list
 

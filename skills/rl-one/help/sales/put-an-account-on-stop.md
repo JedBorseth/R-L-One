@@ -12,14 +12,15 @@ stop** blocks anything: an account on stop can't take a new order or a shipment.
 
 ## Where
 
-Sales → Customers → the account → **Edit** → **Credit and terms** → **Credit status**. Changing
-it needs `sales.edit` (Sales / CSR, Manager, Admin).
+Sales → Customers → the account → **Edit** → **Credit, tax and trading** → **Credit status**.
+Changing it, the credit limit or the payment terms needs `credit.edit` (Accounts, Manager,
+Admin). Everyone else who can edit customers sees the three fields greyed out: ask Accounts.
 
 ## Steps
 
 1. Open the account and press **Edit**.
-2. Under **Credit and terms**, pick the **Credit status**. Set the **Credit limit** too if it has
-   changed.
+2. Under **Credit, tax and trading**, pick the **Credit status**. Set the **Credit limit** too if
+   it has changed.
 3. Press **Save**.
 
 To lift a stop, set the status back to **Clear** (or whatever applies) the same way.

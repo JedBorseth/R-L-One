@@ -148,7 +148,7 @@ The owner's daily figures, under the work queues:
 
 Everyone who sees production gets downtime and efficiency. On-time shipping needs the right
 to view shipments. Quotes won and revenue per labour hour need the right to see selling prices, so Shop floor,
-Production, Purchasing and Read-only never get them.
+Production, Purchasing, Warehouse / Shipping and Read-only never get them.
 
 ## Good to know
 

@@ -29,9 +29,9 @@ describe("dashboards", () => {
     expect(pickDashboard(["sales"], undefined)).toBe("sales");
   });
 
-  it("gives every role but the driver a dashboard, and every queue a place", () => {
+  it("gives every role but the driver and the outside designer a dashboard, and every queue a place", () => {
     for (const role of ROLES) {
-      expect(ROLE_DASHBOARD[role] === null).toBe(role === "driver");
+      expect(ROLE_DASHBOARD[role] === null).toBe(role === "driver" || role === "designer");
     }
     const shown = new Set(DASHBOARD_IDS.flatMap((id) => DASHBOARDS[id].queues));
     expect([...shown].sort()).toEqual(Object.keys(QUEUE_PERMISSIONS).sort());

@@ -14,7 +14,7 @@ worked on is completed as it stands.
 ## Where
 
 Sales → Sales orders → the order → click the line → **Cancel line…**. Needs `orders.edit`
-(Sales / CSR, Manager, Admin).
+(Sales / CSR, Order desk, Manager, Admin).
 
 To cancel every line at once, see [Cancel an order](cancel-an-order.md).
 

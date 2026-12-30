@@ -18,12 +18,12 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
 
 | Dashboard | For | Says |
 | --- | --- | --- |
-| Overview | Admin, Manager, Read-only | "Here's how the plant and the order book look today." |
+| Overview | Admin, Manager, Order desk, Read-only | "Here's how the plant and the order book look today." |
 | Sales | Sales / CSR | "Your follow-ups, the orders to confirm and what customers are waiting for." |
 | Quoting | Quoting | "Quotes and items waiting on you, and how the pipeline looks." |
 | Production | Production / Planning | "What's behind, what's coming up and how the machines did this week." |
 | Shop floor | Shop floor | "The jobs behind, the board to issue and the work booked to stock." |
-| Purchasing | Purchasing / Stores | "Board and parts to order, goods due in and what's ready to go out." |
+| Purchasing | Purchasing, Warehouse / Shipping | "Board and parts to order, goods due in and what's ready to go out." |
 | Accounts | Accounts | "Invoices to issue and post, the period you're in and who's on stop." |
 
 - The line in "Says" shows only with [compact view](find-your-way-around.md#compact-view) off.
@@ -32,7 +32,11 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
   the roles are listed (Sales before Production). Click a tab to switch.
 - **Admins and managers** get every dashboard as a tab, starting on Overview.
 - RL One remembers the tab you picked last, on that computer, and opens on it next time.
-- **Drivers** have no dashboard: RL One opens on driver mode.
+- **Drivers** have no dashboard: RL One opens on driver mode. An **Outside designer** has none
+  either: RL One opens on the Items list.
+- **Order desk** opens on Overview, with every hand-off from quote to invoice. **Warehouse /
+  Shipping** opens on Purchasing and sees the queues it can clear there (goods due in, lines
+  ready to ship, trips, proofs of delivery), not the buying ones.
 
 ## What's on it
 

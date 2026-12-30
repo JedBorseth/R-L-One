@@ -187,17 +187,21 @@ function SelectField({
   className,
   placeholder,
   options,
+  disabled,
 }: {
   readonly label: ReactNode;
   readonly description?: ReactNode | undefined;
   readonly className?: string | undefined;
   readonly placeholder?: string;
   readonly options: ReadonlyArray<{ readonly value: string; readonly label: string }>;
+  /** Shown but not changeable, for a setting someone else keeps. */
+  readonly disabled?: boolean | undefined;
 }) {
   const field = useFieldContext<string>();
   return (
     <FieldShell label={label} description={description} className={className}>
       <Select
+        disabled={disabled}
         value={field.state.value ?? ""}
         onValueChange={(v) => {
           field.handleChange(v);

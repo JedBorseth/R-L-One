@@ -12,8 +12,9 @@ form and the credit application have come in by then; RL One records when each d
 
 ## Where
 
-Sales → Customers → the prospect. The **Account opening** panel is on the **Details** tab;
-**Convert to customer** is at the top. Needs `sales.edit` (Sales / CSR, Manager, Admin).
+Sales → Customers → the prospect. The **Account opening** panel is on the **Details** tab; **Convert
+to customer** is at the top. Needs `sales.edit` (Sales / CSR, Order desk, Quoting, Accounts,
+Manager, Admin).
 
 ## Record the paperwork
 

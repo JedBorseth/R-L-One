@@ -8,9 +8,10 @@ roles: [accounts]
 # Day one: Accounts
 
 With **Accounts** you create manual invoices, issue and post invoices, raise credit notes and
-voids, match suppliers' invoices to goods received, amend issued invoices (with a reason), keep the accounting calendar and close periods,
-and give credit overrides for accounts on stop. You see prices and costs and view every other
-area.
+voids, match suppliers' invoices to goods received, amend issued invoices (with a reason), keep
+the accounting calendar and close periods, and give credit overrides for accounts on stop. You keep customers' accounts, and only you,
+Manager and Admin set their credit status, credit limit and payment terms. You see prices and
+costs and view every other area.
 
 ## Your dashboard
 
@@ -31,10 +32,11 @@ The **Accounts** dashboard: "Invoices to issue and post, the period you're in an
    ([Credit a return](../despatch-finance/credit-a-return.md)).
 5. **Match supplier invoices to the goods received**, with their tax, and record suppliers' credit
    notes. Then see what is due, check the **Control totals**, export the lines and mark one or several
-   posted ([Supplier invoices](../purchasing-stock/match-a-supplier-invoice.md)). Purchasing / Stores
-   can match them too.
-6. **Credit overrides** for customers on stop
-   ([Credit overrides](../despatch-finance/credit-overrides.md)).
+   posted ([Supplier invoices](../purchasing-stock/match-a-supplier-invoice.md)). Order desk and
+   Purchasing can match them too.
+6. **Put an account on stop, or lift it**, and set credit limits and payment terms
+   ([Put an account on stop](../sales/put-an-account-on-stop.md)); **credit overrides** for
+   customers on stop ([Credit overrides](../despatch-finance/credit-overrides.md)).
 7. **GST and PST for the return**, charged and paid ([Sales tax](../despatch-finance/sales-tax.md)).
 8. **Close the period** ([Close a period](../despatch-finance/close-a-period.md)).
 

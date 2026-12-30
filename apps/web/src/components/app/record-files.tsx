@@ -9,6 +9,7 @@ import {
   attachmentPreview,
   attachmentUrl,
   canEditAttachments,
+  canUploadAttachments,
   canViewAttachments,
   canViewOriginalQuotes,
   DRAWING_KINDS,
@@ -110,6 +111,10 @@ export function RecordFiles({
       kind={kind}
       recordKey={recordKey}
       canEdit={canEditAttachments(kind, can)}
+      canAdd={
+        canEditAttachments(kind, can) ||
+        (!originalQuote && ADD_ONLY_KINDS.includes(kind) && canUploadAttachments(kind, can))
+      }
       className={className}
       onUploaded={onUploaded}
       title={title}
@@ -119,6 +124,14 @@ export function RecordFiles({
     />
   );
 }
+
+/**
+ * The kinds of record whose add-only permission (`AttachmentKindAccess.upload`) puts Upload on
+ * this panel: whoever keeps dies and plates adds an item's CAD and drawings here, and whoever
+ * receives goods adds the delivery slip and photos of damage. A job's is
+ * for the last-off and problem photos, which have their own buttons.
+ */
+const ADD_ONLY_KINDS: ReadonlyArray<AttachmentKind> = ["spec", "goodsReceipt", "supplierReturn"];
 
 /** A tooling PO line a file can go with: its id and how it is named ("1 · Die for ZZ0001"). */
 export interface PoLineChoice {
@@ -147,6 +160,7 @@ function FilesPanel({
   kind,
   recordKey,
   canEdit,
+  canAdd,
   className,
   onUploaded,
   title,
@@ -156,7 +170,10 @@ function FilesPanel({
 }: {
   readonly kind: AttachmentKind;
   readonly recordKey: string;
+  /** May change and remove the files already here. */
   readonly canEdit: boolean;
+  /** May add files: everyone who can edit, and those who may only add (`ADD_ONLY_KINDS`). */
+  readonly canAdd: boolean;
   readonly poLines?: ReadonlyArray<PoLineChoice> | undefined;
   readonly className?: string | undefined;
   readonly onUploaded?: (() => void) | undefined;
@@ -224,7 +241,7 @@ function FilesPanel({
     if (saved > 0) toast.success(saved === 1 ? "File uploaded" : `${saved} files uploaded`);
   };
 
-  const dropProps = canEdit
+  const dropProps = canAdd
     ? {
         onDragOver: (e: DragEvent) => {
           if (!e.dataTransfer.types.includes("Files")) return;
@@ -251,7 +268,7 @@ function FilesPanel({
           description ?? `Drawings, artwork, POs, photos and other files kept with this ${label}`
         }
         action={
-          canEdit && (
+          canAdd && (
             <div className="flex flex-wrap items-center gap-2">
               {/* A phone or tablet: straight to the camera, as a JPEG that opens in place. */}
               <Button
@@ -278,7 +295,7 @@ function FilesPanel({
           )
         }
       >
-        {canEdit && (
+        {canAdd && (
           <input
             ref={input}
             type="file"
@@ -290,7 +307,7 @@ function FilesPanel({
             onChange={(e) => void send(Array.from(e.target.files ?? []))}
           />
         )}
-        {canEdit && (
+        {canAdd && (
           <input
             ref={camera}
             type="file"
@@ -328,7 +345,7 @@ function FilesPanel({
               const files = all.filter((f) => f.originalQuote === originalQuote);
               return files.length === 0 ? (
                 <p className="text-muted-foreground rounded-lg border border-dashed px-4 py-6 text-center text-sm">
-                  {canEdit ? "No files yet. Drop files here or choose Upload files." : "No files."}
+                  {canAdd ? "No files yet. Drop files here or choose Upload files." : "No files."}
                 </p>
               ) : (
                 <ul className="divide-y" aria-label={originalQuote ? "Original quote" : "Files"}>
@@ -345,7 +362,7 @@ function FilesPanel({
               );
             }}
           </QueryView>
-          {canEdit && (
+          {canAdd && (
             <p className="text-muted-foreground text-xs">
               PDFs, pictures, office documents, artwork (DXF, AI, EPS, SVG, ArtiosCAD) and ZIPs, up
               to {formatSize(ATTACHMENT_MAX_BYTES)} each.

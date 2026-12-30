@@ -12,8 +12,8 @@ back, the order or job that makes them again, and the credit note.
 
 ## Where
 
-Sales → **Complaints**. Needs `orders.view` to read and `orders.edit` (Sales / CSR, Manager,
-Admin) to raise, change, link or close.
+Sales → **Complaints**. Needs `orders.view` to read and `orders.edit` (Sales / CSR, Order desk,
+Manager, Admin) to raise, change, link or close.
 
 A complaint also shows on the order it is about (and on its redo order), its BOL, its return, and
 the customer's **Complaints** tab.

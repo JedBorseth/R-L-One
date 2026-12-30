@@ -200,13 +200,32 @@ const disabledAccount = () =>
   });
 
 const notStaff = () =>
-  new APIError("FORBIDDEN", { message: `Only @${STAFF_EMAIL_DOMAIN} accounts can sign in.` });
+  new APIError("FORBIDDEN", {
+    message: `Only @${STAFF_EMAIL_DOMAIN} accounts, and people an admin has added, can sign in.`,
+  });
+
+/**
+ * Whether `email` may have an account: a company address, or someone outside the company an
+ * admin has added on Setup > Users and roles (docs/auth.md, "People outside the company").
+ * Such a person waits in `expected_staff_roles` until their first sign-in and is an
+ * `auth_user` from then on; the database lets an outside address wait for outside roles only.
+ */
+export const maySignIn = async (pool: Pick<Pool, "query">, email: string): Promise<boolean> => {
+  if (isStaffEmail(email)) return true;
+  const { rows } = await pool.query(
+    `SELECT 1 FROM expected_staff_roles WHERE email = $1
+     UNION ALL SELECT 1 FROM auth_user WHERE email = $1 LIMIT 1`,
+    [email.trim().toLowerCase()],
+  );
+  return rows.length > 0;
+};
 
 /**
  * Better Auth's options. Staff sign in with Microsoft 365 only, locked three ways:
  * the Entra app is single-tenant, `tenantId` makes Better Auth accept tokens from
  * that tenant only, and the user hook refuses any address outside
- * @rlpackaging.ca. There are no passwords and no other providers. A user an admin
+ * @rlpackaging.ca unless an admin has added it (`maySignIn`: a guest of the tenant from
+ * outside the company). There are no passwords and no other providers. A user an admin
  * has disabled can't start a session.
  *
  * Tables are `auth_*` with snake_case columns, created by the `*_auth.sql` and
@@ -314,13 +333,13 @@ export const authOptions = ({
     user: {
       create: {
         before: async (user) => {
-          if (!isStaffEmail(user.email)) throw notStaff();
+          if (!(await maySignIn(pool, user.email))) throw notStaff();
           return { data: { ...user, email: user.email.trim().toLowerCase() } };
         },
       },
       update: {
         before: async (user) => {
-          if (user.email !== undefined && !isStaffEmail(user.email)) throw notStaff();
+          if (user.email !== undefined && !(await maySignIn(pool, user.email))) throw notStaff();
           return { data: user };
         },
       },

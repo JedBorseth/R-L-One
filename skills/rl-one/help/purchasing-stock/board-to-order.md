@@ -13,7 +13,7 @@ proposes for it. Nothing is ordered until you raise the POs.
 ## Where
 
 Purchasing → **To order** → **Board** (the [To order](to-order.md) page's first tab). Needs `costs.view` to open (proposals carry prices);
-raising POs needs `purchasing.edit` (Purchasing / Stores, Manager, Admin); **Use stock
+raising POs needs `purchasing.edit` (Order desk, Purchasing, Manager, Admin); **Use stock
 board** needs `purchasing.decide`.
 
 ## What each line shows

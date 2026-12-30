@@ -13,7 +13,7 @@ instead of cancelling it and entering it again: the order and its jobs keep thei
 ## Where
 
 Sales → Sales orders → the order → **More order actions** (the three dots) → **Change customer…**.
-Needs `orders.edit` (Sales / CSR, Manager, Admin).
+Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin).
 
 ## Steps
 

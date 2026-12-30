@@ -1,11 +1,11 @@
 import { expect, layer } from "@effect/vitest";
-import { IsoDate, StockRpcs } from "@rl-one/domain";
+import { IsoDate, StaffUser, StockRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { StockHandlers } from "../src/stock/handlers.ts";
-import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+import { as, asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
 const decodeWo = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ woNo: Schema.Int })));
 
@@ -299,7 +299,16 @@ layer(testLayer(StockHandlers))("stock RPCs", (it) => {
           quantityDelta: 5,
           reasonText: "count",
         })
-        .pipe(asRoles(["production"]), Effect.flip);
+        .pipe(
+          as(
+            new StaffUser({
+              ...testUser,
+              roles: ["readonly"],
+              permissions: ["stock.view", "stock.edit"],
+            }),
+          ),
+          Effect.flip,
+        );
       expect(adjust).toMatchObject({ _tag: "Forbidden", permission: "stock.adjust" });
 
       const added = yield* client

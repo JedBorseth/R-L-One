@@ -68,7 +68,7 @@ export class RequestNotices extends Context.Service<
             sql,
             sql`(u.id IN (${linked} = ${account.repCode})
                  OR (EXISTS (SELECT 1 FROM staff_roles sr
-                             WHERE sr.user_id = u.id AND sr.role = 'sales')
+                             WHERE sr.user_id = u.id AND sr.role IN ('sales', 'orderdesk'))
                      AND u.id NOT IN (${linked} IS NOT NULL)))`,
           ),
         );

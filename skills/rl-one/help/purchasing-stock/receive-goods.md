@@ -14,9 +14,8 @@ pallets, split over as many pallets as it came on.
 ## Where
 
 The PO's page → **Receive goods** (shown while a line is still to come or complete; not on a
-cancelled PO). Needs
-`purchasing.edit` (Purchasing / Stores, Manager, Admin). For one delivery note covering several
-POs, use [Receive by supplier](receive-by-supplier.md).
+cancelled PO). Needs `goods.receive` (Purchasing, Warehouse / Shipping, Manager, Admin). For one
+delivery note covering several POs, use [Receive by supplier](receive-by-supplier.md).
 
 ## Steps
 
@@ -96,7 +95,8 @@ Sheets a customer sends in for us to work on have no PO. Receive them on the job
 
 1. Open the job. **Customer's sheets** shows on a labour-only job: one whose item names no board of
    ours, isn't bought in and isn't a kit.
-2. Press **Receive sheets** (needs `purchasing.edit`: Purchasing / Stores, Manager, Admin).
+2. Press **Receive sheets** (needs `goods.receive`: Purchasing, Warehouse / Shipping, Manager,
+   Admin).
 3. Type the **Sheets**, the day **Received** (not after today) and, if you like, what they are, the
    customer's slip and a location code.
 4. Press **Receive sheets**.

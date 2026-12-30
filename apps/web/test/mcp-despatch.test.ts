@@ -4,10 +4,10 @@ import { addDays } from "../src/lib/format.ts";
 import { trimTripBoard } from "../src/server/mcp/tools/despatch.ts";
 import { callRpc, callTool, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
 
-// Purchasing / Stores plans despatches (`despatch.edit`); Production only sees them.
 const as = (...roles: ReadonlyArray<Role>) => handlerAs(() => staff(roles));
-const planner = as("purchasing");
-const looker = as("production");
+// Planning plans deliveries; read-only staff look.
+const planner = as("production");
+const looker = as("readonly");
 const today = businessDate();
 
 // biome-ignore lint/suspicious/noExplicitAny: rows of a tool's JSON, checked by each test.
@@ -99,7 +99,7 @@ const truck = async () => {
 const despatch = async (c: { code: string; partId: number }, dueOn: string = today) => {
   const line = await orderLine(c.code, c.partId, dueOn);
   await stock(c.partId, 100);
-  const note = await callRpc(["purchasing"], "createDespatch", {
+  const note = await callRpc(["production"], "createDespatch", {
     customerCode: c.code,
     lines: [{ salesOrderLineId: line.id, quantity: 100 }],
   });
@@ -351,11 +351,11 @@ describe("the MCP despatch tools: trips", () => {
         (t) => t.tripNo,
       );
     expect(await numbers({})).toEqual([tripNo]);
-    await callRpc(["purchasing"], "setTripStatus", { tripNo, status: "dispatched" });
+    await callRpc(["production"], "setTripStatus", { tripNo, status: "dispatched" });
     const left = await callTool(planner, "updateTrip", change);
     expect(left.isError).toBe(true);
     expect(left.text).toContain("InvalidState");
-    await callRpc(["purchasing"], "setTripStatus", { tripNo, status: "done" });
+    await callRpc(["production"], "setTripStatus", { tripNo, status: "done" });
     expect(await numbers({})).toEqual([]);
     expect(await numbers({ status: "done" })).toEqual([tripNo]);
   });
@@ -366,7 +366,7 @@ describe("the MCP despatch tools: what went out and came back", () => {
     const c = await customer();
     const sent = await despatch(c);
     await despatch(c);
-    const back = await callRpc(["purchasing"], "recordCustomerReturn", {
+    const back = await callRpc(["production"], "recordCustomerReturn", {
       despatchNo: sent.despatchNo,
       reason: "damaged",
       lines: [{ despatchLineId: sent.lines[0].id, quantity: 10, disposition: "scrap" }],

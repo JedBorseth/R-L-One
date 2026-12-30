@@ -13,14 +13,19 @@ export const PERMISSIONS = [
   "sales.edit",
   "estimating.view",
   "estimating.edit",
+  "quotes.view",
   "orders.view",
   "orders.edit",
   "production.view",
   "production.edit",
   "production.book",
+  "tooling.view",
+  "tooling.edit",
+  "machines.edit",
   "purchasing.view",
   "purchasing.edit",
   "purchasing.decide",
+  "goods.receive",
   "stock.view",
   "stock.edit",
   "stock.adjust",
@@ -34,8 +39,10 @@ export const PERMISSIONS = [
   "invoices.amend",
   "periods.close",
   "credit.override",
+  "credit.edit",
   "setup.view",
   "setup.edit",
+  "rates.edit",
   "prices.view",
   "prices.edit",
   "costs.view",
@@ -52,16 +59,21 @@ export type Permission = typeof Permission.Type;
 export const PERMISSION_LABELS: Record<Permission, string> = {
   "sales.view": "View customers and CRM",
   "sales.edit": "Edit customers and CRM",
-  "estimating.view": "View items, quotes and samples",
+  "estimating.view": "View items and samples",
   "estimating.edit": "Edit items, quotes and samples",
+  "quotes.view": "View quotes",
   "orders.view": "View sales orders",
   "orders.edit": "Edit sales orders",
   "production.view": "View jobs and planning",
   "production.edit": "Edit jobs and planning",
   "production.book": "Book production",
+  "tooling.view": "View dies and printing plates",
+  "tooling.edit": "Keep dies and printing plates, and add drawings to items",
+  "machines.edit": "Edit machines, operators' sign-ins and the shop floor's settings",
   "purchasing.view": "View suppliers and purchase orders",
-  "purchasing.edit": "Edit suppliers, purchase orders and goods in",
+  "purchasing.edit": "Edit suppliers and purchase orders",
   "purchasing.decide": "Decide board sourcing: stock sheets or order, and from which supplier",
+  "goods.receive": "Receive goods, and return them to the supplier",
   "stock.view": "View stock",
   "stock.edit": "Edit stock parts, transfers and allocations",
   "stock.adjust": "Adjust stock quantities",
@@ -76,8 +88,10 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
     "Amend issued invoices (quantity, price, PO, tax, cost, date, notes), with a reason",
   "periods.close": "Maintain the accounting calendar and close periods",
   "credit.override": "Let one order or shipment through for an account on stop",
+  "credit.edit": "Set a customer's credit status, credit limit and payment terms",
   "setup.view": "View setup tables",
   "setup.edit": "Edit setup tables",
+  "rates.edit": "Edit quoting rates, board prices, board and roll grades and supplier prices",
   "prices.view": "See selling prices",
   "prices.edit": "Change customer prices and price increases",
   "costs.view": "See costs and supplier prices",
@@ -96,13 +110,16 @@ export const ROLES = [
   "admin",
   "manager",
   "sales",
+  "orderdesk",
   "estimating",
   "production",
   "shopfloor",
   "purchasing",
+  "warehouse",
   "accounts",
   "readonly",
   "driver",
+  "designer",
 ] as const;
 
 export const Role = Schema.Literals(ROLES);
@@ -150,12 +167,36 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
       "margins.view",
     ],
   },
-  estimating: {
-    label: "Quoting",
-    description: "Items, quotes, samples and customer prices. Sees prices and costs.",
+  orderdesk: {
+    label: "Order desk",
+    description:
+      "Everything an order passes through: customers, quotes, items, customer prices, orders, purchase orders, job paperwork, shipping and invoices. Sees prices and costs.",
     permissions: [
       ...views,
+      "sales.edit",
       "estimating.edit",
+      "orders.edit",
+      "production.edit",
+      "tooling.edit",
+      "purchasing.edit",
+      "despatch.edit",
+      "invoicing.edit",
+      "invoices.issue",
+      "prices.view",
+      "prices.edit",
+      "costs.view",
+      "margins.view",
+    ],
+  },
+  estimating: {
+    label: "Quoting",
+    description:
+      "Items, quotes, samples, customers and customer prices, and the rates and board prices quotes are worked out from. Sees prices and costs.",
+    permissions: [
+      ...views,
+      "sales.edit",
+      "estimating.edit",
+      "rates.edit",
       "prices.view",
       "prices.edit",
       "costs.view",
@@ -165,48 +206,80 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
   },
   production: {
     label: "Production / Planning",
-    description: "Jobs, planning, bookings and stock.",
-    permissions: [...views, "production.edit", "production.book", "stock.edit"],
+    description:
+      "Jobs, planning, bookings, machines, dies and plates, stock and its adjustments, and planning deliveries.",
+    permissions: [
+      ...views,
+      "production.edit",
+      "production.book",
+      "tooling.edit",
+      "machines.edit",
+      "stock.edit",
+      "stock.adjust",
+      "despatch.edit",
+    ],
   },
   shopfloor: {
     label: "Shop floor",
     description:
-      "Sees jobs, items and stock, and books production. No prices or customer contact details.",
+      "Sees jobs, items and stock, and books production. No prices, quotes or customer contact details.",
     permissions: [
       "estimating.view",
       "orders.view",
       "production.view",
       "production.book",
+      "tooling.view",
       "stock.view",
       "despatch.view",
     ],
   },
   purchasing: {
-    label: "Purchasing / Stores",
+    label: "Purchasing",
     description:
       "Suppliers, purchase orders, goods in and stock. Decides where a job's board comes from. Sees costs.",
     permissions: [
       ...views,
       "purchasing.edit",
       "purchasing.decide",
+      "goods.receive",
+      "stock.edit",
+      "stock.adjust",
+      "costs.view",
+    ],
+  },
+  warehouse: {
+    label: "Warehouse / Shipping",
+    description:
+      "Receives goods, issues board to jobs, moves and counts stock, and ships: BOLs, trips and returns. No prices or costs.",
+    permissions: [
+      "estimating.view",
+      "orders.view",
+      "production.view",
+      "tooling.view",
+      "purchasing.view",
+      "stock.view",
+      "despatch.view",
+      "contacts.view",
+      "goods.receive",
       "stock.edit",
       "stock.adjust",
       "despatch.edit",
-      "costs.view",
     ],
   },
   accounts: {
     label: "Accounts",
     description:
-      "Invoicing, credit notes, matching supplier invoices, posting, amending issued invoices, period end and credit overrides. Sees prices and costs.",
+      "Invoicing, credit notes, matching supplier invoices, posting, amending issued invoices, period end and credit overrides. Keeps customers' accounts, with their credit status, limit and terms. Sees prices and costs.",
     permissions: [
       ...views,
+      "sales.edit",
       "invoicing.edit",
       "invoices.issue",
       "invoices.credit",
       "invoices.amend",
       "periods.close",
       "credit.override",
+      "credit.edit",
       "prices.view",
       "costs.view",
       "margins.view",
@@ -223,7 +296,23 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
       "Driver mode on a phone: their own trips, the customers' addresses and phone numbers, and recording deliveries. No prices.",
     permissions: ["deliveries.drive", "contacts.view"],
   },
+  designer: {
+    label: "Outside designer",
+    description:
+      "For someone outside the company who draws CADs and dies: items and their drawings, and dies and plates. No quotes, orders, prices, costs or customer contact details.",
+    permissions: ["estimating.view", "tooling.view", "tooling.edit"],
+  },
 };
+
+/**
+ * The roles someone outside the company may hold: the only ones an address that is not a
+ * company address can be given (docs/auth.md, "People outside the company").
+ */
+export const OUTSIDE_ROLES: ReadonlyArray<Role> = ["designer"];
+
+/** True when every one of `roles` may be held by someone outside the company. */
+export const areOutsideRoles = (roles: ReadonlyArray<Role>): boolean =>
+  roles.every((role) => OUTSIDE_ROLES.includes(role));
 
 /**
  * The roles that grant `permission`, by label, for telling someone who can do what they

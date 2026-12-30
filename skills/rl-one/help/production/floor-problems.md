@@ -20,7 +20,8 @@ It is off for every machine until a manager turns it on, so it can start on one 
 2. Under **Problems from the shop floor**, switch on the machine. A machine with sizes (the
    Jumbo, the AOPACK) is one switch, for its tablet.
 
-While a machine is off its tablet shows nothing new. Needs `setup.edit` (Manager, Admin).
+While a machine is off its tablet shows nothing new. Needs `machines.edit` (Production /
+Planning, Manager, Admin).
 
 ## Choose who is alerted (managers)
 
@@ -28,7 +29,7 @@ Setup → **Machines** → **Problems from the shop floor** → **Who is alerted
 kind of problem. Press **Change** to pick:
 
 - **People**: type a name or email and press **Add**. They must have signed in to RL One once.
-- **Everyone with the role**: tick roles, such as Purchasing / Stores for board problems.
+- **Everyone with the role**: tick roles, such as Purchasing for board problems.
 
 With nobody set for a kind, everyone with the **Admin**, **Manager** or **Production / Planning**
 role is alerted, so nothing goes unheard. Someone whose

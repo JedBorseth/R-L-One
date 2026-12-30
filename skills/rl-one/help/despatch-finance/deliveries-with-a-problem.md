@@ -43,7 +43,7 @@ and post.
 
 The customer's rep and whoever entered the order get a notification, and so does anyone
 [watching](../general/comments-and-notifications.md) the BOL or the order. With none of those,
-everyone in Sales / CSR is told.
+everyone in Sales / CSR or Order desk is told.
 
 ## Good to know
 

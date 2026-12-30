@@ -38,9 +38,10 @@ Goods that come back are recorded as a **customer return** on their BOL, and cre
 
 | Who | Does |
 | --- | --- |
-| Purchasing / Stores, Manager, Admin (`despatch.edit`) | Shipping, draft BOLs, BOL changes, returns, trips, proof of delivery |
+| Order desk, Production / Planning, Warehouse / Shipping, Manager, Admin (`despatch.edit`) | Shipping, draft BOLs, BOL changes, returns, trips, proof of delivery |
 | Driver (`deliveries.drive`) | Driver mode only: their own trips, recording deliveries |
-| Accounts, Manager, Admin | Manual invoices, issue, post, credit notes, voids, amendments, periods, credit overrides |
+| Order desk, Accounts, Manager, Admin | Manual invoices, correcting pending invoices, issue, post |
+| Accounts, Manager, Admin | Credit notes, voids, amendments, periods, credit overrides |
 | Admin, Manager (`setup.edit`) | Transport and freight setup |
 | Everyone else with a view role | Look at shipments, trips, invoices and reports (prices only with `prices.view`) |
 

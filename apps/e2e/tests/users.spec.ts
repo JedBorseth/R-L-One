@@ -56,7 +56,7 @@ test.describe("an admin", () => {
       await page.getByRole("button", { name: "Add someone" }).click({ timeout: 2_000 });
       await expect(dialog).toBeVisible({ timeout: 3_000 });
     }).toPass({ timeout: 20_000 });
-    await dialog.getByLabel("Work email").fill(email);
+    await dialog.getByLabel("Email", { exact: true }).fill(email);
     await dialog.getByLabel("Read-only").check();
     await dialog.getByRole("button", { name: "Save roles" }).click();
     await expect(dialog).toBeHidden();
@@ -139,7 +139,7 @@ test.describe("an admin", () => {
     await page.getByRole("tab", { name: "Roles" }).click();
     await page
       .getByRole("button", { name: "Preview", exact: true })
-      .nth(5) // Admin, Manager, Sales, Quoting, Production, Shop floor
+      .nth(6) // Admin, Manager, Sales, Order desk, Quoting, Production, Shop floor
       .click();
     await expect(page.getByTestId("preview-banner")).toContainText("Shop floor");
     // The shop floor can't manage users or see customers.

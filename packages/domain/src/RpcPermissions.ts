@@ -42,8 +42,8 @@ export const RPC_PERMISSIONS = {
   setReferenceCodeActive: ["setup.edit", "invoicing.edit"],
   // Outside process contracts: costs are blanked without `costs.view`.
   listOutsideProcessContracts: "signedIn",
-  upsertOutsideProcessContract: "setup.edit",
-  deleteOutsideProcessContract: "setup.edit",
+  upsertOutsideProcessContract: "rates.edit",
+  deleteOutsideProcessContract: "rates.edit",
   listNumberSequences: "setup.view",
   // Lead times propose due dates on order entry and purchase orders: anyone may read them.
   getLeadTimes: "signedIn",
@@ -127,6 +127,8 @@ export const RPC_PERMISSIONS = {
   pageCustomers: "sales.view",
   customerListSummary: "sales.view",
   getCustomer: "sales.view",
+  // Credit is accounting's: the handlers also ask for `credit.edit` to set or change the
+  // credit status, credit limit or payment terms.
   createCustomer: "sales.edit",
   updateCustomer: "sales.edit",
   recordOnboardingCheck: "sales.edit",
@@ -179,21 +181,22 @@ export const RPC_PERMISSIONS = {
   setStyleRoute: "setup.edit",
   cloneStyle: "setup.edit",
   listMaterials: "signedIn",
-  createMaterial: "setup.edit",
-  updateMaterial: "setup.edit",
-  addStandardMaterials: "setup.edit",
+  createMaterial: "rates.edit",
+  updateMaterial: "rates.edit",
+  addStandardMaterials: "rates.edit",
   listSupplierMaterials: "setup.view",
-  upsertSupplierMaterial: "setup.edit",
-  deleteSupplierMaterial: "setup.edit",
+  upsertSupplierMaterial: "rates.edit",
+  deleteSupplierMaterial: "rates.edit",
   // Who a grade is bought from first (Setup > Board grades > Preferred suppliers).
   listBoardSupplierRules: "setup.view",
   saveBoardSupplierRule: "setup.edit",
   removeBoardSupplierRule: "setup.edit",
   listMachines: "signedIn",
   getMachine: "signedIn",
-  createMachine: "setup.edit",
-  updateMachine: "setup.edit",
-  applyMachineStandards: "setup.edit",
+  // Machines, operators' sign-ins and the floor's switches are the production office's.
+  createMachine: "machines.edit",
+  updateMachine: "machines.edit",
+  applyMachineStandards: "machines.edit",
   listCalendarDays: "signedIn",
   setCalendarDay: "production.edit",
   setCalendarDays: "production.edit",
@@ -237,10 +240,11 @@ export const RPC_PERMISSIONS = {
   // Whoever keeps the item moves its stock to a new version, as does whoever keeps stock.
   moveSpecVersionStock: ["estimating.edit", "stock.edit"],
   archiveSpec: "estimating.edit",
-  setToolLocation: "production.edit",
-  // The preview only counts, but it is the first step of archiving.
-  previewSpecArchive: "estimating.edit",
-  archiveOldSpecs: "estimating.edit",
+  setToolLocation: "tooling.edit",
+  // Archiving every old item at once is housekeeping for managers and admins, not for whoever
+  // keeps one item (`archiveSpec`). The preview only counts, but it is the first step.
+  previewSpecArchive: "setup.edit",
+  archiveOldSpecs: "setup.edit",
   listSpecEvents: "estimating.view",
   listSpecSamples: "estimating.view",
   pageSpecSamples: "estimating.view",
@@ -348,15 +352,16 @@ export const RPC_PERMISSIONS = {
   productionDowntime: "production.view",
   productionWaste: "production.view",
   productionOee: "production.view",
-  // Dies and plates.
-  listTooling: "production.view",
-  getTooling: "production.view",
-  createTooling: "production.edit",
-  updateTooling: "production.edit",
-  retireTooling: "production.edit",
+  // Dies and plates: their own permissions, so someone who only draws CADs and dies (the
+  // Outside designer role) can keep the register without seeing jobs or planning.
+  listTooling: "tooling.view",
+  getTooling: "tooling.view",
+  createTooling: "tooling.edit",
+  updateTooling: "tooling.edit",
+  retireTooling: "tooling.edit",
   // Naming a die or plate on an item changes the item's current version, as receiving a
   // tooling PO line does; the tooling register's editors may do it.
-  linkToolingSpec: "production.edit",
+  linkToolingSpec: "tooling.edit",
   // Die types (Setup > Die types): the die form and tooling PO lines pick from them.
   listDieTypes: "signedIn",
   saveDieType: "setup.edit",
@@ -375,9 +380,9 @@ export const RPC_PERMISSIONS = {
   // Dies and plates needing repair (Trello card 105): the register's editors flag them and
   // mark them repaired. Order, job and purchasing screens each warn about the ones they need;
   // every role that sees those screens holds the register's `production.view`.
-  flagToolingRepair: "production.edit",
-  markToolingRepaired: "production.edit",
-  listToolingRepairs: "production.view",
+  flagToolingRepair: "tooling.edit",
+  markToolingRepaired: "tooling.edit",
+  listToolingRepairs: "tooling.view",
   getWorksOrder: "production.view",
   createStockWorksOrder: "production.edit",
   updateWorksOrder: "production.edit",
@@ -433,8 +438,9 @@ export const RPC_PERMISSIONS = {
   getKitProgress: "production.view",
   listOrderKits: "orders.view",
   assembleKits: "production.book",
-  issueMaterial: "production.book",
-  reverseMaterialIssue: "production.book",
+  // Board goes to a job from the machine (`production.book`) or from the stores (`stock.edit`).
+  issueMaterial: ["production.book", "stock.edit"],
+  reverseMaterialIssue: ["production.book", "stock.edit"],
   completeOperation: "production.book",
   completeWorksOrder: "production.edit",
   reopenWorksOrder: "production.edit",
@@ -454,7 +460,7 @@ export const RPC_PERMISSIONS = {
   floorOperator: "production.view",
   linkMyOperator: "production.book",
   listOperatorAccounts: "setup.view",
-  setOperatorAccount: "setup.edit",
+  setOperatorAccount: "machines.edit",
   floorMachine: "production.view",
   floorJob: "production.view",
   // Planning tells the floor; any tablet closes a notice it has shown.
@@ -487,7 +493,7 @@ export const RPC_PERMISSIONS = {
   takeSheetRequest: ["production.book", "stock.edit"],
   deliverSheetRequest: ["production.book", "stock.edit"],
   sheetRequestMachines: "production.view",
-  setSheetRequestsOn: "setup.edit",
+  setSheetRequestsOn: "machines.edit",
   // Problems reported from the shop floor tablets (docs/floor-problems.md): operators report
   // from the tablet; anyone who sees jobs may answer (a supervisor may hold only Shop floor);
   // managers turn a line on and choose who each kind alerts on Setup › Machines.
@@ -496,8 +502,8 @@ export const RPC_PERMISSIONS = {
   listFloorProblems: "production.view",
   answerFloorProblem: "production.view",
   floorProblemSettings: "setup.view",
-  setFloorProblemsOn: "setup.edit",
-  setFloorProblemRecipients: "setup.edit",
+  setFloorProblemsOn: "machines.edit",
+  setFloorProblemRecipients: "machines.edit",
 
   // Purchasing and goods in
   // Outwork: jobs, orders and the plan show it; its purchase orders are purchasing's.
@@ -550,8 +556,9 @@ export const RPC_PERMISSIONS = {
   listExpectedDeliveryChanges: "stock.view",
   setExpectedDeliveryEta: "purchasing.edit",
   setExpectedDeliveryDetails: "purchasing.edit",
-  receiveGoods: "purchasing.edit",
-  receiveSupplierDelivery: "purchasing.edit",
+  // Receiving is the dock's work as well as the buyer's, so it has its own permission.
+  receiveGoods: "goods.receive",
+  receiveSupplierDelivery: "goods.receive",
   // Makes a sales order too: the handler also needs `orders.edit`.
   enterBackToBackOrder: "purchasing.edit",
   // Supplier follow-ups raised at goods-in: quantities, no costs.
@@ -561,10 +568,10 @@ export const RPC_PERMISSIONS = {
   listGoodsReceipts: "purchasing.view",
   pageGoodsReceipts: "purchasing.view",
   getGoodsReceipt: "purchasing.view",
-  cancelGoodsReceipt: "purchasing.edit",
+  cancelGoodsReceipt: "goods.receive",
   // Supplier returns (PCKt001err, report PCKp062): values are blanked without `costs.view`.
-  returnToSupplier: "purchasing.edit",
-  cancelSupplierReturn: "purchasing.edit",
+  returnToSupplier: "goods.receive",
+  cancelSupplierReturn: "goods.receive",
   listSupplierReturns: "purchasing.view",
   // Supplier invoice matching (PCKt017, report PCKp066): every value is a cost, so the
   // handlers also need `costs.view`. Purchasing and accounts both match them, record their tax
@@ -646,8 +653,8 @@ export const RPC_PERMISSIONS = {
   unmarkRackTrim: "production.book",
   // A customer's own sheets for a labour-only job, taken in at goods in.
   jobCustomerSheets: "production.view",
-  receiveCustomerSheets: "purchasing.edit",
-  removeCustomerSheets: "purchasing.edit",
+  receiveCustomerSheets: "goods.receive",
+  removeCustomerSheets: "goods.receive",
   listStockMovements: "stock.view",
   pageStockMovements: "stock.view",
   stockValuation: "costs.view",
@@ -679,8 +686,8 @@ export const RPC_PERMISSIONS = {
   // Roll stock (Trello card 72): grades and truck rules are setup; the stock, demand and the
   // truck proposed are quantities; raising the roll PO is purchasing.
   listRollGrades: "signedIn",
-  upsertRollGrade: "setup.edit",
-  deleteRollGrade: "setup.edit",
+  upsertRollGrade: "rates.edit",
+  deleteRollGrade: "rates.edit",
   listRollSupplierRules: "signedIn",
   setRollSupplierRule: "setup.edit",
   rollStock: "stock.view",
@@ -698,8 +705,9 @@ export const RPC_PERMISSIONS = {
   // on the shelf changes on hand, like any stock adjustment.
   listInks: "stock.view",
   upsertInk: "stock.edit",
-  listPlateInks: "production.view",
-  setPlateInks: "production.edit",
+  // Which ink each colour of a plate prints with is part of the plate register.
+  listPlateInks: "tooling.view",
+  setPlateInks: "tooling.edit",
   jobInks: "production.view",
   inkToOrder: "stock.view",
   raiseInkOrder: "purchasing.edit",
@@ -913,36 +921,36 @@ export const RPC_PERMISSIONS = {
   // shop-floor staff get neither rates nor a quote's inputs and results: they see a saved
   // quote's overview.
   // On quotes, selling prices need `prices.view`, costs `costs.view`, margins `margins.view` too.
-  getQuotingSetup: "estimating.view",
+  getQuotingSetup: "quotes.view",
   updateQuotingSettings: "setup.edit",
   // A public bank rate: purchasing fills a new US$ PO's exchange rate from it.
   latestFxRate: "signedIn",
-  refreshFxRate: "setup.edit",
+  refreshFxRate: "rates.edit",
   // Applying the default pallet price to existing items is a setup change across every item
   // (managers and admins); the handler also asks for `prices.edit`, as `setSpecPalletPrice`
   // does for one item. The counts before it are prices.
   countItemPalletCharges: "prices.view",
   applyItemPalletCharge: "setup.edit",
-  setQuotingRates: "setup.edit",
+  setQuotingRates: "rates.edit",
   listPriceBooks: "costs.view",
-  upsertPriceBook: "setup.edit",
+  upsertPriceBook: "rates.edit",
   // Makes a grade, a supplier price and a price-book row: what each of those needs.
-  addBoard: "setup.edit",
+  addBoard: "rates.edit",
   listPriceBookHistory: "costs.view",
   listScheduledPriceBooks: "costs.view",
-  cancelScheduledPriceBook: "setup.edit",
+  cancelScheduledPriceBook: "rates.edit",
   // Margins: the handler asks for `prices.view` too.
   priceBookImpact: "costs.view",
-  restorePriceBook: "setup.edit",
-  listQuotes: "estimating.view",
+  restorePriceBook: "rates.edit",
+  listQuotes: "quotes.view",
   // Sorting by a price or the margin needs the permission to see it (its handler).
-  pageQuotes: "estimating.view",
-  listQuoteFilterOptions: "estimating.view",
-  searchQuotesBySize: "estimating.view",
-  pageQuotesBySize: "estimating.view",
-  summarizeQuotes: "estimating.view",
-  listMyQuoteFollowUps: "estimating.view",
-  getQuote: "estimating.view",
+  pageQuotes: "quotes.view",
+  listQuoteFilterOptions: "quotes.view",
+  searchQuotesBySize: "quotes.view",
+  pageQuotesBySize: "quotes.view",
+  summarizeQuotes: "quotes.view",
+  listMyQuoteFollowUps: "quotes.view",
+  getQuote: "quotes.view",
   // Quote requests: whoever takes the call writes it down, sales or quoting.
   createQuoteRequest: ["estimating.edit", "sales.edit"],
   updateQuoteRequest: ["estimating.edit", "sales.edit"],
@@ -999,13 +1007,14 @@ export const RPC_PERMISSIONS = {
   listSpecRecosts: "costs.view",
   getSpecRecost: "costs.view",
   previewSupplierPriceChange: "costs.view",
-  applySupplierPriceChange: "setup.edit",
-  cancelSupplierPriceChange: "setup.edit",
+  applySupplierPriceChange: "rates.edit",
+  cancelSupplierPriceChange: "rates.edit",
   listSupplierPriceChanges: "costs.view",
   listSupplierPriceHistory: "costs.view",
-  // Deleting specs for good (PCKs004): the check is the first step of deleting.
-  previewSpecDeletion: "estimating.edit",
-  deleteSpecs: "estimating.edit",
+  // Deleting specs for good (PCKs004) is for managers and admins: nothing brings one back.
+  // The check is the first step of deleting.
+  previewSpecDeletion: "setup.edit",
+  deleteSpecs: "setup.edit",
   listSpecDeletions: "estimating.view",
 
   // Users and roles

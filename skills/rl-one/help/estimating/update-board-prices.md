@@ -8,7 +8,7 @@ roles: [manager, admin]
 # Update board prices
 
 When a board supplier sends a new price list, update its price book so new quotes and item
-costing use it. Needs `setup.edit` (Manager, Admin).
+costing use it. Needs `rates.edit` (Quoting, Manager, Admin).
 
 ## A new list from an existing supplier
 
