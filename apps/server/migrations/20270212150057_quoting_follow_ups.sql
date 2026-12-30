@@ -48,4 +48,9 @@ ALTER TABLE despatch_notes
   ADD CONSTRAINT despatch_notes_freight_method_check
     CHECK (freight_method IN ('delivery_code', 'zone', 'default_cost', 'rate_card', 'manual'));
 
+INSERT INTO change_history_tables (table_name, label_column) VALUES
+  ('freight_zones', 'zone_code'),
+  ('freight_zone_rates', '($1->>''zone_code'') || '' from '' || ($1->>''from_pallets'')');
+
 SELECT track_live_changes();
+SELECT track_change_history();

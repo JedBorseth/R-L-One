@@ -281,7 +281,7 @@ test("sells a partition at its second price, on the copy and when converted", as
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
   const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
-  await expect(dialog.getByRole("combobox", { name: "Which price the customer took" })).toContainText(
-    "Shipped unassembled",
-  );
+  await expect(
+    dialog.getByRole("combobox", { name: "Which price the customer took" }),
+  ).toContainText("Shipped unassembled");
 });

@@ -3058,6 +3058,7 @@ layer(TestLayer)("quote RPCs", (it) => {
         yourRef: "ZZ-PART-1",
         join: "Glue",
         printed: "1 colour",
+        prices: "both",
         priceUnit: "per_m",
         shipToAddressId: dock,
         hiddenQuantities: [500],

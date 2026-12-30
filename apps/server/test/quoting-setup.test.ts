@@ -190,9 +190,10 @@ layer(
         const code = zz("D");
         yield* saveBook(code);
         yield* sql`UPDATE quoting_settings SET value = '{}'::jsonb WHERE id = 1`;
-        const defaults = yield* setup.get();
+        const { machines: _before, ...defaults } = yield* setup.get();
         yield* sql`DELETE FROM quoting_settings WHERE id = 1`;
-        const got = yield* setup.get();
+        // Other tests save machines while this one runs, between the two reads.
+        const { machines: _after, ...got } = yield* setup.get();
         expect(got).toEqual(defaults);
         expect(got.books.map((b) => b.code)).toContain(code);
         expect((yield* setup.context()).ctx.today).toBe(businessDate());

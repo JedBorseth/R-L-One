@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  CustomerCode,
+  type CustomerCode,
   FREIGHT_SERVICE_LABELS,
   FREIGHT_SERVICES,
   type FreightRateCard,
