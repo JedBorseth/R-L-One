@@ -98,8 +98,8 @@ export class FileStorage extends Context.Service<
   });
 }
 
-/** A kind of stored file: the first part of its key. */
-export type StoredKind = "attachments" | "proofs" | "alerts";
+/** What a stored file is, the start of its key. `emailed`: a PDF too big to attach to its email. */
+export type StoredKind = "attachments" | "proofs" | "alerts" | "emailed";
 
 /** A new, unique key for a file of `kind`. */
 export const newStorageKey = (kind: StoredKind): string => `${kind}/${crypto.randomUUID()}`;
@@ -156,21 +156,21 @@ export const keepBytes = Effect.fn("FileStorage.keepBytes")(function* (
   return { storage_key: key, content: null } satisfies KeptBytes;
 });
 
+/** Deletes what `keepBytes` stored, when no row will name it after all. */
+export const forgetBytes = (kept: KeptBytes): Effect.Effect<void> =>
+  kept.storage_key === null
+    ? Effect.void
+    : Effect.serviceOption(FileStorage).pipe(
+        Effect.flatMap((storage) =>
+          storage._tag === "Some" ? storage.value.remove([kept.storage_key!]) : Effect.void,
+        ),
+      );
+
 /** Deletes what `keepBytes` stored when writing the row that names it fails. */
 export const forgetOnError =
   (kept: KeptBytes) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-    effect.pipe(
-      Effect.onError(() =>
-        kept.storage_key === null
-          ? Effect.void
-          : Effect.serviceOption(FileStorage).pipe(
-              Effect.flatMap((storage) =>
-                storage._tag === "Some" ? storage.value.remove([kept.storage_key!]) : Effect.void,
-              ),
-            ),
-      ),
-    );
+    effect.pipe(Effect.onError(() => forgetBytes(kept)));
 
 /** A row's file, wherever it is kept; undefined when storage has lost it. */
 export const readBytes = Effect.fn("FileStorage.readBytes")(function* (row: {

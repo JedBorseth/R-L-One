@@ -64,6 +64,10 @@ export const toBase64 = (bytes: Uint8Array): string => {
 /** An email to send: plain text, with any files attached. */
 export interface MailMessage {
   readonly to: ReadonlyArray<string>;
+  /** Copied: the member of staff who pressed send, never anyone a request names. */
+  readonly cc?: ReadonlyArray<string>;
+  /** Where replies go instead of {@link MAIL_FROM}: the same member of staff. */
+  readonly replyTo?: string;
   readonly subject: string;
   readonly text: string;
   readonly attachments?: ReadonlyArray<MailAttachment>;
@@ -135,6 +139,8 @@ const Recipient = Schema.Struct({
   emailAddress: Schema.Struct({ address: Schema.String }),
 });
 
+const recipient = (address: string): typeof Recipient.Type => ({ emailAddress: { address } });
+
 /** A file attached inline (https://learn.microsoft.com/graph/api/resources/fileattachment). */
 const FileAttachment = Schema.Struct({
   "@odata.type": Schema.Literals(["#microsoft.graph.fileAttachment"]),
@@ -150,6 +156,8 @@ export const GraphSendMail = Schema.Struct({
     subject: Schema.String,
     body: Schema.Struct({ contentType: Schema.Literals(["Text"]), content: Schema.String }),
     toRecipients: Schema.Array(Recipient),
+    ccRecipients: Schema.optionalKey(Schema.Array(Recipient)),
+    replyTo: Schema.optionalKey(Schema.Array(Recipient)),
     attachments: Schema.optionalKey(Schema.Array(FileAttachment)),
   }),
   saveToSentItems: Schema.Boolean,
@@ -266,7 +274,10 @@ export const graphMailer = Effect.fn("Mailer.graph")(function* (
 
   const send = Effect.fn("Mailer.send")(function* (message: MailMessage) {
     const sentTo = options.production ? [...message.to] : message.to.filter(isStaffAddress);
-    const withheld = options.production ? [] : message.to.filter((a) => !isStaffAddress(a));
+    const cc = (message.cc ?? []).filter((a) => options.production || isStaffAddress(a));
+    const withheld = options.production
+      ? []
+      : [...message.to, ...(message.cc ?? [])].filter((a) => !isStaffAddress(a));
     if (withheld.length > 0) {
       yield* Effect.logWarning(
         `Staging: not emailing ${withheld.join(", ")} (${message.subject}): ${STAGING_ONLY}`,
@@ -290,7 +301,9 @@ export const graphMailer = Effect.fn("Mailer.graph")(function* (
       message: {
         subject: message.subject,
         body: { contentType: "Text", content: message.text },
-        toRecipients: sentTo.map((address) => ({ emailAddress: { address } })),
+        toRecipients: sentTo.map(recipient),
+        ...(cc.length > 0 ? { ccRecipients: cc.map(recipient) } : {}),
+        ...(message.replyTo === undefined ? {} : { replyTo: [recipient(message.replyTo)] }),
         ...(attachments.length > 0
           ? {
               attachments: attachments.map((a) => ({

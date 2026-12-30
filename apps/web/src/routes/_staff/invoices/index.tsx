@@ -27,6 +27,7 @@ import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { DateInput } from "@/components/date-input";
+import { useMayEmail } from "@/components/email/email-access";
 import { invoiceCsvColumns } from "@/components/exports/list-columns";
 import { InvoiceBatchBar } from "@/components/invoices/invoice-batch";
 import { InvoiceSheet } from "@/components/invoices/invoice-sheet";
@@ -617,9 +618,11 @@ function RegisterTable({
     [rows, status],
   );
   const { can, canCall } = useAccess();
+  const mayEmail = useMayEmail("invoice");
   const table = useInvoiceTable(visible, {
     prices: can("prices.view"),
-    selectable: canCall("issueInvoices") || canCall("markInvoicesPosted"),
+    selectable: canCall("issueInvoices") || canCall("markInvoicesPosted") || mayEmail,
+    emailable: mayEmail,
   });
   const shared = asDataTable(table);
   const atATime = useRowsAtATime();

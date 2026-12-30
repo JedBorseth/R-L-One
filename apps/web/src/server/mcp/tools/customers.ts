@@ -152,7 +152,8 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Adds a person to a customer (customerCode): surname is required; forename, job title, " +
       "phone, mobile, email and notes are optional. excludeFromMailshots true leaves them out " +
-      "of marketing. Check listContacts first, so nobody is added twice." +
+      "of marketing. getsInvoices, getsAcknowledgements, getsPickupNotices and getsPriceLetters true make them " +
+      "who staff are offered when they email that document. Check listContacts first, so nobody is added twice." +
       CONFIRM,
     destructive: false,
     idempotent: false,
@@ -161,7 +162,8 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
     title: "Change a contact",
     description:
       "Changes a customer's contact by its id (from listContacts): name, job title, phone, " +
-      "mobile, email, notes or mailshot setting. Only the fields given change, each replacing " +
+      "mobile, email, notes, mailshot setting, or which documents they are offered " +
+      "(getsInvoices, getsAcknowledgements, getsPickupNotices, getsPriceLetters). Only the fields given change, each replacing " +
       "what was there; an empty string clears one (not the surname)." +
       CONFIRM,
     destructive: true,

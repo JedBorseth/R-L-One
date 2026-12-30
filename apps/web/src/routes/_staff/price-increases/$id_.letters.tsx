@@ -13,6 +13,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
+import { EmailLettersButton, LetterEmails } from "@/components/quotes/increases/email-letters";
 import { letterText } from "@/components/quotes/increases/letter-wording";
 import { makeLettersPdf } from "@/components/quotes/increases/pdf/use-letter-pdf";
 import { Button } from "@/components/ui/button";
@@ -36,8 +37,8 @@ const ALL = "__all__";
 /**
  * The letters for a customer price increase, one per customer whose prices change, each
  * starting a page with their prices before and after (go-live questionnaire Q7), as one PDF
- * made in the browser (components/quotes/increases/pdf/). Print or download them all, or pick
- * one customer to print, download or copy into an email.
+ * made in the browser (components/quotes/increases/pdf/). Print, download or email them all, or
+ * pick one customer to print, download, email or copy the text of.
  */
 export const Route = createFileRoute("/_staff/price-increases/$id_/letters")({
   validateSearch: (search: Record<string, unknown>): LettersSearch =>
@@ -166,11 +167,13 @@ function LettersPdf({
             </Select>
           )}
           {one && <CopyLetterButton letter={one} signedBy={signedBy} />}
+          <EmailLettersButton letters={shown} />
           {shown.length > 0 && view.download}
           {shown.length > 0 && view.print}
         </>
       }
     >
+      {one && <LetterEmails letter={one} />}
       {shown.length === 0 ? (
         <PrintNotice
           title="No letters"

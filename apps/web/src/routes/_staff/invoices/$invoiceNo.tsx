@@ -6,6 +6,7 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
+import { EmailInvoiceButton, InvoiceEmails } from "@/components/invoices/email-invoice";
 import { IncomeAccount } from "@/components/invoices/income-account";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
 import { InvoiceChecks } from "@/components/invoices/invoice-checks";
@@ -238,6 +239,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                   navigate({ to: "/invoices/$invoiceNo", params: { invoiceNo: String(no) } })
                 }
               />
+              <EmailInvoiceButton invoice={inv} />
               <Button asChild>
                 <Link to="/invoices/$invoiceNo/print" params={{ invoiceNo: String(inv.invoiceNo) }}>
                   <PrinterIcon />
@@ -355,6 +357,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                         empty="No lines."
                       />
                     </Section>
+                    <InvoiceEmails invoiceNo={inv.invoiceNo} />
                     <AmendmentHistory invoiceNo={inv.invoiceNo} />
                     {inv.type === "credit_note" ? (
                       <InvoiceReturns

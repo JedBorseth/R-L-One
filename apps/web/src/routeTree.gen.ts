@@ -181,6 +181,7 @@ import { Route as StaffTripsScheduleRouteImport } from './routes/_staff/trips/sc
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiTestSignInRouteImport } from './routes/api/test/sign-in'
 import { Route as FilesLinkTokenRouteImport } from './routes/files/link.$token'
+import { Route as SFileTokenRouteImport } from './routes/s/file.$token'
 import { Route as StaffDespatchesDespatchNoPrintRouteImport } from './routes/_staff/despatches/$despatchNo_.print'
 import { Route as StaffDespatchesDraftsIndexRouteImport } from './routes/_staff/despatches/drafts/index'
 import { Route as StaffDespatchesDraftsDraftNoRouteImport } from './routes/_staff/despatches/drafts/$draftNo'
@@ -1104,6 +1105,11 @@ const FilesLinkTokenRoute = FilesLinkTokenRouteImport.update({
   path: '/files/link/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SFileTokenRoute = SFileTokenRouteImport.update({
+  id: '/s/file/$token',
+  path: '/s/file/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StaffDespatchesDespatchNoPrintRoute =
   StaffDespatchesDespatchNoPrintRouteImport.update({
     id: '/despatches/$despatchNo_/print',
@@ -1416,6 +1422,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/test/sign-in': typeof ApiTestSignInRoute
   '/files/link/$token': typeof FilesLinkTokenRoute
+  '/s/file/$token': typeof SFileTokenRoute
   '/complaints/': typeof StaffComplaintsIndexRoute
   '/customer-requests/': typeof StaffCustomerRequestsIndexRoute
   '/customers/': typeof StaffCustomersIndexRoute
@@ -1617,6 +1624,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/test/sign-in': typeof ApiTestSignInRoute
   '/files/link/$token': typeof FilesLinkTokenRoute
+  '/s/file/$token': typeof SFileTokenRoute
   '/complaints': typeof StaffComplaintsIndexRoute
   '/customer-requests': typeof StaffCustomerRequestsIndexRoute
   '/customers': typeof StaffCustomersIndexRoute
@@ -1820,6 +1828,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/test/sign-in': typeof ApiTestSignInRoute
   '/files/link/$token': typeof FilesLinkTokenRoute
+  '/s/file/$token': typeof SFileTokenRoute
   '/_staff/complaints/': typeof StaffComplaintsIndexRoute
   '/_staff/customer-requests/': typeof StaffCustomerRequestsIndexRoute
   '/_staff/customers/': typeof StaffCustomersIndexRoute
@@ -2023,6 +2032,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/test/sign-in'
     | '/files/link/$token'
+    | '/s/file/$token'
     | '/complaints/'
     | '/customer-requests/'
     | '/customers/'
@@ -2224,6 +2234,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/test/sign-in'
     | '/files/link/$token'
+    | '/s/file/$token'
     | '/complaints'
     | '/customer-requests'
     | '/customers'
@@ -2426,6 +2437,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/test/sign-in'
     | '/files/link/$token'
+    | '/s/file/$token'
     | '/_staff/complaints/'
     | '/_staff/customer-requests/'
     | '/_staff/customers/'
@@ -2495,6 +2507,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiTestSignInRoute: typeof ApiTestSignInRoute
   FilesLinkTokenRoute: typeof FilesLinkTokenRoute
+  SFileTokenRoute: typeof SFileTokenRoute
   STokenProofDespatchNoRoute: typeof STokenProofDespatchNoRoute
 }
 
@@ -3704,6 +3717,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FilesLinkTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/s/file/$token': {
+      id: '/s/file/$token'
+      path: '/s/file/$token'
+      fullPath: '/s/file/$token'
+      preLoaderRoute: typeof SFileTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_staff/despatches/$despatchNo_/print': {
       id: '/_staff/despatches/$despatchNo_/print'
       path: '/despatches/$despatchNo/print'
@@ -4309,6 +4329,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiTestSignInRoute: ApiTestSignInRoute,
   FilesLinkTokenRoute: FilesLinkTokenRoute,
+  SFileTokenRoute: SFileTokenRoute,
   STokenProofDespatchNoRoute: STokenProofDespatchNoRoute,
 }
 export const routeTree = rootRouteImport

@@ -84,7 +84,7 @@ the order just then, the page says it couldn't be loaded and has a **Try again**
   the database can open a customer's page. Use **Replace link** to get a working one.
 - A cancelled order can't get a new link, or have its link replaced; an existing one says the
   order was cancelled. An expired or revoked link can't be replaced: create a new one.
-- RL One sends no email: you send the link yourself.
+- RL One doesn't email the link: you send it yourself.
 
 ## Coming from the old system
 

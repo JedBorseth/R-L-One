@@ -30,6 +30,7 @@ export const MOVED_TABLES = [
   "customer_returns",
   "despatch_notes",
   "draft_despatches",
+  "email_sends",
   "ink_parts",
   "invoices",
   "notion_import_keys",

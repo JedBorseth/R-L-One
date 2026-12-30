@@ -43,6 +43,7 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
   await send.getByRole("tab", { name: "Email from orders@" }).click();
   await expect(send.getByRole("button", { name: "Copy quote text" })).toHaveCount(0);
   await expect(send).toContainText("It goes from orders@rlpackaging.ca");
+  await expect(send).toContainText("replies come to you");
   await send.getByRole("textbox", { name: "To", exact: true }).fill("zz.buyer@example.com");
   await expect(send.getByRole("textbox", { name: "Subject" })).toHaveValue(
     `Quote ${quote.reference}`,

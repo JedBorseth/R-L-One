@@ -8,6 +8,7 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
+import { EmailPosButton } from "@/components/purchasing/email-po";
 import { poPdfTitle } from "@/components/purchasing/pdf/po-pdf-data";
 import { makePurchaseOrdersPdf, usePoPdfInputs } from "@/components/purchasing/pdf/use-po-pdf";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
@@ -30,7 +31,8 @@ import {
  * order dates (`?supplier=&from=&to=`, `all=1` takes printed ones too) and to one tab of
  * Print board orders (`?kind=stock|job`, its "Print all"); unticking orders prints just the
  * ones left (`?nos=`), which also takes POs of any type. "Mark printed" locks them against
- * changes, as printing does in OrderlineBOX. Emailing stays outside RL One.
+ * changes, as printing does in OrderlineBOX. "Email suppliers" emails the run, one email for
+ * each supplier.
  */
 interface PrintSearch {
   readonly nos?: string;
@@ -182,6 +184,7 @@ function BatchPdf({
       actions={
         <>
           <MarkPrintedButton orders={orders} />
+          <EmailPosButton orders={orders} />
           {view.download}
           {view.print}
         </>

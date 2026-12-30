@@ -35,8 +35,8 @@ CSR, Order desk, Quoting, Manager, Admin).
    want (the customer doesn't see it).
 6. Click **Send email**.
 
-It always goes from orders@rlpackaging.ca, whoever presses the button, and replies come back
-to that shared inbox. The customer's copy goes with it as a PDF (`Quote CPP1001.pdf`), the same
+It always goes from orders@rlpackaging.ca, whoever presses the button. You get a copy at the
+address you sign in with, and the customer's replies come to you. The customer's copy goes with it as a PDF (`Quote CPP1001.pdf`), the same
 file **Print** on the quote shows ([Customer's copy](quote-customers-copy.md)): it is made when
 you press **Send email**, which takes a moment. Your role must be able to print the customer's
 copy (it shows selling prices); if it can't, only the text goes, and the dialog says so.

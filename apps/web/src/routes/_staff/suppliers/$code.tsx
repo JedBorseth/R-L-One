@@ -484,6 +484,12 @@ function ContactsPanel({
                         {name}
                         {c.isMain && <StatusBadge tone="info">Main</StatusBadge>}
                         {c.isRemittance && <StatusBadge tone="neutral">Remittances</StatusBadge>}
+                        {c.getsPurchaseOrders && (
+                          <StatusBadge tone="neutral">Purchase orders</StatusBadge>
+                        )}
+                        {c.getsQuoteRequests && (
+                          <StatusBadge tone="neutral">Quote requests</StatusBadge>
+                        )}
                         {c.contactCode && <Code>{c.contactCode}</Code>}
                       </div>
                       <div className="text-muted-foreground text-xs">{c.jobTitle || "—"}</div>

@@ -31,7 +31,7 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
     },
   );
 
-  // Ready: RL One emails nobody, and gives the words to send.
+  // Ready: marking it emails nobody. Someone sends the message, or copies it.
   await page.goto(`/despatches/${despatchNo}`);
   const pickup = page.getByRole("region", { name: "Customer pickup" });
   await pickup.getByRole("button", { name: "Ready for pickup" }).click({ timeout: 30_000 });
@@ -39,8 +39,17 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   await expect(message.getByLabel("Message")).toHaveValue(
     new RegExp(`is ready for pickup[\\s\\S]*Please quote BOL ${despatchNo}`),
   );
-  await page.keyboard.press("Escape");
+  await expect(message.getByRole("button", { name: "Copy message" })).toBeVisible();
+  await message.getByRole("textbox", { name: "To", exact: true }).fill("zz.dock@example.com");
+  await message.getByRole("button", { name: "Send email" }).click();
+  // The browser tests have no mail keys (docs/email.md): the attempt is kept, and says so.
+  await expect(message.getByRole("alert")).toContainText("Not sent: email isn't set up here");
+  await message.getByRole("button", { name: "Cancel" }).click();
+  await expect(message).toBeHidden();
   await expect(pickup).toContainText("Ready for pickup since");
+  await expect(pickup.getByRole("list", { name: "Emails" })).toContainText(
+    "Email not sent: zz.dock@example.com",
+  );
 
   // The customer signs on the screen for a load that is 50 short.
   await page.getByRole("button", { name: "Record delivery" }).click();

@@ -96,7 +96,7 @@ Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`
 | `previewCustomerMerge`, `mergeCustomers` | Merge a duplicate account into the one that stays (`setup.edit`): its orders, quotes, items, invoices, contacts, addresses, CRM records and the rest move in one transaction, and the duplicate stays on file, inactive, with `mergedInto`. The preview counts what would move and lists why it can't be done; a merge refuses (`InvalidState`) across currencies, into a prospect, off stop, or with the house account. |
 | `convertProspect` | Turn a prospect into a customer account, optionally under a new code. Refuses while the new customer form or credit application is not recorded unless staff override it, and records who converted it and whether they overrode. |
 | `recordOnboardingCheck` | Record (or clear) when the new customer form or credit application came in; who recorded it is stamped. |
-| `listContacts`, `createContact`, `updateContact`, `deleteContact` | Contacts (surrogate ids, so renames are edits). |
+| `listContacts`, `createContact`, `updateContact`, `deleteContact` | Contacts (surrogate ids, so renames are edits), each marked for the documents it is offered when one is emailed: `getsInvoices`, `getsAcknowledgements`, `getsPickupNotices`. |
 | `listDeliveryAddresses`, `createDeliveryAddress`, `updateDeliveryAddress` | Numbered delivery addresses, each with its own phone, contact name and contact email, restrictions, delivery code, zone and an optional tax code (overrides the account's for goods sent there). With no country given, the address takes its province's or state's (a US state is in the US); a state given with the other country is `ValidationFailed`. |
 | `listCustomerActivities`, `logCustomerActivity` | The contact log: one row per call or visit (contact, outcome, notes, who logged it); logging can raise a follow-up task. |
 | `listCrmTasks`, `createCrmTask`, `updateCrmTask`, `completeCrmTask`, `deleteCrmTask` | Follow-up tasks per account or spec, assigned to a member of staff by work email (default: whoever raises it); completing can raise the next task. "My CRM" is `listCrmTasks` by assignee (or one task by `id`, open or completed), with `listSpecs` by creator for the person's unapproved items. Completing a task about a spec can set the spec live or dead (with a lost reason; needs `estimating.edit`) in the same transaction, and completing a quote's follow-up can mark the quote lost (`quoteStatus`, the same permission). |
@@ -110,7 +110,7 @@ Old programs: `POPm004`, `POPm008`, `PCKt016x`.
 | --- | --- |
 | `listSuppliers`, `pageSuppliers`, `getSupplier`, `createSupplier`, `updateSupplier` | Supplier accounts, with board-order terms (minimum MSF, small-order premium, shipping tolerance), buyer, home/import and default nominal code. `pageSuppliers` is `listSuppliers` a page at a time with no cap ([paging](#paged-lists)). |
 | `renameSupplier` | Change a supplier code; every record that names it follows. |
-| `listSupplierContacts`, `createSupplierContact`, `updateSupplierContact`, `deleteSupplierContact` | Contacts, with fax, a 6-character contact code, one main contact and who gets remittances (`isRemittance`). |
+| `listSupplierContacts`, `createSupplierContact`, `updateSupplierContact`, `deleteSupplierContact` | Contacts, with fax, a 6-character contact code, one main contact, who gets remittances (`isRemittance`), and who is offered when a PO or a quote request is emailed (`getsPurchaseOrders`, `getsQuoteRequests`). |
 | `listSupplierAddresses`, `createSupplierAddress`, `updateSupplierAddress`, `deleteSupplierAddress` | Order / collection addresses; delete only while no PO uses one. |
 
 ### Estimating master data: `EstimatingRpcs`
@@ -660,7 +660,7 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `uploadProofOfDelivery`, `getProofOfDelivery` | Store the signed proof of delivery (PDF or photo, up to 5 MB, replacing any earlier one) and fetch it to view or download. With `forCustomer`, the copy that may go to the customer with the invoice: a driver's receipt as its customer's copy, else the scan. |
 | `getPastReceipt` | The signed receipt of a delivery record changed since (`DespatchDetail.pastDeliveries`). |
 | `resolveDeliveryProblem` | A delivery that went wrong needs no return or credit, with why; null opens it again ([transport.md](transport.md), "Deliveries with a problem"). `despatch.edit`, `orders.edit` or `invoices.issue`. |
-| `setReadyForPickup` | A BOL the customer picks up is packed and waiting, or not after all. The first tells the customer's rep, whoever entered its orders and its watchers; the customer is emailed nothing. |
+| `setReadyForPickup` | A BOL the customer picks up is packed and waiting, or not after all. The first tells the customer's rep, whoever entered its orders and its watchers; the customer is emailed nothing until staff do (`emailPickupReady`). |
 | `emailProofOfDelivery` | Email the customer's copy of a driver-mode delivery (the signature, never the photo) from orders@rlpackaging.ca now, to the delivery address's contact email, else the order's contact: for a delivery that was short, damaged or refused once the office has spoken to the customer, or to send one again. Only a delivery our driver confirmed, to a customer switched on to Email proof of delivery; never a carrier's scan. Every attempt is kept with its outcome ([email](email.md)). |
 | `listDespatchHistory` | Despatched lines across despatches (SOPe018): order, customer PO, item, customer reference, due date, quantity, value or weight, and early, on time or late; filters by dates, customer, order, BOL, box style, bought-in only and late only. |
 | `despatchTimingCounts` | How many of the shipped lines `listDespatchHistory` finds went early, on time and late, every one counted. |
@@ -850,7 +850,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `duplicateQuote`, `deleteQuote` | Copy a quote (optionally to another customer); delete a draft. |
 | `setQuoteStatus` | Mark sent (recorded as `sendQuote` records a send, with nobody named), won, lost (with a reason) or back to draft. |
 | `sendQuote` | Record a send (how it went, recipients, note, the prices as sent) and mark a draft sent. By email the recipients are addresses; in person, by phone or another way they may be names, or nobody. It also goes in the customer's contact log and moves a lead or prospect to Quoted. |
-| `emailQuote` | Email the quote text from orders@rlpackaging.ca, with the customer's copy PDF the browser made attached when it sends one (`pdf`, at most 1.5 MB) (the only sender; staging emails only @rlpackaging.ca addresses, and a site without the mail keys sends nothing) and, once it has gone out, record the send as `sendQuote` does. Every attempt is kept with its outcome (sent, logged only, failed) ([email](email.md)). |
+| `emailQuote` | Email the quote text from orders@rlpackaging.ca, with the customer's copy PDF the browser made attached when it sends one (`pdf`, at most 1.5 MB) (the only sender; staging emails only @rlpackaging.ca addresses, and a site without the mail keys sends nothing), with the sender copied and given the replies, and, once it has gone out, record the send as `sendQuote` does. Every attempt is kept with its outcome (sent, logged only, failed) ([email](email.md)). |
 | `requoteQuote` | A new draft version of a sent, won or lost quote, at the prices sent or today's. |
 | `rateQuote` | Set or clear the win chance of a draft or sent quote (copied to its follow-up task). |
 | `summarizeQuotes` | For a quote filter: the weighted pipeline of open quotes, lost quotes by reason, and how many wait for the caller's approval or for a check of an AI conversion. |
@@ -996,6 +996,23 @@ commenting changes no record, so an area's `view` is enough.
 | `addComment` | Comments on a record, mentioning the staff whose emails it gives. Notifies the mentioned staff, everyone who commented or was mentioned there before, and everyone watching the record, never the author; returns the mentioned staff who can't open the record and so weren't told. `again` marks one sent again after a lost answer: if it is already the author's last comment there, it isn't posted twice. |
 | `editComment` | Changes one's own comment; only staff it newly mentions are notified. |
 | `deleteComment` | Deletes one's own comment and the notifications it sent. |
+
+### Documents emailed by staff: `DocumentEmailRpcs`
+
+Invoices, acknowledgements, purchase orders and pickup notices emailed from orders@rlpackaging.ca
+with the sender copied and given the replies ([email.md](email.md), "Documents staff email"). A
+person sends each one; none goes by itself. Each send answers with the email's record: its
+`outcome` says whether it went (`sent`, `logged` or `failed`), and `detail` why not.
+
+| RPC | What |
+| --- | --- |
+| `getDocumentEmailing` | Who a document is offered to (the contact marked for it, else the order's contact or the account's address), the address the caller is copied at, which invoices must go with their signed BOL, and every email of it so far. Several `numbers` are for one email to one account; `customerCode` says whose letter, for a price increase. Needs the permission that opens the document; addresses are empty without `contacts.view`. |
+| `emailInvoices` | Email one customer's issued invoices and credit notes (`invoiceNos`, at most 50) with the PDF the browser made of them (`pdf`, at most 12 MB; over 2.2 MB it goes as a link). `withSignedBol` lists those whose signed BOL is in the PDF; a customer who requires one is refused an invoice without it. |
+| `emailOrderAcknowledgement` | Email an order's acknowledgement PDF and, once it has gone, mark it sent as `markOrderAcknowledgementSent` does. |
+| `emailPurchaseOrders` | Email one supplier's POs (`poNos`, at most 50) as one PDF, with the POs' files picked (`attachmentIds`, never an old revision) and, once it has gone, record the send of each with its own files as `recordPurchaseOrderSent` does, which locks it. |
+| `emailPickupReady` | Email a customer that their pickup is ready: only a pickup BOL marked ready and not yet collected. |
+| `emailSupplierRequest` | Email a supplier quote request as text and, once it has gone, mark it sent as `recordSupplierRequestSent` does. |
+| `emailPriceIncreaseLetter` | Email one customer (`customerCode`) their letter of an approved price increase as a PDF. |
 
 ### Record tabs: `RecordTabsRpcs`
 

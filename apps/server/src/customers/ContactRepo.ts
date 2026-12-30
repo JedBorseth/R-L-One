@@ -40,7 +40,10 @@ export class ContactRepo extends Context.Service<
       const select = sql`
         SELECT id, customer_code AS "customerCode", surname, forename, salutation,
                job_title AS "jobTitle", position, phone, mobile, fax, email, notes,
-               exclude_from_mailshots AS "excludeFromMailshots", created_at AS "createdAt"
+               exclude_from_mailshots AS "excludeFromMailshots",
+               gets_invoices AS "getsInvoices", gets_acknowledgements AS "getsAcknowledgements",
+               gets_pickup_notices AS "getsPickupNotices",
+               gets_price_letters AS "getsPriceLetters", created_at AS "createdAt"
         FROM contacts
       `;
 

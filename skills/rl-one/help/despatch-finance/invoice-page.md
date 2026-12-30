@@ -42,6 +42,7 @@ changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:
   Goods, Tax code, Tax and **Income account** (the account accounting keys the line to; never
   printed: see [income accounts and charge items](income-accounts-and-charge-items.md)). The
   part opens the item at the version invoiced (a stock part opens its stock page).
+- **Emails**: who the invoice was emailed to, when and by whom, and any try that didn't go out.
 - **Amendments**: each change made after issue, with when, who, what, old and new value and
   the reason.
 - **Credit notes against this invoice**, **Returns it credits** and **Goods returned against
@@ -62,7 +63,30 @@ Shown only where they apply:
 | **Amend** | Issued | `invoices.amend`, `prices.view` |
 | **Raise credit note** | Issued or Posted, not a credit note | `invoices.credit` |
 | **Void** | A manual invoice, To issue; a credit note, To issue or Issued | `invoices.credit` |
+| **Email invoice** / **Email credit note** | Issued or Posted | `invoicing.edit`, `prices.view`, `contacts.view` |
 | **Print invoice** / **Print credit note** | Always | `invoicing.view` |
+
+## Email it to the customer
+
+1. Click **Email invoice** (or **Email credit note**).
+2. Check **To**. The customer's contact marked for **Invoices and credit notes** is filled in
+   ([contacts](../sales/customer-contacts.md)), else the account's own email. Separate addresses
+   with commas.
+3. **With signed BOL** puts the shipment's signed BOL after the invoice, in the same PDF. It is
+   offered when the BOL has a [proof of delivery](proof-of-delivery.md). For a customer who requires
+   it, it is always on.
+4. Check the **Subject**, the **Message** and the PDF beside them, then click **Send email**.
+
+Nothing goes until you press **Send email**. It goes from orders@rlpackaging.ca; you get a copy,
+and replies come to you. If it doesn't go, the dialog says why and nothing is recorded as sent.
+
+A PDF over 2.2 MB, usually with a long scanned BOL, can't be attached: the email has a link to it
+instead, which the customer opens without signing in, for 30 days. The dialog says so before you
+send. "This PDF is too big to email from here" means over 12 MB: **Download PDF** in the dialog and
+send it from your own mailbox.
+
+To email several at once, tick them in the
+[register](invoices.md#email-several-invoices).
 
 The side sheet also has **Issue** and **Mark posted** for one document.
 

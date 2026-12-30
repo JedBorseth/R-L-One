@@ -37,6 +37,9 @@ read. The tick shows only when an invoice is for a shipment whose BOL has a [pro
 delivery our driver recorded goes in as the customer's copy: the signature, never the photo or the
 driver's note.
 
+To email it from RL One instead, use **Email invoice** on
+[the invoice's page](invoice-page.md#email-it-to-the-customer).
+
 ## Good to know
 
 - The print page shows the PDF itself, made in your browser, with **Print** and **Download PDF**.

@@ -436,6 +436,10 @@ const contactColumns = contactColumnHelper.columns([
       const c = info.row.original;
       return (
         <div className="flex items-center gap-2">
+          {c.getsInvoices && <StatusBadge tone="neutral">Invoices</StatusBadge>}
+          {c.getsAcknowledgements && <StatusBadge tone="neutral">Acknowledgements</StatusBadge>}
+          {c.getsPickupNotices && <StatusBadge tone="neutral">Pickups</StatusBadge>}
+          {c.getsPriceLetters && <StatusBadge tone="neutral">Price letters</StatusBadge>}
           {c.excludeFromMailshots && <StatusBadge tone="neutral">No mailshots</StatusBadge>}
           <span className="text-muted-foreground block max-w-[28rem] truncate" title={c.notes}>
             {c.notes}

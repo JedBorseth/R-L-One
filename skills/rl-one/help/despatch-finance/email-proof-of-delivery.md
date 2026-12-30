@@ -57,6 +57,9 @@ Needs `despatch.edit`.
 Use it for a short, damaged or refused delivery once you've spoken to the customer, or to send
 an all-good one again.
 
+An email you send copies you, and replies come to you. One RL One sends by itself copies nobody,
+and replies go to orders@rlpackaging.ca.
+
 ## Good to know
 
 - The button shows only for a delivery our driver confirmed in driver mode, on a customer

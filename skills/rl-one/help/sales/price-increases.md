@@ -59,7 +59,7 @@ charges, which grades, rounding and note, with the grade prices before and after
 
 Buttons (with `prices.edit`): **Save draft**, **Discard**, **Delete** and **Approve increase** /
 **Apply increase** / **Record increase** on a draft; **Undo** once applied. **Letters** prints the
-customer letters ([Print price increase letters](price-increase-letters.md)).
+customer letters ([Price increase letters](price-increase-letters.md)).
 
 ## Good to know
 

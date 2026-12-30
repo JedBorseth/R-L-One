@@ -2,12 +2,12 @@ import {
   BUSINESS_TIME_ZONE,
   CurrentUser,
   DeliveryOutcome,
-  type EmailOutcome,
   InvalidState,
   NotFound,
   PROOF_EMAIL_NO_ADDRESS,
   ProofEmail,
   type ProofEmailing,
+  type StaffUser,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -15,6 +15,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { readBytes } from "../files/FileStorage.ts";
+import { emailAddressOf, keepEmail, senderCopy } from "../mail/emailRecords.ts";
 import { MAIL_FROM, Mailer, type MailerService, type MailResult } from "../mail/Mailer.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 
@@ -30,6 +31,10 @@ import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
  *   BOL's "Email proof of delivery";
  * - to the delivery address's contact email, else the order's contact (who ordered, else the
  *   contact on the item ordered), else nobody, which is recorded.
+ *
+ * Whoever presses the button is copied and gets the replies, as for any email staff send. One
+ * RL One sends by itself copies nobody and takes its replies at orders@, which the whole desk
+ * reads: no one person asked for it.
  *
  * Every attempt is an `email_sends` row with `document_type` "despatch".
  */
@@ -84,12 +89,6 @@ const decodeEmailingRow = Schema.decodeUnknownEffect(
   }),
 );
 const decodeEmails = decodeJsonRows(ProofEmail);
-
-/** A plausible email address, or null: a typo in a contact's email is no address. */
-export const emailAddressOf = (text: string | null): string | null => {
-  const address = text?.trim() ?? "";
-  return /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(address) ? address : null;
-};
 
 /** A despatch's `ProofEmailing`, from a row read with `PROOF_EMAILING_COLUMNS`. */
 export const proofEmailingOf = (row: unknown): Effect.Effect<ProofEmailing> =>
@@ -296,38 +295,6 @@ export class ProofEmails extends Context.Service<
           ),
         );
 
-      /** Keeps the record of an attempt; its id. */
-      const record = (row: {
-        readonly despatchNo: number;
-        readonly automatic: boolean;
-        readonly recipients: ReadonlyArray<string>;
-        readonly withheld: ReadonlyArray<string>;
-        readonly subject: string;
-        readonly body: string;
-        readonly outcome: EmailOutcome;
-        readonly detail: string;
-        readonly sentBy: string;
-      }) =>
-        sql<{ readonly id: number }>`
-          INSERT INTO email_sends ${sql.insert({
-            document_type: PROOF_EMAIL_DOCUMENT,
-            document_id: row.despatchNo,
-            automatic: row.automatic,
-            from_address: MAIL_FROM,
-            recipients: [...row.recipients],
-            withheld: [...row.withheld],
-            subject: row.subject,
-            body: row.body,
-            outcome: row.outcome,
-            detail: row.detail,
-            sent_by: row.sentBy,
-          })}
-          RETURNING id
-        `.pipe(
-          Effect.orDie,
-          Effect.map((rows) => rows[0]!.id),
-        );
-
       /**
        * Sends the customer's copy to the despatch's recipient and records what happened: with no
        * recipient nothing is sent and that is recorded; a refusal from Microsoft is recorded as
@@ -337,21 +304,26 @@ export class ProofEmails extends Context.Service<
         f: Facts & { readonly receiverName: string; readonly capturedAt: Date },
         copy: Uint8Array,
         options: {
-          readonly automatic: boolean;
           readonly sentBy: string;
           readonly mailer: MailerService;
+          /** Who pressed the button; null when RL One sends it by itself. */
+          readonly sender: StaffUser | null;
         },
       ) {
         const { subject, text } = proofEmailMessage(f);
+        const to = f.recipient === null ? [] : [f.recipient];
+        const { cc, replyTo } =
+          options.sender === null ? { cc: [], replyTo: MAIL_FROM } : senderCopy(options.sender, to);
         const base = {
-          despatchNo: f.despatchNo,
-          automatic: options.automatic,
+          documentType: PROOF_EMAIL_DOCUMENT,
+          documentId: f.despatchNo,
+          automatic: options.sender === null,
           subject,
           body: text,
           sentBy: options.sentBy,
         };
-        if (f.recipient === null) {
-          return yield* record({
+        if (to.length === 0) {
+          return yield* keepEmail(sql, {
             ...base,
             recipients: [],
             withheld: [],
@@ -359,10 +331,12 @@ export class ProofEmails extends Context.Service<
             detail: PROOF_EMAIL_NO_ADDRESS,
           });
         }
-        const to = [f.recipient];
+        const copied = { ...base, recipients: to, cc, replyTo };
         const result: MailResult | { readonly failed: string } = yield* options.mailer
           .send({
             to,
+            ...(cc.length > 0 ? { cc } : {}),
+            ...(replyTo === null ? {} : { replyTo }),
             subject,
             text,
             attachments: [
@@ -375,17 +349,15 @@ export class ProofEmails extends Context.Service<
           })
           .pipe(Effect.catchTag("MailFailed", (e) => Effect.succeed({ failed: e.message })));
         if ("failed" in result) {
-          return yield* record({
-            ...base,
-            recipients: to,
+          return yield* keepEmail(sql, {
+            ...copied,
             withheld: [],
             outcome: "failed",
             detail: result.failed,
           });
         }
-        return yield* record({
-          ...base,
-          recipients: to,
+        return yield* keepEmail(sql, {
+          ...copied,
           withheld: result.withheld,
           outcome: result.outcome,
           detail: result.detail,
@@ -417,7 +389,7 @@ export class ProofEmails extends Context.Service<
             { ...f, receiverName: f.receiverName, capturedAt: f.capturedAt },
             input.customerCopy,
             {
-              automatic: true,
+              sender: null,
               sentBy: input.userId,
               mailer: input.mailer,
             },
@@ -468,7 +440,7 @@ export class ProofEmails extends Context.Service<
           { ...f, receiverName: f.receiverName, capturedAt: f.capturedAt },
           copy,
           {
-            automatic: false,
+            sender: user,
             sentBy: user.id,
             mailer: yield* Mailer,
           },

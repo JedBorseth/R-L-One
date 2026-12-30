@@ -60,7 +60,8 @@ supplier's copy never names the customer, the customer's PO or the item number.
 - With nothing left: "Every stock board order has been printed." (or job orders).
 - Cancelled and completed orders are never listed.
 - Locked POs can't be edited until unlocked; see [Change or cancel a PO](change-or-cancel-a-po.md).
-- Emailing stays outside RL One: **Download PDF** and attach it.
+- To email one, open the PO and use [**Email supplier**](send-a-purchase-order.md). The run itself is
+  printed or downloaded.
 - A board order fits one page when it can stay readable; a long one (more than ten lines)
   prints full size over several pages, its column headings on each page and each page numbered
   at the foot. See [Print or send a purchase order](send-a-purchase-order.md).

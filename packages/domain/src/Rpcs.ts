@@ -17,6 +17,7 @@ import { CustomerSheetRpcs } from "./CustomerSheets.ts";
 import { DeliveryBoardRpcs } from "./DeliveryBoard.ts";
 import { DeliveryScheduleRpcs } from "./DeliverySchedule.ts";
 import { DespatchRpcs } from "./Despatch.ts";
+import { DocumentEmailRpcs } from "./DocumentEmail.ts";
 import { DriverRpcs } from "./DriverMode.ts";
 import { EmptyPalletRpcs } from "./EmptyPallet.ts";
 import { EstimatingRpcs } from "./Estimating.ts";
@@ -140,6 +141,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   DeliveryScheduleRpcs,
   DeliveryBoardRpcs,
   DriverRpcs,
+  DocumentEmailRpcs,
   SpecCostingRpcs,
   SpecialExportRpcs,
   FreightRpcs,

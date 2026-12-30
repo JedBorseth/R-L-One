@@ -20,6 +20,7 @@ import { dataTableFeatures } from "@/components/data-table/features";
 import { OneLine } from "@/components/one-line";
 import { Checkbox } from "@/components/ui/checkbox";
 import { formatDate, formatInteger, formatMoney, formatMoneyIn } from "@/lib/format";
+import { isEmailable } from "./email-invoice";
 import { isHeld } from "./invoice-checks";
 import {
   InvoiceStatusBadge,
@@ -40,7 +41,7 @@ export const invoiceTableFeatures = tableFeatures({ ...dataTableFeatures, rowSel
 type InvoiceFeatures = typeof invoiceTableFeatures;
 export type InvoiceTable = ReactTable<InvoiceFeatures, InvoiceSummary>;
 
-/** Only documents with a next step (issue or posting) can be picked for a batch. */
+/** Documents with a next step: issue or posting. One already posted can still be emailed. */
 export const isActionable = (invoice: InvoiceSummary) =>
   invoice.status === "pending" || invoice.status === "issued";
 
@@ -88,7 +89,10 @@ const columns = helper.columns([
     id: "select",
     header: ({ table }) => {
       // Every invoice that matches, not only the ones scrolled to: the batch bar counts them.
-      const actionable = table.getFilteredRowModel().rows.filter((r) => r.getCanSelect());
+      // Posted ones only where nothing listed has a next step, or a year of them would come too.
+      const all = table.getFilteredRowModel().rows.filter((r) => r.getCanSelect());
+      const next = all.filter((r) => isActionable(r.original));
+      const actionable = next.length > 0 ? next : all;
       const selected = actionable.filter((r) => r.getIsSelected()).length;
       return (
         <Checkbox
@@ -318,11 +322,13 @@ export function useInvoiceTable(
   options: {
     /** The user sees selling values; without, the total column is hidden. */
     readonly prices: boolean;
-    /** The user can issue or post, so rows can be picked for a batch. */
+    /** The user can issue, post or email, so rows can be picked for a batch. */
     readonly selectable: boolean;
+    /** The user can email invoices, so one already posted can be picked too. */
+    readonly emailable: boolean;
   },
 ): InvoiceTable {
-  const { prices, selectable } = options;
+  const { prices, selectable, emailable } = options;
   const atATime = useRowsAtATime();
   const initialState = useMemo(
     () => ({
@@ -351,7 +357,8 @@ export function useInvoiceTable(
     initialState,
     globalFilterFn: "searchText",
     getRowId: (row) => String(row.invoiceNo),
-    enableRowSelection: (row) => selectable && isActionable(row.original),
+    enableRowSelection: (row) =>
+      selectable && (isActionable(row.original) || (emailable && isEmailable(row.original))),
   });
 }
 

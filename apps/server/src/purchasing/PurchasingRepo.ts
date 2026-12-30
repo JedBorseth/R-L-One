@@ -601,6 +601,8 @@ export class PurchasingRepo extends Context.Service<
       readonly method: PurchaseOrderSendMethod;
       readonly sentTo?: string;
       readonly note?: string;
+      /** The files that went with it; without this, every file but old revisions. */
+      readonly attachmentIds?: ReadonlyArray<number>;
     }) => Effect.Effect<PurchaseOrder, NotFound | InvalidState, CurrentUser>;
     /** Cancels a goods receipt whose stock is untouched, undoing what it did. */
     readonly cancelGoodsReceipt: (input: {
@@ -2881,6 +2883,7 @@ export class PurchasingRepo extends Context.Service<
           readonly method: PurchaseOrderSendMethod;
           readonly sentTo?: string;
           readonly note?: string;
+          readonly attachmentIds?: ReadonlyArray<number>;
         }) {
           yield* lockHeader(input.poNo);
           const [status] = yield* sql`
@@ -2893,7 +2896,9 @@ export class PurchasingRepo extends Context.Service<
               message: `PO ${input.poNo} is cancelled: there is nothing to send`,
             });
           }
-          // The files that go with it, as they are now: every file but old revisions.
+          // The files that go with it, as they are now: those named, or all, but old revisions.
+          const named =
+            input.attachmentIds === undefined ? sql`true` : sql.in("a.id", input.attachmentIds);
           yield* sql`
             INSERT INTO purchase_order_sends (po_no, method, sent_to, note, sent_by, files)
             VALUES (${input.poNo}, ${input.method}, ${input.sentTo?.trim() ?? ""},
@@ -2905,7 +2910,7 @@ export class PurchasingRepo extends Context.Service<
                                            WHERE sl.id = a.po_line_id))
                                 ORDER BY a.uploaded_at, a.id)
                               FROM attachments a
-                              WHERE a.po_no = ${input.poNo}
+                              WHERE a.po_no = ${input.poNo} AND ${named}
                                 AND ${sql.literal(drawingStatusSql("a"))} IS DISTINCT FROM 'old'),
                              '[]'::jsonb))
           `.pipe(Effect.orDie);

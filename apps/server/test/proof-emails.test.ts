@@ -18,6 +18,7 @@ import { CustomerHandlers } from "../src/customers/handlers.ts";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import {
   loggingMailer,
+  MAIL_FROM,
   Mailer,
   type MailerService,
   MailFailed,
@@ -28,7 +29,7 @@ import { Sequences, StockLedger } from "../src/shared/index.ts";
 import { DriverHandlers } from "../src/transport/driverHandlers.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
 import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import { asRoles, fixtures, orderEntry, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, orderEntry, testLayer, testUser, zz } from "./support.ts";
 
 /**
  * Emailing the proof of delivery (docs/transport.md, "Emailing the proof of delivery"): only to
@@ -214,6 +215,9 @@ layer(
       expect(sent).toHaveLength(1);
       const [message] = sent as [MailMessage];
       expect(message.to).toEqual(["zz.dock@example.com"]);
+      // Nobody asked for it: no copy, and replies come to the mailbox the desk reads.
+      expect(message.cc).toBeUndefined();
+      expect(message.replyTo).toBe(MAIL_FROM);
       expect(message.subject).toBe(`Delivered: your PO PO-ZZ1 (BOL ${despatchNo})`);
       // 17:00 UTC is the morning in Vancouver: 9 or 10, depending on whether B.C. keeps
       // standard time in 2040, which the time zone data decides, not this test.
@@ -265,6 +269,8 @@ layer(
       expect(again.email).toMatchObject({ automatic: false, outcome: "sent" });
       expect(again.despatch.proofEmailing.emails.map((e) => e.automatic)).toEqual([true, false]);
       expect(sent).toHaveLength(2);
+      // A person did: they are copied and get the replies.
+      expect(sent[1]).toMatchObject({ cc: [testUser.email], replyTo: testUser.email });
     }).pipe(reset),
   );
 

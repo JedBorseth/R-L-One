@@ -119,6 +119,7 @@ const redactEmail = (contacts: boolean, e: QuoteEmail): QuoteEmail =>
     : new QuoteEmail({
         ...e,
         recipients: [],
+        cc: [],
         withheld: [],
         detail: withoutContacts(e.detail),
       });
