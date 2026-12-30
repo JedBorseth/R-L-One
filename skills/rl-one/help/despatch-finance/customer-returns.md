@@ -32,6 +32,9 @@ Restocked to, Ships again, Credit note, Total quantity, Scrapped value and Recor
 lines (Order / line, Item, Description, Quantity, Goods, Pallet, Unit cost and Value with
 `costs.view`).
 
+**Documents** keeps photos and the customer's letter, **Comments** what is said about it and
+**History** who changed it ([A record's tabs](../general/record-tabs.md)).
+
 Buttons:
 
 - **Print returns note**: the returns note, with labels for restocked pallets.

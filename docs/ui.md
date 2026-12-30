@@ -345,7 +345,8 @@ failure. Give touch screens 44px targets (`size-11`).
 
 ## Record pages
 
-A record's page (order, item, job, PO, BOL, invoice, customer, supplier) is its header, any warnings
+A record's page (order, item, job, PO, BOL, invoice, customer, supplier, goods receipt, supplier
+invoice, customer return, collection trip) is its header, any warnings
 and status banners, then `RecordTabs` (`components/app/record-tabs.tsx`): the record's own tabs, the
 first being its main content ("Details"), then Documents, Comments, History and, where the record
 has notes of its own, Notes. Keep it to a handful: a new panel goes on Details, not on a tab of its
@@ -364,6 +365,10 @@ Documents (`afterDocuments`) ([quoting.md](quoting.md#web-the-quote-page)).
 - The open tab is `?tab=` in the address, left out for the first: the route needs
   `validateSearch: searchParams(recordTab)` (`lib/search-params.ts`). A `#comment-12` link opens
   Comments whatever `?tab=` says. `useOpenRecordTab()` opens a tab from elsewhere on the page.
+
+A record that is only a row or a card has the same through `RowRecordButtons` or
+`RecordSheetButton` (`components/app/record-sheet.tsx`). `apps/web/test/record-registry.test.ts`
+fails when a page for one record (`$param` in its route) has no tabs and no reason given there.
 
 ## The shop-floor screen
 

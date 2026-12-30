@@ -54,6 +54,8 @@ with), or once the replacement has been received: cancel that receipt first.
   invoice; goods kept in stock can still be returned for a credit.
 - Returns on lines that pay for outwork or a back-to-back job are refused: cancel the receipt.
 - A whole receipt booked by mistake is [cancelled](cancel-a-goods-receipt.md), not returned.
+- Each return has a speech bubble for comments and a paperclip for its files (the supplier's credit
+  note, a photo) and history.
 - The **How** column on lists reads **For credit**, **Kept in stock**, **To be sent again** or
   **Cancelled**.
 

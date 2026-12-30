@@ -17,8 +17,13 @@ const NUMBERED: ReadonlySet<CommentKind> = new Set([
   "purchaseOrder",
   "despatch",
   "invoice",
+  "supplierInvoice",
+  "goodsReceipt",
+  "supplierReturn",
+  "customerReturn",
   "trip",
   "complaint",
+  "crmTask",
 ]);
 
 /** A record's key as comments and watches keep it: a number without leading zeros, a code in capitals. */
@@ -56,22 +61,60 @@ export const RECORD_PAGES: {
   purchaseOrder: { word: "PO", plural: "POs", path: "/purchasing" },
   despatch: { word: "BOL", plural: "BOLs", path: "/despatches" },
   invoice: { word: "Invoice", plural: "invoices", path: "/invoices" },
+  supplierInvoice: {
+    word: "Supplier invoice",
+    plural: "supplier invoices",
+    path: "/supplier-invoices",
+  },
+  goodsReceipt: { word: "GRN", plural: "goods received notes", path: "/goods-in" },
+  supplierReturn: {
+    word: "Return to supplier",
+    plural: "returns to suppliers",
+    path: "/reports/supplier-returns",
+  },
+  customerReturn: { word: "Return", plural: "returns", path: "/returns" },
   trip: { word: "Trip", plural: "trips", path: "/trips" },
   complaint: { word: "Complaint", plural: "complaints", path: "/complaints" },
+  crmTask: { word: "CRM task", plural: "CRM tasks", path: "/crm" },
 };
 
-const NameRow = Schema.Struct({ key: Schema.String, name: Schema.NullOr(Schema.String) });
+const NameRow = Schema.Struct({
+  key: Schema.String,
+  name: Schema.NullOr(Schema.String),
+  /**
+   * What says which page the record is on, for one without a page of its own: a delivery trip's
+   * day (null for a collection trip, which has its own), a supplier return's GRN.
+   */
+  on: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
 const decodeNames = Schema.decodeUnknownEffect(Schema.Array(NameRow));
 
-const refOf = (kind: CommentKind, key: string, name: string | null): RecordRef => {
+const refOf = (kind: CommentKind, { key, name, on = null }: typeof NameRow.Type): RecordRef => {
   const { word, path } = RECORD_PAGES[kind];
-  if (kind === "trip") {
-    return {
-      key,
-      label: `Trip ${tripLabel(Number(key))}${name ? ` · ${name}` : ""}`,
-      path: `${path}${name ? `?date=${name}` : ""}`,
-      anchor: `trip-${key}-`,
-    };
+  switch (kind) {
+    case "trip": {
+      const label = `Trip ${tripLabel(Number(key))}${name ? ` · ${name}` : ""}`;
+      return on === null
+        ? { key, label, path: `${path}/collections/${key}` }
+        : { key, label, path: `${path}?date=${on}`, anchor: `trip-${key}-` };
+    }
+    case "supplierReturn":
+      return {
+        key,
+        label: `${word} ${key} · ${name}`,
+        path: `/goods-in/${on}`,
+        anchor: `supplier-return-${key}-`,
+      };
+    // Named by its row's id, which means nothing to a reader.
+    case "supplierInvoice":
+      return { key, label: `${word} ${name}`, path: `${path}/${key}` };
+    case "crmTask":
+      return {
+        key,
+        label: `${word} · ${name}`,
+        path: `${path}?task=${key}`,
+        anchor: `crm-task-${key}-`,
+      };
   }
   return {
     key,
@@ -133,8 +176,34 @@ export const findRecords = (
             JOIN customers c ON c.code = i.customer_code WHERE i.invoice_no IN ${numbers}`;
         case "trip":
           return sql`
-            SELECT trip_no::text AS key, trip_date::text AS name FROM trips
-            WHERE trip_no IN ${numbers}`;
+            SELECT trip_no::text AS key, trip_date::text AS name,
+                   CASE kind WHEN 'delivery' THEN trip_date::text END AS "on"
+            FROM trips WHERE trip_no IN ${numbers}`;
+        case "supplierInvoice":
+          return sql`
+            SELECT i.id::text AS key, i.invoice_no || ' · ' || s.name AS name
+            FROM purchase_invoices i JOIN suppliers s ON s.code = i.supplier_code
+            WHERE i.id IN ${numbers}`;
+        case "goodsReceipt":
+          return sql`
+            SELECT g.grn_no::text AS key, s.name FROM goods_receipts g
+            JOIN purchase_orders p ON p.po_no = g.po_no
+            JOIN suppliers s ON s.code = p.supplier_code WHERE g.grn_no IN ${numbers}`;
+        case "supplierReturn":
+          return sql`
+            SELECT r.id::text AS key, s.name, g.grn_no::text AS "on" FROM supplier_returns r
+            JOIN goods_receipt_lines gl ON gl.id = r.grn_line_id
+            JOIN goods_receipts g ON g.grn_no = gl.grn_no
+            JOIN purchase_orders p ON p.po_no = g.po_no
+            JOIN suppliers s ON s.code = p.supplier_code WHERE r.id IN ${numbers}`;
+        case "customerReturn":
+          return sql`
+            SELECT r.id::text AS key, c.name FROM customer_returns r
+            JOIN customers c ON c.code = r.customer_code WHERE r.id IN ${numbers}`;
+        case "crmTask":
+          return sql`
+            SELECT t.id::text AS key, c.name FROM crm_tasks t
+            JOIN customers c ON c.code = t.customer_code WHERE t.id IN ${numbers}`;
         case "complaint":
           return sql`
             SELECT k.id::text AS key, c.name FROM complaints k
@@ -142,5 +211,5 @@ export const findRecords = (
       }
     };
     const rows = yield* select().pipe(Effect.flatMap(decodeNames), Effect.orDie);
-    return new Map(rows.map((row) => [row.key, refOf(kind, row.key, row.name)]));
+    return new Map(rows.map((row) => [row.key, refOf(kind, row)]));
   });

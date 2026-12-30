@@ -111,7 +111,8 @@ export class CrmTaskRepo extends Context.Service<
       const list = Effect.fn("CrmTaskRepo.list")(function* (input: ListCrmTasksInput) {
         const { limit, offset } = pageOf(input);
         const where = [];
-        const status = input.status ?? "open";
+        const status = input.status ?? (input.id === undefined ? "open" : "all");
+        if (input.id !== undefined) where.push(sql`t.id = ${input.id}`);
         if (status === "open") where.push(sql`t.completed_at IS NULL`);
         if (status === "completed") where.push(sql`t.completed_at IS NOT NULL`);
         if (input.customerCode) where.push(sql`t.customer_code = ${input.customerCode}`);

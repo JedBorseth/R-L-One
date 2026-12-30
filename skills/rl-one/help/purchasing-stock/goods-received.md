@@ -33,6 +33,11 @@ Purchasing → **Goods received**. Needs `purchasing.view`.
 - **Supplier follow-ups** on the lines it booked.
 - **Cancel receipt** for a receipt booked by mistake.
 
+These are on its **Details** tab. **Documents** keeps its files, such as the delivery note or a
+photo of damaged goods (**Photos of the damage** above the lines goes there when some came in
+damaged); **Comments** and **History** are beside it
+([A record's tabs](../general/record-tabs.md)).
+
 A cancelled GRN says who cancelled it, when and why: "It counts for nothing."
 
 ## Related

@@ -3,9 +3,9 @@ import {
   ATTACHMENT_KINDS,
   type AttachmentKind,
   COMMENT_KIND_PERMISSIONS,
+  type CommentKind,
   canViewAttachments,
   HISTORY_KIND_PERMISSIONS,
-  type HistoryKind,
 } from "@rl-one/domain";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -53,7 +53,7 @@ export function useOpenRecordTab() {
     });
 }
 
-const keepsFiles = (kind: HistoryKind): kind is HistoryKind & AttachmentKind =>
+const keepsFiles = (kind: CommentKind): kind is CommentKind & AttachmentKind =>
   (ATTACHMENT_KINDS as ReadonlyArray<string>).includes(kind);
 
 /**
@@ -72,7 +72,7 @@ export function RecordTabs({
   history,
   notes,
 }: {
-  readonly kind: HistoryKind;
+  readonly kind: CommentKind;
   /** The record as its page names it (a code, an item number or a document number). */
   readonly recordKey: string | number;
   readonly tabs: ReadonlyArray<RecordTab>;

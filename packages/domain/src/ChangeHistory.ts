@@ -20,6 +20,14 @@ export const HISTORY_KINDS = [
   "despatch",
   "invoice",
   "complaint",
+  "supplierInvoice",
+  "goodsReceipt",
+  "supplierReturn",
+  "customerReturn",
+  "trip",
+  "crmTask",
+  "part",
+  "tooling",
 ] as const;
 export const HistoryKind = Schema.Literals(HISTORY_KINDS);
 export type HistoryKind = typeof HistoryKind.Type;
@@ -36,6 +44,14 @@ export const HISTORY_KIND_PERMISSIONS: { readonly [Kind in HistoryKind]: Permiss
   despatch: "despatch.view",
   invoice: "invoicing.view",
   complaint: "orders.view",
+  supplierInvoice: "costs.view",
+  goodsReceipt: "purchasing.view",
+  supplierReturn: "purchasing.view",
+  customerReturn: "despatch.view",
+  trip: "despatch.view",
+  crmTask: "sales.view",
+  part: "stock.view",
+  tooling: "production.view",
 };
 
 /** The table each kind's records live in: where their own rows' history is filed. */
@@ -50,6 +66,14 @@ export const HISTORY_ROOT_TABLES: { readonly [Kind in HistoryKind]: string } = {
   despatch: "despatch_notes",
   invoice: "invoices",
   complaint: "complaints",
+  supplierInvoice: "purchase_invoices",
+  goodsReceipt: "goods_receipts",
+  supplierReturn: "supplier_returns",
+  customerReturn: "customer_returns",
+  trip: "trips",
+  crmTask: "crm_tasks",
+  part: "parts",
+  tooling: "tooling",
 };
 
 export const ChangeAction = Schema.Literals(["insert", "update", "delete"]);
@@ -97,7 +121,8 @@ export const ListRecordHistoryInput = Schema.Struct({
   kind: HistoryKind,
   /**
    * The record as its page names it: a customer or supplier code, a spec's item number, or
-   * a quote, order, job, purchase order, despatch, invoice or complaint number.
+   * a quote, order, job, purchase order, despatch, invoice, goods received note, return, trip
+   * or complaint number. A supplier invoice, CRM task, stock part, die or plate is named by its row id.
    */
   key: Schema.NonEmptyString,
   /** An entry id from `nextBefore`: entries older than it. */
@@ -168,6 +193,17 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   order_line_price_changes: "Price change for line",
   complaints: "Complaint",
   complaint_links: "Link",
+  purchase_invoices: "Supplier invoice",
+  purchase_invoice_lines: "Line",
+  goods_receipts: "Goods receipt",
+  goods_receipt_lines: "Line",
+  supplier_returns: "Return to supplier",
+  customer_returns: "Return",
+  customer_return_lines: "Line",
+  trips: "Trip",
+  crm_tasks: "CRM task",
+  parts: "Part",
+  tooling: "Tool",
 };
 
 export const historyTableLabel = (table: string): string =>

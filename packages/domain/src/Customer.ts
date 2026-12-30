@@ -628,11 +628,13 @@ export class CrmTaskCompletion extends Schema.Class<CrmTaskCompletion>("CrmTaskC
 export const CrmTaskStatus = Schema.Literals(crmTaskStatuses);
 
 export const ListCrmTasksInput = Schema.Struct({
+  /** Only this task, open or completed. */
+  id: Schema.optionalKey(RowId),
   customerCode: Schema.optionalKey(CustomerCode),
   specNo: Schema.optionalKey(ItemNo),
   /** "My CRM": tasks assigned to this staff email. */
   assignedTo: Schema.optionalKey(StaffEmail),
-  /** Defaults to `open`. */
+  /** Defaults to `open`, or to `all` with an `id`. */
   status: Schema.optionalKey(CrmTaskStatus),
   /** Tasks due on or before this date. */
   dueOnOrBefore: Schema.optionalKey(IsoDate),

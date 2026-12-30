@@ -40,6 +40,8 @@ Shows the supplier, dates and references, and each line: **GRN**, **Received**, 
   waiting for an invoice. Clearing the last line removes the invoice.
 - **Mark posted** once accounting has keyed it, with an optional **Accounting reference**. A
   posted invoice no longer changes.
+- **Documents** keeps the supplier's own invoice (a PDF or a scan), **Comments** what is said about
+  it and **History** who changed it ([A record's tabs](../general/record-tabs.md)).
 
 ## The list
 

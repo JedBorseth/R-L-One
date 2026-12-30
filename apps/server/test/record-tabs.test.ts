@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { CommentRpcs, type HistoryKind, RecordTabsRpcs } from "@rl-one/domain";
+import { type CommentKind, CommentRpcs, RecordTabsRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -79,7 +79,7 @@ layer(TestLive)("Record tabs", (it) => {
       const sql = yield* SqlClient.SqlClient;
       const tabs = yield* RpcTest.makeClient(RecordTabsRpcs);
       const comments = yield* RpcTest.makeClient(CommentRpcs);
-      const documents = (kind: HistoryKind, key: string) =>
+      const documents = (kind: CommentKind, key: string) =>
         tabs.countRecordTabs({ kind, key }).pipe(Effect.map((counts) => counts.documents));
       for (const kind of ["customer", "supplier", "spec"] as const) {
         expect(yield* documents(kind, zz("NO"))).toBe(0);
@@ -116,7 +116,7 @@ layer(TestLive)("Record tabs", (it) => {
   it.effect("leaves out what the kind hasn't got or the user may not see", () =>
     Effect.gen(function* () {
       const tabs = yield* RpcTest.makeClient(RecordTabsRpcs);
-      const count = (kind: HistoryKind, key: string) => tabs.countRecordTabs({ kind, key });
+      const count = (kind: CommentKind, key: string) => tabs.countRecordTabs({ kind, key });
       // Invoices keep no files; a record that isn't there has nothing.
       expect(yield* count("invoice", "999999999")).toEqual({ documents: null, comments: 0 });
       expect(yield* count("salesOrder", "999999999")).toEqual({ documents: 0, comments: 0 });

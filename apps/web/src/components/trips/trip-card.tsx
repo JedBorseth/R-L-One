@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { RecordSheetButton } from "@/components/app/record-sheet";
 import { RowCommentsButton } from "@/components/comments/comments-button";
 import { ConfirmButton } from "@/components/confirm";
 import { restrictionLabels } from "@/components/customers/delivery-address-dialog";
@@ -345,6 +346,7 @@ export function TripCard({
             count={comments}
             anchor={`trip-${trip.tripNo}-`}
           />
+          <RecordSheetButton kind="trip" recordKey={trip.tripNo} title={`Trip ${label}`} />
           {editable && (
             <Button variant="ghost" size="sm" aria-label={`Edit ${label}`} onClick={onEdit}>
               <PencilIcon />

@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { PackageOpenIcon, PencilIcon, PrinterIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { RecordTabs } from "@/components/app/record-tabs";
 import { ConfirmButton } from "@/components/confirm";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -20,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import {
   collectionKeys,
@@ -30,6 +32,7 @@ import {
 
 /** One collection trip: what it fetches from whom, in order (OrderlineBOX PCKm031a). */
 export const Route = createFileRoute("/_staff/trips/collections/$tripNo")({
+  validateSearch: searchParams(recordTab),
   component: CollectionTripPage,
 });
 
@@ -164,40 +167,59 @@ function TripDetail({ trip }: { readonly trip: CollectionTrip }) {
         </dl>
         {trip.notes && <p className="text-muted-foreground mt-3 text-sm">{trip.notes}</p>}
       </Section>
-      <Section
-        title="Collections"
-        description={
-          trip.status === "planned"
-            ? "In the order the truck calls. Add lines from the collection schedule."
-            : undefined
-        }
-        actions={
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/collection-schedule">Collection schedule</Link>
-          </Button>
-        }
-      >
-        <CollectionList trip={trip} editable={canEdit && trip.status === "planned"} />
-      </Section>
-      {trip.status !== "planned" && suppliers.length > 0 && canCall("receiveSupplierDelivery") && (
-        <Section
-          title="Book in"
-          description="The goods come in on goods-in, a delivery note per supplier."
-        >
-          <ul className="flex flex-wrap gap-2">
-            {suppliers.map((s) => (
-              <li key={s.supplierCode}>
-                <Button variant="outline" size="sm" asChild>
-                  <Link to="/goods-in/by-supplier" search={{ supplier: s.supplierCode }}>
-                    <PackageOpenIcon />
-                    Receive from {s.supplierName}
-                  </Link>
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
+      <RecordTabs
+        kind="trip"
+        recordKey={trip.tripNo}
+        tabs={[
+          {
+            value: "details",
+            label: "Details",
+            content: (
+              <>
+                <Section
+                  title="Collections"
+                  description={
+                    trip.status === "planned"
+                      ? "In the order the truck calls. Add lines from the collection schedule."
+                      : undefined
+                  }
+                  actions={
+                    <Button variant="outline" size="sm" asChild>
+                      <Link to="/collection-schedule">Collection schedule</Link>
+                    </Button>
+                  }
+                >
+                  <CollectionList trip={trip} editable={canEdit && trip.status === "planned"} />
+                </Section>
+                {trip.status !== "planned" &&
+                  suppliers.length > 0 &&
+                  canCall("receiveSupplierDelivery") && (
+                    <Section
+                      title="Book in"
+                      description="The goods come in on goods-in, a delivery note per supplier."
+                    >
+                      <ul className="flex flex-wrap gap-2">
+                        {suppliers.map((s) => (
+                          <li key={s.supplierCode}>
+                            <Button variant="outline" size="sm" asChild>
+                              <Link
+                                to="/goods-in/by-supplier"
+                                search={{ supplier: s.supplierCode }}
+                              >
+                                <PackageOpenIcon />
+                                Receive from {s.supplierName}
+                              </Link>
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    </Section>
+                  )}
+              </>
+            ),
+          },
+        ]}
+      />
       <CollectionTripDialog target={editing} onOpenChange={(open) => !open && setEditing(null)} />
     </>
   );

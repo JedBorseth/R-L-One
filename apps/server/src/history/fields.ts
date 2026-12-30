@@ -360,6 +360,70 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   complaint_links: {
     open: fields("id complaint_id return_no order_no wo_no credit_note_no created_by"),
   },
+  purchase_invoices: {
+    open: fields(`
+      id supplier_code invoice_no internal_ref invoice_date due_date currency_code notes status
+      posted_at posted_by posting_ref created_by
+    `),
+  },
+  purchase_invoice_lines: {
+    open: fields("id invoice_id grn_line_id quantity description nominal"),
+    cost: fields("value receipt_value"),
+  },
+  goods_receipts: {
+    open: fields(`
+      grn_no po_no supplier_advice_no received_on created_by cancelled_at cancelled_by
+      cancel_reason
+    `),
+  },
+  goods_receipt_lines: {
+    open: fields("id grn_no po_line_id quantity mark_complete damaged_qty damage_note"),
+  },
+  supplier_returns: {
+    open: fields(`
+      id grn_line_id quantity retain_stock expect_replacement reason returned_on created_by
+      cancelled_at cancelled_by cancel_reason
+    `),
+  },
+  customer_returns: {
+    open: fields(`
+      id despatch_no customer_code returned_on reason notes location_code reopen_lines
+      credit_note_id created_by cancelled_at cancelled_by cancel_reason
+    `),
+  },
+  customer_return_lines: {
+    open: fields(`
+      id return_id despatch_line_id sales_order_line_id part_id quantity disposition pallet_id
+    `),
+    cost: fields("unit_cost"),
+  },
+  trips: {
+    open: fields(`
+      trip_no trip_date truck_code driver_code depart_at status notes dispatched_at done_at
+      created_by kind
+    `),
+  },
+  crm_tasks: {
+    open: fields(`
+      id customer_code task_type_code assigned_to due_on notes rating_pct completed_at
+      completion_note spec_id created_by quote_id quote_follow_up reminded_due_on
+    `),
+  },
+  parts: {
+    open: fields(`
+      id part_no kind description spec_version_id customer_code material_id deckle_16ths
+      chop_16ths unit_code is_stock_board min_stock max_stock reorder_level active roll_grade
+      roll_width_in lb_per_msf is_trim cover_weeks max_cover_weeks order_multiple
+      standard_order_sheets standard_order_supplier_code warehouse_use trim_tracked
+    `),
+    cost: fields("sheet_cost"),
+  },
+  tooling: {
+    open: fields(`
+      id kind number description die_type colours length_16ths width_16ths number_up maker
+      location condition condition_note retired_on
+    `),
+  },
 };
 
 const visibilityOf: ReadonlyMap<string, Visibility> = new Map(
