@@ -7,7 +7,7 @@ import { ListHead } from "@/components/data-table/frozen";
 import { positive } from "@/components/despatch/bols-search";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
-import { OneLine } from "@/components/one-line";
+import { fillColumn, OneLine } from "@/components/one-line";
 import {
   currentMachineText,
   useCurrentMachineOptions,
@@ -89,8 +89,13 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
   { header: "Customer", value: (r) => r.customerName ?? "", className: "max-w-40 truncate" },
   {
     header: "Item",
+    className: fillColumn,
     value: (r) => r.partNo,
-    cell: (r) => <OneLine className="max-w-40">{r.partNo}</OneLine>,
+    cell: (r) => (
+      <OneLine fill className="min-w-24">
+        {r.partNo}
+      </OneLine>
+    ),
   },
   {
     header: "Customer ref",

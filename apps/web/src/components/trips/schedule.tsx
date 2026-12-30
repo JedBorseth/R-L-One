@@ -186,6 +186,9 @@ function ShipCell({ row }: { readonly row: ScheduleRow }) {
   );
 }
 
+/** Customer and Deliver to are cut short to the room the rest leaves, before a column is left out. */
+const SHARES_ROOM = "w-1/2";
+
 const deliverToText = (r: ScheduleRow) => [r.deliverToName, r.city].filter(Boolean).join(", ");
 
 /**
@@ -213,9 +216,10 @@ export const scheduleColumns = (
   },
   {
     header: "Customer",
+    className: SHARES_ROOM,
     value: (r) => r.customerName,
     cell: (r) => (
-      <OneLine text={r.customerName}>
+      <OneLine fill className="min-w-20" text={r.customerName}>
         <CustomerLink code={r.customerCode}>
           <span className="font-sans">{r.customerName}</span>
         </CustomerLink>
@@ -224,8 +228,13 @@ export const scheduleColumns = (
   },
   {
     header: "Deliver to",
+    className: SHARES_ROOM,
     value: deliverToText,
-    cell: (r) => <OneLine>{deliverToText(r)}</OneLine>,
+    cell: (r) => (
+      <OneLine fill className="min-w-20">
+        {deliverToText(r)}
+      </OneLine>
+    ),
   },
   { header: "Post code", priority: 3, value: (r) => r.postcode },
   { header: "Zone", priority: 2, value: (r) => r.zoneCode ?? "" },
