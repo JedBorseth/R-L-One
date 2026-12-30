@@ -24,8 +24,13 @@ test("an admin sends everyone an alert from SYSTEM, after confirming it", async 
   await page.goto("/setup/alerts");
   await expect(page.getByRole("heading", { name: "Alerts to everyone" })).toBeVisible();
   const send = page.getByRole("button", { name: "Send alert" });
+  // The page is server-rendered: text typed before React hydrates is in the box but React never
+  // hears of it, and typing the same text again is no change. Emptying the box first makes
+  // every try one.
   await expect(async () => {
-    await page.getByLabel("Message", { exact: true }).fill(message);
+    const box = page.getByLabel("Message", { exact: true });
+    await box.fill("");
+    await box.fill(message);
     await expect(send).toBeEnabled({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   await page.getByRole("radio", { name: "SYSTEM" }).click();
