@@ -367,8 +367,9 @@ test("puts a job on stock board of another grade instead of ordering it", async 
   // blank goes 4 up, using 67.4% of the sheet, so the 700 blanks take 175 sheets.
   const flute = testCode(6);
   await rpc(request, "upsertFlute", { code: flute, description: "ZZ e2e flute" });
+  const otherGrade = `ZZ ${testCode(8)}`;
   const other = await rpc<{ id: number }>(request, "createMaterial", {
-    grade: `ZZ ${testCode(8)}`,
+    grade: otherGrade,
     fluteCode: flute,
     description: "ZZ e2e other stock board",
   });
@@ -406,7 +407,7 @@ test("puts a job on stock board of another grade instead of ordering it", async 
   await expect(row).toContainText("Not the item's board");
   await dialog.getByRole("radio", { name: `Stock sheet ${stockPartNo}` }).check();
   await expect(dialog.getByTestId("chosen-stock-sheet")).toContainText(
-    `${stockPartNo}: 4 up, 67.4% of the sheet used, 175 sheets`,
+    `${otherGrade} · 50 × 100 in: 4 up, 67.4% of the sheet used, 175 sheets`,
   );
   await expect(dialog.getByLabel("Sheets to use")).toHaveValue("175");
   await dialog.getByLabel("Note for the office (optional)").fill("Use up the other flute");

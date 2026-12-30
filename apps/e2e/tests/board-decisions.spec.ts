@@ -80,7 +80,14 @@ async function twoJobsOnOneGrade(
     if (woNo === null) throw new Error("the order line raised no works order");
     return woNo;
   };
-  return { mill, stockPartNo, stockPartId: stock.id, stockJob: await job(), orderJob: await job() };
+  return {
+    mill,
+    stockPartNo,
+    stockSheet: `ZZ ${code} C · 48 × 96 in`,
+    stockPartId: stock.id,
+    stockJob: await job(),
+    orderJob: await job(),
+  };
 }
 
 const decisionCard = (page: Page, woNo: number) =>
@@ -91,7 +98,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   request,
 }) => {
   test.setTimeout(120_000);
-  const { mill, stockPartNo, stockJob, orderJob } = await twoJobsOnOneGrade(request);
+  const { mill, stockPartNo, stockSheet, stockJob, orderJob } = await twoJobsOnOneGrade(request);
   await stubPrint(page);
 
   // The office sends the first job from its page, the second through the API.
@@ -126,7 +133,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   await expect(row).not.toContainText("Not the item's board");
   await expect(decide).toContainText("% used is the area of the blanks cut from one sheet");
   await expect(decide.getByTestId("chosen-stock-sheet")).toHaveText(
-    `${stockPartNo}: 4 up, 73.1% of the sheet used, 175 sheets`,
+    `${stockSheet}: 4 up, 73.1% of the sheet used, 175 sheets`,
   );
   await expect(decide.getByLabel("Sheets to use")).toHaveValue("175");
   await decide.getByRole("button", { name: "Use stock sheets" }).click();

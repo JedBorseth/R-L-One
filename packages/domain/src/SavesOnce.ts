@@ -28,6 +28,7 @@ export const SAVES_ONCE = [
   "addSalesOrderLines",
   "addSpecDocument",
   "addStandardMaterials",
+  "addTrimLot",
   "adjustPalletStock",
   "adjustStock",
   "allocatePurchaseInvoice",

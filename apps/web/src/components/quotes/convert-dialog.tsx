@@ -131,12 +131,19 @@ const choiceOf = (b: ConversionBoard | null): ConversionBoardChoice | null =>
 
 const boardText = (b: ConversionBoard) =>
   b.kind === "stock"
-    ? `${b.grade} · stock ${b.partNo ?? ""}${
+    ? `${b.grade} · stock ${
         b.sheetW !== null && b.sheetL !== null
-          ? ` (${inchesText(b.sheetW)} × ${inchesText(b.sheetL)} in)`
-          : ""
+          ? `sheet ${inchesText(b.sheetW)} × ${inchesText(b.sheetL)} in`
+          : (b.partNo ?? "sheet")
       }`
     : `${b.grade} · ${b.supplierName ?? b.supplierCode ?? ""}`;
+
+/** A stock sheet's size as staff type it: "48 x 96" or "48x96". */
+const sizeKeywords = (b: ConversionBoard): string[] => {
+  if (b.sheetW === null || b.sheetL === null) return [];
+  const [width, length] = [inchesText(b.sheetW), inchesText(b.sheetL)];
+  return [`${width} x ${length}`, `${width}x${length}`];
+};
 
 /** The print colours the item gets, and whether any is still to be named there. */
 const printNote = (colours: number, names: ReadonlyArray<string>) => {
@@ -1463,7 +1470,8 @@ function BoardPicker({
   const item = (b: ConversionBoard) => (
     <CommandItem
       key={boardKey(b)}
-      value={`${boardKey(b)} ${boardText(b)}`}
+      value={`${boardKey(b)} ${boardText(b)} ${b.partNo ?? ""}`}
+      keywords={sizeKeywords(b)}
       onSelect={() => {
         onChange(boardKey(b));
         setOpen(false);

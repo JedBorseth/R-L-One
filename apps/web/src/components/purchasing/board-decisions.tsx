@@ -85,7 +85,7 @@ import {
   moneyUnit,
   qty,
 } from "@/lib/format";
-import { sheetSizeText } from "@/lib/units";
+import { describePartNo, sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
   boardDecisionKeys,
@@ -1112,8 +1112,8 @@ function DecideForm({
         <div className="grid gap-3">
           {suggestTrim && trimFit && stockPartId === trimFit.partId && (
             <p className="bg-success-soft text-success-ink rounded-md px-3 py-2 text-sm">
-              Trim {trimFit.partNo} covers this job at $0, so it is picked. Quotes still priced the
-              job at full board cost.
+              {describePartNo(trimFit.partNo)} covers this job at $0, so it is picked. Quotes still
+              priced the job at full board cost.
             </p>
           )}
           {pickerJob && (

@@ -174,8 +174,8 @@ test("reviews a stock sheet line added to a board PO by hand", async ({ page, re
   await expect(page.getByRole("heading", { name: /^PO \d+/ })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Add line" }).click();
   const dialog = page.getByRole("dialog", { name: "Add line" });
-  await dialog.getByPlaceholder("Search size, part number or grade").fill(grade);
-  await dialog.getByRole("button", { name: new RegExp(escapeRegExp(partNo)) }).click();
+  await dialog.getByPlaceholder("Search size, part number or grade").fill(`${grade} 48 x 80.5`);
+  await dialog.getByRole("button", { name: `${grade} · 48 × 80.5 in` }).click();
   await dialog.getByLabel("Sheets", { exact: true }).fill("70");
   // The MSF follows the sheets, and typing MSF sets the sheets (rounded up).
   const msf = dialog.getByLabel("MSF", { exact: true });

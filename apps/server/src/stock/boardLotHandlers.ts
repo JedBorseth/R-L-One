@@ -45,6 +45,7 @@ export const BoardLotHandlers = BoardLotRpcs.toLayer(
           }
           return yield* repo.moveToTrim(input);
         }).pipe(withCosts(blankMove)),
+      addTrimLot: (input) => repo.addTrim(input).pipe(withCosts(blankMove)),
       moveTrimToRack: ({ partId, poRef }) => repo.toRack(partId, poRef),
       listTrimMoves: ({ woNo }) => repo.moves(woNo).pipe(withCosts(eachOf(blankMove))),
       getJobTrim: ({ woNo }) => repo.jobTrim(woNo).pipe(withCosts(blankJobTrim)),

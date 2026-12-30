@@ -122,11 +122,12 @@ export const traceBoardPoAtom = (poRef: string) =>
 export const trimSettingsAtom = RlOneClient.query("getTrimSettings", {}, keys);
 export const setTrimSettingsAtom = RlOneClient.mutation("setTrimSettings");
 
-/** Trim moves, newest first (all, or one job's). */
+/** Moves to trim and lots added by hand, newest first (all, or one job's moves). */
 export const trimMovesAtom = (woNo?: number) =>
   RlOneClient.query("listTrimMoves", woNo === undefined ? {} : { woNo }, keys);
 
 export const moveToTrimAtom = RlOneClient.mutation("moveToTrim");
+export const addTrimLotAtom = RlOneClient.mutation("addTrimLot");
 export const moveTrimToRackAtom = RlOneClient.mutation("moveTrimToRack");
 
 /** A job's rack trim and leftovers moved to trim. */

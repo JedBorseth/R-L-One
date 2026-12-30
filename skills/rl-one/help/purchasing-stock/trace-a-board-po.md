@@ -29,7 +29,8 @@ or roll [purchase order](purchase-order-page.md), the **PO** of a roll on [Roll 
   customer, order and line, **Customer PO**, item, board, **Quantity** (sheets, or pounds for a
   roll; blank for rack trim, which is not counted) and when it was first used. Click through to the job or order.
 - **Still in stock**: the PO's sheets, rolls and trim not used yet, free or held for a job.
-- **Moved to trim**: sheets of the PO moved to trim, from which job or stock board.
+- **Moved or added to trim**: sheets of the PO moved to trim, from which job or stock board, and
+  trim [added by hand](trim.md) with this PO, with the reason.
 
 ## Good to know
 

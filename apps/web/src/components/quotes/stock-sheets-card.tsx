@@ -129,6 +129,7 @@ function StockSheetList({
             <li
               key={s.partId}
               aria-label={size}
+              data-testid={`stock-sheet-${s.partNo}`}
               className="flex flex-wrap items-center justify-between gap-2 py-2"
             >
               <div className="min-w-0 text-sm">
@@ -136,7 +137,7 @@ function StockSheetList({
                 <span className="text-muted-foreground text-xs">
                   {intText(s.onHand)} on hand
                   {allocated > 0 ? ` (${intText(allocated)} more allocated)` : ""}
-                  {s.locations.length > 0 ? ` · ${s.locations.join(", ")}` : ""} · {s.partNo}
+                  {s.locations.length > 0 ? ` · ${s.locations.join(", ")}` : ""}
                 </span>
                 <div className="text-xs tabular-nums">
                   {pieces.length > 0 && <FitLine fit={s.fit} what={what} />}

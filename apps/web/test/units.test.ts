@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inches, inchRange, size } from "../src/lib/format.ts";
-import { boardSizeOf } from "../src/lib/units.ts";
+import { boardSizeOf, describePart, isSizeSearched, sizeSearch } from "../src/lib/units.ts";
 
 describe("board sheet sizes", () => {
   it("reads sixteenths from older board part numbers and inches from new ones", () => {
@@ -29,5 +29,43 @@ describe("sizes on screen", () => {
     expect(inchRange(5, null)).toBe('from 0.3125"');
     expect(inchRange(null, null)).toBe("any");
     expect(size(293, 200, 168)).toBe("18.3125 × 12.5 × 10.5");
+  });
+});
+
+describe("naming and finding board", () => {
+  it("names board by its grade and size in inches, whatever its part number", () => {
+    const sheet = { deckle16ths: 768, chop16ths: 1536 };
+    expect(describePart({ partNo: "ZZ 32 C-0768x1536" })).toBe("ZZ 32 C · 48 × 96 in");
+    expect(describePart({ partNo: "ZZBOARD1", grade: "ZZ 32 C", ...sheet })).toBe(
+      "ZZ 32 C · 48 × 96 in",
+    );
+    // Trim says so, with its whole grade: its part number cuts a long one short.
+    expect(
+      describePart({ partNo: "TRIM ZZ 32 C Wh-48x96", grade: "ZZ 32 C White", ...sheet }),
+    ).toBe("TRIM ZZ 32 C White · 48 × 96 in");
+    expect(describePart({ partNo: "ZZ12345.001", grade: null })).toBe("ZZ12345.001");
+  });
+
+  it("finds a sheet by its size however it is typed, width first", () => {
+    const finds = (search: string, width: number, length: number) => {
+      const size = sizeSearch(search);
+      return size && isSizeSearched(size, { deckle16ths: width * 16, chop16ths: length * 16 });
+    };
+    for (const typed of [
+      "48 x 96",
+      "48x96",
+      "48 × 96",
+      '48" x 96"',
+      "0768x1536",
+      "48 x 9",
+      "48 x",
+    ]) {
+      expect(finds(typed, 48, 96), typed).toBe(true);
+    }
+    expect(finds("48 1/2 x 96", 48.5, 96)).toBe(true);
+    expect(finds("8 x 96", 48, 96)).toBe(false);
+    expect(finds("96 x 48", 48, 96)).toBe(false);
+    expect(finds("ZZ 32 C", 48, 96)).toBeNull();
+    expect(sizeSearch("ZZ 32 C 48 x 96 in")?.rest).toBe("ZZ 32 C");
   });
 });

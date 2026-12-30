@@ -17,13 +17,13 @@ import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
 import { BoardLotHandlers } from "../src/stock/boardLotHandlers.ts";
 import { StockHandlers } from "../src/stock/handlers.ts";
-import { fixtures, rolledBack, testLayer, zz } from "./support.ts";
+import { fixtures, rolledBack, testLayer, testUser, zz } from "./support.ts";
 
 /**
  * Board by the sheet, by PO, and trim at $0 (docs/departures.md, "Board is tracked by the
  * sheet, by PO" and "Trim is reused at $0"): one total of sheets per size, each lot keeping
- * the PO it came in on, recall tracing from a PO to jobs and orders, Move to trim, rack trim,
- * the trim cut-off, and splitting a finished pallet.
+ * the PO it came in on, recall tracing from a PO to jobs and orders, Move to trim, trim added
+ * by hand, rack trim, the trim cut-off, and splitting a finished pallet.
  */
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
@@ -370,6 +370,123 @@ layer(
         expect(fine.belowCutOff).toBe(false);
       }),
     ),
+  );
+
+  it.effect("adds trim by hand at $0, taking nothing from jobs or stock board", () =>
+    Effect.gen(function* () {
+      const { jobs, stock, lots, board, newJob, receiveLot } = yield* setup;
+      const boardPo = poRef();
+      yield* receiveLot(600, 3, boardPo);
+      const a = yield* newJob;
+      yield* jobs.issueMaterial({ woNo: a.woNo, partId: board.partId, quantity: 520 });
+      const figures = Effect.gen(function* () {
+        const job = yield* jobs.getWorksOrder({ woNo: a.woNo });
+        return {
+          issued: job.boardIssuedQty,
+          costs: job.costs,
+          stockBoard: (yield* lots.listBoardLots({ partId: board.partId })).map((l) => [
+            l.sheets,
+            l.unitCost,
+          ]),
+        };
+      });
+      const before = yield* figures;
+
+      const po = poRef();
+      const lot = {
+        materialId: board.materialId,
+        width16ths: 480,
+        length16ths: 640,
+        quantity: 80,
+        poRef: `PO ${po}`,
+        reason: " Opening count ",
+      };
+      const added = yield* lots.addTrimLot(lot);
+      expect(added).toMatchObject({
+        source: "added",
+        fromWoNo: null,
+        fromPartNo: null,
+        fromQuantity: 0,
+        quantity: 80,
+        poRef: po,
+        writeOffValue: 0,
+        reason: "Opening count",
+        belowCutOff: false,
+        createdByName: testUser.name,
+      });
+      expect(yield* figures).toEqual(before);
+      const unknown = yield* lots.addTrimLot({
+        ...lot,
+        quantity: 60,
+        poRef: "unknown",
+        reason: "Found on floor",
+      });
+      expect(unknown).toMatchObject({ partId: added.partId, poRef: null });
+      expect((yield* stock.getPart({ id: added.partId })).free).toBe(140);
+      const inTrim = yield* lots.listBoardLots({ trimOnly: true, partId: added.partId });
+      expect(inTrim.map((l) => [l.poRef, l.sheets, l.unitCost])).toEqual([
+        [po, 80, 0],
+        [null, 60, 0],
+      ]);
+
+      // Move to trim puts the same grade and size on the same trim part.
+      const moved = yield* lots.moveToTrim({
+        source: "job",
+        woNo: a.woNo,
+        materialId: board.materialId,
+        width16ths: 480,
+        length16ths: 640,
+        quantity: 50,
+        poRef: boardPo,
+      });
+      expect(moved.partId).toBe(added.partId);
+
+      // The PO on the load tag traces to the lot added, then to the job that runs on it.
+      expect(yield* lots.traceBoardPo({ poRef: po })).toMatchObject({
+        jobs: [],
+        inStock: [{ sheets: 80, isTrim: true }],
+        movedToTrim: [{ id: added.id, source: "added", quantity: 80 }],
+      });
+      const b = yield* newJob;
+      yield* jobs.issueMaterial({
+        woNo: b.woNo,
+        partId: added.partId,
+        quantity: 70,
+        fromPoRef: po,
+        substitute: true,
+      });
+      const trace = yield* lots.traceBoardPo({ poRef: po });
+      expect(trace.jobs.map((j) => [j.woNo, j.use, j.sheets])).toEqual([[b.woNo, "trim", 70]]);
+      expect(trace.movedToTrim.map((m) => m.id)).toEqual([added.id]);
+    }),
+  );
+
+  it.effect("adds trim under the cut-off only when told to track it anyway", () =>
+    Effect.gen(function* () {
+      const { lots, board } = yield* setup;
+      const lot = {
+        materialId: board.materialId,
+        width16ths: 480,
+        length16ths: 640,
+        quantity: 30,
+        poRef: null,
+        reason: "ZZ found on floor",
+      };
+      const refused = yield* lots.addTrimLot(lot).pipe(Effect.flip);
+      expect(refused).toMatchObject({
+        _tag: "ValidationFailed",
+        message: expect.stringContaining("30 sheets is under the trim cut-off"),
+      });
+      const added = yield* lots.addTrimLot({ ...lot, acceptBelowCutOff: true });
+      expect(added).toMatchObject({ quantity: 30, belowCutOff: true });
+      const noReason = yield* lots
+        .addTrimLot({ ...lot, quantity: 80, reason: "  " })
+        .pipe(Effect.flip);
+      expect(noReason._tag).toBe("ValidationFailed");
+      // The refused ones added nothing.
+      const [left] = yield* lots.listBoardLots({ partId: added.partId });
+      expect(left?.sheets).toBe(30);
+    }),
   );
 
   it.effect("marks rack trim used, with a PO or unknown, moving no stock", () =>

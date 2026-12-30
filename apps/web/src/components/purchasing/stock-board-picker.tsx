@@ -11,11 +11,11 @@ import { TriangleAlertIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { cellWithNote, condensedTable } from "@/components/data-table/condensed";
 import { CheckboxFilter, SelectFilter } from "@/components/filters";
-import { PartNo } from "@/components/stock/part-no";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatMoney, qty } from "@/lib/format";
+import { describePart, sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { stockBoardSheetsAtom } from "@/rpc/board-decisions";
 
@@ -233,12 +233,9 @@ function PickerLoaded({
                       />
                     </td>
                     <td className="px-2 py-1.5 tabular">
-                      <PartNo
-                        partNo={s.partNo}
-                        width16ths={Math.round(s.sheetW * 16)}
-                        length16ths={Math.round(s.sheetL * 16)}
-                        inline
-                      />
+                      <span className="font-medium whitespace-nowrap" title={s.partNo}>
+                        {sheetSizeText(Math.round(s.sheetW * 16), Math.round(s.sheetL * 16))}
+                      </span>
                       {s.isTrim && (
                         <Badge variant="outline" className="ml-1.5">
                           Trim $0
@@ -307,8 +304,16 @@ export function ChosenStockSheet({ use }: { readonly use: StockSheetUse | undefi
   const s = use.sheet;
   return (
     <p className="text-sm tabular" data-testid="chosen-stock-sheet">
-      <span className="font-medium">{s.partNo}</span>: {use.up} up, {pct(use.usedPct)} of the sheet
-      used, {qty(use.needed)} sheets
+      <span className="font-medium">
+        {describePart({
+          partNo: s.partNo,
+          grade: s.grade,
+          isTrim: s.isTrim,
+          deckle16ths: Math.round(s.sheetW * 16),
+          chop16ths: Math.round(s.sheetL * 16),
+        })}
+      </span>
+      : {use.up} up, {pct(use.usedPct)} of the sheet used, {qty(use.needed)} sheets
       {use.needed !== null && use.needed > s.free && (
         <span className="text-critical-ink">
           {" "}
