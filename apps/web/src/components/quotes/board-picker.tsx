@@ -442,7 +442,7 @@ export function BoardPicker({
             commit({ ...s, supplier: supplier || "auto" });
           }}
         >
-          <option value="auto">Auto — cheapest</option>
+          <option value="auto">Auto — preferred, or cheapest</option>
           {books.map((b) => (
             <option key={b.code} value={b.code}>
               {b.name} ({b.currency})
@@ -750,6 +750,18 @@ function GoodUntil({ date }: { readonly date: string }) {
   return <p className="text-muted-foreground text-xs">Price good until {formatDate(date)}.</p>;
 }
 
+/** Why Auto took the supplier it did, when a preferred-supplier rule chose it. */
+function PreferredNote({ r }: { readonly r: BoardResolution }) {
+  if (!r.preferred) return null;
+  return (
+    <p className="text-muted-foreground text-xs">
+      Preferred supplier for this board (Setup, Board grades).
+      {r.cheaper &&
+        ` ${r.cheaper.supplier} is ${boardMoney(r.perMSFCAD - r.cheaper.perMSFCAD, "CAD")}/MSF cheaper.`}
+    </p>
+  );
+}
+
 /** The live price line: supplier, tier, base + adders (+ %) = $/MSF, CAD, set-up, warnings. */
 export function PriceLine({ r }: { readonly r: BoardResolution }) {
   if (!r.ok)
@@ -850,6 +862,7 @@ export function PriceLine({ r }: { readonly r: BoardResolution }) {
           ))}
         </ul>
       )}
+      <PreferredNote r={r} />
     </div>
   );
 }

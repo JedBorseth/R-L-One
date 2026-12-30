@@ -10,6 +10,7 @@ import { salesOrdersKey } from "@/rpc/orders";
 import { customerRequestsKey } from "@/rpc/portal-requests";
 import { productionKey } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
+import { quoteRequestsKey } from "@/rpc/quote-requests";
 import { quotesKey } from "@/rpc/quotes";
 import { rollStockKey } from "@/rpc/roll-stock";
 import { specSamplesKey, specsKey } from "@/rpc/specs";
@@ -33,6 +34,7 @@ export const workQueuesQuery = (today: string) =>
     {
       reactivityKeys: [
         customerRequestsKey,
+        quoteRequestsKey,
         quotesKey,
         specsKey,
         salesOrdersKey,

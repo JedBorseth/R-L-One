@@ -339,8 +339,10 @@ export class StockBoardPurchasing extends Context.Service<
               return { terms, priceBook, ...boardQuote(terms, sheets, sheetFt2) };
             });
           const last = priced.find((o) => o.terms.supplierCode === p.lastSupplierCode);
-          const ruleSupplier = preferredBoardSupplier(rules, p, (code) =>
-            priced.some((o) => o.terms.supplierCode === code),
+          const ruleSupplier = preferredBoardSupplier(
+            rules,
+            { ...p, msf: (sheets * sheetFt2) / 1000 },
+            (code) => priced.some((o) => o.terms.supplierCode === code),
           );
           const byRule = priced.find((o) => o.terms.supplierCode === ruleSupplier);
           const chosen = byRule ?? last ?? cheapestInCad(priced) ?? priced[0];

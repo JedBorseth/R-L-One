@@ -1,7 +1,9 @@
-import { useAtomSet } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { IsoDate, QuotingRatesImpactInput, ScheduledQuotingRates } from "@rl-one/domain";
 import type { BaseInputs, QuoteEngine, QuotingContext } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
-import { RotateCcwIcon, SaveIcon, Undo2Icon } from "lucide-react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { CalendarClockIcon, RotateCcwIcon, SaveIcon, ScaleIcon, Undo2Icon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
@@ -9,18 +11,26 @@ import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { refusedBox } from "@/components/quotes/fields";
 import { RATES_EDITORS } from "@/components/quotes/types";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
+import { formatDate } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
-import { quotingSetupKey, setQuotingRatesMutation } from "@/rpc/quoting-setup";
+import {
+  quotingSetupKey,
+  scheduledQuotingRatesAtom,
+  setQuotingRatesMutation,
+} from "@/rpc/quoting-setup";
+import { RatesDateDialog, RatesImpactDialog, WaitingRates } from "./rates-schedule";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * One rate table on the Quoting rates screen: the quote type's own editor
  * (`RATES_EDITORS[ratesKey]`) over the table in use (saved values merged over the engine's
- * defaults), saved whole with `setQuotingRates`. `readOnly` shows it without the buttons,
- * every field disabled.
+ * defaults), saved whole with `setQuotingRates`, for today or for a date to come. The changes
+ * that wait for a date are listed on it, and can be opened. `readOnly` shows it without the
+ * buttons, every field disabled.
  */
 export function RatesCard({
   ratesKey,
@@ -44,6 +54,12 @@ export function RatesCard({
   // names it when it is saved, so the server can refuse to write it over a colleague's.
   const [base, setBase] = useState({ json: currentJson, stored });
   const [saving, setSaving] = useState(false);
+  /** The waiting changes the card shows in place of today's table; null for today's. */
+  const [waiting, setWaiting] = useState<ScheduledQuotingRates | null>(null);
+  const [dialog, setDialog] = useState<"date" | "impact" | null>(null);
+  const seesPrices = useAccess().can("prices.view");
+  const scheduled = useAtomValue(scheduledQuotingRatesAtom);
+  const allWaiting = AsyncResult.isSuccess(scheduled) ? scheduled.value : [];
   const save = useAtomSet(setQuotingRatesMutation, { mode: "promiseExit" });
   const Editor = RATES_EDITORS[ratesKey];
   const draftJson = useMemo(() => JSON.stringify(draft), [draft]);
@@ -51,6 +67,13 @@ export function RatesCard({
   const follow = () => {
     setBase({ json: currentJson, stored });
     setDraft(current);
+    setWaiting(null);
+  };
+  const openWaiting = (w: ScheduledQuotingRates) => {
+    const then = { ...(current as Record<string, unknown>), ...w.changes };
+    setBase({ json: JSON.stringify(then), stored });
+    setDraft(then);
+    setWaiting(w);
   };
   const [read, setRead] = useState(currentJson);
   if (read !== currentJson) {
@@ -64,7 +87,8 @@ export function RatesCard({
   // An empty table is what "Reset to defaults" saves: nothing of its own, all placeholders.
   const saved = stored !== undefined && !same(stored, {});
 
-  const onSave = async () => {
+  /** Saves for today, or for the day given: the waiting changes on show move with it. */
+  const onSave = async (effectiveDate: string | undefined = waiting?.effectiveDate) => {
     if (refusedBox(card.current)) {
       toast.error("Put the marked box right first.");
       return;
@@ -75,13 +99,20 @@ export function RatesCard({
     const exit = await save({
       payload: {
         ratesKey,
-        value: atDefaults ? {} : draft,
+        // For a date to come, the server keeps what differs from today's table.
+        value: atDefaults && effectiveDate === undefined ? {} : draft,
         seen: base.stored ?? null,
+        ...(effectiveDate === undefined ? {} : { effectiveDate: effectiveDate as IsoDate }),
+        ...(waiting === null ? {} : { scheduledId: waiting.id }),
       },
       reactivityKeys: [quotingSetupKey],
     });
     setSaving(false);
-    if (Exit.isSuccess(exit)) {
+    if (Exit.isSuccess(exit) && effectiveDate !== undefined) {
+      setDialog(null);
+      follow();
+      toast.success(`${title(types)} rates wait for ${formatDate(effectiveDate)}`);
+    } else if (Exit.isSuccess(exit)) {
       // Nothing is unsaved any more: the card follows the table as it comes back.
       setBase({ json: draftJson, stored: atDefaults ? {} : draft });
       toast.success(`${title(types)} rates saved`);
@@ -95,6 +126,8 @@ export function RatesCard({
           {title(types)}
           {dirty ? (
             <StatusBadge tone="warning">Unsaved changes</StatusBadge>
+          ) : waiting !== null ? (
+            <StatusBadge tone="info">Starts {formatDate(waiting.effectiveDate)}</StatusBadge>
           ) : saved ? null : (
             <StatusBadge tone="neutral">Placeholder defaults</StatusBadge>
           )}
@@ -106,36 +139,65 @@ export function RatesCard({
           : "These are made-up starting rates: enter your own and save."
       }
       action={
-        !readOnly && (
-          <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {seesPrices && (saved || dirty || waiting !== null) && (
             <Button
               variant="ghost"
               size="sm"
-              aria-label="Reset to defaults"
-              title="Reset to defaults"
-              disabled={atDefaults || saving}
-              onClick={() => setDraft(defaults)}
+              aria-label="What it affects"
+              title="Items and open quotes whose margin these rates take under the minimum"
+              onClick={() => setDialog("impact")}
             >
-              <RotateCcwIcon />
-              <span className="hidden sm:inline">Reset to defaults</span>
+              <ScaleIcon />
+              <span className="hidden sm:inline">What it affects</span>
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="Discard"
-              title="Discard changes"
-              disabled={!dirty || saving}
-              onClick={follow}
-            >
-              <Undo2Icon />
-              <span className="hidden sm:inline">Discard</span>
-            </Button>
-            <Button size="sm" disabled={!dirty || saving} onClick={onSave}>
-              <SaveIcon />
-              {saving ? "Saving…" : "Save"}
-            </Button>
-          </div>
-        )
+          )}
+          {!readOnly && (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Reset to defaults"
+                title="Reset to defaults"
+                disabled={atDefaults || saving}
+                onClick={() => setDraft(defaults)}
+              >
+                <RotateCcwIcon />
+                <span className="hidden sm:inline">Reset to defaults</span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Discard"
+                title={waiting === null ? "Discard changes" : "Back to today's rates"}
+                disabled={(!dirty && waiting === null) || saving}
+                onClick={follow}
+              >
+                <Undo2Icon />
+                <span className="hidden sm:inline">
+                  {waiting === null || dirty ? "Discard" : "Today's rates"}
+                </span>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={(!dirty && waiting === null) || saving}
+                onClick={() =>
+                  refusedBox(card.current)
+                    ? toast.error("Put the marked box right first.")
+                    : setDialog("date")
+                }
+              >
+                <CalendarClockIcon />
+                {waiting === null ? "Save for a date…" : "Change date…"}
+              </Button>
+              <Button size="sm" disabled={!dirty || saving} onClick={() => void onSave()}>
+                <SaveIcon />
+                {saving ? "Saving…" : "Save"}
+              </Button>
+            </>
+          )}
+        </div>
       }
     >
       {Editor ? (
@@ -147,12 +209,50 @@ export function RatesCard({
             shouldBlock={() => dirty && !saving && !readOnly}
             description={`The ${title(types)} rates you changed are not saved. Leaving now throws them away.`}
           />
+          <WaitingRates
+            waiting={allWaiting.filter((w) => w.ratesKey === ratesKey)}
+            opened={waiting?.id ?? null}
+            readOnly={readOnly}
+            openDisabled={dirty || saving}
+            onOpen={openWaiting}
+            onRemoved={(id) => waiting?.id === id && follow()}
+          />
           <fieldset disabled={readOnly} className="relative min-w-0 overflow-x-clip">
             <Editor value={draft} onChange={setDraft} ctx={ctx} />
           </fieldset>
         </div>
       ) : (
         <p className="text-muted-foreground text-sm">These rates can't be changed here.</p>
+      )}
+      {dialog === "date" && (
+        <RatesDateDialog
+          title={title(types)}
+          start={waiting?.effectiveDate ?? null}
+          saving={saving}
+          onClose={() => setDialog(null)}
+          onSave={(day) => void onSave(day)}
+        />
+      )}
+      {dialog === "impact" && (
+        <RatesImpactDialog
+          title={title(types)}
+          input={{
+            ratesKey,
+            ...(dirty
+              ? { value: draft as NonNullable<QuotingRatesImpactInput["value"]> }
+              : waiting === null
+                ? {}
+                : { scheduledId: waiting.id }),
+          }}
+          description={
+            dirty
+              ? "Items and open quotes whose margin falls at the rates on screen, at the prices they sell at now."
+              : waiting === null
+                ? "Items and open quotes whose margin fell when these rates last changed, at the prices they sell at now."
+                : `Items and open quotes whose margin falls when these rates start on ${formatDate(waiting.effectiveDate)}, at the prices they sell at now.`
+          }
+          onClose={() => setDialog(null)}
+        />
       )}
     </Panel>
   );

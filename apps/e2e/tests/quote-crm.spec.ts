@@ -44,7 +44,7 @@ test("a sent quote raises a follow-up, carries a win chance and is reported by l
   // enough for the win chance, which a narrower one leaves out to fit.
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/quotes?tab=sent");
-  await page.getByPlaceholder("Search quotes, customers, refs…").fill(quote.reference);
+  await page.getByPlaceholder("Search quotes, customers, refs, dies, notes…").fill(quote.reference);
   const row = page.getByRole("row").filter({ hasText: quote.reference });
   await expect(row).toContainText("75%");
   await expect(page.getByTestId("weighted-pipeline")).toBeVisible();
@@ -64,7 +64,7 @@ test("a sent quote raises a follow-up, carries a win chance and is reported by l
   const reasons = page.getByRole("navigation", { name: "Lost by reason" });
   await reasons.getByRole("button", { name: /^Lead time \d+$/ }).click();
   await expect(page).toHaveURL(/reason=LEADTIME/);
-  await page.getByPlaceholder("Search quotes, customers, refs…").fill(quote.reference);
+  await page.getByPlaceholder("Search quotes, customers, refs, dies, notes…").fill(quote.reference);
   await expect(page.getByRole("row").filter({ hasText: quote.reference })).toContainText(
     "Lead time",
   );
@@ -104,7 +104,7 @@ test("completing a quote's follow-up says what came of the quote", async ({ page
   await expect(page.getByText(/This quote is lost \(Lead time/)).toBeVisible();
 
   // Won needs what only converting asks for, so the quote opens on that dialog.
-  const winning = await complete(won.reference, /^Won/);
+  const winning = await complete(won.reference, /^Won: convert/);
   await winning.getByRole("button", { name: "Complete task" }).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${won.quoteNo}`));
   await expect(page.getByRole("dialog", { name: /Convert/ })).toBeVisible({ timeout: 30_000 });

@@ -6,6 +6,9 @@ import {
   type PriceBookImpactInput,
   PriceImpactRow,
   type QuoteTypeId,
+  QuotingRatesImpact,
+  type QuotingRatesImpactInput,
+  ValidationFailed,
 } from "@rl-one/domain";
 import { marginOf, type QuotingContext, r2, r4, withQuoteRates } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
@@ -18,6 +21,7 @@ import { PriceBookRepo } from "./PriceBookRepo.ts";
 import { raiseBookBody } from "./PriceIncreaseRepo.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
+import { RatesSchedule } from "./RatesSchedule.ts";
 
 const Break = Schema.Struct({ quantity: Schema.Number, priceEach: Schema.Number });
 
@@ -50,17 +54,42 @@ const Increase = Schema.Struct({
   after: Schema.Unknown,
 });
 
+/** A saved rate table, and the one before its last change. */
+const SavedRates = Schema.Struct({
+  value: Schema.Unknown,
+  previous: Schema.Unknown,
+  effectiveDate: Schema.NullOr(Schema.String),
+});
+
+const isTable = (v: unknown): v is Readonly<Record<string, unknown>> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** A costing to compare: the contexts before and after, and the inputs each is run with. */
+interface Comparison {
+  readonly before: QuotingContext;
+  readonly after: QuotingContext;
+  readonly target: number | null;
+  /** The saved inputs as they were and as they will be; unchanged when left out. */
+  readonly inputs?: (row: Costed) => { readonly before: unknown; readonly after: unknown };
+}
+
 const decodeBook = Schema.decodeUnknownEffect(PriceBook);
 
 /**
- * Which items and open quotes a board price change leaves short on margin (docs/quoting.md,
- * "What a price change does to margins"). Everything with a saved costing is costed with the
- * book as it was and as it will be, all else the same, and its margin worked out at the price it
- * sells at now: the item's quantity breaks, or the quote's saved prices. Nothing is changed.
+ * Which items and open quotes a change of board prices or of a rate table leaves short on
+ * margin (docs/quoting.md, "What a price change does to margins"). Everything with a saved
+ * costing is costed with the book or table as it was and as it will be, all else the same, and
+ * its margin worked out at the price it sells at now: the item's quantity breaks, or the
+ * quote's saved prices. Nothing is changed.
  */
 export class PriceBookImpactRepo extends Context.Service<
   PriceBookImpactRepo,
-  { readonly impact: (input: PriceBookImpactInput) => Effect.Effect<PriceBookImpact, NotFound> }
+  {
+    readonly impact: (input: PriceBookImpactInput) => Effect.Effect<PriceBookImpact, NotFound>;
+    readonly rates: (
+      input: QuotingRatesImpactInput,
+    ) => Effect.Effect<QuotingRatesImpact, NotFound | ValidationFailed>;
+  }
 >()("rl-one/quoting/PriceBookImpactRepo") {
   static readonly layer = Layer.effect(
     PriceBookImpactRepo,
@@ -69,6 +98,8 @@ export class PriceBookImpactRepo extends Context.Service<
       const books = yield* PriceBookRepo;
       const setup = yield* QuotingSetupRepo;
       const engines = yield* QuoteEngines;
+      const schedule = yield* RatesSchedule;
+      const decodeSaved = decodeRows(SavedRates);
       const decodeCosted = decodeRows(Costed);
       const decodeIncreases = decodeRows(Increase);
       const decodeCount = decodeRows(Schema.Struct({ n: Schema.Int }));
@@ -184,14 +215,14 @@ export class PriceBookImpactRepo extends Context.Service<
         `);
 
       /** Each quantity's cost per piece; null when the board has no price. */
-      const costs = (row: Costed, ctx: QuotingContext) => {
+      const costs = (row: Costed, inputs: unknown, ctx: QuotingContext) => {
         const rates =
           row.fxUSDCAD === null || row.usdSell === null
             ? null
             : { fxUSDCAD: row.fxUSDCAD, usdSell: row.usdSell };
         const { result } = engines.run(
           row.quoteType as QuoteTypeId,
-          row.inputs,
+          inputs,
           withQuoteRates(ctx, rates),
         );
         return new Map(
@@ -204,32 +235,14 @@ export class PriceBookImpactRepo extends Context.Service<
         );
       };
 
-      const impact = Effect.fn("PriceBookImpactRepo.impact")(function* (
-        input: PriceBookImpactInput,
-      ) {
-        const book = yield* books.get(input.code);
-        const target =
-          input.targetMarginPct === undefined
-            ? (yield* setup.settings()).approval.minMarginPct || null
-            : input.targetMarginPct;
-        const change = yield* versions(input, book);
-        const base = { bookCode: book.code, targetMarginPct: target };
-        if (change === null) {
-          return new PriceBookImpact({
-            ...base,
-            effectiveDate: null,
-            rows: [],
-            itemsChecked: 0,
-            quotesChecked: 0,
-            itemsNotCosted: yield* itemsNotCosted,
-          });
-        }
-        const ctx = yield* setup.compareBooks(change.before, change.after);
-        const costed = [...(yield* items), ...(yield* quotes(businessDate()))];
+      /** The rows whose margin falls under the target, each at its worst quantity. */
+      const falling = (costed: ReadonlyArray<Costed>, comparison: Comparison) => {
+        const { target } = comparison;
         const rows: Array<PriceImpactRow> = [];
         for (const row of costed) {
-          const was = costs(row, ctx.before);
-          const now = costs(row, ctx.after);
+          const inputs = comparison.inputs?.(row) ?? { before: row.inputs, after: row.inputs };
+          const was = costs(row, inputs.before, comparison.before);
+          const now = costs(row, inputs.after, comparison.after);
           let worst: PriceImpactRow | null = null;
           for (const b of row.breaks) {
             const oldCost = was.get(r2(b.quantity));
@@ -261,17 +274,115 @@ export class PriceBookImpactRepo extends Context.Service<
           }
           if (worst !== null) rows.push(worst);
         }
-        return new PriceBookImpact({
-          ...base,
-          effectiveDate: change.after.effectiveDate,
+        return {
           rows: rows.sort((a, b) => a.newMarginPct - b.newMarginPct),
           itemsChecked: costed.filter((r) => r.kind === "item").length,
           quotesChecked: costed.filter((r) => r.kind === "quote").length,
+        };
+      };
+      const nothing = { effectiveDate: null, rows: [], itemsChecked: 0, quotesChecked: 0 };
+
+      /** The margin asked about, else the one quotes must reach. */
+      const targetOf = (asked: number | null | undefined) =>
+        asked === undefined
+          ? Effect.map(setup.settings(), (s) => s.approval.minMarginPct || null)
+          : Effect.succeed(asked);
+
+      const impact = Effect.fn("PriceBookImpactRepo.impact")(function* (
+        input: PriceBookImpactInput,
+      ) {
+        const book = yield* books.get(input.code);
+        const target = yield* targetOf(input.targetMarginPct);
+        const change = yield* versions(input, book);
+        const base = {
+          bookCode: book.code,
+          targetMarginPct: target,
           itemsNotCosted: yield* itemsNotCosted,
+        };
+        if (change === null) return new PriceBookImpact({ ...base, ...nothing });
+        const ctx = yield* setup.compareBooks(change.before, change.after);
+        const costed = [...(yield* items), ...(yield* quotes(businessDate()))];
+        return new PriceBookImpact({
+          ...base,
+          effectiveDate: change.after.effectiveDate,
+          ...falling(costed, { ...ctx, target }),
         });
       });
 
-      return PriceBookImpactRepo.of({ impact });
+      /** The rate table before and after the change asked about; null when it never had one. */
+      const tables = Effect.fn("PriceBookImpactRepo.tables")(function* (
+        input: QuotingRatesImpactInput,
+      ) {
+        const { ratesKey, scheduledId, value } = input;
+        const [saved] = yield* decodeSaved(sql`
+          SELECT value, previous, effective_date::text AS "effectiveDate" FROM quoting_rates
+          WHERE rates_key = ${ratesKey}
+        `);
+        const today = isTable(saved?.value) ? saved.value : {};
+        if (scheduledId !== undefined) {
+          const waiting = yield* schedule.get(scheduledId);
+          if (waiting.ratesKey !== ratesKey) {
+            return yield* new NotFound({
+              entity: "ScheduledQuotingRates",
+              key: String(scheduledId),
+            });
+          }
+          const { changes, effectiveDate } = waiting;
+          return { before: today, after: { ...today, ...changes }, effectiveDate, past: false };
+        }
+        if (value !== undefined) {
+          if (!isTable(value)) {
+            return yield* new ValidationFailed({
+              message: `The ${ratesKey} rate table must be an object`,
+            });
+          }
+          return { before: today, after: value, effectiveDate: businessDate(), past: false };
+        }
+        return saved && isTable(saved.previous) && saved.effectiveDate !== null
+          ? { before: saved.previous, after: today, effectiveDate: saved.effectiveDate, past: true }
+          : null;
+      });
+
+      const rates = Effect.fn("PriceBookImpactRepo.rates")(function* (
+        input: QuotingRatesImpactInput,
+      ) {
+        const { ratesKey } = input;
+        if (!engines.ratesKeys().has(ratesKey)) {
+          return yield* new ValidationFailed({
+            message: `No quote type uses a rate table called "${ratesKey}"`,
+          });
+        }
+        const target = yield* targetOf(input.targetMarginPct);
+        const change = yield* tables(input);
+        const base = {
+          ratesKey,
+          targetMarginPct: target,
+          itemsNotCosted: yield* itemsNotCosted,
+        };
+        if (change === null) return new QuotingRatesImpact({ ...base, ...nothing });
+        const ctx = yield* setup.compareRates(ratesKey, change.before, change.after);
+        const costed = [...(yield* items), ...(yield* quotes(businessDate()))].filter(
+          (row) => engines.engine(row.quoteType as QuoteTypeId)?.ratesKey === ratesKey,
+        );
+        return new QuotingRatesImpact({
+          ...base,
+          effectiveDate: change.effectiveDate as QuotingRatesImpact["effectiveDate"],
+          ...falling(costed, {
+            ...ctx,
+            target,
+            // The figures it copied from the table move with it, except those typed for the job.
+            inputs: (row) => {
+              const type = row.quoteType as QuoteTypeId;
+              return {
+                before: engines.atTodaysRates(type, row.inputs, ctx.before),
+                after: engines.atTodaysRates(type, row.inputs, ctx.after),
+              };
+            },
+          }),
+        });
+      });
+
+      return PriceBookImpactRepo.of({ impact, rates });
     }),
   );
 
@@ -282,6 +393,7 @@ export class PriceBookImpactRepo extends Context.Service<
         PriceBookRepo.layer,
         QuotingSetupRepo.layer.pipe(Layer.provide(QuoteEngines.layer)),
         QuoteEngines.layer,
+        RatesSchedule.layer,
       ),
     ),
   );

@@ -129,6 +129,16 @@ const ruleSizes = (r: BoardSupplierRule) =>
     ? `${inchRange(r.minWidth16ths, r.maxWidth16ths)} × ${inchRange(r.minLength16ths, r.maxLength16ths)}`
     : "Every size";
 
+/** The order sizes a rule is for: "5 to under 20 MSF", or "Any". */
+const ruleMsf = (r: BoardSupplierRule) =>
+  r.minMsf === null
+    ? r.maxMsf === null
+      ? "Any"
+      : `Under ${r.maxMsf}`
+    : r.maxMsf === null
+      ? `${r.minMsf} and up`
+      : `${r.minMsf} to under ${r.maxMsf}`;
+
 const ruleColumns = (
   onEdit: ((rule: BoardSupplierRule) => void) | null,
 ): ReadonlyArray<Column<BoardSupplierRule>> => [
@@ -137,6 +147,13 @@ const ruleColumns = (
     header: "Sheet (width × length)",
     cell: (r) => ruleSizes(r),
     sort: (r) => r.minWidth16ths ?? 0,
+  },
+  { header: "MSF", cell: (r) => ruleMsf(r), sort: (r) => r.minMsf ?? 0, priority: 2 },
+  {
+    header: "Customer",
+    cell: (r) => r.customerName ?? "Every customer",
+    sort: (r) => r.customerName ?? "",
+    priority: 2,
   },
   {
     header: "Buy from",
@@ -164,7 +181,9 @@ const ruleColumns = (
             <Button
               variant="ghost"
               size="sm"
-              aria-label={`Edit the preferred supplier for ${r.grade}, ${ruleSizes(r)}`}
+              aria-label={`Edit the preferred supplier for ${r.grade}, ${ruleSizes(r)}${
+                r.customerName === null ? "" : `, ${r.customerName}`
+              }`}
               onClick={() => onEdit(r)}
             >
               Edit

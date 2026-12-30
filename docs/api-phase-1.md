@@ -157,6 +157,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `getSpecCosting`, `costSpec` | Cost a spec on the box quote engine: the inputs saved or worked out from its design, and applying them writes the blank, scores and each break's cost and price. Its own group, `SpecCostingRpcs`. |
 | `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. Charges, like breaks, in place at any status with `prices.edit`. |
 | `setSpecCustoms` | Set the item's tariff (HS) code and country of origin, for the commercial invoice of a cross-border shipment (on the spec, every version). |
+| `setSpecOrdering` | Set how the item is ordered: its minimum quantity, lead time in working days and how often the customer orders it (on the spec, every version). Order entry shows them. |
 | `setSpecPotentialValue` | Set or clear the spec's estimated value a year (on the spec, every version). Sales may (`sales.edit`) as well as whoever sets prices. |
 | `markSpecAiReviewed` | Mark an item converted by AI as checked against its file; until then no version is approved (docs/departures.md, "AI-converted items and quotes"). |
 | `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions; an ordered version cannot go back to pending or unapproved. Approving with `transferStock` brings the free stock of the version before it across. |
@@ -165,7 +166,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `previewSpecArchive`, `archiveOldSpecs` | Archive specs not ordered since a date, optionally one customer's (`PCKs020`): preview, then archive the previewed list. |
 | `listSpecEvents` | A spec's history of copies, moves, archiving and restoring. |
 | `setToolLocation` | Where a cutting die or print plate is kept, by its reference on the spec, in the tooling register; shown on every spec using it and printed on the job sheet. Any spec status. |
-| `listSpecSamples`, `createSpecSample`, `updateSpecSample`, `makeSpecSample`, `replySpecSample` | Sample requests (changed until the customer replies), the job that makes one (raised once, for an item at any status) and replies. |
+| `listSpecSamples`, `createSpecSample`, `updateSpecSample`, `makeSpecSample`, `replySpecSample` | Sample requests (changed until the customer replies), the job that makes one (raised once, for an item at any status) and replies. A sample can be asked for from a quote with no item yet (`quoteNo`); converting the quote puts it on the item. |
 | `sendSpecSample`, `getSamplePackingSlip` | When a sample went to the customer, how, its tracking number and where to (null `sentOn` takes it back; refused while its job is still making it); what its packing slip prints. |
 | `pageSpecSamples` | `listSpecSamples` a page at a time with no cap ([paging](#paged-lists)). |
 | `listSpecDocuments`, `addSpecDocument`, `updateSpecDocument`, `removeSpecDocument` | The spec's documents (`PCKt001g`): a reference, a link to where it is kept and notes; those marked "remind on job sheet" are listed on the job sheet. |
@@ -187,7 +188,7 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | `pageOrderLines` | `listOrderLines` a page at a time with no cap ([paging](#paged-lists)). |
 | `getSalesOrder` | Header, lines (with despatched quantity, works order and the delivery trip an open line is planned on, `plannedTrip`), charges, its price hold and its invoices not issued yet. |
 | `createOrderFromSpec` | Turn a quote into an order line in one transaction: new or existing order, line priced from the spec break or customer price as they stood on the order date, refused below the break's minimum order value unless accepted, part and customer price created on the first order, works order number order x 100 + line with the spec route (sales + works / works only), spec set live, credit check (on stop refuses). |
-| `listOrderItems` | What a customer can order: their approved and live specs that are not archived, most recently ordered first, with the breaks, and the quote's one-time charges until the first order. |
+| `listOrderItems` | What a customer can order: their approved and live specs that are not archived, most recently ordered first, with the breaks, and the quote's one-time charges until the first order. Each says how it is ordered (minimum, lead time, how often). |
 | `previewOrderLine` | What a new line would cost: the proposed price with its source (break, band or deliver-to band) and any price increase it carries, the other prices on file, the minimum order value, the price per pallet (the item's, converted), and whether it is the first order. Lines for one item share its break: `otherQuantity` is what the lines entered with it take, and what is on `orderNo` already is counted (`orderQuantity`); `otherLines` are the saved lines that would re-price. Also what went wrong with the item before for that customer (`itemHistory`: complaints, returns and redo jobs) and the last job's notes. |
 | `enterSalesOrder` | A whole order in one transaction: header, lines (each with its own quantity, price, price per pallet (`prices.edit`), due date, customer PO and call-offs, and its own works order) and charges. A refused line names its number and nothing is saved. |
 | `addSalesOrderLines` | More lines and charges on an open order, by the same rules. `repriceOtherLines` re-prices the order's other lines for the same items at the break they now share (default: they keep their prices). |
@@ -346,7 +347,7 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `unlockPurchaseOrder` | Unlock Printed PO (`PCKs016`): clears the lock so the PO can be changed and printed again; the last unlock is kept. |
 | `listStaleBoardOrderLines`, `cancelPurchaseOrderLines` | Delete Board Orders (`PCKs003`): open board lines with nothing received, ordered before a date, for no live job or sales order, narrowed by a customer code range; then cancelled together, all or none, by the rules of `cancelPurchaseOrderLine`. |
 | `pageStaleBoardOrderLines` | `listStaleBoardOrderLines` a page at a time with no cap ([paging](#paged-lists)). |
-| `listSupplierRequests`, `getSupplierRequest`, `createSupplierRequest`, `updateSupplierRequest`, `recordSupplierRequestSent`, `recordSupplierRequestReply`, `cancelSupplierRequest` | Supplier quote requests (`SupplierRequestRpcs`; `PCKt001dq`, `PCKp023`): a supplier, a kit list of up to twenty items (`PCKt001dk`), each an item or a description with up to eight quantities, and a reply-by date; printed from the browser and marked sent (how and to whom), then the supplier's price per quantity entered (needs `costs.view`). Changeable while a draft. `quoteNo` is the quote the prices are for. Needs `purchasing.edit` or `estimating.edit`. |
+| `listSupplierRequests`, `getSupplierRequest`, `createSupplierRequest`, `updateSupplierRequest`, `recordSupplierRequestSent`, `recordSupplierRequestReply`, `cancelSupplierRequest` | Supplier quote requests (`SupplierRequestRpcs`; `PCKt001dq`, `PCKp023`): a supplier, a kit list of up to twenty items (`PCKt001dk`), each an item or a description with up to eight quantities, and a reply-by date; printed from the browser and marked sent (how and to whom), then the supplier's price per quantity entered (needs `costs.view`). Changeable while a draft. `quoteNo` is the quote the prices are for. Drawings go on it as attachments (kind `supplierRequest`). Needs `purchasing.edit` or `estimating.edit`. Whoever asked, and the author of the quote it is for, hear when the reply is due and when it comes in. |
 | `pageSupplierRequests` | `listSupplierRequests` a page at a time with no cap ([paging](#paged-lists)). |
 | `listPurchasableParts` | Bought-in, receive-to-stock parts a supplier can be sent a stocked-product PO for, with the price on file. |
 | `listSupplierPartPrices`, `upsertSupplierPartPrice`, `deleteSupplierPartPrice` | A supplier's price, unit, pack size and reference per bought-in product. |
@@ -847,7 +848,9 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | RPC | Purpose |
 | --- | --- |
 | `getQuotingSetup` | Settings, saved rate tables and active price books: everything the engine reads. |
-| `updateQuotingSettings`, `setQuotingRates` | Shared settings (benefits, FX, approval, terms) and one rate table. Approval settings that free a submitted quote take it out of approval. |
+| `updateQuotingSettings`, `setQuotingRates` | Shared settings (benefits, FX, approval, terms, starting margins by customer type) and one rate table. Approval settings that free a submitted quote take it out of approval. A rate table with an `effectiveDate` after today waits for that day; `scheduledId` changes one that waits. |
+| `listScheduledQuotingRates`, `cancelScheduledQuotingRates` | The rate changes waiting for their day, soonest first; remove one. |
+| `quotingRatesImpact` | The items and open quotes whose margin falls under a target when a rate table changes: figures typed but not saved (`value`), waiting ones (`scheduledId`), or the table's last change. Needs `costs.view` and `prices.view`. |
 | `latestFxRate` | The latest Bank of Canada USD/CAD rate RL One has saved (null before the first fetch); any signed-in staff. |
 | `refreshFxRate` | Fetch the Bank of Canada's rate now, save it, and set the buying FX to it while "follow the bank" (`fxAuto`) is on. |
 | `countItemPalletCharges`, `applyItemPalletCharge` | Existing items by their pallet charge against the default pallet price, and giving them that price in one go: only items with no pallet charge, or all items (Setup > Quoting rates > Pallet prices > Apply to items). Every version that is not dead of each item that is not archived; order lines and invoices keep what they took (`prices.view` to count; `setup.edit` and `prices.edit` to apply). |
@@ -858,18 +861,20 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `listPriceBookHistory`, `restorePriceBook` | Earlier versions of a book, and putting one back. |
 | `listQuotes`, `getQuote` | Quotes by status, approval, customer, type, author; one quote with its breaks and events. |
 | `pageQuotes`, `listQuoteFilterOptions` | The quotes list a page at a time with no cap: search, statuses, approvals, types, customers, their reps, authors, mine and expired on the server, sorted by any of its columns, the price ones at the quote's smallest quantity ([paging](#paged-lists)). A sort by a price or margin the caller may not see is dropped. `listQuoteFilterOptions` names the customers, reps and authors quotes have, for the filters. |
-| `createQuoteRequest`, `updateQuoteRequest` | Record what somebody asked us to price (a customer, a prospect or a company not on file), who is to price it and by when; change, close or open it again. Tells whoever it is assigned to. Needs `estimating.edit` or `sales.edit`. |
-| `pageQuoteRequests`, `getQuoteRequest` | The queue of quote requests, soonest due first, a page at a time ([paging](#paged-lists)), and one with its quotes. Where one stands follows from its quotes. |
+| `createQuoteRequest`, `updateQuoteRequest` | Record what somebody asked us to price (a customer, a prospect or a company not on file), who is to price it and by when; change, close or open it again. `intake` holds what to ask at the call, all optional (size, board, quantities, print, use, delivery limits, budget, one-time or repeat); a quote started from the request takes it. Tells whoever it is assigned to, or the Quoting staff while nobody has it, and whoever logged it when a colleague closes it. Needs `estimating.edit` or `sales.edit`. |
+| `pageQuoteRequests`, `getQuoteRequest` | The queue of quote requests, soonest due first, a page at a time ([paging](#paged-lists)), `dueBefore` a day for the late ones, and one with its quotes. Where one stands follows from its quotes. |
 | `createQuote`, `saveQuote` | Start a quote of a type, or from a quote request (`requestNo`); save inputs, header and manual prices (the server recalculates). |
-| `duplicateQuote`, `deleteQuote` | Copy a quote (optionally to another customer); delete a draft. |
-| `setQuoteStatus` | Mark sent (recorded as `sendQuote` records a send, with nobody named), won, lost (with a reason) or back to draft. |
-| `sendQuote` | Record a send (how it went, recipients, note, the prices as sent) and mark a draft sent. By email the recipients are addresses; in person, by phone or another way they may be names, or nobody. It also goes in the customer's contact log and moves a lead or prospect to Quoted. |
+| `duplicateQuote`, `deleteQuote` | Copy a quote (optionally to another customer), with its files when the customer stays the same; `requestNo` makes the copy an answer to that quote request. Delete a draft. |
+| `saveQuoteSet`, `deleteQuoteSet` | Make or change a multi-part quote: a customer's draft quotes in order (part A first), how many of each go in a set, which is included in another's price, and whether the customer is quoted a price a part or a set. Once a part is no draft only the name changes. Deleting takes it apart; the quotes stay. |
+| `setQuoteStatus` | Mark sent (recorded as `sendQuote` records a send, with nobody named), won (it waits to be converted, and can go back until it is), lost (with a reason) or back to draft. |
+| `sendQuote` | Record a send (how it went, recipients, note, the prices as sent) and mark a draft sent. By email the recipients are addresses; in person, by phone or another way they may be names, or nobody. A part of a multi-part quote sends every open part, or none. It also goes in the customer's contact log and moves a lead or prospect to Quoted. |
 | `emailQuote` | Email the quote text from orders@rlpackaging.ca, with the customer's copy PDF the browser made attached when it sends one (`pdf`, at most 1.5 MB) (the only sender; staging emails only @rlpackaging.ca addresses, and a site without the mail keys sends nothing), with the sender copied and given the replies, and, once it has gone out, record the send as `sendQuote` does. Every attempt is kept with its outcome (sent, logged only, failed) ([email](email.md)). |
-| `requoteQuote` | A new draft version of a sent, won or lost quote, at the prices sent or today's. |
+| `requoteQuote` | A new draft version of a sent, won or lost quote, at the prices sent or today's, with its files. |
 | `rateQuote` | Set or clear the win chance of a draft or sent quote (copied to its follow-up task). |
 | `summarizeQuotes` | For a quote filter: the weighted pipeline of open quotes, lost quotes by reason, and how many wait for the caller's approval or for a check of an AI conversion. |
 | `listMyQuoteFollowUps` | The signed-in user's open quote follow-ups (first and second) that have fallen due, most recently sent first. |
-| `submitQuote`, `withdrawQuote`, `decideQuote` | Approval: submit with a note, which puts the quote on Needs my approval and holds it until it is approved (one with `needsApproval` false, as an approver's own, can be submitted too); whoever wrote, priced or submitted it, or an approver, withdraws a submitted quote; approve, send back or reject. Each step tells the approvers or the author. |
+| `submitQuote`, `withdrawQuote`, `decideQuote` | Approval: submit with a note, which puts the quote on Needs my approval and holds it until it is approved (one with `needsApproval` false, as an approver's own, can be submitted too); whoever wrote, priced or submitted it, or an approver, withdraws a submitted quote; approve, send back or reject. An approval can answer price by price (`prices`: approved or not, and the lowest price it may be sold at; quantities left out are approved). Each step tells the approvers or the author. |
+| `takeBackQuoteApproval` | An approver takes an approval back: the quote waits for approval again and its author is told. |
 | `markQuoteAiReviewed` | Mark a quote converted by AI as checked against its file; until then it is not submitted, approved, sent, won or converted. |
 | `previewQuoteConversion` | What converting a quote will carry to the spec (board or roll grade, style, packing, route steps without a machine) and what the convert dialog must ask for. |
 | `convertQuote` | A won quote becomes a spec with its board, style, packing, route and price breaks, raised by the customer's price increases since when asked, and optionally a sales order. |
@@ -920,13 +925,13 @@ listed on Tooling to order until a tooling PO is raised for it.
 ### Preferred board suppliers: `BoardSupplierRuleRpcs`
 
 Setup > Board grades > Preferred suppliers: who board of a grade is bought from first. Board to
-order, board decisions and stock sheets propose that supplier (`BoardSupplierOption.byRule`)
+order, board decisions, stock sheets and quotes propose that supplier (`BoardSupplierOption.byRule`)
 before the item's own or the last one ordered from.
 
 | RPC | Notes |
 | --- | --- |
-| `listBoardSupplierRules` | Each grade's rules: the supplier, the sheet size range (null for no limit), notes, whether the supplier still sells the grade, who changed it and when. `setup.view`. |
-| `saveBoardSupplierRule` | Add a rule, or change the one with `id`. Refused when the supplier has no active price for the grade, or the grade has a rule for some of the same sheets (a rule for every size and rules for sizes may both be there; the sized one goes first). `setup.edit`. |
+| `listBoardSupplierRules` | Each grade's rules: the supplier, the sheet size and MSF ranges (null for no limit), the customer it is for, notes, whether the supplier still sells the grade, who changed it and when. `setup.view`. |
+| `saveBoardSupplierRule` | Add a rule, or change the one with `id`. Refused when the supplier has no active price for the grade, or the grade has a rule for some of the same sheets (a rule can be for a sheet size range, an order's MSF, one customer, or every order; a customer's goes first, then a size's, then an MSF's). Quotes start at the same supplier. `setup.edit`. |
 | `removeBoardSupplierRule` | Take a rule off. `setup.edit`. |
 
 ### Supplier sheet limits: `SheetSizeRpcs`
@@ -1026,7 +1031,7 @@ person sends each one; none goes by itself. Each send answers with the email's r
 | `emailOrderAcknowledgement` | Email an order's acknowledgement PDF and, once it has gone, mark it sent as `markOrderAcknowledgementSent` does. |
 | `emailPurchaseOrders` | Email one supplier's POs (`poNos`, at most 50) as one PDF, with the POs' files picked (`attachmentIds`, never an old revision) and, once it has gone, record the send of each with its own files as `recordPurchaseOrderSent` does, which locks it. |
 | `emailPickupReady` | Email a customer that their pickup is ready: only a pickup BOL marked ready and not yet collected. |
-| `emailSupplierRequest` | Email a supplier quote request as text and, once it has gone, mark it sent as `recordSupplierRequestSent` does. |
+| `emailSupplierRequest` | Email a supplier quote request as text, with the request's files (`attachmentIds`), and, once it has gone, mark it sent as `recordSupplierRequestSent` does. |
 | `emailPriceIncreaseLetter` | Email one customer (`customerCode`) their letter of an approved price increase as a PDF. |
 
 ### Record tabs: `RecordTabsRpcs`

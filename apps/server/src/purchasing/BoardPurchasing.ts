@@ -854,7 +854,13 @@ export class BoardPurchasing extends Context.Service<
             const terms = suppliers.filter((s) => s.materialId === c.materialId);
             const ruleSupplier = preferredBoardSupplier(
               rules,
-              { materialId: c.materialId, width16ths: c.deckle16ths, length16ths: c.chop16ths },
+              {
+                materialId: c.materialId,
+                width16ths: c.deckle16ths,
+                length16ths: c.chop16ths,
+                msf: (neededSheets * sheetFt2Of(c.deckle16ths, c.chop16ths)) / 1000,
+                customerCode: job.customerCode,
+              },
               (code) => terms.some((t) => t.supplierCode === code),
             );
             // The grade's preferred supplier (Setup > Board grades), else the item's own.

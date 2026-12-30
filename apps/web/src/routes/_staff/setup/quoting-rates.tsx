@@ -21,7 +21,7 @@ function QuotingRatesPage() {
     <Page>
       <PageHeader
         title="Quoting rates"
-        description="Settings every quote shares, then the rate table of each quote type. Changes price new quotes and recalculations; saved quotes keep their prices until they are recalculated."
+        description="Settings every quote shares, then the rate table of each quote type. Changes price new quotes and recalculations, from now or from a date you pick; saved quotes keep their prices until they are recalculated."
         actions={<AreaHistoryButton area="quotingRates" title="Quoting rates" />}
       />
       <ClientOnly fallback={<LoadingState />}>

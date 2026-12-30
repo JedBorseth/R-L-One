@@ -17,9 +17,11 @@ import { Mailer, mailerFromConfig } from "./mail/Mailer.ts";
 import { alertImageRoutes, isAlertImageRoute } from "./notifications/alertImageRoutes.ts";
 import { StaffAlerts } from "./notifications/StaffAlerts.ts";
 import { TaskNotices } from "./notifications/TaskNotices.ts";
+import { SupplierRequestNotices } from "./purchasing/SupplierRequestNotices.ts";
 import { QuickBooksApp, quickBooksAppFromConfig } from "./quickbooks/QuickBooksApp.ts";
 import { QuickBooksRepo } from "./quickbooks/QuickBooksRepo.ts";
 import { isQuickBooksRoute, quickBooksRoutes } from "./quickbooks/routes.ts";
+import { QuoteRequestNotices } from "./quote-requests/QuoteRequestNotices.ts";
 import { ApprovalNotices } from "./quoting/ApprovalNotices.ts";
 import { DuePrices } from "./quoting/DuePrices.ts";
 import { FxRateRepo } from "./quoting/FxRateRepo.ts";
@@ -41,8 +43,8 @@ const FX_REFRESH_CRON = "15 22 * * *";
 const QUICKBOOKS_KEEP_ALIVE_CRON = "40 10 * * *";
 
 /**
- * When everyone is reminded of the CRM follow-ups that have fallen due, and approvers of the
- * quotes waiting for them (UTC): working days at 15:00, 7am in Vancouver in winter and 8am in summer. Monday's run also brings the weekend's.
+ * When everyone is reminded of the CRM follow-ups that have fallen due, approvers of the quotes
+ * waiting for them, and whoever quotes of the quote requests due (UTC): working days at 15:00, 7am in Vancouver in winter and 8am in summer. Monday's run also brings the weekend's.
  *
  * The days are named because numbers cannot be right everywhere: Cloudflare counts 1 as Sunday,
  * while the parser behind `alchemy dev` (Effect's `Cron`) counts 1 as Monday.
@@ -111,6 +113,8 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
         // For the pictures of alerts, which the file routes send.
         StaffAlerts.layer,
         EmailLinks.layer,
+        QuoteRequestNotices.layer,
+        SupplierRequestNotices.layer,
         Layer.succeed(QuickBooksApp, quickBooksApp),
         Layer.succeed(Mailer, mailer),
       ).pipe(Layer.provide(SqlLive)),
@@ -139,7 +143,7 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
         const prices = yield* DuePrices;
         const done = yield* prices.apply();
         yield* Effect.logInfo(
-          `Prices started: ${done.books} books, ${done.increases} increases, ${done.supplierChanges} supplier price changes`,
+          `Prices started: ${done.books} books, ${done.increases} increases, ${done.supplierChanges} supplier price changes, ${done.rates} rate changes`,
         );
       }).pipe(
         Effect.catchCause((cause) => Effect.logError("Starting prices failed", cause)),
@@ -159,9 +163,10 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
       ),
     );
 
-    // The morning reminders (docs/notifications.md, "Follow-ups" and "Quote approvals"). A
-    // follow-up's due date is reminded once and a waiting quote once a day, so a retried run
-    // sends nothing twice. One failing doesn't stop the other; it waits for the next day.
+    // The morning reminders (docs/notifications.md, "Follow-ups", "Quote approvals",
+    // "Quote requests" and "Supplier quote requests"). A follow-up's or a request's due date is reminded once and a waiting
+    // quote once a day, so a retried run sends nothing twice. One failing doesn't stop the
+    // others; it waits for the next day.
     yield* Cloudflare.Workers.cron(MORNING_REMINDERS_CRON, () =>
       Effect.gen(function* () {
         const followUps = yield* TaskNotices;
@@ -175,6 +180,20 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
             Effect.logInfo(`Quote approval reminders sent: ${reminded}`),
           ),
           Effect.catchCause((cause) => Effect.logError("Quote approval reminders failed", cause)),
+        );
+        const requests = yield* QuoteRequestNotices;
+        yield* requests.remindDue().pipe(
+          Effect.flatMap(({ reminded }) =>
+            Effect.logInfo(`Quote request reminders sent: ${reminded}`),
+          ),
+          Effect.catchCause((cause) => Effect.logError("Quote request reminders failed", cause)),
+        );
+        const replies = yield* SupplierRequestNotices;
+        yield* replies.remindDue().pipe(
+          Effect.flatMap(({ reminded }) =>
+            Effect.logInfo(`Supplier reply reminders sent: ${reminded}`),
+          ),
+          Effect.catchCause((cause) => Effect.logError("Supplier reply reminders failed", cause)),
         );
       }).pipe(Effect.provideContext(services)),
     );

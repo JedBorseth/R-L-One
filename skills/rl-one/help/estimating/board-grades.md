@@ -63,7 +63,8 @@ Who board of a grade is bought from first. [Board to order](../purchasing-stock/
 [board decisions](../purchasing-stock/decide-where-board-comes-from.md) and
 [stock sheets](../purchasing-stock/reorder-stock-sheets.md) start with this supplier, marked
 "(preferred supplier)", instead of the item's own supplier or the last one used. The buyer can
-still pick another on the line.
+still pick another on the line. Quotes start at the same supplier, when its price book makes the
+board, and say when another is cheaper.
 
 1. Click **Add preferred supplier** (or a row, to change or **Remove** it).
 2. Pick the **Board grade** (it names the flute) and **Buy from**: only suppliers with a price
@@ -71,11 +72,14 @@ still pick another on the line.
 3. For every sheet leave the sizes blank. For some sheets type **Width from / to** and
    **Length from / to** in inches; a blank one is no limit. Width and length are the order
    sheet's and never swap.
-4. **Save**.
+4. For some order sizes type **MSF from** and **MSF up to**. For one customer's board, pick them
+   under **Only for customer**.
+5. **Save**.
 
-A rule with sizes goes before the grade's rule for every size. Two rules can't cover the same
-sheet. **In use** says No when the supplier no longer sells the grade: the rule is then passed
-over. Adding and changing preferred suppliers need `setup.edit` (Manager, Admin).
+A customer's rule goes first, then one with sizes, then one with MSF, then the grade's rule for
+every order. Two rules of the same kind can't cover the same sheets. **In use** says No when the
+supplier no longer sells the grade: the rule is then passed over. Adding and changing preferred
+suppliers need `setup.edit` (Manager, Admin).
 
 ## Good to know
 

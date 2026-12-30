@@ -307,8 +307,17 @@ test.describe("approval", () => {
       ).toContainText("submitted it for your approval");
       await page.keyboard.press("Escape");
       await expect(news).toHaveCount(0);
-      await approverBar.getByRole("button", { name: "Approve" }).click();
+      // One price may go no lower than the approver says.
+      await approverBar.getByText("Answer each price").click();
+      await approverBar
+        .getByRole("textbox", { name: /^Minimum price at/ })
+        .first()
+        .fill("0.01");
+      await approverBar.getByRole("button", { name: "Approve", exact: true }).click();
       await expect(approverBar).toContainText("Approved by");
+      await expect(approverBar.getByRole("list", { name: "Approval of each price" })).toContainText(
+        "no lower than $0.01",
+      );
       await expect(approverBar).not.toContainText("sends it back for approval");
 
       // The next one waiting is approved beside the list, without opening its page.
@@ -352,8 +361,27 @@ test.describe("approval", () => {
 
       await authorPage.reload();
       await expect(bar).toContainText("Approved by");
+      await authorPage.getByRole("button", { name: /^Notifications/ }).click();
+      await expect(
+        authorPage
+          .getByRole("list", { name: "Notifications" })
+          .getByRole("button")
+          .filter({ hasText: `Approval of Quote ${quote.reference}` }),
+      ).toContainText("Approved, with a minimum price at");
+      await authorPage.keyboard.press("Escape");
       await expect(authorPage.getByRole("textbox", { name: "Partition height" })).toHaveValue("20");
-      await expect(sendButton(authorPage)).toBeEnabled();
+      await sendButton(authorPage).click();
+      const send = authorPage.getByRole("dialog", { name: `Send quote ${quote.reference}` });
+      await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
+      await send.getByRole("button", { name: "Mark sent" }).click();
+      await expect(authorPage.getByText(`Quote ${quote.reference} sent`)).toBeVisible();
+
+      // An approval can be taken back.
+      await openQuote(page, quote);
+      await approverBar.getByRole("button", { name: "Take back approval" }).click();
+      const back = page.getByRole("dialog", { name: /^Take back approval/ });
+      await back.getByRole("button", { name: "Take back approval" }).click();
+      await expect(approverBar).toContainText("Waiting for approval");
     } finally {
       await author.close();
     }

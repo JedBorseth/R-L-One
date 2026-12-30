@@ -294,7 +294,9 @@ export async function openQuoteTab(
   name:
     | "Quote"
     | "Board and costing"
+    | "Parts"
     | "Documents"
+    | "Samples"
     | "Customer requirements"
     | "Comments"
     | "History",

@@ -46,6 +46,7 @@ export const unapprovedSpecsCreatedByQuery = (email: string) =>
 export const specSamplesKey = "spec-samples";
 
 export interface SpecSamplesFilter {
+  readonly quoteNo?: number;
   readonly specNo?: string;
   readonly customerCode?: string;
   readonly status?: SpecSampleStatus;
@@ -115,6 +116,7 @@ export const applyItemPalletChargeMutation = RlOneClient.mutation("applyItemPall
 export const setSpecPotentialValueMutation = RlOneClient.mutation("setSpecPotentialValue");
 
 export const setSpecCustomsMutation = RlOneClient.mutation("setSpecCustoms");
+export const setSpecOrderingMutation = RlOneClient.mutation("setSpecOrdering");
 
 /** Record where a die or plate is kept; pass `[specsKey, productionKey]` so job sheets refetch. */
 export const setToolLocationMutation = RlOneClient.mutation("setToolLocation");

@@ -3,7 +3,7 @@
  * kit's tests. Never real data: the repository is public.
  */
 import type { CompanySettings, Customer, DeliveryAddress } from "@rl-one/domain";
-import { QuoteAuthor, QuoteBreak, QuoteCopy } from "@rl-one/domain";
+import { NO_ORDERING, QuoteAuthor, QuoteBreak, QuoteCopy, QuoteSet } from "@rl-one/domain";
 import type { OneTimeCharge, QuoteDescription } from "@rl-one/domain/quoting";
 import type {
   PdfDocItem,
@@ -65,6 +65,12 @@ const quote = (o: Partial<PdfQuote> & Pick<PdfQuote, "quoteNo" | "reference">): 
     usdSell: null,
     contactId: null,
     author: null,
+    quoteType: "slotted",
+    status: "draft",
+    ownTerms: null,
+    sentTerms: null,
+    ordering: NO_ORDERING,
+    set: null,
     ...o,
     copy: o.copy ?? copy(),
   }) as PdfQuote;
@@ -424,6 +430,55 @@ Thank you for your business.`;
               } as PdfQuote,
             },
           ],
+        },
+      });
+    }
+  }
+  // h. A multi-part quote with one price for the set, the partition included in the box.
+  {
+    const parts = [
+      { quoteNo: 1101, reference: "ZZQ1101", title: "Shipper", perSet: 1, includedIn: null },
+      { quoteNo: 1102, reference: "ZZQ1102", title: "Partition", perSet: 1, includedIn: 1 },
+      { quoteNo: 1103, reference: "ZZQ1103", title: "Corner pad", perSet: 4, includedIn: null },
+    ];
+    const breaksOf = (perSet: number, price: number) =>
+      [500, 1000].map((sets, i) => br(i + 1, sets * perSet, price - i * 0.02));
+    const prices = [2.1, 0.64, 0.12];
+    const set = new QuoteSet({
+      id: 1,
+      name: "ZZ glass kit",
+      priceBy: "part",
+      parts: parts.map((p, i) => ({
+        ...p,
+        seq: i + 1,
+        quoteType: "slotted",
+        description: "",
+        status: "draft",
+        specNo: null,
+        prices: breaksOf(p.perSet, prices[i] ?? 0).map((b) => ({
+          quantity: b.quantity,
+          unitPrice: b.unitPrice,
+        })),
+      })),
+    });
+    const base = fixtures[0]?.input;
+    for (const priceBy of ["part", "set"] as const) {
+      if (!base) break;
+      fixtures.push({
+        name: `h-multi-part-by-${priceBy}`,
+        input: {
+          ...base,
+          items: parts.map((p, i) =>
+            item(
+              quote({
+                ...p,
+                breaks: breaksOf(p.perSet, prices[i] ?? 0),
+                ordering: { minQty: 500, reorderFrequency: "Monthly", leadTimeDays: 10 },
+                set: new QuoteSet({ ...set, priceBy }),
+              }),
+              describe(["Board: C flute 32 ECT kraft"]),
+            ),
+          ),
         },
       });
     }

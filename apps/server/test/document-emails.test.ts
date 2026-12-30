@@ -447,6 +447,11 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
           description: "ZZ odd board",
           breaks: [{ quantity: 20, unitCode: "MSF" }],
         });
+        const other = yield* client.createSupplierRequest({
+          supplierCode,
+          description: "ZZ other board",
+          breaks: [{ quantity: 20, unitCode: "MSF" }],
+        });
         yield* client.createSupplierContact({
           supplierCode,
           surname: "ZZ Quotes",
@@ -460,16 +465,33 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
         expect(recipients.map((r) => [r.email, r.source])).toEqual([
           ["zz.quotes@example.com", "marked"],
         ]);
-        const email = client.emailSupplierRequest({ requestNo, ...message });
+        const sql = yield* SqlClient.SqlClient;
+        const [drawing, stray] = yield* sql`
+          INSERT INTO attachments (supplier_request_no, file_name, content_type, size_bytes,
+                                   content, uploaded_at)
+          VALUES (${requestNo}, 'zz-insert.txt', 'text/plain', 4, ${new Uint8Array([3, 3, 3, 3])},
+                  now()),
+                 (${other.requestNo}, 'zz-other.txt', 'text/plain', 4,
+                  ${new Uint8Array([4, 4, 4, 4])}, now())
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds));
+        const emailWith = (attachmentIds: ReadonlyArray<number>) =>
+          client.emailSupplierRequest({ requestNo, ...message, attachmentIds, site: SITE });
+        const email = emailWith([drawing!.id]);
+        // A file of another request is refused.
+        expect((yield* Effect.flip(emailWith([drawing!.id, stray!.id])))._tag).toBe(
+          "ValidationFailed",
+        );
         const status = client
           .getSupplierRequest({ requestNo })
           .pipe(Effect.map((r) => [r.status, r.sentMethod, r.sentTo]));
 
         yield* email;
         expect((yield* status)[0]).toBe("draft");
-        capturing();
+        const mails = capturing();
         yield* email;
         expect(yield* status).toEqual(["sent", "email", "zz.buyer@example.com"]);
+        expect(mails.map((m) => m.attachments?.map((a) => a.name))).toEqual([["zz-insert.txt"]]);
       }).pipe(reset),
     );
 

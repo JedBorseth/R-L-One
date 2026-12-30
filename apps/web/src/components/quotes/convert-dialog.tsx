@@ -1,18 +1,19 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  BoardSpec,
-  ConversionBoard,
-  ConversionBoardChoice,
-  ConvertQuoteInput,
-  ConvertQuoteResult,
-  Customer,
-  CustomerCode,
-  DeliveryAddress,
-  IsoDate,
-  Quote,
-  QuoteConversionPreview,
-  SalesOrderSummary,
-  Style,
+import {
+  type BoardSpec,
+  type ConversionBoard,
+  type ConversionBoardChoice,
+  type ConvertQuoteInput,
+  type ConvertQuoteResult,
+  type Customer,
+  type CustomerCode,
+  type DeliveryAddress,
+  type IsoDate,
+  type Quote,
+  type QuoteConversionPreview,
+  type SalesOrderSummary,
+  type Style,
+  sameQuantity,
 } from "@rl-one/domain";
 import {
   boardMoney,
@@ -81,7 +82,7 @@ import {
   type ComponentRow,
   componentsOf,
   KitComponentsField,
-  newComponentRow,
+  kitRowsOf,
 } from "./convert-kit-components";
 import { convertedItem } from "./converted-spec";
 import { ExpiredNotice } from "./expired-notice";
@@ -204,7 +205,12 @@ function ConvertForm({
   const canOrder = access.can("orders.edit");
   const canConvert = access.canCall("convertProspect");
   const proposedDue = useProposedDueDate(todayIso());
-  const breaks = quote.breaks.filter((b) => b.quantity > 0);
+  // A price the approver refused can't go on the item.
+  const breaks = quote.breaks.filter(
+    (b) =>
+      b.quantity > 0 &&
+      !quote.priceApprovals.some((a) => !a.approved && sameQuantity(a.quantity, b.quantity)),
+  );
   const previewResult = useAtomValue(conversionPreviewQuery(quote.quoteNo));
   const preview = AsyncResult.isSuccess(previewResult) ? previewResult.value : null;
   const stylesResult = useAtomValue(stylesAtom({}));
@@ -249,9 +255,9 @@ function ConvertForm({
   const palletTypes = AsyncResult.getOrElse(useAtomValue(palletTypesAtom), () => []);
   const [addressPicked, setAddress] = useState<number | null | undefined>(undefined);
   // A kitted quote's components (1.4); a piece's or the inner sleeve's board (1.5).
-  const [componentRows, setComponentRows] = useState<ReadonlyArray<ComponentRow>>(() => [
-    newComponentRow(),
-  ]);
+  const [componentRows, setComponentRows] = useState<ReadonlyArray<ComponentRow>>(() =>
+    kitRowsOf(quote),
+  );
   const [piecePicked, setPiece] = useState<Readonly<Record<string, string | null>>>({});
   const [innerPicked, setInner] = useState<string | null | undefined>(undefined);
 

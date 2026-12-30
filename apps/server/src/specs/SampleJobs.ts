@@ -121,8 +121,13 @@ export class SampleJobs extends Context.Service<
               );
             }
 
-            const item = yield* factsOf(sample);
+            if (sample.specNo === null || sample.versionNo === null) {
+              return yield* new ValidationFailed({
+                message: `Sample ${sample.sampleNo} is of quote ${sample.quoteReference}, which is no item yet. Convert the quote first: its samples go with it`,
+              });
+            }
             const itemNo = itemNumber(sample.specNo, sample.versionNo);
+            const item = yield* factsOf(sample);
             const itemState = (message: string) =>
               new InvalidState({ entity: "Spec", key: itemNo, message });
             if (item.archived) return yield* itemState("The item is archived");

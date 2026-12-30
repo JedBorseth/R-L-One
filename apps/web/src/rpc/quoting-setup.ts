@@ -1,3 +1,4 @@
+import type { QuotingRatesImpactInput } from "@rl-one/domain";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -18,8 +19,25 @@ export const quotingSetupAtom = RlOneClient.query("getQuotingSetup", undefined, 
 /** `{ settings }`: top-level keys replace, omitted keys keep their value. */
 export const updateQuotingSettingsMutation = RlOneClient.mutation("updateQuotingSettings");
 
-/** `{ ratesKey, value }`: replaces one rate table (stored raw, merged over the defaults). */
+/**
+ * `{ ratesKey, value }`: replaces one rate table (stored raw, merged over the defaults). With an
+ * `effectiveDate` to come, what changes waits for that day.
+ */
 export const setQuotingRatesMutation = RlOneClient.mutation("setQuotingRates");
+
+/** Rate changes of every table waiting for their day (`ScheduledQuotingRates`). */
+export const scheduledQuotingRatesAtom = RlOneClient.query(
+  "listScheduledQuotingRates",
+  {},
+  { reactivityKeys: [quotingSetupKey] },
+);
+export const cancelScheduledQuotingRatesMutation = RlOneClient.mutation(
+  "cancelScheduledQuotingRates",
+);
+
+/** The items and open quotes a rate change leaves short on margin. */
+export const quotingRatesImpactAtom = (input: QuotingRatesImpactInput) =>
+  RlOneClient.query("quotingRatesImpact", input, { reactivityKeys: [quotingSetupKey] });
 
 /**
  * The latest Bank of Canada USD/CAD rate RL One has saved (null before the first fetch). The

@@ -1,5 +1,6 @@
 import type {
   IsoDate,
+  ItemOrdering,
   Quote,
   QuoteCopy,
   QuoteCopyPatch,
@@ -38,6 +39,10 @@ export interface QuoteDraft {
   readonly internalNotes: string;
   /** New die or plates to make; saved like the internal notes, on any status. */
   readonly tooling: QuoteTooling;
+  /** Terms for this quote alone; null follows Setup's. */
+  readonly ownTerms: string | null;
+  /** How the item is ordered: its minimum, how often, its lead time. */
+  readonly ordering: ItemOrdering;
   /** What the customer's copy carries besides the prices. */
   readonly copy: QuoteCopyValue;
   /**
@@ -93,6 +98,8 @@ export const draftOf = (q: Quote, ctx: QuotingContext): QuoteDraft => {
     customerNotes: q.customerNotes,
     internalNotes: q.internalNotes,
     tooling: q.tooling,
+    ownTerms: q.ownTerms,
+    ordering: q.ordering,
     copy: { ...q.copy },
   };
 };
@@ -137,6 +144,10 @@ export const changesOf = (d: QuoteDraft, saved: QuoteDraft): Changes => {
   if (d.internalNotes !== saved.internalNotes) out.internalNotes = d.internalNotes;
   if (d.tooling !== saved.tooling && stableJson(d.tooling) !== stableJson(saved.tooling)) {
     out.tooling = d.tooling;
+  }
+  if (d.ownTerms !== saved.ownTerms) out.ownTerms = d.ownTerms;
+  if (d.ordering !== saved.ordering && stableJson(d.ordering) !== stableJson(saved.ordering)) {
+    out.ordering = d.ordering;
   }
   if (d.copy !== saved.copy) {
     const patch: Record<string, unknown> = {};

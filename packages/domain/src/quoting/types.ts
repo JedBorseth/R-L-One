@@ -434,6 +434,8 @@ export interface QuotingContext {
     readonly fxUSDCAD: number;
     readonly usdSell: number;
   }) => QuotingContext;
+  /** The same context for one customer's quotes, when a preferred supplier is theirs alone. */
+  readonly forCustomer?: (customerCode: string | null) => QuotingContext;
 }
 
 /** How a quote's price columns are chosen. Every engine's inputs carry it as `columns`. */

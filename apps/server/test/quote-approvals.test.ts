@@ -241,7 +241,15 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("quote approvals", (it) => {
         needsApproval: false,
       });
       yield* submit;
-      yield* t.client.decideQuote({ ...q, decision: "approved" }).pipe(as(t.mike));
+      // Approved, it can be taken back and is held again.
+      const decide = t.client.decideQuote({ ...q, decision: "approved" }).pipe(as(t.mike));
+      expect(yield* decide).toMatchObject({ canTakeBackApproval: true });
+      expect(yield* t.client.takeBackQuoteApproval({ quoteNo }).pipe(as(t.dana))).toMatchObject({
+        approvalStatus: "submitted",
+        needsApproval: true,
+      });
+      expect((yield* Effect.flip(send))._tag).toBe("InvalidState");
+      yield* decide;
       expect((yield* send).status).toBe("sent");
     }).pipe(rolledBack),
   );

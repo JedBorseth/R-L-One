@@ -160,6 +160,9 @@ test("starts with the grade's preferred supplier instead of the item's own", asy
     maxWidth16ths: null,
     minLength16ths: null,
     maxLength16ths: null,
+    minMsf: null,
+    maxMsf: null,
+    customerCode: null,
     notes: "",
   });
   await page.goto("/board-to-order");

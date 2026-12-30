@@ -3,11 +3,18 @@ import {
   type Benefits,
   type FxRate,
   MAX_FX_BUFFER_PCT,
+  QuoteTypeId,
   type QuotingSettingsValue,
   STAFF_EMAIL_DOMAIN,
   StaffEmail,
 } from "@rl-one/domain";
-import { BENEFIT_LABELS, benefitsTotal, bufferedFxRate, round } from "@rl-one/domain/quoting";
+import {
+  BENEFIT_LABELS,
+  benefitsTotal,
+  bufferedFxRate,
+  quoteEngine,
+  round,
+} from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -54,7 +61,7 @@ import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, formatDate, formatMoney } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
-import { crmTaskTypesAtom } from "@/rpc/customers";
+import { accountCodesAtom, crmTaskTypesAtom } from "@/rpc/customers";
 import { quotesKey } from "@/rpc/quotes";
 import {
   quotingSetupKey,
@@ -370,6 +377,13 @@ export function QuotingSettingsCard({
           />
         )}
 
+        {seesPrices && (
+          <StartingMarginsSection
+            value={draft.startingMargins}
+            onChange={(v) => set("startingMargins", v)}
+          />
+        )}
+
         <QuoteTermsSection
           printValidUntil={draft.printValidUntil}
           closing={draft.closing}
@@ -411,10 +425,10 @@ export function QuotingSettingsCard({
             />
           </FieldGrid>
           <QuoteHint>
-            Sending a quote raises a CRM task for its author to chase it, and a second one later on.
-            A resend or a requote keeps the same tasks; winning or losing the quote completes them.
-            A task type marked Initial default task in Setup › Codes is used instead of the one
-            chosen here.
+            Sending a quote raises a CRM task to chase it, and a second one later on, for the
+            account's rep (its author when the rep has no login). A resend or a requote keeps the
+            same tasks; winning or losing the quote completes them. A task type marked Initial
+            default task in Setup › Codes is used instead of the one chosen here.
           </QuoteHint>
         </QuoteSection>
 
@@ -437,7 +451,7 @@ export function QuotingSettingsCard({
               label="Auto-approve under"
               hint={
                 draft.approval.autoApproveUnder > 0
-                  ? `Quotes whose largest break is under ${formatMoney(draft.approval.autoApproveUnder)} approve themselves`
+                  ? `Quotes whose largest break is under ${formatMoney(draft.approval.autoApproveUnder)} approve themselves${draft.approval.minMarginPct > 0 ? ", unless a margin is under the minimum" : ""}`
                   : "0 = never"
               }
               value={draft.approval.autoApproveUnder}
@@ -447,7 +461,11 @@ export function QuotingSettingsCard({
             />
             <NumberInput
               label="Minimum margin"
-              hint="Approvers are warned below this"
+              hint={
+                draft.approval.minMarginPct > 0
+                  ? "A quote with any margin under this needs approval, whatever it is worth"
+                  : "0 = no minimum"
+              }
               value={draft.approval.minMarginPct}
               onChange={(v) => setApproval("minMarginPct", v ?? 0)}
               suffix="%"
@@ -707,6 +725,112 @@ function PalletPricesSection({
         quotes have no pallet charge. The price then stays with the item: changing it here changes
         no quote, item or order already made. To give items already made the default, use Apply to
         items.
+      </QuoteHint>
+    </QuoteSection>
+  );
+}
+
+const EVERY_TYPE = "every";
+
+/** The margin a new quote starts at, by the customer's type (Classification, Setup › Codes). */
+function StartingMarginsSection({
+  value,
+  onChange,
+}: {
+  readonly value: QuotingSettingsValue["startingMargins"];
+  readonly onChange: (next: QuotingSettingsValue["startingMargins"]) => void;
+}) {
+  const codes = AsyncResult.getOrElse(useAtomValue(accountCodesAtom("classification")), () => []);
+  const active = codes.filter((c) => c.active);
+  const change = (i: number, patch: Partial<(typeof value)[number]>) =>
+    onChange(value.map((m, j) => (j === i ? { ...m, ...patch } : m)));
+  // The first type and quote type not set yet: two rows for the same quotes are refused.
+  const taken = new Set(value.map((m) => `${m.classificationCode}|${m.quoteType ?? ""}`));
+  const next = active.find((c) => !taken.has(`${c.code}|`));
+  return (
+    <QuoteSection title="Starting margins by customer type">
+      <ul aria-label="Starting margins" className="space-y-2">
+        {value.map((m, i) => (
+          // A row is its place in the list.
+          <li key={i} className="flex flex-wrap items-center gap-2">
+            <Select
+              value={m.classificationCode}
+              onValueChange={(classificationCode) =>
+                change(i, { classificationCode: classificationCode as typeof m.classificationCode })
+              }
+            >
+              <SelectTrigger
+                className="h-9 min-w-40 flex-1"
+                aria-label={`Customer type of starting margin ${i + 1}`}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {codes
+                  .filter((c) => c.active || c.code === m.classificationCode)
+                  .map((c) => (
+                    <SelectItem key={c.code} value={c.code}>
+                      {c.description || c.code}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={m.quoteType ?? EVERY_TYPE}
+              onValueChange={(v) =>
+                change(i, { quoteType: v === EVERY_TYPE ? null : (v as typeof m.quoteType) })
+              }
+            >
+              <SelectTrigger
+                className="h-9 min-w-40 flex-1"
+                aria-label={`Quote type of starting margin ${i + 1}`}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={EVERY_TYPE}>Every quote type</SelectItem>
+                {QuoteTypeId.literals.map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {quoteEngine(type).title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <NumberInput
+              aria-label={`Starting margin ${i + 1}`}
+              suffix="%"
+              className="w-24"
+              value={m.marginPct}
+              onChange={(v) => v !== null && change(i, { marginPct: v })}
+            />
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Remove starting margin ${i + 1}`}
+              onClick={() => onChange(value.filter((_, j) => j !== i))}
+            >
+              <XIcon />
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {next && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            onChange([...value, { classificationCode: next.code, quoteType: null, marginPct: 40 }])
+          }
+        >
+          <PlusIcon />
+          Add a starting margin
+        </Button>
+      )}
+      <QuoteHint>
+        Where a new quote's margin starts for a customer of that type (Classification on the
+        customer). A row for one quote type goes before the one for every type. A customer with no
+        row starts at the quote type's own rate table, and staff can always change the margin on the
+        quote. Quotes already made keep theirs.
       </QuoteHint>
     </QuoteSection>
   );

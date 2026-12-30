@@ -219,7 +219,10 @@ export function useQuotingContext(): QuotingContext | null {
   );
 }
 
-/** Loads all quotes in parallel and keeps a stable array reference across re-renders. */
+/**
+ * Loads all quotes in parallel, each with the other parts of the multi-part quote it is in (one
+ * copy to the customer), and keeps a stable array reference across re-renders.
+ */
 export function LoadQuotes({
   nos,
   fallback,
@@ -233,7 +236,17 @@ export function LoadQuotes({
   const key = nos.join(",");
   const atom = useMemo(() => {
     const list = key === "" ? [] : key.split(",").map(Number);
-    return Atom.readable((get) => list.map((n) => ({ quoteNo: n, result: get(quoteQuery(n)) })));
+    return Atom.readable((get) => {
+      const load = (n: number) => ({ quoteNo: n, result: get(quoteQuery(n)) });
+      const asked = list.map(load);
+      const parts = asked.flatMap(({ result }) =>
+        AsyncResult.isSuccess(result) ? (result.value.set?.parts ?? []) : [],
+      );
+      const more = new Set(
+        parts.filter((p) => p.status !== "lost" && !list.includes(p.quoteNo)).map((p) => p.quoteNo),
+      );
+      return [...asked, ...[...more].map(load)];
+    });
   }, [key]);
   const results = useAtomValue(atom);
   const failed = results.find((r) => AsyncResult.isFailure(r.result));

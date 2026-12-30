@@ -17,7 +17,7 @@ import { quoteQuery } from "@/rpc/quotes";
 
 export const Route = createFileRoute("/_staff/quotes/$quoteNo")({
   // `do` opens a dialog: a follow-up completed as won or to requote goes on to it.
-  validateSearch: searchParams({ ...recordTab, do: literal(["requote", "convert"]) }),
+  validateSearch: searchParams({ ...recordTab, do: literal(["requote", "won", "convert"]) }),
   component: QuotePage,
 });
 

@@ -64,8 +64,9 @@ version in the history. **Deactivate** / **Activate** switches a book off or on.
   row lists a flute on its own, at its own price: that flute prices from that row. A flute the
   grade doesn't list is never refused. Charge more for a flute with a **Flute upcharge** adder
   (or a % surcharge with its Flutes on Tiers & rules).
-- **Auto — cheapest** on a quote picks the cheapest active book that makes the board, converting
-  US$ books at the quoting FX.
+- **Auto — preferred, or cheapest** on a quote picks the book of the grade's
+  [preferred supplier](board-grades.md#preferred-suppliers), if there is one and it makes the board,
+  else the cheapest active book that does, converting US$ books at the quoting FX.
 - A whole book can also be raised by a supplier increase from Sales → Price increases.
 - The supplier prices on [Board grades](board-grades.md) are a different list, used for board
   purchase orders. When a supplier has none for a stock sheet's grade, Board inventory's re-order

@@ -53,14 +53,14 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
 | `PCKm001` | Material Prices | `phase-1` | `done` | 11 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 8 |  |
-| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 61 |  |
+| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 62 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 4 |  |
 | `PCKe021` | Forme List | `phase-1` | `done` | 19 |  |
 | `PCKe022` | Stereo List | `phase-1` | `done` | 16 |  |
 | `PCKe023` | Samples List | `phase-1` | `done` | 8 |  |
 | `PCKt015` | Approve Prices | `phase-1` | `done` | 4 |  |
-| `PCKp004` | Quotations | `phase-1` | `e2e` | 33 | A quotation can be printed only from a quote: an item with approved prices but no quote of its own (brought over from the old system, entered on the Items screen, or a house stock item) cannot be printed as a quotation, as PCKp004 does for any of a customer's specs; staff key it again as a new quote. |
+| `PCKp004` | Quotations | `phase-1` | `e2e` | 39 | A quotation can be printed only from a quote: an item with approved prices but no quote of its own (brought over from the old system, entered on the Items screen, or a house stock item) cannot be printed as a quotation, as PCKp004 does for any of a customer's specs; staff key it again as a new quote. |
 | `PCKp031` | Approved Quotations (Batch) | `phase-1` | `e2e` | 4 | Batch-printed quotations cannot be emailed from RL One.; Approved quotations cannot be printed for several customers in one run, as the old batch prints them for all approved specs: a print holds one customer's quotes, at most 20, so each customer's are ticked and printed separately. |
 | `PCKs005` | Material Prices - Global Change | `phase-1` | `done` | 7 |  |
 | `PCKs021` | Costing Material Prices - Global Change | `wont-build` | `none` | 0 | RL One has no costing price apart from the suppliers': quotes and specs cost from the chosen supplier's price book or the cheapest (Auto), so there is no dearest-supplier costing price to recalculate; whole books are raised by a supplier increase (PCKs005). docs/departures.md, "Bulk price changes and recosts". |
@@ -256,7 +256,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `PCKs014` | Lead Times | `phase-1` | `done` | 5 |  |
-| `PCKs001` | Maintain Parameters | `phase-1` | `done` | 13 |  |
+| `PCKs001` | Maintain Parameters | `phase-1` | `done` | 16 |  |
 | `UTLm001` | Users | `phase-1` | `e2e` | 24 | Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer. |
 | `UTLm002` | Programs | `phase-1` | `done` | 2 |  |
 | `PCKs026` | Spec Pricing Access | `phase-1` | `done` | 5 |  |

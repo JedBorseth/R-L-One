@@ -62,7 +62,11 @@ const headline = (n: Notification) => {
         where: n.recordLabel,
       };
     case "due":
-      return { who: "Follow-up due", what: "on", where: n.recordLabel };
+      return n.recordKind === "quoteRequest"
+        ? { who: "Price due", what: "for", where: n.recordLabel }
+        : n.recordKind === "supplierRequest"
+          ? { who: "Reply due", what: "on", where: n.recordLabel }
+          : { who: "Follow-up due", what: "on", where: n.recordLabel };
     case "problem":
       return { who: "Problem reported", what: "on", where: n.recordLabel };
     case "approval":
@@ -70,7 +74,9 @@ const headline = (n: Notification) => {
     case "newJob":
       return { who, what: "raised", where: n.recordLabel };
     case "request":
-      return { who: "New request", what: "from", where: n.recordLabel };
+      return n.recordKind === "quoteRequest" || n.recordKind === "supplierRequest"
+        ? { who, what: "has news on", where: n.recordLabel }
+        : { who: "New request", what: "from", where: n.recordLabel };
     case "alert":
       return { who: "Alert", what: "from", where: n.recordLabel };
   }

@@ -18,6 +18,7 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
 import { CallOffRows, callOffTotal } from "@/components/orders/call-off-rows";
 import { LineShipToSelect } from "@/components/orders/delivery-address-select";
+import { ItemOrderingNote } from "@/components/orders/item-ordering-note";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { orderTypeLabel } from "@/components/orders/order-status";
 import { increasePctText } from "@/components/quotes/requote-dialog";
@@ -494,6 +495,7 @@ export function LineCard({
             onChange={change}
           />
         )}
+        <ItemOrderingNote ordering={item.ordering} quantity={quantity} />
 
         {makesJob(line) && (
           <div className="flex items-center gap-2">

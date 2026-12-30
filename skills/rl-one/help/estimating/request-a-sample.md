@@ -29,6 +29,13 @@ Sales → Samples → **New sample request**, or **New sample** in the item page
 
 To correct a pending request, click **Change** on its row, edit and **Save changes**.
 
+## From a quote with no item yet
+
+On the quote's **Samples** tab, click **Ask for a sample** and fill in the same form. The quote needs
+a customer. It is on the Samples list with the quote's number in place of an item. It can be sent and
+answered as any other, but a job can be raised for it only once the quote is
+[converted](convert-a-quote.md), which puts it on the item.
+
 ## Make the sample
 
 1. On the pending sample's row, click **Make sample**. RL One raises a job for the sample's

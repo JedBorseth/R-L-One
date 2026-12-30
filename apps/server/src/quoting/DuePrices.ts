@@ -8,16 +8,19 @@ import { decodeRows } from "../estimating/sqlSupport.ts";
 import { SupplierPriceChangeRepo } from "../price-changes/SupplierPriceChangeRepo.ts";
 import { PriceBookRepo } from "./PriceBookRepo.ts";
 import { PriceIncreaseRepo } from "./PriceIncreaseRepo.ts";
+import { RatesSchedule } from "./RatesSchedule.ts";
 
 export interface DuePricesApplied {
   readonly books: number;
   readonly increases: number;
   readonly supplierChanges: number;
+  readonly rates: number;
 }
 
 /**
  * Puts in the prices whose day has come (docs/quoting.md, "Prices with a date to come"): price
- * books saved ahead, supplier increases approved ahead and supplier price changes dated ahead.
+ * books and rate tables saved ahead, supplier increases approved ahead and supplier price
+ * changes dated ahead.
  * The backend runs it just after midnight, business time. Running it again does nothing.
  */
 export class DuePrices extends Context.Service<
@@ -31,6 +34,7 @@ export class DuePrices extends Context.Service<
       const books = yield* PriceBookRepo;
       const increases = yield* PriceIncreaseRepo;
       const changes = yield* SupplierPriceChangeRepo;
+      const rates = yield* RatesSchedule;
       const decodeDays = decodeRows(Schema.Struct({ day: Schema.String }));
 
       const apply = Effect.fn("DuePrices.apply")(function* (today: string = businessDate()) {
@@ -53,6 +57,7 @@ export class DuePrices extends Context.Service<
           books: applied,
           increases: raised,
           supplierChanges: yield* changes.applyDue(today),
+          rates: yield* rates.applyDue(today),
         };
       });
       return DuePrices.of({ apply });
@@ -62,7 +67,12 @@ export class DuePrices extends Context.Service<
   /** With the repos it calls; needs `SqlClient`. */
   static readonly live = DuePrices.layer.pipe(
     Layer.provide(
-      Layer.mergeAll(PriceBookRepo.layer, PriceIncreaseRepo.layer, SupplierPriceChangeRepo.layer),
+      Layer.mergeAll(
+        PriceBookRepo.layer,
+        PriceIncreaseRepo.layer,
+        SupplierPriceChangeRepo.layer,
+        RatesSchedule.layer,
+      ),
     ),
   );
 }

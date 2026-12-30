@@ -17,8 +17,8 @@ export const RECORD_TOOLS: ReadonlyArray<McpTool> = [
       "drawing its revision and whether it is current, old or not approved. kind is customer, " +
       'quote, spec (an item), salesOrder, job, purchaseOrder, supplier, "despatch" (a BOL), ' +
       "tooling (a die or plate), complaint, supplierInvoice, goodsReceipt, supplierReturn, " +
-      "customerReturn, trip, crmTask or quoteRequest; key is its code or number as its page " +
-      "names it (for tooling, supplierInvoice and crmTask its id). Open one with readFile. A " +
+      "customerReturn, trip, crmTask, quoteRequest or supplierRequest; key is its code or number " +
+      "as its page names it (for tooling, supplierInvoice and crmTask its id). Open one with readFile. A " +
       "signed BOL isn't here: use readProofOfDelivery.",
   }),
   writeTool("updateAttachment", {

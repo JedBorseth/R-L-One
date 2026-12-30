@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { boardPlaces, perMsf, withBoardAt } from "../src/lib/supplier-price.ts";
+import {
+  boardPlaces,
+  fieldsToConfirm,
+  guessPriceUse,
+  perMsf,
+  supplierCost,
+  withBoardAt,
+  withSupplierCost,
+} from "../src/lib/supplier-price.ts";
 
 const board = (grade: string) => ({
   wall: "SW" as const,
@@ -37,5 +45,63 @@ describe("the boards of a quote's inputs", () => {
       board: board("ECT32"),
       parts: [{ qty: 1 }, { board: board("ECT51") }],
     });
+  });
+});
+
+describe("a supplier's price that is not for board", () => {
+  const at = (price: number, unitCode: string, quantity = 500) => ({ price, unitCode, quantity });
+  it("costs a piece, the order, or once for all of them, in CAD", () => {
+    expect(supplierCost(at(42, "HUN"), "outside", 1)).toEqual({ amount: 0.42, per: "piece" });
+    expect(supplierCost(at(0.5, "EAC"), "bought_in", 1.4)).toEqual({ amount: 0.7, per: "piece" });
+    expect(supplierCost(at(300, "LOT"), "outside", 1)).toEqual({ amount: 300, per: "order" });
+    expect(supplierCost(at(450, "EAC", 2), "one_time", 1)).toEqual({ amount: 900, per: "once" });
+    expect(supplierCost(at(90, "MSF"), "outside", 1)).toBeNull();
+  });
+  it("goes where the quote's type keeps such costs, and replaces the line of its name", () => {
+    const piece = { amount: 0.42, per: "piece" } as const;
+    const put = (quoteType: string, inputs: object, use: "outside" | "one_time" = "outside") =>
+      withSupplierCost(
+        { quoteType, inputs },
+        use,
+        "ZZ coating",
+        use === "one_time" ? { amount: 450, per: "once" } : piece,
+        true,
+      );
+    const line = { kind: "outside", label: "ZZ coating", cost: 0.42, per: "piece", markup: true };
+    expect(put("slotted", { oversPct: 2 })).toEqual({ oversPct: 2, priceExtras: [line] });
+    expect(put("slotted", { priceExtras: [{ ...line, cost: 9 }] })).toEqual({
+      priceExtras: [line],
+    });
+    expect(put("custom", {})).toEqual({
+      extras: [{ desc: "ZZ coating", cost: 0.42, per: "unit", markup: true }],
+    });
+    expect(put("kitting", {})).toEqual({
+      costs: [{ desc: "ZZ coating", amount: 0.42, per: "kit" }],
+    });
+    // The die that was to be confirmed has its price now.
+    expect(
+      put(
+        "slotted",
+        { oneTimeCharges: [{ label: "zz Coating", amount: 0, toConfirm: true }] },
+        "one_time",
+      ),
+    ).toEqual({ oneTimeCharges: [{ label: "ZZ coating", amount: 450 }] });
+    const full = Array.from({ length: 8 }, (_, i) => ({ ...line, label: `ZZ ${i}` }));
+    expect(put("slotted", { priceExtras: full })).toBeNull();
+  });
+  it("is what its words and unit say until somebody picks", () => {
+    expect(guessPriceUse("ZZ anything", "MSF")).toBe("board");
+    expect(guessPriceUse("ZZ cutting die", "EAC")).toBe("one_time");
+    expect(guessPriceUse("48 x 36 ZZ sheets", "THO")).toBe("board");
+    expect(guessPriceUse("ZZ plastic handle", "EAC")).toBe("bought_in");
+  });
+  it("leaves a die the quote's own field prices to that field", () => {
+    const oneTime = [
+      { key: "die", label: "Cutting die", toConfirm: true },
+      { key: "extra0", label: "ZZ plates", toConfirm: true },
+      { key: "plates", label: "Print plates", amount: 5 },
+    ];
+    expect(fieldsToConfirm({ oneTime })).toEqual(["Cutting die"]);
+    expect(fieldsToConfirm(null)).toEqual([]);
   });
 });

@@ -5,8 +5,8 @@ import {
   type DeliveryAddress,
   IsoDate,
   type SpecSample,
+  sampleSubject,
 } from "@rl-one/domain";
-import { itemNumber } from "@rl-one/domain/literals";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -141,7 +141,7 @@ function SendSampleBody({
           {sample.sentOn === null ? "Mark sample as sent" : "Correct sending"}
         </DialogTitle>
         <DialogDescription>
-          Sample {sample.sampleNo} of item {itemNumber(sample.specNo, sample.versionNo)}
+          Sample {sample.sampleNo} of {sampleSubject(sample)}
           {sample.quantity > 0 ? ` (${formatInteger(sample.quantity)} off)` : ""}, requested{" "}
           {date(sample.requestedOn)}.
         </DialogDescription>
@@ -184,7 +184,7 @@ function SendSampleFields({
     const exit = await send({ payload, reactivityKeys: [specSamplesKey] });
     if (Exit.isSuccess(exit)) {
       toast.success(done, {
-        description: `Item ${itemNumber(exit.value.specNo, exit.value.versionNo)}`,
+        description: `For ${sampleSubject(exit.value)}`,
       });
       onDone();
     } else {

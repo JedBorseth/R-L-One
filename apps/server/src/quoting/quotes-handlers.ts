@@ -18,12 +18,14 @@ import type { QuoteHandlerFns } from "./handler-types.ts";
 import { ItemPalletCharges } from "./ItemPalletCharges.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QuoteRepo } from "./QuoteRepo.ts";
+import { QuoteSets } from "./QuoteSets.ts";
 import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
 import {
   redactConvertResult,
   redactQuote,
   redactQuoteEmailed,
   redactQuoteListSummary,
+  redactQuoteSet,
   redactQuoteSummary,
   redactQuotingSetup,
   visibleSort,
@@ -38,6 +40,7 @@ const SpecServices = SpecRepo.layer.pipe(Layer.provide(RouteOps.layer));
 
 export const QuotesServices = ConvertQuote.layer.pipe(
   Layer.provideMerge(QuoteRepo.layer),
+  Layer.provideMerge(QuoteSets.layer),
   Layer.provideMerge(QuotingSetupRepo.layer),
   Layer.provideMerge(FxRateRepo.layer),
   Layer.provideMerge(ItemPalletCharges.layer),
@@ -70,6 +73,7 @@ export const quotesHandlers = Effect.gen(function* () {
   const itemPallets = yield* ItemPalletCharges;
   const quotes = yield* QuoteRepo;
   const converter = yield* ConvertQuote;
+  const sets = yield* QuoteSets;
   /** Blanks the prices, costs and workings the caller may not see. */
   const visible = <E, R>(quote: Effect.Effect<Quote, E, R>) =>
     Effect.gen(function* () {
@@ -105,7 +109,10 @@ export const quotesHandlers = Effect.gen(function* () {
     | "submitQuote"
     | "withdrawQuote"
     | "decideQuote"
+    | "takeBackQuoteApproval"
     | "markQuoteAiReviewed"
+    | "saveQuoteSet"
+    | "deleteQuoteSet"
     | "previewQuoteConversion"
     | "convertQuote"
   > = {
@@ -117,11 +124,10 @@ export const quotesHandlers = Effect.gen(function* () {
     updateQuotingSettings: ({ settings }) =>
       Effect.gen(function* () {
         const user = yield* CurrentUser;
-        // Staff who can't see prices were sent the pallet prices blank: theirs say nothing.
-        const { palletPrices, ...rest } = settings;
-        const s = yield* setup.updateSettings(
-          palletPrices === undefined || user.can("prices.view") ? settings : rest,
-        );
+        // Staff who can't see prices were sent the pallet prices and starting margins blank:
+        // theirs say nothing.
+        const { palletPrices: _, startingMargins: __, ...rest } = settings;
+        const s = yield* setup.updateSettings(user.can("prices.view") ? settings : rest);
         if (settings.approval !== undefined) yield* quotes.releaseUnneeded();
         return redactQuotingSetup(user, s);
       }),
@@ -140,9 +146,9 @@ export const quotesHandlers = Effect.gen(function* () {
         }
         return yield* itemPallets.apply(scope, price);
       }),
-    setQuotingRates: ({ ratesKey, value, seen }) =>
+    setQuotingRates: ({ ratesKey, value, seen, ...when }) =>
       Effect.gen(function* () {
-        const s = yield* setup.setRates(ratesKey, value, seen);
+        const s = yield* setup.setRates(ratesKey, value, seen, when);
         return redactQuotingSetup(yield* CurrentUser, s);
       }),
     listQuotes: (filter) =>
@@ -181,8 +187,8 @@ export const quotesHandlers = Effect.gen(function* () {
         const { priceOverrides: _, usdSell: __, ...rest } = input;
         return yield* visible(quotes.save(user.can("prices.view") ? input : rest));
       }),
-    duplicateQuote: ({ quoteNo, customerCode, keepRates }) =>
-      visible(quotes.duplicate(quoteNo, customerCode, keepRates)),
+    duplicateQuote: ({ quoteNo, customerCode, keepRates, requestNo }) =>
+      visible(quotes.duplicate(quoteNo, customerCode, keepRates, requestNo)),
     deleteQuote: ({ quoteNo }) => quotes.remove(quoteNo),
     sendQuote: (input) => visible(quotes.send(input)),
     /** The quote with the record of the email just sent or tried (docs/email.md). */
@@ -197,8 +203,16 @@ export const quotesHandlers = Effect.gen(function* () {
     setQuoteStatus: (input) => visible(quotes.setStatus(input)),
     submitQuote: ({ quoteNo, note }) => visible(quotes.submit(quoteNo, note)),
     withdrawQuote: ({ quoteNo, note }) => visible(quotes.withdraw(quoteNo, note)),
-    decideQuote: ({ quoteNo, decision, note }) => visible(quotes.decide(quoteNo, decision, note)),
+    decideQuote: ({ quoteNo, decision, note, prices }) =>
+      visible(quotes.decide(quoteNo, decision, note, prices)),
+    takeBackQuoteApproval: ({ quoteNo, note }) => visible(quotes.takeBackApproval(quoteNo, note)),
     markQuoteAiReviewed: ({ quoteNo }) => visible(quotes.markAiReviewed(quoteNo)),
+    saveQuoteSet: (input) =>
+      Effect.gen(function* () {
+        const set = yield* sets.save(input);
+        return redactQuoteSet(yield* CurrentUser, set);
+      }),
+    deleteQuoteSet: ({ id }) => sets.remove(id),
     /** Raising the sales order as well is an order entry, so it also needs `orders.edit`. */
     previewQuoteConversion: ({ quoteNo }) => converter.preview(quoteNo),
     convertQuote: (input) =>

@@ -149,7 +149,15 @@ export const HISTORY_AREA_TABLES: {
     permission: "setup.view",
     tables: ["supplier_sheet_limits", "sheet_size_settings"],
   },
-  quotingRates: { permission: "setup.view", tables: ["quoting_rates", "quoting_settings"] },
+  quotingRates: {
+    permission: "setup.view",
+    tables: [
+      "quoting_rates",
+      "quoting_rates_scheduled",
+      "quoting_settings",
+      "quoting_terms_versions",
+    ],
+  },
   machines: {
     permission: "setup.view",
     tables: [
@@ -312,6 +320,9 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   spec_documents: "Document",
   quotes: "Quote",
   quote_breaks: "Quantity break",
+  quote_price_approvals: "Price approval for",
+  quote_set_parts: "Multi-part quote",
+  quote_sets: "Multi-part quote",
   sales_orders: "Order",
   sales_order_lines: "Line",
   sales_order_charges: "Charge",
@@ -401,6 +412,8 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   roll_grade_widths: "Roll width",
   sheet_size_settings: "Sheet size settings",
   quoting_rates: "Quoting rates",
+  quoting_rates_scheduled: "Quoting rates to come",
+  quoting_terms_versions: "Quote terms version",
   quoting_settings: "Quoting settings",
   die_types: "Die type",
   trucks: "Truck",

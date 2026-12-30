@@ -11,7 +11,15 @@ export const quoteStatusOptions: ReadonlyArray<FacetOption> = (
   ["draft", "sent", "won", "lost"] as const
 ).map((s) => ({ value: s, label: quoteStatusLabel[s] }));
 
-export function QuoteStatusBadge({ status }: { readonly status: QuoteStatus }) {
+export function QuoteStatusBadge({
+  status,
+  toConvert = false,
+}: {
+  readonly status: QuoteStatus;
+  /** Won with nothing made of it yet (`awaitsConversion`). */
+  readonly toConvert?: boolean;
+}) {
+  if (toConvert) return <StatusBadge tone="warning">Won, to convert</StatusBadge>;
   return <StatusBadge tone={quoteStatusTone[status]}>{quoteStatusLabel[status]}</StatusBadge>;
 }
 

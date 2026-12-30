@@ -17,8 +17,10 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { runAfterCommit } from "../shared/afterCommit.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
+import { SupplierRequestNotices } from "./SupplierRequestNotices.ts";
 
 const decodeRequests = Schema.decodeUnknownEffect(Schema.Array(SupplierRequest));
 const decodeSpecs = Schema.decodeUnknownEffect(
@@ -102,7 +104,7 @@ export class SupplierRequests extends Context.Service<
       readonly repliedOn?: IsoDate;
       readonly prices: ReadonlyArray<{ readonly seq: number; readonly price: number }>;
       readonly note?: string;
-    }) => Effect.Effect<SupplierRequest, NotFound | InvalidState | ValidationFailed>;
+    }) => Effect.Effect<SupplierRequest, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     readonly cancel: (requestNo: number) => Effect.Effect<SupplierRequest, NotFound | InvalidState>;
   }
 >()("rl-one/purchasing/SupplierRequests") {
@@ -111,6 +113,7 @@ export class SupplierRequests extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
+      const notices = yield* SupplierRequestNotices;
 
       const select = sql`
         SELECT r.request_no AS "requestNo", ${sql.literal(STATUS)} AS status,
@@ -489,10 +492,13 @@ export class SupplierRequests extends Context.Service<
                 reply_note = ${input.note?.trim() ?? ""}
             WHERE request_no = ${input.requestNo}
           `.pipe(Effect.orDie);
+          // Correcting a price is no news.
+          if (state.status !== "replied") yield* notices.replied(input.requestNo);
           return yield* get(input.requestNo).pipe(Effect.orDie);
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
+        runAfterCommit,
       );
 
       const cancel = Effect.fn("SupplierRequests.cancel")(
@@ -512,5 +518,5 @@ export class SupplierRequests extends Context.Service<
 
       return SupplierRequests.of({ list, get, create, update, recordSent, recordReply, cancel });
     }),
-  );
+  ).pipe(Layer.provide(SupplierRequestNotices.layer));
 }

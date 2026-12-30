@@ -1,12 +1,13 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { QUOTE_PDF_MAX_BYTES, type Quote, type QuoteEmail } from "@rl-one/domain";
 import {
-  otherUnitPrice,
-  type QuotingContext,
-  quoteEngine,
-  r2,
-  unitPriceText,
-} from "@rl-one/domain/quoting";
+  openParts,
+  partLetter,
+  QUOTE_PDF_MAX_BYTES,
+  type Quote,
+  type QuoteEmail,
+  setPriceProblem,
+} from "@rl-one/domain";
+import type { QuotingContext } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ClipboardCopyIcon, MailWarningIcon, SendIcon } from "lucide-react";
@@ -29,13 +30,14 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatDate, formatInteger, formatMoney } from "@/lib/format";
+import { formatInteger } from "@/lib/format";
 import { quotingSetupAtom } from "@/rpc/quote-workflow";
 import { emailQuoteMutation, quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
 import { ExpiredNotice } from "./expired-notice";
 import type { QuotePdfInput } from "./pdf/quote-pdf-data";
 import { blobBytes, makeQuotePdf, useQuotePdfInput } from "./pdf/use-quote-pdf";
-import { copyBreaks, storedOtherPrice } from "./quote-copy";
+import { cadTotal, cadUnit, copyBreaks } from "./quote-copy";
+import { quotesText } from "./quote-text";
 import {
   LoadQuoteContact,
   NO_CONTACT,
@@ -45,7 +47,12 @@ import {
   sentTo,
   useSentHow,
 } from "./sent-how";
-import { quoteFileName, useCanPrintQuotes, useQuotingContext } from "./workflow/print-page";
+import {
+  LoadQuotes,
+  quoteFileName,
+  useCanPrintQuotes,
+  useQuotingContext,
+} from "./workflow/print-page";
 
 /**
  * Send the quote and record the send: how it went, who to, a note, and (kept by the server) the
@@ -100,50 +107,6 @@ export function SendQuoteDialog({
   );
 }
 
-/** What pallets cost, as a line of the quote text. */
-const palletText = ({ copy }: Quote): ReadonlyArray<string> =>
-  copy.palletPrice === null
-    ? []
-    : copy.palletPrice === 0
-      ? ["Pallets included.", ""]
-      : [
-          `Pallets are extra: ${formatMoney(copy.palletPrice)} per ${copy.palletSize.trim() ? `${copy.palletSize.trim()} ` : ""}pallet.`,
-          "",
-        ];
-
-/** The quote as plain text, to paste into an email: the quantities ticked to send. */
-export function quoteText(quote: Quote): string {
-  const set = quote.copy.priceUnit === "per_set";
-  const unit = set ? "sets" : quoteEngine(quote.quoteType).unit === "boxes" ? "boxes" : "pcs";
-  const priceText = (price: number, quantity: number) =>
-    `${unitPriceText(price)} ${set ? "a set" : "each"} (${formatMoney(r2(price * quantity))})`;
-  const other = storedOtherPrice(quote.results);
-  const also = other
-    ? copyBreaks(quote).flatMap((b) => {
-        const price = b.unitPrice === null ? null : otherUnitPrice(other, b.quantity, b.unitPrice);
-        return price === null
-          ? []
-          : [`${formatInteger(b.quantity)} ${unit}: ${priceText(price, b.quantity)}`];
-      })
-    : [];
-  const lines = [
-    `Quote ${quote.reference}${quote.customerName ? ` for ${quote.customerName}` : ""}`,
-    quote.title || quote.description,
-    ...(quote.title && quote.description ? [quote.description] : []),
-    "",
-    ...copyBreaks(quote).map(
-      (b) =>
-        `${formatInteger(b.quantity)} ${unit}: ${b.unitPrice === null ? "—" : `${unitPriceText(b.unitPrice)} ${set ? "a set" : "each"} (${formatMoney(b.total)})`}`,
-    ),
-    ...(other && also.length > 0 ? ["", `${other.label}:`, ...also] : []),
-    "",
-    ...palletText(quote),
-    `Prices in CAD, valid until ${formatDate(quote.validUntil)}.`,
-    ...(quote.customerNotes.trim() ? ["", quote.customerNotes.trim()] : []),
-  ];
-  return lines.join("\n");
-}
-
 function SendForm({
   quote,
   onCancel,
@@ -159,8 +122,17 @@ function SendForm({
   const [how, setHow] = useSentHow();
   const [contact, setContact] = useState(NO_CONTACT);
   const [note, setNote] = useState("");
-  const [subject, setSubject] = useState(`Quote ${quote.reference}`);
-  const [body, setBody] = useState(() => quoteText(quote));
+  /** Every part of the multi-part quote it is in goes with it; its own number alone. */
+  const parts = quote.set === null || quote.status === "lost" ? [] : openParts(quote.set.parts);
+  const references = parts.length > 1 ? parts.map((p) => p.reference) : [quote.reference];
+  const [subject, setSubject] = useState(
+    `${references.length > 1 ? "Quotes" : "Quote"} ${references.join(", ")}`,
+  );
+  const setProblem =
+    quote.set === null ? null : setPriceProblem({ priceBy: quote.set.priceBy, parts });
+  const keys = [quote, ...parts].flatMap((q) => quoteKeys(q.quoteNo));
+  /** The message as staff changed it; null while it is still the quote text. */
+  const [typed, setTyped] = useState<string | null>(null);
   const [notSent, setNotSent] = useState<QuoteEmail | null>(null);
   const [pending, setPending] = useState(false);
   const canPrint = useCanPrintQuotes();
@@ -175,9 +147,22 @@ function SendForm({
   /** Who the email from orders@ goes to: always addresses, whatever I sent it myself says. */
   const emailTo = how.to ?? contact.email;
 
+  /** The quote text; null until what the customer's copy says has loaded. */
+  const text = useMemo(() => {
+    if (typeof pdfInput === "string") return null;
+    return quotesText({
+      items: pdfInput.items,
+      settings: pdfInput.settings,
+      accountInUsd: pdfInput.customer?.currencyCode === "USD",
+      showUsd: pdfInput.showUsd,
+    });
+  }, [pdfInput]);
+  const body = typed ?? text ?? "";
+
   const copy = async () => {
+    if (text === null) return;
     try {
-      await navigator.clipboard.writeText(quoteText(quote));
+      await navigator.clipboard.writeText(text);
       toast.success("Quote text copied");
     } catch {
       toast.error("Couldn't copy: your browser blocked the clipboard");
@@ -193,7 +178,7 @@ function SendForm({
         recipients: list,
         ...(note.trim() === "" ? {} : { note: note.trim() }),
       },
-      reactivityKeys: quoteKeys(quote.quoteNo),
+      reactivityKeys: keys,
     });
     setPending(false);
     if (Exit.isSuccess(exit)) {
@@ -206,6 +191,14 @@ function SendForm({
   };
 
   const email = async (list: ReadonlyArray<string>) => {
+    if (typed === null && text === null) {
+      toast.error(
+        pdfInput === "failed"
+          ? "Couldn't load the quote text. Reload to try again."
+          : "The quote text is still loading. Try again in a moment.",
+      );
+      return;
+    }
     if (subject.trim() === "" || body.trim() === "") {
       toast.error(subject.trim() === "" ? "Give the email a subject" : "The email has no text");
       return;
@@ -222,7 +215,10 @@ function SendForm({
       }
       setPending(true);
       try {
-        const made = await makeQuotePdf(pdfInput, quoteFileName([quote]));
+        const made = await makeQuotePdf(
+          pdfInput,
+          quoteFileName(parts.length > 1 ? parts : [quote]),
+        );
         pdf = await blobBytes(made.blob);
       } catch (error) {
         setPending(false);
@@ -250,7 +246,7 @@ function SendForm({
         ...(note.trim() === "" ? {} : { note: note.trim() }),
         ...(pdf === null ? {} : { pdf }),
       },
-      reactivityKeys: quoteKeys(quote.quoteNo),
+      reactivityKeys: keys,
     });
     setPending(false);
     if (Exit.isFailure(exit)) {
@@ -272,6 +268,10 @@ function SendForm({
 
   const submit = () => {
     const list = recipientsOf(emailing ? emailTo : sentTo(how, contact));
+    if (setProblem !== null) {
+      toast.error("The parts can't go to the customer yet", { description: setProblem });
+      return;
+    }
     const problem = emailing
       ? list.length === 0
         ? "Add who to email the quote to"
@@ -293,7 +293,7 @@ function SendForm({
       }}
     >
       <LoadQuoteContact quotes={[quote]} onContact={setContact} />
-      {emailing && canPrint && <LoadPdfInput quote={quote} onInput={setPdfInput} />}
+      <LoadPdfInput quote={quote} onInput={setPdfInput} />
       <Tabs
         value={mode}
         onValueChange={(v) => {
@@ -307,6 +307,17 @@ function SendForm({
         </TabsList>
       </Tabs>
       <SentPrices quote={quote} />
+      {parts.length > 1 && (
+        <p role="note" className="bg-muted/60 rounded-lg px-3 py-2 text-sm">
+          It goes with the other parts of the multi-part quote, and each is recorded as sent:{" "}
+          {parts.map((p) => `${partLetter(p.seq)} (${p.reference})`).join(", ")}.
+        </p>
+      )}
+      {setProblem !== null && (
+        <p role="alert" className="text-critical-ink text-sm">
+          {setProblem}.
+        </p>
+      )}
       {emailing ? (
         <div className="grid gap-2">
           <Label htmlFor={toId}>To</Label>
@@ -342,7 +353,8 @@ function SendForm({
               id={bodyId}
               rows={10}
               value={body}
-              onChange={(e) => setBody(e.target.value)}
+              onChange={(e) => setTyped(e.target.value)}
+              placeholder={pdfInput === "failed" ? "Couldn't load the quote text" : "Loading…"}
               className="font-mono text-xs"
             />
             <p className="text-muted-foreground text-xs">
@@ -381,9 +393,9 @@ function SendForm({
         {emailing ? (
           <span />
         ) : (
-          <Button type="button" variant="ghost" onClick={copy}>
+          <Button type="button" variant="ghost" onClick={copy} disabled={text === null}>
             <ClipboardCopyIcon />
-            Copy quote text
+            {pdfInput === "failed" ? "Couldn't load the quote text" : "Copy quote text"}
           </Button>
         )}
         <div className="flex gap-2">
@@ -406,10 +418,10 @@ function SendForm({
   );
 }
 
-/** What the attached PDF prints: loading, loaded, or it couldn't load. */
+/** What the customer's copy says (the quote text and the PDF): loading, loaded, or failed. */
 type PdfInputState = QuotePdfInput | "loading" | "failed";
 
-/** Loads what the customer's copy PDF of `quote` prints, and reports it through `onInput`. */
+/** Loads what the customer's copy of `quote` prints, and reports it through `onInput`. */
 function LoadPdfInput({
   quote,
   onInput,
@@ -423,19 +435,32 @@ function LoadPdfInput({
   useEffect(() => {
     if (failed) onInput("failed");
   }, [failed, onInput]);
-  return ctx === null ? null : <PdfInput quote={quote} ctx={ctx} onInput={onInput} />;
+  return ctx === null ? null : (
+    <LoadQuotes nos={[quote.quoteNo]} fallback={null}>
+      {(quotes) => <PdfInput quote={quote} quotes={quotes} ctx={ctx} onInput={onInput} />}
+    </LoadQuotes>
+  );
 }
 
 function PdfInput({
   quote,
+  quotes: loaded,
   ctx,
   onInput,
 }: {
   readonly quote: Quote;
+  /** It and the other parts of the multi-part quote it is in. */
+  readonly quotes: ReadonlyArray<Quote>;
   readonly ctx: QuotingContext;
   readonly onInput: (input: PdfInputState) => void;
 }) {
-  const quotes = useMemo(() => [quote], [quote]);
+  const quotes = useMemo(
+    () =>
+      loaded
+        .map((q) => (q.quoteNo === quote.quoteNo ? quote : q))
+        .sort((a, b) => letterOf(a) - letterOf(b)),
+    [loaded, quote],
+  );
   const input = useQuotePdfInput({ quotes, ctx });
   useEffect(() => {
     onInput(input ?? "loading");
@@ -443,17 +468,22 @@ function PdfInput({
   return null;
 }
 
+const letterOf = (q: Quote) => q.set?.parts.find((p) => p.quoteNo === q.quoteNo)?.seq ?? 0;
+
 /** The prices going out, and the quantities kept back (the Send ticks beside the prices). */
 function SentPrices({ quote }: { readonly quote: Quote }) {
   const sent = copyBreaks(quote);
   const kept = quote.breaks.filter((b) => b.quantity > 0 && !sent.includes(b));
+  // As the customer's copy prints them: each, or per M.
+  const price = (v: number) =>
+    quote.copy.priceUnit === "per_m" ? `${cadTotal(v * 1000)} per M` : cadUnit(v);
   return (
     <div className="bg-muted/60 grid gap-1 rounded-lg px-3 py-2 text-sm">
       <ul aria-label="Prices going out" className="flex flex-wrap gap-x-4 gap-y-0.5 tabular-nums">
         {sent.map((b) => (
           <li key={b.seq}>
             {formatInteger(b.quantity)}
-            {b.unitPrice !== null && <> at {unitPriceText(b.unitPrice)}</>}
+            {b.unitPrice !== null && <> at {price(b.unitPrice)}</>}
           </li>
         ))}
       </ul>

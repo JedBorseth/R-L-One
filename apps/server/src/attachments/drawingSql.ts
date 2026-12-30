@@ -16,6 +16,7 @@ const RECORD_COLUMNS = [
   "supplier_code",
   "despatch_no",
   "tooling_id",
+  "supplier_request_no",
 ] as const;
 
 /**

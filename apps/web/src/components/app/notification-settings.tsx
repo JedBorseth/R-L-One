@@ -58,8 +58,14 @@ const KINDS: { readonly [Kind in NotificationKind]: { label: string; hint: strin
     label: "Changes to records you watch",
     hint: "A quote sent, approved, won or lost; an order confirmed, made, shipped, delivered or cancelled; a job started or done; an item approved; and the like.",
   },
-  assigned: { label: "Follow-ups given to you", hint: "Someone else gives you a CRM task." },
-  due: { label: "Follow-ups due", hint: "A reminder each working morning." },
+  assigned: {
+    label: "Work given to you",
+    hint: "Someone else gives you a CRM task or a quote request to price.",
+  },
+  due: {
+    label: "Follow-ups and prices due",
+    hint: "A reminder each working morning of your CRM tasks due, and one when the price for a quote request is.",
+  },
   problem: {
     label: "Problems",
     hint: "A tablet reports a problem of a kind you are set to hear about, or a delivery to a customer of yours, or of an order you entered, goes wrong.",
@@ -73,8 +79,8 @@ const KINDS: { readonly [Kind in NotificationKind]: { label: string; hint: strin
     hint: "Someone raises a job. For staff with the Production / Planning role.",
   },
   request: {
-    label: "Customer requests",
-    hint: "One of your customers asks for a quote or a repeat order from their status page. Sales staff with no rep code hear of every customer's.",
+    label: "Customer and quote requests",
+    hint: "One of your customers asks for a quote or a repeat order from their status page (sales staff with no rep code hear of every customer's); a quote request nobody has yet, for staff who quote; and one you logged is quoted or closed.",
   },
   alert: {
     label: "Staff alerts",

@@ -3,12 +3,18 @@ import {
   type Contact,
   type Customer,
   type DeliveryAddress,
+  leadTimeText,
+  openParts,
   palletsFor,
   palletTotal,
+  partLetter,
+  partPrices,
   type Quote,
-  type QuoteBreak,
+  QuoteBreak,
   type QuotePriceUnit,
+  type QuoteSet,
   type QuotingSettingsValue,
+  setPrices,
 } from "@rl-one/domain";
 import {
   isFreeTooling,
@@ -53,6 +59,7 @@ export type PdfQuote = Pick<
   Quote,
   | "quoteNo"
   | "reference"
+  | "quoteType"
   | "title"
   | "description"
   | "customerCode"
@@ -66,6 +73,11 @@ export type PdfQuote = Pick<
   | "usdSell"
   | "contactId"
   | "author"
+  | "status"
+  | "ownTerms"
+  | "sentTerms"
+  | "ordering"
+  | "set"
 >;
 
 /** A quote with what its engine says about it: `describeQuote(quote, ctx)` (quote-copy.ts). */
@@ -178,7 +190,14 @@ const UNIT_WORDS: Readonly<Record<QuotePriceUnit, string>> = {
   per_set: "per set",
 };
 
-const itemRows = (
+/** The CAD per US$ a quote sells at, for its US$ prices; never 0. */
+export const usdSellOf = (q: PdfQuote, settings: QuotePdfInput["settings"]): number => {
+  const d = ratesOfQuote(q, settings as QuotingSettingsValue).usdSell;
+  return d > 0 ? d : 1;
+};
+
+/** One quote's price rows; the quote text (../quote-text.ts) says the same ones. */
+export const itemRows = (
   item: PdfDocItem,
   showDelivered: boolean,
   showUsd: boolean,
@@ -267,18 +286,152 @@ const itemRows = (
   return rows;
 };
 
+/**
+ * What a quote's copy says under its prices: as it was sent, else its own terms, else Setup's.
+ * A quote sent before terms were kept prints Setup's as they are.
+ */
+export const termsOf = (
+  q: Pick<PdfQuote, "status" | "ownTerms" | "sentTerms">,
+  settings: Pick<QuotingSettingsValue, "terms" | "closing" | "printValidUntil">,
+): Pick<QuotingSettingsValue, "terms" | "closing" | "printValidUntil"> =>
+  q.status !== "draft" && q.sentTerms !== null
+    ? q.sentTerms
+    : {
+        terms: q.ownTerms ?? settings.terms,
+        closing: settings.closing,
+        printValidUntil: settings.printValidUntil,
+      };
+
+/** "Minimum order 500", "Lead time 10 working days": what a quote says of ordering the item. */
+export const orderingLines = ({ ordering: o }: Pick<PdfQuote, "ordering">) => [
+  ...(o.minQty === null ? [] : [`Minimum order ${formatInteger(o.minQty)}`]),
+  ...(o.leadTimeDays === null ? [] : [`Lead time ${leadTimeText(o.leadTimeDays)}`]),
+];
+
+/** The multi-part quote these quotes print as; null when they are not all parts of one. */
+export const setOf = (
+  quotes: ReadonlyArray<PdfQuote>,
+): Pick<QuoteSet, "id" | "name" | "priceBy" | "parts"> | null => {
+  const set = quotes[0]?.set ?? null;
+  if (set === null || quotes.some((q) => q.set?.id !== set.id || q.status === "lost")) return null;
+  const parts = openParts(set.parts);
+  return parts.length < 2 ? null : { id: set.id, name: set.name, priceBy: set.priceBy, parts };
+};
+
+/** A part of a multi-part quote as the customer reads it: its letter, and its rows. */
+export interface PartRows {
+  readonly letter: string;
+  /** "2 in a set", for a part a set takes more than one of. */
+  readonly lines: ReadonlyArray<string>;
+  readonly rows: ReadonlyArray<PdfRow>;
+}
+
+/**
+ * The rows of one part: its own prices with those of the parts included in it, a note in place of
+ * them for a part with none of its own, and its pallets and one-time charges either way.
+ */
+export const partRows = (
+  item: PdfDocItem,
+  items: ReadonlyArray<PdfDocItem>,
+  set: Pick<QuoteSet, "priceBy" | "parts">,
+  showDelivered: boolean,
+  showUsd: boolean,
+  usdSell: number,
+): PartRows => {
+  const part = set.parts.find((p) => p.quoteNo === item.quote.quoteNo);
+  if (!part)
+    return { letter: "", lines: [], rows: itemRows(item, showDelivered, showUsd, usdSell) };
+  const lines =
+    set.priceBy === "set" || set.parts.some((p) => p.perSet > 1)
+      ? [`${formatInteger(part.perSet)} in a set`]
+      : [];
+  const letter = partLetter(part.seq);
+  const noPrice =
+    part.includedIn !== null
+      ? `Included in part ${partLetter(part.includedIn)}`
+      : set.priceBy === "set"
+        ? "In the price of the set"
+        : null;
+  if (noPrice !== null) {
+    const unpriced = { ...item, otherPrice: null };
+    const rows = itemRows(unpriced, showDelivered, showUsd, usdSell).filter(
+      (r) => r.kind !== "break",
+    );
+    return { letter, lines, rows: [{ kind: "span", text: noPrice, muted: false }, ...rows] };
+  }
+  const included = set.parts.filter((p) => p.includedIn === part.seq);
+  if (included.length === 0) {
+    return { letter, lines, rows: itemRows(item, showDelivered, showUsd, usdSell) };
+  }
+  const prices = partPrices(set.parts, part.seq);
+  const breaks = item.quote.breaks.map((b) => {
+    const price = prices.find((p) => Math.abs(p.quantity - b.quantity) < 0.005);
+    if (!price) return b;
+    const sets = b.quantity / part.perSet;
+    // What each included part bills for the pieces that go with this many.
+    const extra = included.map((p) => {
+      const other = items.find((i) => i.quote.quoteNo === p.quoteNo)?.quote;
+      const at = other?.breaks.find((x) => Math.abs(x.quantity - sets * p.perSet) < 0.005);
+      return { times: p.perSet / part.perSet, at };
+    });
+    const sum = (own: number | null, of: (x: (typeof extra)[number]) => number | null) =>
+      extra.reduce<number | null>((total, x) => {
+        const more = of(x);
+        return total === null || more === null ? null : total + more;
+      }, own);
+    return new QuoteBreak({
+      ...b,
+      unitPrice: price.unitPrice,
+      total: sum(b.total, (x) => x.at?.total ?? null),
+      deliveredUnitPrice: sum(b.deliveredUnitPrice, (x) =>
+        x.at?.deliveredUnitPrice == null ? null : x.at.deliveredUnitPrice * x.times,
+      ),
+    });
+  });
+  const raised = { ...item, quote: { ...item.quote, breaks } };
+  return { letter, lines, rows: itemRows(raised, showDelivered, showUsd, usdSell) };
+};
+
+/** The price rows of a whole set, one for each number of sets every part is priced for. */
+export const wholeSetRows = (
+  set: Pick<QuoteSet, "priceBy" | "parts">,
+  showUsd: boolean,
+  usdSell: number,
+): ReadonlyArray<Extract<PdfRow, { kind: "break" }>> =>
+  set.priceBy !== "set"
+    ? []
+    : setPrices(set.parts).flatMap(({ sets, price }) =>
+        price === null
+          ? []
+          : [
+              {
+                kind: "break" as const,
+                quantity: `${formatInteger(sets)} ${sets === 1 ? "set" : "sets"}`,
+                price: cadUnit(price),
+                delivered: "",
+                usd: showUsd ? usdUnit(roundUnitPrice(price / usdSell)) : "",
+                unit: "a set",
+                total: cadTotal(price * sets),
+              },
+            ],
+      );
+
+/** What the whole set is called on the copy. */
+export const setTitle = (set: Pick<QuoteSet, "name" | "parts">) =>
+  set.name.trim() || "Complete set";
+export const setContents = (set: Pick<QuoteSet, "parts">) =>
+  set.parts.map((p) => `${formatInteger(p.perSet)} × ${partLetter(p.seq)}`).join(", ");
+
 /** The customer's copy of the quotes in `input.items`, word for word, as one document. */
 export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
-  const { items, settings, customer, seesContacts, showUsd } = input;
+  const { items, customer, seesContacts, showUsd } = input;
   const quotes = items.map((i) => i.quote);
   const first = quotes[0];
   if (!first) return null;
+  const settings = { ...input.settings, ...termsOf(first, input.settings) };
+  const set = setOf(quotes);
   const customerCode = first.customerCode ?? null;
-  const usdSellOf = (q: PdfQuote) => {
-    const d = ratesOfQuote(q, settings as QuotingSettingsValue).usdSell;
-    return d > 0 ? d : 1;
-  };
-  const usdSells = [...new Set(quotes.map(usdSellOf))];
+  const usdSells = [...new Set(quotes.map((q) => usdSellOf(q, settings)))];
   const usdRateText =
     usdSells.length === 1
       ? String(usdSells[0])
@@ -393,25 +546,48 @@ export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
           },
     note,
     columns: { delivered: anyDelivered, usd: showUsd },
-    items: items.map((item, i) => {
-      const q = item.quote;
-      const { title, lines } = itemTitleLines(q, item.description);
-      return {
-        key: q.quoteNo,
-        ourRef:
-          q.copy.ourRef !== ""
-            ? { text: q.copy.ourRef, mono: false }
-            : { text: q.reference, mono: true },
-        yourRef: q.copy.yourRef,
-        index: items.length > 1 ? `${i + 1}.` : null,
-        title,
-        lines,
-        customerNotes: q.customerNotes.trim() !== "" ? q.customerNotes : "",
-        join: q.copy.join,
-        printed: q.copy.printed || printedText(item.description),
-        rows: itemRows(item, anyDelivered, showUsd, usdSellOf(q)),
-      };
-    }),
+    items: [
+      ...items.map((item, i) => {
+        const q = item.quote;
+        const part =
+          set === null
+            ? null
+            : partRows(item, items, set, anyDelivered, showUsd, usdSellOf(q, settings));
+        const { title, lines } = itemTitleLines(q, item.description);
+        return {
+          key: q.quoteNo,
+          ourRef:
+            q.copy.ourRef !== ""
+              ? { text: q.copy.ourRef, mono: false }
+              : { text: q.reference, mono: true },
+          yourRef: q.copy.yourRef,
+          index: part ? `${part.letter}.` : items.length > 1 ? `${i + 1}.` : null,
+          title,
+          lines: [...lines, ...(part?.lines ?? []), ...orderingLines(q)],
+          customerNotes: q.customerNotes.trim() !== "" ? q.customerNotes : "",
+          join: q.copy.join,
+          printed: q.copy.printed || printedText(item.description),
+          rows: part?.rows ?? itemRows(item, anyDelivered, showUsd, usdSellOf(q, settings)),
+        };
+      }),
+      ...(set === null || set.priceBy !== "set"
+        ? []
+        : [
+            {
+              // Quote numbers are positive, so the set's own never meets one.
+              key: -set.id,
+              ourRef: { text: "", mono: false },
+              yourRef: "",
+              index: null,
+              title: setTitle(set),
+              lines: [setContents(set)],
+              customerNotes: "",
+              join: "",
+              printed: "",
+              rows: wholeSetRows(set, showUsd, usdSellOf(first, settings)),
+            },
+          ]),
+    ],
     approval: settings.printApprovalLine ? { name: approvedBy } : null,
     special,
     closing: settings.closing.trim() === "" ? [] : textParagraphs(settings.closing),
@@ -422,10 +598,29 @@ export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
 
 /**
  * The customer's copy of each quote on its own, in order: printed together, every quote starts
- * a new page (the owner, 2026-12-29).
+ * a new page (the owner, 2026-12-29). The parts of a multi-part quote are one quote to the
+ * customer, on one copy from part A on.
  */
 export const quotePdfPages = (input: QuotePdfInput): ReadonlyArray<QuotePdfData> =>
-  input.items.flatMap((item) => {
-    const data = quotePdfData({ ...input, items: [item] });
+  groupedBySet(input.items).flatMap((items) => {
+    const data = quotePdfData({ ...input, items });
     return data ? [data] : [];
   });
+
+/** Each quote on its own, and the parts of a multi-part quote together where its first one is. */
+export const groupedBySet = <I extends PdfDocItem>(
+  items: ReadonlyArray<I>,
+): ReadonlyArray<ReadonlyArray<I>> => {
+  const seqOf = (item: I) =>
+    item.quote.set?.parts.find((p) => p.quoteNo === item.quote.quoteNo)?.seq ?? 0;
+  const done = new Set<number>();
+  return items.flatMap((item) => {
+    const set = setOf([item.quote]);
+    if (set === null) return [[item]];
+    if (done.has(set.id)) return [];
+    done.add(set.id);
+    return [
+      items.filter((o) => setOf([o.quote])?.id === set.id).sort((a, b) => seqOf(a) - seqOf(b)),
+    ];
+  });
+};

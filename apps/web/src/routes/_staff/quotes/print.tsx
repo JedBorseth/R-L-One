@@ -169,7 +169,16 @@ function ItemsBar({ quotes }: { readonly quotes: ReadonlyArray<Quote> }) {
               size="icon-xs"
               aria-label={`Remove quote ${q.reference}`}
               disabled={quotes.length === 1}
-              onClick={() => void go(nos.filter((n) => n !== q.quoteNo))}
+              // A part takes the rest of its multi-part quote with it: they print as one.
+              onClick={() =>
+                void go(
+                  quotes
+                    .filter((o) =>
+                      q.set === null ? o.quoteNo !== q.quoteNo : o.set?.id !== q.set.id,
+                    )
+                    .map((o) => o.quoteNo),
+                )
+              }
             >
               <XIcon />
             </Button>

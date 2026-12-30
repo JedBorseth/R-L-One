@@ -1,15 +1,16 @@
 import {
   type CreateQuoteRequestInput,
-  CurrentUser,
-  dateText,
+  type CurrentUser,
+  cleanIntake,
   InvalidState,
+  type ItemOrdering,
+  intakeLines,
   type ListQuoteRequestsInput,
+  NO_ORDERING,
   NotFound,
-  permissionsFor,
+  QuoteIntake,
   type QuoteRequest,
   QuoteRequest as QuoteRequestSchema,
-  ROLES,
-  type Role,
   UnknownReference,
   type UpdateQuoteRequestInput,
   ValidationFailed,
@@ -19,27 +20,15 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import type { PageBounds } from "../shared/Paging.ts";
+import { QUOTE_REQUEST_STATUS, QuoteRequestNotices } from "./QuoteRequestNotices.ts";
 
 const decodeRequests = Schema.decodeUnknownEffect(Schema.Array(QuoteRequestSchema));
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeOwners = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ customerCode: Schema.String })),
 );
-const AssigneeRow = Schema.Struct({ userId: Schema.String, roles: Schema.Array(Schema.String) });
-const decodeAssignees = Schema.decodeUnknownEffect(Schema.Array(AssigneeRow));
-
-const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).includes(role);
-
-/** Where a request stands, from its quotes (domain QuoteRequest.ts). */
-const STATUS = `(CASE
-  WHEN r.closed_at IS NOT NULL THEN 'closed'
-  WHEN NOT EXISTS (SELECT 1 FROM quotes q WHERE q.quote_request_id = r.id) THEN 'new'
-  WHEN EXISTS (SELECT 1 FROM quotes q WHERE q.quote_request_id = r.id AND q.status = 'draft')
-    THEN 'quoting'
-  ELSE 'quoted' END)`;
 
 /** Who a request is from, once a change is applied. */
 interface Party {
@@ -76,14 +65,14 @@ export class QuoteRequestRepo extends Context.Service<
     QuoteRequestRepo,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const notifications = yield* NotificationRepo;
-      const STATUS_SQL = sql.literal(STATUS);
+      const notices = yield* QuoteRequestNotices;
+      const STATUS_SQL = sql.literal(QUOTE_REQUEST_STATUS);
 
       const select = sql`
         SELECT r.id AS "requestNo", ${STATUS_SQL} AS status, r.customer_code AS "customerCode",
                coalesce(c.name, r.company) AS company, r.contact_id AS "contactId",
                r.contact_name AS "contactName", r.contact_email AS "contactEmail",
-               r.contact_phone AS "contactPhone", r.title, r.details, r.due_on::text AS "dueOn",
+               r.contact_phone AS "contactPhone", r.title, r.details, r.intake, r.due_on::text AS "dueOn",
                r.assigned_to AS "assignedTo",
                (SELECT u.name FROM auth_user u WHERE lower(u.email) = r.assigned_to LIMIT 1)
                  AS "assignedToName",
@@ -122,6 +111,7 @@ export class QuoteRequestRepo extends Context.Service<
           ...(input.customerCode ? [sql`r.customer_code = ${input.customerCode}`] : []),
           ...(input.assignedTo ? [sql`r.assigned_to = ${input.assignedTo.toLowerCase()}`] : []),
           ...(input.unassigned ? [sql`r.assigned_to IS NULL`] : []),
+          ...(input.dueBefore ? [sql`r.due_on < ${input.dueBefore}::date`] : []),
           ...(search === ""
             ? []
             : [
@@ -173,40 +163,6 @@ export class QuoteRequestRepo extends Context.Service<
         }
       });
 
-      /** Tells whoever has it now, unless they gave it to themselves or can't open it. */
-      const tellAssignee = Effect.fn("QuoteRequestRepo.tellAssignee")(function* (
-        request: QuoteRequest,
-      ) {
-        const user = yield* CurrentUser;
-        const { assignedTo } = request;
-        if (assignedTo === null || assignedTo === user.email.trim().toLowerCase()) return;
-        const found = yield* sql`
-          SELECT u.id AS "userId",
-                 ARRAY(SELECT s.role FROM staff_roles s WHERE s.user_id = u.id) AS roles
-          FROM auth_user u
-          WHERE lower(u.email) = ${assignedTo}
-            AND NOT EXISTS (SELECT 1 FROM staff_disabled d WHERE d.user_id = u.id)
-        `.pipe(Effect.flatMap(decodeAssignees), Effect.orDie);
-        yield* notifications.notify(
-          found
-            .filter((a) => permissionsFor(a.roles.filter(isRole)).includes("sales.view"))
-            .map((a) => ({
-              userId: a.userId,
-              kind: "assigned" as const,
-              actorId: user.id,
-              actorName: user.name || user.email,
-              recordKind: "quoteRequest" as const,
-              recordKey: String(request.requestNo),
-              recordLabel: `Quote request ${request.requestNo} · ${request.company}`,
-              path: `/quote-requests/${request.requestNo}`,
-              commentId: null,
-              excerpt: excerptOf(
-                `${request.title}${request.dueOn === null ? "" : `, due ${dateText(request.dueOn)}`}`,
-              ),
-            })),
-        );
-      });
-
       const create = Effect.fn("QuoteRequestRepo.create")(
         function* (input: CreateQuoteRequestInput) {
           const title = input.title.trim();
@@ -227,13 +183,14 @@ export class QuoteRequestRepo extends Context.Service<
               contact_phone: input.contactPhone?.trim() ?? "",
               title,
               details: input.details?.trim() ?? "",
+              intake: JSON.stringify(cleanIntake(input.intake ?? {})),
               due_on: input.dueOn ?? null,
               assigned_to: input.assignedTo?.toLowerCase() ?? null,
               created_by: yield* actorId,
             })} RETURNING id
           `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
           const saved = yield* get(row!.id).pipe(Effect.orDie);
-          yield* tellAssignee(saved);
+          yield* notices.waiting(saved);
           return saved;
         },
         (effect) => effect.pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die)),
@@ -285,6 +242,7 @@ export class QuoteRequestRepo extends Context.Service<
               contact_phone: input.contactPhone?.trim() ?? before.contactPhone,
               title: input.title?.trim() ?? before.title,
               details: input.details?.trim() ?? before.details,
+              intake: JSON.stringify(cleanIntake(input.intake ?? before.intake)),
               due_on: input.dueOn === undefined ? before.dueOn : input.dueOn,
               assigned_to:
                 input.assignedTo === undefined
@@ -300,7 +258,13 @@ export class QuoteRequestRepo extends Context.Service<
             })} WHERE id = ${requestNo}
           `.pipe(Effect.orDie);
           const saved = yield* get(requestNo);
-          if (saved.assignedTo !== before.assignedTo) yield* tellAssignee(saved);
+          if (!isClosed && closed === true) yield* notices.closed(saved);
+          else if (
+            saved.assignedTo !== before.assignedTo &&
+            (saved.status === "new" || saved.status === "quoting")
+          ) {
+            yield* notices.waiting(saved);
+          }
           return saved;
         },
         (effect) => effect.pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die)),
@@ -308,7 +272,7 @@ export class QuoteRequestRepo extends Context.Service<
 
       return { create, update, list, get };
     }),
-  ).pipe(Layer.provide(NotificationRepo.layer));
+  ).pipe(Layer.provide(QuoteRequestNotices.layer));
 }
 
 const RequestForQuote = Schema.Struct({
@@ -320,6 +284,7 @@ const RequestForQuote = Schema.Struct({
   contactPhone: Schema.String,
   title: Schema.String,
   details: Schema.String,
+  intake: QuoteIntake,
   closed: Schema.Boolean,
 });
 const decodeForQuote = Schema.decodeUnknownEffect(Schema.Array(RequestForQuote));
@@ -333,7 +298,7 @@ export const requestForQuote = Effect.fn("requestForQuote")(function* (requestNo
   const [row] = yield* sql`
     SELECT customer_code AS "customerCode", company, contact_id AS "contactId",
            contact_name AS "contactName", contact_email AS "contactEmail",
-           contact_phone AS "contactPhone", title, details, closed_at IS NOT NULL AS closed
+           contact_phone AS "contactPhone", title, details, intake, closed_at IS NOT NULL AS closed
     FROM quote_requests WHERE id = ${requestNo} FOR UPDATE
   `.pipe(Effect.flatMap(decodeForQuote), Effect.orDie);
   if (!row) return yield* new UnknownReference({ field: "requestNo", value: String(requestNo) });
@@ -348,11 +313,18 @@ export const requestForQuote = Effect.fn("requestForQuote")(function* (requestNo
       : [row.company, row.contactName, row.contactEmail, row.contactPhone]
           .filter((part) => part !== "")
           .join(", ");
+  const asked = intakeLines(row.intake).map(({ label, text }) => `${label}: ${text}`);
+  const ordering: ItemOrdering = {
+    ...NO_ORDERING,
+    reorderFrequency: row.intake.repeat === "one_time" ? "One time" : "",
+  };
   return {
     customerCode: row.customerCode,
     contactId: row.contactId,
     title: row.title,
-    internalNotes: [from === "" ? "" : `Asked for by ${from}`, row.details]
+    intake: row.intake,
+    ordering,
+    internalNotes: [from === "" ? "" : `Asked for by ${from}`, asked.join("\n"), row.details]
       .filter((part) => part !== "")
       .join("\n\n"),
   };

@@ -1,5 +1,12 @@
-import { QUOTE_JOINS, type QuotePriceUnit } from "@rl-one/domain";
+import {
+  type ItemOrdering,
+  QUOTE_JOINS,
+  QUOTE_TERMS_MAX,
+  type QuotePriceUnit,
+  type QuoteSentTerms,
+} from "@rl-one/domain";
 import { useId } from "react";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,8 +20,10 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
+import { date } from "@/lib/format";
 import type { QuoteCopyValue } from "./editor/draft";
 import { FieldRow, QField, QuoteForm, QuoteSection, span } from "./fields";
+import { OrderingFields } from "./ordering-fields";
 import { type QuoteHeaderValue, ValidityFields } from "./quote-header";
 
 const NO_JOIN = "none-set";
@@ -36,6 +45,12 @@ export function CustomerCopyFields({
   hasFreight,
   printedDefault,
   approvalLine,
+  ordering,
+  onOrderingChange,
+  ownTerms,
+  onOwnTermsChange,
+  setupTerms,
+  sentTerms,
   readOnly,
 }: {
   readonly header: QuoteHeaderValue;
@@ -48,6 +63,15 @@ export function CustomerCopyFields({
   readonly printedDefault: string;
   /** The copy prints an "Approved by" line (`printApprovalLine`), so it can be named. */
   readonly approvalLine: boolean;
+  readonly ordering: ItemOrdering;
+  readonly onOrderingChange: (next: ItemOrdering) => void;
+  /** Terms for this quote alone; null prints Setup's. */
+  readonly ownTerms: string | null;
+  readonly onOwnTermsChange: (next: string | null) => void;
+  /** Setup's terms as they are now. */
+  readonly setupTerms: string;
+  /** What the quote was sent with; null for a draft, and for a quote sent before they were kept. */
+  readonly sentTerms: QuoteSentTerms | null;
   readonly readOnly: boolean;
 }) {
   const id = useId();
@@ -72,8 +96,8 @@ export function CustomerCopyFields({
         title="Terms"
         help={
           <p>
-            The closing and terms printed under the prices are the same on every quote: change them
-            in Setup, Quoting rates.
+            The closing and terms print under the prices. They are Setup's (Quoting rates) unless
+            you change the terms for this quote. A sent quote keeps the terms it was sent with.
           </p>
         }
       >
@@ -108,7 +132,56 @@ export function CustomerCopyFields({
               </Label>
             </div>
           )}
+          <OrderingFields
+            value={ordering}
+            onChange={onOrderingChange}
+            disabled={readOnly}
+            className={span(4)}
+          />
         </FieldRow>
+        {sentTerms !== null && (
+          <p className="text-muted-foreground text-xs">
+            Sent with version {sentTerms.version} of Setup's terms ({date(sentTerms.versionDate)})
+            {sentTerms.changed && ", changed for this quote"}. Reprints show the same.
+          </p>
+        )}
+        {ownTerms === null ? (
+          !readOnly && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="justify-self-start"
+              onClick={() => onOwnTermsChange(setupTerms)}
+            >
+              Change the terms for this quote
+            </Button>
+          )
+        ) : (
+          <div className="grid gap-2">
+            <QField label="Terms on this quote only" htmlFor={f("terms")}>
+              <Textarea
+                id={f("terms")}
+                rows={8}
+                maxLength={QUOTE_TERMS_MAX}
+                value={ownTerms}
+                disabled={readOnly}
+                onChange={(e) => onOwnTermsChange(e.target.value)}
+              />
+            </QField>
+            {!readOnly && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="justify-self-start"
+                onClick={() => onOwnTermsChange(null)}
+              >
+                Use Setup's terms
+              </Button>
+            )}
+          </div>
+        )}
       </QuoteSection>
       <QuoteSection
         title="On the copy"
