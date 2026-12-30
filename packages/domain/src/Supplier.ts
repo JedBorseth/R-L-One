@@ -168,6 +168,8 @@ export class SupplierContact extends Schema.Class<SupplierContact>("SupplierCont
   contactCode: Schema.String,
   /** The supplier's main contact; at most one per supplier. */
   isMain: Schema.Boolean,
+  /** Told when we pay them: remittance advice goes to this contact. */
+  isRemittance: Schema.Boolean,
   notes: Schema.String,
   createdAt: Schema.Date,
 }) {}
@@ -183,6 +185,7 @@ const SupplierContactFields = {
   contactCode: Schema.optionalKey(SupplierContactCode),
   /** Marking a contact main clears the mark from the supplier's other contacts. */
   isMain: Schema.optionalKey(Schema.Boolean),
+  isRemittance: Schema.optionalKey(Schema.Boolean),
   notes: Schema.optionalKey(Schema.String),
 };
 

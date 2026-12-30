@@ -108,8 +108,9 @@ export class DeliveryRequirements extends Context.Service<
                       input.note?.trim() ||
                       (input.reason === undefined ? "Rescheduled from delivery requirements" : ""),
                   })
-                  // Only changing PO lines needs a permission, and a new date changes none.
-                  .pipe(Effect.catchTag("Forbidden", Effect.die));
+                  // Only changing PO lines needs a permission, and only closing the job asks
+                  // about its board: a new date does neither.
+                  .pipe(Effect.catchTags({ Forbidden: Effect.die, BoardOnOrder: Effect.die }));
               } else {
                 const callOff = callOffs.find((c) => c.id === target.callOffId);
                 if (callOff?.lineId !== target.salesOrderLineId) {

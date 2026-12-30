@@ -1,6 +1,6 @@
 ---
 title: Supplier contacts and addresses
-summary: Add the people you deal with at a supplier, and its order or collection addresses.
+summary: Add the people you deal with at a supplier, who gets remittances, and its order or collection addresses.
 screens: ["/suppliers/$code"]
 roles: [purchasing, manager, admin]
 ---
@@ -18,7 +18,9 @@ adding and editing needs `purchasing.edit`.
 2. Fill in **First name**, **Last name**, and any of **Salutation**, **Job title**, **Contact
    code** (up to 6 characters), **Phone**, **Mobile**, **Fax**, **Email**, **Notes**.
 3. Tick **Main contact** to make this person the main one; it replaces the current main contact.
-4. Save. Use the contact's menu (**Contact actions**) to edit or remove it.
+4. Tick **Remittances** for whoever is told when we pay them, often someone in their accounts
+   office rather than the main contact. More than one can be ticked; each is marked in the list.
+5. Save. Use the contact's menu (**Contact actions**) to edit or remove it.
 
 ## Addresses
 

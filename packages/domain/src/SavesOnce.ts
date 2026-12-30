@@ -102,6 +102,7 @@ export const SAVES_ONCE = [
   "receiveCustomerSheets",
   "recordCustomerReturn",
   "recordOrderPayment",
+  "makeReturnReplacements",
   "recordPurchaseOrderSent",
   "recordStocktakeCount",
   "recordSupplierRequestReply",

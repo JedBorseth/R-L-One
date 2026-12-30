@@ -52,6 +52,7 @@ import {
   DECIDED_STOCK_PART,
 } from "../queues/boardSql.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
+import { holdNumbers } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
 import { boardSupplierRules } from "./BoardSupplierRules.ts";
@@ -1108,6 +1109,7 @@ export class BoardPurchasing extends Context.Service<
 
       const raise = Effect.fn("BoardPurchasing.raise")(
         function* (input: RaiseJobBoardInput) {
+          yield* holdNumbers(sql, "purchase");
           const keys = input.lines.map((l) => proposalKey(l.worksOrderNo, l.component ?? 1));
           if (new Set(keys).size !== keys.length) {
             return yield* new ValidationFailed({ message: "A job appears on two lines" });

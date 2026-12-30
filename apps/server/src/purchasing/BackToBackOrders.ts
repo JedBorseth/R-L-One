@@ -14,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { OrderEntry } from "../sales/OrderEntry.ts";
+import { holdNumbers } from "../shared/Sequences.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 
 const JobRow = Schema.Struct({ lineId: Schema.Int, woNo: Schema.Int });
@@ -48,6 +49,7 @@ export class BackToBackOrders extends Context.Service<
         input: EnterBackToBackOrderInput,
       ) {
         return yield* Effect.gen(function* () {
+          yield* holdNumbers(sql, "sales_order", "job", "purchase");
           const deliverTo = input.deliverTo ?? "company";
           const deliveryAddressId = input.deliveryAddressId ?? null;
           const salesLines = input.lines.map((l) => ({

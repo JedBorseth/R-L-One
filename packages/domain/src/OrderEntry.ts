@@ -126,6 +126,33 @@ export class LinePriceOption extends Schema.Class<LinePriceOption>("LinePriceOpt
   ),
 }) {}
 
+/** Something that went wrong with the item before: a complaint, goods sent back, a redo job. */
+export const ItemProblem = Schema.Struct({
+  kind: Schema.Literals(["complaint", "return", "redo"]),
+  /** The complaint, return or job number. */
+  no: RowId,
+  on: IsoDate,
+  /** Why, in words. */
+  reason: Schema.String,
+});
+export type ItemProblem = typeof ItemProblem.Type;
+
+/** The most problems listed; `ItemHistory.problemCount` counts them all. */
+export const ITEM_PROBLEMS_SHOWN = 5;
+
+export const LastJobNote = Schema.Struct({ woNo: RowId, note: Schema.String });
+export type LastJobNote = typeof LastJobNote.Type;
+
+/** What to know before taking an item again, any version of it, for the customer ordering it. */
+export const ItemHistory = Schema.Struct({
+  problemCount: Schema.Int,
+  /** Newest first, at most `ITEM_PROBLEMS_SHOWN`. */
+  problems: Schema.Array(ItemProblem),
+  /** The notes on its last job with any, such as a correction to make next time; null for none. */
+  lastJobNote: Schema.NullOr(LastJobNote),
+});
+export type ItemHistory = typeof ItemHistory.Type;
+
 /**
  * What a line would cost the customer. The spec's quoted break for exactly the quantity comes
  * first, then the customer's price bands, the delivery address's own before the default ones
@@ -174,6 +201,7 @@ export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLineP
    * the increases since; null when they have never ordered it.
    */
   lastOrder: Schema.NullOr(LastOrder),
+  itemHistory: ItemHistory,
 }) {}
 
 export const PreviewOrderLineInput = Schema.Struct({

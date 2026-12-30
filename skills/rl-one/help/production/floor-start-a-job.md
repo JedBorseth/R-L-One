@@ -117,8 +117,8 @@ The clock starts. Its colour tells you what it is timing.
 
 - **On hold: …** (red): the office put the job on hold, and this is why. You can't start it until
   they release it. See planning. If you were already running it, stop and book as usual.
-- **Job sheet printed MM/DD/YY is void: item changed to ZZ100.1** (red): the office moved the
-  job to a corrected version of the item. The sheet you have is wrong: get the new one before
+- **Job sheet printed MM/DD/YY is void: …** (red): the office changed the job after printing it, and
+  this is what ("quantity changed from 1,000", "item changed to ZZ100.1"). The sheet you have is wrong: get the new one before
   you run it.
 - **No board issued**: you can't start. Issue it, or ask the office.
 - **Job sheet not printed** (amber): the office has not printed or marked the job sheet. You can

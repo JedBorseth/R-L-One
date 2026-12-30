@@ -1,3 +1,4 @@
+import { MAX_RESULT_CHARS } from "../result.ts";
 import { type McpTool, PAGE, readTool } from "../tool.ts";
 
 /**
@@ -5,6 +6,55 @@ import { type McpTool, PAGE, readTool } from "../tool.ts";
  * a full one of 50 rows each would pass the largest result a tool may return.
  */
 const BRIEF_PAGE = 15;
+
+/** One of the brief's lists, wherever it sits: the most urgent rows, and how many there are. */
+interface BriefList {
+  readonly count: number;
+  readonly rows: ReadonlyArray<unknown>;
+}
+const isBriefList = (value: unknown): value is BriefList =>
+  typeof value === "object" && value !== null && "count" in value && "rows" in value;
+
+/** The brief with at most `most` rows in each list. */
+const withRows = (value: unknown, most: number): unknown =>
+  isBriefList(value)
+    ? { ...value, rows: value.rows.slice(0, most) }
+    : typeof value === "object" && value !== null && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).map(([key, v]) => [key, withRows(v, most)]))
+      : value;
+
+/** The lists holding fewer rows than there are, by name ("tasks.overdue"). */
+const shortLists = (
+  value: unknown,
+  name = "",
+): ReadonlyArray<{ list: string; shown: number; count: number }> =>
+  isBriefList(value)
+    ? value.rows.length < value.count
+      ? [{ list: name, shown: value.rows.length, count: value.count }]
+      : []
+    : typeof value === "object" && value !== null && !Array.isArray(value)
+      ? Object.entries(value).flatMap(([key, v]) =>
+          shortLists(v, name === "" ? key : `${name}.${key}`),
+        )
+      : [];
+
+/**
+ * The brief, never too large to return: when it would be, every list keeps its same number of
+ * most urgent rows, as many as fit. `notShown` names each list that holds more than its rows.
+ */
+export const trimBrief = (brief: object, limit = MAX_RESULT_CHARS): object => {
+  const longest = (value: unknown): number =>
+    isBriefList(value)
+      ? value.rows.length
+      : typeof value === "object" && value !== null && !Array.isArray(value)
+        ? Math.max(0, ...Object.values(value).map(longest))
+        : 0;
+  for (let most = longest(brief); ; most--) {
+    const cut = withRows(brief, most) as object;
+    const result = { ...cut, notShown: shortLists(cut) };
+    if (most <= 0 || JSON.stringify(result).length <= limit) return result;
+  }
+};
 
 /** The day at a glance: the brief, what waits on whom, the dashboard figures, search, colleagues. */
 export const OVERVIEW_TOOLS: ReadonlyArray<McpTool> = [
@@ -20,10 +70,12 @@ export const OVERVIEW_TOOLS: ReadonlyArray<McpTool> = [
       "deliveriesAtRisk (due in the next 7 days and short_of_stock, or no_trip when they go on " +
       "our truck); overduePurchaseOrders (lines, with what they buy as kind: board, roll, finished or other); outstandingJobSheets " +
       "(not printed, planned or due by nextWorkingDay). Each list has count, how many there are " +
-      `in all, and rows, the most urgent ${BRIEF_PAGE} (limit gives up to 50): say so when count ` +
-      "is more than the rows. A section that is null is one the person's role can't see, not one " +
+      `in all, and rows, the most urgent ${BRIEF_PAGE} (limit gives up to 50, or as many as fit ` +
+      "on a busy day). notShown names each list with more than its rows (shown of count): say so, " +
+      "and use that area's own list tool for the rest. A section that is null is one the person's role can't see, not one " +
       "with nothing to report. asOf is the day, today unless given.",
     defaults: ({ today }) => ({ asOf: today, limit: BRIEF_PAGE }),
+    trim: trimBrief,
   }),
   readTool("workQueues", {
     title: "Count what is waiting",
@@ -53,8 +105,9 @@ export const OVERVIEW_TOOLS: ReadonlyArray<McpTool> = [
       "How the plant is doing: on-time shipping this week and this month, this week's downtime " +
       "with its top reason and worst machine, quotes won this week and this month, plant " +
       "efficiency over the last seven days (standard hours over booked hours, 1 = 100%), and " +
-      "this month's revenue per labour hour against its target. A null section is one the " +
-      "person's role can't see.",
+      "this month's revenue per labour hour against its target, and the material issued to redo " +
+      "jobs (goods made again) this week and this month. A null section is one the person's role " +
+      "can't see.",
     defaults: ({ today }) => ({ asOf: today }),
   }),
   readTool("ordersByStage", {

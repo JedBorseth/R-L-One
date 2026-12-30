@@ -139,8 +139,20 @@ export const redactOrderItem = (user: StaffUser, item: OrderItem): OrderItem =>
       });
 
 /** A line's price preview says nothing without `prices.view`. */
-export const redactLinePreview = (user: StaffUser, preview: OrderLinePreview): OrderLinePreview =>
-  user.can("prices.view")
+export const redactLinePreview = (user: StaffUser, seen: OrderLinePreview): OrderLinePreview => {
+  const { lastJobNote } = seen.itemHistory;
+  // No phone number or email typed in a job's notes without `contacts.view`.
+  const preview =
+    lastJobNote === null || seesContacts(user)
+      ? seen
+      : new OrderLinePreview({
+          ...seen,
+          itemHistory: {
+            ...seen.itemHistory,
+            lastJobNote: { ...lastJobNote, note: withoutContacts(lastJobNote.note) },
+          },
+        });
+  return user.can("prices.view")
     ? preview
     : new OrderLinePreview({
         ...preview,
@@ -155,6 +167,7 @@ export const redactLinePreview = (user: StaffUser, preview: OrderLinePreview): O
         palletPriceCad: null,
         lastOrder: redactLastOrder(preview.lastOrder),
       });
+};
 
 /**
  * An order as `user` may see it: line and charge money as above, and without `contacts.view`

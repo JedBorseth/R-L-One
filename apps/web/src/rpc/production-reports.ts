@@ -3,6 +3,7 @@ import type {
   ProductionEfficiencyInput,
   ProductionReportInput,
   ProductionValuationInput,
+  RedoCostsInput,
 } from "@rl-one/domain";
 import { productionKey } from "@/rpc/production";
 import { RlOneClient } from "@/rpc-client";
@@ -22,6 +23,9 @@ export const productionValuationQuery = (input: ProductionValuationInput) =>
 
 export const jobProfitQuery = (input: JobProfitInput) =>
   RlOneClient.query("jobProfit", input, { reactivityKeys: [productionKey] });
+
+export const redoCostsQuery = (input: RedoCostsInput) =>
+  RlOneClient.query("redoCosts", input, { reactivityKeys: [productionKey] });
 
 export const productionDowntimeQuery = (input: ProductionReportInput) =>
   RlOneClient.query("productionDowntime", input, { reactivityKeys: [productionKey] });

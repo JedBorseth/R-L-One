@@ -30,7 +30,7 @@ Filters: **Customer**, **Credit note** (Credited or To credit) and **From** / **
 
 Click a return number. It shows the customer and BOL, Invoice, Returned on, Reason, Notes,
 Restocked to, Ships again, Credit note, Total quantity, Scrapped value and Recorded, then the
-lines (Order / line, Item, Description, Quantity, Goods, Pallet, Unit cost and Value with
+lines (Order / line, Item, Description, Quantity, Goods, Made again by, Pallet, Unit cost and Value with
 `costs.view`).
 
 **Documents** keeps photos and the customer's letter, **Comments** what is said about it and
@@ -43,6 +43,9 @@ Buttons:
   Needs `invoices.credit` (Accounts, Manager, Admin); gone once credited.
 - **No credit needed…**: say why the customer isn't credited; it leaves the list. **Needs a credit
   after all** puts it back. Needs `invoices.credit`.
+- **Make them again**: raise the job for scrapped goods the customer still wants
+  ([how](record-a-customer-return.md#raise-the-job-later)). Needs `orders.edit`; gone once a job
+  makes them.
 - **Cancel return**: undo a return
   [recorded by mistake](record-a-customer-return.md#recorded-by-mistake). Needs `despatch.edit`.
 - **Raise complaint**: start a [complaint](../sales/complaints.md) with this return linked. Needs

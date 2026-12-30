@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
+import { holdNumbers } from "../shared/Sequences.ts";
 import { QueueRepo } from "./QueueRepo.ts";
 
 /**
@@ -42,6 +43,7 @@ export class BoughtInPurchasing extends Context.Service<
 
       const raise = Effect.fn("BoughtInPurchasing.raise")(
         function* (lines: ReadonlyArray<ConfirmedBoughtInLine>) {
+          yield* holdNumbers(sql, "purchase");
           const ids = lines.map((l) => l.salesOrderLineId);
           if (new Set(ids).size !== ids.length) {
             return yield* new ValidationFailed({ message: "an order line appears twice" });

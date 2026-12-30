@@ -21,7 +21,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { date, dateTime, text } from "@/lib/format";
+import { date, dateTime, formatMoney, text } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import {
   complaintAtom,
@@ -161,7 +161,7 @@ function ComplaintView({ complaint: c }: { readonly complaint: Complaint }) {
 
 /** The return, redo and credit note that answered the complaint. */
 function LinkedRecords({ complaint: c }: { readonly complaint: Complaint }) {
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
   const mayLink = canCall("linkComplaint");
   const unlink = useAtomSet(unlinkComplaintAtom, { mode: "promiseExit" });
   const [linking, setLinking] = useState(false);
@@ -179,6 +179,14 @@ function LinkedRecords({ complaint: c }: { readonly complaint: Complaint }) {
     { header: "What", cell: (l) => COMPLAINT_LINK_LABELS[l.kind] },
     { header: "Number", cell: (l) => <LinkedNo link={l} /> },
     { header: "Status", cell: (l) => <LinkedStatus link={l} /> },
+    ...(can("costs.view")
+      ? [
+          {
+            header: "Redo material",
+            cell: (l: ComplaintLink) => (l.material === null ? "—" : formatMoney(l.material)),
+          },
+        ]
+      : []),
     {
       header: <span className="sr-only">Actions</span>,
       className: "text-right",

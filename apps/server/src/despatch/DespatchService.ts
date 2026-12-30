@@ -59,7 +59,7 @@ import { ADDRESS_COUNTRY, LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.ts";
 
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
-import { Sequences } from "../shared/Sequences.ts";
+import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { DELIVERY_PROBLEM_JSON, OPEN_PROBLEM } from "../transport/deliveryProblems.ts";
 import {
@@ -1101,6 +1101,7 @@ export class DespatchService extends Context.Service<
         function* (input: CreateDespatchPayload) {
           const despatchNo = yield* sql.withTransaction(
             Effect.gen(function* () {
+              yield* holdNumbers(sql, "bol", "invoice");
               if (input.idempotencyKey !== undefined) {
                 // Serialise retries of one request, then return the despatch already made.
                 yield* sql`SELECT pg_advisory_xact_lock(hashtext(${`despatch:${input.idempotencyKey}`}))`.pipe(

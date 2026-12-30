@@ -1,5 +1,13 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { Customer, CustomerCode, IsoDate, OrderItem, SalesOrder } from "@rl-one/domain";
+import {
+  ATTACHMENT_ACCEPT,
+  type Customer,
+  type CustomerCode,
+  canEditAttachments,
+  type IsoDate,
+  type OrderItem,
+  type SalesOrder,
+} from "@rl-one/domain";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -8,12 +16,15 @@ import {
   FileCheckIcon,
   MapPinPlusIcon,
   OctagonXIcon,
+  PaperclipIcon,
   PlusIcon,
   PrinterIcon,
   TriangleAlertIcon,
+  XIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Code, Page, PageHeader, Panel } from "@/components/app/page";
+import { fileRefusal, RecordFiles } from "@/components/app/record-files";
 import { CustomerContactSelect } from "@/components/customers/contact-select";
 import {
   AccountTypeBadge,
@@ -40,6 +51,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
+import { uploadAttachmentFile } from "@/rpc/attachments";
 import { customerAtom } from "@/rpc/customers";
 import { enterSalesOrderAtom, orderEntryKeys, orderItemsQuery } from "@/rpc/order-entry";
 import { Labelled } from "./line-card";
@@ -53,6 +65,25 @@ export interface RepeatOf {
   readonly orderNo: number;
   readonly lineNos: string | undefined;
 }
+
+/** An order just entered, and the files that could not be put on it. */
+interface Entered {
+  readonly order: SalesOrder;
+  readonly notAttached: ReadonlyArray<string>;
+}
+
+/** Puts files on a saved order; returns why each that failed did. */
+const attachFiles = async (orderNo: number, files: ReadonlyArray<File>) => {
+  const problems: Array<string> = [];
+  for (const file of files) {
+    const result = await uploadAttachmentFile(
+      { kind: "salesOrder", key: String(orderNo), fileName: file.name.slice(-200) },
+      file,
+    );
+    if (!result.ok) problems.push(`${file.name}: ${result.message}`);
+  }
+  return problems;
+};
 
 /**
  * Enter a customer's order (docs/sales.md, "Order entry"): the customer and their PO, then a
@@ -69,7 +100,7 @@ export function NewOrder({
   readonly repeat: RepeatOf | undefined;
 }) {
   const [code, setCode] = useState<string | null>(initialCustomer ?? null);
-  const [entered, setEntered] = useState<SalesOrder | null>(null);
+  const [entered, setEntered] = useState<Entered | null>(null);
   /** A new form for each order, so "Enter another" starts clean. */
   const [round, setRound] = useState(0);
   if (entered) {
@@ -78,7 +109,7 @@ export function NewOrder({
       setEntered(null);
       setRound((n) => n + 1);
     };
-    return <OrderEntered order={entered} onAgain={again} />;
+    return <OrderEntered {...entered} onAgain={again} />;
   }
   return (
     <OrderForm
@@ -103,7 +134,7 @@ function OrderForm({
   readonly onCode: (code: string | null) => void;
   readonly specNo: string | undefined;
   readonly repeat: RepeatOf | undefined;
-  readonly onEntered: (order: SalesOrder) => void;
+  readonly onEntered: (entered: Entered) => void;
 }) {
   const id = useId();
   const [orderDate, setOrderDate] = useState(todayIso());
@@ -255,7 +286,7 @@ function OrderDetails({
   readonly entry: ReturnType<typeof useEntryLines>;
   readonly orderDate: string;
   readonly onOrderDate: (date: string) => void;
-  readonly onEntered: (order: SalesOrder) => void;
+  readonly onEntered: (entered: Entered) => void;
 }) {
   const id = useId();
   const navigate = useNavigate();
@@ -267,7 +298,10 @@ function OrderDetails({
   const [customerPo, setCustomerPo] = useState("");
   const [instructions, setInstructions] = useState("");
   const [contactId, setContactId] = useState<number | null>(null);
-  const seesContacts = useAccess().canCall("listContacts");
+  const { can, canCall } = useAccess();
+  const seesContacts = canCall("listContacts");
+  /** The customer's PO as they sent it, put on the order once it is saved. */
+  const [files, setFiles] = useState<ReadonlyArray<File>>([]);
   /** Undefined until someone picks one: the default address, else the first spec's usual one. */
   const [picked, setPicked] = useState<number | null | undefined>(undefined);
   const [pending, setPending] = useState(false);
@@ -275,7 +309,7 @@ function OrderDetails({
   const [poWarned, setPoWarned] = useState(false);
   const poRef = useRef<HTMLInputElement>(null);
   const leaving = useRef(false);
-  const canAddAddress = useAccess().canCall("createDeliveryAddress");
+  const canAddAddress = canCall("createDeliveryAddress");
   const poMissing = customer?.poRequired === true && customerPo.trim() === "";
 
   // Another customer has other addresses and contacts.
@@ -312,11 +346,13 @@ function OrderDetails({
       },
       reactivityKeys: orderEntryKeys,
     });
-    setPending(false);
     if (Exit.isSuccess(exit)) {
       leaving.current = true;
-      onEntered(exit.value);
+      // The order is saved: a file that fails is said on the next screen, which takes it again.
+      const notAttached = await attachFiles(exit.value.orderNo, files);
+      onEntered({ order: exit.value, notAttached });
     } else {
+      setPending(false);
       entry.fail(exit);
     }
   };
@@ -407,6 +443,7 @@ function OrderDetails({
           </PoWarning>
         )}
         <DuplicatePoWarning customerCode={code} customerPo={customerPo} />
+        {canEditAttachments("salesOrder", can) && <PoFiles files={files} onChange={setFiles} />}
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
           <AccountFacts code={code} onConverted={onConverted} />
           {seesContacts && (
@@ -457,10 +494,70 @@ function OrderDetails({
         onCancel={() => void navigate({ to: "/orders" })}
       />
       <LeaveGuard
-        shouldBlock={() => !leaving.current && entry.lines.length > 0}
+        shouldBlock={() => !leaving.current && (entry.lines.length > 0 || files.length > 0)}
         description="This order has not been entered. Leaving now throws it away."
       />
     </form>
+  );
+}
+
+/** Picks the customer's PO (or anything sent with it) to keep on the order's Files. */
+function PoFiles({
+  files,
+  onChange,
+}: {
+  readonly files: ReadonlyArray<File>;
+  readonly onChange: (files: ReadonlyArray<File>) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [problems, setProblems] = useState<ReadonlyArray<string>>([]);
+  const pick = (picked: ReadonlyArray<File>) => {
+    setProblems(picked.flatMap((f) => fileRefusal(f) ?? []));
+    onChange([...files, ...picked.filter((f) => fileRefusal(f) === null)]);
+    if (input.current) input.current.value = "";
+  };
+  return (
+    <div className="grid gap-1.5 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
+          <PaperclipIcon />
+          Attach the customer's PO
+        </Button>
+        <input
+          ref={input}
+          type="file"
+          multiple
+          accept={ATTACHMENT_ACCEPT}
+          className="sr-only"
+          aria-label="Customer's PO file"
+          tabIndex={-1}
+          onChange={(e) => pick(Array.from(e.target.files ?? []))}
+        />
+        {files.map((file, i) => (
+          <span
+            key={`${i}-${file.name}`}
+            className="bg-muted flex max-w-72 items-center gap-1 rounded-md py-0.5 pr-0.5 pl-2"
+          >
+            <span className="truncate">{file.name}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="size-5"
+              aria-label={`Remove ${file.name}`}
+              onClick={() => onChange(files.filter((_, at) => at !== i))}
+            >
+              <XIcon className="size-3.5" />
+            </Button>
+          </span>
+        ))}
+      </div>
+      {problems.map((problem) => (
+        <p key={problem} role="alert" className="text-destructive text-xs">
+          {problem}
+        </p>
+      ))}
+    </div>
   );
 }
 
@@ -494,9 +591,11 @@ function FirstSpec({
 /** What was raised, and where to go next: the acknowledgement first. */
 function OrderEntered({
   order,
+  notAttached,
   onAgain,
 }: {
   readonly order: SalesOrder;
+  readonly notAttached: ReadonlyArray<string>;
   readonly onAgain: (customerCode: string | null) => void;
 }) {
   const { unitPrice } = usePriceUnits();
@@ -540,6 +639,17 @@ function OrderEntered({
           </>
         }
       />
+      {notAttached.length > 0 && (
+        <div
+          role="alert"
+          className="bg-critical-soft text-critical-ink rounded-lg px-4 py-3 text-sm"
+        >
+          <p>The order is saved, but not every file is on it. Upload it again below.</p>
+          {notAttached.map((problem) => (
+            <p key={problem}>{problem}</p>
+          ))}
+        </div>
+      )}
       <Panel title="Lines">
         <ul className="divide-border/70 -my-2 divide-y text-sm">
           {order.lines.map((line) => (
@@ -575,6 +685,11 @@ function OrderEntered({
           ))}
         </ul>
       </Panel>
+      <RecordFiles
+        kind="salesOrder"
+        recordKey={String(order.orderNo)}
+        description="The customer's PO and anything else to keep with the order"
+      />
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={() => onAgain(order.customerCode)}>
           <PlusIcon />

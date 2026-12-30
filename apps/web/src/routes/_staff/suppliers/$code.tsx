@@ -483,6 +483,7 @@ function ContactsPanel({
                       <div className="flex items-center gap-2 text-sm font-medium">
                         {name}
                         {c.isMain && <StatusBadge tone="info">Main</StatusBadge>}
+                        {c.isRemittance && <StatusBadge tone="neutral">Remittances</StatusBadge>}
                         {c.contactCode && <Code>{c.contactCode}</Code>}
                       </div>
                       <div className="text-muted-foreground text-xs">{c.jobTitle || "—"}</div>

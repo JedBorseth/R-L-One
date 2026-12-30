@@ -56,6 +56,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, money, qty, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -64,12 +65,14 @@ import {
   creditCustomerReturnAtom,
   customerReturnsKey,
   linkCustomerReturnCreditAtom,
+  makeReturnReplacementsAtom,
   recordCustomerReturnAtom,
   setCustomerReturnNoCreditAtom,
 } from "@/rpc/customer-returns";
 import { despatchKey } from "@/rpc/despatch";
 import { invoiceKey, invoicesKey } from "@/rpc/invoices";
 import { salesOrdersKey } from "@/rpc/orders";
+import { productionKey } from "@/rpc/production";
 import { locationCodesAtom, stockKey } from "@/rpc/stock";
 
 /** How a return left the goods, line by line: "Back to stock", "Scrapped" or both. */
@@ -90,6 +93,15 @@ const returnable = (d: DespatchDetail, returns: ReadonlyArray<CustomerReturn>) =
   }));
 };
 
+/** What raising the jobs that make scrapped goods again changes. */
+const replacementKeys = [customerReturnsKey, salesOrdersKey, productionKey, stockKey];
+
+/** "Job 1204 makes the scrapped goods again", or its jobs. */
+const replacementText = (ret: CustomerReturn) => {
+  const jobs = ret.lines.flatMap((l) => (l.replacementWoNo === null ? [] : [l.replacementWoNo]));
+  return `${jobs.length === 1 ? "Job" : "Jobs"} ${jobs.join(", ")} ${jobs.length === 1 ? "makes" : "make"} the scrapped goods again`;
+};
+
 interface LineDraft {
   readonly quantity: string;
   readonly disposition: CustomerReturnDisposition;
@@ -98,7 +110,8 @@ interface LineDraft {
 /**
  * Record goods a customer sent back against a BOL: which lines and how many, why, and whether
  * each goes back into stock on a new pallet (at what it cost when despatched) or is scrapped.
- * The order lines can reopen so the quantity ships again. The return's page then raises or
+ * The order lines can reopen so the quantity ships again, with a job raised to make again what
+ * was scrapped. The return's page then raises or
  * links the credit note and prints the returns note with labels for the new pallets.
  */
 export function RecordReturnDialog({
@@ -123,6 +136,10 @@ export function RecordReturnDialog({
   const [returnedOn, setReturnedOn] = useState(todayIso());
   const [locationCode, setLocationCode] = useState("WHSE");
   const [reopen, setReopen] = useState(false);
+  const [remake, setRemake] = useState(true);
+  const [remakeBy, setRemakeBy] = useState("");
+  const replace = useAtomSet(makeReturnReplacementsAtom, { mode: "promiseExit" });
+  const mayRemake = useAccess().canCall("makeReturnReplacements");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -135,11 +152,15 @@ export function RecordReturnDialog({
     .filter(({ draft }) => Number(draft.quantity) > 0);
   const restocks = chosen.some(({ draft }) => draft.disposition === "restock");
 
+  const scraps = chosen.some(({ draft }) => draft.disposition === "scrap");
+
   const reset = () => {
     setDrafts({});
     setReason("");
     setNotes("");
     setReopen(false);
+    setRemake(true);
+    setRemakeBy("");
     setError(null);
   };
 
@@ -154,6 +175,8 @@ export function RecordReturnDialog({
       return setError(`Pick a return date on or after the ship date, ${date(d.despatchDate)}.`);
     }
     if (returnedOn > todayIso()) return setError("The return date can't be in the future.");
+    const remakes = reopen && scraps && mayRemake && remake;
+    if (remakes && remakeBy === "") return setError("Pick the day the new job is due.");
     setBusy(true);
     setError(null);
     const exit = await record({
@@ -172,9 +195,9 @@ export function RecordReturnDialog({
       },
       reactivityKeys: [customerReturnsKey, despatchKey, stockKey, salesOrdersKey, invoicesKey],
     });
-    setBusy(false);
     if (Exit.isSuccess(exit)) {
-      toast.success(`Return ${exit.value.returnNo} recorded`);
+      await makeAgain(exit.value, remakes);
+      setBusy(false);
       reset();
       onOpenChange(false);
       void navigate({
@@ -183,7 +206,30 @@ export function RecordReturnDialog({
       });
       return;
     }
+    setBusy(false);
     setError(describeExit(exit));
+  };
+
+  /** The return is saved either way; its page offers the job again when this fails. */
+  const makeAgain = async (ret: CustomerReturn, asked: boolean) => {
+    const saved = `Return ${ret.returnNo} recorded`;
+    if (!asked) return void toast.success(saved);
+    if (!ret.lines.some((l) => l.toReplace > 0)) {
+      return void toast.success(saved, {
+        description: "No job was raised: a kit or an item bought in is not made again by one job.",
+      });
+    }
+    const made = await replace({
+      payload: { returnNo: ret.returnNo, dueOn: remakeBy as IsoDate },
+      reactivityKeys: replacementKeys,
+    });
+    if (Exit.isSuccess(made)) {
+      toast.success(saved, { description: `${replacementText(made.value)}.` });
+    } else {
+      toast.error(`${saved}, but no job was raised to make the goods again`, {
+        description: describeExit(made),
+      });
+    }
   };
 
   return (
@@ -354,6 +400,40 @@ export function RecordReturnDialog({
               </span>
             </Label>
           </div>
+          {reopen && scraps && !mayRemake && (
+            <p className="text-muted-foreground text-xs">
+              The scrapped goods have to be made again. Whoever enters orders raises the job from
+              the return's page.
+            </p>
+          )}
+          {reopen && scraps && mayRemake && (
+            <div className="bg-muted/40 flex flex-wrap items-end gap-x-6 gap-y-3 rounded-lg border px-4 py-3 text-sm">
+              <div className="flex min-w-64 flex-1 items-start gap-2">
+                <Checkbox
+                  id={`${id}-remake`}
+                  checked={remake}
+                  onCheckedChange={(checked) => setRemake(checked === true)}
+                />
+                <Label htmlFor={`${id}-remake`} className="block font-normal">
+                  Raise a job to make the scrapped goods again
+                  <span className="text-muted-foreground block text-xs">
+                    Production is told. Unticked, it can be raised later from the return's page.
+                  </span>
+                </Label>
+              </div>
+              {remake && (
+                <Field className="w-44">
+                  <FieldLabel htmlFor={`${id}-remake-by`}>Job due</FieldLabel>
+                  <Input
+                    id={`${id}-remake-by`}
+                    type="date"
+                    value={remakeBy}
+                    onChange={(e) => setRemakeBy(e.target.value)}
+                  />
+                </Field>
+              )}
+            </div>
+          )}
         </div>
         <ErrorNote message={error} />
         <DialogFooter>
@@ -363,6 +443,88 @@ export function RecordReturnDialog({
           <Button type="button" disabled={busy} onClick={run}>
             {busy && <Loader2Icon className="animate-spin" />}
             Record return
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Raise the job that makes a return's scrapped goods again, for one recorded without it. Each
+ * line still wanted gets a job of its own, on the order line the goods came back from.
+ */
+export function MakeAgainDialog({
+  ret,
+  open,
+  onOpenChange,
+}: {
+  readonly ret: CustomerReturn;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const id = useId();
+  const replace = useAtomSet(makeReturnReplacementsAtom, { mode: "promiseExit" });
+  const [dueOn, setDueOn] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async () => {
+    if (dueOn === "") return setError("Pick the day the job is due.");
+    setBusy(true);
+    setError(null);
+    const exit = await replace({
+      payload: { returnNo: ret.returnNo, dueOn: dueOn as IsoDate },
+      reactivityKeys: replacementKeys,
+    });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(replacementText(exit.value));
+      onOpenChange(false);
+    } else setError(describeExit(exit));
+  };
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (busy) return;
+        setError(null);
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Make the scrapped goods again</DialogTitle>
+          <DialogDescription>
+            Raises a job for each, on the order line it came back from, and tells Production.
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="grid gap-1 text-sm">
+          {ret.lines
+            .filter((l) => l.toReplace > 0)
+            .map((l) => (
+              <li key={l.id}>
+                <span className="tabular">{qty(l.toReplace)}</span> ×{" "}
+                <span className="font-mono">{l.partNo}</span> for order {l.orderNo}/{l.lineNo}
+              </li>
+            ))}
+        </ul>
+        <Field className="w-44">
+          <FieldLabel htmlFor={`${id}-due`}>Job due</FieldLabel>
+          <Input
+            id={`${id}-due`}
+            type="date"
+            value={dueOn}
+            onChange={(e) => setDueOn(e.target.value)}
+          />
+        </Field>
+        <ErrorNote message={error} />
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+          <Button type="button" disabled={busy} onClick={run}>
+            {busy && <Loader2Icon className="animate-spin" />}
+            Raise job
           </Button>
         </DialogFooter>
       </DialogContent>

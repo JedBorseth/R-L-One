@@ -115,6 +115,7 @@ import { Route as StaffReportsProductionRouteImport } from './routes/_staff/repo
 import { Route as StaffReportsProductionEfficiencyRouteImport } from './routes/_staff/reports/production-efficiency'
 import { Route as StaffReportsProductionValuationRouteImport } from './routes/_staff/reports/production-valuation'
 import { Route as StaffReportsPurchaseOrdersBySupplierRouteImport } from './routes/_staff/reports/purchase-orders-by-supplier'
+import { Route as StaffReportsRedoCostRouteImport } from './routes/_staff/reports/redo-cost'
 import { Route as StaffReportsSalesByRepRouteImport } from './routes/_staff/reports/sales-by-rep'
 import { Route as StaffReportsSupplierPriceDifferencesRouteImport } from './routes/_staff/reports/supplier-price-differences'
 import { Route as StaffReportsSupplierReturnsRouteImport } from './routes/_staff/reports/supplier-returns'
@@ -765,6 +766,11 @@ const StaffReportsPurchaseOrdersBySupplierRoute =
     path: '/reports/purchase-orders-by-supplier',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffReportsRedoCostRoute = StaffReportsRedoCostRouteImport.update({
+  id: '/reports/redo-cost',
+  path: '/reports/redo-cost',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffReportsSalesByRepRoute = StaffReportsSalesByRepRouteImport.update({
   id: '/reports/sales-by-rep',
   path: '/reports/sales-by-rep',
@@ -1351,6 +1357,7 @@ export interface FileRoutesByFullPath {
   '/reports/production-efficiency': typeof StaffReportsProductionEfficiencyRoute
   '/reports/production-valuation': typeof StaffReportsProductionValuationRoute
   '/reports/purchase-orders-by-supplier': typeof StaffReportsPurchaseOrdersBySupplierRoute
+  '/reports/redo-cost': typeof StaffReportsRedoCostRoute
   '/reports/sales-by-rep': typeof StaffReportsSalesByRepRoute
   '/reports/supplier-price-differences': typeof StaffReportsSupplierPriceDifferencesRoute
   '/reports/supplier-returns': typeof StaffReportsSupplierReturnsRoute
@@ -1551,6 +1558,7 @@ export interface FileRoutesByTo {
   '/reports/production-efficiency': typeof StaffReportsProductionEfficiencyRoute
   '/reports/production-valuation': typeof StaffReportsProductionValuationRoute
   '/reports/purchase-orders-by-supplier': typeof StaffReportsPurchaseOrdersBySupplierRoute
+  '/reports/redo-cost': typeof StaffReportsRedoCostRoute
   '/reports/sales-by-rep': typeof StaffReportsSalesByRepRoute
   '/reports/supplier-price-differences': typeof StaffReportsSupplierPriceDifferencesRoute
   '/reports/supplier-returns': typeof StaffReportsSupplierReturnsRoute
@@ -1753,6 +1761,7 @@ export interface FileRoutesById {
   '/_staff/reports/production-efficiency': typeof StaffReportsProductionEfficiencyRoute
   '/_staff/reports/production-valuation': typeof StaffReportsProductionValuationRoute
   '/_staff/reports/purchase-orders-by-supplier': typeof StaffReportsPurchaseOrdersBySupplierRoute
+  '/_staff/reports/redo-cost': typeof StaffReportsRedoCostRoute
   '/_staff/reports/sales-by-rep': typeof StaffReportsSalesByRepRoute
   '/_staff/reports/supplier-price-differences': typeof StaffReportsSupplierPriceDifferencesRoute
   '/_staff/reports/supplier-returns': typeof StaffReportsSupplierReturnsRoute
@@ -1955,6 +1964,7 @@ export interface FileRouteTypes {
     | '/reports/production-efficiency'
     | '/reports/production-valuation'
     | '/reports/purchase-orders-by-supplier'
+    | '/reports/redo-cost'
     | '/reports/sales-by-rep'
     | '/reports/supplier-price-differences'
     | '/reports/supplier-returns'
@@ -2155,6 +2165,7 @@ export interface FileRouteTypes {
     | '/reports/production-efficiency'
     | '/reports/production-valuation'
     | '/reports/purchase-orders-by-supplier'
+    | '/reports/redo-cost'
     | '/reports/sales-by-rep'
     | '/reports/supplier-price-differences'
     | '/reports/supplier-returns'
@@ -2356,6 +2367,7 @@ export interface FileRouteTypes {
     | '/_staff/reports/production-efficiency'
     | '/_staff/reports/production-valuation'
     | '/_staff/reports/purchase-orders-by-supplier'
+    | '/_staff/reports/redo-cost'
     | '/_staff/reports/sales-by-rep'
     | '/_staff/reports/supplier-price-differences'
     | '/_staff/reports/supplier-returns'
@@ -3230,6 +3242,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffReportsPurchaseOrdersBySupplierRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/reports/redo-cost': {
+      id: '/_staff/reports/redo-cost'
+      path: '/reports/redo-cost'
+      fullPath: '/reports/redo-cost'
+      preLoaderRoute: typeof StaffReportsRedoCostRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/reports/sales-by-rep': {
       id: '/_staff/reports/sales-by-rep'
       path: '/reports/sales-by-rep'
@@ -3963,6 +3982,7 @@ interface StaffRouteChildren {
   StaffReportsProductionEfficiencyRoute: typeof StaffReportsProductionEfficiencyRoute
   StaffReportsProductionValuationRoute: typeof StaffReportsProductionValuationRoute
   StaffReportsPurchaseOrdersBySupplierRoute: typeof StaffReportsPurchaseOrdersBySupplierRoute
+  StaffReportsRedoCostRoute: typeof StaffReportsRedoCostRoute
   StaffReportsSalesByRepRoute: typeof StaffReportsSalesByRepRoute
   StaffReportsSupplierPriceDifferencesRoute: typeof StaffReportsSupplierPriceDifferencesRoute
   StaffReportsSupplierReturnsRoute: typeof StaffReportsSupplierReturnsRoute
@@ -4155,6 +4175,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffReportsProductionValuationRoute: StaffReportsProductionValuationRoute,
   StaffReportsPurchaseOrdersBySupplierRoute:
     StaffReportsPurchaseOrdersBySupplierRoute,
+  StaffReportsRedoCostRoute: StaffReportsRedoCostRoute,
   StaffReportsSalesByRepRoute: StaffReportsSalesByRepRoute,
   StaffReportsSupplierPriceDifferencesRoute:
     StaffReportsSupplierPriceDifferencesRoute,

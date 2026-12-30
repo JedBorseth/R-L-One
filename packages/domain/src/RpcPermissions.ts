@@ -355,6 +355,7 @@ export const RPC_PERMISSIONS = {
   productionValuation: "costs.view",
   // Gross profit by job: what each job sold for is null without `prices.view`.
   jobProfit: "costs.view",
+  redoCosts: "costs.view",
   // The downtime cost is null for staff without `costs.view`.
   productionDowntime: "production.view",
   productionWaste: "production.view",
@@ -751,6 +752,8 @@ export const RPC_PERMISSIONS = {
   setDespatchDelivery: "despatch.edit",
   // Customer returns: despatch records what came back; crediting it is a credit note.
   recordCustomerReturn: "despatch.edit",
+  /** It raises jobs for an order, as entering one does. */
+  makeReturnReplacements: "orders.edit",
   cancelCustomerReturn: "despatch.edit",
   listCustomerReturns: "despatch.view",
   pageCustomerReturns: "despatch.view",

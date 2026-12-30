@@ -1,5 +1,6 @@
 import type { DespatchDetail, DraftDespatch } from "@rl-one/domain";
 import type { AddressLike } from "@/components/print/print-page";
+import { fileNameOf, namedInFile } from "@/lib/file-name";
 import { formatInteger, formatNumber } from "@/lib/format";
 import { draftLabel } from "./model";
 
@@ -68,7 +69,7 @@ export const palletBreakdown = (d: DespatchDetail) =>
 
 /**
  * What one BOL calls itself, as its header does: "BOL 30001", or "Packing slip 30001" for a
- * blind one, which names nothing of RL Packaging's. Its PDF's title, file name and page footer.
+ * blind one, which names nothing of RL Packaging's. Its PDF's title and page footer.
  */
 export const bolLabel = (d: Pick<DespatchDetail, "despatchNo" | "blind">) =>
   d.blind ? `Packing slip ${d.despatchNo}` : `BOL ${d.despatchNo}`;
@@ -77,17 +78,22 @@ export const bolLabel = (d: Pick<DespatchDetail, "despatchNo" | "blind">) =>
 export const printableBols = (despatches: ReadonlyArray<DespatchDetail>) =>
   despatches.filter((d) => d.status !== "cancelled");
 
-/**
- * What a print run of `printable` BOLs is called (its PDF's title and file name): the BOL's own
- * label for one, else "3 BOLs 1001-1003".
- */
-export const bolsFileName = (printable: ReadonlyArray<DespatchDetail>) => {
+/** A print run of BOLs' PDF title: the BOL's own label for one, else "3 BOLs 1001-1003". */
+export const bolsTitle = (printable: ReadonlyArray<DespatchDetail>) => {
   const [first] = printable;
   const last = printable[printable.length - 1];
   if (first === undefined || last === undefined) return "BOLs";
   return printable.length === 1
     ? bolLabel(first)
     : `${printable.length} BOLs ${first.despatchNo}-${last.despatchNo}`;
+};
+
+/** What the PDF is saved as: one BOL by the customer's PO, its label and its date, else the title. */
+export const bolsFileName = (printable: ReadonlyArray<DespatchDetail>) => {
+  const [only] = printable;
+  return printable.length === 1 && only
+    ? fileNameOf(namedInFile(only.customerPos), bolLabel(only), only.despatchDate)
+    : bolsTitle(printable);
 };
 
 /** "Draft BOL D812": a draft BOL's PDF title and file name. */

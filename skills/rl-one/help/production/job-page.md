@@ -30,8 +30,8 @@ Production → **Production**, then press a job. Or type the job number in the s
   red **Die ZZ-101 needs repair** warning when the die or plates its item uses are flagged for
   repair ([Flag a die or plate for repair](die-or-plate-repairs.md)). A
   sample's job shows the request's notes, and **See the request** opens Samples.
-  - **Reprint needed — earlier copy void** (red): the job moved to a corrected version of its
-    item after its sheet was printed. Press **Print job sheet** and take the old copy off the
+  - **Reprint needed — earlier copy void** (red): the job changed after its sheet was
+    printed (its item, quantity, due date or the order line's instructions); it says what. Press **Print job sheet** and take the old copy off the
     floor. It goes once the sheet is printed again.
   - **This job is for ZZ100; ZZ100.1 is the latest approved version** (blue): **Switch to
     latest version** moves the job and its order line to it, or a lock says why it stays (it

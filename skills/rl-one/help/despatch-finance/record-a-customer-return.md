@@ -26,7 +26,10 @@ The BOL's page → **Record return**. Needs `despatch.edit`.
 5. Add **Notes** ("Crushed on the truck, 2 pallets").
 6. Tick **Ship them again** if the customer still wants the goods: the order lines reopen for
    what came back so it can be shipped again. The new BOL bills them again, so the customer is
-   credited for these either way.
+   credited for these either way. Leave it unticked if the customer is just credited.
+   - When goods were **Scrapped**, they have to be made again: **Raise a job to make the scrapped
+     goods again** is ticked. Enter **Job due**. Untick it to raise the job later. It needs
+     `orders.edit`; without it, someone in Sales raises it from the return's page.
 7. Click **Record return**. RL One says "Return … recorded".
 8. Open the return and **Print returns note** for the warehouse; it prints labels for the
    restocked pallets.
@@ -35,6 +38,9 @@ The BOL's page → **Record return**. Needs `despatch.edit`.
 
 - Back to stock: a new pallet per line, free of any job, at what the shipped pallets cost.
 - Scrapped: no stock; recorded as a loss at that cost (Scrapped value).
+- Made again: a job for the scrapped quantity, on the same order line, so it ships there.
+  Production is told ("Replacing returned goods: …"). The return's lines show it under **Made again
+  by**, or **No job yet** in amber until there is one.
 - The BOL can no longer be cancelled, unless the return is.
 - Nothing is credited yet. Accounts gets a notification, and the return waits under **Returns to
   credit** until they [credit it](credit-a-return.md) or say it needs none. The BOL's delivery problem,
@@ -49,8 +55,15 @@ return stays listed, marked cancelled, with who, when and why. Then record it ag
 It is refused when:
 
 - a credit note credits it: void the credit note first. Once that is posted, the return stands.
+- a job is making its goods again: cancel the job first.
 - goods it restocked have been used, shipped or adjusted since.
 - an order line it reopened has shipped again.
+
+## Raise the job later
+
+Open the return and click **Make them again**, enter **Job due** and click **Raise job**. The button
+shows while scrapped goods still have to ship again and no job makes them. A kit or an item bought in
+has no such job: its order line is open again, so buy it or raise what it needs from the order.
 
 ## Good to know
 

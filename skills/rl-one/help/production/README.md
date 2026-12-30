@@ -73,7 +73,7 @@ Shop floor staff see jobs and stock but no prices, costs or customer contact det
 - Reports: [how they work](production-reports.md), [production report](report-production.md),
   [efficiency](report-production-efficiency.md), [downtime](report-downtime.md),
   [OEE](report-oee.md), [waste](report-waste.md), [valuation](report-production-valuation.md),
-  [gross profit by job](report-job-profit.md).
+  [gross profit by job](report-job-profit.md), [redo cost](report-redo-cost.md).
 
 ## Words
 

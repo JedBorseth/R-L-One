@@ -53,7 +53,7 @@ test("prints a BOL with both addresses, the pallets and signatures", async ({ pa
 
   // The BOL is a PDF (components/despatch/pdf/): what it says is what the customer gets.
   const { fileName, text, pages } = await downloadPdf(page);
-  expect(fileName).toBe(`BOL ${no}.pdf`);
+  expect(fileName).toMatch(new RegExp(`BOL ${no} - \\d{4}-\\d{2}-\\d{2}\\.pdf$`));
   expect(pages).toHaveLength(1);
   expect(text).toContain("Bill of lading · packing slip");
   expect(text).toContain(`BOL no. ${no}`);
@@ -150,13 +150,13 @@ test("prints a blind BOL without RL Packaging's details, and keeps it blind", as
   await page.goto(`/despatches/${no}/print`);
   const blind = page.getByRole("checkbox", { name: "Blind (no RL Packaging)" });
   const before = await downloadPdf(page);
-  expect(before.fileName).toBe(`BOL ${no}.pdf`);
+  expect(before.fileName).toContain(`BOL ${no} - `);
   expect(before.text).toContain("Bill of lading · packing slip");
 
   await blind.click();
   await expect(blind).toBeChecked();
   const { fileName, text } = await downloadPdf(page);
-  expect(fileName).toBe(`Packing slip ${no}.pdf`);
+  expect(fileName).toMatch(new RegExp(`Packing slip ${no} - \\d{4}-\\d{2}-\\d{2}\\.pdf$`));
   expect(text).toContain("PACKING SLIP");
   // No RL Packaging name, account address or RL's own numbers.
   expect(text).not.toMatch(/R\s*&?\s*L\s*Packaging|rlpackaging/i);

@@ -145,7 +145,7 @@ const formatSize = (bytes: number) =>
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 /** Why a chosen file can't be uploaded, or null when it can. */
-const refusal = (file: File): string | null => {
+export const fileRefusal = (file: File): string | null => {
   if (!attachmentFileType(file.name)) {
     return `${file.name} isn't a kind of file RL One keeps. Use a PDF, a picture, an office document, artwork (DXF, AI, EPS, SVG, ArtiosCAD) or a ZIP.`;
   }
@@ -202,7 +202,7 @@ function FilesPanel({
     if (files.length === 0 || progress) return;
     const problems: Array<string> = [];
     const accepted = files.filter((f) => {
-      const why = refusal(f);
+      const why = fileRefusal(f);
       if (why) problems.push(why);
       return why === null;
     });

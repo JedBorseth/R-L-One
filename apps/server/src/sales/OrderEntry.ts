@@ -32,8 +32,10 @@ import { QueueRepo } from "../queues/QueueRepo.ts";
 import { HOUSE_SPEC } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
+import { holdNumbers } from "../shared/Sequences.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
 import { amountIn, HOME, orderCurrency, type SaleCurrency, saleCurrencyFor } from "./currency.ts";
+import { itemHistoryOf } from "./itemHistory.ts";
 import { lastOrderOf } from "./lastOrder.ts";
 import { OrderLineAmendments } from "./OrderLineAmendments.ts";
 import { type LinePricing, manualPrice, OrderPricing, samePrice } from "./OrderPricing.ts";
@@ -399,6 +401,7 @@ export class OrderEntry extends Context.Service<
           palletPriceCad: spec.palletPriceCad,
           palletQty: spec.palletQty,
           lastOrder: yield* lastOrderOf(sql, input.specNo, spec.asOf, spec.customerCode),
+          itemHistory: yield* itemHistoryOf(sql, input.specNo, spec.customerCode),
         });
       });
 
@@ -752,9 +755,16 @@ export class OrderEntry extends Context.Service<
           Effect.orDie,
         );
 
+      /** The PO numbers too, when a line's board or goods are bought with the order. */
+      const buying = (lines: ReadonlyArray<NewOrderLineInput>) =>
+        lines.some((line) => line.orderBoard || line.buy !== undefined)
+          ? (["purchase"] as const)
+          : [];
+
       const enter = Effect.fn("OrderEntry.enter")(function* (input: EnterSalesOrderInput) {
         const orderNo = yield* Effect.gen(function* () {
           const { lines, charges, boardRequiredOn, ...head } = input;
+          yield* holdNumbers(sql, "sales_order", "job", ...buying(lines));
           const orderNo = yield* orders.openOrder(head);
           const order = (yield* header(orderNo))!;
           const lineIds = yield* place({ ...order, orderNo }, lines, charges ?? []);
@@ -766,6 +776,7 @@ export class OrderEntry extends Context.Service<
 
       const addLines = Effect.fn("OrderEntry.addLines")(function* (input: AddSalesOrderLinesInput) {
         yield* Effect.gen(function* () {
+          yield* holdNumbers(sql, "job", ...buying(input.lines));
           if (input.repriceOtherLines) yield* amendments.lockOrderLines(input.orderNo);
           const order = yield* header(input.orderNo);
           const key = String(input.orderNo);

@@ -2,8 +2,12 @@ import {
   type AmendOrderLineInput,
   type AmendPriceOption,
   type BelowMinimumOrderValue,
+  type BoardOnOrder,
   businessDate,
+  type CancelLineBoardPo,
+  type CancelLineMadeStock,
   type CurrentUser,
+  dateText,
   type Forbidden,
   InvalidState,
   type IsoDate,
@@ -26,11 +30,15 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { JobFactory, type JobProgress } from "../production/JobFactory.ts";
+import { dueMove, noteJobChange, quantityMove, REPRINT } from "../production/jobChanges.ts";
 import { type KitChangeRecord, KitJobs } from "../production/KitJobs.ts";
 import { MADE_STOCK_WHERE } from "../production/madeStock.ts";
 import { followSalesLineQuantity } from "../purchasing/backToBackQuantity.ts";
 import { actorId } from "../shared/Actor.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
+import { holdNumbers } from "../shared/Sequences.ts";
+import { StockLedger } from "../shared/StockLedger.ts";
+import { closeLineJob } from "./closeLineJob.ts";
 import type { SaleCurrency } from "./currency.ts";
 import { moveNote, promisedAfter, recordCustomerTold, recordMove } from "./dateMoves.ts";
 import { changeLinkedLines, linkedPurchaseLines, previewLines } from "./linkedPurchases.ts";
@@ -102,6 +110,10 @@ interface Options {
    * quantity where it can (`followSalesLineQuantity`).
    */
   readonly purchaseLines?: ReadonlyArray<PurchaseLineChange> | undefined;
+  /** Down to what has shipped: close the job too, as cancelling a line does (`closeLineJob`). */
+  readonly closeJob?: boolean | undefined;
+  readonly boardPo?: CancelLineBoardPo | undefined;
+  readonly madeStock?: CancelLineMadeStock | undefined;
 }
 
 /** What re-pricing the line gives, or why nothing prices it. */
@@ -174,7 +186,12 @@ export class OrderLineAmendments extends Context.Service<
       input: AmendOrderLineInput,
     ) => Effect.Effect<
       number,
-      Forbidden | NotFound | InvalidState | ValidationFailed | BelowMinimumOrderValue,
+      | Forbidden
+      | NotFound
+      | InvalidState
+      | ValidationFailed
+      | BelowMinimumOrderValue
+      | BoardOnOrder,
       CurrentUser
     >;
     /** The customer has been told of the date a move left (`order_date_changes`). */
@@ -198,7 +215,12 @@ export class OrderLineAmendments extends Context.Service<
       options: Options,
     ) => Effect.Effect<
       void,
-      Forbidden | NotFound | InvalidState | ValidationFailed | BelowMinimumOrderValue,
+      | Forbidden
+      | NotFound
+      | InvalidState
+      | ValidationFailed
+      | BelowMinimumOrderValue
+      | BoardOnOrder,
       CurrentUser
     >;
   }
@@ -210,6 +232,7 @@ export class OrderLineAmendments extends Context.Service<
       const jobs = yield* JobFactory;
       const prices = yield* OrderPricing;
       const kits = yield* KitJobs;
+      const ledger = yield* StockLedger;
 
       const readLines = (where: Statement.Fragment, lock: boolean) =>
         sql`
@@ -460,6 +483,15 @@ export class OrderLineAmendments extends Context.Service<
                 ),
                 () => 0,
               );
+        // What `voidSheetFor` does when the job follows.
+        const voidsSheet =
+          job !== undefined &&
+          ((job.quantityCanChange && quantity !== line.quantity && quantity !== job.quantity) ||
+            (job.status === "open" && !sameDay(line.dueOn, dueOn) && !sameDay(job.dueOn, dueOn))) &&
+          (yield* sql`
+            SELECT 1 FROM works_orders
+            WHERE wo_no = ${job.woNo} AND job_sheet_printed_at IS NOT NULL
+          `.pipe(Effect.orDie)).length > 0;
         return new OrderLineAmendmentPreview({
           lineId: line.id,
           quantity,
@@ -501,6 +533,9 @@ export class OrderLineAmendments extends Context.Service<
           jobDueCanFollow: job?.dueCanMove ?? false,
           jobNotes: [
             ...(job?.notes ?? []),
+            ...(voidsSheet
+              ? ["Its job sheet is printed. Changing the job makes that copy void: reprint it."]
+              : []),
             ...(kit?.blocked ? [kit.blocked] : []),
             ...(kit?.notes ?? []),
           ],
@@ -623,11 +658,14 @@ export class OrderLineAmendments extends Context.Service<
           ? Option.getOrElse(yield* costAt(line.specVersionId, quantity), () => line.costPrice)
           : line.costPrice;
 
-        // The works order follows when asked and when it can.
+        const closes = quantity <= line.despatchedQty;
+        // The works order follows when asked and when it can. One being closed has nothing to
+        // follow: what it made is what it made.
         const job: JobProgress | undefined = yield* jobs.progressOfLine(line.id);
+        const closesJob = job !== undefined && closes && options.closeJob === true;
         let jobQuantity: { from: number; to: number } | null = null;
         let jobDue: { from: IsoDate; to: IsoDate } | null = null;
-        if (job && quantityChanged && (options.adjustJobQuantity ?? true)) {
+        if (job && !closesJob && quantityChanged && (options.adjustJobQuantity ?? true)) {
           if (job.quantityCanChange) {
             if (job.quantity !== quantity) jobQuantity = { from: job.quantity, to: quantity };
           } else if (!options.lenient && job.dueCanMove) {
@@ -638,7 +676,7 @@ export class OrderLineAmendments extends Context.Service<
             });
           }
         }
-        if (job && dueChanged && (options.moveJobDue ?? true) && job.dueCanMove) {
+        if (job && !closesJob && dueChanged && (options.moveJobDue ?? true) && job.dueCanMove) {
           if (!sameDay(job.dueOn, dueOn)) jobDue = { from: job.dueOn, to: dueOn };
         }
         // A kit's components go with its job: refused like a started job when one cannot.
@@ -660,7 +698,6 @@ export class OrderLineAmendments extends Context.Service<
         const backOnFile = priceOption === "reprice" && line.priceSource === "manual";
         if (!quantityChanged && !dueChanged && price === line.price && !backOnFile) return;
 
-        const closes = quantity <= line.despatchedQty;
         yield* sql`
           UPDATE sales_order_lines
           SET quantity = ${quantity}, due_on = ${dueOn}, price = ${price},
@@ -698,10 +735,39 @@ export class OrderLineAmendments extends Context.Service<
           });
         }
         let kitChanges: ReadonlyArray<KitChangeRecord> = [];
+        let sheetVoided = false;
         if (job && (jobQuantity || jobDue)) {
           const follows = { quantity: jobQuantity?.to, dueOn: jobDue?.to };
           kitChanges = yield* kits.follow({ kitWoNo: job.woNo, ...follows });
-          yield* jobs.follow({ woNo: job.woNo, ...follows });
+          sheetVoided = yield* jobs.follow({ woNo: job.woNo, ...follows });
+        }
+        if (closesJob) {
+          yield* closeLineJob(
+            { sql, ledger, jobs, kits },
+            {
+              lineId: line.id,
+              reason: "Order line cut to what has shipped",
+              boardPo: options.boardPo,
+              madeStock: options.madeStock,
+            },
+          );
+        } else if (job?.dueCanMove && (quantityChanged || dueChanged)) {
+          // Production hears of it either way: the job followed, or the order moved without it.
+          const said = [
+            jobQuantity
+              ? quantityMove(jobQuantity.from, jobQuantity.to)
+              : quantityChanged
+                ? `The order is now for ${quantity.toLocaleString("en-CA")}, was ${line.quantity.toLocaleString("en-CA")}; the job still makes ${job.quantity.toLocaleString("en-CA")}`
+                : null,
+            jobDue
+              ? dueMove(jobDue.from, jobDue.to)
+              : dueChanged && !sameDay(job.dueOn, dueOn)
+                ? `The order is now due ${dateText(dueOn)}; the job is still due ${dateText(job.dueOn)}`
+                : null,
+          ].filter((text) => text !== null);
+          if (said.length > 0) {
+            yield* noteJobChange(sql, job.woNo, `${said.join(". ")}.${sheetVoided ? REPRINT : ""}`);
+          }
         }
         // A line planned onto a trip keeps its place when its due date moves: the planned day
         // is the planner's. Asked to, it comes off a trip still being planned, as OrderlineBOX's
@@ -796,6 +862,8 @@ export class OrderLineAmendments extends Context.Service<
       const amend = Effect.fn("OrderLineAmendments.amend")(function* (input: AmendOrderLineInput) {
         return yield* Effect.gen(function* () {
           const { lineId, ...options } = input;
+          // More of a kit may raise a job for a component.
+          if (options.quantity !== undefined) yield* holdNumbers(sql, "job");
           yield* apply(lineId, options);
           const line = yield* readLine(lineId, false);
           return line.orderNo;

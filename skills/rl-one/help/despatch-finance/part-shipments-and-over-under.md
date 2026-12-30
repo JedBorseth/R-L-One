@@ -43,7 +43,9 @@ Example: ZZ1001 ordered 1,000, 600 already shipped. The line owes 400 and can sh
 
 ## Good to know
 
-- One per-company percentage; there is no per-customer or per-order allowance.
+- One percentage for the whole company. A line marked **Exact quantity** has no allowance: it ships
+  no more than ordered, and its acknowledgement says so. Sales tick it when entering the order, or
+  later ([Change an order's PO, delivery or line details](../sales/change-order-details.md)).
 - Call-off lines ship one instalment per BOL.
 - A part shipment's invoice bills only what shipped.
 

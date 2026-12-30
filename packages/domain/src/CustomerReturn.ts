@@ -66,6 +66,14 @@ export const CustomerReturnLine = Schema.Struct({
   unitCost: Schema.NullOr(Schema.Number),
   /** `quantity` at `unitCost`: stock value back, or the loss when scrapped. */
   value: Schema.NullOr(Schema.Number),
+  /** The job making a scrapped line's goods again, unless cancelled. */
+  replacementWoNo: Schema.NullOr(Schema.Int),
+  /**
+   * How many a job could make again now (`makeReturnReplacements`): the scrapped quantity of a
+   * line that is to ship again, up to what its order line still wants. 0 once a job makes them,
+   * and for a kit or an item bought in, which no job of ours replaces.
+   */
+  toReplace: Schema.Number,
 });
 export type CustomerReturnLine = typeof CustomerReturnLine.Type;
 
@@ -171,6 +179,16 @@ export class CustomerReturnRpcs extends RpcGroup.make(
      * UnknownReference: the location.
      */
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+  }),
+  /**
+   * Raises a job for each scrapped line the customer still wants (`CustomerReturnLine.toReplace`),
+   * for its order line and linked to the return, and tells Production. InvalidState when there is
+   * nothing to make again.
+   */
+  Rpc.make("makeReturnReplacements", {
+    payload: { returnNo: RowId, dueOn: IsoDate },
+    success: CustomerReturn,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("listCustomerReturns", {
     payload: ListCustomerReturnsPayload,

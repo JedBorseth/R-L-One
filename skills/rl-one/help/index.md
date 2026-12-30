@@ -74,7 +74,7 @@ README: what the area is for, its screens and its words.
 - [Change a customer's prices](sales/change-customer-prices.md): Edit the price bands of a customer's price list for a part, with the reason kept in the price history.
 - [Change an order line's item or version](sales/change-a-line-item.md): Put an order line, and its job, on the corrected version of the item or on another of the customer's items, so the job sheet prints the right size and drawing.
 - [Change an order's customer](sales/change-an-orders-customer.md): Move an order entered for the wrong account to the right one, while nothing has shipped or been invoiced.
-- [Change an order's PO, delivery or line details](sales/change-order-details.md): Correct the customer's PO, where an order is delivered and its special instructions, or a line's own PO, delivery reference, description and flags.
+- [Change an order's PO, delivery or line details](sales/change-order-details.md): Correct the customer's PO, the order date, where an order is delivered and its special instructions, or a line's own PO, delivery reference, description and flags.
 - [Charges on an order](sales/order-charges.md): Add or correct the extra charges billed with an order (plates, dies, freight), once or with every shipment, and see what its pallets will cost.
 - [Complaints](sales/complaints.md): Record what a customer complained about, link the return, redo and credit note that answered it, and close it.
 - [Convert a prospect to a customer](sales/convert-a-prospect.md): Record the new customer form and credit application, then turn a prospect into a trading customer when its first purchase order arrives.
@@ -191,6 +191,7 @@ README: what the area is for, its screens and its words.
 - [Raise a stock job](production/raise-a-stock-job.md): Make an item for stock, with no sales order, using the item's route.
 - [Reconcile a job](production/reconcile-job.md): Put what a job planned against what really happened (board, number up, sheets, good, scrap, pallets) and, in one step, issue or return board, book a board switch, book scrap and correct the stock count.
 - [Record downtime on the tablet](production/floor-downtime.md): Start the downtime clock when the machine is down, with a reason, and go back to run or setup.
+- [Redo cost](production/report-redo-cost.md): What the material issued to jobs that make goods again cost each week, by job, with the return or complaint behind it.
 - [Report a problem from the shop floor](production/floor-problems.md): Operators report a problem with the job from the machine's tablet, with a photo; the people set for that kind are alerted and answer Seen or Fixed with a short reply.
 - [Request sheets and the Forklift screen](production/forklift.md): Operators ask the forklift for sheets from the machine's tablet; the driver sees the requests, what each machine runs and what is next.
 - [Reschedule overdue steps](production/reschedule-overdue-steps.md): Move steps that were planned before today and are still not done onto one day.
@@ -257,7 +258,7 @@ README: what the area is for, its screens and its words.
 - [Run a stocktake](purchasing-stock/run-a-stocktake.md): Freeze a count list, have people count on phones and tablets, watch the variances, and post the adjustments in one step.
 - [Set minimum stock and re-order levels](purchasing-stock/set-minimum-stock.md): Give a part or board size a minimum and re-order level, and a finished item a maximum, and see what has dropped below it.
 - [Stock lists (reports)](purchasing-stock/stock-reports.md): Material stock list, minimum stock list, finished stock cover (usage, weeks of cover, maximum), customer stock status and customer stock retention, to filter, print and download.
-- [Supplier contacts and addresses](purchasing-stock/supplier-contacts-and-addresses.md): Add the people you deal with at a supplier, and its order or collection addresses.
+- [Supplier contacts and addresses](purchasing-stock/supplier-contacts-and-addresses.md): Add the people you deal with at a supplier, who gets remittances, and its order or collection addresses.
 - [Supplier follow-ups](purchasing-stock/supplier-follow-ups.md): Flags raised at goods in to ask a supplier for credit or to send the rest, and how to clear them.
 - [Supplier prices](purchasing-stock/supplier-prices.md): A supplier's board prices by grade and area band, and its prices for bought-in products.
 - [Supplier quote requests](purchasing-stock/supplier-quote-requests.md): Ask a supplier to price an item, or a list of items, at the quantities you need, record how it went, enter their prices, and use them on a quote.

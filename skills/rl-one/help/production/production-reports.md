@@ -25,6 +25,7 @@ and what it was worth.
 | [Production valuation](report-production-valuation.md) | Standard labour and overhead value of what was made |
 
 [Gross profit by job](report-job-profit.md) sits beside them: what completed jobs sold for and cost.
+So does [Redo cost](report-redo-cost.md): the material that went into making goods again, by week.
 
 ## The controls
 

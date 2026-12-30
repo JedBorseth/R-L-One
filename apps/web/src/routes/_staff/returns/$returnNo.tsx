@@ -6,7 +6,7 @@ import {
   returnToCredit,
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { PrinterIcon, ReceiptTextIcon, Undo2Icon } from "lucide-react";
+import { HammerIcon, PrinterIcon, ReceiptTextIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { RecordTabs } from "@/components/app/record-tabs";
@@ -15,12 +15,20 @@ import { type Column, DataTable } from "@/components/data-table";
 import {
   CancelCustomerReturnDialog,
   CreditReturnDialog,
+  MakeAgainDialog,
   NoCreditDialog,
   ReturnCredit,
   useSaveNoCredit,
 } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
-import { CustomerLink, DespatchLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
+import {
+  CustomerLink,
+  DespatchLink,
+  InvoiceLink,
+  JobLink,
+  OrderLink,
+  PartLink,
+} from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { cancelledText } from "@/components/purchasing/supplier-returns";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
@@ -50,6 +58,17 @@ const lineColumns = (costs: boolean): ReadonlyArray<Column<CustomerReturnLine>> 
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
   { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
   { header: "Goods", cell: (l) => CUSTOMER_RETURN_DISPOSITION_LABELS[l.disposition] },
+  {
+    header: "Made again by",
+    cell: (l) =>
+      l.replacementWoNo !== null ? (
+        <JobLink woNo={l.replacementWoNo} />
+      ) : l.toReplace > 0 ? (
+        <span className="text-warning-ink">No job yet</span>
+      ) : (
+        "—"
+      ),
+  },
   { header: "Pallet", cell: (l) => (l.palletId ? `#${l.palletId}` : "—"), className: "font-mono" },
   ...(costs
     ? [
@@ -81,6 +100,8 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
   const costs = can("costs.view");
   const mayCredit = canCall("creditCustomerReturn");
   const mayCancel = canCall("cancelCustomerReturn");
+  const mayRemake = canCall("makeReturnReplacements");
+  const [remaking, setRemaking] = useState(false);
   const [crediting, setCrediting] = useState(false);
   const mayWaive = canCall("setCustomerReturnNoCredit");
   const [waiving, setWaiving] = useState(false);
@@ -92,6 +113,7 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
     >
       {(r) => {
         const live = r.cancelledAt === null;
+        const toReplace = r.lines.some((l) => l.toReplace > 0);
         const credited = r.creditNoteNo !== null && r.creditNoteStatus !== "void";
         return (
           <Page
@@ -126,6 +148,12 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
                   </Button>
                 )}
                 {mayWaive && r.noCredit && <CreditAfterAllButton ret={r} />}
+                {mayRemake && toReplace && (
+                  <Button variant="outline" onClick={() => setRemaking(true)}>
+                    <HammerIcon />
+                    Make them again
+                  </Button>
+                )}
                 {mayCredit && live && !credited && (
                   <Button variant="outline" onClick={() => setCrediting(true)}>
                     <ReceiptTextIcon />
@@ -143,6 +171,7 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
               </div>
             }
           >
+            {mayRemake && <MakeAgainDialog ret={r} open={remaking} onOpenChange={setRemaking} />}
             {mayCredit && (
               <CreditReturnDialog ret={r} open={crediting} onOpenChange={setCrediting} />
             )}

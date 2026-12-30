@@ -1036,6 +1036,23 @@ invoice, the total with taxes extra, and the over/under % (quoting settings, `ov
 Why: as with invoices, what matters is that the customer has it, however it went. Migration
 `20261217000100_order_acknowledgement.sql`.
 
+A cancelled order's acknowledgement still lists the lines it had, marked cancelled and with nothing
+to pay, so the customer can see what won't be made.
+
+## A changed job's printed sheet is void
+
+**The old system** prints a works docket and leaves it: amending the order line afterwards changes
+neither the works order's quantity nor the paper on the floor, and nobody is told.
+
+**RL One** voids the printed copy when the office changes what it says: the job's item, quantity or
+its line's instructions (exact quantity, disposable pallets, V on flats), and its due date until the
+job starts. The job page, the plan and the tablets ask for a reprint, naming what the old copy had
+wrong, and Production is told ([notifications.md](notifications.md#jobs-the-office-changes)). A line
+cut to what has shipped offers to close its job.
+
+Why: the paper is what the floor runs from, so a figure changed only on the screen is a wrong run
+(order desk audit, 2026-12-29). `apps/server/src/production/jobChanges.ts`.
+
 ## Quote charges are billed on the order
 
 **The old system** spreads a spec's LOT charges (steel die, print plates) into its cost per
@@ -1299,7 +1316,8 @@ as the line's total despatched stays within its order quantity plus the over/und
 quoting setting `overUnderPct`, 10%, the same figure the order acknowledgement quotes to the
 customer). More is refused with `OverShipment`, and the despatch screen says how much the line
 can still take. Stock must still be on the pallets. A line flagged
-**Exact quantity** takes no allowance: it ships no more than ordered. There is no other
+**Exact quantity** takes no allowance: it ships no more than ordered, and the acknowledgement says
+so for that line instead of quoting the %. There is no other
 per-customer or per-order percentage.
 
 Why: the owner said a line can ship more than ordered "up to the over/under %", 10% (go-live
@@ -1456,6 +1474,10 @@ Why: the stock, the order and the money each need to know what came back
 for credits with no BOL, such as manual invoices; a credit note that ticked it cannot be linked
 to a return, so goods are never restocked twice.
 
+**Goods to make again.** Scrapped goods the customer still wants need a job. The return offers to
+raise it (`makeReturnReplacements`), and it makes them for the order line they came back from. The
+old system has staff enter the redo as an order of its own, tied to nothing.
+
 ## A return keyed by mistake is cancelled
 
 **The old system** has no customer return, and no way back from a supplier return (`PCKt001err`)
@@ -1483,8 +1505,15 @@ redo order or job and the credit note are linked to it. It is only a record: lin
 nothing on what it links, and closing one checks nothing. It shows on the order, BOL, return and
 customer.
 
+A job is a **redo** when it was raised from a return to make scrapped goods again, or when a
+complaint links it or the order it is for; a job split off one is one too. **Reports → Redo cost**
+gives the material issued to redo jobs by week, the dashboard's morning numbers have this week's
+and this month's, and the complaint shows it beside each link. It is material only, at the cost of
+the pallets issued, less what came back: labour and outwork are on the job.
+
 Why: the three answers to one complaint sat on three screens with nothing to say they belonged
-together (`ComplaintRepo`).
+together (`ComplaintRepo`), and nobody could say what redos cost (`REDO_JOBS` in
+`apps/server/src/production/redoSql.ts`, `ProductionReportRepo.redoCosts`).
 
 ## Dies and plates are a register of their own
 
@@ -1802,6 +1831,9 @@ home screen does, each linking to the list or report behind it:
   the setup, run and down hours booked, against a target an admin sets on Setup > Company
   (none until set; rl-erp defaults it). Booked hours stand in for rl-erp's clocked labour
   time, so a crew's hours count once.
+
+- **Redo material**, this week and this month: the material issued to jobs that make goods again,
+  and how many jobs ("Complaints are a record of their own"). rl-erp has none. Needs `costs.view`.
 
 Everyone who sees production gets downtime and efficiency (operators included, as in rl-erp);
 on-time shipping needs `despatch.view`; quotes won, revenue per labour hour and its target need

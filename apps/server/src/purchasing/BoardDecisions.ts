@@ -43,6 +43,7 @@ import {
   CUSTOMER_DUE_ON,
 } from "../queues/boardSql.ts";
 import { actorId } from "../shared/Actor.ts";
+import { holdNumbers } from "../shared/Sequences.ts";
 import { BoardPurchasing } from "./BoardPurchasing.ts";
 
 export interface ListBoardDecisionsInput {
@@ -670,6 +671,7 @@ export class BoardDecisions extends Context.Service<
 
       const process = Effect.fn("BoardDecisions.process")(
         function* (id: number) {
+          yield* holdNumbers(sql, "purchase");
           const by = yield* actorId;
           const row = yield* lock(id, ["decided"], "process it");
           const decision = yield* get(row.id);

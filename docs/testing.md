@@ -42,6 +42,8 @@ Test files run at the same time on one database.
   lists is explained by naming every price book on file.
 - A test that changes every row of a table takes them all before it holds anything else
   (`holdItems` in `pallet-charge.suite.ts`), or it deadlocks with a file changing one.
+- A `rolledBack` test that changes the transport settings and makes documents starts with
+  `takeNumbers` (`support.ts`), for the same reason.
 
 ## Good tests
 

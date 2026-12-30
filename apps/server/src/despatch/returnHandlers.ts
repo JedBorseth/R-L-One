@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { InvoiceService } from "../invoicing/InvoiceService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
+import { JobFactory } from "../production/JobFactory.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import { offsetPage } from "../shared/Paging.ts";
 import { eachOf, eachRowOf, withCosts } from "../stock/redact.ts";
@@ -20,6 +21,8 @@ export const CustomerReturnHandlers = CustomerReturnRpcs.toLayer(
     const returns = yield* CustomerReturns;
     return {
       recordCustomerReturn: (input) => returns.record(input).pipe(withCosts(blankReturn)),
+      makeReturnReplacements: ({ returnNo, dueOn }) =>
+        returns.replace(returnNo, dueOn).pipe(withCosts(blankReturn)),
       listCustomerReturns: (input) => returns.list(input).pipe(withCosts(eachOf(blankReturn))),
       pageCustomerReturns: (input) =>
         offsetPage(returns.list, input).pipe(withCosts(eachRowOf(blankReturn))),
@@ -39,6 +42,7 @@ export const CustomerReturnHandlers = CustomerReturnRpcs.toLayer(
       Layer.provide(InvoiceService.layer),
       Layer.provide(InvoiceStore.layer),
       Layer.provide(OrderPricing.layer),
+      Layer.provide(JobFactory.layer),
     ),
   ),
 );

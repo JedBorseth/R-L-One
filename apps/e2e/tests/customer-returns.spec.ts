@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
 import { newJob, rpc, stubPrint } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
@@ -181,4 +182,58 @@ test("scraps returned goods, and cancels the return recorded by mistake", async 
   await expect(page.getByText("Return cancelled")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Record return" }).click();
   await expect(dialog.getByRole("spinbutton").first()).toHaveAttribute("max", "600");
+});
+
+test("raises a job to make scrapped goods again, with the return or after", async ({
+  page,
+  request,
+}) => {
+  const { despatchNo } = await shipped(request);
+  const dialog = page.getByRole("dialog", { name: `Record a return on BOL ${despatchNo}` });
+  const scrap = async (quantity: string) => {
+    await page.goto(`/despatches/${despatchNo}`);
+    await page.getByRole("button", { name: "Record return" }).click({ timeout: 30_000 });
+    await dialog.getByRole("spinbutton").first().fill(quantity);
+    await dialog
+      .getByRole("combobox", { name: /What happens to/ })
+      .first()
+      .click();
+    await page.getByRole("option", { name: "Scrapped" }).click();
+    await dialog.getByRole("combobox", { name: "Reason" }).click();
+    await page.getByRole("option", { name: "Quality fault" }).click();
+    await dialog.getByLabel("Ship them again").check();
+  };
+  const record = dialog.getByRole("button", { name: "Record return" });
+  const again = page.getByRole("button", { name: "Make them again" });
+  const dueOn = businessDaysFromToday(5);
+
+  await scrap("25");
+  await record.click();
+  await expect(dialog.getByRole("alert")).toContainText("Pick the day the new job is due.");
+  await dialog.getByLabel("Job due").fill(dueOn);
+  await record.click();
+  await expect(page).toHaveURL(/\/returns\/\d+$/);
+  await expect(page.getByText(/^Job \d+ makes the scrapped goods again\.$/)).toBeVisible();
+  await expect(again).toHaveCount(0);
+  const { lines } = await rpc<{ lines: ReadonlyArray<{ replacementWoNo: number }> }>(
+    request,
+    "getCustomerReturn",
+    { returnNo: Number(page.url().split("/").pop()) },
+  );
+  const woNo = lines[0]!.replacementWoNo;
+  await expect(page.getByRole("link", { name: String(woNo), exact: true })).toBeVisible();
+  expect(
+    await rpc<{ quantity: number; dueOn: string }>(request, "getWorksOrder", { woNo }),
+  ).toMatchObject({ quantity: 25, dueOn });
+
+  await scrap("10");
+  await dialog.getByLabel(/Raise a job to make the scrapped goods again/).uncheck();
+  await record.click();
+  await expect(page.getByText("No job yet")).toBeVisible();
+  await again.click();
+  const make = page.getByRole("dialog", { name: "Make the scrapped goods again" });
+  await make.getByLabel("Job due").fill(dueOn);
+  await make.getByRole("button", { name: "Raise job" }).click();
+  await expect(make).toBeHidden();
+  await expect(page.getByText("No job yet")).toHaveCount(0);
 });

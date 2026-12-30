@@ -68,8 +68,8 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listSupplierContacts", {
     title: "List a supplier's contacts",
     description:
-      "The people at one supplier, main contact first: name, job title, phone, mobile and " +
-      "email. Use it to say whom to call about a late order. supplierCode is the account code " +
+      "The people at one supplier, main contact first: name, job title, phone, mobile, email " +
+      "and whether remittances go to them (isRemittance). Use it to say whom to call about a late order. supplierCode is the account code " +
       "(listSuppliers), which also gives the supplier's own phone and purchase order email, for " +
       "a supplier with no contacts entered.",
     defaults: { limit: PAGE },

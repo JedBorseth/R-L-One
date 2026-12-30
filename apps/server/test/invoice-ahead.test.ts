@@ -96,11 +96,18 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, FinanceHandler
           salesOrderNo: o.orderNo,
           customerPo: "ZZ-PO-1",
           lines: [
-            { description: "", quantity: 600, salesOrderLineId: o.lineId },
+            {
+              description: "",
+              quantity: 600,
+              salesOrderLineId: o.lineId,
+              deliveryRef: " ZZ-SLIP-7 ",
+            },
             { description: "", quantity: 1, salesOrderChargeId: o.chargeId },
           ],
         });
         expect(invoice.goodsTotal).toBe(1250);
+        // The line's own slip number, else the order line's; a charge has none.
+        expect(invoice.lines.map((l) => l.deliveryRef)).toEqual(["ZZ-SLIP-7", ""]);
         expect(invoice.lines).toMatchObject([
           {
             salesOrderLineId: o.lineId,

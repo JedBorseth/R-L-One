@@ -61,6 +61,8 @@ export interface InvoiceLineInput {
   readonly customerPo?: string;
   readonly partId?: number | null;
   readonly description: string;
+  /** Omitted: the order line's, or for a credit note line the credited line's. */
+  readonly deliveryRef?: string;
   readonly quantity: number;
   readonly price: number;
   readonly priceUnitCode: string;
@@ -478,7 +480,10 @@ export class InvoiceStore extends Context.Service<
                  ${input.addedByHand ?? false},
                  -- As the order line has it now: a later release changes the order line, not
                  -- what this invoice was for.
-                 coalesce((SELECT ol.delivery_ref FROM sales_order_lines ol
+                 coalesce(${input.deliveryRef || null}::text,
+                          (SELECT cl.delivery_ref FROM invoice_lines cl
+                           WHERE cl.id = ${input.creditedLineId ?? null}::integer),
+                          (SELECT ol.delivery_ref FROM sales_order_lines ol
                            WHERE ol.id = ${input.salesOrderLineId ?? null}::integer), '')
           FROM (
             -- The quantity and price as stored (2 and 4 decimals), so the printed price times

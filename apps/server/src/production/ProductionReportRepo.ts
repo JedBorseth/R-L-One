@@ -1,4 +1,6 @@
 import {
+  CUSTOMER_RETURN_REASON_LABELS,
+  type CustomerReturnReason,
   type DowntimeLine,
   EfficiencyLine,
   type IsoDate,
@@ -13,6 +15,8 @@ import {
   type ProductionReportLine,
   type ProductionValuationInput,
   type ProductionWaste,
+  RedoCostLine,
+  type RedoCostsInput,
   ValidationFailed,
   type ValuationLine,
   WasteLine,
@@ -37,6 +41,7 @@ import {
 } from "./jobProfitSql.ts";
 import { OUTWORK_COST } from "./outworkSql.ts";
 import { BOX_BLANK_AREA } from "./pieces.ts";
+import { REDO_JOBS } from "./redoSql.ts";
 import { LABOUR_COST } from "./rows.ts";
 
 /** A booked line with what the reports need beyond the Production Report's columns. */
@@ -108,6 +113,13 @@ const DowntimeRow = Schema.Struct({
   downCost: Schema.Number,
 });
 const decodeDowntimeRows = Schema.decodeUnknownEffect(Schema.Array(DowntimeRow));
+const decodeRedoCosts = Schema.decodeUnknownEffect(Schema.Array(RedoCostLine));
+
+/** A redo's reason in words: a return keeps a code, a complaint its description. */
+export const redoReason = (redo: { readonly source: string; readonly reason: string }) =>
+  redo.source === "return"
+    ? CUSTOMER_RETURN_REASON_LABELS[redo.reason as CustomerReturnReason]
+    : redo.reason;
 const decodeJobProfitLines = Schema.decodeUnknownEffect(Schema.Array(JobProfitLine));
 const decodeWasteLines = Schema.decodeUnknownEffect(Schema.Array(WasteLine));
 
@@ -292,6 +304,10 @@ export class ProductionReportRepo extends Context.Service<
     readonly jobProfit: (
       input: JobProfitInput & { readonly viewerId: string },
     ) => Effect.Effect<ReadonlyArray<JobProfitLine>, ValidationFailed>;
+    /** Material issued to jobs that make goods again, by job and week. */
+    readonly redoCosts: (
+      input: RedoCostsInput,
+    ) => Effect.Effect<ReadonlyArray<RedoCostLine>, ValidationFailed>;
     /** Down hours by day, machine, reason and job, with their cost (redacted by the handler). */
     readonly downtime: (
       input: ProductionReportInput,
@@ -643,11 +659,54 @@ export class ProductionReportRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeJobProfitLines), Effect.orDie);
       });
 
+      const redoCosts = Effect.fn("ProductionReportRepo.redoCosts")(function* (
+        input: RedoCostsInput,
+      ) {
+        yield* checkRange(input);
+        const rows = yield* sql`
+          WITH redo AS (
+            SELECT r.*, w.status, w.part_id, w.quantity, w.created_at::date AS raised_on
+            FROM ${sql.literal(REDO_JOBS)} r
+            JOIN works_orders w ON w.wo_no = r.wo_no
+            ${input.customerCode === undefined ? sql`` : sql`WHERE r.customer_code = ${input.customerCode}`}
+          ),
+          issued AS (
+            SELECT i.wo_no, date_trunc('week', i.issued_at)::date AS week_of,
+                   sum(i.quantity * i.unit_cost) AS material
+            FROM material_issues i JOIN redo ON redo.wo_no = i.wo_no
+            WHERE i.issued_at >= ${input.from}::date AND i.issued_at < ${input.to}::date + 1
+            GROUP BY i.wo_no, date_trunc('week', i.issued_at)::date
+          ),
+          weeks AS (
+            SELECT wo_no, week_of, material FROM issued
+            UNION ALL
+            SELECT wo_no, date_trunc('week', raised_on)::date, 0 FROM redo
+            WHERE raised_on BETWEEN ${input.from}::date AND ${input.to}::date
+              AND status <> 'cancelled'
+              AND NOT EXISTS (SELECT 1 FROM issued WHERE issued.wo_no = redo.wo_no)
+          )
+          SELECT weeks.week_of::text AS "weekOf", redo.wo_no AS "woNo", redo.status,
+                 redo.raised_on::text AS "raisedOn", redo.source, redo.source_no AS "sourceNo",
+                 redo.reason, redo.customer_code AS "customerCode", c.name AS "customerName",
+                 redo.original_order_no AS "originalOrderNo",
+                 redo.original_wo_no AS "originalWoNo", p.part_no AS "partNo",
+                 p.description, redo.quantity::float8 AS quantity,
+                 round(weeks.material, 2)::float8 AS material
+          FROM weeks
+          JOIN redo ON redo.wo_no = weeks.wo_no
+          JOIN customers c ON c.code = redo.customer_code
+          JOIN parts p ON p.id = redo.part_id
+          ORDER BY weeks.week_of, redo.wo_no
+        `.pipe(Effect.flatMap(decodeRedoCosts), Effect.orDie);
+        return rows.map((line) => ({ ...line, reason: redoReason(line) }));
+      });
+
       return ProductionReportRepo.of({
         report,
         efficiency,
         valuation,
         jobProfit,
+        redoCosts,
         downtime,
         waste,
         oee,

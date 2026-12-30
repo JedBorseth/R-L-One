@@ -6,11 +6,12 @@ import {
   deliveryWindowLabel,
   FREIGHT_TERMS_LABELS,
 } from "@rl-one/domain";
+import { LINE_INSTRUCTION_LABELS } from "@rl-one/domain/literals";
 import type { ReactNode } from "react";
 import {
   blindShipTo,
   bolLabel,
-  bolsFileName,
+  bolsTitle,
   linePallets,
   palletBreakdown,
   palletCount,
@@ -83,7 +84,7 @@ export interface BolPdfProps {
  * no maker.
  */
 export function BolPdf({ bols, company, onLayout }: BolPdfProps) {
-  const title = bolsFileName(bols.map((b) => b.despatch));
+  const title = bolsTitle(bols.map((b) => b.despatch));
   const pages = bols.flatMap(({ despatch, setting, customs }) => [
     <BolPage key={despatch.despatchNo} despatch={despatch} company={company} setting={setting} />,
     ...(customs && despatch.customs
@@ -249,6 +250,7 @@ function StandardBol({
                 l.deliveryRef && `Delivery ref. ${l.deliveryRef}`,
                 l.callOff &&
                   `Call-off ${l.callOff.seq}${l.callOff.reference ? ` (${l.callOff.reference})` : ""}`,
+                l.disposablePallets && LINE_INSTRUCTION_LABELS.disposablePallets,
               ]
                 .filter(Boolean)
                 .join(" · ");

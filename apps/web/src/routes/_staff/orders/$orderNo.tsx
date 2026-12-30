@@ -15,6 +15,7 @@ import {
   type SalesOrderLineAmendment,
   tripLabel,
 } from "@rl-one/domain";
+import { lineInstructions } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -538,7 +539,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
                       variant="ghost"
                       size="icon-sm"
                       className="text-muted-foreground -my-1 size-6"
-                      aria-label="Edit delivery and instructions"
+                      aria-label="Edit order date, delivery and instructions"
                       onClick={() => setEditingDelivery(true)}
                     >
                       <PencilIcon className="size-3.5" />
@@ -636,13 +637,10 @@ function Muted({ children }: { readonly children: ReactNode }) {
 /* ------------------------------------------------------------------------------------------ */
 
 /** The order line flags that are set, as staff read them. */
-const lineFlags = (line: SalesOrderLine) =>
-  [
-    line.rush && "Rush",
-    line.exactQty && "Exact quantity",
-    line.disposablePallets && "Disposable pallets",
-    line.vOnFlats && "V on flats",
-  ].filter((f): f is string => typeof f === "string");
+const lineFlags = (line: SalesOrderLine) => [
+  ...(line.rush ? ["Rush"] : []),
+  ...lineInstructions(line),
+];
 
 const lineHelper = createDataTableColumns<SalesOrderLine>();
 

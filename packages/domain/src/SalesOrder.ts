@@ -135,7 +135,8 @@ export class BelowMinimumOrderValue extends Schema.TaggedError<BelowMinimumOrder
  * Order line flags (OrderlineBOX's Exact Qty?, Disposable Pallets? and V on Flats?).
  * `exactQty`: the customer takes exactly the quantity ordered, so a despatch may not ship
  * over it by the over/under %. `disposablePallets`: the goods go on one-way pallets.
- * `vOnFlats`: the print is V on flats. The last two are carried to the job and the BOL.
+ * `vOnFlats`: the print is V on flats. All three print on the job sheet, the first two on the
+ * acknowledgement, and disposable pallets on the BOL.
  * `rush`: the line is wanted before others; its job, plan, tablet and delivery cards say so.
  */
 export const OrderLineFlags = {
@@ -790,6 +791,9 @@ export class AcknowledgementLine extends Schema.Class<AcknowledgementLine>("Ackn
   shipTo: Schema.NullOr(PrintedAddress),
   /** Its call-off schedule in date order; empty without one. */
   callOffs: Schema.Array(AcknowledgementCallOff),
+  /** Ships no more than ordered: the over/under tolerance is not the line's. */
+  exactQty: Schema.Boolean,
+  disposablePallets: Schema.Boolean,
 }) {}
 
 /**
@@ -829,17 +833,21 @@ export class OrderAcknowledgement extends Schema.Class<OrderAcknowledgement>(
   orderedBy: Schema.String,
   /** The quotes the order's parts were priced on, as numbered (CPP0001), oldest first. */
   quoteNos: Schema.Array(Schema.String),
-  /** The earliest due date of the lines; null with no lines. */
+  /** The earliest due date of the lines; null with no lines, and on a cancelled order. */
   shipBy: Schema.NullOr(IsoDate),
   paymentTerms: Schema.String,
   currencyCode: Code,
   specialInstructions: Schema.String,
+  /** The lines not cancelled; of a cancelled order, those that were. */
   lines: Schema.Array(AcknowledgementLine),
   /** The lines' spec documents to send with the acknowledgement. */
   documents: Schema.Array(AcknowledgementSpecDocument),
   /** Every charge: one-time charges are billed on the first invoice, recurring with each despatch. */
   charges: Schema.Array(SalesOrderCharge),
-  /** Lines plus one-time charges; taxes are extra, and so are the pallets, an estimate. */
+  /**
+   * Lines plus one-time charges; taxes are extra, and so are the pallets, an estimate. 0 on a
+   * cancelled order.
+   */
   total: Schema.NullOr(Schema.Number),
   /** Quantities may run this % over or under (quoting settings). */
   overUnderPct: Schema.Number,
@@ -1006,6 +1014,16 @@ export type AddOrderLineInput = typeof AddOrderLineInput.Type;
 
 export const UpdateSalesOrderInput = Schema.Struct({
   orderNo: PositiveInt,
+  /**
+   * Corrects the date the order was placed, which decides the prices it takes around an
+   * increase. Refused once any of it has shipped (`InvalidState`).
+   */
+  orderDate: Schema.optionalKey(IsoDate),
+  /**
+   * With a new `orderDate`, put the open lines on the prices on file at that date. A price typed
+   * by hand, rolled back or awaiting approval stays. Refused once an invoice bills the order.
+   */
+  repriceLines: Schema.optionalKey(Schema.Boolean),
   /** Copied onto the order's open lines. */
   customerPo: Schema.optionalKey(Schema.String),
   /**
@@ -1194,6 +1212,16 @@ export const AmendOrderLineInput = Schema.Struct({
    * nothing has been received on it and its PO is not locked, as OrderlineBOX does.
    */
   purchaseLines: Schema.optionalKey(Schema.Array(PurchaseLineChange)),
+  /**
+   * With the quantity down to what has shipped, close the line's job too, as cancelling a line
+   * does: an unstarted job is cancelled, a started one completed as it stands. `madeStock` says
+   * where finished stock it made and didn't ship goes (`ValidationFailed` without it), `boardPo`
+   * what happens to board still to come for it (`BoardOnOrder` without it). Default false: the
+   * job stays open. Ignored while the line stays open.
+   */
+  closeJob: Schema.optionalKey(Schema.Boolean),
+  boardPo: Schema.optionalKey(CancelLineBoardPo),
+  madeStock: Schema.optionalKey(CancelLineMadeStock),
 });
 export type AmendOrderLineInput = typeof AmendOrderLineInput.Type;
 
@@ -1317,7 +1345,8 @@ export class SalesOrderRpcs extends RpcGroup.make(
     success: SalesOrder,
     /**
      * `Forbidden` when the price changes, without `prices.edit`, while a new item's price for the
-     * line awaits approval.
+     * line awaits approval. `BoardOnOrder` when `closeJob` finds board on order for the job and
+     * no `boardPo` says what to do with it.
      */
     error: Schema.Union([
       Forbidden,
@@ -1325,6 +1354,7 @@ export class SalesOrderRpcs extends RpcGroup.make(
       InvalidState,
       ValidationFailed,
       BelowMinimumOrderValue,
+      BoardOnOrder,
     ]),
   }),
   /** The customer has been told of the date a move left (`OrderDateMove.changeId`). */

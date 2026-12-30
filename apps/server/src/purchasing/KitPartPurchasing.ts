@@ -24,6 +24,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { componentsFor } from "../production/kitCosting.ts";
 import { HELD_QTY, ON_ORDER_QTY, USED_QTY } from "../production/kitRows.ts";
+import { holdNumbers } from "../shared/Sequences.ts";
 import { buyingRates, supplierCurrency } from "./buyingRate.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 
@@ -147,6 +148,7 @@ export class KitPartPurchasing extends Context.Service<
 
       const raise = Effect.fn("KitPartPurchasing.raise")(
         function* (input: RaiseKitPartsInput) {
+          yield* holdNumbers(sql, "purchase");
           const keyOf = (line: { readonly kitWoNo: number; readonly partId: number }) =>
             `${line.kitWoNo}/${line.partId}`;
           if (new Set(input.lines.map(keyOf)).size !== input.lines.length) {

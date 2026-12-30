@@ -6,7 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { bolLabel, canPrintBlind } from "@/components/despatch/bol-copy";
+import { bolsFileName, canPrintBlind } from "@/components/despatch/bol-copy";
 import { BolsPdfView, useBolsPdfInput } from "@/components/despatch/pdf/bol-pdf-view";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -137,7 +137,7 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
       input={input}
       title={title}
       back={back}
-      fileName={bolLabel(despatch)}
+      fileName={bolsFileName([despatch])}
       actions={
         <>
           {hasCustomsPage(despatch) && (

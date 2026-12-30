@@ -29,6 +29,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { takeOldestFirst } from "../shared/EmptyPalletUse.ts";
+import { holdNumbers } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 
 /**
@@ -681,6 +682,7 @@ export class EmptyPalletRepo extends Context.Service<
 
       const raise = Effect.fn("EmptyPalletRepo.raise")(
         function* (input: RaisePalletOrderInput) {
+          yield* holdNumbers(sql, "purchase");
           const ids = input.lines.map((l) => l.partId);
           if (new Set(ids).size !== ids.length) {
             return yield* new ValidationFailed({ message: "Each pallet size goes on one line" });

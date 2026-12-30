@@ -13,28 +13,39 @@ const maskComplaint = (c: Complaint): Complaint => ({
   outcome: withoutContacts(c.outcome),
 });
 
-const withContacts =
-  <A>(mask: (value: A) => A) =>
+/** Without `costs.view`, not what the redo's material cost. */
+const withoutCosts = (c: Complaint): Complaint => ({
+  ...c,
+  links: c.links.map((link) => ({ ...link, material: null })),
+});
+
+/** The complaint, or each of them (`each`), as the person may see it. */
+const visible =
+  <A>(each: (mask: (c: Complaint) => Complaint) => (value: A) => A) =>
   <E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.gen(function* () {
       const value = yield* effect;
-      return seesContacts(yield* CurrentUser) ? value : mask(value);
+      const user = yield* CurrentUser;
+      return each((c) => {
+        const costed = user.can("costs.view") ? c : withoutCosts(c);
+        return seesContacts(user) ? costed : maskComplaint(costed);
+      })(value);
     });
+const one = visible<Complaint>((mask) => mask);
 
 /** Complaints (domain Complaint.ts). */
 export const ComplaintHandlers = ComplaintRpcs.toLayer(
   Effect.gen(function* () {
     const complaints = yield* ComplaintRepo;
     return {
-      createComplaint: (input) => complaints.create(input).pipe(withContacts(maskComplaint)),
-      updateComplaint: (input) => complaints.update(input).pipe(withContacts(maskComplaint)),
+      createComplaint: (input) => complaints.create(input).pipe(one),
+      updateComplaint: (input) => complaints.update(input).pipe(one),
       pageComplaints: (input) =>
-        offsetPage(complaints.list, input).pipe(withContacts(eachRowOf(maskComplaint))),
-      getComplaint: ({ complaintNo }) =>
-        complaints.get(complaintNo).pipe(withContacts(maskComplaint)),
-      linkComplaint: (input) => complaints.link(input).pipe(withContacts(maskComplaint)),
+        offsetPage(complaints.list, input).pipe(visible((mask) => eachRowOf(mask))),
+      getComplaint: ({ complaintNo }) => complaints.get(complaintNo).pipe(one),
+      linkComplaint: (input) => complaints.link(input).pipe(one),
       unlinkComplaint: ({ complaintNo, linkId }) =>
-        complaints.unlink(complaintNo, linkId).pipe(withContacts(maskComplaint)),
+        complaints.unlink(complaintNo, linkId).pipe(one),
     };
   }),
 ).pipe(Layer.provide(ComplaintRepo.layer));

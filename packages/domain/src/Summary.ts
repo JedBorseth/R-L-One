@@ -305,11 +305,19 @@ export const RevenuePerLabourHour = Schema.Struct({
 });
 export type RevenuePerLabourHour = typeof RevenuePerLabourHour.Type;
 
+/** Jobs making goods again since `from` (`redoCosts`): how many, and the material issued to them. */
+export const RedoTotals = Schema.Struct({
+  from: IsoDate,
+  jobs: Schema.Int,
+  material: Schema.Number,
+});
+export type RedoTotals = typeof RedoTotals.Type;
+
 /**
  * The owner's morning numbers (rl-erp's home screen): on-time shipping, downtime, quotes
  * won, plant efficiency and revenue per labour hour against its target. Sections a user may
  * not see are null: on-time shipping needs `despatch.view`, quotes won and revenue
- * `prices.view`.
+ * `prices.view`, redos `costs.view`.
  */
 export const MorningNumbers = Schema.Struct({
   onTime: Schema.NullOr(
@@ -324,6 +332,7 @@ export const MorningNumbers = Schema.Struct({
   quotesWon: Schema.NullOr(Schema.Struct({ week: QuotesWon, month: QuotesWon })),
   efficiency: PlantEfficiency,
   revenuePerLabourHour: Schema.NullOr(RevenuePerLabourHour),
+  redos: Schema.NullOr(Schema.Struct({ week: RedoTotals, month: RedoTotals })),
 });
 export type MorningNumbers = typeof MorningNumbers.Type;
 

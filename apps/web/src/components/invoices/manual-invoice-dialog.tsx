@@ -111,6 +111,8 @@ interface LineValues {
   chargeType: string;
   /** The income account the line is charged to; "" = the default account. */
   incomeAccount: string;
+  /** The slip or release number its goods went on; "" = the order line's, if it has one. */
+  deliveryRef: string;
   description: string;
   quantity: number | undefined;
   price: number | undefined;
@@ -145,6 +147,7 @@ const isBlank = (line: LineValues) =>
   !fromOrder(line) &&
   line.partId === 0 &&
   line.description.trim() === "" &&
+  line.deliveryRef.trim() === "" &&
   line.quantity === undefined &&
   line.price === undefined;
 
@@ -197,6 +200,7 @@ const blankLine = (): LineValues => ({
   partId: 0,
   chargeType: "",
   incomeAccount: "",
+  deliveryRef: "",
   description: "",
   quantity: undefined,
   price: undefined,
@@ -375,6 +379,7 @@ function ManualInvoiceBody({
           line.salesOrderChargeId !== undefined
             ? {
                 description: line.description.trim(),
+                ...(line.deliveryRef.trim() ? { deliveryRef: line.deliveryRef.trim() } : {}),
                 quantity: 1,
                 salesOrderChargeId: line.salesOrderChargeId,
                 ...(line.price !== undefined ? { price: line.price } : {}),
@@ -383,6 +388,7 @@ function ManualInvoiceBody({
               }
             : {
                 description: line.description.trim(),
+                ...(line.deliveryRef.trim() ? { deliveryRef: line.deliveryRef.trim() } : {}),
                 quantity: line.quantity ?? 0,
                 priceUnitCode: line.priceUnitCode,
                 ...(line.price !== undefined || !fromOrder(line) ? { price: line.price ?? 0 } : {}),
@@ -1052,6 +1058,26 @@ function Lines({
                               onBlur={field.handleBlur}
                               onChange={(e) => field.handleChange(e.target.value)}
                             />
+                          )}
+                        </form.Field>
+                        <form.Field name={`lines[${i}].deliveryRef`}>
+                          {(field) => (
+                            <div className="mt-1 flex items-center gap-1.5">
+                              <span className="text-muted-foreground text-[11px] whitespace-nowrap">
+                                Slip no.
+                              </span>
+                              <Input
+                                aria-label={`Slip no., line ${n}`}
+                                className="h-7 min-w-0 text-xs"
+                                placeholder={
+                                  row.salesOrderLineId !== undefined ? "From the order" : undefined
+                                }
+                                maxLength={60}
+                                value={field.state.value}
+                                onBlur={field.handleBlur}
+                                onChange={(e) => field.handleChange(e.target.value)}
+                              />
+                            </div>
                           )}
                         </form.Field>
                         {accounts.length > 0 && (

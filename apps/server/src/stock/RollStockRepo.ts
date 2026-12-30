@@ -32,6 +32,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { buyingRates, supplierCurrency } from "../purchasing/buyingRate.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
+import { holdNumbers } from "../shared/Sequences.ts";
 import {
   decodeGrades,
   GRADES_SQL,
@@ -640,6 +641,7 @@ export class RollStockRepo extends Context.Service<
 
       const raise = Effect.fn("RollStockRepo.raise")(
         function* (input: RaiseRollStockOrderInput) {
+          yield* holdNumbers(sql, "purchase");
           const all = yield* grades();
           const parts = yield* rollParts();
           const rates = yield* buyingRates(sql);
