@@ -35,6 +35,7 @@ export const MOVED_TABLES = [
   "notion_import_keys",
   "parts",
   "portal_requests",
+  "quote_requests",
   "quotes",
   "sales_orders",
   "spec_deletions",
@@ -169,6 +170,7 @@ export class CustomerMerge extends Context.Service<
         const moves = yield* sql`
           ${count("orders", "sales_orders")} UNION ALL
           ${count("quotes", "quotes")} UNION ALL
+          ${count("quoteRequests", "quote_requests")} UNION ALL
           ${count("items", "specs")} UNION ALL
           ${count("bols", "despatch_notes")} UNION ALL
           ${count("invoices", "invoices")} UNION ALL
@@ -240,6 +242,13 @@ export class CustomerMerge extends Context.Service<
               WHERE customer_code = ${from.code} AND delivery_address_id IS NULL
             `;
           }
+          // So did a line sent to the account's own address, away from its order's.
+          yield* sql`
+            UPDATE sales_order_lines l SET delivery_address_id = ${own.id}
+            FROM sales_orders so
+            WHERE so.order_no = l.order_no AND so.customer_code = ${from.code}
+              AND l.own_ship_to AND l.delivery_address_id IS NULL
+          `;
         }
         // A quote with none ships to the account's default address.
         const quoted = usual ?? own;

@@ -760,6 +760,7 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
                                          spec_id, quantity, wanted_on, customer_po)
             SELECT 'order', ${customer}, id, 'Zzperson', ${specId}, 5, current_date, 'ZZ-9'
             FROM status_links WHERE customer_code = ${customer}`,
+          sql`INSERT INTO quote_requests (customer_code, title) VALUES (${customer}, 'Tray')`,
           sql`INSERT INTO supplier_requests (supplier_code, description) VALUES (${supplier}, 'Lid')`,
           sql`INSERT INTO supplier_request_items (request_no, seq, spec_id, description)
             SELECT request_no, n, ${specId}, 'Lid ' || n
@@ -794,6 +795,8 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
           sql`UPDATE specs SET item_no = item_no || 'Z' WHERE id = ${specId}`,
           sql`UPDATE spec_samples SET status = 'approved' WHERE spec_id = ${specId}`,
           sql`UPDATE portal_requests SET status = 'declined', decided_at = now()
+            WHERE customer_code = ${customer}`,
+          sql`UPDATE quote_requests SET title = 'Lid', closed_at = now()
             WHERE customer_code = ${customer}`,
           sql`UPDATE supplier_requests SET sent_at = now(), sent_method = 'phone'
             WHERE supplier_code = ${supplier}`,

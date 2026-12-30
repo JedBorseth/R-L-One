@@ -226,8 +226,8 @@ describe("reading the typed text", () => {
     ["RT-7", null],
     ["rt 7", ["trip", "collection_trip"]],
     ["return 7", ["customer_return", "supplier_return"]],
-    ["request 7", ["customer_request", "supplier_request"]],
-  ])("looks for both kinds of trip, return and request: “%s”", (text, kinds) => {
+    ["request 7", ["customer_request", "quote_request", "supplier_request"]],
+  ])("looks for every kind of trip, return and request: “%s”", (text, kinds) => {
     expect(parseSearch(text).kinds).toEqual(kinds);
   });
 

@@ -25,7 +25,7 @@ BEGIN
           note_order_change(
             coalesce((SELECT sl.order_no FROM sales_order_lines sl
                       WHERE sl.id = l.sales_order_line_id),
-                     (SELECT job_order_no(w.sales_order_line_id, w.kit_wo_no)
+                     (SELECT job_order_no(job_line_id(w.sales_order_line_id, w.split_from_wo_no), w.kit_wo_no)
                       FROM works_orders w WHERE w.wo_no = l.works_order_no)),
             order_change, 'purchaseOrder', l.po_no::text)
   FROM purchase_order_lines l WHERE l.id = line_id;

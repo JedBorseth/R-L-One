@@ -40,19 +40,22 @@ SELECT record_history('quote_requests');
 -- Comments, watching and files on a request, as on the other records.
 ALTER TABLE comments DROP CONSTRAINT comments_record_kind_check;
 ALTER TABLE comments ADD CONSTRAINT comments_record_kind_check CHECK (record_kind IN (
-  'customer', 'supplier', 'spec', 'quote', 'salesOrder', 'job',
-  'purchaseOrder', 'despatch', 'invoice', 'trip', 'complaint', 'quoteRequest'));
+  'customer', 'supplier', 'spec', 'quote', 'salesOrder', 'job', 'purchaseOrder', 'despatch',
+  'invoice', 'supplierInvoice', 'goodsReceipt', 'supplierReturn', 'customerReturn', 'trip',
+  'crmTask', 'complaint', 'quoteRequest'));
 ALTER TABLE record_watches DROP CONSTRAINT record_watches_record_kind_check;
 ALTER TABLE record_watches ADD CONSTRAINT record_watches_record_kind_check CHECK (record_kind IN (
-  'customer', 'supplier', 'spec', 'quote', 'salesOrder', 'job',
-  'purchaseOrder', 'despatch', 'invoice', 'trip', 'complaint', 'quoteRequest'));
+  'customer', 'supplier', 'spec', 'quote', 'salesOrder', 'job', 'purchaseOrder', 'despatch',
+  'invoice', 'supplierInvoice', 'goodsReceipt', 'supplierReturn', 'customerReturn', 'trip',
+  'crmTask', 'complaint', 'quoteRequest'));
 
 ALTER TABLE attachments
   ADD COLUMN quote_request_id integer REFERENCES quote_requests (id) ON DELETE CASCADE,
   DROP CONSTRAINT attachments_one_record,
   ADD CONSTRAINT attachments_one_record CHECK (
     num_nonnulls(customer_code, quote_id, spec_id, order_no, wo_no, po_no, supplier_code,
-                 despatch_no, tooling_id, complaint_id, quote_request_id) = 1
+                 despatch_no, tooling_id, purchase_invoice_id, grn_no, supplier_return_id,
+                 customer_return_id, trip_no, crm_task_id, complaint_id, quote_request_id) = 1
   );
 CREATE INDEX attachments_quote_request_idx ON attachments (quote_request_id)
   WHERE quote_request_id IS NOT NULL;

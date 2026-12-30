@@ -1,5 +1,5 @@
 -- Global search (⌘K) finds trips, customer and supplier returns, samples, customer requests,
--- supplier quote requests and complaints. Built as the other kinds are
+-- quote requests, supplier quote requests and complaints. Built as the other kinds are
 -- (20261228170000_search_documents.sql). No document holds who asked for something or a
 -- contact's details: those are hidden from staff without `contacts.view`.
 
@@ -129,6 +129,19 @@ FROM portal_requests r
 JOIN customers c ON c.code = r.customer_code
 LEFT JOIN specs s ON s.id = r.spec_id;
 
+-- What somebody asked us to price. Who at the company asked is left out, as above.
+CREATE VIEW search_quote_request_docs AS
+SELECT r.id, 'quote_request' AS kind, r.id::text AS key, r.id::text AS number,
+       coalesce(c.name, r.company) AS title, r.title AS subtitle,
+       r.customer_code AS account_code,
+       CASE WHEN r.closed_at IS NULL THEN '' ELSE 'closed' END AS status,
+       r.closed_at IS NULL AS is_open,
+       (r.created_at AT TIME ZONE 'America/Vancouver')::date AS doc_date, r.id::bigint AS seq,
+       NULL::text AS number_alt,
+       search_text(concat_ws(' ', r.id, c.code, coalesce(c.name, r.company), r.title)) AS haystack
+FROM quote_requests r
+LEFT JOIN customers c ON c.code = r.customer_code;
+
 CREATE VIEW search_supplier_request_docs AS
 SELECT r.request_no AS id, 'supplier_request' AS kind, r.request_no::text AS key,
        r.request_no::text AS number, s.name AS title,
@@ -169,7 +182,8 @@ DECLARE
   v text;
 BEGIN
   FOREACH v IN ARRAY ARRAY['trip', 'customer_return', 'supplier_return', 'sample',
-                           'customer_request', 'supplier_request', 'complaint'] LOOP
+                           'customer_request', 'quote_request', 'supplier_request',
+                           'complaint'] LOOP
     EXECUTE format($create$
       CREATE FUNCTION %1$I(p_ids integer[]) RETURNS void LANGUAGE plpgsql AS $body$
       BEGIN
@@ -279,6 +293,17 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION search_quote_requests_changed() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    DELETE FROM search_documents WHERE kind = 'quote_request' AND key = OLD.id::text;
+  ELSE
+    PERFORM search_refresh_quote_request(ARRAY[NEW.id]);
+  END IF;
+  RETURN NULL;
+END
+$$;
+
 CREATE FUNCTION search_supplier_requests_changed() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
@@ -330,6 +355,8 @@ BEGIN
     ('portal_requests', 'portal_requests',
       ARRAY['kind', 'customer_code', 'status', 'description', 'customer_ref', 'customer_po',
             'dimensions', 'spec_id', 'order_no']),
+    ('quote_requests', 'quote_requests',
+      ARRAY['customer_code', 'company', 'title', 'closed_at']),
     ('supplier_requests', 'supplier_requests',
       ARRAY['supplier_code', 'sent_at', 'replied_on', 'cancelled_at']),
     ('supplier_request_items', 'supplier_request_items',
@@ -373,6 +400,8 @@ BEGIN
     WHERE s.customer_code = NEW.code));
   PERFORM search_refresh_customer_request(ARRAY(
     SELECT id FROM portal_requests WHERE customer_code = NEW.code));
+  PERFORM search_refresh_quote_request(ARRAY(
+    SELECT id FROM quote_requests WHERE customer_code = NEW.code));
   PERFORM search_refresh_complaint(ARRAY(
     SELECT id FROM complaints WHERE customer_code = NEW.code));
   RETURN NULL;
@@ -550,5 +579,6 @@ SELECT search_refresh_customer_return(ARRAY(SELECT id FROM customer_returns));
 SELECT search_refresh_supplier_return(ARRAY(SELECT id FROM supplier_returns));
 SELECT search_refresh_sample(ARRAY(SELECT id FROM spec_samples));
 SELECT search_refresh_customer_request(ARRAY(SELECT id FROM portal_requests));
+SELECT search_refresh_quote_request(ARRAY(SELECT id FROM quote_requests));
 SELECT search_refresh_supplier_request(ARRAY(SELECT request_no FROM supplier_requests));
 SELECT search_refresh_complaint(ARRAY(SELECT id FROM complaints));

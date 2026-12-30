@@ -32,7 +32,7 @@ sidebar, or **Jump to…** in the top bar.
 - **Records** by number, name or reference: customers, sales orders, jobs, quotes, items,
   purchase orders, BOLs, invoices, suppliers, stock parts, contacts, goods received,
   supplier invoices, dies and printing plates, trips and collection trips, customer and supplier
-  returns, samples, customer requests, supplier quote requests and complaints. Type at least two characters, or one digit. `#300123` is read as 300123.
+  returns, samples, customer requests, quote requests, supplier quote requests and complaints. Type at least two characters, or one digit. `#300123` is read as 300123.
   Two characters find a code or number typed in full anywhere, but anything else only among
   the newest records of each kind; type a third to search them all. What a customer calls an
   item (its customer ref, "BOX32") finds the item, its quotes and the orders for it. A customer PO
@@ -70,7 +70,7 @@ Start with a kind's word and a space:
 | `trip 12`, `rt 12` | Trips and collection trips |
 | `return …` | Customer and supplier returns |
 | `sample …` | Samples |
-| `request …` | Customer requests and supplier quote requests |
+| `request …` | Customer requests, quote requests and supplier quote requests |
 | `complaint …` | Complaints |
 
 A one-letter word only counts before a number, so "o ring" still searches for "o ring".

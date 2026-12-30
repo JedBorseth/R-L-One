@@ -3,6 +3,7 @@ import type { UseNavigateResult } from "@tanstack/react-router";
 import {
   BoxesIcon,
   CalculatorIcon,
+  ClipboardListIcon,
   ContactIcon,
   DiamondIcon,
   FactoryIcon,
@@ -183,6 +184,13 @@ export const recordKinds: { readonly [Kind in SearchKind]: RecordKind } = {
     icon: InboxIcon,
     statusKind: "customerRequest",
     open: (navigate, { key }) => navigate({ to: "/customer-requests/$id", params: { id: key } }),
+  },
+  quote_request: {
+    heading: "Quote requests",
+    icon: ClipboardListIcon,
+    statusKind: "quoteRequest",
+    open: (navigate, { key }) =>
+      navigate({ to: "/quote-requests/$requestNo", params: { requestNo: key } }),
   },
   supplier_request: {
     heading: "Supplier quote requests",

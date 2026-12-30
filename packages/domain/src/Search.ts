@@ -29,6 +29,7 @@ export const SEARCH_KINDS = [
   "supplier_return",
   "sample",
   "customer_request",
+  "quote_request",
   "supplier_request",
   "complaint",
 ] as const;
@@ -64,6 +65,7 @@ export const SEARCH_KIND_PERMISSIONS: { readonly [Kind in SearchKind]: Permissio
   supplier_return: "purchasing.view",
   sample: "estimating.view",
   customer_request: "sales.view",
+  quote_request: "sales.view",
   supplier_request: "purchasing.view",
   complaint: "orders.view",
 };

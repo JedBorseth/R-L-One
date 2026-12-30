@@ -88,6 +88,7 @@ export const orderProgresses = [
 export const customerMergeRecords = [
   "orders",
   "quotes",
+  "quoteRequests",
   "items",
   "bols",
   "invoices",
