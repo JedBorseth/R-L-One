@@ -61,9 +61,14 @@ export function useMadePdf<I>(input: I | null, make: (input: I) => Promise<MadeP
   return input === null ? { status: "making" } : state;
 }
 
+/** How long Print waits for the viewer's load event before it opens up regardless. */
+const SHOW_WAIT_MS = 2_000;
+
 /**
  * What a print page shows of `pdf`: `download` and `print` for its actions, `frame` for its
- * body. Print waits until the viewer has shown the PDF, or it would print a blank.
+ * body. Print waits until the viewer has shown the PDF, or it would print a blank; where the
+ * frame never says it has loaded (headless Chromium shows no viewer), Print opens up after
+ * SHOW_WAIT_MS anyway.
  */
 export function usePdfViewer(
   pdf: PdfState,
@@ -82,6 +87,11 @@ export function usePdfViewer(
   const frame = useRef<HTMLIFrameElement>(null);
   const [shown, setShown] = useState<string | null>(null);
   const url = pdf.status === "ready" ? pdf.url : null;
+  useEffect(() => {
+    if (url === null) return;
+    const wait = setTimeout(() => setShown(url), SHOW_WAIT_MS);
+    return () => clearTimeout(wait);
+  }, [url]);
   return {
     download: <DownloadPdfButton url={url} fileName={fileName} />,
     print: (

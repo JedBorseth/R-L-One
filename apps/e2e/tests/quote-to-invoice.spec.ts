@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { printCount, stubPrint } from "./print-helpers.ts";
 import {
   acquireQuotingSettingsLock,
@@ -315,11 +316,11 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await page.getByRole("tab", { name: "Details" }).click();
 
     await page.getByRole("link", { name: "Print", exact: true }).click();
-    const document = page.getByRole("article", { name: `Purchase order ${poNo}` });
-    await expect(document).toBeVisible({ timeout: 30_000 });
-    await expect(document).toContainText(setup.mill.name);
-    await page.getByRole("button", { name: "Print" }).click();
-    expect(await printCount(page)).toBe(1);
+    // The PO is a PDF: Print prints the PDF's frame, not the page (pdf-frame.tsx).
+    const { text: poText } = await downloadPdf(page);
+    expect(poText).toContain(`Please quote PO ${poNo} on`);
+    expect(poText).toContain(setup.mill.name);
+    await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
     await page.getByRole("button", { name: "Mark as sent" }).click();
     const sent = page.getByRole("dialog", { name: `Mark PO ${poNo} as sent` });
     await sent.getByLabel("To").fill("orders@zz.example");

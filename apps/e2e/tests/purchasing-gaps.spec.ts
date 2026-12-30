@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -211,11 +212,11 @@ test("prints a PO, marks it sent and shows who raised it", async ({ page, reques
 
   await page.getByRole("link", { name: "Print", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/purchasing/${po.poNo}/print$`));
-  const document = page.getByRole("article", { name: `Purchase order ${po.poNo}` });
-  await expect(document).toBeVisible({ timeout: 30_000 });
-  await expect(document).toContainText(supplier.name);
-  await expect(document).toContainText("120 sheets");
-  await expect(document).toContainText("ZZ deliver to dock 2");
+  const { text } = await downloadPdf(page);
+  expect(text).toContain(`Please quote PO ${po.poNo} on`);
+  expect(text).toContain(supplier.name);
+  expect(text).toContain("120 sheets");
+  expect(text).toContain("ZZ deliver to dock 2");
 
   await page.getByRole("button", { name: "Mark as sent" }).click();
   const dialog = page.getByRole("dialog", { name: `Mark PO ${po.poNo} as sent` });
