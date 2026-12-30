@@ -8,7 +8,8 @@ each phone or computer where they turned notifications on. RL One can be install
 (a PWA) for that. The bell also carries CRM follow-ups: someone given a follow-up by somebody
 else is told, and each working morning everyone is reminded of the follow-ups that fell due
 ([Follow-ups](#follow-ups)). Anyone can also [watch](#watching) a record, to hear of every
-comment and key change on it, and each person chooses [what they are told](#settings).
+comment and key change on it, and each person chooses [what they are told](#settings). An admin can send
+[an alert to everyone](#alerts-to-everyone).
 
 ## Comments
 
@@ -169,9 +170,10 @@ Never whoever did it, never a disabled account, and never anyone who can't open 
 Each person sets what they are told about, for themselves: **Notification settings**, from the
 gear on the bell, their name at the bottom of the sidebar, or ⌘K. One row for each kind of
 notification (mentions, replies, comments on records you watch, changes to records you watch,
-follow-ups given, follow-ups due, problems, quote approvals, new jobs, customer requests), each with two switches: the **bell**, and **push** to their
-devices, which needs the bell on. Everything starts on. Mentions always reach the bell and only
-their push turns off, so nobody misses being asked something directly.
+follow-ups given, follow-ups due, problems, quote approvals, new jobs, customer requests, alerts to everyone), each with two switches: the **bell**, and **push** to their
+devices, which needs the bell on. Everything starts on. Mentions and alerts always reach the bell and only
+their push turns off (`ALWAYS_ON_BELL`), so nobody misses being asked something directly or what
+everyone should see.
 
 **Watch records automatically when I…** create one (quotes, sales orders and items), comment on
 one, or get a new sales order from one of my customers: all start off. The last is offered only to
@@ -273,6 +275,26 @@ Only people who may accept that kind of request are told (`estimating.edit` for 
 or declines it, the unread notices go. **Customer requests** is its own row in the settings.
 `apps/server/src/portal-requests/RequestNotices.ts`.
 
+## Alerts to everyone
+
+An admin tells everybody something on **Setup › Alerts to everyone** (`/setup/alerts`,
+`users.manage`): a message of up to 500 characters, from their own name or from **SYSTEM**.
+
+- **Who gets it.** Everyone with a role whose account isn't disabled, whatever their roles, and
+  the sender too, so they see what everyone else sees.
+- **From SYSTEM**, the notification has no actor, so nothing anybody gets says who sent it. The
+  alert itself keeps that (`staff_alerts.sent_by`), and admins see it in the list of alerts sent.
+- **It has no page.** The bell and the push show the whole message, its `path` is empty, and
+  clicking it only marks it read; clicking the push brings RL One to the front where it was. The
+  toast in an open RL One stays until it is closed, or the alert is read anywhere.
+- **It can't be taken back**, so the screen asks first, and Claude can't send one
+  ([mcp.md](mcp.md#left-to-the-screens)).
+- **Read by** counts from the unread notifications left, since read ones are deleted in time.
+
+`apps/server/src/notifications/StaffAlerts.ts`. Tests roll their alerts back: one that was saved
+would reach the staff of every other test. A message for the machines' tablets alone is a notice
+to the floor (`sendFloorNotice`).
+
 ## The bell
 
 The bell at the top right shows how many notifications are unread and lists the latest 30,
@@ -343,9 +365,10 @@ The service worker caches nothing: RL One always needs the network.
 | Follow-ups given and due | `apps/server/src/notifications/TaskNotices.ts`; the morning run is a Cron Trigger in `apps/server/src/worker.ts` |
 | Quote approvals | `apps/server/src/quoting/ApprovalNotices.ts`, on the same morning run |
 | Customer requests | `apps/server/src/portal-requests/RequestNotices.ts` |
-| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql`, `20270210033243_quote_approval_notices.sql`, `20270211014032_customer_merge_and_notices.sql` |
+| Alerts to everyone | `apps/server/src/notifications/StaffAlerts.ts`, `apps/web/src/routes/_staff/setup/alerts.tsx` |
+| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql`, `20270210033243_quote_approval_notices.sql`, `20270211014032_customer_merge_and_notices.sql`, `20270211080012_staff_alerts.sql` |
 | Comment thread, mention box, buttons | `apps/web/src/components/comments/` |
 | Watch button, stars on lists, settings | `apps/web/src/components/watching/`, `components/app/notification-settings.tsx` |
 | Bell, PWA start-up | `apps/web/src/components/app/notification-bell.tsx`, `use-pwa.ts` |
 | Browser push | `apps/web/src/lib/push.ts`, `apps/web/public/sw.js` |
-| Tests | `apps/server/test/notifications.test.ts`, `follow-up-reminders.test.ts`, `watching.test.ts`, `order-following.test.ts`, `quote-approvals.test.ts`, `portal-requests.test.ts`, `apps/e2e/tests/comments.spec.ts`, `watching.spec.ts`, `order-following.spec.ts` |
+| Tests | `apps/server/test/notifications.test.ts`, `follow-up-reminders.test.ts`, `watching.test.ts`, `order-following.test.ts`, `quote-approvals.test.ts`, `portal-requests.test.ts`, `staff-alerts.test.ts`, `apps/e2e/tests/comments.spec.ts`, `watching.spec.ts`, `order-following.spec.ts`, `staff-alerts.spec.ts` |

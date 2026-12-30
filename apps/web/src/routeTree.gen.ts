@@ -118,6 +118,7 @@ import { Route as StaffReportsUnallocatedPurchaseReceiptsRouteImport } from './r
 import { Route as StaffReportsWasteRouteImport } from './routes/_staff/reports/waste'
 import { Route as StaffReturnsIndexRouteImport } from './routes/_staff/returns/index'
 import { Route as StaffReturnsReturnNoRouteImport } from './routes/_staff/returns/$returnNo'
+import { Route as StaffSetupAlertsRouteImport } from './routes/_staff/setup/alerts'
 import { Route as StaffSetupBoardPricesRouteImport } from './routes/_staff/setup/board-prices'
 import { Route as StaffSetupCalendarRouteImport } from './routes/_staff/setup/calendar'
 import { Route as StaffSetupCodesRouteImport } from './routes/_staff/setup/codes'
@@ -777,6 +778,11 @@ const StaffReturnsReturnNoRoute = StaffReturnsReturnNoRouteImport.update({
   path: '/returns/$returnNo',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffSetupAlertsRoute = StaffSetupAlertsRouteImport.update({
+  id: '/setup/alerts',
+  path: '/setup/alerts',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffSetupBoardPricesRoute = StaffSetupBoardPricesRouteImport.update({
   id: '/setup/board-prices',
   path: '/setup/board-prices',
@@ -1317,6 +1323,7 @@ export interface FileRoutesByFullPath {
   '/reports/unallocated-purchase-receipts': typeof StaffReportsUnallocatedPurchaseReceiptsRoute
   '/reports/waste': typeof StaffReportsWasteRoute
   '/returns/$returnNo': typeof StaffReturnsReturnNoRoute
+  '/setup/alerts': typeof StaffSetupAlertsRoute
   '/setup/board-prices': typeof StaffSetupBoardPricesRoute
   '/setup/calendar': typeof StaffSetupCalendarRoute
   '/setup/codes': typeof StaffSetupCodesRoute
@@ -1511,6 +1518,7 @@ export interface FileRoutesByTo {
   '/reports/unallocated-purchase-receipts': typeof StaffReportsUnallocatedPurchaseReceiptsRoute
   '/reports/waste': typeof StaffReportsWasteRoute
   '/returns/$returnNo': typeof StaffReturnsReturnNoRoute
+  '/setup/alerts': typeof StaffSetupAlertsRoute
   '/setup/board-prices': typeof StaffSetupBoardPricesRoute
   '/setup/calendar': typeof StaffSetupCalendarRoute
   '/setup/codes': typeof StaffSetupCodesRoute
@@ -1707,6 +1715,7 @@ export interface FileRoutesById {
   '/_staff/reports/unallocated-purchase-receipts': typeof StaffReportsUnallocatedPurchaseReceiptsRoute
   '/_staff/reports/waste': typeof StaffReportsWasteRoute
   '/_staff/returns/$returnNo': typeof StaffReturnsReturnNoRoute
+  '/_staff/setup/alerts': typeof StaffSetupAlertsRoute
   '/_staff/setup/board-prices': typeof StaffSetupBoardPricesRoute
   '/_staff/setup/calendar': typeof StaffSetupCalendarRoute
   '/_staff/setup/codes': typeof StaffSetupCodesRoute
@@ -1903,6 +1912,7 @@ export interface FileRouteTypes {
     | '/reports/unallocated-purchase-receipts'
     | '/reports/waste'
     | '/returns/$returnNo'
+    | '/setup/alerts'
     | '/setup/board-prices'
     | '/setup/calendar'
     | '/setup/codes'
@@ -2097,6 +2107,7 @@ export interface FileRouteTypes {
     | '/reports/unallocated-purchase-receipts'
     | '/reports/waste'
     | '/returns/$returnNo'
+    | '/setup/alerts'
     | '/setup/board-prices'
     | '/setup/calendar'
     | '/setup/codes'
@@ -2292,6 +2303,7 @@ export interface FileRouteTypes {
     | '/_staff/reports/unallocated-purchase-receipts'
     | '/_staff/reports/waste'
     | '/_staff/returns/$returnNo'
+    | '/_staff/setup/alerts'
     | '/_staff/setup/board-prices'
     | '/_staff/setup/calendar'
     | '/_staff/setup/codes'
@@ -3179,6 +3191,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffReturnsReturnNoRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/setup/alerts': {
+      id: '/_staff/setup/alerts'
+      path: '/setup/alerts'
+      fullPath: '/setup/alerts'
+      preLoaderRoute: typeof StaffSetupAlertsRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/setup/board-prices': {
       id: '/_staff/setup/board-prices'
       path: '/setup/board-prices'
@@ -3851,6 +3870,7 @@ interface StaffRouteChildren {
   StaffReportsUnallocatedPurchaseReceiptsRoute: typeof StaffReportsUnallocatedPurchaseReceiptsRoute
   StaffReportsWasteRoute: typeof StaffReportsWasteRoute
   StaffReturnsReturnNoRoute: typeof StaffReturnsReturnNoRoute
+  StaffSetupAlertsRoute: typeof StaffSetupAlertsRoute
   StaffSetupBoardPricesRoute: typeof StaffSetupBoardPricesRoute
   StaffSetupCalendarRoute: typeof StaffSetupCalendarRoute
   StaffSetupCodesRoute: typeof StaffSetupCodesRoute
@@ -4039,6 +4059,7 @@ const StaffRouteChildren: StaffRouteChildren = {
     StaffReportsUnallocatedPurchaseReceiptsRoute,
   StaffReportsWasteRoute: StaffReportsWasteRoute,
   StaffReturnsReturnNoRoute: StaffReturnsReturnNoRoute,
+  StaffSetupAlertsRoute: StaffSetupAlertsRoute,
   StaffSetupBoardPricesRoute: StaffSetupBoardPricesRoute,
   StaffSetupCalendarRoute: StaffSetupCalendarRoute,
   StaffSetupCodesRoute: StaffSetupCodesRoute,

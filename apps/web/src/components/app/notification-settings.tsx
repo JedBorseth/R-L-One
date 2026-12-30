@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  alwaysOnBell,
   channelsFor,
   NOTIFICATION_KINDS,
   type NotificationChannels,
@@ -74,6 +75,10 @@ const KINDS: { readonly [Kind in NotificationKind]: { label: string; hint: strin
   request: {
     label: "Customer requests",
     hint: "One of your customers asks for a quote or a repeat order from their status page. Sales staff with no rep code hear of every customer's.",
+  },
+  alert: {
+    label: "Alerts to everyone",
+    hint: "An admin tells everybody something. Always on in the bell.",
   },
 };
 
@@ -159,7 +164,7 @@ function SettingsForm({ saved }: { readonly saved: NotificationSettings }) {
                   <Switch
                     aria-label={`${label}: bell`}
                     checked={channels.bell}
-                    disabled={kind === "mention"}
+                    disabled={alwaysOnBell(kind)}
                     onCheckedChange={(bell) => set({ bell })}
                   />
                 </span>

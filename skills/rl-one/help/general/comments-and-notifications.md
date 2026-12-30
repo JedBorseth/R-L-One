@@ -74,16 +74,16 @@ it, or **Stop** to stop watching it.
 1. Click the bell, then the gear (**Notification settings**).
 2. Each row is one kind of news: **Mentions**, **Replies**, **Comments on records you watch**,
    **Changes to records you watch**, **Follow-ups given to you**, **Follow-ups due**,
-   **Problems** (on the shop floor, and with deliveries), **New jobs**, **Quote approvals** and
-   **Customer requests**. Switch
+   **Problems** (on the shop floor, and with deliveries), **New jobs**, **Quote approvals**,
+   **Customer requests** and **Alerts to everyone**. Switch
    **Bell** and **Push** on or off; each click saves. Push is your phone and computer, and needs
    Bell on.
 3. Under **Watch records automatically when I…**, choose to watch every quote, sales order and
    item you create, or every record you comment on. If an admin linked you to a rep, you can also
    watch each new sales order of your customers. All are off until you turn them on.
 
-Mentions always show on the bell, so nobody misses being asked something; you can only turn their
-push off. The settings are yours alone and follow you to any computer.
+Mentions and alerts to everyone always show on the bell, so nobody misses them; you can only turn
+their push off. The settings are yours alone and follow you to any computer.
 
 ### Turn on notifications on your phone or computer
 
@@ -145,6 +145,8 @@ Edge show an install button in the address bar.
   was short, damaged or refused, and anyone watching the BOL or the order. With none of those,
   everyone in Sales / CSR is told. See
   [Deliveries with a problem](../despatch-finance/deliveries-with-a-problem.md).
+- **Alerts to everyone** come from an admin ("Alert from SYSTEM"). The bell shows the whole message;
+  click it to mark it read. See [Alerts to everyone](alerts-to-everyone.md).
 - **A sample you asked for** reaches the bell when its job is completed, without watching the item.
   See [Request a sample](../estimating/request-a-sample.md).
 - Notifications show up in an open RL One tab within a second or two, as a pop-up at the bottom

@@ -988,18 +988,21 @@ staff; it holds names only and locks nobody out.
 ### Notifications: `NotificationRpcs`
 
 The bell, and push notifications to the browsers where each user turned them on
-([notifications.md](notifications.md)). Each user reads and changes only their own.
+([notifications.md](notifications.md)). Each user reads and changes only their own; admins also
+send alerts to everyone.
 
 | RPC | What |
 | --- | --- |
 | `listNotifications` | The user's notifications, newest first, a page at a time, and how many are unread. |
 | `markNotificationsRead` | Marks the given notifications read, or all of them. |
 | `getNotificationSettings` | What the user is told about: each kind of notification on the bell and as a push, and what they watch automatically. |
-| `setNotificationSettings` | Changes any of those; what is left out stays. Mentions stay on the bell. |
+| `setNotificationSettings` | Changes any of those; what is left out stays. Mentions and alerts to everyone stay on the bell. |
 | `getPushSetup` | RL One's public VAPID key, for a browser to subscribe with. Made the first time it is asked for. |
 | `subscribePush` | Sends the user's notifications to this browser too. Only the browsers' own push services (Google, Mozilla, Apple, Microsoft) are accepted. |
 | `unsubscribePush` | Stops sending to this browser. |
 | `sendTestPush` | Sends a test notification to this browser. |
+| `listStaffAlerts` | The latest 100 alerts sent to everyone, newest first: who each showed as from, who sent it, and how many have yet to read it. Admins only (`users.manage`). |
+| `sendStaffAlert` | Sends an alert to everyone with a role who isn't disabled, from SYSTEM or from the admin by name. Admins only. It can't be taken back. |
 
 ### Watching: `WatchRpcs`
 

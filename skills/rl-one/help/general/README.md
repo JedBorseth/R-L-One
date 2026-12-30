@@ -24,7 +24,7 @@ The sidebar groups every screen by area. Each area has its own section of this g
 | Purchasing, Inventory | Suppliers, purchase orders, board to order, board decisions, goods received, supplier invoices; inventory, board inventory, pallets, locations, stocktakes | [Purchasing and stock](../purchasing-stock/README.md) |
 | Delivery and invoicing, Finance | Shipping, BOLs, returns, trips, driver mode, invoices, accounting periods, invoice export, credit overrides | [Delivery and finance](../despatch-finance/README.md) |
 | Reports | Exports, and the order, purchasing, production and stock reports | [Reports](reports.md) |
-| Setup | Code tables, company, document numbers, board and quoting setup, machines, transport, calendar, users and roles | [Setup](#setup) below, and each area |
+| Setup | Code tables, company, document numbers, board and quoting setup, machines, transport, calendar, users and roles, alerts to everyone | [Setup](#setup) below, and each area |
 
 You only see the screens your roles let you open. If something in this guide isn't in your
 sidebar, see [Roles and permissions](roles-and-permissions.md).
@@ -82,6 +82,7 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
   [disable or enable](disable-a-user.md), [user preferences](user-preferences.md),
   [access hours](access-hours.md), [preview as a role](preview-as-a-role.md),
   [activity log](access-activity-log.md)
+- [Alerts to everyone](alerts-to-everyone.md)
 
 ## Words
 

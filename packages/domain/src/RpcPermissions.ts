@@ -93,6 +93,9 @@ export const RPC_PERMISSIONS = {
   sendTestPush: "signedIn",
   getNotificationSettings: "signedIn",
   setNotificationSettings: "signedIn",
+  // Alerts to everyone: only admins send them (`users.manage` is the admin-only permission).
+  listStaffAlerts: "users.manage",
+  sendStaffAlert: "users.manage",
   // Watching a record: the handlers refuse kinds the user can't open.
   getRecordWatch: "signedIn",
   setRecordWatch: "signedIn",
@@ -1110,6 +1113,7 @@ export const READS_ON_WRITE_PERMISSION = [
   "listAccessAudit",
   "listExpectedStaff",
   "listOrderItems",
+  "listStaffAlerts",
   "listStaffMembers",
   "manualInvoiceLineDefaults",
   "previewCustomerMerge",

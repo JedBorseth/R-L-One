@@ -1,4 +1,5 @@
 import {
+  ALWAYS_ON_BELL,
   DEFAULT_NOTIFICATION_SETTINGS,
   type NotificationSettings,
   NotificationSettingsPatch,
@@ -64,13 +65,17 @@ export class NotificationSettingsRepo extends Context.Service<
         userId: string,
         patch: NotificationSettingsPatch,
       ) {
-        // Mentions stay on in the bell. Merged in the database, so two changes sent together
+        // Mentions and alerts stay on in the bell. Merged in the database, so two changes sent together
         // both hold; `updated_by` stays the admin who set the rest of the preferences.
-        const changes = JSON.stringify(
-          patch.mention === undefined
-            ? patch
-            : { ...patch, mention: { ...patch.mention, bell: true } },
-        );
+        const changes = JSON.stringify({
+          ...patch,
+          ...Object.fromEntries(
+            ALWAYS_ON_BELL.flatMap((kind) => {
+              const channels = patch[kind];
+              return channels === undefined ? [] : [[kind, { ...channels, bell: true }]];
+            }),
+          ),
+        });
         yield* sql`
           INSERT INTO staff_preferences (user_id, notifications, updated_by)
           VALUES (${userId}, ${changes}::jsonb, ${userId})
