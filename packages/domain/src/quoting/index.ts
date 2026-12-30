@@ -41,6 +41,7 @@ import {
   partitionMachinesOn,
   withOtherAssembly,
 } from "./types/partition.ts";
+import { rollEngine } from "./types/roll.ts";
 import { sheeterEngine } from "./types/sheeter.ts";
 import type {
   BaseInputs,
@@ -83,6 +84,7 @@ export * from "./types/lamination-die-cut.ts";
 export * from "./types/lamination-die-sheet.ts";
 export * from "./types/lamination-gluing.ts";
 export * from "./types/partition.ts";
+export * from "./types/roll.ts";
 export * from "./types/sheeter.ts";
 export type * from "./types.ts";
 
@@ -270,6 +272,7 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
       ),
     ),
   ),
+  roll: withPiecesPerPallet(priced(withJobPrint(rollEngine))),
   lamination: laminated(laminationEngine, {
     sheet: laminationSheetType,
     joints: (inputs) => (inputs.outer.twoSheets ? 2 : 1),

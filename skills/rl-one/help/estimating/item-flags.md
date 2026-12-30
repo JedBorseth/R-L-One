@@ -30,7 +30,7 @@ Setup → Board and styles → **Item flags** (Setup starts folded in the sideba
 ## Give a flag to an item type
 
 **Flags by item type** lists every quote sheet type (Slotted boxes, Pads, Trays, 5-panel wraps,
-Specialty boxes, Die cut, Partitions, Sheeter & laminating, Laminated, Custom laminated, Kitted,
+Specialty boxes, Die cut, Partitions, Sheeter & laminating, Rolls, Laminated, Custom laminated, Kitted,
 Custom). Click a flag on a type's row to give it to that type; click it again to take it off.
 Every item of that type shows the flag straight away. A type can have up to six flags.
 

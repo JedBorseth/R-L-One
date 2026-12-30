@@ -322,6 +322,19 @@ const gen = (r: Rng) => {
       laminate: rnd() < 0.3,
       columns: qtys(),
     }),
+    roll: (i) => ({
+      ...i,
+      rollW: rr(6, 84, 0.125),
+      lengthFt: rr(50, 5000, 1),
+      pricedBy: pick(["roll", "inch", "msf", "ton"]),
+      cost: rr(0.5, 900, 0.01),
+      currency: pick(["CAD", "USD"]),
+      weightPerMSF: rr(20, 160, 1),
+      ...(rnd() < 0.3 ? { rollWeight: rr(5, 900, 1) } : {}),
+      freight: pick([0, 0, 120]),
+      marginPct: pick([35, 30, 27]),
+      columns: qtys(),
+    }),
     lamination: (i) => {
       const L = rr(4, 40, 0.0625);
       const W = rr(3, 30, 0.0625);

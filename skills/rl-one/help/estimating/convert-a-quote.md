@@ -29,7 +29,8 @@ requote. Greyed while the quote still needs approval or AI checking.
    least one). Their prices are pinned, so a later recost keeps them.
 3. **The job**:
    - **Supply**: Make it here, Buy it in, receive into stock, or Buy it in, the supplier ships it.
-     A bought-in item has no board or route and its order line goes to purchasing.
+     A bought-in item has no board or route and its order line goes to purchasing. A
+     [roll](quote-a-roll.md) is always bought in, so it has no **Make it here**.
    - **Board**: the board the job is cut from. Matches for the quoted board are listed first. If "No
      RL One board matches it", pick one: without it the job can't reach Board to order. For a board
      [typed on the quote](use-a-board-that-isnt-listed.md), **Add it to the board list** (Quoting,

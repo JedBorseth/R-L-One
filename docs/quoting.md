@@ -155,7 +155,7 @@ gross-profit % on the inputs (`gpPct`); selling price = cost ÷ (1 − gp).
 **Gross profit per break** (RL One, not rl-erp, which has one margin a quote). `gpByCol` on any
 quote's inputs holds a gross profit for single price breaks by column key (`q1000`, `s20000`,
 `small`); a break not listed takes the quote's own (`breakGp` in `common.ts`): `gpPct` on box
-quotes and partitions, `marginPct` on laminated, kitted and custom ones, and the sheeter's
+quotes and partitions, `marginPct` on laminated, roll, kitted and custom ones, and the sheeter's
 `markupPct`, a markup that a break's own gross profit replaces. Every column says the one it was
 priced at (`CalcColumn.gpPct`). A quote with none leaves `gpByCol` out of its inputs
 (`gpByColIfAny`), so one saved before its type took them reads back as it was saved. Changing the
@@ -320,8 +320,8 @@ The quote's **Board and costing** tab has it as the **Board prices** panel, one 
 board the quote prices from the books (`quoteBoards`, `quoting/quote-boards.ts`): one on the box
 types and corrugated partitions, one a piece on laminated quotes, a layer on custom laminated ones
 and a board line on custom ones, each named ("Board prices: Outer piece") and read on that board's
-own sheets. Chipboard partitions and sheeter quotes buy rolls and kitted ones no board, so they
-have none; nor does hex. Supplier prices are costs: the panel needs `prices.view` and `costs.view`.
+own sheets. Chipboard partitions, sheeter and roll quotes buy rolls and kitted ones no board, so
+they have none; nor does hex. Supplier prices are costs: the panel needs `prices.view` and `costs.view`.
 
 - **Every supplier's prices.** Each active book that can make the board, cheapest first (the
   ranking Auto uses), with every one of its tiers: label, $/MSF in CAD (and US$ for USD books)
@@ -394,7 +394,7 @@ lands on real machines. Every rate table picks it from Setup's active machines
 **Rates copied onto a quote** (`quoting/copied-rates.ts`). Most rates are read from Setup each time
 a quote is priced. Some are copied onto a new quote so an estimator can change them for the job: a
 partition's chipboard prices, a sheeter quote's roll price, weight, convert, transport and
-laminating charges, the laminator's crew, rates, speed, set-up and spoilage, and the kitting labour
+laminating charges, the supplier's price and weight on a roll quote, the laminator's crew, rates, speed, set-up and spoilage, and the kitting labour
 rate. Opening and saving a quote keep its copies. Quoting the job again takes today's: a requote
 (whichever prices it starts from), **Duplicate**, **Recost items** and an item's own costing call
 the engine's `atTodaysRates`.
@@ -870,7 +870,8 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
   order raised with it ships there. The dialog shows the customer's credit status and raises
   no order for an account on stop.
 - **Bought in.** "Buy it in" makes a bought-in spec (receive to stock, or the supplier ships)
-  with no board or route, so its order line raises no job.
+  with no board or route, so its order line raises no job. It keeps no costing: it has a
+  supplier's price instead. A roll is always bought in ("Rolls" below).
 - **What it was costed from.** The quote's engine inputs become the item's costing
   (`spec_costings`), at the quantities the item takes, whatever the quote's type. See "Costing a
   spec".
@@ -1264,15 +1265,16 @@ A quote is not sent, won or converted without its size or its material's price, 
 
 - *Its size* (`missingQuoteSize`, `quoting/quote-size.ts`): the box's length, width and depth as its
   style needs them, a partition's three sizes (a pad's two), a sheeter quote's sheet, a laminated
-  quote's box, or its blank when quoted by the blank, a custom laminated quote's blank. A custom
+  quote's box, or its blank when quoted by the blank, a custom laminated quote's blank, a roll's
+  width and length. A custom
   quote needs its inside size only as an RSC, HSC, FOL or tray: anything else can be quoted
   free-form. A kitted quote has none.
 - *Its material's price* (`CalcColumn.unpriced`): a board no book sells, chipboard at $0/MSF, roll
-  stock with no cost per ton or weight.
+  stock with no cost per ton or weight, a roll with no supplier's price.
 
 ### Printing on a partition or sheet
 
-Partitions and sheeter quotes price no printing, but the job can be printed. **Ink colours** records how
+Partitions, sheeter and roll quotes price no printing, but the job can be printed. **Ink colours** records how
 many colours and which (`jobPrint` on the inputs, `withJobPrint`), as a Custom quote's does: they go
 on the customer's copy, the item's colours and the job notes, and add nothing to the price. The
 printing is priced as an extra and the plates as a one-time charge. On a Custom laminated quote the
@@ -1434,7 +1436,7 @@ needs `prices.view`.
   It sits on the quote, not in the engine's inputs: it is never in the unit price, cost, margin or
   total, and changing it sends no approved quote back for approval. **Pallet charge** in the facts
   is whole pallets × price for each quantity, by the pieces per pallet the type works out (boxes,
-  partitions) or the ones typed on the quote (laminated, custom laminated, sheeter, kitted, custom;
+  partitions) or the ones typed on the quote (laminated, custom laminated, sheeter, rolls, kitted, custom;
   `withPiecesPerPallet`). With none it is the price alone.
 - **The customer's copy** prints "Pallets (extra)" ("40 × 48 pallets (extra)" with a size), the
   price per pallet, and the pallets and amount for each quantity sent when pieces per pallet is
@@ -1673,6 +1675,37 @@ converts the weight to the area and length it holds.
   **Raise roll PO**. Buying for stock across every job is Roll stock to order
   ([roll-stock.md](roll-stock.md)): a full truck per supplier from each width's minimum, open job
   demand, stock and open roll POs.
+
+### Rolls
+
+A roll sold as a roll: single face, kraft paper, bubble, chipboard, linerboard. rl-erp had no sheet
+for it, so rolls were quoted by hand; the **Rolls** type (`quoting/types/roll.ts`) is RL One's own.
+RL buys a roll in finished and sells it on, so the quote is the supplier's price at a margin.
+
+    supplier's price a roll = price                            (priced by the roll)
+                            = price × width in                 (by the inch of width, for the length)
+                            = price × MSF of the roll          (by the MSF)
+                            = price × lb of the roll ÷ 2,000   (by the ton)
+    lb of the roll          = as typed, else MSF × lb per MSF
+    cost a roll             = (supplier's price + shipping in ÷ rolls ordered) × buying rate if US$
+    price a roll            = cost ÷ (1 − margin), to the cent
+
+- **Rates.** It shares the sheeter's table (`ratesKey: "sheeter"`): `rolls`, the rolls Setup keeps a
+  price for, a width or length of 0 meaning any; `rollMarginPct` and `rollColumns` (1, 2, 4, 8 and
+  12). The reference stock the sheeter cuts is offered too, by the ton, so a price is entered once.
+  A quote started from one takes today's price when it is quoted again.
+- **No price of its own.** With no roll on Setup the starting quote has the supplier's price blank,
+  and a roll with none (or no weight, by the ton) is unpriced: it is not sent, won or converted.
+- **By quantity only**, not by MSF: rolls are ordered by count. It has no labour, so no $ an hour.
+- **Always bought in** (`QuoteEngine.boughtIn`). The dialog offers the two ways of buying it in and
+  not **Make it here**; `convertQuote` with no `boughtIn` receives it into stock. The item has no
+  board, blank or roll grade, so it never counts in roll demand. When the quote names a supplier on
+  file (`SpecDraft.boughtFrom`), an order raised with the item, received into stock, saves the
+  supplier's price for its part (`supplier_part_prices`), so Bought-in to order starts with it. That
+  is only when the price is in the currency the supplier bills in, and it leaves out the shipping;
+  the item's internal notes have both either way.
+- **Not from our own rolls.** Chipboard already in Roll stock is held in pounds by width; selling a
+  roll of it is not linked to that stock yet, so it is taken off by a stock adjustment.
 
 ### Laminated quotes
 

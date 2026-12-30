@@ -3,7 +3,7 @@ import type { BaseInputs, QuoteEngine } from "./types.ts";
 
 /**
  * Pieces per pallet on the quote types that work out no pallet (docs/quoting.md, "Pallets"):
- * laminated, sheeter, kitted and custom quotes. Box and partition quotes lay their own pallet
+ * laminated, sheeter, roll, kitted and custom quotes. Box and partition quotes lay their own pallet
  * out and keep its quantity there. Typed on the quote, it says how many pallets each quantity
  * takes, so what a charge per pallet comes to, and goes on the item, which pallet tickets and
  * Pallets to order count by. It does not change the unit price.
@@ -14,6 +14,7 @@ export const TYPED_PALLET_TYPES: ReadonlySet<string> = new Set([
   "lamination",
   "custom_lamination",
   "sheeter",
+  "roll",
   "kitting",
   "custom",
 ]);

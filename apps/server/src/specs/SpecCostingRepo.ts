@@ -121,6 +121,7 @@ export class SpecCostingRepo extends Context.Service<
         diecut: engines.engine("diecut"),
         partition: engines.engine("partition"),
         sheeter: engines.engine("sheeter"),
+        roll: engines.engine("roll"),
         lamination: engines.engine("lamination"),
         custom_lamination: engines.engine("custom_lamination"),
         kitting: engines.engine("kitting"),

@@ -19,7 +19,7 @@ needs `estimating.edit` (Sales / CSR, Order desk, Quoting, Manager, Admin).
 
 **New quote** asks for **Customer**, **Title: what is it?** and **Customer's name for it** (all
 optional, you can fill them in later), then a card per quote type, grouped: Boxes (Slotted boxes, Pads, Trays, 5-panel
-wraps, Specialty boxes), Die cut, Partitions & sheets (Partitions, Sheeter & laminating),
+wraps, Specialty boxes), Die cut, Partitions & sheets (Partitions, Sheeter & laminating, Rolls),
 Laminated & kitted (Laminated, Custom laminated, Kitted) and Other (Custom (free-form)). Picking a card creates the
 draft from a worked example and opens it.
 
@@ -168,10 +168,10 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
 - **Choose from stock…** (custom quotes, on a board line priced from **Price books**): the same
   list; **Use** fills in the sheet size. Check **Outs / sheet** after: it is worked out only for
   the first line, once the quote has a blank (**Suggest blank**).
-- **Ink colours** (custom, partition and sheeter quotes): pick how many colours in **Printed** and name each. They print on the
+- **Ink colours** (custom, partition, sheeter and roll quotes): pick how many colours in **Printed** and name each. They print on the
   customer's copy and go on the item, but add nothing to the price. On a custom quote, cost the
-  printing as an operation, the ink as an extra and the plates as tooling; on a partition or
-  sheeter quote, add the printing under **Extras** and the plates under **Tooling**.
+  printing as an operation, the ink as an extra and the plates as tooling; on a partition,
+  sheeter or roll quote, add the printing under **Extras** and the plates under **Tooling**.
   **Existing die**, under **Tooling &
   freight**, is the number of a die RL already has; a die cut partition has it as **Existing die
   number**.
@@ -288,7 +288,7 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     **On file**, **Customer supplies it**, **Shared cost** (type the customer's share) or
     **One-time**. It prints beside the charge on the customer's copy. On file and customer supplied
     are never charged.
-  - **Pallets and freight** (laminated, sheeter, kitted and custom quotes): **Pieces per pallet**. It says how many
+  - **Pallets and freight** (laminated, sheeter, roll, kitted and custom quotes): **Pieces per pallet**. It says how many
     pallets each quantity takes and what a price per pallet comes to, and goes on
     the item for pallet tickets and Pallets to order. It doesn't change the price each.
   - **Customer's copy**: Quote date, Valid for, Price per, Show delivered price, **Minimum order**,
@@ -303,7 +303,7 @@ On the right, always in view. One row per quantity:
 
 - **Send**: ticked quantities go to the customer. The others stay on the quote for you, for
   approval and for converting, but not on the customer's copy or in the sent log.
-- **Quantity**: type over it, **Add** one, or **×** to remove one. Every type can price by total
+- **Quantity**: type over it, **Add** one, or **×** to remove one. Every type but Rolls can price by total
   square feet instead (**Sq ft**): it starts at the company's bands from Quoting rates (5, 10, 25, 50
   and 100 MSF, and a small run), and each quantity is rounded up to reach its band. Laminated and
   custom quotes use the board the job takes most of. A kitted quote needs **Board in one kit**.
@@ -333,7 +333,7 @@ On the right, always in view. One row per quantity:
   - A bigger pallet: pick **Custom pallet** and type its size (e.g. 48 × 48) and price.
   - It is charged on its own: never in the price each, the margin or the total. **Pallet charge**
     below names the pallet and says how many pallets each quantity takes and what they come to
-    (on laminated, sheeter, kitted and custom quotes, once **Pieces per pallet** is typed under
+    (on laminated, sheeter, roll, kitted and custom quotes, once **Pieces per pallet** is typed under
     More › **Pallets and freight**). The price goes to the item when the quote is
     converted. A quote made before the standard keeps the pallet charge it had. Needs
     `prices.view`.
@@ -342,7 +342,8 @@ On the right, always in view. One row per quantity:
 - **No board price** under a quantity: no price book prices the board there, so its cost leaves the
   board out. It can't be sent, marked won or converted until you type **Your $/MSF** (or pick a
   board a book sells). A chipboard partition with no chipboard price, and a sheeter quote with no
-  cost per ton or weight, are the same: type the price.
+  cost per ton or weight, are the same: type the price. So is a roll with no supplier's price
+  ([Quote a roll](quote-a-roll.md)).
 
 Below them: warnings; **Items of this size exist** when any customer has an item with the same
 length, width and depth, this customer's first (open one, or **See same size items** for them all:

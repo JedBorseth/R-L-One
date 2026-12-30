@@ -54,6 +54,7 @@ const sheetsOf =
 const boardsOf = (type: QuoteTypeId, inputs: BaseInputs): ReadonlyArray<QuoteBoard> => {
   switch (type) {
     case "sheeter":
+    case "roll":
     case "kitting":
       return [];
     case "lamination": {

@@ -5826,6 +5826,17 @@ the choice): nothing on file says when the suppliers charge it, so whoever price
 rather than RL One guessing a rule. Accounts or purchasing can say if it should be automatic, and
 for which orders. [quoting.md](quoting.md), "Board prices by supplier"; `insertChargeOf`.
 
+## Rolls have a quote type
+
+**The old system** and **rl-erp** had none: rl-erp quotes sheets cut from rolls, so a roll sold as a
+roll (single face, paper, bubble, chipboard) was priced by hand.
+
+**RL One** has a **Rolls** quote type: the supplier's price by the roll, the inch of width, the MSF
+or the ton, in CA$ or US$, plus shipping it in, at a margin. A won one is always a bought-in item.
+[quoting.md](quoting.md), "Rolls"; `rollEngine`.
+
+Why: customers ask for rolls and there was nowhere to quote them (owner, 2026-12-30).
+
 ## A quote can be priced by the hour
 
 **The old system** and **rl-erp** price by a margin on cost.

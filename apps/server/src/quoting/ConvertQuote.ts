@@ -238,6 +238,7 @@ const STYLE_WORDS: ReadonlyArray<readonly [RegExp, ReadonlyArray<string>]> = [
   [/MAILER/, ["MAILER", "0427"]],
   [/^DIE[- ]CUT$/, ["DIECUT", "DIE CUT", "DIE-CUT"]],
   [/^SHEET$/, ["SHEET", "SHEETS"]],
+  [/^ROLL$/, ["ROLL", "ROLLS"]],
   [/^KIT$/, ["KIT", "KITTING"]],
   [/^LAMINATED$/, ["LAM", "LAMINATED"]],
   [/^TWO PIECE$/, ["TWO PIECE", "2PC"]],
@@ -865,8 +866,10 @@ export class ConvertQuote extends Context.Service<
               message: "Pick one board: a supplier's grade or a stock board, not both",
             });
           }
-          const boughtIn = input.boughtIn;
           const quoteType = row.quoteType as QuoteTypeId;
+          const boughtIn =
+            input.boughtIn ??
+            (engines.engine(quoteType).boughtIn ? ("receive_to_stock" as const) : undefined);
           // A kitted quote's components (1.4): items or bought-in parts, as the dialog asked.
           const extraComponents = input.components ?? [];
           if (extraComponents.length > 0 && quoteType !== "kitting") {
@@ -1587,6 +1590,24 @@ export class ConvertQuote extends Context.Service<
                 yield* decisions.send({ woNo });
               }
             }
+          }
+
+          // Who the quote priced it from and for how much, on the finished part the order made, so
+          // the buyer's list starts with it. A price in a currency the supplier does not bill in
+          // stays in the item's notes.
+          const from = draft?.boughtFrom;
+          if (orderNo !== null && boughtIn === "receive_to_stock" && from !== undefined) {
+            yield* sql`
+              INSERT INTO supplier_part_prices (supplier_code, part_id, price, unit_code, updated_by)
+              SELECT su.code, p.id, ${r4(from.price)}, p.unit_code, ${yield* actorId}
+              FROM suppliers su, parts p
+              JOIN spec_versions v ON v.id = p.spec_version_id
+              JOIN specs s ON s.id = v.spec_id
+              WHERE su.code = ${from.supplierCode} AND NOT su.inactive
+                AND su.currency_code = ${from.currency}
+                AND s.item_no = ${spec.specNo} AND v.version_no = ${spec.versionNo}
+              ON CONFLICT (supplier_code, part_id) DO NOTHING
+            `.pipe(Effect.orDie);
           }
 
           const [specRow] = yield* sql`SELECT id FROM specs WHERE item_no = ${spec.specNo}`.pipe(

@@ -351,6 +351,14 @@ const QUOTES: ReadonlyArray<SeedQuote> = [
     status: "sent",
   },
   {
+    type: "roll",
+    customer: "ZZQUILLPR",
+    title: "Single face rolls 48 in",
+    daysAgo: 6,
+    inputs: { rollW: 48, lengthFt: 250, pricedBy: "roll", cost: 50, currency: "CAD" },
+    status: "sent",
+  },
+  {
     type: "custom",
     customer: "ZZFOXGLOV",
     title: "Point-of-sale display",

@@ -20,6 +20,8 @@ const inputsOf = (id: QuoteTypeId): BaseInputs => {
       board: [],
       extras: [{ desc: "ZZ insert", cost: 2, per: "unit", markup: true }],
     } as unknown as BaseInputs;
+  // A roll has no price of its own until one is typed.
+  if (id === "roll") return { ...d, cost: 2 } as BaseInputs;
   return { ...d, msfOverride: 100 } as BaseInputs;
 };
 

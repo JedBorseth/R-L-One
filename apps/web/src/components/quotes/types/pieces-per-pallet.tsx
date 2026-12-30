@@ -4,7 +4,7 @@ import type { QuoteFormProps } from "./form-types.ts";
 
 /**
  * Pieces per pallet on the quote types that work out no pallet of their own (laminated,
- * sheeter, kitted, custom): typed here, it goes on the item when the quote is converted.
+ * sheeter, rolls, kitted, custom): typed here, it goes on the item when the quote is converted.
  */
 export function PiecesPerPallet({ inputs, onChange, readOnly }: QuoteFormProps<BaseInputs>) {
   return (

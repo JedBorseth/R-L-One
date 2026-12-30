@@ -86,6 +86,8 @@ const job = (type: QuoteTypeId, qty: ReadonlyArray<number>, at = ctx): AnyInputs
       };
     case "partition":
       return { ...common, material: "board", board };
+    case "roll":
+      return { ...common, cost: 2 };
     case "kitting":
     case "sheeter":
       return common;
@@ -432,7 +434,9 @@ describe("gluing the joint of a laminated quote", () => {
 
 describe("a target $ an hour", () => {
   it("shows what every type earns an hour, and prices to a target", () => {
-    for (const { id } of quoteEngines()) {
+    for (const { id, boughtIn } of quoteEngines()) {
+      // A roll is bought in and sold on: nobody here spends an hour on it.
+      if (boughtIn) continue;
       const inputs = job(id, [2000]);
       const was = col(id, inputs);
       const rate = Number(was.values.perHour);

@@ -391,6 +391,15 @@ export interface SpecDraft {
     };
     readonly piecesPerUnit: number;
   };
+  /**
+   * Who the finished product is bought from and for how much each, in `currency`, when the quote
+   * names a supplier on file (a roll). Conversion offers it to the buyer.
+   */
+  readonly boughtFrom?: {
+    readonly supplierCode: string;
+    readonly price: number;
+    readonly currency: "CAD" | "USD";
+  };
   /** A partition's pieces and how they are cut, for the item page and job sheet (card 121). */
   readonly partition?: SpecPartition;
 }
@@ -556,6 +565,8 @@ export interface QuoteEngine<I extends BaseInputs = BaseInputs> {
   readonly columnModes: ReadonlyArray<"qty" | "sqft">;
   /** What a unit is called: "boxes", "pads", "partitions", "kits". */
   readonly unit: string;
+  /** Always bought in, never made here (rolls): converting makes a bought-in item. */
+  readonly boughtIn?: true;
   /** A believable starting quote. */
   defaults(ctx: QuotingContext): I;
   /** Tolerant read of stored or typed inputs: anything missing or invalid takes its default. */

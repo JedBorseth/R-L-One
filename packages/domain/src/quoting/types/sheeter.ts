@@ -52,6 +52,22 @@ export interface SheeterChip {
   readonly convert?: number;
 }
 
+/** What a supplier's price for a roll is per. */
+export type RollPricedBy = "roll" | "inch" | "msf" | "ton";
+
+/** A roll sold by the roll, as Setup › Quoting rates keeps it for roll quotes (`roll.ts`). */
+export interface RollStock {
+  readonly label: string;
+  readonly pricedBy: RollPricedBy;
+  readonly cost: number;
+  readonly currency: "CAD" | "USD";
+  /** Inches and feet; 0 when it comes in any width or length. */
+  readonly rollW: number;
+  readonly lengthFt: number;
+  /** lb per MSF; 0 when not known. */
+  readonly weight: number;
+}
+
 /** Rates key "sheeter", shaped like rl-erp's `settings.quoting.sheeter`. Numbers are placeholders. */
 export interface SheeterRates {
   /** Board waste on the sheet cost, %. */
@@ -70,6 +86,11 @@ export interface SheeterRates {
   readonly chips: ReadonlyArray<SheeterChip>;
   readonly columns: ReadonlyArray<number>;
   readonly sqftColumns: ReadonlyArray<number>;
+  /** Rolls sold by the roll (`roll.ts`): what they cost, offered on a roll quote. */
+  readonly rolls: ReadonlyArray<RollStock>;
+  readonly rollMarginPct: number;
+  /** Quantities a new roll quote starts with. */
+  readonly rollColumns: ReadonlyArray<number>;
   /** RL One machines for the route. */
   readonly sheeterMachineCode: string | null;
   readonly laminatorMachineCode: string | null;
@@ -95,6 +116,9 @@ export const defaultSheeterRates = (): SheeterRates => ({
   ],
   columns: [300, 2795],
   sqftColumns: [5000, 10000, 25000],
+  rolls: [],
+  rollMarginPct: 30,
+  rollColumns: [1, 2, 4, 8, 12],
   sheeterMachineCode: null,
   laminatorMachineCode: null,
 });

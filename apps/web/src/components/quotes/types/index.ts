@@ -24,6 +24,7 @@ import {
 } from "./partition-form.tsx";
 import { PartitionShipping } from "./partition-pallet.tsx";
 import { PiecesPerPallet } from "./pieces-per-pallet.tsx";
+import { RollForm, RollPricing } from "./roll-form.tsx";
 import { SheeterForm, SheeterPricing, SheeterRates } from "./sheeter-form.tsx";
 
 export type * from "./form-types.ts";
@@ -46,6 +47,7 @@ export const QUOTE_TYPE_UI: Readonly<Record<QuoteTypeId, QuoteTypeUi>> = {
     StockSheets: PartitionStockSheets,
   },
   sheeter: { Form: SheeterForm, Pricing: SheeterPricing, Shipping: PiecesPerPallet },
+  roll: { Form: RollForm, Pricing: RollPricing, Shipping: PiecesPerPallet },
   lamination: { Form: LaminationForm, Pricing: LaminationPricing, Shipping: PiecesPerPallet },
   custom_lamination: {
     Form: CustomLaminationForm,

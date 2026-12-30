@@ -975,6 +975,57 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "a roll is bought in without being asked, and its supplier's price waits for the buyer",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+          const supplierCode = yield* fixtures.supplier();
+          const roll = (more: object) =>
+            quoteFor("roll", (d) => ({
+              ...(d as object),
+              rollW: 48,
+              lengthFt: 250,
+              pricedBy: "inch",
+              cost: 1.5,
+              currency: "CAD",
+              freight: 40,
+              supplier: "ZZ Rolls",
+              supplierCode,
+              columns: { mode: "qty", values: [4, 8] },
+              ...more,
+            }));
+          const ordered = (quoteNo: Quote["quoteNo"]) =>
+            Effect.gen(function* () {
+              const result = yield* quotes.convertQuote({ quoteNo, order: { breakSeq: 1 } });
+              const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
+              const prices = yield* sql`
+                SELECT spp.supplier_code AS code, spp.price::float8 AS price
+                FROM supplier_part_prices spp WHERE spp.part_id = ${order.lines[0]!.partId}
+              `;
+              return { spec: yield* specs.getSpec({ specNo: result.specNo }), order, prices };
+            });
+
+          const { quote } = yield* roll({});
+          const { spec, order, prices } = yield* ordered(quote.quoteNo);
+          expect(spec).toMatchObject({ boughtIn: true, boughtInType: "receive_to_stock" });
+          expect(spec.supplierMaterialId).toBeNull();
+          expect(spec.route).toEqual([]);
+          expect(spec.internalNotes).toContain("Bought from ZZ Rolls");
+          expect(order.lines[0]).toMatchObject({ orderType: "bought_in", worksOrderNo: null });
+          // $1.50 an inch of 48 inches: the shipping is not in the supplier's price.
+          expect(prices).toEqual([{ code: supplierCode, price: 72 }]);
+
+          // The supplier bills in CA$, so a US$ price is not put down as theirs.
+          const us = yield* roll({ currency: "USD" });
+          expect((yield* ordered(us.quote.quoteNo)).prices).toEqual([]);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "a US$ account's order is priced at the quote's US$ price, at the quote's own divisor",
       () =>
         Effect.gen(function* () {
@@ -2029,6 +2080,8 @@ export const quoteConversionSuite = () =>
             ["sheeter", { sheetL: 0 }, "The sheet has no length"],
             ["custom_lamination", { blankW: 0 }, "The blank has no width"],
             ["sheeter", { costPerTon: 0 }, "The material has no price"],
+            ["roll", { cost: 0 }, "no supplier's price for the roll"],
+            ["roll", { cost: 2, rollW: 0 }, "The roll has no width"],
           ];
           for (const [type, patch, message] of refusals) {
             const { quote } = yield* quoteFor(type, (d) => ({

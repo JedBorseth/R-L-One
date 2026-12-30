@@ -92,7 +92,7 @@ Background: [Box sizes, blanks and scores](box-geometry.md), [Die-cut sheet size
 - **Quote**: a priced worksheet for a box, kept apart from the item. It takes the number the
   item will have; with no customer yet it shows as `XXX` and a number.
 - **Quote type**: which engine prices it: Slotted boxes, Pads, Trays, 5-panel wraps, Specialty
-  boxes, Die cut, Partitions, Sheeter & laminating, Laminated, Custom laminated, Kitted, Custom
+  boxes, Die cut, Partitions, Sheeter & laminating, Rolls, Laminated, Custom laminated, Kitted, Custom
   (free-form).
 - **Quote status**: Draft, Sent, Won, Lost. **Approval**: whether an approver has passed it.
 - **Requote**: a new draft version of a sent, won or lost quote (`ZZ1001.1`), with a reason;

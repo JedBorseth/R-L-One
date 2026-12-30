@@ -518,6 +518,7 @@ export const StartingMargin = Schema.Struct({
       "diecut",
       "partition",
       "sheeter",
+      "roll",
       "lamination",
       "custom_lamination",
       "kitting",
@@ -698,6 +699,7 @@ export const QuoteTypeId = Schema.Literals([
   "diecut",
   "partition",
   "sheeter",
+  "roll",
   "lamination",
   "custom_lamination",
   "kitting",
@@ -1555,7 +1557,8 @@ export const ConvertQuoteInput = Schema.Struct({
   /**
    * Buy the product in rather than make it (`receive_to_stock`: received into stock and
    * shipped from here; `supplier_despatch`: the supplier ships it). The spec is bought in, so
-   * its order line raises no job and needs no board or route.
+   * its order line raises no job and needs no board or route. Omit to make it here, or, for a
+   * quote type that is always bought in (`QuoteEngine.boughtIn`), to receive it into stock.
    */
   boughtIn: Schema.optionalKey(Schema.Literals(["receive_to_stock", "supplier_despatch"])),
   /**

@@ -21,6 +21,7 @@ import {
   ectOfGradeKey,
   inchesText,
   quotedPriceFor,
+  quoteEngine,
   roundUnitPrice,
   unitPriceText,
 } from "@rl-one/domain/quoting";
@@ -239,7 +240,7 @@ function ConvertForm({
   // An open order of the customer's the item goes on; null raises a new one.
   const [addToPicked, setAddTo] = useState<SalesOrderSummary | null>(null);
   const [pending, setPending] = useState(false);
-  const [supply, setSupply] = useState<Supply>("make");
+  const [supplyPicked, setSupply] = useState<Supply | undefined>(undefined);
   // Each of these follows the preview's suggestion until the user changes it.
   const [boardPicked, setBoard] = useState<string | null | undefined>(undefined);
   const [stylePicked, setStyle] = useState<number | null | undefined>(undefined);
@@ -320,6 +321,9 @@ function ConvertForm({
     charge: useId(),
   };
 
+  // Something always bought in (a roll) is never offered to be made.
+  const neverMade = quoteEngine(quote.quoteType).boughtIn === true;
+  const supply = supplyPicked ?? (neverMade ? "receive_to_stock" : "make");
   const making = supply === "make";
   const seesCosts = access.can("costs.view");
   const pieces = making ? (preview?.pieces ?? []) : [];
@@ -664,11 +668,13 @@ function ConvertForm({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(supplyLabels) as Array<Supply>).map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {supplyLabels[k]}
-                  </SelectItem>
-                ))}
+                {(Object.keys(supplyLabels) as Array<Supply>)
+                  .filter((k) => k !== "make" || !neverMade)
+                  .map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {supplyLabels[k]}
+                    </SelectItem>
+                  ))}
               </SelectContent>
             </Select>
             {!making && (

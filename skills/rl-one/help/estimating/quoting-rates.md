@@ -107,7 +107,7 @@ rates here.
 
 One card per rate table: the box types share one (Slotted boxes, Pads, Trays, 5-panel wraps,
 Specialty boxes, Die cut), Laminated and Custom laminated share the Laminated card, and
-Partitions, Sheeter & laminating, Kitted and Custom have their own. A card marked **Placeholder defaults** still has the made-up starting numbers:
+Sheeter & laminating and Rolls share one card, and Partitions, Kitted and Custom have their own. A card marked **Placeholder defaults** still has the made-up starting numbers:
 replace them. Each card has **Save**, **Discard** and **Reset to defaults**.
 If somebody else saved the same card while you were changing it, yours is refused so theirs isn't
 lost: click **Discard** to see it, then make your change again.
@@ -175,6 +175,10 @@ pallets**:
 - **Collapsed: boards per piece**: how thick an assembled partition is folded flat: (long + short
   pieces) × this × the board caliper. 1 means the pieces lie flat on one another. Partitions use
   the box table's pallet size, overhang and stack height.
+
+The sheeter's table also holds **Rolls sold by the roll**, for [Rolls quotes](quote-a-roll.md):
+**Default margin, rolls**, the quantities a new one starts with, and each roll with its width, length
+(0 for any), what the price is per, its currency, price and weight. **Add a roll** adds one.
 
 ## Good to know
 

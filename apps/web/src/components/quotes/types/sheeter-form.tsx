@@ -2,6 +2,8 @@
 import {
   defaultSheeterRates,
   mergeRates,
+  ROLL_PRICED_BY,
+  type RollStock,
   type SheeterChip,
   type SheeterInputs,
   type SheeterRates as SheeterRateTable,
@@ -21,9 +23,12 @@ import {
   FieldGrid,
   InchInput,
   NumberInput,
+  QField,
+  QuantityListInput,
   QuoteForm,
   QuoteHint,
   QuoteSection,
+  SelectInput,
   TextInput,
 } from "../fields.tsx";
 import { RollPriceLinks } from "../price-book-link.tsx";
@@ -31,6 +36,7 @@ import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { JobPrintSection } from "./job-print-section.tsx";
 import { MachineCodeField } from "./machine-code-field.tsx";
 import { PricingField } from "./pricing.tsx";
+import { CURRENCIES } from "./roll-form.tsx";
 
 /**
  * Sheeter & laminating (rl-erp legacy/js/templates/sheeter.js): sheets cut from roll stock
@@ -299,6 +305,8 @@ export function SheeterRates({ value, onChange }: RatesEditorProps) {
   );
   const setChip = (i: number, patch: Partial<SheeterChip>) =>
     set({ chips: R.chips.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
+  const setRollStock = (i: number, patch: Partial<RollStock>) =>
+    set({ rolls: R.rolls.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
 
   return (
     <div className="space-y-4">
@@ -369,6 +377,117 @@ export function SheeterRates({ value, onChange }: RatesEditorProps) {
             </FieldGrid>
           ))}
         </div>
+      </QuoteSection>
+      <QuoteSection
+        title="Rolls sold by the roll"
+        help={
+          <p>
+            What a Rolls quote offers, with the reference prices above. Leave the width or length at
+            0 when the supplier's price is for any.
+          </p>
+        }
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              set({
+                rolls: [
+                  ...R.rolls,
+                  {
+                    label: "New roll",
+                    pricedBy: "roll",
+                    cost: 0,
+                    currency: "CAD",
+                    rollW: 0,
+                    lengthFt: 0,
+                    weight: 0,
+                  },
+                ],
+              })
+            }
+          >
+            Add a roll
+          </Button>
+        }
+      >
+        <FieldGrid cols={3}>
+          <NumberInput
+            label="Default margin, rolls"
+            hint={ph(R.rollMarginPct, D.rollMarginPct)}
+            value={R.rollMarginPct}
+            suffix="%"
+            min={0}
+            onChange={(v) => set({ rollMarginPct: Math.min(95, v ?? 0) })}
+          />
+          <QField label="Roll quantities a new quote starts with">
+            <QuantityListInput
+              aria-label="Roll quantities a new quote starts with"
+              value={R.rollColumns}
+              onChange={(rollColumns) => set({ rollColumns })}
+            />
+          </QField>
+        </FieldGrid>
+        {R.rolls.map((r, i) => (
+          <div key={i} className="space-y-2 rounded-lg border p-3">
+            <FieldGrid cols={4}>
+              <TextInput
+                label="Roll"
+                value={r.label}
+                onChange={(label) => setRollStock(i, { label })}
+                className="col-span-2"
+              />
+              <NumberInput
+                label="Width"
+                value={r.rollW}
+                suffix="in"
+                min={0}
+                onChange={(v) => setRollStock(i, { rollW: v ?? 0 })}
+              />
+              <NumberInput
+                label="Length"
+                value={r.lengthFt}
+                suffix="ft"
+                min={0}
+                onChange={(v) => setRollStock(i, { lengthFt: v ?? 0 })}
+              />
+              <SelectInput
+                label="Priced by"
+                value={r.pricedBy}
+                options={ROLL_PRICED_BY}
+                onChange={(pricedBy) => setRollStock(i, { pricedBy })}
+              />
+              <SelectInput
+                label="Currency"
+                value={r.currency}
+                options={CURRENCIES}
+                onChange={(currency) => setRollStock(i, { currency })}
+              />
+              <NumberInput
+                label="Price"
+                value={r.cost}
+                prefix="$"
+                min={0}
+                onChange={(v) => setRollStock(i, { cost: v ?? 0 })}
+              />
+              <NumberInput
+                label="lb / MSF"
+                value={r.weight}
+                min={0}
+                onChange={(v) => setRollStock(i, { weight: v ?? 0 })}
+              />
+            </FieldGrid>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => set({ rolls: R.rolls.filter((_, j) => j !== i) })}
+            >
+              Remove {r.label || "this roll"}
+            </Button>
+          </div>
+        ))}
       </QuoteSection>
     </div>
   );

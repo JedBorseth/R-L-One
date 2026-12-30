@@ -37,6 +37,8 @@ export const missingQuoteSize = (type: QuoteTypeId, inputs: unknown): string | n
     }
     case "sheeter":
       return says("The sheet", missingOf({ width: I.sheetW, length: I.sheetL }));
+    case "roll":
+      return says("The roll", missingOf({ width: I.rollW, length: I.lengthFt }));
     case "lamination":
       return I.sizeBy === "blank"
         ? says("The blank", missingOf({ width: I.blankW, length: I.blankL }))
