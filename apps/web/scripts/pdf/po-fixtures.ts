@@ -152,6 +152,7 @@ const order = (over: Record<string, unknown> & { readonly lines: ReadonlyArray<L
     unlockedAt: null,
     unlockedByName: null,
     customerDeliveryAddress: null,
+    charges: [],
     receipts: [],
     followUps: [],
     sends: [],
@@ -571,7 +572,19 @@ export const poFixtures = (): ReadonlyArray<{
       totalValue: null,
     }),
   });
-  const medium = input({ order: order({ poNo: 90108, lines: sundry(16) }) });
+  const charge = (id: number, description: string, value: number) => ({
+    ...{ id, chargeType: null, description, value, nominal: "" },
+    ...{ invoiceId: null, invoiceNo: null },
+  });
+  const sixteen = sundry(16);
+  const medium = input({
+    order: order({
+      poNo: 90108,
+      lines: sixteen,
+      charges: [charge(1, "ZZ tariff", 120), charge(2, "ZZ freight", 85.5)],
+      totalValue: total(sixteen) + 205.5,
+    }),
+  });
   const shortLongNotes = input({
     order: order({
       poNo: 90109,

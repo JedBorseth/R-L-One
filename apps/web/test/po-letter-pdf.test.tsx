@@ -1,3 +1,4 @@
+import { extractText, getDocumentProxy } from "unpdf";
 import { beforeAll, describe, expect, it } from "vitest";
 import { purchaseOrdersPdfFile } from "@/components/purchasing/pdf/po-pdf-file";
 import { MIN_SCALE as PO_MIN_SCALE } from "@/components/purchasing/pdf/po-pdf-fit";
@@ -74,6 +75,19 @@ describe("the purchase order's page rule", () => {
     SLOW,
   );
 });
+
+it(
+  "prints a purchase order's charges above its total",
+  async () => {
+    const file = await po("08-sundry-16-lines");
+    const pdf = await getDocumentProxy(new Uint8Array(await file!.blob.arrayBuffer()));
+    const { text } = await extractText(pdf, { mergePages: true });
+    expect(text.replace(/\s+/g, " ")).toMatch(
+      /ZZ tariff \$120\.00.*ZZ freight \$85\.50.*Total \(CAD\)/,
+    );
+  },
+  SLOW,
+);
 
 describe("the price increase letter's page rule", () => {
   it(
