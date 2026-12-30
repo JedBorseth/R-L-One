@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
+import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine, newJob, printCount, rpc, stubPrint } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -145,9 +146,7 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
 
     // The job sheet names the flag too, and so does the despatch office's list.
     await page.goto(`/production/${woNo}/print`);
-    await expect(
-      page.getByRole("article", { name: `Job sheet ${woNo}` }).getByTestId("item-flags"),
-    ).toContainText(flag);
+    expect(squashed((await downloadPdf(page)).text)).toContain(squashed(flag));
     await page.goto(`/despatch/requirements?customer=${code}`);
     const row = page.getByRole("row").filter({ hasText: `PO-${code}` });
     await expect(row.getByRole("img", { name: flag })).toBeVisible({ timeout: 30_000 });
@@ -236,11 +235,14 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   await tags.getByLabel("On each pallet").fill("250");
   await tags.getByRole("button", { name: "Print 3 tags" }).click();
   await expect(page).toHaveURL(new RegExp(`/production/${top}/tag`));
-  await expect(page.getByRole("article", { name: /^Production tag/ })).toHaveCount(3);
-  const tag = page.getByRole("article", { name: "Production tag 2 of 3" });
-  await expect(tag).toContainText(String(top));
-  await expect(tag).toContainText("250");
-  await expect(tag).toContainText(/not for shipping/i);
+  const tagPdf = await downloadPdf(page);
+  // One tag a page.
+  expect(tagPdf.pages).toHaveLength(3);
+  const tag = squashed(tagPdf.pages[1] ?? "");
+  expect(tag).toContain("PALLET2of3");
+  expect(tag).toContain(String(top));
+  expect(tag).toContain("250");
+  expect(tag).toContain("NOTFORSHIPPING");
   await expect.poll(() => printCount(page)).toBeGreaterThan(0);
   await page.getByRole("link", { name: "Back to the machine" }).click();
   await expect(page).toHaveURL(/\/floor/);
@@ -249,7 +251,7 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   await openJob(page, top);
   await page.getByRole("button", { name: /Print job sheet/ }).click();
   await expect(page).toHaveURL(new RegExp(`/production/${top}/print\\?from=floor`));
-  await expect(page.getByRole("article", { name: `Job sheet ${top}` })).toBeVisible();
+  expect(squashed((await downloadPdf(page)).text)).toContain(`Jobno.${top}`);
   await expect.poll(() => printCount(page)).toBeGreaterThan(1);
   await expect(page.getByRole("link", { name: "Back to the machine" })).toBeVisible();
 });

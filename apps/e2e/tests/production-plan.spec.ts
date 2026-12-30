@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
-import { downloadPdf } from "./pdf-text.ts";
+import { downloadPdf, squashed } from "./pdf-text.ts";
 import { millBoard, newJob, rpc, testCode } from "./print-helpers.ts";
 
 /**
@@ -188,5 +188,5 @@ test("outstanding job sheets show the customer's reference and print the jobs pi
   await page.getByRole("link", { name: "Print 1 picked" }).click();
   // One job number alone is written as a quoted string (`%22...%22`); the route reads both.
   await expect(page).toHaveURL(new RegExp(`/production/print\\?wos=(%22)?${job.woNo}(%22)?$`));
-  await expect(page.getByRole("article", { name: `Job sheet ${job.woNo}` })).toBeVisible();
+  expect(squashed((await downloadPdf(page)).text)).toContain(`Jobno.${job.woNo}`);
 });

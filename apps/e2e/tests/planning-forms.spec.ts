@@ -81,7 +81,8 @@ test("labels ahead of production are not printed on a guess", async ({ page, req
   await expect(page.getByRole("alert")).toContainText("Pallet quantity: a whole number");
   await expect(print).toBeDisabled();
   await each.fill("250");
-  await expect(print).toBeEnabled();
+  // Once the labels are made again.
+  await expect(print).toBeEnabled({ timeout: 30_000 });
   await page.getByLabel("Labels", { exact: true }).fill("150");
   await expect(page.getByRole("alert")).toContainText("from 1 to 99");
   await expect(print).toBeDisabled();

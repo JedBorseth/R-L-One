@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf, squashed } from "./pdf-text.ts";
 
 // Wide enough that neither samples table leaves out who asked, the job's progress or the reply.
 test.use({ storageState: STAFF_STATE, viewport: { width: 2200, height: 1000 } });
@@ -305,8 +306,9 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
   await expect(page.getByText("ZZ two plain, two printed")).toBeVisible();
   const woNo = Number(new URL(page.url()).pathname.split("/").at(-1));
   await page.goto(`/production/${woNo}/print`);
-  await expect(page.getByText(/ · Sample 1/)).toBeVisible();
-  await expect(page.getByText(/not for stock\. ZZ two plain, two printed/)).toBeVisible();
+  const docket = squashed((await downloadPdf(page)).text);
+  expect(docket).toContain("·SAMPLE1");
+  expect(docket).toContain(squashed("not for stock. ZZ two plain, two printed"));
 
   // Made like any job: board issued, then its last step booked complete.
   await rpc(request, "issueMaterial", { woNo, palletId: pallet.id, quantity: 4 });

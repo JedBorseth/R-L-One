@@ -1,11 +1,8 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { BackToJob } from "@/components/production/job-sheet-print";
-import {
-  type LabelAddress,
-  type LabelOptions,
-  PalletLabelsPrint,
-} from "@/components/production/pallet-labels";
+import type { LabelAddress, LabelOptions } from "@/components/production/pallet-label-run";
+import { PalletLabelsPrint } from "@/components/production/pallet-labels";
 
 /**
  * A job's pallet labels, one to a letter page, outside the job page's layout. The options

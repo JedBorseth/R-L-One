@@ -10,9 +10,10 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
 Every document RL One makes (quotes, order acknowledgements, job sheets and pallet labels,
 purchase orders, BOLs, invoices and credit notes, return notes, trip sheets, price increase
 letters) prints from your browser. There is no print server. A quote's customer copy, the order
-acknowledgement, invoices and credit notes, BOLs (with draft BOLs), the reports and the printed
-lists (work-to lists, the morning sheet, a machine's outstanding jobs, the balance list, count
-sheets) are PDFs that RL One makes in the browser; the other documents are print pages.
+acknowledgement, invoices and credit notes, BOLs (with draft BOLs), job sheets, pallet labels,
+production tags, the reports and the printed lists (work-to lists, the morning sheet, a machine's
+outstanding jobs, the balance list, count sheets) are PDFs that RL One makes in the browser; the
+other documents are print pages.
 
 ## Steps
 
@@ -28,7 +29,10 @@ PDF itself, with **Print** and **Download PDF**. It sets its own pages, so there
 set in the print dialog (see [Customer's copy](../estimating/quote-customers-copy.md),
 [Send an order acknowledgement](../sales/order-acknowledgement.md),
 [Print invoices](../despatch-finance/print-invoices.md),
-[Print a BOL](../despatch-finance/print-a-bol.md) and [Reports](reports.md)).
+[Print a BOL](../despatch-finance/print-a-bol.md),
+[Print job sheets](../production/print-job-sheets.md),
+[Print pallet labels](../production/pallet-labels.md),
+[Production tags](../production/production-tags.md) and [Reports](reports.md)).
 
 To print a batch (several job sheets, the day's invoices, POs), use the area's print screen
 (for example Purchasing → Print board orders), tick what you want and print once.
@@ -58,8 +62,8 @@ To print a batch (several job sheets, the day's invoices, POs), use the area's p
 ## Coming from the old system
 
 The old system spooled PDFs and CSVs through its own print server and output pop-up (print, email,
-EDI). RL One uses the browser's print dialog, and makes the quote's and BOLs' PDFs in the
-browser.
+EDI). RL One uses the browser's print dialog, and makes the PDFs (quotes, acknowledgements,
+invoices, BOLs, job sheets, labels, tags, reports and printed lists) in the browser.
 
 ## Related
 

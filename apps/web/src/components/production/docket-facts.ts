@@ -1,0 +1,50 @@
+import type { DocketType, JobSheet } from "@rl-one/domain";
+import { type BoardLiner, gradeLiner } from "@rl-one/domain/quoting";
+
+/**
+ * What a docket says and draws, worked out from the job without React: its title, the
+ * product's shape (which decides the drawings), the board's liner and the glue tab check.
+ * The browser's docket (job-sheet-document.tsx, docket-drawings.tsx) and the PDF
+ * (pdf/job-sheet-pdf.tsx) both use these.
+ */
+
+/** What the finished product looks like, which decides the drawings. */
+export type ProductShape = "box" | "tray" | "flat" | "partition";
+
+export const productShape = (sheet: JobSheet, docket: DocketType): ProductShape => {
+  if (docket === "partition") return "partition";
+  if (sheet.depth16ths <= 0) return "flat";
+  if (/tray/i.test(`${sheet.styleDescription} ${sheet.description}`)) return "tray";
+  return "box";
+};
+
+export const boardLiner = (board: { readonly grade: string } | null): BoardLiner | null =>
+  board ? gradeLiner(board.grade) : null;
+
+export const docketLabel: Record<DocketType, string> = {
+  box: "Box docket",
+  laminated: "Laminated docket",
+  labour: "Labour docket",
+  pad_die_cut: "Pad / die cut docket",
+  partition: "Partition docket",
+};
+
+export { docketTypes } from "@rl-one/domain/literals";
+
+/** The docket's title: a die-cut job says so whichever docket it prints on. */
+export const docketTitle = (docket: DocketType, sheet: Pick<JobSheet, "dieCut">) => {
+  if (!sheet.dieCut) return docket === "pad_die_cut" ? "Pad docket" : docketLabel[docket];
+  return docket === "pad_die_cut" ? "Die cut docket" : `Die cut · ${docketLabel[docket]}`;
+};
+
+/**
+ * A slotted box whose glue tab joins a length panel: RL Packaging puts it on the smaller
+ * width panel (glue tab | W | L | W | L, or glue tab | W | L on one piece of a two-piece box),
+ * so an older spec scored the other way is flagged rather than redrawn.
+ */
+export const glueTabOnLength = (sheet: JobSheet) => {
+  const cross = sheet.crossScores16ths;
+  if (sheet.dieCut || cross.length !== (sheet.piecesPerBox === 2 ? 3 : 5)) return false;
+  const [tab = 0, first = 0, second = 0] = cross;
+  return tab < Math.min(...cross.slice(1)) && first > second;
+};

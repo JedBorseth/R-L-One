@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { pdfSaying } from "./pdf-text.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -83,8 +84,7 @@ test("shows the MSF of a job's board before and after it is decided onto stock s
   await expect(needed.getByTestId("job-board-msf")).toHaveText("4.21 MSF", { timeout: 30_000 });
   await expect(needed).toContainText("350 sheets");
   await page.goto(`/production/${woNo}/print`);
-  const sheet = page.getByRole("article", { name: `Job sheet ${woNo}` });
-  await expect(sheet.getByTestId("job-sheet-msf")).toHaveText("4.21 MSF", { timeout: 30_000 });
+  await pdfSaying(page, "MSF 4.21 MSF");
 
   // Decided onto 175 of the 48" x 96" stock sheets (32 ft² each): 5.6 MSF.
   const sent = await rpc<{ id: number }>(request, "sendForBoardDecision", { woNo });
@@ -95,7 +95,7 @@ test("shows the MSF of a job's board before and after it is decided onto stock s
     sheets: 175,
   });
   await page.reload();
-  await expect(sheet.getByTestId("job-sheet-msf")).toHaveText("5.6 MSF", { timeout: 30_000 });
+  await pdfSaying(page, "MSF 5.6 MSF");
   await page.goto(`/production/${woNo}`);
   await expect(needed.getByTestId("job-board-msf")).toHaveText("5.6 MSF", { timeout: 30_000 });
   await expect(needed).toContainText("175 sheets");
