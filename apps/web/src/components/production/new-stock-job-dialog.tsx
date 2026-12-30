@@ -25,6 +25,13 @@ import { cn } from "@/lib/utils";
 import { createStockWorksOrderAtom, finishedPartsQuery, productionKey } from "@/rpc/production";
 import { describeFailure } from "./status";
 
+type JobPart = Pick<StockPart, "id" | "partNo" | "description">;
+
+export interface StockJobStart {
+  readonly part: JobPart;
+  readonly quantity: number;
+}
+
 /**
  * "New stock job" on Production: a job to make a finished part for stock, with no order. It
  * takes the part's spec route, and its stock goes in at the spec's cost.
@@ -32,24 +39,33 @@ import { describeFailure } from "./status";
 export function NewStockJobDialog({
   open,
   onOpenChange,
+  start,
 }: {
   readonly open: boolean;
+  /** The part and quantity to start from; else both are chosen here. */
+  readonly start?: StockJobStart | undefined;
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[520px]">
-        {open && <NewStockJobFields onDone={() => onOpenChange(false)} />}
+        {open && <NewStockJobFields start={start} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function NewStockJobFields({ onDone }: { readonly onDone: () => void }) {
+function NewStockJobFields({
+  start,
+  onDone,
+}: {
+  readonly start: StockJobStart | undefined;
+  readonly onDone: () => void;
+}) {
   const create = useAtomSet(createStockWorksOrderAtom, { mode: "promiseExit" });
   const navigate = useNavigate();
-  const [part, setPart] = useState<StockPart | null>(null);
-  const [quantity, setQuantity] = useState("");
+  const [part, setPart] = useState<JobPart | null>(start?.part ?? null);
+  const [quantity, setQuantity] = useState(start ? String(start.quantity) : "");
   const [dueOn, setDueOn] = useState(() => addDays(todayIso(), 14));
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
@@ -63,7 +79,11 @@ function NewStockJobFields({ onDone }: { readonly onDone: () => void }) {
     !tooMany &&
     /^\d{4}-\d{2}-\d{2}$/.test(dueOn);
 
-  useDirtyDialog(part !== null || quantity !== "" || notes !== "");
+  useDirtyDialog(
+    part !== (start?.part ?? null) ||
+      quantity !== (start ? String(start.quantity) : "") ||
+      notes !== "",
+  );
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -168,7 +188,7 @@ function FinishedPartSearch({
   selected,
   onPick,
 }: {
-  readonly selected: StockPart | null;
+  readonly selected: JobPart | null;
   readonly onPick: (part: StockPart) => void;
 }) {
   const id = useId();

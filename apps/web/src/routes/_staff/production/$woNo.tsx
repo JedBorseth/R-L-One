@@ -61,6 +61,7 @@ import {
 } from "@/components/production/complete-job-dialog";
 import { IssueMaterialDialog } from "@/components/production/issue-material-dialog";
 import { JobBoardPanel } from "@/components/production/job-board-panel";
+import { JobCustomerSheetsPanel } from "@/components/production/job-customer-sheets";
 import {
   BookingsTable,
   formatDateTime,
@@ -730,6 +731,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           )}
         </Panel>
         <JobBoardPanel woNo={job.woNo} />
+        {!job.needsBoard && <JobCustomerSheetsPanel job={job} />}
         <JobRollPanel woNo={job.woNo} status={job.status} />
         <JobInksPanel woNo={job.woNo} status={job.status} />
         {job.needsBoard && <JobTrimPanel job={job} />}

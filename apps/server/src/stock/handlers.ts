@@ -96,6 +96,7 @@ export const StockReportHandlers = StockReportRpcs.toLayer(
       materialStockValuation: (input) => repo.materialStockValuation(input),
       finishedStockValuation: (input) => repo.finishedStockValuation(input),
       customerStockStatus: (input) => repo.customerStockStatus(input),
+      finishedStockCover: (input) => repo.finishedStockCover(input),
       customerStockRetention: (input) =>
         repo.customerStockRetention(input).pipe(withCosts(eachOf(blankRetainedPallet))),
     };

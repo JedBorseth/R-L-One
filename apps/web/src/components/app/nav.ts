@@ -55,6 +55,7 @@ import {
   RefreshCwIcon,
   RouteIcon,
   RulerIcon,
+  ScaleIcon,
   ScissorsIcon,
   SearchCheckIcon,
   SendIcon,
@@ -889,6 +890,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["grni", "received not invoiced", "accrual", "pckp066"],
       },
       {
+        title: "Supplier price differences",
+        group: purchaseReports,
+        to: "/reports/supplier-price-differences",
+        requires: "costs.view",
+        icon: ScaleIcon,
+        keywords: ["variance", "invoice variance", "overcharged", "surcharge", "delivery charges"],
+      },
+      {
         title: "Supplier returns",
         group: purchaseReports,
         to: "/reports/supplier-returns",
@@ -975,6 +984,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "stock.view",
         icon: TriangleAlertIcon,
         keywords: ["re-order", "reorder", "below minimum", "pckp042"],
+      },
+      {
+        title: "Finished stock cover",
+        group: stockReports,
+        to: "/reports/finished-stock-cover",
+        requires: "stock.view",
+        icon: GaugeIcon,
+        keywords: ["weeks of cover", "usage", "maximum", "re-order", "stock programme", "min max"],
       },
       {
         title: "Customer stock status",

@@ -156,10 +156,10 @@ export class BoardLotRepo extends Context.Service<
                  pl.works_order_no AS "worksOrderNo", sum(pl.quantity)::float8 AS sheets,
                  min(pl.created_at) AS "receivedAt",
                  (sum(pl.quantity * pl.unit_cost) / sum(pl.quantity))::float8 AS "unitCost",
-                 p.is_trim AS "isTrim"
+                 p.is_trim AS "isTrim", p.kind = 'roll' AS "isRoll"
           FROM pallets pl JOIN parts p ON p.id = pl.part_id
           WHERE ${sql.and(where)}
-          GROUP BY pl.part_id, p.part_no, pl.po_ref, pl.works_order_no, p.is_trim
+          GROUP BY pl.part_id, p.part_no, pl.po_ref, pl.works_order_no, p.is_trim, p.kind
           ORDER BY p.part_no, (pl.works_order_no IS NULL), min(pl.created_at), pl.po_ref
         `.pipe(Effect.flatMap(decodeLots), Effect.orDie);
       });
@@ -200,13 +200,14 @@ export class BoardLotRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodePo), Effect.orDie);
         const jobs = yield* sql`
           WITH used AS (
-            SELECT i.wo_no, (CASE WHEN ip.is_trim THEN 'trim' ELSE 'sheets' END) AS use,
+            SELECT i.wo_no, (CASE WHEN ip.is_trim THEN 'trim' WHEN ip.kind = 'roll' THEN 'rolls'
+                              ELSE 'sheets' END) AS use,
                    sum(i.quantity) AS sheets, ip.part_no, min(i.issued_at) AS first_used_at
             FROM material_issues i
             JOIN pallets pa ON pa.id = i.pallet_id
             JOIN parts ip ON ip.id = i.part_id
             WHERE pa.po_ref = ${poRef}
-            GROUP BY i.wo_no, ip.is_trim, ip.part_no
+            GROUP BY i.wo_no, ip.is_trim, ip.kind, ip.part_no
             HAVING sum(i.quantity) <> 0
             UNION ALL
             SELECT rt.wo_no, 'rack_trim', NULL, NULL, rt.created_at
@@ -235,10 +236,10 @@ export class BoardLotRepo extends Context.Service<
                  pl.works_order_no AS "worksOrderNo", sum(pl.quantity)::float8 AS sheets,
                  min(pl.created_at) AS "receivedAt",
                  (sum(pl.quantity * pl.unit_cost) / sum(pl.quantity))::float8 AS "unitCost",
-                 p.is_trim AS "isTrim"
+                 p.is_trim AS "isTrim", p.kind = 'roll' AS "isRoll"
           FROM pallets pl JOIN parts p ON p.id = pl.part_id
           WHERE pl.quantity > 0 AND pl.po_ref = ${poRef}
-          GROUP BY pl.part_id, p.part_no, pl.po_ref, pl.works_order_no, p.is_trim
+          GROUP BY pl.part_id, p.part_no, pl.po_ref, pl.works_order_no, p.is_trim, p.kind
           ORDER BY p.part_no
         `.pipe(Effect.flatMap(decodeLots), Effect.orDie);
         const movedToTrim = yield* sql`

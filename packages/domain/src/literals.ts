@@ -286,6 +286,10 @@ export const materialKinds = ["board", "roll", "other"] as const;
 export const materialStockShows = ["held", "required", "all"] as const;
 export const materialValuationIncludes = ["all", "stock", "bespoke"] as const;
 
+/** Finished stock cover: what the review lists, and where an item stands. */
+export const finishedCoverShows = ["review", "all"] as const;
+export const finishedCoverStates = ["below_min", "reorder", "over_max", "ok"] as const;
+
 /**
  * An item's number without its version: capitals, digits, dots and hyphens (CPP1001, or an
  * older one like CPP252B or MSL5.3A). See ItemNumber.ts.

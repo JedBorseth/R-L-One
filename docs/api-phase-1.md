@@ -391,6 +391,7 @@ does for sales invoices. Every invoice RPC needs `costs.view` too.
 | `cancelSupplierReturn` | Undo a return recorded by mistake, with a reason, in one transaction: the goods go back on the pallets they came off and onto the PO line, and its open credit follow-up is cleared. It stays listed, cancelled. Refused once the follow-up has been cleared (the credit was dealt with) or the replacement has been received. |
 | `listSupplierReturns` | Returns by supplier, receipt, PO, date and cancelled or not (`PCKp062`), with their value at the PO price (blanked without `costs.view`). |
 | `listUnallocatedReceipts` | Receipt lines with a quantity no supplier invoice covers (received less returned out of stock, less matched), with its value at the PO price in the PO's and the home currency, optionally as at a day (`PCKp066`, the goods-received-not-invoiced accrual). |
+| `listPurchaseVariances` | Invoice lines billed off the PO price and charges with no receipt, by supplier and invoice date, with the PO, the job it was bought for and the difference in the invoice's and the home currency. |
 | `allocatePurchaseInvoice` | Match a supplier's invoice (number, internal ref, dates) to receipt lines of that supplier and currency: all that is unmatched or part of it (a split), at the PO price or the invoiced value, which needs `acceptVariance` when it differs; charges with no receipt (delivery). The same invoice number again adds to the entered invoice. |
 | `removePurchaseInvoiceLine` | Clear a receipt or charge from an entered invoice; the last line takes the invoice with it. |
 | `listPurchaseInvoices`, `getPurchaseInvoice` | Invoices by supplier, status, date, number and the PO or PO line they bill (`PCKt008a`); one with its lines and each line's variance from the PO price. |
@@ -542,13 +543,24 @@ supplier's load tag) behind each size's total; trim is reused at $0 (docs/depart
 | RPC | What |
 | --- | --- |
 | `listBoardLots` | Board sheets per PO lot (free, or held per job), oldest first: one part's, what a job can be issued, or trim only. Cost a sheet blank without `costs.view`. |
-| `traceBoardPo` | Recall tracing from a board PO number: every job and customer order that used its sheets as sheets, tracked trim or rack trim, what is still in stock, and what was moved to trim. |
+| `traceBoardPo` | Recall tracing from a board or roll PO number: every job and customer order that used it, as sheets, rolls (in pounds), tracked trim or rack trim, what is still in stock, and what was moved to trim. |
 | `getTrimSettings`, `setTrimSettings` | The trim cut-off: the sheets of one size and grade from which a lot is tracked (50 to start) and the smallest sheet worth tracking (blank = none). |
 | `moveToTrim` | Move to trim: sheets into trim stock at $0 by size and grade with their original PO. A job's leftovers keep their cost on the job (not a return); stock board is taken out and written off with a reason (`stock.adjust`). Under the cut-off it needs `acceptBelowCutOff`. |
 | `moveTrimToRack` | A trim lot run down below the cut-off: what is left goes to the trim rack and the count is cleared. |
 | `listTrimMoves` | Moves to trim, newest first, with the write-off value of stock board (blank without `costs.view`). |
 | `getJobTrim` | A job's rack trim and leftovers moved to trim. |
 | `markRackTrim`, `unmarkRackTrim` | Used rack trim: the job ran on uncounted rack trim from a PO (or unknown); no stock moves, and the job no longer waits for board. |
+
+### A customer's own sheets: `CustomerSheetRpcs`
+
+Labour-only jobs: the customer sends the sheets. A receipt is against the job, with no PO, stock or
+cost ([departures.md](departures.md#a-customers-own-sheets-are-received-against-the-job)).
+
+| RPC | What |
+| --- | --- |
+| `jobCustomerSheets` | A job's receipts of the customer's sheets, how many are in, and whether the job runs on them (its item names no board of ours). |
+| `receiveCustomerSheets` | Sheets in for an open labour-only job: how many, what they are, the customer's slip, where they were put and the day. |
+| `removeCustomerSheets` | Takes off a receipt entered by mistake. |
 
 ### Stocktakes: `StocktakeRpcs`
 
@@ -574,10 +586,11 @@ screen prints and exports CSV.
 
 | RPC | What |
 | --- | --- |
-| `materialStockList` | Material parts: stock, allocated, free, on order, sheets open jobs still need, available; by part range. |
+| `materialStockList` | Material parts: stock, allocated, free, on order, sheets open jobs still need, available; by part range. Rolls count in pounds, and other parts what open kits still need. |
 | `materialStockValuation` | Material quantity and value as at a date at pallet cost; stock board or bespoke; by part range; per pallet when detailed. |
 | `finishedStockValuation` | Finished stock quantity and value as at a date at pallet cost, by customer, location, part range and style, with the last movement date. |
 | `customerStockStatus` | Customer finished stock against open order lines and work in production. |
+| `finishedStockCover` | Finished items kept in stock, all versions together: used a week over 4, 13 and 52 weeks, weeks of cover, minimum, re-order level and maximum, and how many to make; by default only those outside their levels. |
 | `customerStockRetention` | Customer pallets held since on or before a date, with their age and value; by part range and style. |
 
 ### Complaints: `ComplaintRpcs`
@@ -828,7 +841,7 @@ listed on Tooling to order until a tooling PO is raised for it.
 
 | RPC | Purpose |
 | --- | --- |
-| `listTooling`, `getTooling` | Dies and plates by kind, search, condition; retired ones on request. |
+| `listTooling`, `getTooling` | Dies and plates by kind, search, condition, size (their own or that of an item that uses them) and how long no job has run with them; retired ones on request. Each has when it was last used and how many jobs ran with it. |
 | `createTooling`, `updateTooling` | Add a die or plate; change its details, location or condition (puts a retired tool back in use). |
 | `retireTooling` | Retire a tool, with the reason. Its number can then be used again. |
 | `linkToolingSpec` | Name a tool on an item (sets the current version's die or print reference) or take it off. |

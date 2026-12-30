@@ -217,4 +217,42 @@ test("shows the items using a die with their customer, and when a job last ran w
   await page.reload();
   await page.getByLabel("Search").fill(number);
   await expect(row).toContainText(today);
+  await expect(page.getByRole("row")).toHaveCount(2);
+  const after = await page.getByRole("columnheader").allTextContents();
+  await expect(row.getByRole("cell").nth(after.indexOf("Jobs run"))).toHaveText("1");
+});
+
+test("finds a die by size, and leaves a new one off the not-used list", async ({
+  page,
+  request,
+}) => {
+  const number = `${testCode(8)}-0`;
+  added.push(number);
+  await rpc(request, "createTooling", {
+    kind: "die",
+    number,
+    width16ths: 60.5 * 16,
+    length16ths: 40 * 16,
+  });
+  await openRegister(page, "/tooling/dies", "Dies");
+  await page.getByLabel("Search").fill(number);
+  const row = page.getByRole("row").filter({ hasText: number });
+  await expect(row).toBeVisible();
+
+  const size = page.getByLabel("Size (in)");
+  await size.fill("40 x 60 1/2");
+  await expect(page.getByText("Dies of this size, or used by items")).toBeVisible();
+  await expect(row).toBeVisible();
+  await size.fill("30 x 30");
+  await expect(page.getByText("No dies match.")).toBeVisible();
+  await size.fill("30");
+  await expect(page.getByText("Type the size as 12 x 8")).toBeVisible();
+  await size.fill("");
+  await expect(row).toBeVisible();
+
+  // Added today, so not one nobody has used for two years.
+  await page.getByLabel("Not used in").click();
+  await page.getByRole("option", { name: "2 years" }).click();
+  await expect(page.getByText("No job has run with these in 2 years")).toBeVisible();
+  await expect(page.getByText("No dies match.")).toBeVisible();
 });

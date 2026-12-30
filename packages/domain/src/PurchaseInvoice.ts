@@ -134,6 +134,42 @@ export class PurchaseInvoice extends Schema.Class<PurchaseInvoice>("PurchaseInvo
   lines: Schema.Array(PurchaseInvoiceLine),
 }) {}
 
+/**
+ * What a supplier billed off the PO price: a receipt line invoiced at another value, or a charge
+ * with no receipt behind it (delivery). Neither changes what stock or a job cost
+ * (docs/departures.md, "Supplier price differences are a report").
+ */
+export class PurchaseVariance extends Schema.Class<PurchaseVariance>("PurchaseVariance")({
+  /** The invoice line. */
+  id: RowId,
+  invoiceId: RowId,
+  invoiceNo: Schema.String,
+  invoiceDate: IsoDate,
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  kind: Schema.Literals(["price", "charge"]),
+  /** Null for a charge: a supplier can bill one for several POs. */
+  poNo: Schema.NullOr(PositiveInt),
+  lineNo: Schema.NullOr(PositiveInt),
+  /** The job the PO line was bought for, when it was bought for one. */
+  worksOrderNo: Schema.NullOr(PositiveInt),
+  partNo: Schema.NullOr(Schema.String),
+  description: Schema.String,
+  quantity: Schema.Number,
+  unitCode: Schema.NullOr(Schema.String),
+  /** The quantity at the PO price; 0 for a charge. */
+  poValue: Schema.Number,
+  invoicedValue: Schema.Number,
+  /** `invoicedValue - poValue`: above 0, the supplier billed more. In the invoice's currency. */
+  difference: Schema.Number,
+  currencyCode: Schema.String,
+  /**
+   * The difference in home currency, at the PO's exchange rate (a charge at that of a PO on the
+   * same invoice); null when there is no rate.
+   */
+  homeDifference: Schema.NullOr(Schema.Number),
+}) {}
+
 /** A receipt line to bill: all that is unmatched unless `quantity` splits it. */
 export const PurchaseInvoiceReceiptInput = Schema.Struct({
   grnLineId: RowId,
@@ -179,6 +215,15 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
       ...Paging,
     },
     success: Schema.Array(UnallocatedReceipt),
+  }),
+  /** What suppliers billed off the PO price, and their extra charges, by invoice date. */
+  Rpc.make("listPurchaseVariances", {
+    payload: {
+      supplierCode: Schema.optionalKey(AccountCode),
+      invoicedFrom: Schema.optionalKey(IsoDate),
+      invoicedTo: Schema.optionalKey(IsoDate),
+    },
+    success: Schema.Array(PurchaseVariance),
   }),
   Rpc.make("allocatePurchaseInvoice", {
     payload: {

@@ -537,6 +537,7 @@ export const RPC_PERMISSIONS = {
   // handlers also need `costs.view`. Accounting marks an invoice posted once it is keyed, as
   // for sales invoices.
   listUnallocatedReceipts: "purchasing.view",
+  listPurchaseVariances: "purchasing.view",
   allocatePurchaseInvoice: "purchasing.edit",
   removePurchaseInvoiceLine: "purchasing.edit",
   listPurchaseInvoices: "purchasing.view",
@@ -601,6 +602,10 @@ export const RPC_PERMISSIONS = {
   getJobTrim: "production.view",
   markRackTrim: "production.book",
   unmarkRackTrim: "production.book",
+  // A customer's own sheets for a labour-only job, taken in at goods in.
+  jobCustomerSheets: "production.view",
+  receiveCustomerSheets: "purchasing.edit",
+  removeCustomerSheets: "purchasing.edit",
   listStockMovements: "stock.view",
   pageStockMovements: "stock.view",
   stockValuation: "costs.view",
@@ -617,6 +622,7 @@ export const RPC_PERMISSIONS = {
   postStocktake: "stock.adjust",
   // Stock reports: the valuations are costs; the lists are quantities.
   materialStockList: "stock.view",
+  finishedStockCover: "stock.view",
   materialStockValuation: "costs.view",
   finishedStockValuation: "costs.view",
   customerStockStatus: "stock.view",

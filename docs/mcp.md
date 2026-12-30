@@ -205,10 +205,10 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `listJobBoardProposals` | `costs.view` | Board to order: jobs short of board and the proposed order |
 | `listBoardDecisions`, `listBoughtInLinesToOrder`, `listPurchaseFollowUps` | `purchasing.view` | board decisions; bought-in lines to buy; goods to take up with suppliers |
 | `listGoodsReceipts`, `listSupplierReturns`, `listSupplierRequests` | `purchasing.view` | deliveries booked in; goods sent back; supplier quote requests |
-| `listPurchaseInvoices`, `listUnallocatedReceipts` | `purchasing.view` and `costs.view` | supplier invoices; goods received and not invoiced |
+| `listPurchaseInvoices`, `listUnallocatedReceipts`, `listPurchaseVariances` | `purchasing.view` and `costs.view` | supplier invoices; goods received and not invoiced; what was billed off the PO price |
 | **Stock** (`stock.ts`) | | |
 | `pageParts`, `listPallets`, `locationStock`, `listStockMovements` | `stock.view` | parts with on hand, held and free; pallets; where stock is; the stock audit |
-| `minimumStockList`, `listStockBoard` | `stock.view` | parts and stock sheets due a re-order |
+| `minimumStockList`, `listStockBoard`, `finishedStockCover` | `stock.view` | parts and stock sheets due a re-order; finished items by usage, cover and maximum |
 | `reviewStockBoardOrder` | `stock.view` (money needs `costs.view`) | a stock sheet order worked out: MSF, price tier and next break, weeks of cover, the suggestion from usage, the supplier's minimum |
 | `customerStockStatus` | `stock.view` | one customer's stock against their orders |
 | **Shipping** (`despatch.ts`) | | |

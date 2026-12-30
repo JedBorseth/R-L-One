@@ -104,6 +104,8 @@ const stockPartFields = {
   sheetCost: Schema.NullOr(Schema.Number),
   minStock: Schema.Number,
   reorderLevel: Schema.Number,
+  /** The most to keep (finished parts); null = no maximum. */
+  maxStock: Schema.NullOr(Schema.Number),
   active: Schema.Boolean,
   createdAt: Schema.Date,
   /** Stock on every open pallet. */
@@ -474,6 +476,8 @@ export class StockRpcs extends RpcGroup.make(
       sheetCost: Schema.optionalKey(NonNegative),
       minStock: Schema.optionalKey(NonNegative),
       reorderLevel: Schema.optionalKey(NonNegative),
+      /** Finished parts: the most to keep, not under the minimum or re-order level; null = none. */
+      maxStock: Schema.optionalKey(Schema.NullOr(Positive)),
       active: Schema.optionalKey(Schema.Boolean),
       /** Roll parts only: a corrected basis weight, lb per MSF. */
       lbPerMsf: Schema.optionalKey(Positive),

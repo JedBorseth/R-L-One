@@ -7,6 +7,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { issuedQty, issueUnit } from "@/components/production/issue-units";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -489,10 +490,13 @@ function ReturnIssueForm({
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [serverError, setServerError] = useState<string | null>(null);
   const most = issue.returnableQty;
+  const unit = issueUnit(issue);
   const schema = Schema.Struct({
-    quantity: Schema.Number.annotate({ message: "Enter the sheets returned" }).check(
+    quantity: Schema.Number.annotate({ message: `Enter the ${unit.toLowerCase()} returned` }).check(
       Schema.isGreaterThan(0, { message: "Enter a quantity above 0" }),
-      Schema.isLessThanOrEqualTo(most, { message: `At most ${formatInteger(most)} can go back` }),
+      Schema.isLessThanOrEqualTo(most, {
+        message: `At most ${issuedQty(issue, most)} can go back`,
+      }),
     ),
   });
   const defaultValues: { quantity: number | undefined } = { quantity: most };
@@ -508,7 +512,7 @@ function ReturnIssueForm({
       });
       if (Exit.isSuccess(exit)) {
         toast.success(
-          `Returned ${formatInteger(quantity)} of ${describePartNo(issue.partNo)} to stock`,
+          `Returned ${issuedQty(issue, quantity)} of ${describePartNo(issue.partNo)} to stock`,
           {
             description: `Job ${job.woNo}`,
           },
@@ -539,11 +543,11 @@ function ReturnIssueForm({
         <form.AppField name="quantity">
           {(f) => (
             <f.NumberField
-              label="Sheets returned"
+              label={`${unit} returned`}
               min={0}
               max={most}
               step="any"
-              description={`Up to ${formatInteger(most)}. They go back to stock.`}
+              description={`Up to ${issuedQty(issue, most)}. This goes back to stock.`}
             />
           )}
         </form.AppField>

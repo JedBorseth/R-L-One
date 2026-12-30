@@ -84,6 +84,9 @@ On **Details**:
 - **Board POs and trim** (a job that needs board): the POs its sheets came from (**PO unknown**
   when not known), trim it used at $0, rack trim it used and leftovers moved to trim from it,
   with **Used rack trim** and **Move leftovers to trim**. See [Trim](../purchasing-stock/trim.md).
+- **Customer's sheets**, on a labour-only job (its item names no board of ours, isn't bought in and
+  isn't a kit): the sheets the customer has sent in for it, with **Receive sheets**. See
+  [A customer's own sheets](../purchasing-stock/receive-goods.md#a-customers-own-sheets).
 - **Cost so far** (only if you can see costs): material, labour, outwork, and board planned
   against issued.
 - **Outwork**: work suppliers do for this job.
@@ -116,6 +119,7 @@ production, book to stock, ship, then complete. Everything else you can do is un
 | Add step, a step's … menu, the grip on a step | Change the route, or the order of its steps | [Change a job's route](change-a-job-route.md) |
 | Print labels / Print labels ahead | Pallet labels | [Pallet labels](pallet-labels.md) |
 | Split, on a row of Pallets | Puts some of a pallet's boxes on a new pallet; print both load tags | [Finished stock](../purchasing-stock/finished-stock.md) |
+| Receive sheets, on Customer's sheets | Records the customer's own sheets for a labour-only job | [A customer's own sheets](../purchasing-stock/receive-goods.md#a-customers-own-sheets) |
 | Used rack trim / Move leftovers to trim, on Board POs and trim | Records uncounted rack trim with its PO, or moves leftover sheets to trim at $0 | [Trim](../purchasing-stock/trim.md) |
 
 ## Plan a step's day

@@ -12,6 +12,7 @@ import { CompanyRpcs } from "./Company.ts";
 import { ComplaintRpcs } from "./Complaint.ts";
 import { CustomerRpcs } from "./Customer.ts";
 import { CustomerReturnRpcs } from "./CustomerReturn.ts";
+import { CustomerSheetRpcs } from "./CustomerSheets.ts";
 import { DeliveryBoardRpcs } from "./DeliveryBoard.ts";
 import { DeliveryScheduleRpcs } from "./DeliverySchedule.ts";
 import { DespatchRpcs } from "./Despatch.ts";
@@ -100,6 +101,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   StockRpcs,
   StockBoardRpcs,
   BoardLotRpcs,
+  CustomerSheetRpcs,
   RollStockRpcs,
   InkRpcs,
   EmptyPalletRpcs,
