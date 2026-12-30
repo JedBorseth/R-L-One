@@ -23,6 +23,7 @@ import {
   QuoteFollowUpDue,
   QuoteFollowUps,
   QuoteListSummary,
+  type QuoteMoveType,
   type QuoteNoteBlock,
   type QuotePriceDecision,
   QuoteSendMethod,
@@ -32,6 +33,8 @@ import {
   type QuoteStatus,
   QuoteSummary,
   type QuoteTooling,
+  QuoteTypeChange,
+  QuoteTypeChangeBreak,
   type QuoteTypeId,
   type RequotePrices,
   type RequoteReason,
@@ -49,10 +52,13 @@ import {
 import {
   blankOverrideChange,
   type CalcResult,
+  type CustomInputs,
   clamp,
+  customStylesOf,
   forCustomer,
   intText,
   missingQuoteSize,
+  moveCustomQuote,
   type PricedBreak,
   priceBreaks,
   type QuoteDescription,
@@ -63,6 +69,7 @@ import {
   roundUnitPrice,
   sentPriceOverrides,
   setupRates,
+  suggestedMove,
   unpricedBoardMessage,
   withQuoteRates,
   withStartingMargin,
@@ -116,6 +123,7 @@ import { QuoteEngines } from "./QuoteEngines.ts";
 import { QUOTE_SET_JSON } from "./QuoteSets.ts";
 import { termsToSend } from "./QuoteTerms.ts";
 import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
+import { TYPE_CHANGE_LOST } from "./redact.ts";
 
 // ---------------------------------------------------------------------------------------
 // Rows
@@ -747,6 +755,31 @@ const breaksSent = <B extends { readonly quantity: number }>(
   return breaks.filter((b) => !hidden.has(Math.round(b.quantity * 100)));
 };
 
+/**
+ * The quantities whose typed price a new set of breaks does not give to the cent it stood at. A
+ * price somebody typed is what the customer was, or will be, quoted.
+ */
+const typedPricesMoved = (
+  before: ReadonlyArray<BreakRow>,
+  after: ReadonlyArray<PricedBreak>,
+): ReadonlyArray<number> => {
+  const same = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  return before
+    .filter(
+      (b) =>
+        b.priceOverride &&
+        !after.some(
+          (a) =>
+            sameQuantity(a.quantity, b.quantity) &&
+            same(a.unitPrice, b.unitPrice) &&
+            same(a.total, b.total),
+        ),
+    )
+    .map((b) => b.quantity);
+};
+const typedMovedMessage = (quantities: ReadonlyArray<number>) =>
+  `The price typed at ${quantities.map(intText).join(", ")} would change, so the quote stays as it is`;
+
 const topTotalOf = (breaks: ReadonlyArray<{ readonly total: number }>) =>
   breaks.reduce((m, b) => Math.max(m, b.total), 0);
 
@@ -805,7 +838,8 @@ type QuoteEventAction =
   | "duplicated"
   | "requoted"
   | "ai_reviewed"
-  | "sheet_size";
+  | "sheet_size"
+  | "type_changed";
 
 /** A quote read from an old quote letter (docs/quote-import.md), for `QuoteRepo.importOld`. */
 export interface OldQuoteInput {
@@ -911,6 +945,20 @@ export class QuoteRepo extends Context.Service<
     ) => Effect.Effect<{ readonly id: number; readonly quoteNo: number }, never, CurrentUser>;
     readonly save: (
       input: SaveQuoteInput,
+    ) => Effect.Effect<
+      Quote,
+      NotFound | InvalidState | UnknownReference | ValidationFailed,
+      CurrentUser
+    >;
+    /** What `changeType` would do to each quote on file, in the order asked. */
+    readonly previewTypeChange: (
+      quoteNos: ReadonlyArray<number>,
+      to?: QuoteMoveType,
+    ) => Effect.Effect<ReadonlyArray<QuoteTypeChange>, never, CurrentUser>;
+    /** Moves a draft Custom quote to another type; its typed prices stay to the cent. */
+    readonly changeType: (
+      quoteNo: number,
+      to: QuoteMoveType,
     ) => Effect.Effect<
       Quote,
       NotFound | InvalidState | UnknownReference | ValidationFailed,
@@ -1253,6 +1301,19 @@ export class QuoteRepo extends Context.Service<
         ]);
 
       /**
+       * Quotes of any of these types, and the Custom quotes whose own style is one of them: a tray
+       * quoted as Custom is still found under trays until somebody moves it.
+       */
+      const ofTypes = (types: ReadonlyArray<QuoteTypeId> | undefined) => {
+        if (!types?.length) return sql`true`;
+        const styles = types.flatMap(customStylesOf);
+        return styles.length === 0
+          ? sql`q.quote_type IN ${sql.in(types)}`
+          : sql`(q.quote_type IN ${sql.in(types)}
+                 OR (q.quote_type = 'custom' AND q.inputs ->> 'style' IN ${sql.in(styles)}))`;
+      };
+
+      /**
        * The filter's conditions on `QUOTE_FROM`, and the exact-number match for ordering. With
        * today's approval `rules`, the filters that turn on them are conditions too; without,
        * the caller checks each row.
@@ -1275,7 +1336,7 @@ export class QuoteRepo extends Context.Service<
           filter.customerCode === undefined
             ? sql`true`
             : sql`q.customer_code = ${filter.customerCode}`,
-          filter.quoteType === undefined ? sql`true` : sql`q.quote_type = ${filter.quoteType}`,
+          ofTypes(filter.quoteType === undefined ? undefined : [filter.quoteType]),
           filter.mine ? sql`q.created_by = ${user.id}` : sql`true`,
           filter.awaitingMyApproval
             ? sql`q.approval_status = 'submitted' AND q.status IN ('draft', 'sent')`
@@ -1429,7 +1490,7 @@ export class QuoteRepo extends Context.Service<
             WHERE ${sql.and([
               where,
               oneOf("q.status", statuses),
-              oneOf("q.quote_type", quoteTypes),
+              ofTypes(quoteTypes),
               oneOf("coalesce(q.customer_code, '')", customerCodes),
               oneOf("coalesce(c.rep_code, '')", repCodes),
               oneOf("coalesce(q.created_by, '')", authors),
@@ -2272,7 +2333,127 @@ export class QuoteRepo extends Context.Service<
         return created;
       });
 
-      const save = Effect.fn("QuoteRepo.save")(function* (input: SaveQuoteInput) {
+      /** A Custom quote as another type: `to`, or where its style says when none is given. */
+      const moveOf = (row: QuoteRow, to: QuoteMoveType | undefined, setupCtx: QuotingContext) => {
+        const ctx = withQuoteRates(forCustomer(setupCtx, row.customerCode), savedRatesOf(row));
+        const now = engines.run("custom", row.inputs, ctx);
+        const inputs = now.inputs as unknown as CustomInputs;
+        const target = to ?? suggestedMove(inputs, row.title);
+        return {
+          ctx,
+          style: inputs.style ?? "",
+          target,
+          move:
+            target === null
+              ? null
+              : moveCustomQuote(inputs, target, now.result.columns, row.title, ctx),
+        };
+      };
+
+      /** Why a quote's type cannot change; null when it can. */
+      const typeKept = (row: QuoteRow): string | null =>
+        row.quoteType !== "custom"
+          ? `Only a Custom quote is moved to another type; this one is ${engines.engine(row.quoteType as QuoteTypeId).title}`
+          : row.status !== "draft"
+            ? `The quote is ${row.status} and kept as sent; requote it to change it`
+            : null;
+
+      const previewTypeChange = Effect.fn("QuoteRepo.previewTypeChange")(function* (
+        quoteNos: ReadonlyArray<number>,
+        to?: QuoteMoveType,
+      ) {
+        const user = yield* CurrentUser;
+        const rows = yield* sql`
+          SELECT ${select} FROM ${rowFrom} WHERE q.quote_no IN ${sql.in(quoteNos)}
+        `.pipe(Effect.flatMap(decodeQuoteRows), Effect.orDie);
+        if (rows.length === 0) return [];
+        const allBreaks = yield* breaksOf(rows.map((r) => r.id));
+        const rules = yield* rulesNow;
+        const { ctx: setupCtx } = yield* setup.context();
+        const byNo = new Map(rows.map((r) => [r.quoteNo, r]));
+        return yield* Effect.forEach(
+          [...new Set(quoteNos)].flatMap((no) => byNo.get(no) ?? []),
+          (row) =>
+            Effect.gen(function* () {
+              const base = {
+                quoteNo: row.quoteNo,
+                reference: row.reference,
+                title: row.title || row.description,
+                quoteType: row.quoteType as QuoteTypeId,
+              };
+              const nothing = { lost: [], check: [], breaks: [], clearsApproval: false };
+              const breaks = allBreaks.filter((b) => b.quoteId === row.id);
+              const locked: LockedQuote = {
+                row,
+                breaks,
+                rules,
+                needsApproval: needsApproval(rules, { ...row, ...worthOf(breaks) }),
+                priceApprovals: [],
+              };
+              const waiting = yield* Effect.match(refuseWhileSubmitted(locked, user, "change"), {
+                onFailure: (e: InvalidState) => e.message,
+                onSuccess: () => null,
+              });
+              const kept = typeKept(row) ?? waiting;
+              if (row.quoteType !== "custom") {
+                return new QuoteTypeChange({
+                  ...base,
+                  ...nothing,
+                  style: "",
+                  to: to ?? null,
+                  blocked: kept,
+                });
+              }
+              const { ctx, style, target, move } = moveOf(row, to, setupCtx);
+              if (target === null || move === null) {
+                return new QuoteTypeChange({
+                  ...base,
+                  ...nothing,
+                  style,
+                  to: null,
+                  blocked: kept ?? `Pick its type: its style is "${style}"`,
+                });
+              }
+              const after = priceBreaks(
+                engines.run(target, move.inputs, ctx).result,
+                overridesOf(row.priceOverrides),
+              );
+              const moved = typedPricesMoved(breaks, after);
+              return new QuoteTypeChange({
+                ...base,
+                style,
+                to: target,
+                blocked: kept ?? (moved.length > 0 ? typedMovedMessage(moved) : null),
+                lost: move.lost,
+                check: move.check,
+                breaks: breaks.map(
+                  (b) =>
+                    new QuoteTypeChangeBreak({
+                      quantity: b.quantity,
+                      unitPrice: b.unitPrice,
+                      newUnitPrice:
+                        after.find((a) => sameQuantity(a.quantity, b.quantity))?.unitPrice ?? null,
+                      typed: b.priceOverride,
+                    }),
+                ),
+                // As `save` decides it, for a change to what is priced.
+                clearsApproval:
+                  row.approvalStatus === "approved" &&
+                  !actsAsApprover(rules, user) &&
+                  !isApprover(
+                    rules,
+                    isApprover(rules, user.email) ? row.pricedByEmail : user.email,
+                  ),
+              });
+            }),
+        );
+      });
+
+      const save = Effect.fn("QuoteRepo.save")(function* (
+        input: SaveQuoteInput,
+        /** Move the quote to this type as well (`changeType`), its inputs mapped to it. */
+        to?: QuoteMoveType,
+      ) {
         yield* transaction(
           Effect.gen(function* () {
             const user = yield* CurrentUser;
@@ -2296,7 +2477,7 @@ export class QuoteRepo extends Context.Service<
                 input.ownTerms,
                 input.ordering,
               ].some((v) => v !== undefined);
-              if (keptAsSent) {
+              if (keptAsSent || to !== undefined) {
                 return yield* new InvalidState({
                   entity: "Quote",
                   key: quoteKey(row),
@@ -2311,6 +2492,21 @@ export class QuoteRepo extends Context.Service<
               return;
             }
             yield* refuseWhileSubmitted(locked, user, "change");
+            const kept = to === undefined ? null : typeKept(row);
+            if (kept !== null) {
+              return yield* new InvalidState({
+                entity: "Quote",
+                key: quoteKey(row),
+                message: kept,
+              });
+            }
+            if (input.quoteType !== undefined && input.quoteType !== row.quoteType) {
+              return yield* new InvalidState({
+                entity: "Quote",
+                key: quoteKey(row),
+                message: `The quote was moved to ${engines.engine(row.quoteType as QuoteTypeId).title} since you opened it; reload the page`,
+              });
+            }
 
             const customerCode =
               input.customerCode === undefined ? row.customerCode : input.customerCode;
@@ -2353,15 +2549,26 @@ export class QuoteRepo extends Context.Service<
                     ...(input.fxUSDCAD === undefined ? {} : { fxUSDCAD: input.fxUSDCAD }),
                     ...(input.usdSell === undefined ? {} : { usdSell: input.usdSell }),
                   };
+            const move = to === undefined ? null : moveOf(row, to, ctx).move;
             const priced = yield* price(
               row.id,
-              row.quoteType as QuoteTypeId,
-              input.inputs === undefined ? row.inputs : input.inputs,
+              to ?? (row.quoteType as QuoteTypeId),
+              move?.inputs ?? (input.inputs === undefined ? row.inputs : input.inputs),
               overrides,
               ctx,
               rates,
               customerCode,
             );
+            if (to !== undefined) {
+              const moved = typedPricesMoved(locked.breaks, priced.breaks);
+              if (moved.length > 0) {
+                return yield* new InvalidState({
+                  entity: "Quote",
+                  key: quoteKey(row),
+                  message: typedMovedMessage(moved),
+                });
+              }
+            }
 
             const patch: Record<string, unknown> = {
               customer_code: customerCode,
@@ -2369,6 +2576,15 @@ export class QuoteRepo extends Context.Service<
               // Another customer's number: the quote takes the next one of its new customer.
               ...(customerCode === row.customerCode ? {} : yield* numberFor(customerCode)),
             };
+            if (to !== undefined) {
+              patch.quote_type = to;
+              const lost = move?.lost ?? [];
+              yield* event(
+                row.id,
+                "type_changed",
+                `From Custom to ${engines.engine(to).title}${lost.length > 0 ? TYPE_CHANGE_LOST + lost.join("; ") : ""}`,
+              );
+            }
             if (input.title !== undefined) patch.title = input.title;
             if (input.quoteDate !== undefined) patch.quote_date = input.quoteDate;
             if (input.validDays !== undefined) patch.valid_days = input.validDays;
@@ -2466,6 +2682,8 @@ export class QuoteRepo extends Context.Service<
         );
         return yield* get(input.quoteNo);
       });
+
+      const changeType = (quoteNo: number, to: QuoteMoveType) => save({ quoteNo }, to);
 
       const duplicate = Effect.fn("QuoteRepo.duplicate")(function* (
         quoteNo: number,
@@ -3447,7 +3665,9 @@ export class QuoteRepo extends Context.Service<
         rate,
         create,
         importOld,
-        save,
+        save: (input) => save(input),
+        previewTypeChange,
+        changeType,
         duplicate,
         remove,
         send,

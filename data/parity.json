@@ -2770,6 +2770,8 @@
         "getQuote",
         "createQuote",
         "saveQuote",
+        "previewQuoteTypeChange",
+        "changeQuoteType",
         "duplicateQuote",
         "deleteQuote",
         "setQuoteStatus",
@@ -2838,7 +2840,8 @@
         "apps/e2e/tests/quote-history.spec.ts",
         "apps/e2e/tests/quote-email.spec.ts",
         "apps/e2e/tests/quote-requests.spec.ts",
-        "apps/e2e/tests/quote-decisions.spec.ts"
+        "apps/e2e/tests/quote-decisions.spec.ts",
+        "apps/e2e/tests/quote-change-type.spec.ts"
       ],
       "gaps": [
         "A quotation can be printed only from a quote: an item with approved prices but no quote of its own (brought over from the old system, entered on the Items screen, or a house stock item) cannot be printed as a quotation, as PCKp004 does for any of a customer's specs; staff key it again as a new quote."

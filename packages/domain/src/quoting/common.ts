@@ -1,6 +1,6 @@
 import { type BoardSupplierPreference, boardSupplierRuleFor } from "../BoardSupplierRules.ts";
 import { inchesText } from "../Inches.ts";
-import type { Benefits, PriceBook, QuotingSettingsValue } from "../Quote.ts";
+import type { Benefits, PriceBook, QuotingMachine, QuotingSettingsValue } from "../Quote.ts";
 import { makeBoardPricer, type PreferSupplier } from "./board.ts";
 import { parseStockGrade, stockBoardMatches, stockBoardQuery } from "./stock-grades.ts";
 import type {
@@ -269,6 +269,8 @@ export interface QuotingSetupData {
   readonly books: ReadonlyArray<PriceBook>;
   /** Who board is bought from first; none prices every "auto" board at the cheapest book. */
   readonly supplierRules?: ReadonlyArray<BoardSupplierPreference>;
+  /** Setup › Machines, the active ones. */
+  readonly machines?: ReadonlyArray<QuotingMachine>;
 }
 
 /** The preferred suppliers as the pricer asks for them, for one customer's quotes. */
@@ -309,6 +311,7 @@ export const makeQuotingContext = (setup: QuotingSetupData, today: string): Quot
       rules.length === 0 ? undefined : preferSupplier(rules, customerCode),
     ),
     today,
+    machines: setup.machines ?? [],
     withRates: (rates) =>
       make({ ...settings, fxUSDCAD: rates.fxUSDCAD, usdSell: rates.usdSell }, customerCode),
     ...(rules.some((r) => r.customerCode !== null)

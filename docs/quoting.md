@@ -475,6 +475,33 @@ the sheets it uses, not the sheets ordered; see "Partition cutting"): there mate
 dropping overs lowers that cost about in proportion, unless the smaller ordered MSF falls into
 a dearer $/MSF bracket, which can raise it.
 
+### Every machine on a Custom quote
+
+A Custom quote's operations pick from every machine RL has (`types/custom-centres.ts`). Nobody
+keeps a second list: `customRatesInUse(ctx)` is the custom rate table's own work centres, unchanged
+and first, then
+
+- the Boxes rate table's machines (AOpack, guillotine, Jumbo, sheeter, laminator…), keyed
+  `box:<row>`, at the row's own $ an hour, set-up and speed. The flatbed, rotary and slitter are left
+  out, as the custom table has a work centre for each; one of those that names no RL One machine
+  takes the Boxes row's;
+- each active machine in Setup that neither table names, keyed `machine:<code>`, at Setup's rate:
+  labour for its operators plus the variable and fixed rates (`QuotingSetup.machines`).
+
+They are added when a quote is priced and never saved with the custom table, so a rate has one
+home, a table saved years ago gains a new machine, and saved quotes price as they did. The Quoting
+rates screen and new quotes' defaults read `customRates(ctx)`, the table alone.
+
+A machine with no rate is still offered, as "no rate yet". A step on one costs $0 and the form and
+the warnings say so, naming where its rate is entered (`noCentreRate`); one with no speed says that
+only its set-up is counted. No figure is ever made up for it. A won quote's step lands on the
+machine its work centre names.
+
+The box types list the machines each can run on (`BOX_STYLES[…].machineKeys`), trays and wraps the
+guillotine, slitter, stapler and gluer included. A ticked machine with no rate or speed is
+warned about the same way. The list only decides which chips the form offers and which of an item's
+route steps its costing ticks: a machine ticked on a saved quote is priced whether it is listed or not.
+
 ### Quotes
 
 A quote has a number (see "Quote numbers" below), a type, a customer (optional while
@@ -990,6 +1017,36 @@ The hand-off to the order follows rl-erp's CONTRACT-10 round 22:
   with its price and amount, the charges, the total with taxes extra, and the quoting settings'
   over/under % (`overUnderPct`). Copy text pastes it into an email; Mark sent records when and by
   whom (`markOrderAcknowledgementSent`).
+
+### Changing a quote's type
+
+A quote made or imported as Custom that is really a tray, a slotted box, a pad or die cut can be
+moved to that type while it is a draft (`changeQuoteType`; the editor's **⋯** menu, or several from
+the quotes list). It stays the same record, so its number, customer, title, notes, tooling ticks,
+files, comments and history stay with it. No migration moves any: a person does, seeing first what
+each one loses.
+
+- *Where it goes.* `suggestedMove` reads the quote's own style: Tray, RSC / HSC / FOL, Pad or
+  Die-cut. One with a die, or a step on a die cutter, goes to Die cut. A telescopic box or tray (a
+  lid and a base, two pieces) and every other style need a person to pick.
+- *What goes across* (`moveCustomQuote`). Sizes, quantities, margins, print colours, the first
+  board line with its sheet and typed price ($ a sheet becomes the $/MSF it is), steps on a machine
+  the type offers, tooling and freight billed apart, and tooling, extras and freight in the price.
+- *What does not* is named, never dropped silently: a second board line, a step the type has no
+  machine for, set-up and speeds typed on the quote, overhead, a waste % of its own, tooling RL
+  absorbs. The dialog lists them (`previewQuoteTypeChange`), History keeps them, and staff who don't
+  see the workings see only that the type changed.
+- *What to check.* Where the quote is silent (no board picked, no machines, no blank) the type's
+  usual start stands in and the dialog says so.
+- *Prices.* A typed price stays to the cent, and so does its total. If any would move, the quote is
+  refused and left as it was. Worked-out prices are worked out again by the new type, shown before
+  and after. An approval is cleared as by any other change to what is priced.
+
+`saveQuote` takes the `quoteType` its inputs are for and refuses them when the quote has since been
+moved, so an editor left open can't save Custom inputs over a tray's.
+
+Until it is moved, a Custom quote is also found under the type its style names: the type filter of
+`listQuotes` and `pageQuotes` matches both (`customStylesOf`).
 
 ### Costing a spec
 

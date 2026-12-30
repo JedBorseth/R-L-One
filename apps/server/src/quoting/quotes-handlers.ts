@@ -27,6 +27,7 @@ import {
   redactQuoteListSummary,
   redactQuoteSet,
   redactQuoteSummary,
+  redactQuoteTypeChange,
   redactQuotingSetup,
   visibleSort,
 } from "./redact.ts";
@@ -100,6 +101,8 @@ export const quotesHandlers = Effect.gen(function* () {
     | "rateQuote"
     | "createQuote"
     | "saveQuote"
+    | "previewQuoteTypeChange"
+    | "changeQuoteType"
     | "duplicateQuote"
     | "deleteQuote"
     | "sendQuote"
@@ -187,6 +190,13 @@ export const quotesHandlers = Effect.gen(function* () {
         const { priceOverrides: _, usdSell: __, ...rest } = input;
         return yield* visible(quotes.save(user.can("prices.view") ? input : rest));
       }),
+    previewQuoteTypeChange: ({ quoteNos, to }) =>
+      Effect.gen(function* () {
+        const user = yield* CurrentUser;
+        const changes = yield* quotes.previewTypeChange(quoteNos, to);
+        return changes.map((change) => redactQuoteTypeChange(user, change));
+      }),
+    changeQuoteType: ({ quoteNo, to }) => visible(quotes.changeType(quoteNo, to)),
     duplicateQuote: ({ quoteNo, customerCode, keepRates, requestNo }) =>
       visible(quotes.duplicate(quoteNo, customerCode, keepRates, requestNo)),
     deleteQuote: ({ quoteNo }) => quotes.remove(quoteNo),

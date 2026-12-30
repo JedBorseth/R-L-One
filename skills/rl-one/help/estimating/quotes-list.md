@@ -1,6 +1,6 @@
 ---
 title: Quotes list
-summary: Every quote with its smallest quantity, price, margin and status; + opens its other prices; low margins are flagged; tabs for approvals, drafts, sent, won and lost; Mine and Expired switches; filter by rep; tick several to print them together or mark them lost.
+summary: Every quote with its smallest quantity, price, margin and status; + opens its other prices; low margins are flagged; tabs for approvals, drafts, sent, won and lost; Mine and Expired switches; filter by rep; tick several to print them together, mark them lost or move Custom ones to their type.
 screens: ["/quotes"]
 roles: [sales, estimating, manager, admin, readonly, accounts]
 ---
@@ -83,7 +83,8 @@ Search with **Search quotes, customers, refs, dies, notes…**: it matches the q
 title and the customer's name for the item, so typing what the customer calls the item
 ("box32") finds its quotes. It also finds a die number on the quote, words in the customer or
 internal notes, and the contact it is for (if you may see contacts). The filters narrow by customer, rep, type, status, approval and author,
-and a column heading sorts. All of them cover every quote on file, however old: the list has no
+and a column heading sorts. The **Type** filter also finds Custom quotes by their style: **Trays**
+lists a Custom quote whose style is Tray too. All of them cover every quote on file, however old: the list has no
 limit, and more rows load as you scroll. Click a row to open the quote.
 
 On **Needs my approval** a row opens the quote in a **quick look** on the right instead: the
@@ -118,6 +119,20 @@ was converted by AI and not checked, or has no customer. **Clear** unticks them 
    be marked, RL One says which and why; the rest are done.
 
 Needs `estimating.edit`. See [Mark a quote lost](mark-a-quote-lost.md).
+
+## Move Custom quotes to their type
+
+Trays, boxes, pads and die-cut jobs quoted as **Custom** can be moved to the type they are.
+
+1. Set the **Type** filter to **Custom (free-form)** (or to **Trays**, which finds Custom trays too),
+   and tick the drafts. Other quotes among them are left alone.
+2. In the bar above the list click **Change type**.
+3. Each quote says where its style sends it, what does not carry across and what to check after.
+   One that can't be moved says why. To send them all to one type, pick it in **Move to**.
+4. Click **Change … quotes**. Prices somebody typed stay to the cent.
+
+Needs `estimating.edit`. What carries across, and one quote at a time:
+[Change a Custom quote to its right type](quote-editor.md#change-a-custom-quote-to-its-right-type).
 
 ## Good to know
 

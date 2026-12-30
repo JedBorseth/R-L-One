@@ -655,6 +655,21 @@ export class FxRate extends Schema.Class<FxRate>("FxRate")({
   fetchedAt: Schema.Date,
 }) {}
 
+/** A machine as the quote types read it from Setup › Machines (docs/quoting.md, "Machine rates"). */
+export class QuotingMachine extends Schema.Class<QuotingMachine>("QuotingMachine")({
+  code: Schema.String,
+  description: Schema.String,
+  operators: Schema.Number,
+  /** Blanks (or sheets, on a machine that runs sheets) an hour. */
+  runSpeed: Schema.Number,
+  setupMinutes: Schema.Number,
+  /** $ an hour for each operator, everything included. */
+  labourRate: Schema.Number,
+  /** $ an hour for the machine. */
+  variableRate: Schema.Number,
+  fixedRate: Schema.Number,
+}) {}
+
 /**
  * Settings and every saved rate table (raw, merged over engine defaults by the engine). Staff
  * with neither `costs.view` nor the workings (`seesQuoteWorkings`) get no rate tables or
@@ -673,6 +688,8 @@ export class QuotingSetup extends Schema.Class<QuotingSetup>("QuotingSetup")({
    * board has no supplier picked is priced from them. Goes with the price books.
    */
   supplierRules: Schema.Array(BoardSupplierPreference),
+  /** Setup's active machines, which rate rows naming one read. Goes with the rate tables. */
+  machines: Schema.Array(QuotingMachine),
 }) {}
 
 /**
@@ -737,6 +754,8 @@ export const QuoteEventAction = Schema.Literals([
   "ai_reviewed",
   /** A box quote's blank size set by hand, changed or reset (the score editor). */
   "sheet_size",
+  /** Moved to another quote type (`changeQuoteType`), with what it had no place for. */
+  "type_changed",
 ]);
 export type QuoteEventAction = typeof QuoteEventAction.Type;
 
@@ -1460,6 +1479,46 @@ export class QuoteListSummary extends Schema.Class<QuoteListSummary>("QuoteListS
   aiUnreviewedCount: NonNegativeInt,
 }) {}
 
+/** The quote types a Custom quote can be moved to (docs/quoting.md, "Changing a quote's type"). */
+export const QuoteMoveType = Schema.Literals(["tray", "diecut", "slotted", "pad"]);
+export type QuoteMoveType = typeof QuoteMoveType.Type;
+
+/** The most quotes one preview takes: a page of the list. */
+export const MAX_QUOTE_TYPE_CHANGES = 100;
+
+/** A break of a quote before and after its type changes. */
+export class QuoteTypeChangeBreak extends Schema.Class<QuoteTypeChangeBreak>(
+  "QuoteTypeChangeBreak",
+)({
+  quantity: NonNegative,
+  /** Null for staff without `prices.view`, as is the new one. */
+  unitPrice: Schema.NullOr(Schema.Number),
+  newUnitPrice: Schema.NullOr(Schema.Number),
+  /** Typed by a person: it stays as it is. */
+  typed: Schema.Boolean,
+}) {}
+
+/** What moving a quote to another type does, before anyone agrees to it. */
+export class QuoteTypeChange extends Schema.Class<QuoteTypeChange>("QuoteTypeChange")({
+  quoteNo: QuoteNo,
+  reference: Schema.String,
+  title: Schema.String,
+  quoteType: QuoteTypeId,
+  /** Its own words for what it is, on a Custom quote: "Tray". */
+  style: Schema.String,
+  /** The type asked for, else the one its style says; null when a person has to pick. */
+  to: Schema.NullOr(QuoteMoveType),
+  /** Why it cannot be moved; null when it can. */
+  blocked: Schema.NullOr(Schema.String),
+  /** What the new type has no place for, each named. */
+  lost: Schema.Array(Schema.String),
+  /** What to look at after: figures the quote never had, and what stands in for them. */
+  check: Schema.Array(Schema.String),
+  breaks: Schema.Array(QuoteTypeChangeBreak),
+  /** The approval it has goes, as after any change to what is priced. */
+  clearsApproval: Schema.Boolean,
+}) {}
+
 export const CreateQuoteInput = Schema.Struct({
   quoteType: QuoteTypeId,
   customerCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
@@ -1487,6 +1546,8 @@ export const SaveQuoteInput = Schema.Struct({
   quoteDate: Schema.optionalKey(IsoDate),
   validDays: Schema.optionalKey(PositiveInt),
   inputs: Schema.optionalKey(Json),
+  /** The type `inputs` are for: refused when the quote has been moved to another since. */
+  quoteType: Schema.optionalKey(QuoteTypeId),
   priceOverrides: Schema.optionalKey(Schema.Record(Schema.String, NonNegative)),
   /** The quote's own US$ buying rate (CA$ per US$); its board is costed at it. */
   fxUSDCAD: Schema.optionalKey(Positive),
@@ -2292,6 +2353,29 @@ export class QuoteRpcs extends RpcGroup.make(
   }),
   Rpc.make("saveQuote", {
     payload: SaveQuoteInput,
+    success: Quote,
+    error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
+  }),
+  /**
+   * What `changeQuoteType` would do to each quote, in the order asked: what does not carry
+   * across, what to check, and each break's price before and after. Quotes not on file are left
+   * out. Without `to`, each goes where its own style says.
+   */
+  Rpc.make("previewQuoteTypeChange", {
+    payload: {
+      quoteNos: Schema.Array(QuoteNo).pipe(
+        Schema.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_QUOTE_TYPE_CHANGES)),
+      ),
+      to: Schema.optionalKey(QuoteMoveType),
+    },
+    success: Schema.Array(QuoteTypeChange),
+  }),
+  /**
+   * Moves a draft Custom quote to the type it really is. The quote stays the same record; typed
+   * prices and quantities do not move, and History names what did not carry across.
+   */
+  Rpc.make("changeQuoteType", {
+    payload: { ...QuoteRef, to: QuoteMoveType },
     success: Quote,
     error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
   }),

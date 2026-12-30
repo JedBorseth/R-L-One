@@ -1,6 +1,6 @@
 import type { quoteChargeKinds } from "../literals.ts";
 import type { SpecPartition } from "../PartitionPieces.ts";
-import type { BoardSpec, QuoteTypeId, QuotingSettingsValue } from "../Quote.ts";
+import type { BoardSpec, QuoteTypeId, QuotingMachine, QuotingSettingsValue } from "../Quote.ts";
 import type { SpecHandHoles } from "../Spec.ts";
 import type { BoardPricer } from "./board.ts";
 import type { SetupFigures } from "./copied-rates.ts";
@@ -437,6 +437,8 @@ export interface QuotingContext {
   }) => QuotingContext;
   /** The same context for one customer's quotes, when a preferred supplier is theirs alone. */
   readonly forCustomer?: (customerCode: string | null) => QuotingContext;
+  /** Setup's active machines, for a Custom quote's operations (`custom-centres.ts`). */
+  readonly machines?: ReadonlyArray<QuotingMachine>;
 }
 
 /** How a quote's price columns are chosen. Every engine's inputs carry it as `columns`. */

@@ -3,6 +3,7 @@ import type { BoardSpec } from "../../src/Quote.ts";
 import type { BoardPricer, BoardResolution } from "../../src/quoting/board.ts";
 import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
 import {
+  BOX_STYLES,
   type BoxesInputs,
   blankOverrideChange,
   boxesRates,
@@ -733,6 +734,22 @@ describe("route order (round 22): cut and print first, glue last", () => {
       ctx,
     );
     expect(routeOf(diecutEngine, inp)).toEqual(["flatbed", "stripping", "gluing"]);
+  });
+  it("warns of a ticked machine with no rate, and offers a tray the guillotine and slitter", () => {
+    expect(BOX_STYLES.tray.machineKeys).toEqual(
+      expect.arrayContaining(["guillotine", "slitter", "aopack", "jumbo", "stapling"]),
+    );
+    const c2 = makeCtx({
+      rates: { ...RATES, machines: [{ key: "stapling", wages: 0, hydro: 0 }] },
+    });
+    const warned = (machines: Record<string, boolean>) =>
+      trayEngine
+        .calc(trayEngine.normalize({ ...trayEngine.defaults(c2), board: C_SW, machines }, c2), c2)
+        .warnings.filter((w) => w.includes("no rate yet"));
+    expect(warned({ aopack: true, stapling: true })).toEqual([
+      "Stapling has no rate yet, so the price leaves it out: enter its wage and speed on Quoting rates, under Boxes.",
+    ]);
+    expect(warned({ aopack: true, tbd: true })).toEqual([]);
   });
   it("puts a machine the floor order does not list after the others", () => {
     const rates = {

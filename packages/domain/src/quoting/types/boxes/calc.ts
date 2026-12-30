@@ -528,6 +528,11 @@ export const calcBoxes = (
       warnings.push(noCutterRate(inp.dcMachine));
     }
   }
+  for (const m of ticked) {
+    // "To be decided" is never priced, and the die cutter is said above.
+    if (m.key === "tbd" || (dc && m.key === inp.dcMachine)) continue;
+    if (!(m.hourly > 0 && num(m.pcsPerHr) > 0)) warnings.push(noMachineRate(m.label));
+  }
   const light = isLight(inp.board, R);
   const print = !!inp.machines.jumboprint || dcPrinted;
   // Custom inks, $ for the run. The small-run set-up multiplier is for machine time, not ink.
@@ -954,6 +959,10 @@ export const dieCharges = (die: CuttingDie): ReadonlyArray<OneTimeCharge> =>
 /** What to say of a die cutter whose rate row is empty. */
 export const noCutterRate = (cutter: DieCutter, table = "Boxes"): string =>
   `${DIE_CUTTER_LABELS[cutter]} die cutting has no rate, so the price leaves it out: enter its wage and speed on Quoting rates, under ${table}.`;
+
+/** The same of any other machine ticked on the quote. */
+export const noMachineRate = (label: string): string =>
+  `${label} has no rate yet, so the price leaves it out: enter its wage and speed on Quoting rates, under Boxes.`;
 
 /** What the die comes to, for staff. */
 export const dieText = (die: CuttingDie): string => {

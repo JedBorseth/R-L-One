@@ -221,7 +221,7 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
     extras: true,
     padSheet: false,
     dieCut: false,
-    machineKeys: ["aopack", "jumbo", "jumboprint", "gluing"],
+    machineKeys: ["slitter", "guillotine", "aopack", "jumbo", "jumboprint", "stapling", "gluing"],
     one: "box",
   },
   pad: {
@@ -234,7 +234,7 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
     extras: false,
     padSheet: true,
     dieCut: false,
-    machineKeys: ["guillotine", "aopack", "sheeter", "jumboprint"],
+    machineKeys: ["guillotine", "slitter", "aopack", "sheeter", "jumbo", "jumboprint"],
     one: "pad",
   },
   tray: {
@@ -247,7 +247,7 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
     extras: true,
     padSheet: false,
     dieCut: false,
-    machineKeys: ["aopack", "jumbo", "jumboprint"],
+    machineKeys: ["slitter", "guillotine", "aopack", "jumbo", "jumboprint", "stapling", "gluing"],
     one: "tray",
   },
   wrap: {
@@ -260,7 +260,7 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
     extras: true,
     padSheet: false,
     dieCut: false,
-    machineKeys: ["aopack", "jumbo", "jumboprint"],
+    machineKeys: ["slitter", "guillotine", "aopack", "jumbo", "jumboprint", "stapling", "gluing"],
     one: "wrap",
   },
   specialty: {

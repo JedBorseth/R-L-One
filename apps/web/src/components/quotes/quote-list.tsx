@@ -19,6 +19,7 @@ import {
   HourglassIcon,
   PrinterIcon,
   SendIcon,
+  ShapesIcon,
   TrophyIcon,
   XIcon,
 } from "lucide-react";
@@ -52,6 +53,7 @@ import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { useRememberRecordList } from "@/lib/record-list";
 import { cn } from "@/lib/utils";
 import { quoteFilterOptionsAtom, quoteListPaging, quoteSummaryQuery } from "@/rpc/quotes";
+import { ChangeQuoteTypeDialog } from "./change-type-dialog";
 import {
   ApprovalBadge,
   approvalKey,
@@ -474,7 +476,8 @@ export function QuoteList({
   );
   const canPrint = useCanPrintQuotes();
   const canLose = access.canCall("setQuoteStatus");
-  const canPick = canPrint || canLose;
+  const canMove = access.canCall("changeQuoteType");
+  const canPick = canPrint || canLose || canMove;
   const [picked, setPicked] = useState<ReadonlyMap<number, QuoteSummary>>(() => new Map());
   const pick = useMemo<PrintPick | null>(
     () =>
@@ -603,6 +606,7 @@ export function QuoteList({
           picked={[...picked.values()]}
           canPrint={canPrint}
           canLose={canLose}
+          canMove={canMove}
           onClear={() => setPicked(new Map())}
         />
       )}
@@ -673,33 +677,41 @@ function Narrow({
 /**
  * The quotes ticked on the list. One customer's go on one customer's copy (`/quotes/print`)
  * to print or save as one PDF; quotes the print rules refuse say why, and can't be printed. The
- * drafts and sent quotes among them, whoever they are for, can be marked lost for one reason.
+ * drafts and sent quotes among them, whoever they are for, can be marked lost for one reason, and
+ * the Custom drafts moved to the quote type they really are.
  */
 function PickedBar({
   picked,
   canPrint,
   canLose,
+  canMove,
   onClear,
 }: {
   readonly picked: ReadonlyArray<QuoteSummary>;
   readonly canPrint: boolean;
   readonly canLose: boolean;
+  readonly canMove: boolean;
   readonly onClear: () => void;
 }) {
   const [losing, setLosing] = useState(false);
+  const [moving, setMoving] = useState(false);
   if (picked.length === 0) {
     return (
       <p className="text-muted-foreground flex items-center gap-2 text-xs">
         <FilesIcon className="size-3.5 shrink-0" />
-        {canPrint
-          ? "Tick quotes for one customer to print them together or save them as one PDF."
-          : "Tick quotes to mark them lost together."}
-        {canPrint && canLose && " Tick any quotes to mark them lost together."}
+        {[
+          ...(canPrint
+            ? ["Tick quotes for one customer to print them together or save them as one PDF."]
+            : []),
+          ...(canLose ? [`Tick ${canPrint ? "any " : ""}quotes to mark them lost together.`] : []),
+          ...(canMove ? ["Tick Custom drafts to move them to the type they really are."] : []),
+        ].join(" ")}
       </p>
     );
   }
   const blockers = canPrint ? printBlockers(picked) : [];
   const open = picked.filter((q) => q.status === "draft" || q.status === "sent");
+  const custom = picked.filter((q) => q.quoteType === "custom" && q.status === "draft");
   const customer = picked[0]?.customerName ?? picked[0]?.customerCode ?? "";
   const nos = [...picked].sort((a, b) => a.quoteNo - b.quoteNo).map((q) => q.quoteNo);
   return (
@@ -737,6 +749,18 @@ function PickedBar({
           </Button>
         )}
         <LostQuotesDialog quotes={open} open={losing} onOpenChange={setLosing} onDone={onClear} />
+        {canMove && custom.length > 0 && (
+          <Button variant="outline" size="sm" onClick={() => setMoving(true)}>
+            <ShapesIcon />
+            Change type{custom.length === picked.length ? "" : ` of ${custom.length}`}
+          </Button>
+        )}
+        <ChangeQuoteTypeDialog
+          quotes={custom}
+          open={moving}
+          onOpenChange={setMoving}
+          onDone={onClear}
+        />
         {!canPrint ? null : blockers.length > 0 ? (
           <Button size="sm" disabled>
             <PrinterIcon />
