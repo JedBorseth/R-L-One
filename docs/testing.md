@@ -35,6 +35,10 @@ rule on 2026-12-24 and again on 2026-12-30; this page keeps it that way.
   default (code)". Find the row by its exact code cell (`charge-items.spec.ts`).
 - A table leaves out columns that don't fit, and another test's long row can take the room. Set a
   wide viewport before reading a column on the right.
+- A popup taller than the room above or below its button runs off the screen, and a button off
+  the screen can't be clicked: the test times out with no step named. Playwright centres what it
+  scrolls to, which leaves a popup the least room. Fix the popup, not the test: cap its height
+  and let it scroll (`planned-date-picker.tsx`).
 - `pnpm e2e` runs against a production build of the website ([ci.md](ci.md)), so waits sized for a
   cold dev server are not needed.
 

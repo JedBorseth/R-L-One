@@ -180,7 +180,12 @@ export function PlannedDateCell({
           {lock}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-0">
+      {/* Taller than the room above or below the cell on a short screen, or with the cell
+          mid-screen: it scrolls in that room, so Save is never off the screen. */}
+      <PopoverContent
+        align="start"
+        className="max-h-(--radix-popover-content-available-height) w-auto overflow-x-hidden overflow-y-auto p-0"
+      >
         {open && <PlanForm job={job} op={op} ops={ops} onDone={() => setOpen(false)} />}
       </PopoverContent>
     </Popover>
