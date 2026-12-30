@@ -1660,7 +1660,7 @@ Who sees it: staff with `invoices.issue` (Accounts, Manager, Admin), the percent
 margins on quotes, but not what each rep is paid.
 
 Why: reps are paid a commission that leaves those charges out, and nothing in RL One could work it
-out. Migration `20270211095030_sales_by_rep_commission.sql`;
+out. Migration `20270211130044_sales_by_rep_commission.sql`;
 `apps/server/src/finance/SalesByRepRepo.ts`, `apps/web/src/routes/_staff/reports/sales-by-rep.tsx`.
 
 ## Downtime, waste and OEE
@@ -3345,7 +3345,7 @@ Why: moving a new customer from prepaid to 30 days gave every old invoice a new 
 reprint for an auditor no longer matched what was sent. Decided 2026-12-30 (owner delegated the
 choice): the rep is kept too, because moving an account to another rep must not move its past sales.
 See "Sales by rep and the commission base". The database keeps them, whatever issues the invoice
-(the `keep_invoice_account` trigger). Migration `20270211085029_invoice_account_snapshot.sql`, which
+(the `keep_invoice_account` trigger). Migration `20270211120043_invoice_account_snapshot.sql`, which
 gave the invoices already issued the details they showed that day: nothing older was on file.
 
 ## A forgotten charge is added to a pending invoice

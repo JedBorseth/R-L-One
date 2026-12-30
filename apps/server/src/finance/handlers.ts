@@ -11,8 +11,8 @@ import { IncomeAccountRules } from "./IncomeAccountRules.ts";
 import { InvoiceAmendments } from "./InvoiceAmendments.ts";
 import { InvoiceExportRepo } from "./InvoiceExportRepo.ts";
 import { ItemAccountsRepo } from "./ItemAccountsRepo.ts";
-import { SalesTaxRepo } from "./SalesTaxRepo.ts";
 import { SalesByRepRepo } from "./SalesByRepRepo.ts";
+import { SalesTaxRepo } from "./SalesTaxRepo.ts";
 
 const PRICE_FIELDS: ReadonlySet<InvoiceAmendment["field"]> = new Set(["price"]);
 
