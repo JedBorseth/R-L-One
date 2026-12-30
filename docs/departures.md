@@ -5869,6 +5869,8 @@ hour, crew, wages, set-up and run speed from there, and shows them greyed with a
 
 - a machine counts only once it has an hourly rate, so nothing reprices until somebody enters one;
 - a set-up or run speed left at 0 there keeps the row's own;
+- a machine picked for a step while converting goes on its row, so later quotes take that machine's
+  figures too;
 - a row with no machine keeps its own figures, and glue, ink, dies, double-wall speeds and prices
   per piece stay on Quoting rates;
 - a figure typed on a quote still wins.
