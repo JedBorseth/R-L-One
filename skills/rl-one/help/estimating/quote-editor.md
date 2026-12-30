@@ -255,7 +255,9 @@ On the right, always in view. One row per quantity:
   board out. It can't be sent, marked won or converted until you type **Your $/MSF** (or pick a
   board a book sells).
 
-Below them: warnings; the blank, the sheet to order, the board's price (**Compare** opens every
+Below them: warnings; **Items of this size exist** when any customer has an item with the same
+length, width and depth, this customer's first (open one, or **See same size items** for them all:
+it may only need ordering again); the blank, the sheet to order, the board's price (**Compare** opens every
 supplier's), the pallet, what is billed once (plates, dies) and the terms, with **Edit** where they
 can change; a quantity worth adding when one sits just under a cheaper board tier; and **Another
 way to make it** when it is cheaper (**Use** switches to it).

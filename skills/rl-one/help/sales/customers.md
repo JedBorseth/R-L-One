@@ -50,10 +50,11 @@ The newest accounts come first until you sort.
 
 - Type in **Search code, name, street, city…**. It finds a code, a name, or any part of the address
   (street, city, province or postcode).
-- Filter by **Type**, **Stage** (including "No stage"), **Rep** (including "No rep"), **Credit**
-  or **Status** (Active / Inactive)
-  with the filter buttons in the toolbar. **Status** is a hidden column: show it from the column
-  menu to see it. **Credit** is a filter only; to read an account's credit status, open it.
+- Filter by **Type**, **Stage** (including "No stage"), **Rep** (including "No rep"), **Credit**,
+  **Area**, **Classification**, **Market**, **Sector** (each including "None") or **Status**
+  (Active / Inactive) with the filter buttons in the toolbar. **Status** is a hidden column: show it from the column
+  menu to see it. **Credit** and
+  the four analysis codes are filters only; to read an account's, open it.
 - Click a column heading to sort. **Address** puts the customers of one city together.
 - Click a row to open the account ([A customer's record](customer-record.md)).
 - The search and filters are kept in the page address, so a filtered list can be bookmarked or
@@ -78,7 +79,9 @@ The newest accounts come first until you sort.
   to On stop. See [Put an account on stop, or lift it](put-an-account-on-stop.md).
 - Accounts are never deleted. One you no longer trade with is set inactive on its record, and
   one keyed under the wrong code has its
-  [code changed](edit-a-customer.md#change-the-account-code).
+  [code changed](edit-a-customer.md#change-the-account-code). A customer entered twice is
+  [merged into the other](edit-a-customer.md#merge-a-duplicate-customer): the duplicate leaves this
+  list, and its record still opens by its code.
 
 ## Coming from the old system
 

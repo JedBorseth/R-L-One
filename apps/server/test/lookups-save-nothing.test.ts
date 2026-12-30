@@ -50,6 +50,7 @@ const setUp = Effect.gen(function* () {
     VALUES (${supplierMaterialId}, 1, 0, 99999, 100)`;
 
   const customerCode = (yield* fixtures.customer()) as CustomerCode;
+  const otherCustomerCode = (yield* fixtures.customer()) as CustomerCode;
   yield* sql`UPDATE customers SET apply_delivery_charge = true WHERE code = ${customerCode}`;
   const machine = yield* fixtures.machine();
   const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
@@ -106,7 +107,15 @@ const setUp = Effect.gen(function* () {
   yield* sql`
     INSERT INTO expected_staff_roles (email, role, granted_by)
     VALUES (${`zz-${zz("E").toLowerCase()}@rlpackaging.ca`}, 'readonly', ${testUser.id})`;
-  return { customerCode, ...spec, line, woNo, decisionId: decision.id, quoteNo: quote.quoteNo };
+  return {
+    customerCode,
+    otherCustomerCode,
+    ...spec,
+    line,
+    woNo,
+    decisionId: decision.id,
+    quoteNo: quote.quoteNo,
+  };
 }).pipe(Effect.orDie);
 type SetUp = Effect.Success<typeof setUp>;
 
@@ -138,6 +147,10 @@ const calls: {
         salesOrderNo: s.line.orderNo,
       })
       .pipe(Effect.map((r) => r.price)),
+  previewCustomerMerge: (client, s) =>
+    client
+      .previewCustomerMerge({ code: s.customerCode, intoCode: s.otherCustomerCode })
+      .pipe(Effect.map((preview) => preview.moves.length)),
   previewOrderLine: (client, s) =>
     client
       .previewOrderLine({

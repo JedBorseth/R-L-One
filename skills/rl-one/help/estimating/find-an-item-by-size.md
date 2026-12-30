@@ -22,8 +22,8 @@ Sales → **Items**, then the **By size** tab. Needs `estimating.view`.
 2. Optionally set the **Tolerance**: how far off the length, the width and the depth may each be, in
    inches. Left blank it is 1, so 8 × 6 × 3 finds 8 × 6.75 × 3 but not 8 × 8 × 3. Type `0` for an
    exact match, or a bigger number to see more.
-3. Optionally type a **Customer code** to look at one customer, and tick **Include archived**
-   to see archived items too.
+3. Optionally type a **Customer code** to look at one customer, pick a **Style** to
+   see only items of that style, and tick **Include archived** to see archived items too.
 4. Two lists fill in as you type, each closest first: **Items**, then **Quotes not yet made into
    items**.
 
@@ -65,6 +65,8 @@ Created on items; Your ref, Description, Type and Quote date on quotes); the not
 
 ## Good to know
 
+- The [quote editor](quote-editor.md) looks for you: it names the items already made in the size
+  you are quoting, with a link here.
 - ⌘K finds an item by its exact size too (`18 x 12 x 10`). This screen is for sizes near it.
 
 - "Enter a length, width and depth to search" until all three are filled in.
@@ -77,6 +79,8 @@ Created on items; Your ref, Description, Type and Quote date on quotes); the not
   its outside size that is bigger than its inside size: two board thicknesses in length and
   width and up to six in depth, so widen the tolerance to find a thick double-wall box. Saving a
   draft, or requoting a sent quote, stores the inside size.
+- With a **Style** picked, only items are listed: a quote has no item style until it is made into an
+  item.
 - The search link keeps the sizes, so you can bookmark or share it.
 
 ## Coming from the old system

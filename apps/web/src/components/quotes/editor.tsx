@@ -105,6 +105,7 @@ import { PalletPriceField } from "./editor/pallet-price";
 import { PricePanel, type RememberedColumns } from "./editor/price-panel";
 import { PriceStrip } from "./editor/price-strip";
 import { Alternatives, NearBreaks, Warnings } from "./editor/result-panels";
+import { SameSizeItems } from "./editor/same-size-items";
 import { QuoteVersions, SentLog } from "./editor/versions";
 import { QField, QuoteForm } from "./fields";
 import { LostQuoteDialog } from "./lost-dialog";
@@ -704,6 +705,9 @@ export function QuoteEditor({
       >
         <div className="space-y-2.5 px-3 py-2 compact:space-y-2">
           <Warnings warnings={run.result.warnings} />
+          {!readOnly && saved.specNo === null && access.canCall("searchSpecsBySize") && (
+            <SameSizeItems dims={run.description.dims} customerCode={draft.header.customerCode} />
+          )}
           <QuoteFacts
             result={run.result}
             showPrices={seePrices}

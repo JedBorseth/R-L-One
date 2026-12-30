@@ -78,6 +78,22 @@ export const isHandWork = (capabilities: ReadonlyArray<string>) =>
 /** How far an order line has got, as the customer status page says it. */
 export const orderProgresses = ["in_production", "ready", "part_shipped", "shipped"] as const;
 
+/** The kinds of record merging a duplicate customer moves, as its preview counts them. */
+export const customerMergeRecords = [
+  "orders",
+  "quotes",
+  "items",
+  "bols",
+  "invoices",
+  "complaints",
+  "contacts",
+  "addresses",
+  "tasks",
+  "contactLog",
+  "files",
+  "statusLinks",
+] as const;
+
 /** The columns the customer list can be sorted by on the server. */
 export const customerSorts = [
   "code",

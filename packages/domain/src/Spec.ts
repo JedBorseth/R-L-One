@@ -848,6 +848,8 @@ const searchSpecsBySizeFilters = {
   /** Allowed difference per dimension; default `SPEC_SIZE_TOLERANCE_16THS` (1"). */
   tolerance16ths: Schema.optionalKey(Sixteenths),
   customerCode: Schema.optionalKey(AccountCode),
+  /** Only items of this style, by its number. */
+  styleNo: Schema.optionalKey(Schema.String),
   includeArchived: Schema.optionalKey(Schema.Boolean),
 };
 

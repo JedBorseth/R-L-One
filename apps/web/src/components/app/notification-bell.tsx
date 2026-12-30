@@ -9,6 +9,7 @@ import {
   BellRingIcon,
   CalendarClockIcon,
   CheckCheckIcon,
+  InboxIcon,
   SettingsIcon,
   SmartphoneIcon,
   TriangleAlertIcon,
@@ -63,6 +64,8 @@ const headline = (n: Notification) => {
       return { who: "Approval", what: "of", where: n.recordLabel };
     case "newJob":
       return { who, what: "raised", where: n.recordLabel };
+    case "request":
+      return { who: "New request", what: "from", where: n.recordLabel };
   }
 };
 
@@ -186,6 +189,8 @@ export function NotificationBell() {
                           <TriangleAlertIcon className="size-3.5" />
                         ) : n.kind === "approval" ? (
                           <BadgeCheckIcon className="size-3.5" />
+                        ) : n.kind === "request" ? (
+                          <InboxIcon className="size-3.5" />
                         ) : (
                           initials(who)
                         )}

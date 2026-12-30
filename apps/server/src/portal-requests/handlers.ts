@@ -16,6 +16,7 @@ import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { offsetPage, onRows } from "../shared/Paging.ts";
 import { PortalRequestRepo } from "./PortalRequestRepo.ts";
 import { RequestDecisions } from "./RequestDecisions.ts";
+import { decidePermission } from "./RequestNotices.ts";
 
 /** The customer's page: no sign-in; the token of a link that allows requests is the key. */
 export const PortalRequestHandlers = PortalRequestRpcs.toLayer(
@@ -46,9 +47,6 @@ const visible = <E, R>(request: Effect.Effect<CustomerRequest, E, R>) =>
 
 const visibleAll = <E, R>(effect: Effect.Effect<ReadonlyArray<CustomerRequest>, E, R>) =>
   Effect.flatMap(effect, (rows) => Effect.forEach(rows, (r) => visible(Effect.succeed(r))));
-
-/** What accepting a request of each kind needs; declining it needs the same. */
-const decidePermission = { quote: "estimating.edit", order: "orders.edit" } as const;
 
 /** Staff see and decide the requests (behind `Authentication`). */
 export const CustomerRequestHandlers = CustomerRequestRpcs.toLayer(

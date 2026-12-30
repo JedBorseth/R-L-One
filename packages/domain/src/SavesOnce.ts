@@ -79,6 +79,7 @@ export const SAVES_ONCE = [
   "importStocktakeCounts",
   "issueInvoices",
   "logCustomerActivity",
+  "mergeCustomers",
   "moveSpecVersionStock",
   "moveToTrim",
   "moveTrimToRack",

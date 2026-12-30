@@ -513,3 +513,79 @@ test("shows a friendly message for an unknown account", async ({ page }) => {
   await page.getByRole("link", { name: "All customers" }).click();
   await expect(page).toHaveURL(/\/customers$/);
 });
+
+test("merges a customer entered twice, and the duplicate points at the one that stays", async ({
+  page,
+}) => {
+  const codes = new Set<string>();
+  while (codes.size < 3) codes.add(testCode());
+  const [twice, kept, usd] = [...codes] as [string, string, string];
+  await rpc(page.request, "createCustomer", { code: twice, name: `ZZ Twice ${twice}` });
+  await rpc(page.request, "createCustomer", { code: kept, name: `ZZ Kept ${kept}` });
+  await rpc(page.request, "createCustomer", {
+    code: usd,
+    name: `ZZ Dollars ${usd}`,
+    currencyCode: "USD",
+  });
+  await rpc(page.request, "createContact", { customerCode: twice, surname: "Zztwice" });
+  await page.goto(`/customers/${twice}`);
+  await expect(page.getByRole("heading", { level: 1, name: `ZZ Twice ${twice}` })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  await page.getByRole("button", { name: "Merge into…" }).click();
+  const dialog = page.getByRole("dialog", { name: /^Merge ZZ Twice/ });
+  const go = dialog.getByRole("button", { name: "Merge customers" });
+  const pick = async (code: string) => {
+    await dialog.getByRole("combobox", { name: "Customer that stays" }).click();
+    await page.getByPlaceholder("Search customer name or code…").fill(code);
+    await page.getByRole("option").filter({ hasText: code }).click();
+  };
+  await expect(go).toBeDisabled();
+  // Two currencies can't be put together: it says so, and there is nothing to press.
+  await pick(usd);
+  await expect(dialog.getByRole("alert")).toContainText("USD");
+  await expect(go).toBeDisabled();
+
+  await pick(kept);
+  await expect(dialog.getByRole("region", { name: "What moves" })).toContainText("1 contact");
+  await go.click();
+  await expect(page).toHaveURL(new RegExp(`/customers/${kept}$`));
+  await expect(page.getByText(`Merged from ${twice}`)).toBeVisible();
+  await page.getByRole("tab", { name: /Contacts/ }).click();
+  await expect(page.getByRole("row").filter({ hasText: "Zztwice" })).toHaveCount(1);
+
+  // The duplicate is closed, and leads here.
+  await page.goto(`/customers/${twice}`);
+  await expect(page.getByText("This customer was entered twice")).toContainText(kept, {
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("button", { name: "Merge into…" })).toHaveCount(0);
+});
+
+test("filters customers by their analysis codes", async ({ page }) => {
+  const codes = new Set<string>();
+  while (codes.size < 3) codes.add(testCode());
+  const [inArea, elsewhere, area] = [...codes] as [string, string, string];
+  await rpc(page.request, "upsertReferenceCode", {
+    kind: "area",
+    code: area,
+    description: `ZZ Area ${area}`,
+  });
+  await rpc(page.request, "createCustomer", {
+    code: inArea,
+    name: `ZZ Filed ${area}`,
+    areaCode: area,
+  });
+  await rpc(page.request, "createCustomer", { code: elsewhere, name: `ZZ Filed ${area}` });
+
+  await openCustomers(page);
+  await page.getByLabel("Search").fill(`ZZ Filed ${area}`);
+  const row = (code: string) => page.getByRole("row").filter({ hasText: code });
+  await expect(row(inArea)).toBeVisible();
+  await expect(row(elsewhere)).toBeVisible();
+  await page.getByRole("button", { name: "Filter by Area" }).click();
+  await page.getByRole("option", { name: new RegExp(area) }).click();
+  await expect(row(elsewhere)).toHaveCount(0);
+  await expect(row(inArea)).toBeVisible();
+});

@@ -82,11 +82,12 @@ Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`
 | RPC | What |
 | --- | --- |
 | `listCustomers` | Search by code/name/postcode; filter by account type (customer/prospect), rep, inactive. |
-| `pageCustomers`, `customerListSummary` | The customer list a page at a time with no cap: search, account types, pipeline stages, reps, credit statuses and active or inactive on the server, sorted by any of its columns, the last contact and next follow-up among them ([paging](#paged-lists)). `customerListSummary` gives the list's headline numbers over every account. |
+| `pageCustomers`, `customerListSummary` | The customer list a page at a time with no cap: search, account types, pipeline stages, reps, credit statuses, area, classification, market and sector codes, and active or inactive on the server, sorted by any of its columns, the last contact and next follow-up among them ([paging](#paged-lists)). `customerListSummary` gives the list's headline numbers over every account. |
 | `getCustomer` | Full account: address (with city, region, country), codes, credit, tax, delivery restrictions, home or export, cash account and apply delivery charge, whether it is emailed proof of delivery (`emailProofOfDelivery`, off by default), notes, the account-opening checks, and the last contact, quote and order dates (derived, never typed). |
 | `createCustomer`, `updateCustomer` | Create (code must be free) and patch an account, including its pipeline stage (`pipelineStage`, cleared by `convertProspect`), the two to five letters its item and quote numbers start with (unique, not XXX). Creating can also open the default ship-to (`shipTo`) and the buyer as its first contact (`buyer`), all in one transaction. A change of rep can give the new rep the account's open quote follow-ups and the old rep's other open tasks on it (`moveFollowUps`). |
 | `suggestItemPrefix` | The letters the customer's next item or quote takes: its own, else those its account code starts with, else free ones suggested from its name. |
 | `renameCustomer` | Change an account code; every record that names it follows. |
+| `previewCustomerMerge`, `mergeCustomers` | Merge a duplicate account into the one that stays (`setup.edit`): its orders, quotes, items, invoices, contacts, addresses, CRM records and the rest move in one transaction, and the duplicate stays on file, inactive, with `mergedInto`. The preview counts what would move and lists why it can't be done; a merge refuses (`InvalidState`) across currencies, into a prospect, off stop, or with the house account. |
 | `convertProspect` | Turn a prospect into a customer account, optionally under a new code. Refuses while the new customer form or credit application is not recorded unless staff override it, and records who converted it and whether they overrode. |
 | `recordOnboardingCheck` | Record (or clear) when the new customer form or credit application came in; who recorded it is stamped. |
 | `listContacts`, `createContact`, `updateContact`, `deleteContact` | Contacts (surrogate ids, so renames are edits). |
@@ -132,7 +133,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | --- | --- |
 | `listSpecs` | Catalogue by customer, status, text, creator; the approval queue is `status: unapproved`. |
 | `pageSpecs` | The catalogue a page at a time with no cap: search (also by customer), statuses, archived, with stock, AI not checked and imported items with no original quote on the server ([paging](#paged-lists)). |
-| `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer. |
+| `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer; optionally one customer's, or one style's (`styleNo`). |
 | `pageSpecsBySize` | `searchSpecsBySize` a page at a time with no cap ([paging](#paged-lists)). |
 | `searchQuotesBySize` | Quotes not yet made into items within a tolerance of L x W x D, any customer, closest first; a requoted quote shows as its newest version. No prices. |
 | `pageQuotesBySize` | `searchQuotesBySize` a page at a time with no cap ([paging](#paged-lists)). |

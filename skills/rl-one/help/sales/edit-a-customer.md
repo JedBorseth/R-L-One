@@ -117,7 +117,8 @@ For a code that was keyed wrong. The account keeps everything and takes the new 
   follow. Item and quote numbers don't change: they start with the item letters, not the code.
 - A code another account has is refused: "That account code is already taken".
 - Links and bookmarks to the old code stop working ("No customer …").
-- An account can't be deleted. One keyed by mistake is given the right code, or set inactive.
+- An account can't be deleted. One keyed by mistake is given the right code, merged into the
+  account it duplicates, or set inactive.
 - If records are brought over from the old system again, an account that came from there is
   still found: RL One remembers the code it came under, so its details, items, orders, shipments
   and invoices land on the renamed account and no second account is made. The import's report
@@ -125,6 +126,30 @@ For a code that was keyed wrong. The account keeps everything and takes the new 
   for an account added in RL One that the old system has under the same code, once an import
   has met it.
 - A prospect's code can also be changed when it is [converted](convert-a-prospect.md).
+
+## Merge a duplicate customer
+
+For one customer entered twice. Everything on the duplicate moves to the customer that stays. This
+can't be undone, so check which one to keep first.
+
+1. Open the **duplicate**: the one to close. Press **Merge into…**. Needs `setup.edit` (Manager,
+   Admin).
+2. Pick the **Customer that stays**. The window lists what would move: how many orders, quotes,
+   items, BOLs, invoices, complaints, contacts, delivery addresses, CRM tasks and files.
+3. Press **Merge customers**. The customer that stays opens, with all of it.
+
+- The one that stays keeps its own name, address, terms, credit and notes. Copy anything you want
+  from the duplicate first.
+- The duplicate's address is added to its delivery addresses when it is a different place, so past
+  and open orders still say where they went.
+- When both have a price for the same item, the price on the one that stays is kept.
+- A one-order credit pass on the duplicate is cancelled: give a new one if it is still needed.
+- Document and item numbers don't change. Comments, watchers and [status
+  links](order-status-links.md) move too.
+- The duplicate stays on file, **Inactive** and off the list. Its page says where its records went.
+- It is refused, with the reason, when the two trade in different currencies, when a customer would
+  go into a prospect (merge the other way round), when the duplicate is on stop and the other isn't,
+  and for the house account.
 
 ## The house account
 

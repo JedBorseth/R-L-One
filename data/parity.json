@@ -180,6 +180,8 @@
         "createContact",
         "updateContact",
         "renameCustomer",
+        "previewCustomerMerge",
+        "mergeCustomers",
         "recordOnboardingCheck",
         "deleteContact"
       ],
@@ -213,6 +215,8 @@
         "updateContact",
         "deleteContact",
         "renameCustomer",
+        "previewCustomerMerge",
+        "mergeCustomers",
         "listCustomerActivities",
         "logCustomerActivity",
         "suggestItemPrefix",

@@ -132,6 +132,7 @@ export interface SpecSizeQuery {
   readonly depth16ths: number;
   readonly tolerance16ths?: number;
   readonly customerCode?: string;
+  readonly styleNo?: string;
   readonly includeArchived?: boolean;
   readonly limit?: number;
   readonly offset?: number;
@@ -931,6 +932,7 @@ export class SpecRepo extends Context.Service<
           query.customerCode === undefined
             ? sql`true`
             : sql`s.customer_code = ${query.customerCode}`,
+          query.styleNo === undefined ? sql`true` : sql`st.style_no = ${query.styleNo}`,
         ]);
         const rows = yield* decodeSizeMatches(sql`
           ${summaryFrom}, (${dl} + ${dw} + ${dd}) AS "difference16ths"
