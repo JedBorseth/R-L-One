@@ -38,7 +38,7 @@ used](../sales/delivery-addresses.md#which-tax-code-is-used).
 
 ## Good to know
 
-- A line added with **Add charge** has **Take off line …** under it until the invoice is issued.
+- A line added with **Add charge** has a **Take off line …** button (×) at its end until the invoice is issued.
   The lines the shipment raised can't be taken off: set the price to 0 to bill nothing for one.
 - Adding a charge here doesn't touch the order: a one-off charge still on the order goes on its
   next shipment's invoice too, so take it off the order.

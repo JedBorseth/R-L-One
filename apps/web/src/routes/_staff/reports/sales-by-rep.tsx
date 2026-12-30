@@ -2,6 +2,7 @@ import type { RepInvoice, RepSales, SalesByRep } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, InvoiceLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { rangeText, reportRange } from "@/components/report/production-filters";
 import {
@@ -80,9 +81,17 @@ const invoiceColumns: ReadonlyArray<StockReportColumn<RepInvoice & { repName: st
     value: (i) => i.customerCode,
     cell: (i) => <CustomerLink code={i.customerCode} />,
   },
-  { header: "Customer name", value: (i) => i.customerName, className: "max-w-[12rem] truncate" },
+  {
+    header: "Customer name",
+    value: (i) => i.customerName,
+    cell: (i) => <OneLine className="max-w-48">{i.customerName}</OneLine>,
+  },
   ...figures<RepInvoice & { repName: string }>(),
-  { header: "What was left out", value: (i) => i.leftOutLines, className: "max-w-xs truncate" },
+  {
+    header: "What was left out",
+    value: (i) => i.leftOutLines,
+    cell: (i) => <OneLine className="max-w-xs">{i.leftOutLines}</OneLine>,
+  },
 ];
 
 function SalesByRepPage() {

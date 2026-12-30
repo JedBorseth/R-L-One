@@ -317,6 +317,9 @@ function EditInvoiceForm({
   };
 
   const someOrders = invoice.lines.some((line) => line.orderNo !== null);
+  const someGaps = invoice.lines.length > 1;
+  // Only a line added by hand can come off: the others bill what was despatched.
+  const someTakeOff = added.length > 0 || kept.some((line) => line.addedByHand);
 
   return (
     <form
@@ -358,7 +361,7 @@ function EditInvoiceForm({
               <th className="text-left">Item</th>
               <th className={cn(fillColumn, "text-left")}>Description</th>
               {someOrders && <th className="text-left">Order</th>}
-              {invoice.lines.length > 1 && <th className="text-center">Gap above</th>}
+              {someGaps && <th className="text-center">Gap above</th>}
               <th className="text-left">Income account</th>
               <th className="text-right">Quantity</th>
               <th className="text-right">Price</th>
@@ -366,6 +369,11 @@ function EditInvoiceForm({
               <th className="text-left">Tax code</th>
               <th className="text-left">PO</th>
               <th className="text-right">Goods</th>
+              {someTakeOff && (
+                <th>
+                  <span className="sr-only">Take off</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -393,7 +401,7 @@ function EditInvoiceForm({
                     </td>
                   )}
                   {/* Nothing prints above the first line, so it has no gap to set. */}
-                  {invoice.lines.length > 1 && (
+                  {someGaps && (
                     <td className="text-center">
                       {index > 0 && (
                         <Checkbox
@@ -414,18 +422,6 @@ function EditInvoiceForm({
                       value={draft.incomeAccount}
                       onChange={(incomeAccount) => setLine(line.id, { incomeAccount })}
                     />
-                    {line.addedByHand && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="text-muted-foreground mt-1 h-6 px-1.5 text-xs"
-                        onClick={() => setRemoved((current) => new Set([...current, line.id]))}
-                      >
-                        <XIcon />
-                        Take off line {line.lineNo}
-                      </Button>
-                    )}
                   </td>
                   <td className="text-muted-foreground text-right tabular">
                     {/* Goods bill what was despatched; a charge (the pallets) can be recounted. */}
@@ -503,6 +499,22 @@ function EditInvoiceForm({
                   <td className="text-right tabular">
                     {value === null ? "—" : formatMoney(value.goods)}
                   </td>
+                  {someTakeOff && (
+                    <td>
+                      {line.addedByHand && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-8"
+                          aria-label={`Take off line ${line.lineNo}`}
+                          onClick={() => setRemoved((current) => new Set([...current, line.id]))}
+                        >
+                          <XIcon />
+                        </Button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -510,11 +522,9 @@ function EditInvoiceForm({
               const value = newLineValue(line);
               const name = `new line ${index + 1}`;
               return (
-                <tr
-                  key={`new-${line.key}`}
-                  className="border-t align-top [&>td]:px-2 [&>td]:py-1.5"
-                >
-                  <td className="grid min-w-52 gap-1">
+                <tr key={`new-${line.key}`} className="border-t [&>td]:px-2 [&>td]:py-1.5">
+                  <td />
+                  <td>
                     {charges.length > 0 && (
                       <Select
                         value={line.chargeType || TYPED}
@@ -523,7 +533,7 @@ function EditInvoiceForm({
                         <SelectTrigger
                           aria-label={`Charge item, ${name}`}
                           size="sm"
-                          className="w-full"
+                          className="w-40"
                         >
                           <SelectValue />
                         </SelectTrigger>
@@ -537,16 +547,22 @@ function EditInvoiceForm({
                         </SelectContent>
                       </Select>
                     )}
+                  </td>
+                  <td>
                     <Input
                       aria-label={`Description, ${name}`}
-                      className="h-8"
+                      className="h-8 min-w-48"
                       maxLength={500}
                       placeholder="What it is for"
                       value={line.description}
                       onChange={(e) => setNew(line.key, { description: e.target.value })}
                     />
+                  </td>
+                  {someOrders && <td />}
+                  {someGaps && <td />}
+                  <td>
                     <IncomeAccountSelect
-                      className="h-7 w-full text-xs"
+                      className="h-8 w-44 text-xs"
                       label={`Income account, ${name}`}
                       accounts={accounts}
                       value={line.incomeAccount}
@@ -572,17 +588,18 @@ function EditInvoiceForm({
                       inputMode="decimal"
                       min={0}
                       step="any"
-                      className="h-8 text-right tabular"
+                      className="h-8 w-24 text-right tabular"
                       value={line.price}
                       onChange={(e) => setNew(line.key, { price: e.target.value })}
                     />
                   </td>
+                  <td />
                   <td>
                     <Select
                       value={line.taxCode}
                       onValueChange={(taxCode) => setNew(line.key, { taxCode })}
                     >
-                      <SelectTrigger aria-label={`Tax code, ${name}`} size="sm" className="w-full">
+                      <SelectTrigger aria-label={`Tax code, ${name}`} size="sm" className="w-36">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -599,6 +616,10 @@ function EditInvoiceForm({
                       </SelectContent>
                     </Select>
                   </td>
+                  <td />
+                  <td className="text-right tabular">
+                    {value === null ? "—" : formatMoney(value.goods)}
+                  </td>
                   <td>
                     <Button
                       type="button"
@@ -612,9 +633,6 @@ function EditInvoiceForm({
                     >
                       <XIcon />
                     </Button>
-                  </td>
-                  <td className="text-right tabular">
-                    {value === null ? "—" : formatMoney(value.goods)}
                   </td>
                 </tr>
               );
