@@ -6,6 +6,7 @@ import {
   newCustomer,
   newQuote,
   openQuote,
+  pickStatus,
   rpc,
   testCode,
 } from "./quotes-helpers.ts";
@@ -388,4 +389,48 @@ test("goes back and forth between the quotes opened last", async ({ page, reques
 
   await page.getByRole("button", { name: "Recent quotes" }).click();
   await expect(page.getByRole("menuitem").filter({ hasText: "ZZ second" })).toBeVisible();
+});
+
+test("a quote's status is changed from its row, without opening it", async ({ page, request }) => {
+  const customer = await newCustomer(request);
+  const title = `ZZ status ${testCode()}`;
+  const quote = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    title,
+  });
+  await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, method: "phone", recipients: [] });
+  const list = `/quotes?search=${encodeURIComponent(title)}`;
+  await page.goto(list);
+  const row = page.getByRole("row").filter({ hasText: quote.reference });
+  const status = (label: string) =>
+    row.getByRole("button", { name: `Status of quote ${quote.reference}: ${label}.` });
+  await expect(status("Sent")).toBeVisible();
+
+  await pickStatus(page, quote.reference, "Lost");
+  const lost = page.getByRole("dialog", { name: `Mark quote ${quote.reference} lost` });
+  await lost.getByRole("combobox", { name: "Why did we lose it?" }).click();
+  await page.getByRole("option", { name: "Lead time", exact: true }).click();
+  await lost.getByRole("button", { name: "Mark lost" }).click();
+  await expect(lost).toHaveCount(0);
+  await expect(status("Lost")).toBeVisible();
+
+  // Marked by mistake: back out with the customer.
+  await pickStatus(page, quote.reference, "Not lost");
+  await expect(status("Sent")).toBeVisible();
+
+  await pickStatus(page, quote.reference, "Convert to order");
+  const convert = page.getByRole("dialog", {
+    name: `Convert quote ${quote.reference} to an order`,
+  });
+  await convert.getByRole("button", { name: "Create order" }).click();
+  await expect(convert).toHaveCount(0);
+  await expect(status("Won")).toBeVisible();
+  // None of it opened the quote.
+  await expect(page).toHaveURL(/\/quotes\?/);
+
+  // Its order was made from it, so there is nothing left to change.
+  await status("Won").click();
+  await expect(page.getByRole("menu")).toContainText("so it stays won");
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
 });

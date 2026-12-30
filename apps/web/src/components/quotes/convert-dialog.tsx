@@ -168,14 +168,18 @@ export function ConvertQuoteDialog({
   onChanged,
   onRequoted,
 }: ConvertQuoteDialogProps) {
+  const canOrder = useAccess().can("orders.edit");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Convert quote {quote.reference} to an item</DialogTitle>
+          <DialogTitle>
+            Convert quote {quote.reference} to an {canOrder ? "order" : "item"}
+          </DialogTitle>
           <DialogDescription>
-            The item gets the board, style, sizes, packing, route and the price breaks you pick
-            (prices pinned). You can also raise the customer's order for one break.
+            {canOrder
+              ? "Say what they ordered. The quote fills in the rest, and its item is made with the order."
+              : "The quote fills in the item: its board, style, sizes, packing, route and prices."}
           </DialogDescription>
         </DialogHeader>
         {open && <ExpiredNotice quote={quote} onRedated={onChanged} onRequoted={onRequoted} />}
@@ -385,6 +389,33 @@ function ConvertForm({
     (quote.tooling.newDie || (preview?.chargedTooling.die === true && dieRef.trim() === ""));
   const newPlates =
     newPlatesPicked ?? (quote.tooling.newPlates || preview?.chargedTooling.plates === true);
+  // What the quote leaves open is asked for in the form, and stays there once it is answered.
+  const open = {
+    board:
+      preview !== null &&
+      preview.suggestedBoard === null &&
+      (boardRequired || (roll !== null && !roll.adds)),
+    inner: preview?.innerBoard != null && preview.innerBoard.suggestedBoard === null,
+    pieces: pieces.some((p) => p.boardRequired && p.suggestedBoard === null),
+    palletType:
+      preview !== null && preview.palletSize !== "" && preview.suggestedPalletType === null,
+  };
+  const [asked, setAsked] = useState(open);
+  if (
+    (open.board && !asked.board) ||
+    (open.inner && !asked.inner) ||
+    (open.pieces && !asked.pieces) ||
+    (open.palletType && !asked.palletType)
+  ) {
+    setAsked({
+      board: asked.board || open.board,
+      inner: asked.inner || open.inner,
+      pieces: asked.pieces || open.pieces,
+      palletType: asked.palletType || open.palletType,
+    });
+  }
+  /** Whether what comes from the quote is open to change. */
+  const [changing, setChanging] = useState(false);
   const boardDecision = boardDecisionPicked ?? boardDecisionDefault;
   // Steps whose rate names no machine: whoever converts picks one, once for each rate.
   const unrouted = making ? stepsWithoutMachine(preview?.steps ?? []) : [];
@@ -573,7 +604,170 @@ function ConvertForm({
     );
   }
 
+  const palletTypeText = palletTypes.find((t) => t.code === palletType)?.description ?? palletType;
+  const styleText = styles.find((st) => st.id === styleId)?.description ?? quotedStyle?.description;
+  const tooling = [newDie ? "new die" : "", newPlates ? "new print plates" : ""].filter(Boolean);
+  const address = addresses.find((a) => a.id === addressId);
+  /** What the quote fills in, on one line, so nobody has to open it to see that it is right. */
+  const fromQuote = [
+    making
+      ? pieces.length > 0
+        ? `a kit of ${pieces.length === 1 ? "its piece" : `${pieces.length} pieces`}`
+        : board !== null
+          ? boardText(board)
+          : (preview?.boardLabel ?? "")
+      : supplyLabels[supply].toLowerCase(),
+    styleText ?? "",
+    making && palletQty !== null && palletQty > 0
+      ? `${formatInteger(palletQty)} a pallet${palletTypeText ? ` (${palletTypeText})` : ""}`
+      : "",
+    making ? tooling.join(" and ") : "",
+    chosen.size === 1 ? "1 price break" : `${chosen.size} price breaks`,
+    addTo !== null
+      ? `ships to order ${addTo.orderNo}'s address`
+      : address
+        ? `ships to ${addressText(address)}`
+        : "no delivery address",
+  ]
+    .filter((part) => part !== "")
+    .join(" · ");
   const atMax = chosen.size >= MAX_SPEC_BREAKS;
+
+  // Each of these is asked for when the quote leaves it open, and is under Change otherwise.
+  const boardField = making && preview !== null && pieces.length === 0 && (
+    <div className="grid gap-1.5 sm:col-span-2">
+      <Label htmlFor={ids.board}>
+        {roll ? "Roll grade" : "Board"}
+        {boardRequired ? "" : " (optional)"}
+      </Label>
+      <BoardPicker
+        id={ids.board}
+        boards={preview.boards}
+        isMatch={(b) => b.matches}
+        required={boardRequired}
+        {...(roll?.adds ? { empty: `${roll.code}, added when it converts` } : {})}
+        value={boardChoice}
+        invalid={boardMissing}
+        onChange={setBoard}
+      />
+      <p className={cn("text-xs", boardMissing ? "text-destructive" : "text-muted-foreground")}>
+        {preview.boardLabel ? `Quoted on ${preview.boardLabel}. ` : ""}
+        {boardMissing
+          ? roll
+            ? "Pick the roll grade the job is sheeted from."
+            : "No RL One board matches it: pick the board to buy, so the job reaches Board to order."
+          : board?.kind === "stock"
+            ? "Cut from stock sheets."
+            : board !== null
+              ? board.matches && roll
+                ? "Cut from a roll: the job counts in roll demand, and takes a roll on its Roll panel."
+                : "Bought for the job on Board to order."
+              : ""}
+      </p>
+      {roll && board === null && <RollGradeNote roll={roll} />}
+      {boardMissing && preview.board && <MissingBoard board={preview.board} onAdded={setBoard} />}
+    </div>
+  );
+  const innerField = making && preview?.innerBoard != null && (
+    <div className="grid gap-1.5 sm:col-span-2">
+      <Label htmlFor={ids.inner}>Inner sleeve board</Label>
+      <BoardPicker
+        id={ids.inner}
+        boards={preview.boards}
+        isMatch={matchOf(preview.innerBoard.matchingBoards)}
+        required
+        value={innerChoice}
+        invalid={innerMissing}
+        onChange={setInner}
+      />
+      <p className={cn("text-xs", innerMissing ? "text-destructive" : "text-muted-foreground")}>
+        Quoted on {preview.innerBoard.boardLabel}.
+        {innerMissing
+          ? " No RL One board matches it: pick the board the sleeve is cut from."
+          : " The job sheet prints it with the sleeve."}
+      </p>
+      {innerMissing && preview.innerBoard.board && (
+        <MissingBoard board={preview.innerBoard.board} onAdded={setInner} />
+      )}
+    </div>
+  );
+  const palletTypeField = making && preview !== null && (
+    <div className="grid content-start gap-1.5">
+      <Label htmlFor={ids.palletType}>Pallet type</Label>
+      <Select
+        value={palletType ?? "none"}
+        onValueChange={(v) => setPalletType(v === "none" ? null : v)}
+      >
+        <SelectTrigger id={ids.palletType} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="none">Not set</SelectItem>
+          {palletTypes
+            .filter((t) => t.active || t.code === palletType)
+            .map((t) => (
+              <SelectItem key={t.code} value={t.code}>
+                {t.description || t.code}
+              </SelectItem>
+            ))}
+        </SelectContent>
+      </Select>
+      {palletType === null && (
+        <p className="text-muted-foreground text-xs">
+          {preview.palletSize !== "" && preview.suggestedPalletType === null
+            ? `No pallet type matches the quote's ${preview.palletSize}. `
+            : ""}
+          Without a type its jobs are left out of Pallets to order.
+        </p>
+      )}
+    </div>
+  );
+  const piecesField = pieces.length > 0 && preview !== null && (
+    <div className="grid gap-3 rounded-md border p-3" data-testid="convert-pieces">
+      <p className="text-sm">
+        {pieces.length === 1
+          ? "Made of several of one piece, cut on its own job: the piece becomes an item, and this item a kit of them. Board to order buys the piece's board."
+          : `Made of ${pieces.length} pieces, each cut on its own job: each becomes an item, and this item a kit of them. Board to order buys each piece's board.`}
+      </p>
+      {pieceBoards.map(({ piece, key, board: picked }) => {
+        const id = `${ids.board}-${piece.key}`;
+        const missing = piece.boardRequired && picked === null;
+        return (
+          <div key={piece.key} className="grid gap-1.5">
+            <Label htmlFor={id}>
+              {piece.label}
+              <span className="text-muted-foreground font-normal">
+                {" "}
+                · {formatInteger(piece.perUnit)} a unit · {inchesText(piece.blankW)} ×{" "}
+                {inchesText(piece.blankL)} in
+              </span>
+            </Label>
+            <BoardPicker
+              id={id}
+              boards={preview.boards}
+              isMatch={matchOf(piece.matchingBoards)}
+              required={piece.boardRequired}
+              value={key}
+              invalid={missing}
+              onChange={(v) => setPiece((current) => ({ ...current, [piece.key]: v }))}
+            />
+            {(piece.boardLabel || missing) && (
+              <p className={cn("text-xs", missing ? "text-destructive" : "text-muted-foreground")}>
+                {piece.boardLabel ? `Quoted on ${piece.boardLabel}. ` : ""}
+                {missing ? "No RL One board matches it: pick the board to buy." : ""}
+              </p>
+            )}
+            {missing && piece.board && (
+              <MissingBoard
+                board={piece.board}
+                onAdded={(v) => setPiece((current) => ({ ...current, [piece.key]: v }))}
+              />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 
   return (
     <form
@@ -627,551 +821,419 @@ function ConvertForm({
         </div>
       )}
 
-      <fieldset className="grid gap-2">
-        <legend className="mb-2 text-sm font-medium">
-          Price breaks for the item{" "}
-          <span className="text-muted-foreground font-normal">
-            ({chosen.size} of {breaks.length}
-            {breaks.length > MAX_SPEC_BREAKS ? `, at most ${MAX_SPEC_BREAKS}` : ""})
+      {customer && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span>{customer.name}</span>
+          <span className="text-muted-foreground">credit</span>
+          <CreditStatusBadge status={customer.creditStatus} />
+          {customer.creditStatus !== "clear" && (
+            <span className="text-muted-foreground text-xs">{creditStatusHint(customer)}</span>
+          )}
+        </div>
+      )}
+      {onStop && canOrder && (
+        <p className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm">
+          {customer?.name} is on stop, so no order can be raised. The item can still be made ready.
+        </p>
+      )}
+      {prospect && (
+        <div className="bg-warning-soft text-warning-ink flex flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm">
+          <span className="min-w-48 flex-1">
+            {prospect.name} is a prospect. Convert it to a customer before raising its first order.
           </span>
-        </legend>
-        <div className="grid gap-1.5 sm:grid-cols-2">
-          {breaks.map((b) => {
-            const on = chosen.has(b.seq);
-            const id = `${ids.brk}-${b.seq}`;
-            return (
-              <label
-                key={b.seq}
-                htmlFor={id}
-                className="hover:bg-accent/50 flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm"
-              >
-                <Checkbox
-                  id={id}
-                  checked={on}
-                  disabled={!on && atMax}
-                  onCheckedChange={(v) => toggle(b.seq, v === true)}
-                />
-                <span className="tabular-nums">
-                  <span className="font-medium">{formatInteger(b.quantity)}</span>
-                  <span className="text-muted-foreground"> @ {unitPrice(priced(b.unitPrice))}</span>
-                </span>
-                <span className="text-muted-foreground ml-auto text-xs tabular-nums">
-                  {total(
-                    withIncrease && b.unitPrice !== null
-                      ? (priced(b.unitPrice) ?? 0) * b.quantity
-                      : b.total,
-                  )}
-                </span>
-              </label>
-            );
-          })}
+          {canConvert && (
+            <ConvertProspectDialog customer={prospect} onConverted={() => setConverted(true)} />
+          )}
         </div>
-      </fieldset>
+      )}
 
-      <fieldset className="grid gap-3">
-        <legend className="mb-2 text-sm font-medium">The job</legend>
-        {AsyncResult.isInitial(previewResult) && (
-          <p className="text-muted-foreground text-sm">Reading the quote…</p>
-        )}
-        {AsyncResult.isFailure(previewResult) && (
-          <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
-            Couldn't read what the quote holds. Converting picks the board and style that match it.
-          </p>
-        )}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1.5 sm:col-span-2">
-            <Label htmlFor={ids.supply}>Supply</Label>
-            <Select value={supply} onValueChange={(v) => setSupply(v as Supply)}>
-              <SelectTrigger id={ids.supply} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(supplyLabels) as Array<Supply>).map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {supplyLabels[k]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {!making && (
-              <p className="text-muted-foreground text-xs">
-                A bought-in item raises no job: its order line goes to purchasing. It gets no board
-                or route.
-              </p>
-            )}
-          </div>
-          {making && preview !== null && pieces.length === 0 && (
-            <div className="grid gap-1.5 sm:col-span-2">
-              <Label htmlFor={ids.board}>
-                {roll ? "Roll grade" : "Board"}
-                {boardRequired ? "" : " (optional)"}
-              </Label>
-              <BoardPicker
-                id={ids.board}
-                boards={preview.boards}
-                isMatch={(b) => b.matches}
-                required={boardRequired}
-                {...(roll?.adds ? { empty: `${roll.code}, added when it converts` } : {})}
-                value={boardChoice}
-                invalid={boardMissing}
-                onChange={setBoard}
-              />
-              <p
-                className={cn(
-                  "text-xs",
-                  boardMissing ? "text-destructive" : "text-muted-foreground",
-                )}
-              >
-                {preview.boardLabel ? `Quoted on ${preview.boardLabel}. ` : ""}
-                {boardMissing
-                  ? roll
-                    ? "Pick the roll grade the job is sheeted from."
-                    : "No RL One board matches it: pick the board to buy, so the job reaches Board to order."
-                  : board?.kind === "stock"
-                    ? "Cut from stock sheets."
-                    : board !== null
-                      ? board.matches && roll
-                        ? "Cut from a roll: the job counts in roll demand, and takes a roll on its Roll panel."
-                        : "Bought for the job on Board to order."
-                      : ""}
-              </p>
-              {roll && board === null && <RollGradeNote roll={roll} />}
-              {boardMissing && preview.board && (
-                <MissingBoard board={preview.board} onAdded={setBoard} />
-              )}
-            </div>
-          )}
-          {making && preview?.innerBoard != null && (
-            <div className="grid gap-1.5 sm:col-span-2">
-              <Label htmlFor={ids.inner}>Inner sleeve board</Label>
-              <BoardPicker
-                id={ids.inner}
-                boards={preview.boards}
-                isMatch={matchOf(preview.innerBoard.matchingBoards)}
-                required
-                value={innerChoice}
-                invalid={innerMissing}
-                onChange={setInner}
-              />
-              <p
-                className={cn(
-                  "text-xs",
-                  innerMissing ? "text-destructive" : "text-muted-foreground",
-                )}
-              >
-                Quoted on {preview.innerBoard.boardLabel}.
-                {innerMissing
-                  ? " No RL One board matches it: pick the board the sleeve is cut from."
-                  : " The job sheet prints it with the sleeve."}
-              </p>
-              {innerMissing && preview.innerBoard.board && (
-                <MissingBoard board={preview.innerBoard.board} onAdded={setInner} />
-              )}
-            </div>
-          )}
-          {preview !== null && (
-            <div className="grid gap-1.5">
-              <Label htmlFor={ids.style}>Style</Label>
-              <StylePicker
-                id={ids.style}
-                styles={styles}
-                value={styleId}
-                quoted={stylePicked === undefined ? quotedStyle : null}
-                quoteStyle={preview.style}
-                onChange={setStyle}
-              />
-              {stylePicked === undefined && quotedStyle !== null && quotedStyle.id === null && (
-                <p className="text-muted-foreground text-xs">
-                  From the quote. RL One doesn't have it in {quotedStyle.fluteCode} yet: converting
-                  adds it to Styles.
-                </p>
-              )}
-            </div>
-          )}
-          {making && preview !== null && (
-            <div className="grid gap-1.5">
-              <Label htmlFor={ids.pallet}>Pallet quantity</Label>
-              <Input
-                id={ids.pallet}
-                inputMode="numeric"
-                placeholder="Per pallet"
-                value={pallet}
-                aria-invalid={!palletOk || undefined}
-                onChange={(e) => setPallet(e.target.value)}
-              />
-              {!palletOk && <p className="text-destructive text-xs">{WHOLE_QUANTITY}.</p>}
-              {quote.copy.palletPrice !== null && (
-                <p className="text-muted-foreground text-xs">
-                  The item takes the quote's price per pallet:{" "}
-                  {palletPriceText(quote.copy.palletPrice)}.
-                </p>
-              )}
-            </div>
-          )}
-          {making && preview !== null && (
-            <div className="grid content-start gap-1.5">
-              <Label htmlFor={ids.palletType}>Pallet type</Label>
-              <Select
-                value={palletType ?? "none"}
-                onValueChange={(v) => setPalletType(v === "none" ? null : v)}
-              >
-                <SelectTrigger id={ids.palletType} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Not set</SelectItem>
-                  {palletTypes
-                    .filter((t) => t.active || t.code === palletType)
-                    .map((t) => (
-                      <SelectItem key={t.code} value={t.code}>
-                        {t.description || t.code}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
-              {palletType === null && (
-                <p className="text-muted-foreground text-xs">
-                  {preview.palletSize !== "" && preview.suggestedPalletType === null
-                    ? `No pallet type matches the quote's ${preview.palletSize}. `
-                    : ""}
-                  Without a type its jobs are left out of Pallets to order.
-                </p>
-              )}
-            </div>
-          )}
-          {making && preview?.dieCut && (
-            <div className="grid gap-1.5">
-              <Label htmlFor={ids.die}>Die number</Label>
-              <Input
-                id={ids.die}
-                placeholder="New die"
-                value={dieRef}
-                onChange={(e) => setDie(e.target.value)}
-              />
-            </div>
-          )}
-          {preview !== null && preview.colours > 0 && making && (
-            <p className="text-muted-foreground text-xs sm:col-span-2">
-              {printNote(preview.colours, preview.inkNames)}
-            </p>
-          )}
-          {making && preview !== null && (
-            <fieldset className="grid gap-2 sm:col-span-2">
-              <legend className="mb-1.5 text-sm font-medium">Tooling to order</legend>
-              {(preview.dieCut || newDie || preview.chargedTooling.die) && (
-                <div className="flex items-center gap-2">
-                  <Checkbox
-                    id={ids.newDie}
-                    checked={newDie}
-                    onCheckedChange={(v) => setNewDie(v === true)}
-                  />
-                  <Label htmlFor={ids.newDie} className="font-normal">
-                    New die
-                  </Label>
-                </div>
-              )}
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id={ids.newPlates}
-                  checked={newPlates}
-                  onCheckedChange={(v) => setNewPlates(v === true)}
-                />
-                <Label htmlFor={ids.newPlates} className="font-normal">
-                  New print plates
-                </Label>
-              </div>
-            </fieldset>
-          )}
-        </div>
-        {pieces.length > 0 && preview !== null && (
-          <div className="grid gap-3 rounded-md border p-3" data-testid="convert-pieces">
-            <p className="text-sm">
-              {pieces.length === 1
-                ? "Made of several of one piece, cut on its own job: the piece becomes an item, and this item a kit of them. Board to order buys the piece's board."
-                : `Made of ${pieces.length} pieces, each cut on its own job: each becomes an item, and this item a kit of them. Board to order buys each piece's board.`}
-            </p>
-            {pieceBoards.map(({ piece, key, board: picked }) => {
-              const id = `${ids.board}-${piece.key}`;
-              const missing = piece.boardRequired && picked === null;
-              return (
-                <div key={piece.key} className="grid gap-1.5">
-                  <Label htmlFor={id}>
-                    {piece.label}
-                    <span className="text-muted-foreground font-normal">
-                      {" "}
-                      · {formatInteger(piece.perUnit)} a unit · {inchesText(piece.blankW)} ×{" "}
-                      {inchesText(piece.blankL)} in
-                    </span>
-                  </Label>
-                  <BoardPicker
-                    id={id}
-                    boards={preview.boards}
-                    isMatch={matchOf(piece.matchingBoards)}
-                    required={piece.boardRequired}
-                    value={key}
-                    invalid={missing}
-                    onChange={(v) => setPiece((current) => ({ ...current, [piece.key]: v }))}
-                  />
-                  {(piece.boardLabel || missing) && (
-                    <p
-                      className={cn(
-                        "text-xs",
-                        missing ? "text-destructive" : "text-muted-foreground",
-                      )}
-                    >
-                      {piece.boardLabel ? `Quoted on ${piece.boardLabel}. ` : ""}
-                      {missing ? "No RL One board matches it: pick the board to buy." : ""}
-                    </p>
-                  )}
-                  {missing && piece.board && (
-                    <MissingBoard
-                      board={piece.board}
-                      onAdded={(v) => setPiece((current) => ({ ...current, [piece.key]: v }))}
-                    />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-        {kitted && (
-          <fieldset className="grid gap-2 rounded-md border p-3">
-            <legend className="px-1 text-sm font-medium">Kit components</legend>
-            <p className="text-muted-foreground text-xs">
-              The quote prices the kitting labour. List the items and bought-in parts that go into
-              one kit and how many of each: ordering the kit makes or takes each item and proposes
-              the bought-in parts to the buyer. Set a part's supplier and buying terms on the item
-              afterwards.
-            </p>
-            <KitComponentsField
-              rows={componentRows}
-              onChange={setComponentRows}
-              seesCosts={seesCosts}
+      {withOrder ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid content-start gap-1.5">
+            <Label htmlFor={ids.qty}>Quantity</Label>
+            <Input
+              id={ids.qty}
+              inputMode="numeric"
+              value={orderQty}
+              aria-invalid={!qtyOk || !priceBreak || undefined}
+              onChange={(e) => setOrderQty(e.target.value)}
             />
-            {componentError ? (
-              <p className="text-destructive text-xs">{componentError}</p>
-            ) : (
-              withOrder &&
-              componentsMissing && (
-                <p className="text-destructive text-xs">
-                  List the kit's components to raise its order, or untick the order and add them on
-                  the item.
-                </p>
-              )
+            {!qtyOk && orderQty.trim() !== "" && (
+              <p className="text-destructive text-xs">{WHOLE_QUANTITY}.</p>
             )}
-          </fieldset>
-        )}
-        {preview !== null && preview.unconfirmedCharges.length > 0 && (
-          <fieldset className="grid gap-2 rounded-md border p-3">
-            <legend className="px-1 text-sm font-medium">Charges to be confirmed</legend>
-            <p className="text-muted-foreground text-xs">
-              Quoted without an amount. Type what each costs the customer, or leave it blank: it is
-              not charged until someone adds it to the order's charges.
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {preview.unconfirmedCharges.map((c) => (
-                <div key={c.key} className="grid gap-1.5">
-                  <Label htmlFor={`${ids.charge}-${c.key}`}>{c.label} ($)</Label>
-                  <Input
-                    id={`${ids.charge}-${c.key}`}
-                    inputMode="decimal"
-                    autoComplete="off"
-                    placeholder="Not charged yet"
-                    value={confirmed[c.key] ?? ""}
-                    onChange={(e) => {
-                      const { value } = e.target;
-                      setConfirmed((now) => ({ ...now, [c.key]: value }));
-                    }}
-                  />
-                </div>
+            <div className="flex flex-wrap gap-1.5">
+              {breaks.map((b) => (
+                <Button
+                  key={b.seq}
+                  type="button"
+                  size="xs"
+                  variant={qty === b.quantity ? "secondary" : "outline"}
+                  aria-pressed={qty === b.quantity}
+                  onClick={() => {
+                    setOrderSeq(b.seq);
+                    setOrderQty(String(b.quantity));
+                  }}
+                >
+                  {formatInteger(b.quantity)} @ {unitPrice(priced(b.unitPrice))}
+                </Button>
               ))}
             </div>
-          </fieldset>
-        )}
-        {unrouted.length > 0 && (
-          <StepMachines
-            steps={unrouted}
-            picked={machinePicked}
-            onPick={(step, code) => setMachine((now) => ({ ...now, [step]: code }))}
-          />
-        )}
-      </fieldset>
-
-      {quote.customerCode !== null && (
-        <fieldset className="grid gap-3">
-          <legend className="mb-2 text-sm font-medium">Customer</legend>
-          {customer && (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span>{customer.name}</span>
-              <span className="text-muted-foreground">credit</span>
-              <CreditStatusBadge status={customer.creditStatus} />
-              {customer.creditStatus !== "clear" && (
-                <span className="text-muted-foreground text-xs">{creditStatusHint(customer)}</span>
-              )}
-            </div>
+            {qtyOk && !priceBreak && (
+              <p className="text-destructive text-xs">
+                The quote has no price for {formatInteger(qty)}.
+              </p>
+            )}
+            {offerBelow}
+          </div>
+          <div className="grid content-start gap-1.5">
+            <Label htmlFor={ids.po}>Customer PO / reference</Label>
+            <Input id={ids.po} value={poRef} onChange={(e) => setPoRef(e.target.value)} />
+          </div>
+          <div className="grid content-start gap-1.5">
+            <Label htmlFor={ids.date}>Required by</Label>
+            <Input
+              id={ids.date}
+              type="date"
+              value={requiredDate}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+          {quote.customerCode !== null && (
+            <OrderPicker
+              id={ids.addTo}
+              customerCode={quote.customerCode}
+              value={addTo}
+              onChange={setAddTo}
+            />
           )}
-          {onStop && canOrder && (
-            <p className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm">
-              {customer?.name} is on stop, so no order can be raised. The item can still be made
-              ready.
+          <RequiredPoWarning customer={customer} customerPo={poRef} className="sm:col-span-2" />
+          <DuplicatePoWarning
+            customerCode={quote.customerCode ?? ""}
+            customerPo={poRef}
+            {...(addTo === null ? {} : { exceptOrderNo: addTo.orderNo })}
+            className="sm:col-span-2"
+          />
+          {priceBreak && orderPrice !== null && (
+            <p className="text-muted-foreground text-xs sm:col-span-2">
+              Order value about {usd ? "C" : ""}
+              {formatMoney(qty * orderPrice)} at {usd ? "C" : ""}
+              {unitPrice(orderPrice)} each
+              {quoted?.exact === undefined &&
+                ` (the ${formatInteger(priceBreak.quantity)} break's price)`}
+              .
+              {usd &&
+                (addTo === null
+                  ? ` The order will be in ${orderCurrency}: these Canadian prices are converted at the rate on Setup.`
+                  : ` The order is in ${orderCurrency}: these Canadian prices are converted.`)}
             </p>
           )}
-          {AsyncResult.isSuccess(addressesResult) && (
-            <div className="grid gap-1.5">
-              <Label htmlFor={ids.address}>Delivery address</Label>
-              <Select
-                value={addressId === null ? "none" : String(addressId)}
-                onValueChange={(v) => setAddress(v === "none" ? null : Number(v))}
-              >
-                <SelectTrigger id={ids.address} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">
-                    {addresses.length === 0 ? "No delivery addresses on file" : "None"}
-                  </SelectItem>
-                  {addresses.map((a) => (
-                    <SelectItem key={a.id} value={String(a.id)}>
-                      {a.number} · {addressText(a)}
-                      {a.isDefault ? " (default)" : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+        </div>
+      ) : (
+        <div className="grid justify-items-start gap-2">
+          <WaitsForApproval pieces={pieces.length} />
+          {canOrder && !onStop && (
+            <Button type="button" size="sm" variant="outline" onClick={() => setWithOrder(true)}>
+              Raise the order too
+            </Button>
+          )}
+        </div>
+      )}
+
+      {AsyncResult.isInitial(previewResult) && (
+        <p className="text-muted-foreground text-sm">Reading the quote…</p>
+      )}
+      {AsyncResult.isFailure(previewResult) && (
+        <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
+          Couldn't read what the quote holds. Converting picks the board and style that match it.
+        </p>
+      )}
+      {asked.board && boardField}
+      {asked.inner && innerField}
+      {asked.pieces && piecesField}
+      {asked.palletType && palletTypeField}
+      {kitted && (
+        <fieldset className="grid gap-2 rounded-md border p-3">
+          <legend className="px-1 text-sm font-medium">Kit components</legend>
+          <p className="text-muted-foreground text-xs">
+            The quote prices the kitting labour. List the items and bought-in parts that go into one
+            kit and how many of each: ordering the kit makes or takes each item and proposes the
+            bought-in parts to the buyer. Set a part's supplier and buying terms on the item
+            afterwards.
+          </p>
+          <KitComponentsField
+            rows={componentRows}
+            onChange={setComponentRows}
+            seesCosts={seesCosts}
+          />
+          {componentError ? (
+            <p className="text-destructive text-xs">{componentError}</p>
+          ) : (
+            withOrder &&
+            componentsMissing && (
+              <p className="text-destructive text-xs">
+                List the kit's components to raise its order, or untick the order under Change and
+                add them on the item.
+              </p>
+            )
           )}
         </fieldset>
       )}
-
-      {canOrder ? (
-        <div className="grid gap-3 rounded-md border p-3">
-          <div className="flex items-center gap-3">
-            <Checkbox
-              id={ids.order}
-              checked={withOrder}
-              disabled={onStop}
-              onCheckedChange={(v) => setWithOrder(v === true)}
-            />
-            <Label htmlFor={ids.order} className="cursor-pointer">
-              Also raise a sales order
-            </Label>
-          </div>
-          {!withOrder && <WaitsForApproval pieces={pieces.length} />}
-          {prospect && (
-            <div className="bg-warning-soft text-warning-ink flex flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm">
-              <span className="min-w-48 flex-1">
-                {prospect.name} is a prospect. Convert it to a customer before raising its first
-                order.
-              </span>
-              {canConvert && (
-                <ConvertProspectDialog customer={prospect} onConverted={() => setConverted(true)} />
-              )}
-            </div>
-          )}
-          {withOrder && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {quote.customerCode !== null && (
-                <OrderPicker
-                  id={ids.addTo}
-                  customerCode={quote.customerCode}
-                  value={addTo}
-                  onChange={setAddTo}
-                />
-              )}
-              <div className="grid gap-1.5">
-                <Label htmlFor={ids.brk}>Price break</Label>
-                <Select
-                  value={orderSeq === null ? "" : String(orderSeq)}
-                  onValueChange={(v) => {
-                    const seq = Number(v);
-                    setOrderSeq(seq);
-                    const b = breaks.find((x) => x.seq === seq);
-                    if (b) setOrderQty(String(b.quantity));
+      {preview !== null && preview.unconfirmedCharges.length > 0 && (
+        <fieldset className="grid gap-2 rounded-md border p-3">
+          <legend className="px-1 text-sm font-medium">Charges to be confirmed</legend>
+          <p className="text-muted-foreground text-xs">
+            Quoted without an amount. Type what each costs the customer, or leave it blank: it is
+            not charged until someone adds it to the order's charges.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {preview.unconfirmedCharges.map((c) => (
+              <div key={c.key} className="grid gap-1.5">
+                <Label htmlFor={`${ids.charge}-${c.key}`}>{c.label} ($)</Label>
+                <Input
+                  id={`${ids.charge}-${c.key}`}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="Not charged yet"
+                  value={confirmed[c.key] ?? ""}
+                  onChange={(e) => {
+                    const { value } = e.target;
+                    setConfirmed((now) => ({ ...now, [c.key]: value }));
                   }}
-                >
-                  <SelectTrigger id={ids.brk} className="w-full">
-                    <SelectValue placeholder="Pick a break" />
+                />
+              </div>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {unrouted.length > 0 && (
+        <StepMachines
+          steps={unrouted}
+          picked={machinePicked}
+          onPick={(step, code) => setMachine((now) => ({ ...now, [step]: code }))}
+        />
+      )}
+
+      <div className="grid gap-4 border-t pt-4">
+        <div className="flex items-start justify-between gap-4">
+          <p className="text-muted-foreground min-w-0 text-sm">
+            <span className="text-foreground font-medium">From the quote:</span> {fromQuote}.
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-expanded={changing}
+            onClick={() => setChanging(!changing)}
+          >
+            {changing ? "Hide" : "Change"}
+          </Button>
+        </div>
+        {changing && (
+          <div className="grid gap-5">
+            <fieldset className="grid gap-2">
+              <legend className="mb-2 text-sm font-medium">
+                Price breaks for the item{" "}
+                <span className="text-muted-foreground font-normal">
+                  ({chosen.size} of {breaks.length}
+                  {breaks.length > MAX_SPEC_BREAKS ? `, at most ${MAX_SPEC_BREAKS}` : ""})
+                </span>
+              </legend>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                {breaks.map((b) => {
+                  const on = chosen.has(b.seq);
+                  const id = `${ids.brk}-${b.seq}`;
+                  return (
+                    <label
+                      key={b.seq}
+                      htmlFor={id}
+                      className="hover:bg-accent/50 flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm"
+                    >
+                      <Checkbox
+                        id={id}
+                        checked={on}
+                        disabled={!on && atMax}
+                        onCheckedChange={(v) => toggle(b.seq, v === true)}
+                      />
+                      <span className="tabular-nums">
+                        <span className="font-medium">{formatInteger(b.quantity)}</span>
+                        <span className="text-muted-foreground">
+                          {" "}
+                          @ {unitPrice(priced(b.unitPrice))}
+                        </span>
+                      </span>
+                      <span className="text-muted-foreground ml-auto text-xs tabular-nums">
+                        {total(
+                          withIncrease && b.unitPrice !== null
+                            ? (priced(b.unitPrice) ?? 0) * b.quantity
+                            : b.total,
+                        )}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-1.5 sm:col-span-2">
+                <Label htmlFor={ids.supply}>Supply</Label>
+                <Select value={supply} onValueChange={(v) => setSupply(v as Supply)}>
+                  <SelectTrigger id={ids.supply} className="w-full">
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {breaks.map((b) => (
-                      <SelectItem key={b.seq} value={String(b.seq)}>
-                        {formatInteger(b.quantity)} @ {unitPrice(priced(b.unitPrice))}
+                    {(Object.keys(supplyLabels) as Array<Supply>).map((k) => (
+                      <SelectItem key={k} value={k}>
+                        {supplyLabels[k]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {!making && (
+                  <p className="text-muted-foreground text-xs">
+                    A bought-in item raises no job: its order line goes to purchasing. It gets no
+                    board or route.
+                  </p>
+                )}
+              </div>
+              {!asked.board && boardField}
+              {!asked.inner && innerField}
+              {preview !== null && (
+                <div className="grid gap-1.5">
+                  <Label htmlFor={ids.style}>Style</Label>
+                  <StylePicker
+                    id={ids.style}
+                    styles={styles}
+                    value={styleId}
+                    quoted={stylePicked === undefined ? quotedStyle : null}
+                    quoteStyle={preview.style}
+                    onChange={setStyle}
+                  />
+                  {stylePicked === undefined && quotedStyle !== null && quotedStyle.id === null && (
+                    <p className="text-muted-foreground text-xs">
+                      From the quote. RL One doesn't have it in {quotedStyle.fluteCode} yet:
+                      converting adds it to Styles.
+                    </p>
+                  )}
+                </div>
+              )}
+              {making && preview !== null && (
+                <div className="grid gap-1.5">
+                  <Label htmlFor={ids.pallet}>Pallet quantity</Label>
+                  <Input
+                    id={ids.pallet}
+                    inputMode="numeric"
+                    placeholder="Per pallet"
+                    value={pallet}
+                    aria-invalid={!palletOk || undefined}
+                    onChange={(e) => setPallet(e.target.value)}
+                  />
+                  {!palletOk && <p className="text-destructive text-xs">{WHOLE_QUANTITY}.</p>}
+                  {quote.copy.palletPrice !== null && (
+                    <p className="text-muted-foreground text-xs">
+                      The item takes the quote's price per pallet:{" "}
+                      {palletPriceText(quote.copy.palletPrice)}.
+                    </p>
+                  )}
+                </div>
+              )}
+              {!asked.palletType && palletTypeField}
+              {making && preview?.dieCut && (
+                <div className="grid gap-1.5">
+                  <Label htmlFor={ids.die}>Die number</Label>
+                  <Input
+                    id={ids.die}
+                    placeholder="New die"
+                    value={dieRef}
+                    onChange={(e) => setDie(e.target.value)}
+                  />
+                </div>
+              )}
+              {preview !== null && preview.colours > 0 && making && (
+                <p className="text-muted-foreground text-xs sm:col-span-2">
+                  {printNote(preview.colours, preview.inkNames)}
+                </p>
+              )}
+              {making && preview !== null && (
+                <fieldset className="grid gap-2 sm:col-span-2">
+                  <legend className="mb-1.5 text-sm font-medium">Tooling to order</legend>
+                  {(preview.dieCut || newDie || preview.chargedTooling.die) && (
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        id={ids.newDie}
+                        checked={newDie}
+                        onCheckedChange={(v) => setNewDie(v === true)}
+                      />
+                      <Label htmlFor={ids.newDie} className="font-normal">
+                        New die
+                      </Label>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id={ids.newPlates}
+                      checked={newPlates}
+                      onCheckedChange={(v) => setNewPlates(v === true)}
+                    />
+                    <Label htmlFor={ids.newPlates} className="font-normal">
+                      New print plates
+                    </Label>
+                  </div>
+                </fieldset>
+              )}
+            </div>
+            {!asked.pieces && piecesField}
+            {AsyncResult.isSuccess(addressesResult) && (
+              <div className="grid gap-1.5">
+                <Label htmlFor={ids.address}>Delivery address</Label>
+                <Select
+                  value={addressId === null ? "none" : String(addressId)}
+                  onValueChange={(v) => setAddress(v === "none" ? null : Number(v))}
+                >
+                  <SelectTrigger id={ids.address} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">
+                      {addresses.length === 0 ? "No delivery addresses on file" : "None"}
+                    </SelectItem>
+                    {addresses.map((a) => (
+                      <SelectItem key={a.id} value={String(a.id)}>
+                        {a.number} · {addressText(a)}
+                        {a.isDefault ? " (default)" : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor={ids.qty}>Quantity</Label>
-                <Input
-                  id={ids.qty}
-                  inputMode="numeric"
-                  value={orderQty}
-                  aria-invalid={!qtyOk || !priceBreak || undefined}
-                  onChange={(e) => setOrderQty(e.target.value)}
+            )}
+            {canOrder && (
+              <div className="flex items-center gap-3">
+                <Checkbox
+                  id={ids.order}
+                  checked={withOrder}
+                  disabled={onStop}
+                  onCheckedChange={(v) => setWithOrder(v === true)}
                 />
-                {!qtyOk && orderQty.trim() !== "" && (
-                  <p className="text-destructive text-xs">{WHOLE_QUANTITY}.</p>
-                )}
-                {qtyOk && !priceBreak && (
-                  <p className="text-destructive text-xs">
-                    The quote has no price for {formatInteger(qty)}.
-                  </p>
-                )}
-                {offerBelow}
+                <Label htmlFor={ids.order} className="cursor-pointer">
+                  Also raise a sales order
+                </Label>
               </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor={ids.date}>Required by</Label>
-                <Input
-                  id={ids.date}
-                  type="date"
-                  value={requiredDate}
-                  onChange={(e) => setDate(e.target.value)}
+            )}
+            {withOrder && making && (
+              <div className="flex items-center gap-2 sm:col-span-2">
+                <Checkbox
+                  id={ids.boardDecision}
+                  checked={boardDecision}
+                  onCheckedChange={(v) => setBoardDecision(v === true)}
                 />
+                <Label htmlFor={ids.boardDecision} className="font-normal">
+                  Send for a board decision: stock sheets or an order, and from which supplier
+                </Label>
               </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor={ids.po}>Customer PO / reference</Label>
-                <Input id={ids.po} value={poRef} onChange={(e) => setPoRef(e.target.value)} />
-              </div>
-              <RequiredPoWarning customer={customer} customerPo={poRef} className="sm:col-span-2" />
-              <DuplicatePoWarning
-                customerCode={quote.customerCode ?? ""}
-                customerPo={poRef}
-                {...(addTo === null ? {} : { exceptOrderNo: addTo.orderNo })}
-                className="sm:col-span-2"
-              />
-              {making && (
-                <div className="flex items-center gap-2 sm:col-span-2">
-                  <Checkbox
-                    id={ids.boardDecision}
-                    checked={boardDecision}
-                    onCheckedChange={(v) => setBoardDecision(v === true)}
-                  />
-                  <Label htmlFor={ids.boardDecision} className="font-normal">
-                    Send for a board decision: stock sheets or an order, and from which supplier
-                  </Label>
-                </div>
-              )}
-              {priceBreak && orderPrice !== null && (
-                <p className="text-muted-foreground text-xs sm:col-span-2">
-                  Order value about {usd ? "C" : ""}
-                  {formatMoney(qty * orderPrice)} at {usd ? "C" : ""}
-                  {unitPrice(orderPrice)} each
-                  {quoted?.exact === undefined &&
-                    ` (the ${formatInteger(priceBreak.quantity)} break's price)`}
-                  .
-                  {usd &&
-                    (addTo === null
-                      ? ` The order will be in ${orderCurrency}: these Canadian prices are converted at the rate on Setup.`
-                      : ` The order is in ${orderCurrency}: these Canadian prices are converted.`)}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-      ) : (
-        <WaitsForApproval pieces={pieces.length} />
-      )}
+            )}
+          </div>
+        )}
+      </div>
 
       {(problem ?? refusal) !== null && (
         <div
@@ -1194,15 +1256,16 @@ function ConvertForm({
         </Button>
         <Button
           type="submit"
-          disabled={pending || problem !== null}
+          // What the quote leaves open is known once it is read.
+          disabled={pending || problem !== null || AsyncResult.isInitial(previewResult)}
           aria-describedby={(problem ?? refusal) !== null ? ids.problem : undefined}
         >
           {pending
             ? "Converting…"
             : addTo !== null
-              ? `Create item and add to order ${addTo.orderNo}`
+              ? `Add to order ${addTo.orderNo}`
               : withOrder
-                ? "Create item and order"
+                ? "Create order"
                 : "Create item"}
         </Button>
       </DialogFooter>
@@ -1233,7 +1296,7 @@ function OrderPicker({
     setOpen(false);
   };
   return (
-    <div className="grid gap-1.5 sm:col-span-2">
+    <div className="grid content-start gap-1.5">
       <Label htmlFor={id}>Order</Label>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>

@@ -59,9 +59,13 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
 
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
 
-  // What the quote holds comes across; the board is the grade on file that matches it.
+  // What the quote holds comes across, on one line that opens to be changed; the board is the
+  // grade on file that matches it.
+  await expect(dialog.getByText(/^From the quote:.* 250 a pallet/)).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "Board" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Change", exact: true }).click();
   await expect(dialog.getByRole("combobox", { name: "Board" })).toContainText(`${grade} C`);
   await expect(dialog.getByText(/Bought for the job on Board to order/)).toBeVisible();
   await expect(dialog.getByRole("textbox", { name: "Pallet quantity" })).toHaveValue("250");
@@ -82,7 +86,7 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill("ZZ-PO-JOB");
 
   // A quantity nobody quoted: the button is off, and what stops it is said beside it.
-  const create = dialog.getByRole("button", { name: "Create item and order" });
+  const create = dialog.getByRole("button", { name: "Create order" });
   const quantity = dialog.getByRole("textbox", { name: "Quantity", exact: true });
   await quantity.fill("500");
   await expect(create).toBeDisabled();
@@ -208,14 +212,14 @@ test("a kitted quote converts to a kit of the components the dialog names (1.4)"
 
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
   const components = dialog.getByRole("group", { name: "Kit components" });
   await expect(components).toBeVisible();
   // The order waits for the components.
-  await expect(dialog.getByRole("button", { name: "Create item and order" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Create order" })).toBeDisabled();
   await components.getByRole("textbox", { name: "Component 1 item" }).fill(componentNo);
   await components.getByRole("spinbutton", { name: "Component 1 per kit" }).fill("2");
-  await dialog.getByRole("button", { name: "Create item and order" }).click();
+  await dialog.getByRole("button", { name: "Create order" }).click();
   await expect(dialog).toHaveCount(0);
 
   const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
@@ -296,9 +300,9 @@ test("a partition cut separately converts to one item, its pieces underneath (ca
 
   // One item, not a kit: the dialog asks for no pieces.
   await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
   await expect(dialog.getByTestId("convert-pieces")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Create item and order" }).click();
+  await dialog.getByRole("button", { name: "Create order" }).click();
   await expect(dialog).toHaveCount(0);
 
   const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
@@ -374,12 +378,13 @@ test("an old quote converts with the increase since, to its own Ship to, at the 
 
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
   // It says the quote is out of date, and what the prices are missing.
   await expect(
     dialog.getByRole("note", { name: `Quote ${quote.reference} has expired` }),
   ).toContainText("a new version takes today's date");
   await dialog.getByRole("checkbox", { name: "Convert with the increase (+10%)" }).click();
+  await dialog.getByRole("button", { name: "Change", exact: true }).click();
   await expect(dialog.getByRole("combobox", { name: "Delivery address" })).toContainText(
     "ZZ Second dock",
   );
@@ -391,7 +396,7 @@ test("an old quote converts with the increase since, to its own Ship to, at the 
   ).toBeVisible();
   await dialog.getByRole("button", { name: /^Use quoted break of 1,000/ }).click();
   await expect(dialog.getByText(/the 1,000 break's price/)).toBeVisible();
-  await dialog.getByRole("button", { name: "Create item and order" }).click();
+  await dialog.getByRole("button", { name: "Create order" }).click();
   await expect(dialog).toHaveCount(0);
 
   const won = await rpc<{ salesOrderNo: number }>(request, "getQuote", { quoteNo: quote.quoteNo });
@@ -485,13 +490,14 @@ test("a custom quote's print, pallet and tooling go on its item, and its job to 
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
 
   await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
+  await dialog.getByRole("button", { name: "Change", exact: true }).click();
   // Charged for, so it is on its way to Tooling to order though nobody ticked it.
   await expect(dialog.getByRole("checkbox", { name: "New print plates" })).toBeChecked();
   await dialog.getByRole("combobox", { name: "Pallet type" }).click();
   await page.getByRole("option", { name: `ZZ pallet ${palletType}` }).click();
   await dialog.getByRole("checkbox", { name: /^Send for a board decision/ }).check();
-  await dialog.getByRole("button", { name: "Create item and order" }).click();
+  await dialog.getByRole("button", { name: "Create order" }).click();
   await expect(dialog).toHaveCount(0);
 
   const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);

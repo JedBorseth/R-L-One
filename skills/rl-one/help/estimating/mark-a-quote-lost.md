@@ -12,13 +12,15 @@ Lost tab on the Quotes list counts lost quotes by reason.
 
 ## Where
 
-On a draft or sent quote, **Lost**. Or as you complete its follow-up
+On a draft or sent quote, or one won and not converted, click its
+[status](change-a-quotes-status.md) and pick **Lost…**, on the quote or on its row in the Quotes list.
+Or as you complete its follow-up
 ([Complete a task](../sales/manage-a-crm-task.md#complete-a-task)), or for several at once from the
 [quotes list](quotes-list.md#mark-several-quotes-lost). Needs `estimating.edit`.
 
 ## Steps
 
-1. Click **Lost**.
+1. Click the quote's status, then **Lost…**.
 2. Under **Why did we lose it?** pick a reason (Price, Lead time, Quality, Lost to competitor,
    No longer needed, Other, or whatever your codes list holds).
 3. Add a **Note** if it helps: who they went with, their price, what would have won it.
@@ -30,8 +32,10 @@ On a draft or sent quote, **Lost**. Or as you complete its follow-up
   tables, "Lost reason".
 - The quote's open CRM follow-ups are completed, noting the reason, and so are those of the versions
   it replaced.
-- To quote the customer again, [Requote](requote.md) the lost quote. It is never reopened.
-- The customer said yes instead? [Convert](convert-a-quote.md) the quote, or
+- To quote the customer again, [Requote](requote.md) the lost quote.
+- Marked by mistake? **Not lost**, in the quote's status, puts it back to sent (draft if it was never
+  sent) and clears the reason.
+- The customer said yes after all? Pick **Not lost**, then [convert](convert-a-quote.md) the quote, or
   [mark it won](mark-a-quote-won.md) for somebody else to convert.
 
 ## Related

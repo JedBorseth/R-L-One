@@ -4882,7 +4882,8 @@ order.
 
 **RL One** lets a rep mark a quote **Won** and leave the item and the order to somebody else. It
 waits on the Quotes list's **To convert** tab and in the dashboard's **Waiting on you**; converting
-it takes it off, and **Not won yet** undoes it. A sample can be asked for from a quote with no item
+it takes it off, and **Not won yet** undoes it, as **Not lost** undoes a quote marked lost. Both are
+in the quote's status, on the quote and in the list. A sample can be asked for from a quote with no item
 yet, and goes on the item when the quote is converted.
 
 Decided 2026-12-30 (owner delegated the choice): the status sits between Sent and Won's item, and

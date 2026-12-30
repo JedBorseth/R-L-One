@@ -13,13 +13,14 @@ straight away; that marks it won too.
 
 ## Where
 
-On a draft or sent quote, **Won**. Or as you complete its follow-up
+On a draft or sent quote, click its [status](change-a-quotes-status.md) and pick **Won…**, on the
+quote or on its row in the Quotes list. Or as you complete its follow-up
 ([Complete a task](../sales/manage-a-crm-task.md#complete-a-task)). Needs `estimating.edit`. Greyed
 while the quote still needs approval or AI checking.
 
 ## Steps
 
-1. Click **Won**.
+1. Click the quote's status, then **Won…**.
 2. **What they said yes to**: the quantity, their PO number, when they want it. Whoever converts it
    sees this.
 3. Click **Mark won**.
@@ -28,12 +29,12 @@ while the quote still needs approval or AI checking.
 
 Won quotes with no item yet are on the Quotes list's **To convert** tab, and in **Quotes to
 convert** on the dashboard's **Waiting on you**. Open one, read the note at the top and click
-**Convert to order**. It leaves the queue once it has an item.
+**Convert to order**, or pick that from its status in the list. It leaves the queue once it has an item.
 
 ## Good to know
 
-- Marked by mistake? **Not won yet** on the quote puts it back to sent, or draft if it was never
-  sent. **Lost** works too, if the customer changed their mind.
+- Marked by mistake? **Not won yet**, in the quote's status, puts it back to sent, or draft if it was
+  never sent. **Lost…** works too, if the customer changed their mind.
 - The quote's follow-ups complete themselves when it is won.
 - It counts as won from the day it is marked, not the day it is converted.
 - The customer wants a sample first? Ask for one on the quote's **Samples** tab: it needs no item

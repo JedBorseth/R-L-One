@@ -123,7 +123,11 @@ test("only the quantities ticked are sent; converting still offers them all", as
   await expect(sendTick(page, "5,000")).not.toBeChecked();
   await expect(sendTick(page, "5,000")).toBeDisabled();
   await page.getByRole("button", { name: "Convert to order" }).click();
-  const convert = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
+  const convert = page.getByRole("dialog", {
+    name: `Convert quote ${quote.reference} to an order`,
+  });
+  await expect(convert.getByRole("button", { name: /^10,000 @/ })).toBeVisible();
+  await convert.getByRole("button", { name: "Change", exact: true }).click();
   await expect(convert.getByRole("checkbox", { name: /^1,000 @/ })).toBeVisible();
   await expect(convert.getByRole("checkbox", { name: /^10,000 @/ })).toBeVisible();
 });

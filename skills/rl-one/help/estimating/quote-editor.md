@@ -25,7 +25,7 @@ draft from a worked example and opens it.
 
 ## The header
 
-The quote number, the customer (a link to their page), its status (Draft, Sent, Won, Lost) and approval badges, "Expired" with the
+The quote number, the customer (a link to their page), its status (click it to [change it](change-a-quotes-status.md)), "Expired" with the
 date once past its validity, the **Win chance** picker (draft and sent quotes), and "Unsaved
 changes" while there are some. It stays in view as you scroll; on a narrow screen so does a strip
 of the prices (needs `prices.view`): press one to go to where prices are set.
@@ -40,8 +40,7 @@ Buttons, each only when it applies and your role allows it:
 | **Save** (⌘S / Ctrl+S) | Saves. Reads "Saved" when nothing has changed. **Discard** drops unsaved changes. |
 | **Send 4 prices** | Records the send ([Send a quote](send-a-quote.md)). It counts the quantities ticked to send. Drafts only. |
 | **Convert to order** | Makes the item, and optionally the order ([Convert](convert-a-quote.md)). |
-| **Won** | The customer said yes: leaves it for somebody else to convert ([Mark a quote won](mark-a-quote-won.md)). |
-| **Lost** | Marks it lost with a reason ([Mark a quote lost](mark-a-quote-lost.md)). |
+| The status (**Draft ▾**, **Approved ▾**, **Sent ▾**…) | Every change the quote can take: convert, approve, sent, won, lost, or undo one ([Change a quote's status](change-a-quotes-status.md)). |
 | **Requote** | New version of a sent, won or lost quote ([Requote](requote.md)). |
 | **Print** | The [customer's copy](quote-customers-copy.md). Needs `prices.view`. |
 | **⋯** More actions | **Duplicate** (a copy as a new quote and number, at the quoting settings' exchange rates; **Duplicate at this quote's exchange rates** keeps the quote's own, offered when they differ; the files come with it; **Duplicate for quote request 12**, on a quote that answers a [quote request](../sales/quote-requests.md), makes the copy another answer to it), **Log another send** (sent quotes), **Submit for approval** (a draft that needs no approval, such as an approver's own: [holds it until it is approved](approve-a-quote.md#submit-a-quote-that-needs-no-approval)), **Ask a supplier for prices** ([Supplier quote requests](../purchasing-stock/supplier-quote-requests.md)), **Delete draft** (a draft never sent or converted; can't be undone). |

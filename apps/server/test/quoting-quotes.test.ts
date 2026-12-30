@@ -1686,6 +1686,26 @@ layer(TestLayer)("quote RPCs", (it) => {
         .pipe(Effect.flip);
       expect(lostToWon._tag).toBe("InvalidState");
 
+      // Marked lost by mistake: out with the customer again, without the reason.
+      const notLost = yield* rpc.setQuoteStatus({ quoteNo: quote.quoteNo, status: "sent" });
+      expect(notLost).toMatchObject({ status: "sent", lostReasonCode: null, lostNote: "" });
+      yield* rpc.setQuoteStatus({
+        quoteNo: quote.quoteNo,
+        status: "lost",
+        lostReasonCode: reason,
+      });
+      // One the customer never had goes back to being a draft instead.
+      const neverSent = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      yield* rpc.setQuoteStatus({
+        quoteNo: neverSent.quoteNo,
+        status: "lost",
+        lostReasonCode: reason,
+      });
+      const refusedSent = yield* rpc
+        .setQuoteStatus({ quoteNo: neverSent.quoteNo, status: "sent" })
+        .pipe(Effect.flip);
+      expect(refusedSent._tag).toBe("InvalidState");
+
       const reopened = yield* rpc.setQuoteStatus({ quoteNo: quote.quoteNo, status: "draft" });
       expect(reopened).toMatchObject({ status: "draft", lostReasonCode: null, lostNote: "" });
       const won = yield* rpc.setQuoteStatus({ quoteNo: quote.quoteNo, status: "won" });
@@ -1693,6 +1713,8 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(won.events.map((e) => e.action)).toEqual([
         "created",
         "sent",
+        "lost",
+        "reopened",
         "lost",
         "reopened",
         "won",

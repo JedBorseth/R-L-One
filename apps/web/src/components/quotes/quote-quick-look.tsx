@@ -20,7 +20,13 @@ import { useAccess } from "@/lib/access";
 import { formatDate } from "@/lib/format";
 import { quoteQuery } from "@/rpc/quotes";
 import { ApprovalBar } from "./approval-bar";
-import { ApprovalBadge, isExpired, QuoteStatusBadge, quoteTypeTitle } from "./editor/badges";
+import {
+  ApprovalBadge,
+  approvalBesideStatus,
+  isExpired,
+  QuoteStandingBadge,
+  quoteTypeTitle,
+} from "./editor/badges";
 import { QuoteAiConversion } from "./quote-ai-conversion";
 import { QuoteCustomer } from "./quote-customer";
 import { Fact, QuoteFacts, QuotePrices, quoteToolingText } from "./quote-overview";
@@ -118,8 +124,8 @@ function QuoteQuickLookView({ quote }: { readonly quote: Quote }) {
           <SheetTitle className="text-lg tracking-tight">
             Quote <span className="font-mono">{quote.reference}</span>
           </SheetTitle>
-          <QuoteStatusBadge status={quote.status} />
-          {(quote.needsApproval || quote.approvalStatus !== "none") && (
+          <QuoteStandingBadge quote={quote} />
+          {approvalBesideStatus(quote) && (
             <ApprovalBadge
               approvalStatus={quote.approvalStatus}
               needsApproval={quote.needsApproval}
