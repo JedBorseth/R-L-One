@@ -17,6 +17,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 const PreferenceRow = Schema.Struct({
   defaultLocationCode: Schema.NullOr(Schema.String),
   repCode: Schema.NullOr(Schema.String),
+  orderDesk: Schema.Boolean,
   printImmediately: Schema.Boolean,
   listPageSize: Schema.NullOr(ListPageSize),
   accessFrom: Schema.NullOr(Schema.String),
@@ -32,6 +33,7 @@ const decodeRows = Schema.decodeUnknownEffect(Schema.Array(PreferenceRow));
 const DEFAULTS = new StaffPreferences({
   defaultLocationCode: null,
   repCode: null,
+  orderDesk: false,
   printImmediately: false,
   listPageSize: null,
   accessHours: null,
@@ -75,7 +77,7 @@ export class PreferencesRepo extends Context.Service<
       const read = (userId: string) =>
         sql`
           SELECT default_location_code AS "defaultLocationCode",
-                 rep_code AS "repCode",
+                 rep_code AS "repCode", order_desk AS "orderDesk",
                  print_immediately AS "printImmediately",
                  list_page_size AS "listPageSize",
                  to_char(access_from, 'HH24:MI') AS "accessFrom",
@@ -90,6 +92,7 @@ export class PreferencesRepo extends Context.Service<
               : new StaffPreferences({
                   defaultLocationCode: row.defaultLocationCode,
                   repCode: row.repCode,
+                  orderDesk: row.orderDesk,
                   printImmediately: row.printImmediately,
                   listPageSize: row.listPageSize,
                   accessHours:
@@ -153,11 +156,12 @@ export class PreferencesRepo extends Context.Service<
           yield* sql`
             INSERT INTO staff_preferences (user_id, default_location_code, rep_code,
                                            print_immediately, list_page_size, access_from,
-                                           access_until, updated_by)
+                                           access_until, order_desk, updated_by)
             VALUES (${input.userId}, ${input.defaultLocationCode}, ${repCode},
                     ${input.printImmediately},
                     ${input.listPageSize === undefined ? before.listPageSize : input.listPageSize}::int,
-                    ${hours?.from ?? null}::time, ${hours?.until ?? null}::time, ${actorId})
+                    ${hours?.from ?? null}::time, ${hours?.until ?? null}::time,
+                    ${input.orderDesk ?? before.orderDesk}, ${actorId})
             ON CONFLICT (user_id) DO UPDATE
               SET default_location_code = EXCLUDED.default_location_code,
                   rep_code = EXCLUDED.rep_code,
@@ -165,6 +169,7 @@ export class PreferencesRepo extends Context.Service<
                   list_page_size = EXCLUDED.list_page_size,
                   access_from = EXCLUDED.access_from,
                   access_until = EXCLUDED.access_until,
+                  order_desk = EXCLUDED.order_desk,
                   updated_by = EXCLUDED.updated_by,
                   updated_at = now()
           `.pipe(Effect.orDie);

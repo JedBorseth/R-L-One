@@ -11,6 +11,10 @@ import * as Exit from "effect/Exit";
 import { ClipboardCheckIcon, Loader2Icon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import {
+  customerSeesByDefault,
+  ProofCustomerTick,
+} from "@/components/despatch/proof-customer-tick";
 import { ACCEPT_ATTRIBUTE, useProofUpload } from "@/components/despatch/proof-upload";
 import { drawReceipt } from "@/components/driver/receipt";
 import { SignaturePad, type SignaturePadHandle } from "@/components/driver/signature-pad";
@@ -87,6 +91,7 @@ function RecordDeliveryForm({
   const [note, setNote] = useState("");
   const [inked, setInked] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const [customerMaySee, setCustomerMaySee] = useState(() => customerSeesByDefault(d));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const pad = useRef<SignaturePadHandle>(null);
@@ -148,7 +153,7 @@ function RecordDeliveryForm({
       });
       if (Exit.isFailure(exit)) return setError(describeExit(exit) ?? "Could not save it");
       toast.success(`Delivery of BOL ${d.despatchNo} recorded`);
-      const problem = signed && file ? await upload(file) : null;
+      const problem = signed && file ? await upload(file, customerMaySee) : null;
       if (problem !== null)
         toast.error("The signed BOL was not saved: upload it again", { description: problem });
       onDone();
@@ -246,6 +251,13 @@ function RecordDeliveryForm({
             accept={ACCEPT_ATTRIBUTE}
             onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)}
           />
+          {file && (
+            <ProofCustomerTick
+              id="delivery-file-customer"
+              checked={customerMaySee}
+              onChange={setCustomerMaySee}
+            />
+          )}
           {pickup && inked && file && (
             <p className="text-muted-foreground text-xs">
               The file becomes the proof of delivery, in place of the signature above.

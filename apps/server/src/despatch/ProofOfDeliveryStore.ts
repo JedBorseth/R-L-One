@@ -16,7 +16,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { forgetOnError, keepBytes, purgeDueFiles, readBytes } from "../files/FileStorage.ts";
 import { looksLike } from "../files/fileTypes.ts";
 import { actorId } from "../shared/Actor.ts";
-import { receiptName } from "../transport/DeliveryRecords.ts";
+import { IS_DRIVERS_RECEIPT, receiptName } from "../transport/DeliveryRecords.ts";
 
 const decodeProofs = Schema.decodeUnknownEffect(Schema.Array(ProofOfDelivery));
 const decodeFiles = Schema.decodeUnknownEffect(
@@ -34,7 +34,8 @@ const decodeStatus = Schema.decodeUnknownEffect(
 
 const PROOF_COLUMNS = `
   p.file_name AS "fileName", p.content_type AS "contentType", p.size_bytes AS "sizeBytes",
-  u.name AS "uploadedBy", p.uploaded_at AS "uploadedAt"`;
+  u.name AS "uploadedBy", p.uploaded_at AS "uploadedAt",
+  CASE WHEN ${IS_DRIVERS_RECEIPT("p")} THEN NULL ELSE p.customer_may_see END AS "customerMaySee"`;
 
 /**
  * Signed proof of delivery (go-live questionnaire D6): one scan or photo per despatch note,
@@ -48,6 +49,11 @@ export class ProofOfDeliveryStore extends Context.Service<
     readonly upload: (
       input: UploadProofOfDeliveryPayload,
     ) => Effect.Effect<ProofOfDelivery, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    /** Shows an uploaded proof on the customer's order-status page, or takes it off. */
+    readonly setForCustomer: (
+      despatchNo: number,
+      customerMaySee: boolean,
+    ) => Effect.Effect<ProofOfDelivery, NotFound | InvalidState>;
     /** `forCustomer`: our driver's receipt as the customer's copy, never the photo or note. */
     readonly get: (
       despatchNo: number,
@@ -107,19 +113,43 @@ export class ProofOfDeliveryStore extends Context.Service<
         // A replaced proof's old file is queued for deletion by the table's trigger.
         yield* sql`
           INSERT INTO despatch_proofs (despatch_no, file_name, content_type, size_bytes, content,
-                                       storage_key, uploaded_by)
+                                       storage_key, uploaded_by, customer_may_see)
           VALUES (${input.despatchNo}, ${input.fileName.trim() || "proof-of-delivery"},
                   ${input.contentType}, ${size}, ${kept.content}, ${kept.storage_key},
-                  ${uploadedBy})
+                  ${uploadedBy}, ${input.customerMaySee ?? false})
           ON CONFLICT (despatch_no) DO UPDATE
           SET file_name = excluded.file_name, content_type = excluded.content_type,
               size_bytes = excluded.size_bytes, content = excluded.content,
               storage_key = excluded.storage_key,
-              uploaded_by = excluded.uploaded_by, uploaded_at = now()
+              uploaded_by = excluded.uploaded_by, uploaded_at = now(),
+              customer_may_see = excluded.customer_may_see
         `.pipe(Effect.orDie, forgetOnError(kept));
         yield* purgeDueFiles(sql);
         const [proof] = yield* read(input.despatchNo);
         return proof!;
+      });
+
+      const setForCustomer = Effect.fn("ProofOfDeliveryStore.setForCustomer")(function* (
+        despatchNo: number,
+        customerMaySee: boolean,
+      ) {
+        const [proof] = yield* read(despatchNo);
+        if (!proof) {
+          return yield* new NotFound({ entity: "ProofOfDelivery", key: String(despatchNo) });
+        }
+        if (proof.customerMaySee === null) {
+          return yield* new InvalidState({
+            entity: "ProofOfDelivery",
+            key: String(despatchNo),
+            message:
+              "This is our driver's receipt: the customer sees their own copy of it, without the photo",
+          });
+        }
+        yield* sql`
+          UPDATE despatch_proofs SET customer_may_see = ${customerMaySee}
+          WHERE despatch_no = ${despatchNo} AND file_name <> ${receiptName(despatchNo)}
+        `.pipe(Effect.orDie);
+        return (yield* read(despatchNo))[0] ?? proof;
       });
 
       const get = Effect.fn("ProofOfDeliveryStore.get")(function* (
@@ -136,7 +166,8 @@ export class ProofOfDeliveryStore extends Context.Service<
             ? (yield* sql`
                 SELECT ${kept.fileName}::text AS "fileName", 'image/jpeg' AS "contentType",
                        c.size_bytes AS "sizeBytes", NULL AS "uploadedBy",
-                       c.created_at AS "uploadedAt", c.storage_key AS "storageKey", c.content
+                       c.created_at AS "uploadedAt", c.storage_key AS "storageKey", c.content,
+                       NULL::boolean AS "customerMaySee"
                 FROM delivery_customer_copies c WHERE c.despatch_no = ${despatchNo}
               `.pipe(Effect.flatMap(decodeFiles), Effect.orDie))[0]
             : kept;
@@ -156,7 +187,8 @@ export class ProofOfDeliveryStore extends Context.Service<
           SELECT ${`delivery-${despatchNo}-${id}.jpg`}::text AS "fileName",
                  'image/jpeg' AS "contentType", h.size_bytes AS "sizeBytes",
                  u.name AS "uploadedBy", h.recorded_at AS "uploadedAt",
-                 h.storage_key AS "storageKey", h.content
+                 h.storage_key AS "storageKey", h.content,
+                 NULL::boolean AS "customerMaySee"
           FROM delivery_history h LEFT JOIN auth_user u ON u.id = h.recorded_by
           WHERE h.id = ${id} AND h.despatch_no = ${despatchNo} AND h.size_bytes IS NOT NULL
         `.pipe(Effect.flatMap(decodeFiles), Effect.orDie);
@@ -168,7 +200,7 @@ export class ProofOfDeliveryStore extends Context.Service<
         return { ...receipt, data };
       });
 
-      return ProofOfDeliveryStore.of({ upload, get, pastReceipt });
+      return ProofOfDeliveryStore.of({ upload, setForCustomer, get, pastReceipt });
     }),
   );
 }

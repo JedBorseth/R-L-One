@@ -53,8 +53,10 @@ import {
   emailProofOfDeliveryAtom,
   pastReceiptAtom,
   proofOfDeliveryAtom,
+  setProofForCustomerAtom,
 } from "@/rpc/despatch";
 import { palletSizesAtom } from "@/rpc/empty-pallets";
+import { customerSeesByDefault, ProofCustomerTick } from "./proof-customer-tick";
 import { ACCEPT_ATTRIBUTE, formatSize, useProofUpload } from "./proof-upload";
 
 /**
@@ -75,13 +77,29 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
   /** The changed record whose receipt is open. */
   const [past, setPast] = useState<PastDelivery | null>(null);
   const proof = d.proofOfDelivery;
+  const setForCustomer = useAtomSet(setProofForCustomerAtom, { mode: "promiseExit" });
+  const [shareNew, setShareNew] = useState(() => customerSeesByDefault(d));
+  // An uploaded file says for itself; our driver's receipt never does (the customer has a copy
+  // of their own), so a file put in its place starts as a new one would.
+  const shared = proof?.customerMaySee ?? shareNew;
+  const onShare = async (customerMaySee: boolean) => {
+    setError(null);
+    if (proof === null || proof.customerMaySee === null) return setShareNew(customerMaySee);
+    setBusy(true);
+    const exit = await setForCustomer({
+      payload: { despatchNo: d.despatchNo, customerMaySee },
+      reactivityKeys: [despatchKey],
+    });
+    setBusy(false);
+    if (Exit.isFailure(exit)) setError(mutationErrorMessage(exit.cause));
+  };
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     setError(null);
     setBusy(true);
     try {
-      const problem = await upload(file);
+      const problem = await upload(file, shared);
       if (problem === null) toast.success(`Proof of delivery saved for BOL ${d.despatchNo}`);
       else setError(problem);
     } finally {
@@ -149,6 +167,14 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
           </Button>
         )}
       </div>
+      {canUpload && (proof === null || proof.customerMaySee !== null) && (
+        <ProofCustomerTick
+          id="proof-for-customer"
+          checked={shared}
+          disabled={busy}
+          onChange={(checked) => void onShare(checked)}
+        />
+      )}
       <p className="text-muted-foreground text-xs">
         PDF, JPEG, PNG or WebP, up to {formatSize(PROOF_MAX_BYTES)}.
       </p>

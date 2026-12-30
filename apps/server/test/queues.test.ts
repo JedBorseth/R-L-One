@@ -375,7 +375,7 @@ layer(TestLive)("queues", (it) => {
       expect(accounts.invoicesToPost).not.toBeNull();
       expect(accounts.billedNotShipped).not.toBeNull();
       expect(accounts.supplierInvoicesToPost).not.toBeNull();
-      expect(accounts.samplesPending).toBeNull();
+      expect(accounts.samplesToMake).toBeNull();
     }),
   );
 

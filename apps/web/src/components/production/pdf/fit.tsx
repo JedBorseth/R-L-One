@@ -194,6 +194,7 @@ export const fitPalletLabels = async (
     const key = JSON.stringify([
       label.pallet.quantity,
       label.pallet.partNo,
+      label.pallet.barcode ?? null,
       label.pallet.createdAt?.getTime() ?? null,
       String(label.index).length,
       String(label.count).length,

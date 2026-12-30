@@ -18,7 +18,7 @@ Shipping → **Create shipment…** → **Save as draft**. Open drafts are on th
 ## Steps
 
 1. Tick the lines on Ready to ship and click **Create shipment…**.
-2. Fill in quantities, pallets, date, haulier, delivery and notes as for a BOL.
+2. Fill in quantities, pallets, date, carrier, delivery and notes as for a BOL.
 3. Click **Save as draft**. RL One says "Draft note D7 saved" and opens the draft's page.
 4. **Print draft note**: a PDF of one letter page listing each line's order/line, Job # (to find
    its pallets; "—" for bought-in and stock lines), PO, item, delivery ref. and quantity, and the
@@ -26,7 +26,9 @@ Shipping → **Create shipment…** → **Save as draft**. Open drafts are on th
    write in what was loaded and **Picked by**, **Loaded by** and **Date** at the foot. A long
    draft shrinks to stay on its one page.
 5. When the truck is loaded, open the draft and click **Confirm shipment…**. Untick lines left
-   behind, enter the **Loaded** quantity and **Pallets** for each, and the ship date.
+   behind, enter the **Loaded** quantity and **Pallets** for each, and the ship date. A customer who
+   must be told, or sent the invoice, first has a box to tick here
+   ([Notify first](despatch-order-lines.md#notify-first-and-invoice-before-shipping)).
 6. Click **Ship and invoice**. The BOL and invoice are made; the draft shows **Confirmed
    as** with a link to the BOL.
 
@@ -37,6 +39,9 @@ it to print in one go, then comes back to the board.
 
 ## Good to know
 
+- The printed draft shows the carrier and how each line is to sit on its pallets. The **Driver
+  only** note is on the draft's page, never on the print. A line loaded differently drops its
+  pallet breakdown.
 - The draft gets the same checks as a shipment where they don't need stock: customer on stop,
   one delivery address, the over/under allowance, drop-ship. **Save as draft** in Create BOL also
   refuses more than is in stock; **Print BOL** on the delivery board does not. Stock is checked

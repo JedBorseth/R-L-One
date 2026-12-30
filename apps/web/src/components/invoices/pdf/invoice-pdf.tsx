@@ -5,6 +5,7 @@ import {
   companyLetterhead,
   creditsText,
   documentTitle,
+  invoiceOriginMarks,
   invoicesTitle,
   invoiceTaxLabel,
   lineAdjustments,
@@ -142,6 +143,7 @@ function InvoicePage({
     ...(inv.dueOn !== null ? [{ label: "Due", value: formatDate(inv.dueOn) }] : []),
     ...shipmentFacts(inv).map(([label, value]) => ({ label, value })),
   ];
+  const originMarks = invoiceOriginMarks(inv);
   const closing = (
     <View style={{ marginTop: gap }}>
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
@@ -158,11 +160,20 @@ function InvoicePage({
               <Text {...WRAP_ANYWHERE}>{inv.narrative}</Text>
             </View>
           ) : null}
+          {originMarks.length > 0 ? (
+            <View style={{ marginTop: inv.narrative ? t(8, 4) : 0 }}>
+              {originMarks.map((mark) => (
+                <Text key={mark} style={{ fontWeight: 500 }}>
+                  {mark}
+                </Text>
+              ))}
+            </View>
+          ) : null}
           {credit && inv.goodsBack === "restocked" ? (
             <Text style={{ marginTop: inv.narrative ? t(8, 4) : 0 }}>Goods returned.</Text>
           ) : null}
           {!credit && company ? (
-            <View style={{ marginTop: inv.narrative ? t(8, 4) : 0 }}>
+            <View style={{ marginTop: inv.narrative || originMarks.length > 0 ? t(8, 4) : 0 }}>
               <PdfSectionHeading u={u}>Remit to</PdfSectionHeading>
               <Text style={{ fontWeight: 500 }}>{from.name}</Text>
               {from.address.map((line) => (

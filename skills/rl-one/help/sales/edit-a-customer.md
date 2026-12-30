@@ -45,11 +45,12 @@ Admin).
      set times), **Call ahead** with a note for the driver, **Delivery code** (the area or
      carrier the goods go by, from Setup → Codes; freight can be priced by it; a code retired
      since stays on the account until you choose another), **Zone** (shown once Setup → Codes
-     has zones), **Email proof of delivery** (email the customer the signed proof when our driver
-     delivers; see below), **Signed BOL required to invoice** (see below) and **Delivery restrictions** (40ft trailer, Short vehicle, Tail lift,
+     has zones), **Usual carrier**, **Freight class** and **Bill freight to** (filled in on each new
+     BOL that goes by carrier; a delivery address can have its own), **Email proof of delivery** (email the customer the signed proof when our driver
+     delivers; see below), **Signed BOL required to invoice** (see below), **Notify before shipping** and **Invoice before shipping** (see below) and **Delivery restrictions** (40ft trailer, Short vehicle, Tail lift,
      Pallet truck, 24h booking).
    - **Instructions and notes**: **Standing instructions**, what applies to every order and
-     delivery (see below), and Account notes.
+     delivery (see below), **Driver only** (see below), and Account notes.
 2. Press **Save**. "Customer saved" confirms it.
 
 ## Good to know
@@ -90,6 +91,13 @@ Admin).
   signed bill of lading. An invoice for a shipment to them can't be issued until its BOL has a
   [proof of delivery](../despatch-finance/proof-of-delivery.md). It holds their invoices that are
   still To issue too.
+- **Notify before shipping** and **Invoice before shipping** (off until ticked): a BOL to this
+  customer can't ship until whoever ships it ticks **Customer told** or **Invoice sent**
+  ([how it works](../despatch-finance/despatch-order-lines.md#notify-first-and-invoice-before-shipping)).
+  One [delivery address](delivery-addresses.md) can ask for it on its own.
+- **Driver only** is a note the customer never sees: it is copied to each new BOL and shows on the
+  trip's drop list and in driver mode, but doesn't print on the BOL. A delivery address's own note
+  is used instead when it has one.
 - **Delivery restrictions** here are for deliveries to the billing address; each delivery
   address has its own ([Delivery addresses](delivery-addresses.md)). A trip warns when its truck
   doesn't meet a tail lift or short vehicle restriction.

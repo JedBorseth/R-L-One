@@ -92,6 +92,7 @@ import { SHIP_TO_ADDRESS } from "../transport/planningSql.ts";
 import { boardLineItemNo } from "./boardLineItem.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "./boardOrderKind.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
+import { EXPECTED_ON } from "./expectedOn.ts";
 import { PRICE_BOOK_CODE, priceBookBands } from "./priceBookBands.ts";
 import { boardFt2OnOrder, purchaseValueSql } from "./purchaseValues.ts";
 import { PO_SEND_STATE } from "./sendState.ts";
@@ -124,6 +125,9 @@ export interface ListPurchaseOrderLinesInput extends Page {
   readonly outstandingOnly?: boolean;
   readonly dueFrom?: IsoDate;
   readonly dueTo?: IsoDate;
+  /** Expected (the supplier's last date, else due) from/to, inclusive. */
+  readonly expectedFrom?: IsoDate;
+  readonly expectedTo?: IsoDate;
   readonly orderedFrom?: IsoDate;
   readonly orderedTo?: IsoDate;
   readonly unacknowledgedOnly?: boolean;
@@ -218,6 +222,7 @@ export interface ReceiveGoodsInput {
   readonly supplierAdviceNo?: string;
   readonly receivedOn?: IsoDate;
   readonly idempotencyKey?: string;
+  readonly directToCustomer?: boolean;
   readonly lines: ReadonlyArray<{
     readonly poLineId: number;
     readonly quantity: number;
@@ -775,6 +780,7 @@ export class PurchasingRepo extends Context.Service<
                  AS "lineCount",
                (SELECT coalesce(sum(gl.quantity), 0)::float8 FROM goods_receipt_lines gl
                  WHERE gl.grn_no = g.grn_no) AS "totalQuantity",
+               g.direct_to_customer AS "directToCustomer",
                g.cancelled_at AS "cancelledAt",
                (SELECT u.name FROM auth_user u WHERE u.id = g.cancelled_by) AS "cancelledByName",
                g.cancel_reason AS "cancelReason"
@@ -840,6 +846,27 @@ export class PurchasingRepo extends Context.Service<
               note: `Closed with ${qty(line.receivedQty)} of ${line.quantity} received`,
             })
           : Effect.void;
+
+      /**
+       * How much of PO line `id` the customer has had straight from the supplier: what the BOLs of
+       * the order line it was bought for say was drop-shipped. Nothing on a PO that delivers to us.
+       */
+      const deliveredDirect = (id: number) =>
+        sql`
+          SELECT coalesce(sum(dl.quantity), 0)::float8 AS quantity
+          FROM purchase_order_lines l
+          JOIN purchase_orders po ON po.po_no = l.po_no AND po.deliver_to = 'customer'
+          LEFT JOIN works_orders w ON w.wo_no = l.works_order_no
+          JOIN despatch_lines dl ON dl.drop_ship
+            AND dl.sales_order_line_id = coalesce(
+              l.sales_order_line_id, job_line_id(w.sales_order_line_id, w.split_from_wo_no))
+          JOIN despatch_notes d ON d.despatch_no = dl.despatch_no AND d.status <> 'cancelled'
+          WHERE l.id = ${id}
+        `.pipe(
+          Effect.flatMap(rowsOf(Schema.Struct({ quantity: Schema.Number }))),
+          Effect.orDie,
+          Effect.map(([row]) => row?.quantity ?? 0),
+        );
 
       const findLine = (id: number) =>
         sql`SELECT ${lineColumns} ${lineFrom} WHERE l.id = ${id}`.pipe(
@@ -1041,6 +1068,8 @@ export class PurchasingRepo extends Context.Service<
         return paging.page(rows);
       });
 
+      const expectedOn = sql.literal(EXPECTED_ON("l"));
+
       const listPurchaseOrderLines = Effect.fn("PurchasingRepo.listPurchaseOrderLines")(function* (
         input: ListPurchaseOrderLinesInput,
       ) {
@@ -1063,6 +1092,8 @@ export class PurchasingRepo extends Context.Service<
           ...(input.outstandingOnly ? [sql`l.status IN ('open', 'part_received')`] : []),
           ...(input.dueFrom ? [sql`l.due_on >= ${input.dueFrom}::date`] : []),
           ...(input.dueTo ? [sql`l.due_on <= ${input.dueTo}::date`] : []),
+          ...(input.expectedFrom ? [sql`${expectedOn} >= ${input.expectedFrom}::date`] : []),
+          ...(input.expectedTo ? [sql`${expectedOn} <= ${input.expectedTo}::date`] : []),
           ...(input.orderedFrom ? [sql`po.order_date >= ${input.orderedFrom}::date`] : []),
           ...(input.orderedTo ? [sql`po.order_date <= ${input.orderedTo}::date`] : []),
           ...(input.unacknowledgedOnly
@@ -1085,7 +1116,9 @@ export class PurchasingRepo extends Context.Service<
         const order =
           input.sortBy === "ordered"
             ? sql`po.order_date, l.po_no, l.line_no`
-            : sql`l.due_on NULLS LAST, l.po_no, l.line_no`;
+            : input.sortBy === "expected"
+              ? sql`${expectedOn} NULLS LAST, l.po_no, l.line_no`
+              : sql`l.due_on NULLS LAST, l.po_no, l.line_no`;
         // The customer and spec a line is for: its sales order line, else its job, else the
         // finished part it buys; the customer is that order's, else the PO's sales order's,
         // else the part's.
@@ -1093,6 +1126,9 @@ export class PurchasingRepo extends Context.Service<
             SELECT ${lineColumns}, po.type AS "poType", po.category,
                    po.currency_code AS "currencyCode",
                    po.supplier_code AS "supplierCode", s.name AS "supplierName",
+                   s.phone AS "supplierPhone", ${expectedOn}::text AS "etaOn",
+                   eta.eta_part AS "etaPart", eta.eta_on IS NOT NULL AS "etaSet",
+                   coalesce(eta.confirmed, false) AS "etaConfirmed",
                    s.buyer_code AS "buyerCode", po.order_date::text AS "orderDate",
                    l.acknowledged_at AS "acknowledgedAt",
                    coalesce(nullif(au.name, ''), au.email) AS "acknowledgedBy",
@@ -1133,6 +1169,7 @@ export class PurchasingRepo extends Context.Service<
             ${lineFrom}
             JOIN purchase_orders po ON po.po_no = l.po_no
             JOIN suppliers s ON s.code = po.supplier_code
+            LEFT JOIN po_line_etas eta ON eta.po_line_id = l.id
             LEFT JOIN supplier_addresses csa ON csa.id = po.supplier_address_id
             LEFT JOIN LATERAL (
               ${sql.literal(postCodeEntry("CASE WHEN csa.id IS NULL THEN s.postcode ELSE csa.postcode END"))}
@@ -2319,7 +2356,11 @@ export class PurchasingRepo extends Context.Service<
               UPDATE purchase_order_lines SET status = 'complete', completed_at = now()
               WHERE id = ${id}
             `.pipe(Effect.orDie);
-            yield* flagIfShort({ ...line, grnLineId: null });
+            yield* flagIfShort({
+              ...line,
+              receivedQty: Math.max(line.receivedQty, yield* deliveredDirect(id)),
+              grnLineId: null,
+            });
             yield* refreshStatus(line.poNo);
             if (line.receivedQty > 0) {
               yield* passOnReturn(line, { good: 0, damaged: 0, complete: true });
@@ -2382,6 +2423,7 @@ export class PurchasingRepo extends Context.Service<
           supplierAdviceNo: summary.supplierAdviceNo,
           receivedOn: summary.receivedOn,
           createdAt: summary.createdAt,
+          directToCustomer: summary.directToCustomer,
           cancelledAt: summary.cancelledAt,
           cancelledByName: summary.cancelledByName,
           cancelReason: summary.cancelReason,
@@ -2452,7 +2494,13 @@ export class PurchasingRepo extends Context.Service<
         yield* holdNumbers(sql, "grn");
         const earlier = yield* replay(input.idempotencyKey, input.poNo);
         if (earlier) return earlier;
-        yield* lockHeader(input.poNo);
+        const header = yield* lockHeader(input.poNo);
+        const direct = input.directToCustomer === true;
+        if (direct && header.deliverTo !== "customer") {
+          return yield* new ValidationFailed({
+            message: `PO ${input.poNo} delivers to us, not to the customer: receive its goods into stock`,
+          });
+        }
         yield* settleExchangeRate(input.poNo);
 
         const ids = input.lines.map((l) => l.poLineId);
@@ -2534,6 +2582,11 @@ export class PurchasingRepo extends Context.Service<
               message: `Line ${line.lineNo}: give the damaged quantity with the damage note`,
             });
           }
+          if (request.pallets !== undefined && direct) {
+            return yield* new ValidationFailed({
+              message: `Line ${line.lineNo} went straight to the customer: it takes no pallets`,
+            });
+          }
           if (request.pallets !== undefined) {
             if (line.partId === null) {
               return yield* new ValidationFailed({
@@ -2575,10 +2628,10 @@ export class PurchasingRepo extends Context.Service<
         const grnNo = yield* sequences.next("grn");
         const inserted = yield* sql`
             INSERT INTO goods_receipts (grn_no, po_no, supplier_advice_no, received_on,
-                                        idempotency_key, created_by)
+                                        idempotency_key, created_by, direct_to_customer)
             VALUES (${grnNo}, ${input.poNo}, ${input.supplierAdviceNo ?? ""},
                     ${receivedOn}::date,
-                    ${input.idempotencyKey ?? null}, ${yield* actorId})
+                    ${input.idempotencyKey ?? null}, ${yield* actorId}, ${direct})
             ON CONFLICT (idempotency_key) DO NOTHING
             RETURNING grn_no AS id
           `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
@@ -2640,7 +2693,8 @@ export class PurchasingRepo extends Context.Service<
             received >= line.quantity;
           const damageNote = request.damageNote?.trim() ?? "";
           const grnLineId = grnLineIds[index]!;
-          if (line.partId !== null) {
+          // Goods the supplier took straight to the customer were never here to put in stock.
+          if (line.partId !== null && !direct) {
             const pallets: NonNullable<typeof request.pallets> =
               request.pallets ??
               receiptPallets(request.quantity, line.palletQty ?? 0).map((quantity) => ({

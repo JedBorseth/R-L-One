@@ -17,6 +17,7 @@ import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "../purchasing/boardOrderKind.ts";
 import { buyingRates } from "../purchasing/buyingRate.ts";
+import { EXPECTED_ON } from "../purchasing/expectedOn.ts";
 import { SUNDRY_POS_NOT_SENT_WHERE } from "../purchasing/sendState.ts";
 import { QUOTE_REQUEST_STATUS } from "../quote-requests/QuoteRequestNotices.ts";
 import { AWAITS_CONVERSION } from "../quoting/QuoteRepo.ts";
@@ -24,6 +25,7 @@ import { ACK_CHANGED } from "../sales/ackChanged.ts";
 import { PREPAYMENT_DUE } from "../sales/prepayment.ts";
 import { BILLED_NOT_SHIPPED } from "../shared/BilledNotShipped.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
+import { SAMPLE_MAKING } from "../specs/sampleSql.ts";
 import { INK_BELOW_MIN_COUNT, INK_TO_ORDER_COUNT, jobInk } from "../stock/inkSql.ts";
 import {
   jobTooling,
@@ -32,6 +34,7 @@ import {
   TOOLS_TO_REPAIR_COUNT,
 } from "../tooling/toolingSql.ts";
 import { OPEN_PROBLEM } from "../transport/deliveryProblems.ts";
+import { PICKUP_WAITING } from "../transport/pickups.ts";
 import { BOARD_JOBS_FROM, BOARD_PO_NOS, BOARD_TO_ISSUE, boardState } from "./boardSql.ts";
 
 /**
@@ -71,9 +74,12 @@ const decodeCounts = Schema.decodeUnknownEffect(
       returnsToCredit: Schema.Int,
       palletsToCredit: Schema.Int,
       ordersToPrepay: Schema.Int,
+      pickupsWaiting: Schema.Int,
       myCrmTasksDue: Schema.Int,
       quotesAwaitingReply: Schema.Int,
-      samplesPending: Schema.Int,
+      samplesToMake: Schema.Int,
+      samplesToSend: Schema.Int,
+      samplesAwaitingReply: Schema.Int,
       planArrears: Schema.Int,
       jobsWithoutRoute: Schema.Int,
       goodsDueToday: Schema.Int,
@@ -219,7 +225,7 @@ export class QueueRepo extends Context.Service<
             (SELECT count(*)::int FROM purchase_order_lines pol
              JOIN purchase_orders po ON po.po_no = pol.po_no
              WHERE pol.status IN ('open', 'part_received') AND po.status = 'open'
-               AND pol.due_on < ${asOf}::date)
+               AND ${sql.literal(EXPECTED_ON("pol"))} < ${asOf}::date)
               AS "latePurchaseOrderLines",
             (SELECT count(DISTINCT pl.works_order_no)::int FROM pallets pl
              WHERE ${sql.literal(BOARD_TO_ISSUE("pl"))})
@@ -261,6 +267,8 @@ export class QueueRepo extends Context.Service<
             ${sql.literal(PALLETS_TO_CREDIT_COUNT)} AS "palletsToCredit",
             (SELECT count(*)::int FROM sales_orders so WHERE ${sql.literal(PREPAYMENT_DUE("so"))})
               AS "ordersToPrepay",
+            (SELECT count(*)::int FROM despatch_notes d WHERE ${sql.literal(PICKUP_WAITING)})
+              AS "pickupsWaiting",
             (SELECT count(*)::int FROM crm_tasks t
              WHERE t.completed_at IS NULL AND t.assigned_to = ${email.toLowerCase()}
                AND t.due_on <= ${asOf}::date)
@@ -269,8 +277,8 @@ export class QueueRepo extends Context.Service<
               AS "quotesAwaitingReply",
             (SELECT count(*)::int FROM quotes q WHERE ${sql.literal(AWAITS_CONVERSION)})
               AS "quotesToConvert",
-            (SELECT count(*)::int FROM spec_samples sa WHERE sa.status = 'pending')
-              AS "samplesPending",
+            sm.to_make AS "samplesToMake", sm.to_send AS "samplesToSend",
+            sm.awaiting AS "samplesAwaitingReply",
             (SELECT count(*)::int FROM job_operations o
              JOIN works_orders w ON w.wo_no = o.wo_no
              WHERE o.planned_on < ${asOf}::date AND o.completed_at IS NULL
@@ -281,7 +289,7 @@ export class QueueRepo extends Context.Service<
             (SELECT count(*)::int FROM purchase_order_lines pol
              JOIN purchase_orders po ON po.po_no = pol.po_no
              WHERE pol.status IN ('open', 'part_received') AND po.status = 'open'
-               AND pol.due_on = ${asOf}::date)
+               AND ${sql.literal(EXPECTED_ON("pol"))} = ${asOf}::date)
               AS "goodsDueToday",
             (SELECT count(*)::int FROM purchase_follow_ups f WHERE f.cleared_at IS NULL)
               AS "supplierFollowUps",
@@ -308,6 +316,15 @@ export class QueueRepo extends Context.Service<
               AS "sundryPosNotSent",
             (SELECT count(*)::int FROM floor_problems f WHERE f.status <> 'fixed')
               AS "floorProblemsOpen"
+          FROM (
+            SELECT count(*) FILTER (WHERE x.making = 'to_make')::int AS to_make,
+                   count(*) FILTER (WHERE x.making = 'made')::int AS to_send,
+                   count(*) FILTER (WHERE x.making = 'sent')::int AS awaiting
+            FROM (SELECT ${sql.literal(SAMPLE_MAKING)} AS making
+                  FROM spec_samples sa
+                  LEFT JOIN works_orders w ON w.spec_sample_id = sa.id AND w.status <> 'cancelled'
+                  WHERE sa.status = 'pending') x
+          ) sm
         `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
         return row!;
       });

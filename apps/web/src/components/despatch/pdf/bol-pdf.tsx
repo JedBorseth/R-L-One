@@ -262,6 +262,7 @@ function StandardBol({
                   l.pallets.map((p) => `#${p.palletId} × ${formatNumber(p.quantity)}`).join(" "),
                   { size: s(10), mono: true, color: COLORS.muted },
                 ),
+                onPallets(sc, l),
               ];
             }),
           },
@@ -359,6 +360,7 @@ function BlindBol({
                   .join(" · "),
                 { size: s(11), color: COLORS.muted },
               ),
+              onPallets(sc, l),
             ]),
           },
           {
@@ -397,6 +399,12 @@ const orderedCell = (sc: Scaled, l: Line) => [
     color: COLORS.muted,
   }),
 ];
+
+/** "Pallets: 3 × 3,200, 1 × 3,204": how the line sits on its pallets, when it is known. */
+const onPallets = (sc: Scaled, l: Line) =>
+  piece(sc, l.palletGroups.length > 0 ? `Pallets: ${palletBreakdown(l)}` : "", {
+    size: sc.s(11),
+  });
 
 /** What is still to come of the order line after this BOL; nothing once it is complete. */
 const toFollow = (sc: Scaled, l: Line) =>

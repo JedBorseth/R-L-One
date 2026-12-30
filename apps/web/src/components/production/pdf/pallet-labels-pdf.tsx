@@ -1,6 +1,7 @@
 import { Page, Text, View } from "@react-pdf/renderer";
 import type { JobSheetSupplierOrder } from "@rl-one/domain";
 import type { ReactNode } from "react";
+import { PdfBarcode } from "@/components/pdf/kit/barcode";
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import { PdfDocument, PdfLogo } from "@/components/pdf/kit/page";
 import type { AddressLike } from "@/components/print/print-page";
@@ -30,8 +31,9 @@ import {
  * finished stock, with RL Packaging's logo, the customer and its PO, the job and order, the
  * product and its size, the quantity on the pallet and the date it was made. The label is
  * drawn at 4 × 6 inches and enlarged 1.7 times (`LABEL_PRINT_SCALE`) to fill the page, its top
- * left blank to fold into the stack, so the printed part hangs down the side of the pallet. No
- * barcode: nothing on the floor scans pallets yet (docs/departures.md).
+ * left blank to fold into the stack, so the printed part hangs down the side of the pallet. A
+ * job's labels carry no barcode: nothing on the floor scans pallets yet. A load tag prints one
+ * when it is ticked (docs/departures.md).
  *
  * Read from across the floor and through shrink wrap: the quantity is never smaller than the
  * old label's (`text-6xl`, 60 px), and the customer's PO sits in the centred box at that same
@@ -262,30 +264,36 @@ export function PalletLabelPdf({
   const po = poLayout(sheet.customerPo || "—", label.fit?.po ?? QUANTITY_SIZE);
   const fields: Array<{ label: string; value: string; mono?: boolean; wide?: boolean }> = [];
   if (!blind) {
-    fields.push({
-      label: "Job",
-      value: sheet.woNo === null ? "—" : String(sheet.woNo),
-      mono: true,
-    });
+    if (sheet.woNo !== null) {
+      fields.push({ label: "Job", value: String(sheet.woNo), mono: true });
+    } else if (pallet.palletId !== null) {
+      fields.push({ label: "Pallet no.", value: String(pallet.palletId), mono: true });
+    }
     fields.push({ label: "Item", value: pallet.partNo, mono: true });
-    fields.push({
-      label: "Order",
-      value:
-        sheet.orderNo !== null
-          ? [sheet.orderNo, sheet.lineNo].filter((no) => no !== null).join("/")
-          : (sampleText(sheet.sample) ?? "Stock"),
-      mono: true,
-    });
+    // A tag for goods no job made has an order only when they were bought for one.
+    if (sheet.woNo !== null || sheet.orderNo !== null) {
+      fields.push({
+        label: "Order",
+        value:
+          sheet.orderNo !== null
+            ? [sheet.orderNo, sheet.lineNo].filter((no) => no !== null).join("/")
+            : (sampleText(sheet.sample) ?? "Stock"),
+        mono: true,
+      });
+    }
   }
   if (supplier) {
     fields.push({ label: blind ? "PO" : "R&L PO", value: String(supplier.poNo), mono: true });
     fields.push({ label: "Supplier", value: supplier.supplierName, wide: true });
   }
   fields.push({ label: "Customer ref", value: sheet.customerRef || "—" });
-  fields.push({
-    label: sheet.received ? "Received" : "Made",
-    value: pallet.createdAt ? formatDate(pallet.createdAt) : " ",
-  });
+  // A job's goods were made, and a receipt's came in; any other tag's date would be a guess.
+  if (sheet.received || sheet.woNo !== null) {
+    fields.push({
+      label: sheet.received ? "Received" : "Made",
+      value: pallet.createdAt ? formatDate(pallet.createdAt) : " ",
+    });
+  }
   const columns = supplier ? 4 : 3;
   // A hair under a third (or quarter) of the row, so rounding never wraps the last one.
   const colWidth = ((LABEL.width - 2 * PAD_X) / zoom - (columns - 1) * 8) / columns - 0.5;
@@ -401,6 +409,19 @@ export function PalletLabelPdf({
             </View>
           ))}
         </View>
+
+        {pallet.barcode !== undefined && (
+          <View style={{ alignItems: "center" }}>
+            <PdfBarcode
+              value={pallet.barcode}
+              width={frame(Math.min(BIG_WIDTH, 60 + 22 * pallet.barcode.length))}
+              height={s(0.35 * 96)}
+            />
+            <Text style={{ fontSize: s(11), fontWeight: 700, fontFamily: MONO }}>
+              {pallet.barcode}
+            </Text>
+          </View>
+        )}
 
         {/* What is on the pallet, whose order it is and how many, centred. */}
         <View

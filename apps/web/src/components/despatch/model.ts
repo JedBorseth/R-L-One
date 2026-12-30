@@ -17,6 +17,10 @@ export const dueBucketLabels: Record<DueBucket, string> = {
   later: "Due later",
 };
 
+/** Whether the customer of `line` is on stop with no credit override: shipping is refused. */
+export const isStopped = (line: Pick<DespatchableLine, "creditStatus" | "stopOverriddenBy">) =>
+  line.creditStatus === "on_stop" && line.stopOverriddenBy == null;
+
 /** A line that can ship, with what can go now and what it is worth. */
 export interface ReadyRow {
   readonly line: DespatchableLine;

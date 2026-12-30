@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { ConfirmDraftDialog } from "@/components/despatch/confirm-draft-dialog";
 import { draftLabel } from "@/components/despatch/model";
+import { ShippingStopBadges } from "@/components/despatch/shipping-stops";
 import { DetailList } from "@/components/detail-list";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
@@ -210,11 +211,22 @@ function DraftView({ draftNo }: { readonly draftNo: number }) {
                 ],
                 ["To go", date(d.despatchDate)],
                 ["Deliver to", d.deliverTo || "Account address"],
-                ["Haulier", text(d.haulier)],
+                ["Carrier", text(d.haulier)],
                 ["Trip", d.tripNo === null ? "—" : tripLabel(d.tripNo)],
                 ["Pallets", d.palletCount ?? "—"],
                 ["Total quantity", qty(d.totalQuantity)],
                 ["Narrative", text(d.narrative)],
+                ...(d.driverNote ? [["Driver only (not printed)", d.driverNote] as const] : []),
+                ...(d.status === "open" && (d.notifyBeforeShipping || d.invoiceBeforeShipping)
+                  ? [
+                      [
+                        "Before it ships",
+                        <span key="s" className="flex flex-wrap gap-1.5">
+                          <ShippingStopBadges rules={d} />
+                        </span>,
+                      ] as const,
+                    ]
+                  : []),
                 ["BOL", d.blind ? "Blind (no RL Packaging details)" : "Standard"],
                 ...(d.despatchNo === null
                   ? []

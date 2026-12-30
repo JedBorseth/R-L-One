@@ -39,7 +39,7 @@ test("ships by carrier with the order's instructions and the carrier's details o
   await expect(dialog.getByTestId("order-instructions")).toContainText(
     "ZZ before 10 am, tail lift",
   );
-  await dialog.getByLabel("Haulier").fill("ZZ Freightways");
+  await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Freightways");
   await dialog.getByLabel("Freight class").fill("70");
   await dialog.getByLabel("Declared value ($)").fill("1250.50");
   await dialog.getByLabel("Bill freight to").fill("ZZ Freight Payers, 9 ZZ Audit Way");

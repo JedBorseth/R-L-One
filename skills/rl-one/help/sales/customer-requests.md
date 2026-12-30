@@ -57,7 +57,8 @@ On a new request: **Create quote** or **Create order**, and **Decline**. See
 ## Good to know
 
 - **Who hears of it**: the rep linked to the account and the order desk (Sales staff who aren't
-  linked to a rep) get a notification as it arrives, on the bell and their phone
+  linked to a rep, and anyone an admin ticks **Order desk** for in
+  [User preferences](../general/user-preferences.md)) get a notification as it arrives, on the bell and their phone
   ([Comments and notifications](../general/comments-and-notifications.md)).
 - A request arrives when the customer presses **Ask for a quote** or **Order again** on their
   order-status page. With no requests yet, the list says so.

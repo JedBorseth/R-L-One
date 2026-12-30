@@ -27,12 +27,19 @@ Delivery and invoicing → **Shipping**. Needs `despatch.edit`.
 2. Tick it and click **Create shipment…**.
 3. In the **In stock** column, the **Direct** tick is on when nothing is in stock. Leave it on.
 4. Fill in the rest and click **Ship and invoice**.
+5. On the BOL's page, **The supplier delivered these goods straight to the customer** says the PO
+   is still open. Click **Receive PO …** (needs `purchasing.edit`, which Order desk has, or
+   `goods.receive`), leave **Delivered straight to
+   the customer** ticked, type the quantity and click **Book receipt**. That closes the PO line
+   and leaves a receipt for the supplier's invoice. It adds no stock.
 
 ## Good to know
 
 - A direct line takes no stock off pallets; the BOL and invoice are raised as usual.
-- The PO line is not closed by the shipment: complete it on the PO once the supplier has
-  delivered. Until then it still shows as on order.
+- The shipment alone doesn't close the PO line: until the PO is received, it still shows as on
+  order and turns up on the [chase list](../purchasing-stock/chase-late-purchase-orders.md).
+- Receive it rather than **Complete** the line: completing it leaves nothing to match the
+  supplier's invoice to.
 - A back-to-back PO delivered to us is received into stock and shipped like anything else.
 
 ## Coming from the old system

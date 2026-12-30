@@ -40,8 +40,23 @@ driver's note.
 To email it from RL One instead, use **Email invoice** on
 [the invoice's page](invoice-page.md#email-it-to-the-customer).
 
+## Goods for the United States
+
+An invoice whose goods ship to a United States address also prints, with nothing to tick:
+
+- **Product of Canada** and **Manufactured by …**, in the words on
+  [Company details](../general/company-details.md). An item whose **Customs** name another country
+  says "Product of" that country, and goods we buy in don't print a maker. A bought-in item with no
+  country of origin prints neither: fill it in on [the item's page](../estimating/item-page.md).
+- **Weight per pallet**: the BOL's gross weight over its pallets, called an average when there are
+  several. It needs both on the BOL ([Correct BOL](bol-page.md#correct-a-bol) adds them).
+
+Credit notes and manual invoices don't print them.
+
 ## Good to know
 
+- A line that shipped on a BOL prints how it sits on its pallets ("Pallets: 3 × 3,200, 1 × 3,204"),
+  when that is known.
 - The print page shows the PDF itself, made in your browser, with **Print** and **Download PDF**.
   **Mark as copy** at the top switches the "Copy" mark on or off and makes the PDF again; it
   waits until the documents have loaded.

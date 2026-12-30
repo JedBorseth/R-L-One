@@ -59,7 +59,7 @@ const jpegName = (name: string) => `${name.replace(/\.[^.]+$/, "")}.jpg`;
 /** Uploads `file` for BOL `despatchNo`; what went wrong, or null once it is saved. */
 export function useProofUpload(despatchNo: number) {
   const upload = useAtomSet(uploadProofOfDeliveryAtom, { mode: "promiseExit" });
-  return async (file: File): Promise<string | null> => {
+  return async (file: File, customerMaySee: boolean): Promise<string | null> => {
     if (!isAccepted(file.type)) return "Choose a PDF or a photo (JPEG, PNG or WebP).";
     const { blob, type } = await shrinkPhoto(file);
     if (blob.size > PROOF_MAX_BYTES)
@@ -70,6 +70,7 @@ export function useProofUpload(despatchNo: number) {
         fileName: (type === file.type ? file.name : jpegName(file.name)).slice(0, 200),
         contentType: type,
         data: new Uint8Array(await blob.arrayBuffer()),
+        customerMaySee,
       },
       reactivityKeys: [despatchKey],
     });

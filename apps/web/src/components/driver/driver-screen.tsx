@@ -599,6 +599,11 @@ function TripStops({
               {stop.deliveryInstructions && (
                 <p className="bg-muted rounded-md p-2 text-sm">{stop.deliveryInstructions}</p>
               )}
+              {stop.driverNote && (
+                <p className="bg-info-soft text-info-ink rounded-md p-2 text-sm whitespace-pre-line">
+                  <span className="font-medium">For you only:</span> {stop.driverNote}
+                </p>
+              )}
               {stop.callAhead && !done && (
                 // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox is inside
                 <label className="bg-warning/15 flex items-start gap-3 rounded-md p-3 text-sm">

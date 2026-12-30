@@ -154,7 +154,8 @@ test("each person sees only the queues they act on", async ({ browser }) => {
   // Shipping is the warehouse's, not the buyer's.
   await expect(buyerQueues.getByRole("link", { name: /^Lines ready to ship: / })).toHaveCount(0);
   await buyerQueues.getByRole("link", { name: /^PO lines overdue: / }).click();
-  await expect(buyer).toHaveURL(/\/po-lines\?dueTo=/);
+  // The chase list goes by the supplier's own new date, as the count does.
+  await expect(buyer).toHaveURL(/\/purchasing\/chase\?days=0$/);
   await buyer.context().close();
 
   const warehouse = await pageAs(browser, ["warehouse"]);

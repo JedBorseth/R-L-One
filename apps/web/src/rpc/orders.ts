@@ -62,6 +62,8 @@ export const orderInvoicesQuery = (orderNo: number) =>
 
 /** The customer has been told of the date an order line, or its call-off, moved to. */
 export const recordCustomerToldAtom = RlOneClient.mutation("recordCustomerTold");
+/** What happens next about a line due later than promised, and whose job it is. */
+export const setLateOrderStepAtom = RlOneClient.mutation("setLateOrderStep");
 export const cancelOrderLineAtom = RlOneClient.mutation("cancelOrderLine");
 
 /** Cancels every open line of an order, all or none. */

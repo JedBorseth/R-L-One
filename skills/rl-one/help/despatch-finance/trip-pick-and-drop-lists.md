@@ -29,7 +29,7 @@ collect and how many pallets to leave room for.
 ## Drop list
 
 The stops in driving order: estimated arrival, address, window, call-ahead, delivery
-restrictions, the orders' special instructions, PO and BOL, pallets, weight, and a column for who received it. A collection
+restrictions, the orders' special instructions, the **Driver only** note, PO and BOL, pallets, weight, and a column for who received it. A collection
 stop is a **PICK-UP** row: the supplier, its address, the PO lines and pallets to collect.
 
 ## Steps

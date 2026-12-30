@@ -165,6 +165,47 @@ layer(
     }),
   );
 
+  it.effect("keeps a BOL's ship date on its side of an increase", () =>
+    Effect.gen(function* () {
+      const { despatch } = yield* clients;
+      const { customerCode, spec } = yield* account();
+      const excluded = yield* fixtures.spec(customerCode);
+      const raised = yield* order(spec.specNo, 1000);
+      const left = yield* order(excluded.specNo, 1000);
+      const approved = yield* increase(customerCode, 10, EFFECTIVE, [excluded.specNo]);
+      const shipped = (lineId: number, despatchDate: IsoDate) =>
+        despatch
+          .createDespatch({
+            customerCode,
+            despatchDate,
+            lines: [{ salesOrderLineId: lineId, quantity: 100 }],
+          })
+          .pipe(Effect.map((d) => d.despatchNo));
+
+      // Over the date either way, the pending invoice would bill the wrong day's price.
+      const early = yield* shipped(raised.id, BEFORE);
+      const late = yield* shipped(raised.id, EFFECTIVE);
+      for (const [despatchNo, despatchDate] of [
+        [early, EFFECTIVE],
+        [late, BEFORE],
+      ] as const) {
+        const refused = yield* despatch
+          .correctDespatch({ despatchNo, despatchDate })
+          .pipe(Effect.flip);
+        expect(refused).toMatchObject({ _tag: "InvalidState" });
+        expect(refused.message).toContain(approved.name);
+      }
+      expect(
+        yield* despatch.correctDespatch({ despatchNo: late, despatchDate: AFTER }),
+      ).toMatchObject({ despatchDate: AFTER });
+      // What the increase leaves out costs the same on either day.
+      const other = yield* shipped(left.id, BEFORE);
+      expect(
+        yield* despatch.correctDespatch({ despatchNo: other, despatchDate: AFTER }),
+      ).toMatchObject({ despatchDate: AFTER });
+    }),
+  );
+
   it.effect("lists open lines to raise, keep or decide, and leaves out what it excludes", () =>
     Effect.gen(function* () {
       const { orders, quotes } = yield* clients;

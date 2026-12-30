@@ -1,3 +1,5 @@
+import { EXPECTED_ON } from "../purchasing/expectedOn.ts";
+
 /**
  * SQL shared by the production services for work a supplier does (domain Outwork.ts):
  * steps done outside, and jobs whose whole item is bought.
@@ -12,17 +14,17 @@ export const WHOLE_ITEM_PO = `(
 /** Operation `o` of job `w` runs on our machines: it is planned, timed and booked here. */
 export const IN_HOUSE = `(o.outside_process_code IS NULL AND ${WHOLE_ITEM_PO} IS NULL)`;
 
-/** When the work of outside operation `<alias>` is due back; null when it is not on order. */
+/** When the work of outside operation `<alias>` is expected back; null when it is not on order. */
 export const dueBack = (alias: string) => `(
-  SELECT max(dl.due_on) FROM purchase_order_lines dl
+  SELECT max(${EXPECTED_ON("dl")}) FROM purchase_order_lines dl
   WHERE dl.job_operation_id = ${alias}.id AND dl.status IN ('open', 'part_received'))`;
 
 /**
- * When the last of what suppliers are doing for order line `l` is due back: outside steps of its
+ * When the last of what suppliers are doing for order line `l` is expected back: outside steps of its
  * job `wo`, or the whole item bought for it. Null with nothing on order.
  */
 export const LINE_DUE_BACK = `(
-  SELECT max(dl.due_on) FROM purchase_order_lines dl
+  SELECT max(${EXPECTED_ON("dl")}) FROM purchase_order_lines dl
   JOIN purchase_orders dpo ON dpo.po_no = dl.po_no
   WHERE dl.status IN ('open', 'part_received')
     AND ((dl.job_operation_id IS NOT NULL AND dl.works_order_no = wo.wo_no)

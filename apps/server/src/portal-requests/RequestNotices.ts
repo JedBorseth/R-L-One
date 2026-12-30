@@ -36,7 +36,8 @@ const pathOf = (id: number) => `/customer-requests/${id}`;
 /**
  * Tells staff of a customer's quote or order request (docs/notifications.md, "Customer
  * requests"): whoever is linked to the account's rep code, and the order desk, which is everyone
- * in Sales who isn't linked to a rep code. While that is nobody, the managers and admins.
+ * in Sales who isn't linked to a rep code and whoever an admin put on it. While that is nobody,
+ * the managers and admins.
  */
 export class RequestNotices extends Context.Service<
   RequestNotices,
@@ -67,6 +68,7 @@ export class RequestNotices extends Context.Service<
           yield* staffWhere(
             sql,
             sql`(u.id IN (${linked} = ${account.repCode})
+                 OR u.id IN (SELECT od.user_id FROM staff_preferences od WHERE od.order_desk)
                  OR (EXISTS (SELECT 1 FROM staff_roles sr
                              WHERE sr.user_id = u.id AND sr.role IN ('sales', 'orderdesk'))
                      AND u.id NOT IN (${linked} IS NOT NULL)))`,

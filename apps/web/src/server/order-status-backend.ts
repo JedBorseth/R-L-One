@@ -1,4 +1,4 @@
-import { OrderStatusRpcs, OrderStatusView } from "@rl-one/domain";
+import { type OrderStatusProof, OrderStatusRpcs, OrderStatusView } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -61,18 +61,18 @@ export const readOrderStatus = async (
   return { state: "unavailable" };
 };
 
-/** The customer's copy of a signed delivery (a JPEG), or null when the link doesn't open it. */
+/** The proof of a signed delivery the customer may see, or null when the link doesn't open it. */
 export const readOrderStatusProof = async (
   backend: BackendFetch,
   token: string,
   despatchNo: number,
-): Promise<Uint8Array | null> => {
+): Promise<OrderStatusProof | null> => {
   const exit = await Effect.runPromiseExit(
     Effect.gen(function* () {
       return yield* (yield* customerClient).getOrderStatusProof({ token, despatchNo });
     }).pipe(Effect.scoped, calling(backend)),
   );
-  return Exit.isSuccess(exit) ? exit.value.data : null;
+  return Exit.isSuccess(exit) ? exit.value : null;
 };
 
 /** Counts one view of the link. A view that can't be counted is dropped. */

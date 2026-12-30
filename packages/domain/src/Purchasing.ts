@@ -436,6 +436,17 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
   currencyCode: Code,
   supplierCode: Schema.String,
   supplierName: Schema.String,
+  /** The supplier's own number, to chase it on; "" for none. */
+  supplierPhone: Schema.String,
+  /**
+   * The day it is expected, as Expected deliveries gives it: the ETA the office set from what
+   * the supplier said (`etaSet`), else the day our collection trip fetches it, else its due date.
+   */
+  etaOn: Schema.NullOr(IsoDate),
+  etaPart: Schema.NullOr(Schema.Literals(["am", "pm"])),
+  etaSet: Schema.Boolean,
+  /** The supplier confirmed the ETA. */
+  etaConfirmed: Schema.Boolean,
   /** The supplier's buyer (a `buyer` reference code), if it has one. */
   buyerCode: Schema.NullOr(Schema.String),
   orderDate: IsoDate,
@@ -523,8 +534,11 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
   postcodeColour: Schema.NullOr(PostCodeColour),
 }) {}
 
-/** How order-book lines sort: by due date (no due date last) or by the PO's order date. */
-export const PurchaseOrderLineSort = Schema.Literals(["due", "ordered"]);
+/**
+ * How order-book lines sort: by due date (no due date last), by the day they are expected
+ * (`etaOn`) or by the PO's order date.
+ */
+export const PurchaseOrderLineSort = Schema.Literals(["due", "expected", "ordered"]);
 export type PurchaseOrderLineSort = typeof PurchaseOrderLineSort.Type;
 
 const purchaseOrderHeaderFields = {
@@ -601,6 +615,12 @@ const receiptCancelFields = {
   cancelReason: Schema.String,
 };
 
+/**
+ * The supplier delivered the goods straight to the customer: the receipt closes its PO lines and
+ * can be matched to the supplier's invoice, but put nothing into stock.
+ */
+const DirectToCustomer = Schema.Boolean;
+
 export class GoodsReceiptSummary extends Schema.Class<GoodsReceiptSummary>("GoodsReceiptSummary")({
   grnNo: PositiveInt,
   poNo: PositiveInt,
@@ -610,6 +630,7 @@ export class GoodsReceiptSummary extends Schema.Class<GoodsReceiptSummary>("Good
   createdAt: Schema.Date,
   lineCount: Schema.Int,
   totalQuantity: Schema.Number,
+  directToCustomer: DirectToCustomer,
   ...receiptCancelFields,
 }) {}
 
@@ -636,6 +657,7 @@ export class GoodsReceipt extends Schema.Class<GoodsReceipt>("GoodsReceipt")({
   supplierAdviceNo: Schema.String,
   receivedOn: IsoDate,
   createdAt: Schema.Date,
+  directToCustomer: DirectToCustomer,
   ...receiptCancelFields,
   lines: Schema.Array(GoodsReceiptLine),
 }) {}
@@ -1418,6 +1440,9 @@ const purchaseOrderLineFilters = {
   outstandingOnly: Schema.optionalKey(Schema.Boolean),
   dueFrom: Schema.optionalKey(IsoDate),
   dueTo: Schema.optionalKey(IsoDate),
+  /** Expected (`etaOn`) from/to, inclusive. */
+  expectedFrom: Schema.optionalKey(IsoDate),
+  expectedTo: Schema.optionalKey(IsoDate),
   orderedFrom: Schema.optionalKey(IsoDate),
   orderedTo: Schema.optionalKey(IsoDate),
   /** Only open and part-received lines the supplier has not acknowledged. */
@@ -1742,6 +1767,11 @@ export class PurchasingRpcs extends RpcGroup.make(
       receivedOn: Schema.optionalKey(IsoDate),
       /** A retried request with the same key returns the GRN it already made. */
       idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
+      /**
+       * The supplier delivered them straight to the customer: nothing goes into stock. Refused on
+       * a PO that delivers to us, and with pallets.
+       */
+      directToCustomer: Schema.optionalKey(Schema.Boolean),
       lines: Schema.Array(GoodsReceiptLineInput).pipe(Schema.check(Schema.isMinLength(1))),
     },
     success: GoodsReceipt,

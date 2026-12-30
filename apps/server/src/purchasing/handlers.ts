@@ -139,7 +139,14 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
         partPrices.upsert(input).pipe(withCosts(blankSupplierPartPrice)),
       deleteSupplierPartPrice: ({ id }) => partPrices.remove(id),
       // Goods receipts carry quantities only.
-      receiveGoods: (input) => repo.receiveGoods(input),
+      receiveGoods: (input) =>
+        Effect.gen(function* () {
+          // Without `goods.receive`, only what the supplier delivered to the customer: no stock.
+          if (input.directToCustomer !== true && !(yield* CurrentUser).can("goods.receive")) {
+            return yield* new Forbidden({ permission: "goods.receive" });
+          }
+          return yield* repo.receiveGoods(input);
+        }),
       receiveSupplierDelivery: (input) => repo.receiveSupplierDelivery(input),
       // The sales order it makes needs order entry's permission as well.
       enterBackToBackOrder: (input) =>

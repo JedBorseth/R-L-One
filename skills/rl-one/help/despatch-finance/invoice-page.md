@@ -43,12 +43,15 @@ changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:
   **Deposit taken off on** and **Deposit left** (a [deposit](deposits.md)), Issued, **Sent**, Posted,
   **Accounting period**, Posting reference, Narrative, **Goods back** (credit notes: whether the goods
   came back), Invoice
-  only (manual invoices) and Created, and the BOL's shipping details (Shipped on, Haulier,
-  weights, volume, stillages).
+  only (manual invoices) and Created, and the BOL's shipping details (Shipped on, Carrier,
+  weights, volume, pallets, and the weight per pallet on goods for the United States).
 - **Lines**: Line, Part, Description (charges marked), Customer PO, Order, Quantity, Price,
   Goods, Tax code, Tax and **Income account** (the account accounting keys the line to; never
   printed: see [income accounts and charge items](income-accounts-and-charge-items.md)). The
-  part opens the item at the version invoiced (a stock part opens its stock page).
+  part opens the item at the version invoiced (a stock part opens its stock page). Under a line that
+  shipped on a BOL, how it sits on its pallets ("3 × 3,200, 1 × 3,204"), when that is known.
+- **Prints on this invoice to the United States**: the origin and maker lines
+  ([below](print-invoices.md#goods-for-the-united-states)).
 - **Emails**: who the invoice was emailed to, when and by whom, and any try that didn't go out.
 - **Sent to the customer**: each time, when it was emailed or
   [marked sent](issue-and-post-invoices.md#mark-sent) more than once.

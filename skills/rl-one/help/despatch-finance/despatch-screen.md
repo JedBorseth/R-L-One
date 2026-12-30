@@ -27,7 +27,7 @@ away.
 Two tabs:
 
 - **Ready to ship**: one row per open order line (or call-off instalment) with stock.
-  Columns: Code, Customer (with its credit status, unless it is clear), Customer PO, Order / line
+  Columns: Code, Customer (with its credit status, unless it is clear, and **Notify first** or **Invoice first** when [they ask for it](despatch-order-lines.md#notify-first-and-invoice-before-shipping)), Customer PO, Order / line
   (opens the order), Item, Description, Deliver to (the address and its city), Due, Days to go,
   Outstanding, In stock and Value ready (in the order's currency). **Call-off**, **Draft note**
   and **Back-to-back PO** are there only when a line in the list has one. Sorted by due date. Search and filter by customer or

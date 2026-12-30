@@ -192,6 +192,14 @@ function GoodsReceiptPage() {
                           ["Purchase order", <PurchaseOrderLink poNo={grn.poNo} />],
                           ["Supplier", <SupplierLink code={grn.supplierCode} />],
                           ["Received on", date(grn.receivedOn)],
+                          ...(grn.directToCustomer
+                            ? [
+                                [
+                                  "Delivered to",
+                                  "Straight to the customer: nothing went into stock",
+                                ] as const,
+                              ]
+                            : []),
                           ["Supplier advice no.", text(grn.supplierAdviceNo)],
                           ["Entered", dateTime(grn.createdAt)],
                         ]}
@@ -199,7 +207,9 @@ function GoodsReceiptPage() {
                     </Section>
                     <Section
                       title="Lines"
-                      actions={grn.lines.some((l) => l.damagedQty > 0) && <DamagePhotoAction />}
+                      actions={
+                        grn.lines.some((l) => l.damagedQty > 0) ? <DamagePhotoAction /> : undefined
+                      }
                     >
                       <DataTable
                         rows={grn.lines}

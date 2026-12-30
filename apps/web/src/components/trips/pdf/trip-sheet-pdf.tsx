@@ -410,6 +410,7 @@ export function DropList({ s, sheet }: { readonly s: SheetStyles; readonly sheet
                 {stop.deliveryInstructions && (
                   <Text style={s.muted}>{stop.deliveryInstructions}</Text>
                 )}
+                {stop.driverNote && <Text style={s.medium}>Driver only: {stop.driverNote}</Text>}
               </Cell>
               <Cell s={s} width={w.bol}>
                 {stop.customerPos.length > 0 && <Text>PO {stop.customerPos.join(", ")}</Text>}

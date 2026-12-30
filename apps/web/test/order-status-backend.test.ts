@@ -30,6 +30,8 @@ const view = {
               deliveredOn: "2033-02-21",
               receivedBy: "ZZ Receiver",
               hasProof: true,
+              carrier: "ZZ Freight",
+              proNumber: "ZZ-PRO-1",
             },
           ],
         },

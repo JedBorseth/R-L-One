@@ -67,7 +67,9 @@ as a landscape PDF, grouped by day as on screen, with the filters in words above
 4. Add a short **Note** (up to 200 characters), such as "supplier called: truck Tuesday".
 5. Click **Save ETA**.
 
-The PO line's due date does not change.
+The PO line's due date does not change. The [chase list](chase-late-purchase-orders.md), the
+dashboard's overdue PO lines, the order the goods are for and the customer's status page all go by
+the ETA.
 
 ## Move several lines together
 

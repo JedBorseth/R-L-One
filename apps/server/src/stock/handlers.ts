@@ -1,8 +1,10 @@
 import { StockReportRpcs, StockRpcs, StocktakeRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 import { offsetPage } from "../shared/Paging.ts";
 import { CustomerLocationRepo } from "./CustomerLocationRepo.ts";
+import { loadTags } from "./loadTags.ts";
 import {
   blankCountResult,
   blankMovement,
@@ -23,6 +25,7 @@ import { StocktakeRepo } from "./StocktakeRepo.ts";
 
 export const StockHandlers = StockRpcs.toLayer(
   Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
     const repo = yield* StockRepo;
     const customerLocations = yield* CustomerLocationRepo;
     return {
@@ -41,6 +44,7 @@ export const StockHandlers = StockRpcs.toLayer(
         repo.recordWarehouseUse(input).pipe(withCosts(blankPartDetail)),
       transferStock: (input) => repo.transferStock(input).pipe(withCosts(blankTransfer)),
       splitPallet: (input) => repo.splitPallet(input).pipe(withCosts(blankTransfer)),
+      listLoadTags: ({ palletIds }) => loadTags(sql, palletIds),
       allocatePallet: ({ palletId, worksOrderNo }) =>
         repo.allocatePallet(palletId, worksOrderNo).pipe(withCosts(blankPallet)),
       listStockMovements: (input) =>

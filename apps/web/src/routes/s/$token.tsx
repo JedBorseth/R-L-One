@@ -287,6 +287,16 @@ function Shipment({
     <li>
       Shipped {qty(s.quantity)} on {date(s.date)}, BOL{" "}
       <span className="font-mono">{s.despatchNo}</span>
+      {(s.carrier || s.proNumber) && (
+        <>
+          , by {s.carrier || "carrier"}
+          {s.proNumber && (
+            <>
+              , PRO <span className="font-mono">{s.proNumber}</span>
+            </>
+          )}
+        </>
+      )}
       {s.deliveredOn && (
         <>
           . Delivered {date(s.deliveredOn)}

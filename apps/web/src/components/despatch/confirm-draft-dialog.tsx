@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { DraftDespatch, IsoDate } from "@rl-one/domain";
+import { type DraftDespatch, type IsoDate, shippingStop } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { AlertCircleIcon } from "lucide-react";
@@ -29,6 +29,7 @@ import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { BilledAheadShort } from "./billed-ahead-short";
 import { draftLabel } from "./model";
+import { answersFor, NOT_ANSWERED, ShippingStops } from "./shipping-stops";
 import { useDespatchCustomer } from "./use-despatch-customer";
 
 interface PickedLine {
@@ -124,6 +125,7 @@ export function ConfirmDraftBody({
   );
   const [despatchDate, setDespatchDate] = useState<string>(draft.despatchDate);
   const [dateConfirmed, setDateConfirmed] = useState(false);
+  const [answers, setAnswers] = useState(NOT_ANSWERED);
   const [busy, setBusyState] = useState(false);
   useSavingDialog(busy);
   const setBusy = (next: boolean) => {
@@ -173,10 +175,16 @@ export function ConfirmDraftBody({
       setError("Tick “Use this date anyway” or set the ship date to today.");
       return;
     }
+    const stop = shippingStop(draft, answers);
+    if (stop !== null) {
+      setError(stop);
+      return;
+    }
     setBusy(true);
     const exit = await confirm({
       payload: {
         draftNo: draft.draftNo,
+        ...answersFor(draft, answers),
         despatchDate: despatchDate as IsoDate,
         idempotencyKey,
         ...(changed
@@ -217,6 +225,7 @@ export function ConfirmDraftBody({
           invoice.
         </DialogDescription>
       </DialogHeader>
+      <ShippingStops rules={draft} answers={answers} onChange={setAnswers} />
       <div className="overflow-x-auto rounded-lg border">
         <table className={cn("w-full text-sm", condensedTable)}>
           <thead className="bg-muted/40 text-muted-foreground text-xs">
@@ -353,11 +362,12 @@ export function ConfirmDraftBody({
           anyway
         </Label>
       )}
-      {loadedDifferently && draft.palletGroups.length > 0 && (
-        <p className="text-muted-foreground text-xs">
-          The draft's pallet breakdown no longer matches what is loaded, so it is left off.
-        </p>
-      )}
+      {loadedDifferently &&
+        (draft.palletGroups.length > 0 || draft.lines.some((l) => l.palletGroups.length > 0)) && (
+          <p className="text-muted-foreground text-xs">
+            The draft's pallet breakdown no longer matches what is loaded, so it is left off.
+          </p>
+        )}
       {error && (
         <div
           role="alert"

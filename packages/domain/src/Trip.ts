@@ -72,6 +72,11 @@ export const TripStop = Schema.Struct({
   deliveryInstructions: Schema.String,
   /** The special instructions of the orders on the BOL. */
   orderInstructions: Schema.Array(OrderInstructions),
+  /**
+   * The BOL's note for the driver alone: on no BOL or invoice, so the customer never sees it.
+   * Missing on a day a phone kept from an older version.
+   */
+  driverNote: Schema.optionalKey(Schema.String),
   /** Pallets on the despatch. */
   pallets: Schema.Int,
   /** Floor spots it takes: set by hand on the trip, or its pallet count. */

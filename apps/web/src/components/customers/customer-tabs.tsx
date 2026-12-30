@@ -757,6 +757,11 @@ function AddressCard({
         a.zoneCode ||
         a.taxCode ||
         a.tradeDelivery ||
+        a.carrierName ||
+        a.freightBillTo ||
+        a.notifyBeforeShipping ||
+        a.invoiceBeforeShipping ||
+        a.driverNote ||
         a.alwaysBlind) && (
         <div className="mt-auto flex flex-wrap items-center gap-1.5 border-t pt-3">
           {a.phone && (
@@ -780,6 +785,14 @@ function AddressCard({
               Zone {a.zoneCode}
             </span>
           )}
+          {(a.carrierName || a.freightBillTo) && (
+            <span
+              className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px]"
+              title={a.freightBillTo ? `Bill freight to ${a.freightBillTo}` : undefined}
+            >
+              {a.carrierName ? `Carrier ${a.carrierName}` : "Third-party freight"}
+            </span>
+          )}
           {a.tradeDelivery && (
             <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px]">
               Trade
@@ -788,6 +801,24 @@ function AddressCard({
           {a.alwaysBlind && (
             <span className="bg-warning-soft text-warning-ink rounded px-1.5 py-0.5 text-[11px] font-medium">
               Always blind
+            </span>
+          )}
+          {a.notifyBeforeShipping && (
+            <span className="bg-warning-soft text-warning-ink rounded px-1.5 py-0.5 text-[11px] font-medium">
+              Notify first
+            </span>
+          )}
+          {a.invoiceBeforeShipping && (
+            <span className="bg-warning-soft text-warning-ink rounded px-1.5 py-0.5 text-[11px] font-medium">
+              Invoice first
+            </span>
+          )}
+          {a.driverNote && (
+            <span
+              className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px]"
+              title={a.driverNote}
+            >
+              Driver note
             </span>
           )}
           {a.deliveryRestrictions.map((r) => (

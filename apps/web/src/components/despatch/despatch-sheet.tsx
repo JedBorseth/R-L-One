@@ -250,10 +250,13 @@ function DespatchDetailView({
                 </p>
               </InfoBlock>
             )}
-            {(d.haulier || d.narrative) && (
-              <InfoBlock icon={TruckIcon} title="Haulier and notes" className="sm:col-span-2">
+            {(d.haulier || d.narrative || d.driverNote) && (
+              <InfoBlock icon={TruckIcon} title="Carrier and notes" className="sm:col-span-2">
                 {d.haulier && <p className="text-foreground">{d.haulier}</p>}
                 {d.narrative && <p className="whitespace-pre-line">{d.narrative}</p>}
+                {d.driverNote && (
+                  <p className="whitespace-pre-line">Driver only (not printed): {d.driverNote}</p>
+                )}
               </InfoBlock>
             )}
           </div>

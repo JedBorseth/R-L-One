@@ -28,6 +28,32 @@ export const originOf = (
   item: { readonly originCountry: string | null } & { readonly boughtIn: boolean },
 ): string | null => item.originCountry ?? (item.boughtIn ? null : "CA");
 
+const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
+
+/** "the United States", "Mexico". */
+const withArticle = (country: string) =>
+  /^(United |Netherlands|Philippines)/.test(country) ? `the ${country}` : country;
+
+/**
+ * What an invoice for goods going to the United States says of an item: where it is made and by
+ * whom. The company's own wording speaks for goods made in Canada, and for goods made here; an
+ * item made elsewhere names its country, and one whose origin nobody knows says nothing.
+ */
+export const originMarks = (
+  item: { readonly originCountry: string | null; readonly boughtIn: boolean },
+  wording: { readonly usInvoiceOrigin: string; readonly usInvoiceMaker: string },
+): ReadonlyArray<string> => {
+  const origin = originOf(item);
+  return [
+    origin === null
+      ? ""
+      : origin === "CA"
+        ? wording.usInvoiceOrigin
+        : `Product of ${withArticle(countryNames.of(origin) ?? origin)}`,
+    item.boughtIn ? "" : wording.usInvoiceMaker,
+  ].filter((mark) => mark.trim() !== "");
+};
+
 /** A line of the commercial invoice: one line of the BOL. */
 export const CustomsLine = Schema.Struct({
   despatchLineId: RowId,

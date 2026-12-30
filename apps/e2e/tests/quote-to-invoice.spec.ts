@@ -413,7 +413,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await page.getByRole("button", { name: "Create shipment…" }).click();
     const dialog = page.getByRole("dialog", { name: "Create BOL" });
     await expect(dialog.getByRole("spinbutton", { name: /Quantity to ship/ })).toHaveValue("1000");
-    await dialog.getByLabel("Haulier").fill("ZZ Haulage");
+    await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Haulage");
     await dialog.getByRole("button", { name: "Ship and invoice" }).click();
     await expect(dialog).toBeHidden();
     const created = page.getByText(/^BOL \d+ created$/);

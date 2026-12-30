@@ -1,17 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { BriefFinishingLate, BriefMovedJob, BriefOverdueJob } from "@rl-one/domain";
+import type {
+  BriefFinishingLate,
+  BriefLateLine,
+  BriefOverdueJob,
+  JobsAtRisk,
+} from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useState } from "react";
 import { Panel } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
-import { JobLink } from "@/components/links";
+import { JobLink, OrderLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-import {
-  CustomerTold,
-  type DatedLine,
-  moveReasonText,
-  NewDateDialog,
-} from "@/components/orders/new-date";
+import { type DatedLine, NewDateDialog } from "@/components/orders/new-date";
+import { MovedLines } from "@/components/production/moved-lines";
 import { RushTag } from "@/components/rush";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -32,14 +33,88 @@ import { jobsAtRiskQuery } from "@/rpc/production";
 /** The customer takes the room the other columns leave: the panel is half a laptop's screen. */
 const customerWidth = "max-w-40 min-w-16";
 
-/** How many jobs a list shows before "Show all". */
+/** How many rows a list shows before "Show all". */
 const SHOWN = 5;
 
 const days = (n: number) => `${formatInteger(n)} day${n === 1 ? "" : "s"}`;
 
+/** A late job, or a late order line nobody is making, as both lists show it. */
+interface RiskRow {
+  readonly key: string;
+  readonly link: ReactNode;
+  /** "job 5000" or "order 9001/1", for the new-date button and its form. */
+  readonly name: string;
+  readonly customerName: string;
+  readonly rush: boolean;
+  readonly dueOn: string;
+  readonly movableLineId: number | null;
+  readonly where: ReactNode;
+  readonly daysLate: number;
+}
+
+const jobRow = (
+  job: BriefFinishingLate | BriefOverdueJob,
+  where: ReactNode,
+  daysLate: number,
+): RiskRow => ({
+  key: `job-${job.woNo}`,
+  link: <JobLink woNo={job.woNo} />,
+  name: `job ${job.woNo}`,
+  customerName: job.customerName ?? "Stock job",
+  rush: job.rush ?? false,
+  dueOn: job.dueOn,
+  movableLineId: job.movableLineId ?? null,
+  where,
+  daysLate,
+});
+
+const machineText = (code: string | null) =>
+  code === null ? "Steps done" : code === "outwork" ? "Outwork" : code;
+
+/** Where a line without a job stands: its goods made, on a PO, or neither. */
+const lineWhere = (line: BriefLateLine): ReactNode =>
+  line.madeWoNo !== null ? (
+    "Made, not shipped"
+  ) : line.poNo !== null ? (
+    <>
+      <PurchaseOrderLink poNo={line.poNo}>PO {line.poNo}</PurchaseOrderLink>
+      {line.expectedOn === null ? ", no date" : `, ${formatDate(line.expectedOn)}`}
+    </>
+  ) : (
+    "No job or PO"
+  );
+
+const lineRow = (line: BriefLateLine): RiskRow => ({
+  key: `line-${line.salesOrderLineId}`,
+  link: (
+    <OrderLink orderNo={line.orderNo}>
+      {line.orderNo}/{line.lineNo}
+    </OrderLink>
+  ),
+  name: `order ${line.orderNo}/${line.lineNo}`,
+  customerName: line.customerName,
+  rush: line.rush,
+  dueOn: line.dueOn,
+  movableLineId: line.movableLineId,
+  where: lineWhere(line),
+  daysLate: line.daysLate,
+});
+
+/** Jobs and lines in one list, latest first, and how many there are of both. */
+const listOf = (
+  jobs: { readonly count: number },
+  jobRows: ReadonlyArray<RiskRow>,
+  lines: JobsAtRisk["overdueLines"],
+) => ({
+  count: jobs.count + (lines?.count ?? 0),
+  rows: [...jobRows, ...(lines?.rows ?? []).map(lineRow)].sort((a, b) => b.daysLate - a.daysLate),
+});
+
 /**
  * Jobs that will be late as planned, while there is time to do something, and those that already
- * are: the operations brief's own lists (`jobsAtRisk`), so the screen and Claude agree.
+ * are, each with the order lines nobody is making (bought, or made and not shipped), then every
+ * order line due later than promised, made here or not: the operations brief's own lists
+ * (`jobsAtRisk`), so the screen and Claude agree.
  * `quiet` shows nothing while there are none (Planning).
  */
 export function AtRiskPanel({
@@ -54,46 +129,53 @@ export function AtRiskPanel({
   const jobs = AsyncResult.isSuccess(result) ? result.value : undefined;
   if (jobs === null) return null;
   const moved = jobs?.moved;
-  if (quiet && (!jobs || jobs.willBeLate.count + jobs.overdue.count + (moved?.count ?? 0) === 0)) {
+  const willBeLate =
+    jobs &&
+    listOf(
+      jobs.willBeLate,
+      jobs.willBeLate.rows.map((job) =>
+        jobRow(
+          job,
+          `${formatDate(job.plannedFinishOn)} on ${job.lastMachineCode}`,
+          job.daysAfterDue,
+        ),
+      ),
+      jobs.willBeLateLines,
+    );
+  const overdue =
+    jobs &&
+    listOf(
+      jobs.overdue,
+      jobs.overdue.rows.map((job) => jobRow(job, machineText(job.nextMachineCode), job.daysLate)),
+      jobs.overdueLines,
+    );
+  if (quiet && (willBeLate?.count ?? 0) + (overdue?.count ?? 0) + (moved?.count ?? 0) === 0) {
     return null;
   }
   return (
     <Panel
       title="At risk"
-      description="Jobs planned to finish after they are due, jobs already late, and jobs given a later date than promised"
+      description="Jobs and orders that will miss their date, those already late, and orders given a later date than promised"
     >
       {AsyncResult.isFailure(result) ? (
         <p className="text-critical-ink py-6 text-center text-sm">
           This couldn't load. Try reloading the page.
         </p>
-      ) : jobs ? (
+      ) : willBeLate && overdue ? (
         <div className="space-y-5">
           <RiskList
             title="Will be late"
-            empty="No job is planned past its due date."
-            list={jobs.willBeLate}
-            heading="Finishes"
-            cells={(job: BriefFinishingLate) => ({
-              where: `${formatDate(job.plannedFinishOn)} on ${job.lastMachineCode}`,
-              late: days(job.daysAfterDue),
-            })}
+            empty="No job or order is expected after its due date."
+            list={willBeLate}
+            heading="Expected"
           />
           <RiskList
             title="Already late"
-            empty="No open job is past its due date."
-            list={jobs.overdue}
+            empty="No open job or order is past its due date."
+            list={overdue}
             heading="Now at"
-            cells={(job: BriefOverdueJob) => ({
-              where:
-                job.nextMachineCode === null
-                  ? "Steps done"
-                  : job.nextMachineCode === "outwork"
-                    ? "Outwork"
-                    : job.nextMachineCode,
-              late: days(job.daysLate),
-            })}
           />
-          {moved && moved.rows.length > 0 && <MovedList list={moved} />}
+          {moved && moved.rows.length > 0 && <MovedLines list={moved} />}
         </div>
       ) : (
         <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-48 w-full" />
@@ -102,19 +184,17 @@ export function AtRiskPanel({
   );
 }
 
-function RiskList<Job extends BriefFinishingLate | BriefOverdueJob>({
+function RiskList({
   title,
   empty,
   list,
   heading,
-  cells,
 }: {
   readonly title: string;
   readonly empty: string;
-  readonly list: { readonly count: number; readonly rows: ReadonlyArray<Job> };
-  /** What the column that says where the job is holds. */
+  readonly list: { readonly count: number; readonly rows: ReadonlyArray<RiskRow> };
+  /** What the column that says where the job or order is holds. */
   readonly heading: string;
-  readonly cells: (job: Job) => { readonly where: ReactNode; readonly late: string };
 }) {
   const [all, setAll] = useState(false);
   const [dating, setDating] = useState<DatedLine | null>(null);
@@ -132,7 +212,7 @@ function RiskList<Job extends BriefFinishingLate | BriefOverdueJob>({
         <Table aria-label={title} className={condensedTable}>
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-0">Job</TableHead>
+              <TableHead className="pl-0">Job or order</TableHead>
               <TableHead className={fillColumn}>Customer</TableHead>
               <TableHead>Due</TableHead>
               <TableHead>{heading}</TableHead>
@@ -140,49 +220,44 @@ function RiskList<Job extends BriefFinishingLate | BriefOverdueJob>({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {shown.map((job) => {
-              const { where, late } = cells(job);
-              return (
-                <TableRow key={job.woNo}>
-                  <TableCell className="pl-0">
-                    <JobLink woNo={job.woNo} />
-                  </TableCell>
-                  <TableCell>
-                    <span className="flex items-center gap-1.5">
-                      <OneLine fill className={cn(customerWidth, "flex-1")}>
-                        {job.customerName ?? "Stock job"}
-                      </OneLine>
-                      <RushTag rush={job.rush} />
-                    </span>
-                  </TableCell>
-                  <TableCell className="tabular">
-                    {mayDate && job.movableLineId != null ? (
-                      <button
-                        type="button"
-                        className="hover:text-primary cursor-pointer underline decoration-dotted underline-offset-4"
-                        title="New date"
-                        aria-label={`${formatDate(job.dueOn)}: new date for job ${job.woNo}`}
-                        onClick={() =>
-                          setDating({
-                            lineId: job.movableLineId!,
-                            dueOn: job.dueOn,
-                            name: `Job ${job.woNo} for ${job.customerName ?? "stock"}`,
-                          })
-                        }
-                      >
-                        {formatDate(job.dueOn)}
-                      </button>
-                    ) : (
-                      formatDate(job.dueOn)
-                    )}
-                  </TableCell>
-                  <TableCell className="tabular">{where}</TableCell>
-                  <TableCell className="text-critical-ink pr-0 text-right tabular">
-                    {late}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
+            {shown.map((row) => (
+              <TableRow key={row.key}>
+                <TableCell className="pl-0">{row.link}</TableCell>
+                <TableCell>
+                  <span className="flex items-center gap-1.5">
+                    <OneLine fill className={cn(customerWidth, "flex-1")}>
+                      {row.customerName}
+                    </OneLine>
+                    <RushTag rush={row.rush} />
+                  </span>
+                </TableCell>
+                <TableCell className="tabular">
+                  {mayDate && row.movableLineId !== null ? (
+                    <button
+                      type="button"
+                      className="hover:text-primary cursor-pointer underline decoration-dotted underline-offset-4"
+                      title="New date"
+                      aria-label={`${formatDate(row.dueOn)}: new date for ${row.name}`}
+                      onClick={() =>
+                        setDating({
+                          lineId: row.movableLineId!,
+                          dueOn: row.dueOn,
+                          name: `${row.name[0]!.toUpperCase()}${row.name.slice(1)} for ${row.customerName}`,
+                        })
+                      }
+                    >
+                      {formatDate(row.dueOn)}
+                    </button>
+                  ) : (
+                    formatDate(row.dueOn)
+                  )}
+                </TableCell>
+                <TableCell className="tabular">{row.where}</TableCell>
+                <TableCell className="text-critical-ink pr-0 text-right tabular">
+                  {days(row.daysLate)}
+                </TableCell>
+              </TableRow>
+            ))}
           </TableBody>
         </Table>
       )}
@@ -201,61 +276,6 @@ function RiskList<Job extends BriefFinishingLate | BriefOverdueJob>({
               : `Show all ${list.count}`}
         </Button>
       )}
-    </section>
-  );
-}
-
-/** Jobs given a later date than promised: why, and whether the customer has been told. */
-function MovedList({
-  list,
-}: {
-  readonly list: { readonly count: number; readonly rows: ReadonlyArray<BriefMovedJob> };
-}) {
-  return (
-    <section aria-label="Later than promised">
-      <h3 className="mb-1 flex items-baseline gap-2 text-sm font-medium">
-        Later than promised
-        <span className="text-muted-foreground tabular">{formatInteger(list.count)}</span>
-      </h3>
-      <Table aria-label="Later than promised" className={condensedTable}>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="pl-0">Job</TableHead>
-            <TableHead className={fillColumn}>Customer and why</TableHead>
-            <TableHead>Promised</TableHead>
-            <TableHead>Now due</TableHead>
-            <TableHead className="pr-0">Customer told</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {list.rows.map((job) => (
-            <TableRow key={job.woNo}>
-              <TableCell className="pl-0">
-                <JobLink woNo={job.woNo} />
-              </TableCell>
-              <TableCell>
-                <OneLine
-                  fill
-                  className="max-w-80 min-w-16"
-                  text={`${job.customerName ?? "Stock job"} · ${moveReasonText(job.dateMove) || "Not said why"}`}
-                >
-                  {job.customerName ?? "Stock job"}{" "}
-                  <span className="text-muted-foreground text-xs">
-                    {moveReasonText(job.dateMove) || "Not said why"}
-                  </span>
-                </OneLine>
-              </TableCell>
-              <TableCell className="tabular">{formatDate(job.dateMove.promisedOn)}</TableCell>
-              <TableCell className="tabular" title={`${days(job.daysPastPromise)} later`}>
-                {formatDate(job.dateMove.dueOn)}
-              </TableCell>
-              <TableCell className="pr-0 text-xs">
-                <CustomerTold move={job.dateMove} short />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
     </section>
   );
 }

@@ -5,6 +5,7 @@ import { fitDockets, fitPalletLabels, fitProductionTags } from "./fit";
 import { type DocketInput, JobSheetsPdf } from "./job-sheet-pdf";
 import {
   type LabelGroup,
+  type LabelPrint,
   labelRun,
   type PalletLabelOptions,
   PalletLabelsPdf,
@@ -75,6 +76,21 @@ export const receiptTagsPdfFile = async (
   }
   const { blob, pages } = await renderPdf((onLayout) => (
     <PalletLabelsPdf title={title} groups={groups} onLayout={onLayout} {...options} />
+  ));
+  return { blob, pageCount: pages.length };
+};
+
+/** Load tags for pallets of any goods, each saying its own; numbered as given, one a page. */
+export const loadTagsPdfFile = async (
+  tags: ReadonlyArray<LabelPrint & { readonly sheet: LabelSheet }>,
+  options: PalletLabelOptions,
+): Promise<PdfFile> => {
+  const groups: Array<LabelGroup> = [];
+  for (const { sheet, ...tag } of tags) {
+    groups.push({ sheet, labels: await fitPalletLabels(sheet, [tag], options) });
+  }
+  const { blob, pages } = await renderPdf((onLayout) => (
+    <PalletLabelsPdf title="Load tags" groups={groups} onLayout={onLayout} {...options} />
   ));
   return { blob, pageCount: pages.length };
 };

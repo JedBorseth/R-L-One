@@ -1,24 +1,32 @@
 import type { IsoDate, PurchaseOrderBookLine } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { SupplierCell } from "@/components/purchasing/cells";
+import { EtaDialog, type EtaLine } from "@/components/purchasing/expected/dialogs";
+import { etaText } from "@/components/purchasing/expected/model";
 import { OrderBookTabs } from "@/components/purchasing/order-book-tabs";
 import { QueryView } from "@/components/query-view";
+import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { addDays, date, daysBetween, formatDate, formatDue, qty, todayIso } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { boolean, number, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
+import { expectedDeliveriesKey } from "@/rpc/expected-deliveries";
 import { purchasingKey } from "@/rpc/purchasing";
 
 /**
  * The PO chase list (OrderlineBOX PO Progress Chase List, `PCKe011`): purchase order lines
- * still to come that are overdue or due within the next few days, latest first, so the buyer
- * knows whom to call. Built on the order book's lines; OrderlineBOX's chase tasks per line
- * (`PCKe011a`) are not kept, since PO progress tracking is not in use at RL.
+ * still to come that are overdue or expected within the next few days, latest first, so the
+ * buyer knows whom to call. A line goes by the date the supplier last gave (its ETA), else its
+ * due date, so one with a new date leaves the overdue ones until that day passes. Built on the
+ * order book's lines; OrderlineBOX's chase tasks per line (`PCKe011a`) are not kept, since PO
+ * progress tracking is not in use at RL.
  */
 
 type Window = "0" | "3" | "14";
@@ -41,20 +49,59 @@ const windowLabels: ReadonlyArray<readonly [Window, string]> = [
   ["14", "Due in 14 days"],
 ];
 
-function columns(today: string): ReadonlyArray<Column<PurchaseOrderBookLine>> {
+/** A line as the ETA dialog names it. */
+const etaLine = (l: PurchaseOrderBookLine): EtaLine => ({
+  poLineId: l.id,
+  poNo: l.poNo,
+  lineNo: l.lineNo,
+  supplierCode: l.supplierCode,
+  kind: "other",
+  width16ths: null,
+  length16ths: null,
+  boardGrade: null,
+  description: l.description || l.partNo || "",
+  dueOn: l.dueOn,
+  etaOn: l.etaOn,
+  etaPart: l.etaPart,
+  confirmed: l.etaConfirmed,
+});
+
+function columns(
+  today: string,
+  onNewDate: ((line: PurchaseOrderBookLine) => void) | null,
+): ReadonlyArray<Column<PurchaseOrderBookLine>> {
   return [
-    { header: "Due", cell: (l) => date(l.dueOn), sort: (l) => l.dueOn },
+    {
+      header: "Expected",
+      cell: (l) => (
+        <span className="grid">
+          <span className="whitespace-nowrap">{etaText(l)}</span>
+          {l.etaSet && (
+            <span className="text-muted-foreground text-xs whitespace-nowrap">
+              {l.etaConfirmed ? "Confirmed" : "Not confirmed"}
+              {l.dueOn !== null && l.dueOn !== l.etaOn && ` · was ${date(l.dueOn)}`}
+            </span>
+          )}
+        </span>
+      ),
+      sort: (l) => l.etaOn,
+      csv: [
+        { header: "Expected", value: (l) => l.etaOn },
+        { header: "Due", value: (l) => l.dueOn },
+        { header: "Supplier confirmed", value: (l) => (l.etaConfirmed ? "Yes" : "No") },
+      ],
+    },
     {
       header: "When",
       cell: (l) => {
-        const late = l.dueOn !== null && daysBetween(today, l.dueOn) < 0;
+        const late = l.etaOn !== null && daysBetween(today, l.etaOn) < 0;
         return (
           <span className={cn(late ? "text-critical-ink font-medium" : "text-muted-foreground")}>
-            {l.dueOn ? formatDue(l.dueOn, today) : "—"}
+            {l.etaOn ? formatDue(l.etaOn, today) : "—"}
           </span>
         );
       },
-      csv: (l) => (l.dueOn ? formatDue(l.dueOn, today) : null),
+      csv: (l) => (l.etaOn ? formatDue(l.etaOn, today) : null),
     },
     {
       header: "PO / line",
@@ -73,6 +120,22 @@ function columns(today: string): ReadonlyArray<Column<PurchaseOrderBookLine>> {
         { header: "Supplier code", value: (l) => l.supplierCode },
         { header: "Supplier", value: (l) => l.supplierName },
       ],
+    },
+    {
+      header: "Phone",
+      priority: 1,
+      cell: (l) =>
+        l.supplierPhone ? (
+          <a
+            className="whitespace-nowrap underline-offset-4 hover:underline"
+            href={`tel:${l.supplierPhone}`}
+          >
+            {l.supplierPhone}
+          </a>
+        ) : (
+          "—"
+        ),
+      csv: (l) => l.supplierPhone,
     },
     {
       header: "Part",
@@ -118,6 +181,24 @@ function columns(today: string): ReadonlyArray<Column<PurchaseOrderBookLine>> {
       cell: (l) => (l.acknowledgedAt ? formatDate(l.acknowledgedAt) : "No"),
       sort: (l) => l.acknowledgedAt?.toISOString(),
     },
+    ...(onNewDate === null
+      ? []
+      : [
+          {
+            header: "",
+            cell: (l: PurchaseOrderBookLine) => (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7"
+                aria-label={`New date for PO ${l.poNo}/${l.lineNo}`}
+                onClick={() => onNewDate(l)}
+              >
+                New date
+              </Button>
+            ),
+          },
+        ]),
   ];
 }
 
@@ -127,19 +208,23 @@ function ChaseListPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const today = todayIso();
+  const mayRedate = useAccess().canCall("setExpectedDeliveryEta");
+  const [redating, setRedating] = useState<PurchaseOrderBookLine | null>(null);
   const days = search.days === 0 || search.days === 3 || search.days === 14 ? search.days : 7;
-  // Overdue is due before today; "due in N days" takes today and the N days after.
-  const dueTo = (days === 0 ? addDays(today, -1) : addDays(today, days)) as IsoDate;
+  // By the day each line is expected. Overdue is expected before today; "due in N days" takes
+  // today and the N days after.
+  const expectedTo = (days === 0 ? addDays(today, -1) : addDays(today, days)) as IsoDate;
 
   const atom = wholeListAtom(
     "pagePurchaseOrderLines",
     {
       outstandingOnly: true,
-      dueTo,
+      expectedTo,
+      sortBy: "expected",
       ...(search.supplier ? { supplierCode: search.supplier } : {}),
       ...(search.unacknowledged ? { unacknowledgedOnly: true } : {}),
     },
-    { reactivityKeys: [purchasingKey], rowKey: (line) => line.id },
+    { reactivityKeys: [purchasingKey, expectedDeliveriesKey], rowKey: (line) => line.id },
   );
 
   return (
@@ -147,7 +232,11 @@ function ChaseListPage() {
       <OrderBookTabs current="chase" />
       <PageHeader
         title="PO chase list"
-        description="Purchase order lines still to come that are late or due soon: who to chase, and for what."
+        description="Purchase order lines still to come that are late or due soon, by the date the supplier last gave: who to chase, and for what."
+      />
+      <EtaDialog
+        lines={redating === null ? [] : [etaLine(redating)]}
+        onClose={() => setRedating(null)}
       />
       <Panel title="Lines to chase">
         <div className="space-y-4">
@@ -175,7 +264,7 @@ function ChaseListPage() {
           </FilterBar>
           <QueryView atom={atom}>
             {(rows, loadingMore) => {
-              const late = rows.filter((l) => l.dueOn !== null && daysBetween(today, l.dueOn) < 0);
+              const late = rows.filter((l) => l.etaOn !== null && daysBetween(today, l.etaOn) < 0);
               return (
                 <div className="space-y-3">
                   <p className="text-muted-foreground text-sm" data-testid="chase-totals">
@@ -185,7 +274,7 @@ function ChaseListPage() {
                   <DataTable
                     rows={rows}
                     exportAs="chase-list"
-                    columns={columns(today)}
+                    columns={columns(today, mayRedate ? setRedating : null)}
                     rowKey={(l) => l.id}
                     empty="Nothing to chase: every line still to come is due later."
                   />

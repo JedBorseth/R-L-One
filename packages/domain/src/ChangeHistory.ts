@@ -328,6 +328,7 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   sales_order_charges: "Charge",
   sales_order_notes: "Note",
   sales_order_call_offs: "Call-off",
+  late_order_steps: "Late line's next step",
   works_orders: "Job",
   job_operations: "Operation",
   production_bookings: "Booking",

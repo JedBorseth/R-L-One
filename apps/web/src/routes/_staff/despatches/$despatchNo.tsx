@@ -3,14 +3,23 @@ import type { DespatchLine } from "@rl-one/domain";
 import { deliveryWindowLabel, FREIGHT_TERMS_LABELS } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleSlashIcon, PrinterIcon, ReceiptIcon, TruckIcon, Undo2Icon } from "lucide-react";
+import {
+  CircleSlashIcon,
+  PencilIcon,
+  PrinterIcon,
+  ReceiptIcon,
+  TruckIcon,
+  Undo2Icon,
+} from "lucide-react";
 import { useState } from "react";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { ComplaintsSection, RaiseComplaintButton } from "@/components/complaints/complaints";
 import { type Column, DataTable } from "@/components/data-table";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { OrderInstructionsText } from "@/components/delivery/order-instructions";
+import { palletBreakdown } from "@/components/despatch/bol-copy";
 import { CancelDespatchDialog } from "@/components/despatch/cancel-despatch-dialog";
+import { CorrectDespatchDialog } from "@/components/despatch/correct-despatch-dialog";
 import { CustomerReturnList, RecordReturnDialog } from "@/components/despatch/customer-returns";
 import { DeliveryProblemPanel } from "@/components/despatch/delivery-problem";
 import { DespatchDeliveryDialog } from "@/components/despatch/despatch-delivery-dialog";
@@ -25,10 +34,12 @@ import {
   ItemLink,
   JobLink,
   OrderLink,
+  PurchaseOrderLink,
   TripLink,
 } from "@/components/links";
 import { CrossBorderBadge } from "@/components/orders/cross-border";
 import { Page, Section } from "@/components/page";
+import { ReceiveButton } from "@/components/purchasing/expected/receive-button";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -74,6 +85,7 @@ const lineColumns: ReadonlyArray<Column<DespatchLine>> = [
     cell: (l) => l.pallets.map((p) => `${p.palletId}×${qty(p.quantity)}`).join(", ") || "—",
     className: "font-mono text-xs",
   },
+  { header: "On the pallets", cell: (l) => palletBreakdown(l) || "—" },
 ];
 
 /**
@@ -111,6 +123,33 @@ function PartPallets({ lines }: { readonly lines: ReadonlyArray<DespatchLine> })
   );
 }
 
+/**
+ * Goods a supplier shipped straight to the customer, on a PO still open: without a receipt it
+ * stays on the buyer's late list, and the supplier's invoice has nothing to match.
+ */
+function DirectFromSupplier({ lines }: { readonly lines: ReadonlyArray<DespatchLine> }) {
+  const mayReceive = useAccess().canCall("receiveGoods");
+  const poNos = [...new Set(lines.flatMap((l) => l.openSupplierPoNo ?? []))];
+  if (poNos.length === 0) return null;
+  return (
+    <section
+      aria-label="Shipped by the supplier"
+      className="bg-warning-soft text-warning-ink space-y-2 rounded-lg px-4 py-3 text-sm"
+    >
+      {poNos.map((poNo) => (
+        <div key={poNo} className="flex flex-wrap items-center justify-between gap-3">
+          <p>
+            The supplier delivered these goods straight to the customer.{" "}
+            <PurchaseOrderLink poNo={poNo}>PO {poNo}</PurchaseOrderLink> is still open: receive it
+            to close it and to match the supplier's invoice. It adds no stock.
+          </p>
+          {mayReceive && <ReceiveButton poNo={poNo} size="sm" label={`Receive PO ${poNo}`} />}
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function DespatchNotePage() {
   const { despatchNo } = Route.useParams();
   const no = Number(despatchNo);
@@ -129,6 +168,8 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
   const prices = can("prices.view");
   const mayCancel = canCall("cancelDespatch");
   const mayChangeDelivery = canCall("setDespatchDelivery");
+  const mayCorrect = canCall("correctDespatch");
+  const [correcting, setCorrecting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [changingDelivery, setChangingDelivery] = useState(false);
   const mayChangeFreight = canCall("setDespatchFreight") && prices;
@@ -192,6 +233,12 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                         Change freight
                       </Button>
                     )}
+                    {mayCorrect && (
+                      <Button variant="outline" onClick={() => setCorrecting(true)}>
+                        <PencilIcon />
+                        Correct BOL
+                      </Button>
+                    )}
                     {mayChangeDelivery && (
                       <Button variant="outline" onClick={() => setChangingDelivery(true)}>
                         <TruckIcon />
@@ -218,6 +265,9 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
               </div>
             }
           >
+            {mayCorrect && d.status === "confirmed" && (
+              <CorrectDespatchDialog despatch={d} open={correcting} onOpenChange={setCorrecting} />
+            )}
             {mayChangeDelivery && (
               <DespatchDeliveryDialog
                 despatch={d}
@@ -245,6 +295,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
             )}
             <DeliveryProblemPanel despatch={d} />
             <ReadyForPickup despatch={d} />
+            {d.status === "confirmed" && <DirectFromSupplier lines={d.lines} />}
             <RecordTabs
               kind="despatch"
               recordKey={d.despatchNo}
@@ -332,6 +383,24 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                             ],
                             ["Lines", d.lineCount],
                             ["Total quantity", qty(d.totalQuantity)],
+                            [
+                              "Pallets",
+                              d.palletCount === null
+                                ? "—"
+                                : `${qty(d.palletCount)}${
+                                    d.palletGroups.length > 0
+                                      ? ` (${d.palletGroups
+                                          .map((g) => `${g.pallets} × ${qty(g.quantity)}`)
+                                          .join(", ")})`
+                                      : ""
+                                  }`,
+                            ],
+                            [
+                              "Gross weight",
+                              d.grossWeight === null ? "—" : `${qty(d.grossWeight)} lb`,
+                            ],
+                            ["Net weight", d.netWeight === null ? "—" : `${qty(d.netWeight)} lb`],
+                            ["Volume", d.volume === null ? "—" : `${qty(d.volume)} ft³`],
                             ...(d.orderInstructions.length > 0
                               ? [
                                   [
@@ -344,6 +413,22 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                                 ]
                               : []),
                             ["Narrative", text(d.narrative)],
+                            ...(d.driverNote
+                              ? [["Driver only (not printed)", d.driverNote] as const]
+                              : []),
+                            ...(d.customerNotified || d.invoiceSentFirst
+                              ? [
+                                  [
+                                    "Before it shipped",
+                                    [
+                                      d.customerNotified && "Customer told",
+                                      d.invoiceSentFirst && "Invoice sent",
+                                    ]
+                                      .filter(Boolean)
+                                      .join(", "),
+                                  ] as const,
+                                ]
+                              : []),
                             ["BOL", d.blind ? "Blind (no RL Packaging details)" : "Standard"],
                             ["Created", dateTime(d.createdAt)],
                           ]}

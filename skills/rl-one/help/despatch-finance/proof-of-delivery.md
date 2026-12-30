@@ -30,6 +30,12 @@ Needs `despatch.edit`.
 
 **Replace…** swaps it for another file.
 
+**The customer can open it from their order-status page** is ticked when you upload, so they can
+see the signed BOL themselves ([order-status links](../sales/order-status-links.md)). Untick it to
+keep the file to ourselves. For goods a supplier shipped straight to the customer it starts
+unticked, as the paperwork may name the supplier. Files uploaded before this was added are not
+shown until you tick it.
+
 ## Find BOLs without one
 
 Delivery and invoicing → **BOLs** → **Proof of delivery: Missing**. The Proof of delivery

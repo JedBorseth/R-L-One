@@ -189,8 +189,10 @@ function PurchaseOrderContent({ poNo }: { readonly poNo: number }) {
 }
 
 function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
-  const { canCall } = useAccess();
-  const canReceive = canCall("receiveGoods");
+  const { can, canCall } = useAccess();
+  // Without `goods.receive`, only goods the supplier took straight to the customer.
+  const canReceive =
+    can("goods.receive") || (order.deliverTo === "customer" && canCall("receiveGoods"));
   const notCancelled = order.status !== "cancelled";
   // Printed (or sent) for the supplier: locked against changes until unlocked (PCKs016).
   const locked = order.printedAt !== null;

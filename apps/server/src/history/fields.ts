@@ -52,11 +52,13 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       converted_at converted_by converted_without_checks po_required next_item_no
       delivery_method delivery_window freight_terms call_ahead call_ahead_note house_account
       email_proof_of_delivery signed_bol_required merged_into_code merged_at merged_by
-      prepay_orders
+      prepay_orders carrier_name freight_class
+      notify_before_shipping invoice_before_shipping
     `),
     contact: fields(`
       address_lines postcode phone fax email credit_limit credit_status payment_terms city
       region country cash_account credit_application_on credit_application_by latitude longitude
+      freight_bill_to driver_note
     `),
   },
   contacts: {
@@ -83,11 +85,12 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   delivery_addresses: {
     open: fields(`
       id customer_code number name is_default trade_delivery always_blind delivery_restrictions
-      delivery_code zone_code active tax_code short_name
+      delivery_code zone_code active tax_code short_name carrier_name freight_class
+      notify_before_shipping invoice_before_shipping
     `),
     contact: fields(`
       address_lines postcode phone city region country latitude longitude contact_name
-      contact_email
+      contact_email freight_bill_to driver_note
     `),
   },
   suppliers: {
@@ -252,6 +255,9 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   sales_order_call_offs: {
     open: fields("id sales_order_line_id seq due_on promised_on quantity reference created_by"),
   },
+  late_order_steps: {
+    open: fields("sales_order_line_id next_step owner updated_by"),
+  },
   sales_order_charges: {
     open: fields("id order_no description charge_type recurring invoiced"),
     price: fields("value"),
@@ -349,22 +355,24 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       created_by blind gross_weight net_weight volume delivery_method delivery_window
       freight_terms call_ahead call_ahead_note pallet_count pallet_groups freight_method
       freight_description freight_invoice_line_id pro_number freight_class declared_value
-      ready_for_pickup_at ready_for_pickup_by
+      ready_for_pickup_at ready_for_pickup_by customer_notified invoice_sent_first
     `),
     price: fields("freight_amount"),
-    contact: fields("freight_bill_to"),
+    contact: fields("freight_bill_to driver_note"),
   },
   despatch_lines: {
     open: fields(`
       id despatch_no sales_order_line_id part_id quantity complete_line call_off_id pallet_count
-      drop_ship prebilled_qty
+      drop_ship prebilled_qty pallet_groups
     `),
   },
   despatch_pallets: {
     open: fields("despatch_line_id pallet_id quantity"),
   },
   despatch_proofs: {
-    open: fields("despatch_no file_name content_type size_bytes content uploaded_by uploaded_at"),
+    open: fields(
+      "despatch_no file_name content_type size_bytes content uploaded_by uploaded_at customer_may_see",
+    ),
     never: fields("storage_key"),
   },
   invoices: {
@@ -424,7 +432,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   goods_receipts: {
     open: fields(`
       grn_no po_no supplier_advice_no received_on created_by cancelled_at cancelled_by
-      cancel_reason
+      cancel_reason direct_to_customer
     `),
   },
   goods_receipt_lines: {
@@ -590,6 +598,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       id name address_lines city region postcode country phone email tax_registrations
       payment_instructions stock_board_overage_pct yield_tolerance_pct trim_min_sheets
       trim_min_width_16ths trim_min_length_16ths ink_count_days prepay_orders_default
+      us_invoice_origin us_invoice_maker
     `),
     price: fields("revenue_per_labour_hour_target"),
   },
@@ -661,7 +670,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   staff_preferences: {
     open: fields(`
       default_location_code sales_coordinator_code print_immediately access_from access_until
-      list_page_size dashboards compact_view notifications rep_code
+      list_page_size dashboards compact_view notifications rep_code order_desk
     `),
   },
   crew_assignments: { open: fields("week_of") },

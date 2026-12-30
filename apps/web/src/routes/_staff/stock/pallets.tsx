@@ -1,6 +1,6 @@
 import { type Code, poRefText, type StockPallet } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
-import { ScissorsIcon } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { PrinterIcon, ScissorsIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
@@ -10,6 +10,7 @@ import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { FinishedStockTabs } from "@/components/stock/finished-stock-tabs";
+import { LoadTagLink } from "@/components/stock/load-tag-link";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { Button } from "@/components/ui/button";
@@ -133,6 +134,21 @@ const positiveInt = (value: string) => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
+/** Load tag, on an open pallet's row: board is kept by the sheet and has none. */
+const loadTagColumn: Column<StockPallet> = {
+  header: "",
+  keep: true,
+  cell: (p) =>
+    p.partKind !== "board" && p.quantity > 0 ? (
+      <LoadTagLink
+        palletIds={[p.id]}
+        label={`Load tag for pallet ${p.id}`}
+        size="sm"
+        variant="ghost"
+      />
+    ) : null,
+};
+
 /** Split, on an open finished pallet's row. */
 const splitColumn = (onSplit: (pallet: SplitPalletTarget) => void): Column<StockPallet> => ({
   header: "",
@@ -194,7 +210,17 @@ function FinishedStockPage() {
       tabs={<FinishedStockTabs current="pallets" />}
       title="Finished stock"
       description="Finished boxes on hand, with pallet quantities and the job they're for. For board (lots by PO), rolls and bought-in parts, choose Board and material under Stock."
-      actions={<AdjustStockAction />}
+      actions={
+        <>
+          <Button variant="outline" asChild>
+            <Link to="/stock/load-tags">
+              <PrinterIcon />
+              Load tag by hand
+            </Link>
+          </Button>
+          <AdjustStockAction />
+        </>
+      }
     >
       <Section title="Pallets">
         <div className="space-y-4">
@@ -253,6 +279,7 @@ function FinishedStockPage() {
                     (c) => stock !== "finished" || c.header !== "PO",
                   ),
                   ...(search.closed ? [closedColumn] : []),
+                  loadTagColumn,
                   ...(canCall("splitPallet") ? [splitColumn(setSplitting)] : []),
                 ]}
                 rowKey={(p) => p.id}

@@ -34,14 +34,14 @@ truck, 30% carrier and 10% customer pickup.
 
 A new despatch copies the customer's terms. The despatch dialog shows them and can change
 them for that despatch, and **Change delivery** on the BOL changes them later
-(`setDespatchDelivery`, `despatch.edit`). The customer's own terms don't change. The haulier
-field is the carrier's name. The BOL prints the method, the carrier, the freight
+(`setDespatchDelivery`, `despatch.edit`). The customer's own terms don't change. The carrier
+field (`haulier` in the code) is the carrier's name. The BOL prints the method, the carrier, the freight
 terms, the window when it is not "any time", and the call-ahead note. The despatch list
 filters by method (`listDespatches` `deliveryMethod`), which trips use.
 
-Despatches made before delivery terms existed read their method from the haulier text: one
+Despatches made before delivery terms existed read their method from the carrier text: one
 mentioning pickup or collect is a customer pickup, any other name is a carrier, and an empty
-haulier (or one naming RL Packaging) is our truck.
+one (or one naming RL Packaging) is our truck.
 
 Code: `packages/domain/src/Delivery.ts` (schemas, labels, `deliveryWindowRange`, which the trip
 planner uses), `apps/web/src/components/delivery/delivery-terms.tsx` (the editor).
@@ -54,6 +54,54 @@ carrier invoices), the **freight class** and a **declared value** in dollars. Al
 optional and typed in the Create BOL dialog, on a draft, or later with **Change delivery** (the
 PRO number usually comes at pickup). They print on the BOL when the method is Carrier; a blind
 BOL leaves out who pays and what the goods are worth. The BOLs list's search finds a PRO number.
+
+The usual carrier, bill-to and freight class can be kept on the customer and on a delivery address
+(`CarrierDefaults`, migration `20270212135123_office_follow_ups.sql`). A new BOL or draft that goes
+by carrier starts with them, each from the address when it has one and else from the customer
+(`carrierDefaultsFor`); what is typed wins, and so does a box cleared by hand. The BOL keeps its
+own copy, so changing the customer later changes no BOL already made.
+
+### Before it ships
+
+Three things a customer, or one of its delivery addresses, can ask of every shipment
+(`ShippingRules` in `packages/domain/src/Delivery.ts`, migration
+`20270212145124_shipping_stops_and_load_tags.sql`):
+
+- **Notify before shipping** and **Invoice before shipping** are stops. Either the customer or the
+  address asking is enough (`shippingRulesFor`). `createDespatch` and `confirmDraftDespatch` refuse
+  until whoever ships says it was done (`customerNotified`, `invoiceSentFirst`), which the BOL
+  keeps. The lines are marked **Notify first** and **Invoice first** on Shipping, and the dialog
+  asks with a tick for each. A draft doesn't ask: confirming it does. RL One sends nothing itself,
+  and does not check that an invoice went.
+- **Driver only** is a note for whoever drives: the address's, else the customer's, copied to each
+  new BOL, where it can be changed. It is on the trip sheet and in driver mode. No BOL, draft,
+  packing slip or invoice prints it, since the receiver keeps those and a blind one must say
+  nothing. Staff without `contacts.view` see it with phone numbers taken out.
+
+**Pallets by line.** A line can say how it sits on its pallets ("3 × 3,200, 1 × 3,204"):
+`palletGroups` on a despatch or draft line, which must hold the line's quantity and make its pallet
+count. With nothing typed it is the BOL's own breakdown when that is its only line, else the stock
+pallets the line came off, but only when the counts typed agree with them (`LINE_PALLET_GROUPS` in
+`apps/server/src/despatch/palletGroups.ts`): goods booked in as one lump and shipped on four pallets
+say nothing. It prints beside the line on the BOL and on the invoice.
+
+### Correcting a BOL
+
+**Correct BOL** (`correctDespatch`, `despatch.edit`) fixes the ship date, pallets, weights, volume,
+notes and the driver's note of a confirmed BOL without cancelling it; its History keeps who changed what. What
+shipped, and to whom, still takes a cancel or a return.
+
+- **The ship date** is the invoice's date. A pending invoice follows it; once the invoice is issued
+  the date is refused. So is a date on the other side of a customer price increase that covers what
+  shipped, as goods bill at the price of the day they ship (docs/sales.md, "Increases on open
+  orders"): cancel the BOL and ship again. The stock leaves on the new day too (`stock_movements.moved_on`), so the value
+  of stock at a month's end follows the corrected BOL.
+- **Pallets** are billed at the orders' pallet prices. The dialog offers, ticked, to bill the new
+  count on a pending invoice (`updateInvoice`): the "Pallets" line keeps its price, tax and PO and
+  takes the count, and freight the settings gave is worked out again. Freight typed by hand stays.
+- **An issued invoice never changes.** The dialog says when it bills pallets, so the office can
+  credit or bill the difference.
+- A breakdown by pallet, the BOL's or a line's, that no longer adds up to the count is dropped, as it would print wrong.
 
 ### Cross-border
 
@@ -566,6 +614,10 @@ weight, the BOL number and RL's address. Marking it emails the customer nothing:
 **Send email** there (`emailPickupReady`, [email.md](email.md), "Documents staff email"), or copies
 it. Changing the BOL to
 another delivery method clears the mark.
+
+**Pickups waiting** on the dashboard counts the ones marked ready with no delivery or proof
+recorded (`PICKUP_WAITING`, `apps/server/src/transport/pickups.ts`). The BOLs list filters to them
+and says how long each has waited.
 
 Code: `DriverService.recordWithoutTrip`, `apps/server/src/transport/DeliveryFollowUps.ts`,
 `apps/web/src/components/delivery/`, `apps/web/src/components/despatch/delivery-problem.tsx` and

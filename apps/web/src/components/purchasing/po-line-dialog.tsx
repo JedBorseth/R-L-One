@@ -326,7 +326,12 @@ export function PoLineActions({
       <Dialog open={dialog === "complete" || dialog === "cancel"} onOpenChange={close}>
         <DialogContent className="sm:max-w-sm">
           {(dialog === "complete" || dialog === "cancel") && (
-            <CloseLine line={line} action={dialog} onDone={() => setDialog(null)} />
+            <CloseLine
+              line={line}
+              toCustomer={order.deliverTo === "customer"}
+              action={dialog}
+              onDone={() => setDialog(null)}
+            />
           )}
         </DialogContent>
       </Dialog>
@@ -411,9 +416,12 @@ function JobOfLine({
 
 function CloseLine({
   line,
+  toCustomer,
   action,
   onDone,
 }: {
+  /** The supplier delivers this PO to the customer. */
+  readonly toCustomer: boolean;
   readonly line: PurchaseOrderLine;
   readonly action: "complete" | "cancel";
   readonly onDone: () => void;
@@ -440,7 +448,11 @@ function CloseLine({
         </DialogTitle>
         <DialogDescription>
           {action === "complete"
-            ? "Nothing more is expected on it; what is still outstanding is closed."
+            ? `Nothing more is expected on it; what is still outstanding is closed.${
+                toCustomer
+                  ? " If the supplier delivered it straight to the customer, use Receive goods instead: that closes the line and leaves a receipt for the supplier's invoice."
+                  : ""
+              }`
             : "The line is struck off the order. Nothing has been received on it."}
         </DialogDescription>
       </DialogHeader>

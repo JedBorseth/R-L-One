@@ -66,8 +66,12 @@ goods we buy in; **In production** is for goods we make.
 
 Each shipment shows its quantity, date and BOL number. Once our driver has confirmed the delivery
 on their phone it also shows the day and who signed for it, with a **Proof of delivery** link that
-opens the signature (never the photo or the driver's note). A carrier's signed BOL that you
-uploaded is not shown to the customer: send it yourself if they ask.
+opens the signature (never the photo or the driver's note).
+
+A shipment that went by carrier names the carrier and its **PRO number**, so the customer can track
+it. A signed BOL you uploaded opens from the same **Proof of delivery** link when
+**The customer can open it from their order-status page** is ticked on the BOL
+([Proof of delivery](../despatch-finance/proof-of-delivery.md)).
 
 A date that has passed reads "To be confirmed" ("Soon" when the goods are ready).
 With requests on, a **Requests** section has **Ask for a quote** and **Order again**, and lists
@@ -79,7 +83,8 @@ the order just then, the page says it couldn't be loaded and has a **Try again**
 
 - Never shown: prices, costs, notes, delivery photos, account details, staff names or other customers' orders.
 - The ETA is the line's due date (or next call-off's), later if the production plan says the job
-  will finish after it.
+  will finish after it, or if a supplier's goods bought for it are now
+  [expected](../purchasing-stock/chase-late-purchase-orders.md) after it.
 - A lost link can't be shown again: RL One keeps only a scrambled copy, so nobody who reads
   the database can open a customer's page. Use **Replace link** to get a working one.
 - A cancelled order can't get a new link, or have its link replaced; an existing one says the

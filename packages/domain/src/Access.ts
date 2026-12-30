@@ -137,6 +137,11 @@ export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPrefe
    * customer has this rep ("My customers" on the lists). Null when they aren't one.
    */
   repCode: Schema.NullOr(Code),
+  /**
+   * On the order desk: told of every customer request they may decide, and of delivery problems
+   * nobody else is told of, whatever their roles and rep (docs/notifications.md).
+   */
+  orderDesk: Schema.Boolean,
   /** Open the print dialog as soon as a document is ready (OrderlineBOX "view prints immediately"). */
   printImmediately: Schema.Boolean,
   /**
@@ -157,6 +162,8 @@ export const SetStaffPreferencesInput = Schema.Struct({
   defaultLocationCode: Schema.NullOr(Code),
   /** Omit to keep the user's current rep. */
   repCode: Schema.optionalKey(Schema.NullOr(Code)),
+  /** Omit to keep whether they are on the order desk. */
+  orderDesk: Schema.optionalKey(Schema.Boolean),
   printImmediately: Schema.Boolean,
   /** Omit to keep the user's current page size. */
   listPageSize: Schema.optionalKey(Schema.NullOr(ListPageSize)),

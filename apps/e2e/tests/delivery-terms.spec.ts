@@ -54,7 +54,7 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   await expect(dialog).toContainText("Call ahead: Ring the ZZ dock 30 min out");
   await dialog.getByRole("button", { name: "Change" }).click();
   await choose(page, dialog, "Delivery method", "Carrier");
-  await dialog.getByLabel("Haulier").fill("ZZ Freightways");
+  await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Freightways");
   await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden();

@@ -31,6 +31,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { AdjustPalletsDialog } from "@/components/stock/adjust-pallets-dialog";
 import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
+import { LoadTagLink } from "@/components/stock/load-tag-link";
 import { categoryLabels } from "@/components/stock/model";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
 import { boardSize } from "@/components/stock/part-no";
@@ -155,6 +156,21 @@ const lotColumns: ReadonlyArray<Column<StockPallet>> = [
     sort: (p) => p.createdAt.toISOString(),
   },
 ];
+
+/** Load tag, on an open pallet's row: board is kept by the sheet and has none. */
+const loadTagColumn: Column<StockPallet> = {
+  header: "",
+  keep: true,
+  cell: (p) =>
+    p.partKind !== "board" && p.quantity > 0 ? (
+      <LoadTagLink
+        palletIds={[p.id]}
+        label={`Load tag for pallet ${p.id}`}
+        size="sm"
+        variant="ghost"
+      />
+    ) : null,
+};
 
 /** Split, on a finished pallet's row. */
 const splitColumn = (onSplit: (pallet: SplitPalletTarget) => void): Column<StockPallet> => ({
@@ -390,6 +406,7 @@ function PartDetail({ id }: { id: number }) {
                     ...(showCosts
                       ? palletColumns(roll)
                       : palletColumns(roll).filter((c) => c.header !== "Unit cost")),
+                    loadTagColumn,
                     ...(part.kind === "finished" && canCall("splitPallet")
                       ? [splitColumn(setSplitting)]
                       : []),

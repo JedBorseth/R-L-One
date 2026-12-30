@@ -1,6 +1,6 @@
 import { Text, View } from "@react-pdf/renderer";
 import { type DraftDespatch, tripLabel } from "@rl-one/domain";
-import { draftBolFileName } from "@/components/despatch/bol-copy";
+import { draftBolFileName, palletBreakdown } from "@/components/despatch/bol-copy";
 import { draftLabel } from "@/components/despatch/model";
 import type { Fit } from "@/components/pdf/kit/fit";
 import type { OnLayout } from "@/components/pdf/kit/layout";
@@ -37,7 +37,7 @@ export function DraftBolPdf({
     ["To go", formatDate(draft.despatchDate)],
     ["Customer", draft.customerCode],
     ...(draft.tripNo === null ? [] : [["Trip", tripLabel(draft.tripNo), { mono: true }] as const]),
-    ...(draft.haulier ? [["Haulier", draft.haulier] as const] : []),
+    ...(draft.haulier ? [["Carrier", draft.haulier] as const] : []),
   ];
   return (
     <PdfDocument title={draftBolFileName(draft)} onLayout={onLayout}>
@@ -191,6 +191,7 @@ function DraftLines({
       header: "Description",
       cell: (l) => [
         { text: timesSigns(l.description) },
+        ...(l.palletGroups.length > 0 ? [{ text: `Pallets: ${palletBreakdown(l)}` }] : []),
         ...(l.dropShip ? [{ text: "Ships direct from the supplier", semibold: true }] : []),
       ],
     },

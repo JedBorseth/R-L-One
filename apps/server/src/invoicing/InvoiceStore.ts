@@ -11,6 +11,7 @@ import {
   InvoiceType,
   type ListInvoicesPayload,
   NotFound,
+  originMarks,
   PriceHold,
   PrintedAddress,
   TaxCodeAttributes,
@@ -20,11 +21,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { LINE_PALLET_GROUPS } from "../despatch/palletGroups.ts";
 import { INVOICE_RETURNS_JSON } from "../despatch/returnsToCredit.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
 import { DEPOSIT_LEFT, DEPOSIT_USED, DEPOSIT_USED_TAX } from "../shared/DepositValue.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { ADDRESS_COUNTRY } from "../shared/lineShipTo.ts";
 import { INVOICE_PROBLEM_JSON } from "../transport/deliveryProblems.ts";
 import { applyDeposits as takeDepositsOff } from "./applyDeposits.ts";
 import { dueDate } from "./dueDate.ts";
@@ -159,9 +162,12 @@ export const StoredSummary = Schema.Struct({
   taxTotal: Schema.Number,
   total: Schema.Number,
 });
-const { taxParts: _taxParts, ...lineFields } = InvoiceLine.fields;
+const { originMarks: _originMarks, taxParts: _taxParts, ...storedLineFields } = InvoiceLine.fields;
 const StoredLine = Schema.Struct({
-  ...lineFields,
+  ...storedLineFields,
+  /** What the item says of where it is made, and whether we make it (`originOf`). */
+  originCountry: Schema.NullOr(Schema.String),
+  boughtIn: Schema.Boolean,
   taxSplit: Schema.NullOr(
     Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.Number })),
   ),
@@ -340,9 +346,17 @@ const DETAIL_LISTS = `
                                                         'quantity', ilp.quantity::float8)
                                       ORDER BY ilp.id)
                       FROM invoice_line_pallets ilp WHERE ilp.invoice_line_id = l.id),
-                     '[]'::json) AS pallets
+                     '[]'::json) AS pallets,
+            CASE WHEN l.is_charge THEN '[]'::jsonb
+                 ELSE coalesce((SELECT ${LINE_PALLET_GROUPS("pdl")} FROM despatch_lines pdl
+                                WHERE pdl.id = l.despatch_line_id), '[]'::jsonb)
+            END AS "palletGroups",
+            os.origin_country AS "originCountry",
+            (coalesce(osl.order_type, '') = 'bought_in' OR coalesce(v.bought_in, true)) AS "boughtIn"
      FROM invoice_lines l LEFT JOIN parts p ON p.id = l.part_id
      LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+     LEFT JOIN specs os ON os.id = v.spec_id
+     LEFT JOIN sales_order_lines osl ON osl.id = l.sales_order_line_id
      LEFT JOIN reference_codes ia ON ia.kind = l.income_account_k AND ia.code = l.income_account
      WHERE l.invoice_id = h.id`,
     `x."lineNo"`,
@@ -384,6 +398,9 @@ const DetailExtra = Schema.Struct({
   netWeight: Schema.NullOr(Schema.Number),
   volume: Schema.NullOr(Schema.Number),
   stillages: Schema.NullOr(Schema.Int),
+  shipsTo: Schema.String,
+  usInvoiceOrigin: Schema.String,
+  usInvoiceMaker: Schema.String,
 });
 const decodeExtras = Schema.decodeUnknownEffect(Schema.Array(DetailExtra));
 
@@ -735,12 +752,21 @@ export class InvoiceStore extends Context.Service<
                  d.gross_weight::float8 AS "grossWeight", d.net_weight::float8 AS "netWeight",
                  d.volume::float8 AS volume,
                  CASE WHEN d.despatch_no IS NULL THEN NULL
-                      ELSE (SELECT count(DISTINCT dp.pallet_id)::int
-                            FROM despatch_lines dl
-                            JOIN despatch_pallets dp ON dp.despatch_line_id = dl.id
-                            WHERE dl.despatch_no = d.despatch_no)
+                      ELSE coalesce(d.pallet_count,
+                                    (SELECT count(DISTINCT dp.pallet_id)::int
+                                     FROM despatch_lines dl
+                                     JOIN despatch_pallets dp ON dp.despatch_line_id = dl.id
+                                     WHERE dl.despatch_no = d.despatch_no))
                  END AS stillages,
                  -- Kept at issue (the keep_invoice_account trigger); the account's until then.
+                 CASE WHEN i.bill_to IS NOT NULL
+                      THEN (SELECT coalesce(${sql.literal(ADDRESS_COUNTRY("k"))}, '')
+                            FROM jsonb_to_record(coalesce(i.ship_to, i.bill_to))
+                              AS k(country text, region text))
+                      WHEN da.id IS NULL THEN ${sql.literal(ADDRESS_COUNTRY("c"))}
+                      ELSE ${sql.literal(ADDRESS_COUNTRY("da"))} END AS "shipsTo",
+                 (SELECT us_invoice_origin FROM company_settings) AS "usInvoiceOrigin",
+                 (SELECT us_invoice_maker FROM company_settings) AS "usInvoiceMaker",
                  coalesce(i.bill_to, ${sql.literal(addressJson("c", "c.name"))}) AS "invoiceAddress",
                  CASE WHEN i.bill_to IS NOT NULL THEN i.ship_to
                       WHEN da.id IS NOT NULL
@@ -766,7 +792,16 @@ export class InvoiceStore extends Context.Service<
         const [summary] = yield* decodeSummaries([row]).pipe(Effect.orDie);
         const [extra] = yield* decodeExtras([row]).pipe(Effect.orDie);
         const [printed] = yield* decodePrinted([row]).pipe(Effect.orDie);
-        const lines = yield* decodeJsonLines(row.lines);
+        const stored = yield* decodeJsonLines(row.lines);
+        // What the customs of the United States asks of an invoice; a credit note is not one.
+        const toUnitedStates = extra!.shipsTo === "US" && summary!.type === "invoice";
+        const lines = stored.map(({ originCountry, boughtIn, ...line }) => ({
+          ...line,
+          originMarks:
+            toUnitedStates && !line.isCharge && line.partId !== null
+              ? originMarks({ originCountry, boughtIn }, extra!)
+              : [],
+        }));
         const creditNotes = yield* decodeJsonSummaries(row.creditNotes);
         const codes = yield* decodeJsonCodes(row.codes);
         const units = [...new Set(lines.map((l) => l.priceUnitCode))];
@@ -824,6 +859,10 @@ export class InvoiceStore extends Context.Service<
           netWeight: extra!.netWeight,
           volume: extra!.volume,
           stillages: extra!.stillages,
+          weightPerPallet:
+            toUnitedStates && extra!.grossWeight !== null && (extra!.stillages ?? 0) > 0
+              ? Math.round((extra!.grossWeight / extra!.stillages!) * 10) / 10
+              : null,
           lines: lines.map(({ taxSplit, ...line }) => ({
             ...line,
             taxParts: lineTaxParts({ ...line, taxSplit }, taxInfo).map((part) => ({

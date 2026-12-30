@@ -435,6 +435,15 @@ against what the customer was told and not against the last date we gave ourselv
 - **Told the customer.** Each move records whether the customer knows. A line or job due later
   than promised says "Promised 03/02/27, now 03/09/27 · Board late" and "Customer not told", with
   **Mark told** (`recordCustomerTold`), until it ships. RL One sends the customer nothing itself.
+- **Later than promised**, in the At risk panel (Dashboard and Planning), lists every open order
+  line and call-off due later than promised, whether we make it, buy it in or ship it from stock:
+  customers not told yet first, then soonest due (`MOVED_LINES`). It names whom to tell (the
+  person who ordered; the phone and email need `contacts.view`), the **next step** and whose job
+  it is (`setLateOrderStep`, kept per order line in `late_order_steps`; the order's History shows
+  each change).
+- **Will be late** and **Already late**, in the same panel, hold order lines without a job beside the
+  jobs (`lateLines` in `BriefRepo`): each names the PO it waits for and when that is expected, or that
+  it is made and not shipped.
 - **On time** (Shipping history, the morning numbers and the line's own result) is the ship date
   against the promise. "Late" work queues still go by the date now due.
 - Moves are kept in `order_date_changes`, one row a move. The migration that added it

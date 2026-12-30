@@ -50,7 +50,7 @@ README: what the area is for, its screens and its words.
 - [Sign in and sign out](general/sign-in-and-out.md): Sign in with your @rlpackaging.ca Microsoft 365 account, and sign out when you're done.
 - [Staff alerts](general/staff-alerts.md): Send a message, with pictures if you like, to everybody who uses RL One or only to the roles and people you pick, and see who has read it.
 - [Tax by province](general/tax-by-province.md): Set the sales tax code goods take when they are delivered to another province, the United States or another country, and what overrides it.
-- [User preferences](general/user-preferences.md): Set a user's default stock location, sales rep, rows to load at a time, print immediately and access hours.
+- [User preferences](general/user-preferences.md): Set a user's default stock location, sales rep, whether they are on the order desk, rows to load at a time, print immediately and access hours.
 - [Users and roles](general/users-and-roles.md): The admin screen listing everyone who has signed in, with their roles and status, and the Roles and Activity tabs.
 - [Waiting for access, disabled, or outside your hours](general/waiting-for-access.md): The three pages you see instead of RL One when you have no role yet, are disabled, or are outside your access hours.
 - [Waiting on you](general/waiting-on-you.md): The dashboard's work queues, what each count means, and the list each one opens.
@@ -246,6 +246,7 @@ README: what the area is for, its screens and its words.
 - [Order dies and plates (Tooling to order and tooling POs)](purchasing-stock/tooling-to-order.md): Create a tooling PO from a row (or several ticked rows) for the new dies and print plates won quotes need, with the supplier on file; attach the CAD or artwork while ordering, mark its revision and approve it; send the PO with the current, approved revision; check the die or plates against it when they arrive; and compare cost with the customer's charge.
 - [PO order book](purchasing-stock/po-order-book.md): Every purchase order line in one filterable list, with supplier acknowledgements, expected values and invoices.
 - [Print board orders](purchasing-stock/print-board-orders.md): See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one or a whole tab in one run.
+- [Print load tags](purchasing-stock/load-tags.md): Print the tag for any pallet, whatever it came from (bought in, counted, adjusted or split), or type one by hand, with or without a barcode.
 - [Print or send a purchase order](purchasing-stock/send-a-purchase-order.md): Email a PO to the supplier with its files, or print or download it, and record that it was sent and how.
 - [Purchase orders](purchasing-stock/purchase-orders.md): The purchase order list: what is open, due and overdue, value on order, and where new POs start.
 - [Purchasing reports](purchasing-stock/purchasing-reports.md): Outstanding POs, POs by supplier, unallocated purchase receipts, supplier price differences, landed costs (freight, duty, tariffs) and supplier returns, to filter, print and download.

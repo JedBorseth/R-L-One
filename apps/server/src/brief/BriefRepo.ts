@@ -9,7 +9,8 @@ import {
   type BriefDeliveryAtRisk,
   BriefFinishingLate,
   BriefJobSheet,
-  BriefMovedJob,
+  BriefLateLine,
+  BriefMovedLine,
   BriefOverdueJob,
   BriefOverduePurchaseOrder,
   type BriefOverloadedDay,
@@ -38,7 +39,9 @@ import {
   WORKS_ORDER_JOINS,
 } from "../production/rows.ts";
 import { NEXT_PLACE } from "../production/stepSql.ts";
-import { DATE_MOVE_JSON, MOVABLE_LINE } from "../sales/dateMoves.ts";
+import { EXPECTED_ON } from "../purchasing/expectedOn.ts";
+import { DATE_MOVE_JSON, MOVABLE_LINE, MOVED_LINES } from "../sales/dateMoves.ts";
+import { nextDueOn } from "../sales/deliveries.ts";
 import { ScheduleRepo } from "../transport/ScheduleRepo.ts";
 
 /** Job `w` is outstanding. */
@@ -85,8 +88,11 @@ const decodeOverdueJobs = Schema.decodeUnknownEffect(
 const decodeFinishingLate = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ ...BriefFinishingLate.fields, ...Total })),
 );
+const decodeLateLines = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ ...BriefLateLine.fields, ...Total })),
+);
 const decodeMoved = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ ...BriefMovedJob.fields, ...Total })),
+  Schema.Array(Schema.Struct({ ...BriefMovedLine.fields, ...Total, untold: Schema.Int })),
 );
 const decodeShortages = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ ...BriefBoardShortage.fields, ...Total })),
@@ -242,21 +248,70 @@ export class BriefRepo extends Context.Service<
         return listed(rows);
       });
 
-      /** Outstanding jobs whose order is due later than we first promised. */
-      const movedJobs = Effect.fn("BriefRepo.movedJobs")(function* (limit: number) {
+      /**
+       * Open order lines no outstanding job makes: those past the date of their next delivery on
+       * `asOf`, or, `ahead`, those due later whose goods are expected after they are due.
+       */
+      const lateLines = Effect.fn("BriefRepo.lateLines")(function* (
+        asOf: IsoDate,
+        limit: number,
+        ahead: boolean,
+      ) {
+        const late = ahead ? sql`po.expected_on - due.on_day` : sql`${asOf}::date - due.on_day`;
+        const rows = yield* sql`
+          SELECT count(*) OVER ()::int AS total, l.order_no AS "orderNo", l.line_no AS "lineNo",
+                 l.id AS "salesOrderLineId", so.customer_code AS "customerCode",
+                 c.name AS "customerName",
+                 coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
+                 p.part_no AS "partNo",
+                 coalesce(nullif(l.description, ''), p.description, '') AS description,
+                 (l.quantity - l.despatched_qty)::float8 AS outstanding,
+                 due.on_day::text AS "dueOn", l.rush,
+                 ${sql.literal(MOVABLE_LINE("l"))} AS "movableLineId", ${late} AS "daysLate",
+                 po.po_no AS "poNo", po.expected_on::text AS "expectedOn",
+                 (SELECT max(mw.wo_no) FROM works_orders mw
+                  WHERE mw.sales_order_line_id = l.id AND mw.status = 'complete') AS "madeWoNo"
+          FROM sales_order_lines l
+          JOIN sales_orders so ON so.order_no = l.order_no
+          JOIN customers c ON c.code = so.customer_code
+          JOIN parts p ON p.id = l.part_id
+          CROSS JOIN LATERAL (SELECT ${sql.literal(nextDueOn("l"))} AS on_day) due
+          LEFT JOIN LATERAL (
+            SELECT pol.po_no, ${sql.literal(EXPECTED_ON("pol"))} AS expected_on
+            FROM purchase_order_lines pol JOIN purchase_orders pox ON pox.po_no = pol.po_no
+            WHERE pol.sales_order_line_id = l.id AND pox.status = 'open'
+              AND pol.status IN ('open', 'part_received')
+            ORDER BY expected_on DESC, pol.po_no DESC LIMIT 1
+          ) po ON true
+          WHERE l.status = 'open' AND so.status = 'open' AND l.quantity > l.despatched_qty
+            AND l.id NOT IN (
+              SELECT coalesce(job_line_id(w.sales_order_line_id, w.split_from_wo_no), 0)
+              FROM works_orders w WHERE ${sql.literal(OUTSTANDING)})
+            AND ${
+              ahead
+                ? sql`due.on_day >= ${asOf}::date AND po.expected_on > due.on_day`
+                : sql`due.on_day < ${asOf}::date`
+            }
+          ORDER BY "daysLate" DESC, l.order_no, l.line_no LIMIT ${limit}
+        `.pipe(Effect.flatMap(decodeLateLines), Effect.orDie);
+        return listed(rows);
+      });
+
+      /** Order lines due later than we first promised, those nobody told the customer of first. */
+      const movedLines = Effect.fn("BriefRepo.movedLines")(function* (limit: number) {
         const rows = yield* sql`
           SELECT x.*, count(*) OVER ()::int AS total,
-                 (x."dateMove" ->> 'dueOn')::date - (x."dateMove" ->> 'promisedOn')::date
-                   AS "daysPastPromise"
-          FROM (
-            SELECT ${sql.literal(JOB_COLUMNS)} FROM ${sql.literal(WORKS_ORDER_FROM)}
-            WHERE ${sql.literal(OUTSTANDING)}
-              AND EXISTS (SELECT 1 FROM order_date_changes dc WHERE dc.sales_order_line_id = l.id)
-          ) x
-          WHERE x."dateMove" IS NOT NULL
-          ORDER BY x."dateMove" ->> 'dueOn', x."woNo" LIMIT ${limit}
+                 count(*) FILTER (WHERE x."dateMove" ->> 'customerToldOn' IS NULL) OVER ()::int
+                   AS untold
+          FROM (${sql.literal(MOVED_LINES)}) x
+          ORDER BY x."dateMove" ->> 'customerToldOn' IS NOT NULL, x."dateMove" ->> 'dueOn',
+                   x."orderNo", x."lineNo", x."callOffSeq"
+          LIMIT ${limit}
         `.pipe(Effect.flatMap(decodeMoved), Effect.orDie);
-        return listed(rows);
+        return {
+          ...listed(rows.map(({ untold: _, ...row }) => row)),
+          untold: rows[0]?.untold ?? 0,
+        };
       });
 
       /**
@@ -388,7 +443,7 @@ export class BriefRepo extends Context.Service<
                    AS description,
                  l.unit_code AS "unitCode", l.quantity::float8 AS quantity,
                  greatest(l.quantity - l.received_qty, 0)::float8 AS "outstandingQty",
-                 l.due_on::text AS "dueOn", ${asOf}::date - l.due_on AS "daysLate",
+                 ex.on_day::text AS "dueOn", ${asOf}::date - ex.on_day AS "daysLate",
                  l.acknowledged_at IS NOT NULL AS acknowledged,
                  coalesce(w.wo_no, lw.wo_no) AS "woNo",
                  coalesce(sol.order_no, wsol.order_no, po.sales_order_no) AS "orderNo"
@@ -403,9 +458,10 @@ export class BriefRepo extends Context.Service<
                                    AND lw.sales_order_line_id = l.sales_order_line_id
           LEFT JOIN sales_order_lines sol ON sol.id = l.sales_order_line_id
           LEFT JOIN sales_order_lines wsol ON wsol.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
+          CROSS JOIN LATERAL (SELECT ${sql.literal(EXPECTED_ON("l"))} AS on_day) ex
           WHERE l.status IN ('open', 'part_received') AND po.status = 'open'
-            AND l.due_on < ${asOf}::date
-          ORDER BY l.due_on, l.po_no, l.line_no LIMIT ${limit}
+            AND ex.on_day < ${asOf}::date
+          ORDER BY ex.on_day, l.po_no, l.line_no LIMIT ${limit}
         `.pipe(Effect.flatMap(decodePurchaseOrders), Effect.orDie);
         return listed(rows);
       });
@@ -481,7 +537,9 @@ export class BriefRepo extends Context.Service<
           {
             willBeLate: finishingLate(asOf, limit, true),
             overdue: overdueJobs(asOf, limit),
-            moved: movedJobs(limit),
+            willBeLateLines: lateLines(asOf, limit, true),
+            overdueLines: lateLines(asOf, limit, false),
+            moved: movedLines(limit),
           },
           { concurrency: "unbounded" },
         );

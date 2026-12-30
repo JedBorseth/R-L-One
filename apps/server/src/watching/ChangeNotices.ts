@@ -47,6 +47,8 @@ const RECORD_CHANGES: { readonly [Kind in CommentKind]: Readonly<Record<string, 
   purchaseOrder: {
     received: "Goods received",
     all_received: "Goods received. Completed",
+    received_direct: "Delivered to the customer by the supplier",
+    all_direct: "Delivered to the customer by the supplier. Completed",
     receipt_cancelled: "Goods receipt cancelled",
     complete: "Completed",
     cancelled: "Cancelled",
@@ -91,8 +93,22 @@ const ORDER_CHANGES: Readonly<
   not_delivered: { by: "despatch", say: (key) => `Came back, not delivered: BOL ${key}` },
   despatch_cancelled: { by: "despatch", say: (key) => `BOL ${key} cancelled: it did not ship` },
   goods_received: { by: "purchaseOrder", say: (key) => `Goods arrived on PO ${key}` },
+  goods_direct: {
+    by: "purchaseOrder",
+    say: (key) => `The supplier delivered PO ${key} to the customer`,
+  },
+  goods_late: {
+    by: "purchaseOrder",
+    say: (key) => `Goods on PO ${key} are now expected after the order is due`,
+  },
   receipt_cancelled: { by: "purchaseOrder", say: (key) => `Goods receipt cancelled on PO ${key}` },
   sample_made: { by: "spec", say: (key) => `Sample made on job ${key}` },
+};
+
+/** A receipt that finishes its PO: one change instead of the two noted. */
+const COMPLETED_BY: Readonly<Record<string, string>> = {
+  received: "all_received",
+  received_direct: "all_direct",
 };
 
 /** Which record leads a notification about several, most telling first. */
@@ -275,8 +291,8 @@ export class ChangeNotices extends Context.Service<
           const id = `${kind}:${key} ${about ?? ""}`;
           // The receipt that finishes a PO says both.
           const code =
-            kind === "purchaseOrder" && noted === "complete" && last.get(id)?.code === "received"
-              ? "all_received"
+            kind === "purchaseOrder" && noted === "complete"
+              ? (COMPLETED_BY[last.get(id)?.code ?? ""] ?? noted)
               : noted;
           last.set(id, {
             kind,

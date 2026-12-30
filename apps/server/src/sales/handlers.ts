@@ -148,6 +148,7 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
           return yield* Effect.orDie(orders.get(orderNo));
         }).pipe(visible(redactOrder)),
       recordCustomerTold: ({ changeId }) => amendments.customerTold(changeId),
+      setLateOrderStep: (input) => amendments.setLateStep(input),
       cancelOrderLine: ({ lineId, boardPo, boughtInPo, madeStock, repriceOtherLines }) =>
         orders
           .cancelLine(lineId, boardPo, boughtInPo, madeStock, repriceOtherLines)

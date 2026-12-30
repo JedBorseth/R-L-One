@@ -1,4 +1,5 @@
 import {
+  businessDate,
   DELIVERY_OUTCOME_LABELS,
   DespatchStatus,
   type DespatchSummary,
@@ -20,7 +21,15 @@ import { OneLine } from "@/components/one-line";
 import { LoadingRows } from "@/components/query-view";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
-import { date, dateTime, dateTimeForCsv, formatMoneyIn, qty } from "@/lib/format";
+import {
+  date,
+  dateTime,
+  dateTimeForCsv,
+  daysBetween,
+  formatMoneyIn,
+  qty,
+  todayIso,
+} from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { despatchHistoryPaging } from "@/rpc/despatch";
 import { type BolsViewProps, CustomerFilter, positive } from "./bols-search";
@@ -161,6 +170,38 @@ const withProblem = (all: ReadonlyArray<Column<DespatchSummary>>) => [
   ...all.slice(4),
 ];
 
+/** "Today", "1 day", "3 days": how long goods have waited for the customer. */
+const waitingText = (since: Date) => {
+  const days = daysBetween(businessDate(since), todayIso());
+  return days <= 0 ? "Today" : `${days} ${days === 1 ? "day" : "days"}`;
+};
+
+/** How long a pickup has been ready, in the list of those not collected. */
+const waitingColumn: Column<DespatchSummary> = {
+  header: "Waiting",
+  sort: (d) => d.readyForPickupAt?.getTime(),
+  csv: [
+    {
+      header: "Ready since",
+      value: (d) => d.readyForPickupAt && dateTimeForCsv(d.readyForPickupAt),
+    },
+    { header: "Waiting", value: (d) => d.readyForPickupAt && waitingText(d.readyForPickupAt) },
+  ],
+  cell: (d) =>
+    d.readyForPickupAt === null ? (
+      "—"
+    ) : (
+      <span title={`Ready since ${dateTime(d.readyForPickupAt)}`} className="font-medium">
+        {waitingText(d.readyForPickupAt)}
+      </span>
+    ),
+};
+const withWaiting = (all: ReadonlyArray<Column<DespatchSummary>>) => [
+  ...all.slice(0, 4),
+  waitingColumn,
+  ...all.slice(4),
+];
+
 /** Every BOL, newest first, a row each. */
 export function BolsView({ search, setSearch }: BolsViewProps) {
   return (
@@ -200,6 +241,12 @@ export function BolsView({ search, setSearch }: BolsViewProps) {
           options={[["open", "To deal with"]]}
           onChange={(problem) => setSearch({ problem })}
         />
+        <SelectFilter
+          label="Pickup"
+          value={search.pickup}
+          options={[["waiting", "Ready, not collected"]]}
+          onChange={(pickup) => setSearch({ pickup })}
+        />
       </FilterBar>
       <ClientOnly fallback={<LoadingRows />}>
         <Bols search={search} />
@@ -210,7 +257,7 @@ export function BolsView({ search, setSearch }: BolsViewProps) {
 
 function Bols({ search }: Pick<BolsViewProps, "search">) {
   const prices = useAccess().can("prices.view");
-  const { q, customer, status, order, from, to, proof, problem } = search;
+  const { q, customer, status, order, from, to, proof, problem, pickup } = search;
   const payload = useMemo(
     (): PagedPayload<"pageDespatches"> => ({
       ...(q ? { search: q } : {}),
@@ -221,8 +268,12 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
       ...(to ? { to: to as IsoDate } : {}),
       ...(proof === "missing" ? { missingProof: true } : {}),
       ...(problem === "open" ? { openProblem: true } : {}),
+      // The longest wait first: those the customer has most likely forgotten.
+      ...(pickup === "waiting"
+        ? { readyForPickup: true, sort: { by: "despatchDate" as const, desc: false } }
+        : {}),
     }),
-    [q, customer, status, order, from, to, proof, problem],
+    [q, customer, status, order, from, to, proof, problem, pickup],
   );
   const seen = prices ? columns : columnsWithoutPrices;
   const list = useInfiniteList("pageDespatches", payload, despatchHistoryPaging);
@@ -242,7 +293,13 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
             <DataTable
               rows={rows}
               exportAs="bols"
-              columns={problem === "open" ? withProblem(seen) : seen}
+              columns={
+                problem === "open"
+                  ? withProblem(seen)
+                  : pickup === "waiting"
+                    ? withWaiting(seen)
+                    : seen
+              }
               rowKey={(d) => d.despatchNo}
               linkRows
               empty="No BOLs match."

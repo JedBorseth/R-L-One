@@ -78,7 +78,10 @@ export const WorkQueues = Schema.Struct({
   stockBoardOrdersToPrint: Schema.NullOr(Schema.Int),
   /** Open board POs for jobs not printed or sent yet (`purchasing.edit`). */
   jobBoardOrdersToPrint: Schema.NullOr(Schema.Int),
-  /** Open PO lines due before `asOf` (`purchasing.edit`). */
+  /**
+   * Open PO lines expected before `asOf`: by the ETA the supplier gave, else the due date
+   * (`purchasing.edit`).
+   */
   latePurchaseOrderLines: Schema.NullOr(Schema.Int),
   /** Outstanding jobs with board held for them and none issued yet (`production.book`). */
   boardToIssue: Schema.NullOr(Schema.Int),
@@ -100,6 +103,8 @@ export const WorkQueues = Schema.Struct({
   palletsToCredit: Schema.NullOr(Schema.Int),
   /** Open orders to be paid for before they ship, with no payment recorded (`credit.override`). */
   ordersToPrepay: Schema.NullOr(Schema.Int),
+  /** Pickups packed and waiting for the customer (`despatch.edit` or `orders.edit`). */
+  pickupsWaiting: Schema.NullOr(Schema.Int),
   /** Customers' quote and order requests waiting for an answer (`estimating.edit`). */
   customerRequests: Schema.NullOr(Schema.Int),
   /** Quote requests with no quote sent yet: to be priced (`estimating.edit`). */
@@ -110,13 +115,17 @@ export const WorkQueues = Schema.Struct({
   myCrmTasksDue: Schema.NullOr(Schema.Int),
   /** Quotes sent and not yet won or lost: the customer's answer to chase (`estimating.edit`). */
   quotesAwaitingReply: Schema.NullOr(Schema.Int),
-  /** Sample requests still waiting for the customer's verdict (`estimating.edit`). */
-  samplesPending: Schema.NullOr(Schema.Int),
+  /** Samples asked for with no job making them yet (`estimating.edit`). */
+  samplesToMake: Schema.NullOr(Schema.Int),
+  /** Samples made and not sent to the customer yet (`estimating.edit`). */
+  samplesToSend: Schema.NullOr(Schema.Int),
+  /** Samples with the customer, waiting for their verdict (`estimating.edit`). */
+  samplesAwaitingReply: Schema.NullOr(Schema.Int),
   /** In-house steps of open jobs planned before `asOf` and not done (`production.edit`). */
   planArrears: Schema.NullOr(Schema.Int),
   /** Open jobs with no operations, so on no machine's plan (`production.edit`). */
   jobsWithoutRoute: Schema.NullOr(Schema.Int),
-  /** Open PO lines due on `asOf`: what goods in expects today (`purchasing.edit`). */
+  /** Open PO lines expected on `asOf`: what goods in expects today (`purchasing.edit`). */
   goodsDueToday: Schema.NullOr(Schema.Int),
   /** Supplier follow-ups raised at goods in and not cleared (`purchasing.edit`). */
   supplierFollowUps: Schema.NullOr(Schema.Int),
@@ -192,12 +201,15 @@ export const QUEUE_PERMISSIONS = {
   returnsToCredit: "invoices.credit",
   palletsToCredit: "invoices.credit",
   ordersToPrepay: "credit.override",
+  pickupsWaiting: ["despatch.edit", "orders.edit"],
   customerRequests: "estimating.edit",
   quoteRequestsToPrice: "estimating.edit",
   quoteRequestsLate: "estimating.edit",
   myCrmTasksDue: "sales.edit",
   quotesAwaitingReply: "estimating.edit",
-  samplesPending: "estimating.edit",
+  samplesToMake: "estimating.edit",
+  samplesToSend: "estimating.edit",
+  samplesAwaitingReply: "estimating.edit",
   planArrears: "production.edit",
   jobsWithoutRoute: "production.edit",
   goodsDueToday: "goods.receive",

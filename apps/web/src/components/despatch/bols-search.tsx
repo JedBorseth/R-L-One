@@ -13,6 +13,7 @@ export interface BolsSearch {
   readonly status?: "confirmed" | "cancelled" | undefined;
   readonly proof?: "missing" | undefined;
   readonly problem?: "open" | undefined;
+  readonly pickup?: "waiting" | undefined;
   readonly bol?: number | undefined;
   readonly style?: string | undefined;
   readonly late?: boolean | undefined;

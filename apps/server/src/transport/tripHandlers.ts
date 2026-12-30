@@ -28,6 +28,7 @@ const stopFor = <S extends TripStop>(user: StaffUser, stop: S): S =>
         callAheadNote: withoutContacts(stop.callAheadNote),
         deliveryInstructions: withoutContacts(stop.deliveryInstructions),
         orderInstructions: instructionsWithoutContacts(stop.orderInstructions),
+        driverNote: withoutContacts(stop.driverNote ?? ""),
         delivery: stop.delivery && deliveryWithoutContacts(stop.delivery),
         cameBack: stop.cameBack && deliveryWithoutContacts(stop.cameBack),
       };

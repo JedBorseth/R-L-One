@@ -105,8 +105,11 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
 - **Proof of delivery.** Once our driver has confirmed a delivery, its shipment says the day and who
   signed for it, and links to the signed proof (`/s/<token>/proof/<BOL>`, `getOrderStatusProof`):
   the customer's copy, the same picture that is emailed ([transport.md](transport.md)), with no
-  photo, location or driver's note. A refused delivery shows neither. A carrier's signed BOL that
-  staff scanned is not offered: it can carry anything written on it. The picture opens only for a
+  photo, location or driver's note. A refused delivery shows neither. A signed BOL that
+  staff uploaded can carry anything written on it, so it is offered only while **The customer can
+  open it from their order-status page** is ticked on the BOL (`despatch_proofs.customer_may_see`):
+  ticked to start on a new upload, except for goods a supplier shipped direct, and never on files
+  uploaded before the tick existed. Our driver's own receipt is never offered. It opens only for a
   BOL on an order the link shows, goes out as `no-store`, and every failure is the same "not
   available".
 - **Not leaked on.** The page sets `noindex` and `no-referrer`, so search engines skip it and
@@ -171,7 +174,7 @@ exist to draw those lines:
 | `quotes.view` | Quotes from specs. `estimating.view` shows specs and samples to the floor, the warehouse and an outside designer; quotes, with their prices and customers, need this, which only the office roles hold. |
 | `tooling.view`, `tooling.edit` | The die and plate register from jobs. Whoever keeps it can also add files to a spec (its CAD) without being able to change the spec or its other files (`ATTACHMENT_KIND_ACCESS.spec.upload`). |
 | `machines.edit` | Machines, operators' sign-ins and the floor's switches (sheet requests, problems and who they alert) from the rest of setup: the production office's. |
-| `goods.receive` | Receiving, and returning to the supplier, from buying (`purchasing.edit`): the warehouse books goods in without being able to raise or change a purchase order. Board goes to a job with `production.book` or `stock.edit`. |
+| `goods.receive` | Receiving, and returning to the supplier, from buying (`purchasing.edit`): the warehouse books goods in without being able to raise or change a purchase order. The one receipt `purchasing.edit` allows is of goods a supplier delivered straight to the customer, which add no stock (`directToCustomer`). Board goes to a job with `production.book` or `stock.edit`. |
 | `credit.edit` | A customer's credit status, orders paid before shipping, credit limit and payment terms from the rest of the account (`sales.edit`): `createCustomer` and `updateCustomer` refuse a change to those four without it, and the form shows them greyed out. |
 | `rates.edit` | What quotes are priced from (the quoting rate tables, board price books, board and roll grades, supplier prices and price changes, supplier contracts for outside processes, the exchange-rate refresh) from the rest of setup. The quoting settings stay `setup.edit`: they hold the approver list. |
 
@@ -214,11 +217,11 @@ built from the same panels, with the work that role acts on first:
 | Dashboard | For | Waiting on you | Then |
 | --- | --- | --- | --- |
 | Overview | Admin, Manager, Order desk, Read-only | every hand-off from quote to invoice | morning numbers, orders by stage, supplier on-time, late, orders taken, sales, load, needs attention, recent orders |
-| Sales | Sales / CSR | customer requests, my follow-ups due, quotes out, quotes and items to approve, orders to acknowledge, board decisions sent back | my orders this week (with each one's production stage), orders I'm following, quote follow-ups due, quotes ready to send, quote figures, orders taken, late, lead times, order intake, late orders and accounts on stop, recent orders |
-| Quoting | Quoting | quotes to approve, customer requests, items to approve, samples pending, quotes out | quote figures, orders taken, order intake, recent orders |
+| Sales | Sales / CSR | customer requests, my follow-ups due, quotes out, quotes and items to approve, orders to acknowledge, board decisions sent back, pickups waiting | my orders this week (with each one's production stage), orders I'm following, quote follow-ups due, quotes ready to send, quote figures, orders taken, late, at risk, lead times, order intake, late orders and accounts on stop, recent orders |
+| Quoting | Quoting | quotes to approve, customer requests, items to approve, samples to make, to send and out, quotes out | quote figures, orders taken, order intake, recent orders |
 | Production | Production / Planning | plan arrears, board decisions to make (if given `purchasing.decide`), jobs with no route, board to issue, jobs to book to stock, lines ready to ship | morning numbers, orders by stage, late, production load, parts below minimum, needs attention |
 | Shop floor | Shop floor | board to issue, jobs to book to stock | shortcuts to the machine tablet, bookings, planning board and jobs; late jobs, production load, morning numbers |
-| Purchasing | Purchasing, Warehouse / Shipping | board decisions to make, to process and sent back, jobs needing board, bought-in lines to order, goods due in today, PO lines overdue, supplier follow-ups, lines ready to ship, trips today, proofs of delivery missing | supplier on-time, parts below minimum, late, production load, needs attention |
+| Purchasing | Purchasing, Warehouse / Shipping | board decisions to make, to process and sent back, jobs needing board, bought-in lines to order, goods due in today, PO lines overdue, supplier follow-ups, lines ready to ship, trips today, pickups waiting, proofs of delivery missing | supplier on-time, parts below minimum, late, production load, needs attention |
 | Accounts | Accounts | invoices to issue and to post, supplier invoices to post | sales this month, to issue, the accounting period, accounts on stop, net sales, top customers |
 
 - **Several roles, several dashboards.** Someone holding more than one role gets a tab for

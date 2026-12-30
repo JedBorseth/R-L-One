@@ -30,9 +30,11 @@ import {
   DeliveryProblem,
   DeliveryTerms,
   DeliveryTermsInput,
+  DriverNoteInput,
   OrderInstructions,
   PastDelivery,
   RECEIPT_NOTE_MAX,
+  ShippingAnswers,
   StopDelivery,
 } from "./Delivery.ts";
 import { FreightLine, FreightLineInput } from "./Freight.ts";
@@ -75,6 +77,11 @@ export const DespatchableLine = Schema.Struct({
   creditStatus: Schema.NullOr(CreditStatus),
   /** Its order is to be paid for first and no payment is recorded: a BOL is refused. */
   prepaymentDue: Schema.Boolean,
+  /**
+   * Who gave the credit override that lets the customer's next shipment through although they are
+   * on stop; null when there is none, or nothing to let through.
+   */
+  stopOverriddenBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** The line's customer PO, or the order's when the line has none. */
   customerPo: Schema.String,
   /** Where the order delivers; null for the account's own address. */
@@ -154,6 +161,10 @@ export const DespatchableLine = Schema.Struct({
   dropShipPoNo: Schema.NullOr(RowId),
   /** The planned trip the order line is on, if any (`planOrderLines`). */
   tripNo: Schema.NullOr(RowId),
+  /** The customer, or where the line goes, must be told before it ships (`shippingRulesFor`). */
+  notifyBeforeShipping: Schema.Boolean,
+  /** They need the invoice before it ships. */
+  invoiceBeforeShipping: Schema.Boolean,
 });
 export type DespatchableLine = typeof DespatchableLine.Type;
 
@@ -195,6 +206,13 @@ export const DespatchPalletInput = Schema.Struct({
   quantity: Positive,
 });
 
+/** Pallets of one size in a consignment: `pallets` pallets of `quantity` each. */
+export const PalletGroup = Schema.Struct({
+  pallets: PositiveInt,
+  quantity: Positive,
+});
+export type PalletGroup = typeof PalletGroup.Type;
+
 export const DespatchLineInput = Schema.Struct({
   salesOrderLineId: RowId,
   quantity: Positive,
@@ -210,8 +228,10 @@ export const DespatchLineInput = Schema.Struct({
    * take the line's job pallets first, then free pallets of the part, oldest first.
    */
   pallets: Schema.optionalKey(Schema.Array(DespatchPalletInput).check(Schema.isMinLength(1))),
-  /** How many pallets the line went on (`nopallets`). */
+  /** How many pallets the line went on (`nopallets`). Defaults to `palletGroups`' pallets. */
   palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  /** The line's pallets by size: they must hold its quantity, and make its `palletCount`. */
+  palletGroups: Schema.optionalKey(Schema.Array(PalletGroup)),
   /**
    * The supplier ships it straight to the customer (a back-to-back despatch): no stock is
    * taken. Only for a line bought on a back-to-back PO that delivers to the customer.
@@ -224,13 +244,6 @@ export const DespatchLineInput = Schema.Struct({
   customerPo: Schema.optionalKey(Schema.String),
 });
 export type DespatchLineInput = typeof DespatchLineInput.Type;
-
-/** Pallets of one size in a consignment: `pallets` pallets of `quantity` each. */
-export const PalletGroup = Schema.Struct({
-  pallets: PositiveInt,
-  quantity: Positive,
-});
-export type PalletGroup = typeof PalletGroup.Type;
 
 export const CreateDespatchPayload = Schema.Struct({
   customerCode: AccountCode,
@@ -290,6 +303,9 @@ export const CreateDespatchPayload = Schema.Struct({
    * last stop. The trip must still be planned and the despatch go on our own truck.
    */
   tripNo: Schema.optionalKey(RowId),
+  ...ShippingAnswers,
+  /** For the driver alone, never printed on the BOL. Defaults to the ship-to's or customer's. */
+  driverNote: Schema.optionalKey(DriverNoteInput),
   lines: Schema.Array(DespatchLineInput).check(Schema.isMinLength(1)),
 });
 export type CreateDespatchPayload = typeof CreateDespatchPayload.Type;
@@ -345,8 +361,18 @@ export const DespatchLine = Schema.Struct({
   pallets: Schema.Array(DespatchPallet),
   /** How many pallets the line went on; null when not recorded. */
   palletCount: Schema.NullOr(Schema.Int),
+  /**
+   * How the quantity sits on them ("3 × 3,200, 1 × 3,204"): as typed, else from the stock pallets
+   * it was taken from when their number is the line's. Empty when not known.
+   */
+  palletGroups: Schema.Array(PalletGroup),
   /** The supplier shipped it straight to the customer: no stock was taken. */
   dropShip: Schema.Boolean,
+  /**
+   * The PO the supplier delivers a drop-ship on, while its line is still open: receiving it as
+   * delivered to the customer closes the line. Null once it is, and for goods from stock.
+   */
+  openSupplierPoNo: Schema.NullOr(RowId),
 });
 export type DespatchLine = typeof DespatchLine.Type;
 
@@ -419,6 +445,11 @@ export const ProofOfDelivery = Schema.Struct({
   /** The name of the member of staff who uploaded it. */
   uploadedBy: Schema.NullOr(Schema.String),
   uploadedAt: Schema.Date,
+  /**
+   * The customer may open it from their order-status page. Null for our driver's receipt: the
+   * customer gets a copy of their own, without the photo.
+   */
+  customerMaySee: Schema.NullOr(Schema.Boolean),
 });
 export type ProofOfDelivery = typeof ProofOfDelivery.Type;
 
@@ -435,6 +466,8 @@ export const UploadProofOfDeliveryPayload = Schema.Struct({
   contentType: ProofContentType,
   /** The file's bytes (base64 on the wire), at most `PROOF_MAX_BYTES`. */
   data: Schema.Uint8ArrayFromBase64,
+  /** Let the customer open it from their order-status page. Default false. */
+  customerMaySee: Schema.optionalKey(Schema.Boolean),
 });
 export type UploadProofOfDeliveryPayload = typeof UploadProofOfDeliveryPayload.Type;
 
@@ -535,16 +568,58 @@ export const DespatchDetail = Schema.Struct({
   delivery: Schema.NullOr(StopDelivery),
   /** Attempts not delivered, and records changed since, oldest first (`cameBack`). */
   pastDeliveries: Schema.Array(PastDelivery),
+  /**
+   * The pallets its invoice bills, at the orders' pallet prices; null when no order on it
+   * charges for pallets, or there is no invoice. "Correct BOL" uses it to say what a new count
+   * does to the invoice.
+   */
+  palletsBilled: Schema.NullOr(Schema.Number),
   /** The freight line its invoice bills; null when there is none (docs/transport.md). */
   freight: Schema.NullOr(FreightLine),
   /** What its commercial invoice for customs says; null when it ships within Canada. */
   customs: Schema.NullOr(DespatchCustoms),
   /** Emailing the proof of delivery to the customer, and the emails sent. */
   proofEmailing: ProofEmailing,
+  /** For the driver alone: on the trip sheet and in driver mode, never on the BOL or invoice. */
+  driverNote: Schema.String,
+  /** Whoever shipped it said the customer had been told, and had been sent the invoice. */
+  customerNotified: Schema.Boolean,
+  invoiceSentFirst: Schema.Boolean,
   /** Who said it is ready for the customer to pick up. */
   readyForPickupBy: Schema.NullOr(Schema.String),
 });
 export type DespatchDetail = typeof DespatchDetail.Type;
+
+const palletCountInput = Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)));
+
+/**
+ * What was typed wrong on a BOL, put right without cancelling it (docs/transport.md,
+ * "Correcting a BOL"). A field left out stays; null clears one. What shipped, and to whom,
+ * is not among them: that still takes a cancel, or a return.
+ */
+export const CorrectDespatchPayload = Schema.Struct({
+  despatchNo: DespatchNo,
+  /** Its invoice's date too, so refused once the invoice is issued. */
+  despatchDate: Schema.optionalKey(IsoDate),
+  grossWeight: Schema.optionalKey(Schema.NullOr(ShipmentMeasure)),
+  netWeight: Schema.optionalKey(Schema.NullOr(ShipmentMeasure)),
+  volume: Schema.optionalKey(Schema.NullOr(ShipmentMeasure)),
+  palletCount: Schema.optionalKey(palletCountInput),
+  /** Pallets of the BOL's own lines; a line left out stays. */
+  linePallets: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ despatchLineId: RowId, palletCount: palletCountInput })),
+  ),
+  /** The notes printed on the BOL; a pending invoice with the same notes follows. */
+  narrative: Schema.optionalKey(Schema.String),
+  /** The note for the driver; not printed, so it changes nothing the customer has. */
+  driverNote: Schema.optionalKey(DriverNoteInput),
+  /**
+   * Bill the new pallets on its pending invoice, and work its freight out again when the freight
+   * settings gave it. Ignored once the invoice is issued. Default false.
+   */
+  updateInvoice: Schema.optionalKey(Schema.Boolean),
+});
+export type CorrectDespatchPayload = typeof CorrectDespatchPayload.Type;
 
 /** What emailing a proof of delivery did: the despatch as it now stands, and the email's record. */
 export const ProofEmailed = Schema.Struct({
@@ -589,6 +664,8 @@ export const PageDespatchesPayload = Schema.Struct({
   missingProof: Schema.optionalKey(Schema.Boolean),
   /** Only BOLs whose delivery problem nobody has dealt with yet. */
   openProblem: Schema.optionalKey(Schema.Boolean),
+  /** Only customer pickups marked ready and not collected yet (delivered or signed for). */
+  readyForPickup: Schema.optionalKey(Schema.Boolean),
   sort: Schema.optionalKey(ListSort(despatchSorts)),
   ...PageRequest,
 });
@@ -743,6 +820,8 @@ export const DraftDespatchLineInput = Schema.Struct({
   /** As on `createDespatch`: omit for the earliest instalment owed, null for none. */
   callOffId: Schema.optionalKey(Schema.NullOr(RowId)),
   palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  /** As on `createDespatch`: the line's pallets by size. */
+  palletGroups: Schema.optionalKey(Schema.Array(PalletGroup)),
   /** The supplier ships it straight to the customer (back-to-back). */
   dropShip: Schema.optionalKey(Schema.Boolean),
   /** As on `createDespatch`: the customer's PO for a line that has none, saved straight away. */
@@ -774,6 +853,8 @@ export const CreateDraftDespatchPayload = Schema.Struct({
   palletGroups: Schema.optionalKey(Schema.Array(PalletGroup)),
   /** The trip whose drops it prepares; the BOL joins the trip when the draft is confirmed. */
   tripNo: Schema.optionalKey(RowId),
+  /** As on `createDespatch`. */
+  driverNote: Schema.optionalKey(DriverNoteInput),
   lines: Schema.Array(DraftDespatchLineInput).check(Schema.isMinLength(1)),
 });
 export type CreateDraftDespatchPayload = typeof CreateDraftDespatchPayload.Type;
@@ -800,6 +881,8 @@ export const DraftDespatchLine = Schema.Struct({
   unscheduled: Schema.Boolean,
   quantity: Schema.Number,
   palletCount: Schema.NullOr(Schema.Int),
+  /** How it is to sit on them, as typed. */
+  palletGroups: Schema.Array(PalletGroup),
   completeLine: Schema.Boolean,
   dropShip: Schema.Boolean,
   /** Of the line, what an invoice billed ahead and has not shipped: closed short, it is credited. */
@@ -851,6 +934,10 @@ export const DraftDespatch = Schema.Struct({
   netWeight: Schema.NullOr(Schema.Number),
   volume: Schema.NullOr(Schema.Number),
   palletGroups: Schema.Array(PalletGroup),
+  driverNote: Schema.String,
+  /** What confirming it asks for: the customer told, the invoice sent (`shippingRulesFor`). */
+  notifyBeforeShipping: Schema.Boolean,
+  invoiceBeforeShipping: Schema.Boolean,
   cancelReason: Schema.String,
   closedAt: Schema.NullOr(Schema.Date),
   deliveryAddress: Schema.NullOr(DespatchAddress),
@@ -895,6 +982,7 @@ export const ConfirmDraftDespatchPayload = Schema.Struct({
   grossWeight: Schema.optionalKey(ShipmentMeasure),
   netWeight: Schema.optionalKey(ShipmentMeasure),
   palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  ...ShippingAnswers,
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });
 export type ConfirmDraftDespatchPayload = typeof ConfirmDraftDespatchPayload.Type;
@@ -947,6 +1035,12 @@ export class DespatchRpcs extends RpcGroup.make(
     success: DespatchDetail,
     error: Schema.Union([NotFound, InvalidState]),
   }),
+  /** Fix the ship date, pallets, weights, volume or notes of a BOL not cancelled. */
+  Rpc.make("correctDespatch", {
+    payload: CorrectDespatchPayload,
+    success: DespatchDetail,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
   Rpc.make("setDespatchDelivery", {
     payload: SetDespatchDeliveryPayload,
     success: DespatchDetail,
@@ -985,6 +1079,15 @@ export class DespatchRpcs extends RpcGroup.make(
     payload: UploadProofOfDeliveryPayload,
     success: ProofOfDelivery,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Whether the customer can open the uploaded proof from their order-status page. Our driver's
+   * own receipt is refused: the customer already gets a copy of that, without the photo.
+   */
+  Rpc.make("setProofForCustomer", {
+    payload: { despatchNo: DespatchNo, customerMaySee: Schema.Boolean },
+    success: ProofOfDelivery,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   /**
    * Email the customer's copy of the proof of delivery (signature, never the photo) from

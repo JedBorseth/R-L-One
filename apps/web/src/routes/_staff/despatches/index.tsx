@@ -22,6 +22,8 @@ export const Route = createFileRoute("/_staff/despatches/")({
     proof: literal(["missing"] as const),
     /** "open": only BOLs whose delivery went wrong and nobody has dealt with yet. */
     problem: literal(["open"] as const),
+    /** "waiting": only customer pickups marked ready and not collected, oldest first. */
+    pickup: literal(["waiting"] as const),
     /** The shipped lines view's own filters. */
     bol: number,
     style: code,

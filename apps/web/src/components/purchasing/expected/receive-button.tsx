@@ -9,23 +9,26 @@ import { purchaseOrderAtom } from "@/rpc/purchasing";
 
 /**
  * Receive: books goods in against the line's purchase order, in the same dialog as the
- * purchase order's own Receive goods. Show it only to staff who may call `receiveGoods`.
+ * purchase order's own Receive goods. Show it only to staff with `goods.receive`, or, on a PO that
+ * delivers to the customer, who may call `receiveGoods`.
  */
 export function ReceiveButton({
   poNo,
   className,
   size = "default",
+  label = "Receive",
 }: {
   readonly poNo: number;
   readonly className?: string;
   readonly size?: "default" | "sm" | "lg";
+  readonly label?: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button size={size} className={cn(className)} onClick={() => setOpen(true)}>
         <PackageOpenIcon />
-        Receive
+        {label}
       </Button>
       {open && <ReceiveFor poNo={poNo} onClose={() => setOpen(false)} />}
     </>

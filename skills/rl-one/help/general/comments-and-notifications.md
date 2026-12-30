@@ -53,12 +53,12 @@ comment, and when something important happens to it:
 | Record | You're told when it's |
 | --- | --- |
 | Quote | submitted for approval, approved, sent back for changes, rejected, sent, won, lost, put back to draft |
-| Sales order | confirmed (its acknowledgement is marked sent), complete (nothing left to ship), cancelled, reopened; and as it goes through the plant: each of its jobs started and completed, each BOL shipped, delivered, delivered short or damaged, refused, not delivered, or cancelled; and goods bought for it arriving on a PO |
+| Sales order | confirmed (its acknowledgement is marked sent), complete (nothing left to ship), cancelled, reopened; and as it goes through the plant: each of its jobs started and completed, each BOL shipped, delivered, delivered short or damaged, refused, not delivered, or cancelled; goods bought for it arriving on a PO (a sundry PO entered for the order too) or delivered to the customer by the supplier; and a supplier's new date that is after the order is due |
 | Job | started, completed, cancelled, reopened |
 | Item | approved, marked dead |
 | BOL | delivered, delivered short or damaged, refused, not delivered, cancelled |
 | Trip | on the road, done |
-| Purchase order | goods received (each time some arrive), a receipt cancelled, completed, cancelled, reopened |
+| Purchase order | goods received (each time some arrive) or delivered straight to the customer, a receipt cancelled, completed, cancelled, reopened |
 | Invoice | issued, voided |
 | Customer | put on stop, taken off stop |
 | Supplier, goods received note, supplier invoice, return, CRM task | comments only |
@@ -122,7 +122,8 @@ Edge show an install button in the address bar.
 - Watching your customers' new orders covers orders staff enter from then on, not ones already
   there. It follows the customer's rep code on the day the order is entered.
 - **Customer requests**: when a customer asks for a quote or orders again from their status page,
-  the rep linked to the account and the order desk (Sales and Order desk staff not linked to a rep) are told, if
+  the rep linked to the account and the order desk (Sales and Order desk staff not linked to a rep, and
+  anyone with **Order desk** ticked in [User preferences](user-preferences.md)) are told, if
   they may accept it. Once someone answers it, the unread notifications go.
 - **Quote requests**: everyone in Quoting hears of a new one nobody is assigned to; whoever is
   assigned hears it is theirs, and that the price is due on the morning of the day; whoever recorded it

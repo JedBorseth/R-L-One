@@ -1596,6 +1596,34 @@ const purchaseColumns = (
       ]
     : []),
   { header: "Due", cell: (l) => (l.dueOn ? formatDate(l.dueOn) : dash), sort: (l) => l.dueOn },
+  // The date the supplier last gave, when it is not the one ordered for.
+  ...(lines.some((l) => l.outstandingQty > 0 && l.etaOn !== l.dueOn)
+    ? [
+        {
+          header: "Expected",
+          cell: (l: PurchaseOrderBookLine) =>
+            l.outstandingQty <= 0 || l.etaOn === null ? (
+              dash
+            ) : (
+              <span
+                className={cn(
+                  l.dueOn !== null && l.etaOn > l.dueOn && "text-warning-ink font-medium",
+                )}
+                title={
+                  l.etaSet
+                    ? l.etaConfirmed
+                      ? "The supplier confirmed this date"
+                      : "Not confirmed by the supplier"
+                    : undefined
+                }
+              >
+                {formatDate(l.etaOn)}
+              </span>
+            ),
+          sort: (l: PurchaseOrderBookLine) => l.etaOn,
+        },
+      ]
+    : []),
   {
     header: "Status",
     cell: (l) => <PoLineStatusBadge status={l.status} />,

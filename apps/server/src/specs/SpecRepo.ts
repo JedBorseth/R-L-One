@@ -71,6 +71,7 @@ import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { priceHistoryOf } from "./priceHistory.ts";
+import { SAMPLE_MAKING } from "./sampleSql.ts";
 import { moveVersionStock } from "./versionStock.ts";
 
 /** Which version a request names: the latest unless `versionNo` is given. */
@@ -2234,12 +2235,7 @@ export class SpecRepo extends Context.Service<
          HAVING count(*) = 1),
         (SELECT u.id FROM auth_user u WHERE u.id = current_setting('rlone.user_id', true)))`;
 
-      /** How far making sample `sa` has got, from its job `w` (domain `SpecSampleMaking`). */
-      const sampleMaking = sql`CASE
-        WHEN sa.sent_on IS NOT NULL THEN 'sent'
-        WHEN w.status = 'complete' THEN 'made'
-        WHEN w.wo_no IS NOT NULL THEN 'being_made'
-        WHEN sa.status = 'pending' THEN 'to_make' END`;
+      const sampleMaking = sql.literal(SAMPLE_MAKING);
 
       const sampleSelect = sql`
         SELECT sa.id, s.item_no AS "specNo", sa.sample_no AS "sampleNo",

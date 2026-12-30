@@ -21,7 +21,14 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
-import { DeliveryTerms, DeliveryTermsInput } from "./Delivery.ts";
+import {
+  CarrierDefaults,
+  CarrierDefaultsInput,
+  DeliveryTerms,
+  DeliveryTermsInput,
+  ShippingRules,
+  ShippingRulesInput,
+} from "./Delivery.ts";
 import { GeoPoint } from "./Geo.ts";
 import { ItemNo, ItemPrefix, ItemPrefixTaken } from "./ItemNumber.ts";
 import {
@@ -183,6 +190,10 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   deliveryRestrictions: DeliveryRestrictions,
   /** How its goods usually go, copied onto each despatch (docs/transport.md). */
   ...DeliveryTerms.fields,
+  /** What its carrier BOLs start with. */
+  ...CarrierDefaults.fields,
+  /** What has to happen before its goods leave, and what the driver should know. */
+  ...ShippingRules.fields,
   /**
    * Email the customer the signed proof of delivery when our driver confirms an all-good
    * delivery in driver mode (docs/transport.md, "Emailing the proof of delivery"). Off by
@@ -277,6 +288,8 @@ const CustomerFields = {
   deliveryInstructions: Schema.optionalKey(Schema.String),
   deliveryRestrictions: Schema.optionalKey(DeliveryRestrictions),
   ...DeliveryTermsInput,
+  ...CarrierDefaultsInput,
+  ...ShippingRulesInput,
   emailProofOfDelivery: Schema.optionalKey(Schema.Boolean),
   signedBolRequired: Schema.optionalKey(Schema.Boolean),
   location: Schema.optionalKey(Schema.NullOr(GeoPoint)),
@@ -564,9 +577,15 @@ export class DeliveryAddress extends Schema.Class<DeliveryAddress>("DeliveryAddr
   active: Schema.Boolean,
   /** Where it is on the map, for trip planning (docs/transport.md); null until set. */
   location: Schema.NullOr(GeoPoint),
+  /** What carrier BOLs to it start with; a blank takes the customer's. */
+  ...CarrierDefaults.fields,
+  /** What has to happen before goods leave for here, on top of what the customer asks. */
+  ...ShippingRules.fields,
 }) {}
 
 const DeliveryAddressFields = {
+  ...CarrierDefaultsInput,
+  ...ShippingRulesInput,
   name: Schema.optionalKey(Schema.String),
   shortName: Schema.optionalKey(Schema.String),
   addressLines: Schema.optionalKey(AddressLines(4)),

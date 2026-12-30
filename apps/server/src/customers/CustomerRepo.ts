@@ -210,7 +210,10 @@ export class CustomerRepo extends Context.Service<
                delivery_restrictions AS "deliveryRestrictions",
                delivery_method AS "deliveryMethod", delivery_window AS "deliveryWindow",
                freight_terms AS "freightTerms", call_ahead AS "callAhead",
-               call_ahead_note AS "callAheadNote",
+               call_ahead_note AS "callAheadNote", carrier_name AS "carrierName",
+               freight_bill_to AS "freightBillTo", freight_class AS "freightClass",
+               notify_before_shipping AS "notifyBeforeShipping",
+               invoice_before_shipping AS "invoiceBeforeShipping", driver_note AS "driverNote",
                email_proof_of_delivery AS "emailProofOfDelivery",
                signed_bol_required AS "signedBolRequired",
                CASE WHEN latitude IS NULL THEN NULL

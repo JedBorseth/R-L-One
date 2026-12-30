@@ -1171,8 +1171,10 @@ speed is set.
 
 **Move steps** moves a machine's steps, from a day on, to another machine or day in one save
 (`applyPlanMoves`), as when it breaks down; the old system moves jobs one at a time. **At risk**
-under the board and on the dashboard lists the jobs that will be late as planned and those that
-are (`jobsAtRisk`, the operations brief's own queries).
+under the board and on the dashboard lists the jobs that will be late as planned, those that
+are, and every order line later than promised (`jobsAtRisk`, the operations brief's own queries).
+Both late lists include the order lines no job is making: bought in, from stock, or made and not
+shipped. One will be late when its PO is expected after the line is due.
 
 ## A job can be put on hold
 
@@ -1307,7 +1309,10 @@ blind labels are the only two.
 
 Why: the floor folds the top of the label over and tucks it into the stack of material, so
 printing there is wasted, and nothing at RL Packaging scans pallets today (owner decision,
-2026-12-14). If scanning starts, the barcode goes back. RL Packaging prints labels on regular
+2026-12-14). If scanning starts, the barcode goes back. A **load tag** for a pallet no job made
+(`/stock/load-tags`: bought in, counted, adjusted or typed by hand) is the same label, and can carry
+a Code 128 barcode of the pallet number, or of the item when typed: off until ticked, for the odd
+customer or warehouse that scans. RL Packaging prints labels on regular
 office printers, not a label printer (go-live questionnaire E6, 2026-12-14), so a label fills
 a letter page instead of needing cutting down, and nothing sends ZPL. The owner needs RL's standard
 label and a generic one; customer formats may come later, and most customers that need their
@@ -1475,6 +1480,35 @@ happens; whether it should be is with the owner.
 Why: one despatch screen for everything that ships, and drop-ship without receiving stock RL
 never held (docs/quote-to-invoice-gaps.md 5.9). The PO line stays open until it is received
 or completed on the PO, as before.
+
+## A drop-shipped PO is received without stock
+
+**The old system** closes a PO line by receiving it, which puts the goods into stock, or by
+completing it by hand, which leaves no receipt. Neither fits goods the supplier took straight to the
+customer.
+
+**RL One** receives a PO that delivers to the customer as **Delivered straight to the customer**
+(`receiveGoods` with `directToCustomer`). The receipt closes the lines and is there for the
+supplier's invoice to be matched to, but makes no pallets and values no stock. The BOL's page offers
+it while the PO is still open. It is refused on a PO that delivers to us. As it adds no stock, whoever
+keeps the PO (`purchasing.edit`, so the Order desk) may record it as well as whoever receives goods. How supplier invoices are
+matched is unchanged and stays with the owner (questionnaire A5).
+
+Why: the audit of 2026-12-29 found drop-shipped POs either left on the late list or closed "short",
+which asked the buyer to chase goods the customer already had. Migration
+`20270212135123_office_follow_ups.sql`; `PurchasingRepo.receiveGoods`.
+
+## A late PO goes by the supplier's last date
+
+**The old system** has one due date on a PO line, and its chase list (`PCKe011`) goes by it.
+
+**RL One** locks the due date once the PO is sent and keeps the supplier's later date as the line's
+ETA (Expected deliveries). The chase list, the overdue and due-today queues, the order's page and
+the customer's status page all go by the ETA, else the due date (`EXPECTED_ON`). Supplier on-time
+still measures against the due date.
+
+Why: a buyer who had just been given a new date kept seeing the line as overdue, and the order it
+was for never learned of it. `apps/server/src/purchasing/expectedOn.ts`.
 
 ## Customer returns are recorded against the despatch
 
@@ -3655,7 +3689,7 @@ works-only order is next despatched there. `DespatchService.raiseInvoice`.
 ## Transport follows the reference app, not the old system's zones
 
 **The old system** has a transport module (drivers, vehicles, zones, post codes, delivery and
-collection trips) that RL Packaging has switched off. A despatch records its haulier as free
+collection trips) that RL Packaging has switched off. A despatch records its carrier as free
 text, and an account has a delivery code, a zone and delivery restrictions but no delivery
 method, window, freight terms or call-ahead.
 
@@ -3664,7 +3698,7 @@ method, window, freight terms or call-ahead.
 a carrier, or customer pickup), a delivery window (any time, morning, afternoon or set times),
 freight terms (prepaid, collect, third party) and whether to call ahead, with a note. A new
 despatch copies them, and they can be changed on the despatch; the despatch note prints them.
-The haulier stays as the carrier's name. Collection trips are trips of kind collection
+The free text stays as the carrier's name. Collection trips are trips of kind collection
 ("Collection trips are trips, planned, out or done", below); zones and post codes price
 freight ("Freight is off until the owner picks how", below).
 
@@ -3694,7 +3728,7 @@ receipt becomes the despatch's proof of delivery. It works without signal and se
 Why: the owner decided on 2026-12-15 to build transport, and wants RL One to follow the
 decisions made in rl-erp: most deliveries go on RL's own truck, some customers need a call
 before the truck arrives, and trips are planned by truck spots and weight rather than by zone.
-Despatches made before this read their method from the haulier text ("pickup" means pickup,
+Despatches made before this read their method from the carrier text ("pickup" means pickup,
 another name a carrier, none our truck). Migrations `20261229010100_delivery_terms.sql` and `20261229010330_driver_mode.sql`. The
 owner has yet to say whether BOLs should be made before the goods are loaded
 ([transport.md](transport.md), "Decisions still open"); until then the shipper ships the planned
@@ -4861,6 +4895,32 @@ classification, for one quote type or all of them, in place of the rate table's.
 Decided 2026-12-30 (owner delegated the choice): the margins are a setting, empty to begin with, so
 nothing changes until somebody types them; the figures are the owner's to set.
 
+## A customer can ask to be told, or invoiced, before goods leave
+
+**The old system** keeps such rules in the account's notes, which whoever ships has to read and
+remember. A note for the driver goes in the narrative, which prints on the receiver's copy.
+
+**RL One** keeps **Notify before shipping** and **Invoice before shipping** on the customer and on a
+delivery address, and won't ship until whoever ships ticks that it was done; the BOL keeps that they
+did. A **Driver only** note goes to the trip sheet and driver mode and is never printed on a BOL or
+an invoice ([transport.md](transport.md), "Before it ships").
+
+Why: the audit of the order desk's mail (2026-12) found goods sent before the customer's broker had
+the invoice, and notes for drivers read by the receiver. It is a tick rather than a check of the
+invoice, because the invoice is made with the BOL and most often sent by email.
+
+## Invoices for goods going to the United States say where they were made
+
+**The old system** prints no origin on an invoice; staff type it in the narrative.
+
+**RL One** prints it by itself on an invoice whose goods ship to a United States address: the origin
+("Product of Canada") and the maker ("Manufactured by …"), in the words kept on Setup > Company, and
+the weight per pallet (the BOL's gross weight over its pallets). An item whose Customs name another
+country says that country, goods bought in name no maker, and one bought in with no origin says
+nothing (`originMarks` in `packages/domain/src/Customs.ts`). It is on the customer's invoice, apart
+from the commercial invoice that prints with the BOL. The wording is looked up as the invoice is
+printed, so a reprint has today's. Credit notes and manual invoices say nothing.
+
 ## Waiting on a decision
 
 - **Partitions outside the four layouts** (Trello card 121). RL One quotes partitions slotted or
@@ -5544,7 +5604,9 @@ postponed counts as on time against the last date we gave.
 **RL One** keeps the day first promised, with why it moved and whether the customer has been told,
 and measures on-time shipping against it. A date the customer asked for, or one entered wrong, is a
 new promise ([sales.md](sales.md#moved-dates)). Orders moved later before this was built took their
-first due date as the promise, so past on-time figures can read lower than before.
+first due date as the promise, so past on-time figures can read lower than before. The At risk panel
+lists every line later than promised with its next step and whose job that is, so nobody has to
+remember whom to call.
 
 Decided 2026-12-30 (owner delegated the choice): the Production role may move a promised date too
 (`rescheduleDeliveries`, which takes `despatch.edit`), always with a reason, as must anyone who moves
