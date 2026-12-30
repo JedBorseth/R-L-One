@@ -36,7 +36,7 @@ test("orders a won partition's rolls in one action and receives them by weight",
 
   await page.goto(`/quotes/${quote.quoteNo}?tab=costing`);
   const panel = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Chipboard rolls to order" }),
+    has: page.getByRole("heading", { name: "Rolls to order" }),
   });
   await expect(panel).toBeVisible({ timeout: 30_000 });
   // Each roll shows what the job takes (MSF, lin ft) and what to order (tons, lb).

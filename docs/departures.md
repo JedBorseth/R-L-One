@@ -3314,7 +3314,8 @@ be completed, not removed. RL One keeps one customer ledger, so a ledger range a
 
 **RL One** keeps them with the system parameters (Setup › Document numbers), in calendar days.
 A new order line in order entry proposes the order date plus the sales lead time as its due date
-("A new order line is due from the order date", below), and a PO line saved without a due date
+("A new order line is due from the order date", below), as does an order raised by converting a
+quote, and a PO line saved without a due date
 gets today plus the purchase lead time. With 0, the order line is due on the order date and the
 PO line's due date stays blank.
 

@@ -29,7 +29,9 @@ stock view, job demand and the truck.
 ## Job demand
 
 `RollStockRepo.jobDemand`: open and in-progress jobs whose item's board grade (its mill grade,
-or its stock sheet's) is an active roll grade. `bestRollFit` lays the item's sheet across each
+or its stock sheet's) is an active roll grade. Converting a chipboard partition or sheeter quote
+gives its item that grade ([quoting.md](quoting.md), "The roll grade"). Board to order lists such
+a job until a roll is planned for it or issued to it. `bestRollFit` lays the item's sheet across each
 stocked width of the grade as many as fit, in rows down the roll, the sheet's width across and,
 unless the grade is directional, turned; the fit that takes least board wins (then less trim,
 then the narrower roll). The linear feet include the edge trim and a part row at the end. Roll

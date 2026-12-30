@@ -21,10 +21,13 @@ changing it needs `setup.edit` (Manager, Admin).
 
 1. Click **New roll grade**.
 2. **Code**: the grade exactly as items name their board grade (e.g. `ZZCHIP`). Open jobs on
-   items of that grade count as demand on the rolls.
+   items of that grade count as demand on the rolls. Name it as the quoting rates name the
+   chipboard or roll stock ("40pt chip" and "40 pt chipboard" match): converting a chipboard
+   partition or sheeter quote then puts it on the item.
 3. **Basis weight (lb per 1,000 sq ft)** and **Caliper (pt)** (thousandths of an inch, optional)
    from the mill's spec sheet.
-4. **Supplier**: where the grade comes from. Its widths are what that supplier's truck is built
+4. **Supplier**: where the grade comes from. Converting a quote needs it to add the grade to the
+   board list. Its widths are what that supplier's truck is built
    from.
 5. Tick **Directional** when sheets must follow the grain: RL One then never turns a sheet on the
    roll when it works out the best width.

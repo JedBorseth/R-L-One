@@ -307,7 +307,9 @@ kept their rates follows the quoting settings until you type one.
 - **Converted by AI, not checked yet** ([Check an AI conversion](check-an-ai-conversion.md)).
 - "Sent … and kept as the customer got it": a sent quote is locked except internal notes and
   requirements. Requote to change it.
-- "Price increase since this quote: +x%" with **Requote with the increase**.
+- "Price increase since this quote: +x%" with **Requote with the increase**. An old quote read in
+  from its letter shows it as a draft too, without the button: re-date or convert it with the
+  increase instead.
 - "Replaced by quote …" on an older version; "Converted to item … with order …" once converted.
 - "Someone else saved this quote while you were editing": your changes stay; **Load their
   version** to take theirs instead.

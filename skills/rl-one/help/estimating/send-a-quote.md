@@ -81,7 +81,10 @@ with who sent it, to whom and the prices that went; an emailed one says "Emailed
 - A quote with **No board price** at a quantity ticked to send can't be sent or marked won: type
   **Your $/MSF** for the board first ([Quote editor](quote-editor.md)).
 - A box with no length, width or depth can't be sent: the editor says which size is missing.
-- When the validity runs out the quote shows "Expired" and counts as expired on the list.
+- When the validity runs out the quote shows "Expired" and counts as expired on the list. Sending
+  it then warns that the old date goes out, and offers **Re-date to today** (a draft: its prices
+  are worked out again, so check them) or **Requote from today** (a sent quote: a new version at
+  the prices sent). With a price increase since, either can include it.
 - The customer says yes: [convert it](convert-a-quote.md). No: [mark it lost](mark-a-quote-lost.md).
 
 ## Coming from the old system

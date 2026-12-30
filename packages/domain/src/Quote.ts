@@ -403,7 +403,6 @@ export const QuotingSettingsValue = Schema.Struct({
   /** Offer the next quantity when it is within this % of a cheaper board tier. */
   nearBreakPct: NonNegative,
   defaultValidDays: PositiveInt,
-  leadTimeDays: PositiveInt,
   /**
    * Terms printed on the customer's quote, as typed: each line prints as its own line and a
    * blank line starts a new paragraph.
@@ -946,7 +945,8 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   emails: Schema.Array(QuoteEmail),
   /**
    * The customer's price increases since the quote date, for a sent, won or lost quote with a
-   * customer; null for a draft and when none has taken effect.
+   * customer, and for an old quote read in from its letter whatever its status; null for any
+   * other draft (saving prices it at today's costs) and when none has taken effect.
    */
   priceIncreaseSince: Schema.NullOr(QuotePriceIncrease),
   /** The open follow-up task raised when it was sent, if any. */
@@ -1192,7 +1192,10 @@ export const ConvertQuoteInput = Schema.Struct({
   palletQty: Schema.optionalKey(NonNegativeInt),
   /** The cutting die's number; omit for what the quote holds. */
   dieRef: Schema.optionalKey(Schema.String),
-  /** The spec's (and the order's) delivery address; omit for the customer's default. */
+  /**
+   * The spec's (and the order's) delivery address; omit for the quote's Ship to, else the
+   * customer's default. null for none.
+   */
   deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   /**
    * Buy the product in rather than make it (`receive_to_stock`: received into stock and
@@ -1220,12 +1223,25 @@ export const ConvertQuoteInput = Schema.Struct({
    * left out is not charged: the item and the order get none until someone adds it.
    */
   confirmedCharges: Schema.optionalKey(Schema.Record(Schema.String, NonNegative)),
+  /**
+   * Raise the item's break prices and the order's price by the customer's price increases
+   * since the quote date (`Quote.priceIncreaseSince`). Omit to keep the quote's prices;
+   * refused when there is no increase.
+   */
+  withIncrease: Schema.optionalKey(Schema.Boolean),
   /** Also raise a sales order for one break. */
   order: Schema.optionalKey(
     Schema.Struct({
       breakSeq: PositiveInt,
       /** Defaults to the break's quantity. */
       quantity: Schema.optionalKey(PositiveInt),
+      /**
+       * The break whose price to use when `quantity` is not one the quote priced: the largest
+       * below it, chosen by whoever converts, as order entry offers it. Without it an order
+       * between breaks is refused.
+       */
+      priceBreakSeq: Schema.optionalKey(PositiveInt),
+      /** Omit for today plus the sales lead time (System parameters), as order entry fills in. */
       requiredDate: Schema.optionalKey(IsoDate),
       customerOrderRef: Schema.optionalKey(Schema.String),
     }),
@@ -1333,6 +1349,26 @@ export class ConversionInnerBoard extends Schema.Class<ConversionInnerBoard>(
   matchingBoards: Schema.Array(BoardRef),
 }) {}
 
+/**
+ * The roll a chipboard partition or sheeter quote is cut from, and the roll grade (Setup >
+ * Roll grades) that matches it. The item carries it as its board, which is how roll demand
+ * finds its jobs.
+ */
+export const ConversionRollGrade = Schema.Struct({
+  /** As the quote names it. */
+  quoted: Schema.String,
+  /** The active roll grade it matches; null when none does. */
+  code: Schema.NullOr(Schema.String),
+  /** The grade's supplier. */
+  supplierCode: Schema.NullOr(AccountCode),
+  /**
+   * No supplier's board grade carries the roll grade yet: converting adds it to the board list
+   * from the grade's supplier.
+   */
+  adds: Schema.Boolean,
+});
+export type ConversionRollGrade = typeof ConversionRollGrade.Type;
+
 /** What converting a quote will write, and what the convert dialog must ask for. */
 export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>(
   "QuoteConversionPreview",
@@ -1346,6 +1382,8 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   boardRequired: Schema.Boolean,
   /** That board, to fill in "Add it to the board list" when no RL One grade matches it. */
   board: Schema.NullOr(BoardSpec),
+  /** For a job cut from rolls; null for one cut from board. */
+  rollGrade: Schema.NullOr(ConversionRollGrade),
   /** Boards that match first, then every other active board. */
   boards: Schema.Array(ConversionBoard),
   /** The board conversion uses when none is picked. */

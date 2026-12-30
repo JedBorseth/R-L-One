@@ -1,12 +1,10 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { OrderItem, OrderLinePreview } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { describeError } from "@/lib/errors";
 import { addDays, todayIso } from "@/lib/format";
-import { leadTimesAtom } from "@/rpc/setup";
+import { useSalesLeadDays } from "@/lib/sales-lead-days";
 import {
   awaitsPrice,
   type ChargeDraft,
@@ -47,8 +45,7 @@ export function useEntryLines(orderDate?: string) {
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The sales lead time (PCKs014) is added to the order date to propose a new line's due date.
-  const leadTimes = useAtomValue(leadTimesAtom);
-  const salesDays = AsyncResult.isSuccess(leadTimes) ? leadTimes.value.salesDays : 0;
+  const salesDays = useSalesLeadDays() ?? 0;
   const base = orderDate !== undefined && isDate(orderDate) ? orderDate : todayIso();
   const proposedDue = addDays(base, salesDays);
   /** Lines whose due date is still the proposed one, so it follows the order date. */

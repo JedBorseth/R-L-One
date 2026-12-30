@@ -25,7 +25,6 @@ import { dashboardSummaryQuery } from "@/rpc/dashboard";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey } from "@/rpc/orders";
 import { myQuoteFollowUpsAtom, readyToSendQuery } from "@/rpc/quotes";
-import { quotingSetupAtom } from "@/rpc/quoting-setup";
 import { leadTimesAtom } from "@/rpc/setup";
 
 /*
@@ -352,18 +351,16 @@ function QuoteRow({
 }
 
 /**
- * The lead times to promise: the days a new order line is proposed due in (Setup › Document
- * numbers), the lead time printed on quotes (quoting settings), and how busy the plant is.
+ * The lead times to promise: the days a new order line, and an order raised from a quote, is
+ * proposed due in (Setup › Document numbers), and how busy the plant is.
  */
 export function LeadTimesPanel({ today }: { readonly today: string }) {
   const { canCall } = useAccess();
   const leadResult = useAtomValue(leadTimesAtom);
-  const setupResult = useAtomValue(queryIf(canCall("getQuotingSetup"), () => quotingSetupAtom));
   const dailyResult = useAtomValue(
     queryIf(canCall("dashboardSummary"), () => dashboardSummaryQuery(today)),
   );
   const lead = AsyncResult.isSuccess(leadResult) ? leadResult.value : undefined;
-  const setup = AsyncResult.isSuccess(setupResult) ? setupResult.value : undefined;
   const daily = AsyncResult.isSuccess(dailyResult) ? dailyResult.value : undefined;
   return (
     <Panel
@@ -392,7 +389,7 @@ export function LeadTimesPanel({ today }: { readonly today: string }) {
       ) : !lead ? (
         <ListSkeleton />
       ) : (
-        <dl className="grid gap-4 sm:grid-cols-3" aria-label="Lead times">
+        <dl className="grid gap-4 sm:grid-cols-2" aria-label="Lead times">
           <Figure
             label="New orders"
             value={lead.salesDays > 0 ? plural(lead.salesDays, "day", "days") : "Not set"}
@@ -411,13 +408,6 @@ export function LeadTimesPanel({ today }: { readonly today: string }) {
               )
             }
           />
-          {setup !== null && (
-            <Figure
-              label="On quotes"
-              value={setup ? plural(setup.settings.leadTimeDays, "day", "days") : <ValueSkeleton />}
-              detail="Printed on the customer's quote"
-            />
-          )}
           {daily !== null && (
             <Figure
               label="In the plant"

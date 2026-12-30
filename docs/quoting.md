@@ -526,7 +526,8 @@ A won or lost quote is requoted the same way instead of being reopened (`setQuot
 accepts `draft` for the API).
 
 - *The increase since a quote* (`Quote.priceIncreaseSince`, rl-erp's `incForQuote`): for a
-  sent, won or lost quote with a customer, every approved customer increase for that customer
+  sent, won or lost quote with a customer, and for an old quote read in from its letter
+  (`aiConversion`) even as a draft, since it holds the letter's prices, every approved customer increase for that customer
   whose effective date is after the quote date and on or before today, each at that customer's
   %, compounded in date order. An increase still waiting for its date does not count yet, and an
   undone one is a draft again and never counts (docs/departures.md, "Price increases
@@ -538,7 +539,14 @@ accepts `draft` for the API).
   replaced, shows "Price increase since this quote: +x% (from date)", what a reorder would cost
   now at the quantity won (else the largest break), and **Requote with the increase**, which
   opens the requote dialog with reason "Price increase" and the increase picked. The quote
-  itself is unchanged.
+  itself is unchanged. An old quote read in as a draft shows it without the button.
+- *Converting.* The convert dialog names the increases and offers **Convert with the increase**,
+  unticked: `withIncrease` raises the item's breaks and the order's price by the same factor,
+  each rounded once, and the item's internal notes say so. The quote keeps its own prices.
+- *Expired quotes.* Sending, printing or converting a draft or sent quote past its valid-until
+  date warns that the old date prints and offers today's (`ExpiredNotice`): a draft is dated today
+  in place, which reprices it like any save; a sent quote gets a new version at the prices sent.
+  Either can take the increase since. Nothing is refused.
 - *The history* (Records → Versions; rl-erp's "Quote history", owner's request in round 26).
   Each version shows the date it was quoted and the date it was sent, its reason ("First
   quote" for the first), its prices and its status. The version the customer approved (won) is
@@ -668,9 +676,11 @@ spec's quantity breaks (cost per 1000 and price each, price pinned), one-time ch
 charges, the route from `toSpec().route` where a rate row names a machine, and the sheets to
 order, layout and scores as internal notes (for the office, never printed). Optionally it raises a sales order for one break with
 the existing order service, with the customer's PO from the dialog (editable later on the
-order). The order is priced from the break its quantity falls in (`breakForQuantity`: the
-largest quoted quantity at or below it), not the break picked in the dialog, so a smaller
-quantity never takes a larger break's price; a quantity under the smallest break is refused.
+order). It is priced and dated by order entry's rules ([sales.md](sales.md)): a quantity the
+quote priced takes that break's price (`quotedPriceFor`); one between breaks has no price, and is
+refused unless whoever converts chose the break below it (`order.priceBreakSeq`, the dialog's
+**Use quoted break of 2,500**), never the larger break's; one under the smallest break is
+refused. With no required date it is due today plus the sales lead time.
 The quote keeps the spec and order numbers.
 
 So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to 1.6,
@@ -685,8 +695,15 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
   board nobody has entered), the preview carries the quoted `board` and the dialog offers **Add
   it to the board list**, filled in from the quote, to staff with `setup.edit`: `addBoard` with
   `onlyMissing`, which makes the grade and the supplier's price and leaves a price already
-  listed alone. The new grade is then picked; the quote's price does not change. Kits, chipboard partitions (bought as rolls) and sheeter
-  quotes need none.
+  listed alone. The new grade is then picked; the quote's price does not change. Kits need none.
+- **The roll grade.** A chipboard partition or a sheeter quote is cut from a roll
+  (`SpecDraft.rollGrade`, as the quote names it). It is matched to an active roll grade by code
+  (`rollGradeNamed`, `stock/rollGrades.ts`: the same name, else the only one that differs just in
+  case, spacing and chip or chipboard), and the item takes a supplier's board grade of that name,
+  the roll grade's own supplier first. That is how its jobs count in roll demand, take a roll on
+  the job and reach Board to order and board decisions. Where no board grade has the name yet,
+  converting adds one from the roll grade's code, weight and supplier. The dialog says so, and
+  warns when no roll grade matches; the quote still converts.
 - **Style, packing, die and print.** The RL One style whose number or name matches the quote's
   style (RSC is 0201, HSC 0200, FOL 0203, ...), on the board's flute; the joint and closure
   where the quote says (flat work has no joint; glued or stapled boxes are closed that way);
@@ -705,7 +722,7 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
   notes; before, every converted job's docket carried a block of notes repeating them (old
   system: job notes are 4 lines of 30 characters). The spec page links back to the quote
   (`listQuotes` by `specNo`).
-- **Delivery.** The address picked in the dialog, else the customer's default address; the
+- **Delivery.** The address picked in the dialog, else the quote's Ship to, else the customer's default address; the
   order raised with it ships there. The dialog shows the customer's credit status and raises
   no order for an account on stop.
 - **Bought in.** "Buy it in" makes a bought-in spec (receive to stock, or the supplier ships)
@@ -1227,13 +1244,16 @@ converts the weight to the area and length it holds.
   the price is per ton of 2,000 lb, so the value is lb ÷ 2,000 × $/ton and a received roll is
   costed at $/ton ÷ 2,000 per lb. Roll lines take no job: received rolls go to free stock.
   Purchasing's **New roll PO** orders rolls for stock in tons, MSF or linear feet.
+- **From a won sheeter quote.** The sheeter engine lists its roll the same way, across the same
+  widths, at the quote's own lb/MSF and $/ton; a laminated piece takes two sheets.
 - **From a won partition.** The partition engine lays chipboard across the roll width that
   trims least (`rollWidths`, 36, 42 and 48 in by default) and `SpecDraft.rolls` lists the rolls
   for a column (width, sheets, linear feet, MSF at the roll's full width whatever the sheet is
   trimmed to, and the rates' lb/MSF and $/ton).
   `rollNeeds` (PurchasingRpcs, `RollPurchasing`) re-runs a won quote's engine for one break
   (the ordered break by default) and groups the lines by grade and width, matching each to the
-  roll part of that grade and width with its free stock and stock on order.
+  roll part of that grade and width with its free stock and stock on order. The grade is the
+  item's roll grade, else the one the quote's roll stock matches, else as the quote names it.
   `raiseRollPurchaseOrder` turns them into one roll PO: each roll's MSF is converted to pounds
   at its part's basis weight (the rates' when RL One adds the part), at the rates' $/ton unless
   a price is given. The won quote's page and the spec made from it show the rolls with

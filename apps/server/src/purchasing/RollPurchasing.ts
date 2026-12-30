@@ -24,6 +24,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
+import { type RollGradeRow, rollGradeNamed } from "../stock/rollGrades.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { supplierCurrency } from "./buyingRate.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
@@ -51,6 +52,9 @@ const RollPartRow = Schema.Struct({
   onOrderLbs: Schema.Number,
 });
 const decodeQuoteNos = Schema.decodeUnknownEffect(Schema.Array(QuoteNoRow));
+const decodeGrades = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ grade: Schema.String })),
+);
 const decodeQuantities = Schema.decodeUnknownEffect(Schema.Array(QuantityRow));
 const decodeRollParts = Schema.decodeUnknownEffect(Schema.Array(RollPartRow));
 
@@ -102,7 +106,7 @@ const groupRolls = (rolls: ReadonlyArray<RollOrder>) => {
 
 /**
  * Chipboard roll purchasing (rl-erp CONTRACT-10 round 22, "Create roll PO"): the rolls a
- * won chipboard partition quote needs, and a board PO for them in one action. Rolls are
+ * won chipboard partition or sheeter quote needs, and a board PO for them in one action. Rolls are
  * bought by the ton and go to general stock; each roll part's width and basis weight turn
  * the MSF the job needs into pounds to order.
  */
@@ -172,6 +176,31 @@ export class RollPurchasing extends Context.Service<
           Effect.map((rows) => rows[0]),
         );
 
+      /**
+       * The roll grade to buy: the one the item was given when the quote was converted (or
+       * since), else the one the quote's roll stock matches, so its rolls are the roll parts
+       * its jobs count against. Null when neither is a roll grade.
+       */
+      const gradeToBuy = Effect.fn("RollPurchasing.gradeToBuy")(function* (
+        specNo: string | null,
+        quoted: string,
+      ) {
+        const [item] =
+          specNo === null
+            ? []
+            : yield* sql`
+                SELECT g.code AS grade
+                FROM specs s
+                JOIN spec_versions v ON v.spec_id = s.id
+                JOIN supplier_materials sm ON sm.id = v.supplier_material_id
+                JOIN materials m ON m.id = sm.material_id
+                JOIN roll_grades g ON g.active AND lower(g.code) = lower(m.grade)
+                WHERE s.item_no = ${specNo}
+                ORDER BY v.version_no DESC LIMIT 1
+              `.pipe(Effect.flatMap(decodeGrades), Effect.orDie);
+        return yield* rollGradeNamed(sql, item?.grade ?? quoted);
+      });
+
       const needs = Effect.fn("RollPurchasing.needs")(function* (input: RollSourceInput) {
         const quoteNo = yield* quoteNoOf(input);
         const quote = yield* quotes.get(quoteNo);
@@ -229,18 +258,21 @@ export class RollPurchasing extends Context.Service<
           return yield* new InvalidState({
             entity: "Quote",
             key,
-            message: "The quote needs no chipboard rolls: only chipboard sheeted off the roll does",
+            message:
+              "The quote needs no rolls: only a chipboard partition or a sheeter quote is cut from them",
           });
         }
 
         const rolls: Array<RollNeed> = [];
         for (const g of groups) {
-          const part = yield* rollPart(g.grade, g.rollWidthIn);
-          const lbPerMsf = part?.lbPerMsf ?? g.lbPerMsf;
+          const setUp: RollGradeRow | null = yield* gradeToBuy(quote.specNo, g.grade);
+          const grade = setUp?.code ?? g.grade;
+          const part = yield* rollPart(grade, g.rollWidthIn);
+          const lbPerMsf = part?.lbPerMsf ?? setUp?.lbPerMsf ?? g.lbPerMsf;
           const lbs = Math.ceil(g.msf * lbPerMsf);
           rolls.push(
             new RollNeed({
-              grade: g.grade,
+              grade,
               rollWidthIn: g.rollWidthIn,
               pieces: g.pieces,
               sheets: g.sheets,

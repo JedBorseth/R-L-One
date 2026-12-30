@@ -37,7 +37,7 @@ or remove panels with **Customize** ([Your dashboard](dashboard.md)).
 | Quote figures | Drafts in progress, Waiting on customer, Weighted pipeline, Win rate, Needs my approval | Sales, Quoting |
 | Quote follow-ups | Your sent quotes due a chase today or earlier, in two groups: first follow-up and second follow-up (below) | Sales |
 | Ready to send | Your draft quotes (or everyone's) that are priced and approved, or don't need approval, and not marked sent yet (below) | Sales |
-| Lead times | New orders' lead time, the lead time on quotes, and the jobs in the plant (below) | Sales |
+| Lead times | New orders' lead time, and the jobs in the plant (below) | Sales |
 | Shortcuts | Big buttons: Machine tablet, Bookings, Planning board, Jobs | Shop floor |
 
 ## Orders by stage
@@ -126,7 +126,6 @@ Click a row to open the quote and send it (**Send 4 prices**). **View all** open
 - **New orders**: the sales lead time from [Lead times](lead-times.md), with the due date an
   order taken today gets. "Not set" when it is 0: due dates are then typed on each order. The
   line under it says to set it on Setup → Document numbers, as a link for Admin and Manager.
-- **On quotes**: the lead time printed on the customer's quote (quoting settings).
 - **In the plant**: open and running jobs, and how many are past due, to judge how busy the
   plant is.
 - The line under the title says when the lead times were last set; **Change** (Admin, Manager)

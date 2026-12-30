@@ -3,6 +3,7 @@ import type { Quote } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, ArrowRightIcon, XIcon } from "lucide-react";
+import { ExpiredNotice } from "@/components/quotes/expired-notice";
 import { QuoteCustomerCopy } from "@/components/quotes/pdf/quote-pdf-view";
 import { MAX_PRINT_QUOTES } from "@/components/quotes/workflow/print-limit";
 import {
@@ -97,6 +98,9 @@ function QuotesPrintPage() {
                   back={<BackToQuotes />}
                   actions={<MarkSentButton quotes={quotes} />}
                 >
+                  {quotes.map((q) => (
+                    <ExpiredNotice key={q.quoteNo} quote={q} />
+                  ))}
                   <ItemsBar quotes={quotes} />
                 </QuoteCustomerCopy>
               );

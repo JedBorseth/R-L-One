@@ -859,8 +859,8 @@ export class SupplierPartPrice extends Schema.Class<SupplierPartPrice>("Supplier
 }) {}
 
 /**
- * One roll a won chipboard partition needs (rl-erp CONTRACT-10 round 22): the engine's roll
- * lines for one quantity break, grouped by grade and roll width. The partition engine picks
+ * One roll a won chipboard partition or sheeter quote needs (rl-erp CONTRACT-10 round 22): the engine's roll
+ * lines for one quantity break, grouped by grade and roll width. The engine picks
  * the roll width that wastes least across each piece's layout; quantities are converted to
  * pounds and tons at the matching roll part's basis weight, else the quote's.
  */
@@ -876,7 +876,7 @@ export class RollNeed extends Schema.Class<RollNeed>("RollNeed")({
   lbPerMsf: Schema.Number,
   lbs: Schema.Number,
   tons: Schema.Number,
-  /** CAD per ton from the partition rates. */
+  /** CAD per ton from the partition rates, or the sheeter quote. */
   quotedPerTon: Schema.Number,
   /** The active roll part of this grade and width; `null` = raising the PO adds one. */
   partId: Schema.NullOr(RowId),
@@ -1770,7 +1770,7 @@ export class PurchasingRpcs extends RpcGroup.make(
     success: GoodsReceipt,
     error: Schema.Union([NotFound, InvalidState]),
   }),
-  /** The chipboard rolls a won partition quote, or its spec, needs. */
+  /** The rolls a won chipboard partition or sheeter quote, or its spec, needs. */
   Rpc.make("rollNeeds", {
     payload: RollSource,
     success: RollNeeds,
@@ -1785,7 +1785,7 @@ export class PurchasingRpcs extends RpcGroup.make(
     payload: {
       ...RollSource,
       supplierCode: AccountCode,
-      /** In the supplier's currency; defaults to the partition rates' price, converted from CAD. */
+      /** In the supplier's currency; defaults to the quote's price, converted from CAD. */
       pricePerTon: Schema.optionalKey(NonNegative),
       dueOn: Schema.optionalKey(IsoDate),
       notes: Schema.optionalKey(Schema.String),

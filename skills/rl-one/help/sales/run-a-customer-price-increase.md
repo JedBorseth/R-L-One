@@ -81,4 +81,4 @@ spec status, stock and date. The old system changed prices at once and for good.
 
 - [Price increases](price-increases.md)
 - [Print price increase letters](price-increase-letters.md)
-- [Quotes](../estimating/quotes-list.md): a requote can carry the increase.
+- [Quotes](../estimating/quotes-list.md): a requote, or converting the quote, can carry the increase.

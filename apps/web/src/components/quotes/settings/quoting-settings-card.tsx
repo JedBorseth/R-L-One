@@ -313,13 +313,6 @@ export function QuotingSettingsCard({
               min={1}
             />
             <NumberInput
-              label="Lead time"
-              value={draft.leadTimeDays}
-              onChange={(v) => v !== null && v >= 1 && set("leadTimeDays", Math.round(v))}
-              suffix="days"
-              min={1}
-            />
-            <NumberInput
               label="Over or under"
               hint="Quantities may run this much over or under an order (on acknowledgements)"
               value={draft.overUnderPct}

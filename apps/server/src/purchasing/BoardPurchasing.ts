@@ -63,6 +63,15 @@ export interface RaiseJobBoardInput {
   readonly notes?: string;
 }
 
+/**
+ * Job `w` is cut from a roll someone planned for it or issued to it, so it is not waiting for
+ * sheets to be bought. Rolls are kept in pounds, not sheets, so they are not part of the cover.
+ */
+const ROLL_FOR_JOB = `(EXISTS (SELECT 1 FROM job_rolls jr
+    WHERE jr.wo_no = w.wo_no AND jr.used_at IS NULL)
+  OR coalesce((SELECT sum(ri.quantity) FROM material_issues ri JOIN parts rp ON rp.id = ri.part_id
+    WHERE ri.wo_no = w.wo_no AND rp.kind = 'roll'), 0) > 0)`;
+
 const JobRow = Schema.Struct({
   worksOrderNo: Schema.Int,
   salesOrderNo: Schema.NullOr(Schema.Int),
@@ -632,6 +641,8 @@ export class BoardPurchasing extends Context.Service<
             -- A job run on rack trim has its board: it is not short (named jobs still are
             -- proposed for).
             ${woNos === undefined ? sql`AND NOT ${sql.literal(RACK_TRIM)}` : sql``}
+            -- Nor is one with a roll planned or issued to it (docs/roll-stock.md).
+            ${woNos === undefined ? sql`AND NOT ${sql.literal(ROLL_FOR_JOB)}` : sql``}
           ORDER BY "requiredBy", w.wo_no
         `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
         if (jobs.length === 0) return [];
@@ -861,6 +872,7 @@ export class BoardPurchasing extends Context.Service<
             -- Board ordered, held or issued by hand: the job has its board.
             AND cover."orderedSheets" + cover."heldSheets" + cover."issuedSheets" <= 0
             AND NOT ${sql.literal(RACK_TRIM)}
+            AND NOT ${sql.literal(ROLL_FOR_JOB)}
           ORDER BY w.due_on, w.wo_no
         `.pipe(Effect.flatMap(decodeNoBoard), Effect.orDie);
         return rows.map((r) => new JobWithoutBoard({ ...r, jobDueOn: r.jobDueOn as IsoDate }));

@@ -19,6 +19,11 @@ requote. Greyed while the quote still needs approval or AI checking.
 ## Steps
 
 1. Click **Convert to order**. The **Convert quote … to an item** dialog reads the quote.
+   - An **expired** quote says so at the top. **Re-date to today** (a draft) or **Requote from
+     today** (a sent quote, which makes a new version) gives it today's date; or carry on.
+   - When the customer has had a **price increase since the quote's date**, the dialog names it.
+     Tick **Convert with the increase** to raise the item's prices and the order's price by it.
+     Left unticked, the quote's own prices are used.
 2. **Price breaks for the item**: tick the quantities that become the item's price breaks (at
    least one). Their prices are pinned, so a later recost keeps them.
 3. **The job**:
@@ -29,6 +34,11 @@ requote. Greyed while the quote still needs approval or AI checking.
      For a board [typed on the quote](use-a-board-that-isnt-listed.md), **Add it to the board
      list** (Managers and Admins) opens filled in from the quote and then picks it. The quote's
      price doesn't change.
+   - **Roll grade** (chipboard partitions and sheeter quotes): the roll the job is cut from,
+     matched to your [roll grades](../purchasing-stock/roll-grades.md) by name. The job then
+     counts in roll demand and can have a roll planned. If the dialog says the grade is added when
+     it converts, it goes on the board list from the roll grade's supplier. If it says no roll
+     grade matches, set one up first or pick a board; you can still convert without.
    - **Inner sleeve board** (laminated quotes), **Style** (matched from the quote's style),
      **Pallet quantity** and **Die number** (blank = new die). Change any of them.
    - A quote made of pieces (a custom quote with several board lines, or one line at more than
@@ -42,12 +52,14 @@ requote. Greyed while the quote still needs approval or AI checking.
      charges, and the item's internal notes say so.
    - Route steps whose quoting rate names no RL One machine are listed, with a link to Setup ›
      Quoting rates. The job notes name them, so the job sheet tells the floor.
-4. **Customer** shows the credit status; pick the **Delivery address**.
+4. **Customer** shows the credit status; check the **Delivery address**: it starts at the quote's
+   **Ship to**, or the customer's default address when the quote has none.
 5. **Also raise a sales order** (ticked for staff who can enter orders): pick the **Price break**,
-   the **Quantity**, **Required by** and the **Customer PO / reference**. The order pays the
-   price of the break its quantity falls in (the largest quoted quantity at or below it), shown
-   under the fields: 2,000 picked off a 5,000 break pays the 1,000 break's price. A quantity
-   under the smallest break can't be ordered from the quote; requote for it. For a customer billed
+   the **Quantity**, **Required by** and the **Customer PO / reference**. **Required by** starts
+   at today plus the sales [lead time](../general/lead-times.md), as in order entry. A quoted
+   quantity takes its quoted price. Between two breaks there is no quoted price, as in order
+   entry: for 2,000 on a quote for 1,000 and 5,000, click **Use quoted break of 1,000** or
+   requote. A quantity under the smallest break can't be ordered from the quote. For a customer billed
    in US dollars the dialog shows the quote's C$ prices and says they will be converted.
 6. Click **Create item and order** (or **Create item**).
 
@@ -85,7 +97,7 @@ original quote files and the note of where it was read from and who checked it.
 - Overs are never carried to the job: board is ordered for quantity ÷ number up.
 - A quote whose board has no price at a chosen break (or the ordered one) can't be converted:
   type a $/MSF on the quote first.
-- A won partition shows its chipboard rolls with **Raise roll PO**.
+- A won chipboard partition or sheeter quote shows its rolls with **Raise roll PO**.
 
 ## Coming from the old system
 

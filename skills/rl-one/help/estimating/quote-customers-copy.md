@@ -96,6 +96,8 @@ The PDF lays itself out; there are no margins or scale to set in the print dialo
 - The copy won't print while a quote needs approval, was converted by AI and not checked, has no
   customer, or (several quotes) is for different customers. The screen says which. One document
   holds up to 20 quotes.
+- An expired quote still prints, with its old date. A note above the copy offers **Re-date to
+  today** (a draft) or **Requote from today** (a sent quote).
 - Once sent, the copy stays as sent: a reprint matches what the customer got. Requote to change it.
 - The rep's phone and email come from their code on Setup → Company and access → **Code tables** → Reps. Blank ones
   print nothing.

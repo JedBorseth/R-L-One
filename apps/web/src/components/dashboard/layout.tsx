@@ -151,7 +151,7 @@ export const PANELS: Record<PanelId, PanelDefinition> = {
   },
   leadTimes: {
     label: "Lead times",
-    description: "Days to promise on new orders and quotes, and the work in the plant",
+    description: "Days to promise on new orders, and the work in the plant",
     size: "half",
     allowed: () => true,
     render: ({ today }) => <LeadTimesPanel today={today} />,

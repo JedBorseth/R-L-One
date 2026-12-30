@@ -1002,7 +1002,7 @@ export function QuoteEditor({
                 stockSheets={StockSheets && <StockSheets {...form} />}
                 rollNeeds={
                   saved.status === "won" &&
-                  saved.quoteType === "partition" &&
+                  (saved.quoteType === "partition" || saved.quoteType === "sheeter") &&
                   access.canCall("rollNeeds") && (
                     <RollNeedsPanel source={{ quoteNo: saved.quoteNo }} />
                   )
@@ -1054,6 +1054,8 @@ export function QuoteEditor({
           accept(q);
           setDialog(null);
         }}
+        onChanged={accept}
+        onRequoted={(q) => void onRequoted(q)}
       />
       <RequoteDialog
         quote={saved}
@@ -1068,6 +1070,8 @@ export function QuoteEditor({
         open={dialog === "convert"}
         onOpenChange={(o) => setDialog(o ? "convert" : null)}
         onConverted={onConverted}
+        onChanged={accept}
+        onRequoted={(q) => void onRequoted(q)}
       />
       <Dialog open={dialog === "delete"} onOpenChange={(o) => setDialog(o ? "delete" : null)}>
         <DialogContent>

@@ -1017,7 +1017,8 @@ export class QuoteRepo extends Context.Service<
 
       /**
        * The quote with its breaks, events, versions, sends, next follow-up and today's approval
-       * rules, in one statement. Once sent, a second reads its customer's price increases.
+       * rules, in one statement. Once sent, or read in from an old letter, a second reads its
+       * customer's price increases.
        */
       const get = Effect.fn("QuoteRepo.get")(function* (quoteNo: number) {
         const user = yield* CurrentUser;
@@ -1052,8 +1053,12 @@ export class QuoteRepo extends Context.Service<
         const [followUp] = yield* decodeJsonFollowUps(found.nextFollowUp);
         const summary = summaryFields(row!, breaks, rules);
         const priceHistory = yield* decodeJsonPriceHistory(found.priceHistory);
+        // A draft is priced at today's costs, except an old quote read in from its letter: it
+        // holds the letter's prices, so its customer's increases since still count.
         const priceIncreaseSince =
-          row!.status === "draft" ? null : yield* increaseSince(row!.customerCode, row!.quoteDate);
+          row!.status === "draft" && row!.aiSourceFile === null
+            ? null
+            : yield* increaseSince(row!.customerCode, row!.quoteDate);
         return yield* decodeQuote({
           ...summary,
           contactId: row!.contactId,

@@ -6,10 +6,11 @@ import { formatDate, formatInteger } from "@/lib/format";
 import { increasePctText } from "../requote-dialog";
 
 /**
- * A sent or won quote dated before a customer price increase that has since taken effect
- * (rl-erp round 26, `incBanner`): what a reorder would cost now, at the quantity won (else
+ * A sent or won quote, or an old one read in from its letter, dated before a customer price
+ * increase that has since taken effect (rl-erp round 26, `incBanner`): what a reorder would cost now, at the quantity won (else
  * the largest break), and a button to requote with the increase. The quote itself is
- * unchanged. Prices show only to staff who see them.
+ * unchanged. A draft cannot be requoted: converting it, or dating it today, offers the
+ * increase. Prices show only to staff who see them.
  */
 export function IncreaseBanner({
   quote,
@@ -21,7 +22,7 @@ export function IncreaseBanner({
   readonly onRequote: () => void;
 }) {
   const inc = quote.priceIncreaseSince;
-  if (inc === null || !(quote.status === "sent" || quote.status === "won")) return null;
+  if (inc === null || quote.status === "lost") return null;
   if (quote.replacedBy !== null) return null;
   const wonQty = quote.versions.find((v) => v.quoteNo === quote.quoteNo)?.wonQuantity ?? null;
   const priced = quote.breaks.filter((b) => b.quantity > 0 && b.unitPrice !== null);
@@ -47,7 +48,7 @@ export function IncreaseBanner({
         )}
         <span className="opacity-80"> · {names} · the quote itself is unchanged.</span>
       </span>
-      {canRequote && (
+      {canRequote && quote.status !== "draft" && (
         <Button size="sm" variant="outline" onClick={onRequote}>
           Requote with the increase
         </Button>

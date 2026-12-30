@@ -54,8 +54,8 @@ const errorOf = (cause: Cause.Cause<unknown>) =>
     | undefined;
 
 /**
- * The chipboard rolls a won partition needs (rl-erp round 22, "Create roll PO"): each roll's
- * width (the one the partition engine found wastes least), the MSF and linear feet the job
+ * The rolls a won chipboard partition or sheeter quote needs (rl-erp round 22, "Create roll PO"): each roll's
+ * width (the one the quote's engine found wastes least), the MSF and linear feet the job
  * takes, and that converted to pounds and tons at the roll's basis weight. One button raises
  * the board PO for them, priced per ton, for general stock. Shows nothing when the quote or
  * spec needs no rolls.
@@ -65,7 +65,7 @@ export function RollNeedsPanel({ source }: { readonly source: Source }) {
   const result = useAtomValue(rollNeedsAtom(source, breakSeq));
   return AsyncResult.builder(result)
     .onInitial(() => (
-      <Panel title="Chipboard rolls to order">
+      <Panel title="Rolls to order">
         <Skeleton className="h-28" />
       </Panel>
     ))
@@ -73,7 +73,7 @@ export function RollNeedsPanel({ source }: { readonly source: Source }) {
       const error = errorOf(cause);
       if (error?._tag === "InvalidState" || error?._tag === "NotFound") return null;
       return (
-        <Panel title="Chipboard rolls to order">
+        <Panel title="Rolls to order">
           <EmptyMessage icon={CircleAlertIcon} title="Couldn't work out the rolls to order" />
         </Panel>
       );
@@ -168,7 +168,7 @@ function RollNeedsView({
   const canRaise = useAccess().canCall("raiseRollPurchaseOrder");
   return (
     <Panel
-      title="Chipboard rolls to order"
+      title="Rolls to order"
       description="Bought by the ton for general stock; each width is the one that trims least"
       action={
         needs.breaks.length > 1 ? (
@@ -254,7 +254,7 @@ function RaiseRollPo({
     setBusy(false);
     if (Exit.isSuccess(exit)) {
       toast.success(`Roll PO ${exit.value.poNo} raised`, {
-        description: `${formatTons(totalLbs / LB_PER_TON)} of chipboard from ${exit.value.supplierName}`,
+        description: `${formatTons(totalLbs / LB_PER_TON)} of rolls from ${exit.value.supplierName}`,
       });
       void navigate({ to: "/purchasing/$poNo", params: { poNo: String(exit.value.poNo) } });
     } else {
