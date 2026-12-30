@@ -1905,7 +1905,7 @@
         "recordOrderPayment",
         "removeOrderPayment",
         "getDocumentEmailing",
-        "emailOrderAcknowledgement",
+        "emailOrderAcknowledgements",
         "setLateOrderStep"
       ],
       "screens": [
@@ -2875,14 +2875,14 @@
         "listOrderAcknowledgements",
         "markOrderAcknowledgementsSent",
         "getDocumentEmailing",
-        "emailOrderAcknowledgement"
+        "emailOrderAcknowledgements"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/$orderNo_.acknowledgement.tsx",
         "apps/web/src/routes/_staff/orders/acknowledgements.tsx"
       ],
       "gaps": [],
-      "notes": "Built as rl-erp's order acknowledgement (CONTRACT-10 round 22, the owner's request): bill-to and ship-to, customer PO or a request for it, our quote, ship date, terms F.O.B. our plant, lines and one-time charges with prices, total with taxes extra, the over/under %, and Mark sent. The batch run (Orders › Print acknowledgements, /orders/acknowledgements) prints up to 100 orders by order number or order date range, optionally only those not sent or changed since, and marks them all sent.",
+      "notes": "Built as rl-erp's order acknowledgement (CONTRACT-10 round 22, the owner's request): bill-to and ship-to, customer PO or a request for it, our quote, ship date, terms F.O.B. our plant, lines and one-time charges with prices, total with taxes extra, the over/under %, and Mark sent. The batch run (Orders › Print acknowledgements, /orders/acknowledgements) prints up to 100 orders by order number or order date range, optionally only those not sent or changed since, and marks them all sent or emails each customer theirs. Orders ticked in the order book are emailed the same way, one email for each customer, looked over and sent by a person.",
       "e2e": [
         "apps/e2e/tests/order-acknowledgement.spec.ts",
         "apps/e2e/tests/queues.spec.ts"

@@ -110,7 +110,7 @@ has the decision.
 | Document | RPC | Who may | Refused when | Once it has gone |
 | --- | --- | --- | --- | --- |
 | Invoices, credit notes | `emailInvoices` | `invoicing.edit` | one is pending or void, or another customer's; the customer requires the signed BOL and it isn't with it | each counts as sent (`invoice_sends`), as **Mark sent** does |
-| Acknowledgement | `emailOrderAcknowledgement` | `orders.edit` | the order is cancelled | marked sent, as **Mark sent** does |
+| Acknowledgements | `emailOrderAcknowledgements` | `orders.edit` | one is another customer's; a cancelled order's goes like any other | each marked sent, as **Mark sent** does |
 | Purchase orders | `emailPurchaseOrders` | `purchasing.edit` | one is cancelled, or another supplier's; a file picked is gone or an old revision | each PO's send is recorded with its files, which locks it |
 | Pickup is ready | `emailPickupReady` | `despatch.edit` or `orders.edit` | not marked ready, picked up already, not a pickup | – |
 | Supplier quote request | `emailSupplierRequest` | `purchasing.edit` or `estimating.edit` | cancelled; a file is gone or an old revision | marked sent, as **Mark as sent** does |
@@ -118,17 +118,19 @@ has the decision.
 
 The dialog (`components/email/document-email-dialog.tsx`) opens with who it goes to, a subject and
 a message to change, and the PDF as it will go, made in the browser by the document's own print
-code. The sender must see everything that PDF prints (`EMAILED_DOCUMENT_SIGHT`), or a price they
+code. It is attached under the name it downloads as: an invoice's has the customer's PO, the items,
+the number and the date, so the browser sends it (`pdfName`). The sender must see everything that PDF prints (`EMAILED_DOCUMENT_SIGHT`), or a price they
 can't see would go out blank. The bytes go in the request. A supplier quote request has no PDF:
 its text is the email, and the files on the request go with it. A PO's other files are attached by the
 server from the PO itself: a tooling PO starts with its CADs and artwork ticked, any other PO with
 nothing ticked, since its files may be RL's own.
 
-**Several at once.** Invoices ticked in the register, and POs ticked in the list or in a print
-run, are emailed one email for each customer or supplier, with all of theirs in one PDF (at most
+**Several at once.** Invoices ticked in the register, and POs or orders (their acknowledgements)
+ticked in the list or in a print run, are emailed one email for each customer or supplier, with all of theirs in one PDF (at most
 50). So are the letters of a price increase, one for each customer. The dialog shows the emails
 one after another ("Email 2 of 5"), each to look over and **Send email** or **Skip**: there is no
-button that sends them all unseen. An invoice whose customer requires a signed BOL that isn't in
+button that sends them all unseen. Acknowledgements are offered to everyone who placed one of the
+orders when nobody is marked. An invoice whose customer requires a signed BOL that isn't in
 yet is left out and named.
 
 All of them work as `emailQuote` does (`emailDocument` in `mail/emailRecords.ts`): the record is

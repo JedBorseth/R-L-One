@@ -520,7 +520,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
                     <span title={order.ackSentBy ? `By ${order.ackSentBy}` : undefined}>
                       Sent {dateTime(order.ackSentAt)}
                     </span>
-                    {order.ackChangedSinceSent && order.status === "open" && (
+                    {order.ackChangedSinceSent && order.status !== "complete" && (
                       <StatusBadge tone="warning">Changed since sent</StatusBadge>
                     )}
                   </span>

@@ -1,6 +1,6 @@
 ---
 title: Send an order acknowledgement
-summary: Email an order's acknowledgement to the customer, or print, download or copy it and mark it sent, and print a batch of them for a range of orders.
+summary: Email an order's acknowledgement to the customer, or several at once from the order book, or print, download or copy it and mark it sent, and print a batch of them for a range of orders.
 screens: ["/orders/$orderNo/acknowledgement", "/orders/acknowledgements", "/orders"]
 roles: [sales, manager, admin]
 ---
@@ -14,10 +14,11 @@ to which address and under which PO. Send it after entering an order, and again 
 
 - One order: Sales → Sales orders → the order → **Order acknowledgement** (it says
   **Acknowledgement** once sent). The order-entered page links to it too.
-- A batch: Sales → Sales orders → **Print acknowledgements**.
+- Several to email: Sales → Sales orders, tick them.
+- A batch to print or email: Sales → Sales orders → **Print acknowledgements**.
 
-Viewing needs `orders.view`; **Email it** and **Mark sent** need `orders.edit` (Sales / CSR,
-Order desk, Manager, Admin). Staff without `prices.view` see it without prices.
+Viewing needs `orders.view`; emailing and **Mark sent** need `orders.edit` (Sales / CSR,
+Order desk, Manager, Admin), and emailing `prices.view` and `contacts.view` too. Staff without `prices.view` see it without prices.
 
 ## One order
 
@@ -37,6 +38,20 @@ Order desk, Manager, Admin). Staff without `prices.view` see it without prices.
 When the order changes after that, the order shows **Changed since sent**: email the new
 one, or send it yourself and press **Mark sent again**.
 
+## Email several
+
+1. On Sales orders, tick the orders. The **To acknowledge** tab lists the ones still to send; the
+   ticks stay while you search, filter or change tab. Up to 100 at once.
+2. Click **Email acknowledgements** in the bar at the bottom. RL One makes one email for each
+   customer, with all of theirs in one PDF, and shows them one after another ("Email 1 of 3").
+3. For each, check **To**, the message and the PDF, then **Send email**, or **Skip** to go on
+   without sending. **Stop here** ends the run.
+
+Nothing goes that you haven't seen and sent. **To** is the contact marked for **Order
+acknowledgements**, else everyone who placed one of the orders, else the account's own email. Once
+an email has gone, each acknowledgement in it is marked sent. Item documents listed as enclosed are
+named in the window: they are not attached, so send them separately.
+
 ## A batch
 
 1. Press **Print acknowledgements**.
@@ -45,7 +60,8 @@ one, or send it yourself and press **Mark sent again**.
 3. Tick **Only those not sent yet, or changed since** to leave out the ones already sent.
 4. Press **Show acknowledgements**. They come as one PDF, each starting a new page, lowest number
    first, with how many are not sent and how many ask for a PO.
-5. **Print** (or **Download PDF**), send them, then **Mark all sent**.
+5. **Email customers** sends each customer theirs, as in [Email several](#email-several). Or
+   **Print** (or **Download PDF**), send them, then **Mark all sent**.
 
 ## Good to know
 
@@ -68,12 +84,14 @@ one, or send it yourself and press **Mark sent again**.
 - A line marked **Exact quantity** says so, and the over/under allowance isn't offered on it.
   **Disposable pallets** prints under its line too.
 - A cancelled order's acknowledgement lists the lines it had, marked **Cancelled**, with nothing to
-  pay, so the customer can see what won't be made.
+  pay, so the customer can see what won't be made. Email it or mark it sent like any other. If the
+  customer had one before the order was cancelled, the order shows **Changed since sent** until the
+  new one goes.
 - It shows bill-to and ship-to, our quote, terms, the one-time charges billed on the first
   invoice, the total with taxes extra, and the over/under allowance.
 - Printing records nothing: only emailing it or **Mark sent** does.
 - Every email, and any try that didn't go out, is listed on the page.
-- A batch is printed, not emailed: email each from its own page.
+- A batch run leaves cancelled orders out; tick them in the order book to email them.
 - The order book's **To acknowledge** tab lists open orders still to send.
 
 ## Coming from the old system

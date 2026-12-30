@@ -1262,9 +1262,11 @@ export const MAX_ACKNOWLEDGEMENT_BATCH = 100;
  * number range and an order date range, lowest number first, cancelled orders left out. Any
  * bound may be left out but not all. `awaitingOnly` keeps the open orders whose acknowledgement
  * was never sent or changed since it was. More than `MAX_ACKNOWLEDGEMENT_BATCH` orders is
- * refused (`ValidationFailed`): narrow it down.
+ * refused (`ValidationFailed`): narrow it down. `orderNos` names the orders instead, cancelled
+ * ones included.
  */
 export const ListOrderAcknowledgementsInput = Schema.Struct({
+  orderNos: Schema.optionalKey(Schema.Array(PositiveInt)),
   fromOrderNo: Schema.optionalKey(PositiveInt),
   toOrderNo: Schema.optionalKey(PositiveInt),
   fromDate: Schema.optionalKey(IsoDate),
@@ -1497,13 +1499,13 @@ export class SalesOrderRpcs extends RpcGroup.make(
     success: OrderAcknowledgement,
     error: NotFound,
   }),
-  /** Records that the acknowledgement went to the customer (now, by the caller). */
+  /** Records that the acknowledgement went to the customer (now, by the caller), cancelled or not. */
   Rpc.make("markOrderAcknowledgementSent", {
     payload: { orderNo: PositiveInt },
     success: OrderAcknowledgement,
-    error: Schema.Union([NotFound, InvalidState]),
+    error: NotFound,
   }),
-  /** The acknowledgements of a range of orders, to print in one run. */
+  /** The acknowledgements of a range of orders, or of those named, to print or email in one run. */
   Rpc.make("listOrderAcknowledgements", {
     payload: ListOrderAcknowledgementsInput,
     success: Schema.Array(OrderAcknowledgement),
@@ -1517,6 +1519,6 @@ export class SalesOrderRpcs extends RpcGroup.make(
       ),
     },
     success: Schema.Array(OrderAcknowledgement),
-    error: Schema.Union([NotFound, InvalidState]),
+    error: NotFound,
   }),
 ).middleware(Authentication) {}

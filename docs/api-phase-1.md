@@ -213,8 +213,8 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | `setOrderCharges` | Extra charges (tooling, pallets, carriage), one-off or recurring, each optionally a charge item (`chargeType`) whose income account its invoice line goes to. |
 | `rollBackOrderLinePrices` | Put open lines back to their price before the customer increase they carry, with a reason (an exception after the increase took effect). |
 | `getOrderAcknowledgement` | What the order acknowledgement prints (`Prt Ackn`, `PCKp033`): bill-to and ship-to, customer PO, our quote, ship date, terms, lines (with their delivery reference, call-off schedule, exact quantity and disposable pallets) and charges with prices, total, the over/under %. A cancelled order lists the lines it had, with nothing to pay. |
-| `markOrderAcknowledgementSent` | Record when (and by whom) the acknowledgement went to the customer. |
-| `listOrderAcknowledgements`, `markOrderAcknowledgementsSent` | The batch run: acknowledgements of up to 100 orders by order number or date range (optionally only those not sent or changed since), and mark them all sent. |
+| `markOrderAcknowledgementSent` | Record when (and by whom) the acknowledgement went to the customer; a cancelled order's too. |
+| `listOrderAcknowledgements`, `markOrderAcknowledgementsSent` | The batch run: acknowledgements of up to 100 orders by order number or date range (optionally only those not sent or changed since), or by the order numbers picked, cancelled ones included, and mark them all sent. |
 
 ### Order-status links: `StatusLinkRpcs`, `OrderStatusRpcs`
 
@@ -1032,7 +1032,7 @@ person sends each one; none goes by itself. Each send answers with the email's r
 | --- | --- |
 | `getDocumentEmailing` | Who a document is offered to (the contact marked for it, else the order's contact or the account's address), the address the caller is copied at, which invoices must go with their signed BOL, and every email of it so far. Several `numbers` are for one email to one account; `customerCode` says whose letter, for a price increase. Needs the permission that opens the document; addresses are empty without `contacts.view`. |
 | `emailInvoices` | Email one customer's issued invoices and credit notes (`invoiceNos`, at most 50) with the PDF the browser made of them (`pdf`, at most 12 MB; over 2.2 MB it goes as a link). `withSignedBol` lists those whose signed BOL is in the PDF; a customer who requires one is refused an invoice without it. |
-| `emailOrderAcknowledgement` | Email an order's acknowledgement PDF and, once it has gone, mark it sent as `markOrderAcknowledgementSent` does. |
+| `emailOrderAcknowledgements` | Email the acknowledgements of one customer's orders, cancelled ones too, in one PDF and, once it has gone, mark each sent as `markOrderAcknowledgementSent` does. |
 | `emailPurchaseOrders` | Email one supplier's POs (`poNos`, at most 50) as one PDF, with the POs' files picked (`attachmentIds`, never an old revision) and, once it has gone, record the send of each with its own files as `recordPurchaseOrderSent` does, which locks it. |
 | `emailPickupReady` | Email a customer that their pickup is ready: only a pickup BOL marked ready and not yet collected. |
 | `emailSupplierRequest` | Email a supplier quote request as text, with the request's files (`attachmentIds`), and, once it has gone, mark it sent as `recordSupplierRequestSent` does. |

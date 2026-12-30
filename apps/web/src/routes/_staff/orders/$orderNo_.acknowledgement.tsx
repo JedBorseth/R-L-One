@@ -1,16 +1,14 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { OrderAcknowledgement } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
-import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, CheckIcon, CopyIcon, PlusIcon, SendIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { acknowledgementText } from "@/components/orders/acknowledgement-wording";
-import { EmailAcknowledgementButton } from "@/components/orders/email-acknowledgement";
+import { EmailAcknowledgementsButton } from "@/components/orders/email-acknowledgement";
 import {
   acknowledgementsTitle,
   makeAcknowledgementPdf,
@@ -19,6 +17,7 @@ import { PdfView, usePdf } from "@/components/pdf/document-view";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
 import {
   markAcknowledgementSentAtom,
@@ -119,7 +118,7 @@ function AcknowledgementLoaded({
       back={back}
       actions={
         <>
-          <EmailAcknowledgementButton ack={ack} pdf={pdf} />
+          <EmailAcknowledgementsButton acks={acks} />
           <CopyTextButton ack={ack} />
           <MarkSentButton ack={ack} />
         </>
@@ -223,7 +222,7 @@ function MarkSentButton({ ack }: { readonly ack: OrderAcknowledgement }) {
   const mark = useAtomSet(markAcknowledgementSentAtom, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
   const { canCall } = useAccess();
-  if (ack.status === "cancelled" || !canCall("markOrderAcknowledgementSent")) return null;
+  if (!canCall("markOrderAcknowledgementSent")) return null;
   return (
     <Button
       variant={ack.ackSentAt ? "outline" : "default"}
@@ -239,10 +238,7 @@ function MarkSentButton({ ack }: { readonly ack: OrderAcknowledgement }) {
           toast.success(`Acknowledgement for order ${ack.orderNo} marked sent`);
           return;
         }
-        const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-        toast.error("Couldn't mark it sent", {
-          description: error?._tag === "InvalidState" ? `The ${error.message}.` : undefined,
-        });
+        toast.error("Couldn't mark it sent", { description: describeExit(exit) });
       }}
     >
       <SendIcon />

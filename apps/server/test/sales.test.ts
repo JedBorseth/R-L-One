@@ -878,12 +878,12 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       expect(awaiting.map((a) => a.orderNo)).not.toContain(first.order.orderNo);
       expect(awaiting.map((a) => a.orderNo)).not.toContain(third.order.orderNo);
 
-      // A cancelled order refuses, and nothing in the batch is marked.
+      // One that doesn't exist refuses, and nothing in the batch is marked.
       const fourth = yield* place();
       const refused = yield* client
-        .markOrderAcknowledgementsSent({ orderNos: [fourth.order.orderNo, second.order.orderNo] })
+        .markOrderAcknowledgementsSent({ orderNos: [fourth.order.orderNo, 2_000_000_000] })
         .pipe(Effect.flip);
-      expect(refused._tag).toBe("InvalidState");
+      expect(refused._tag).toBe("NotFound");
       const [stillUnsent] = yield* client.listOrderAcknowledgements({
         fromOrderNo: fourth.order.orderNo,
         toOrderNo: fourth.order.orderNo,

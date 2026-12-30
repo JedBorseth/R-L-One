@@ -1,4 +1,4 @@
-import type { OrderAcknowledgement } from "@rl-one/domain";
+import { emailedAcknowledgementsName, type OrderAcknowledgement } from "@rl-one/domain";
 import type { MadePdf } from "@/components/pdf/document-view";
 
 /**
@@ -13,10 +13,6 @@ export const makeAcknowledgementPdf = async (
   return renderAcknowledgementPdf(acks);
 };
 
-/** The PDF's title and file name: "Order acknowledgement 1234", or how many a batch holds. */
-export const acknowledgementsTitle = (acks: ReadonlyArray<OrderAcknowledgement>) => {
-  const [only] = acks;
-  return acks.length === 1 && only
-    ? `Order acknowledgement ${only.orderNo}`
-    : `${acks.length} order acknowledgements`;
-};
+/** The PDF's title and file name, downloaded or emailed: "Order acknowledgement 1234". */
+export const acknowledgementsTitle = (acks: ReadonlyArray<OrderAcknowledgement>) =>
+  emailedAcknowledgementsName(acks.map((a) => a.orderNo));

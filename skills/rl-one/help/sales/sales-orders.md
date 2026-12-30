@@ -52,7 +52,7 @@ To check a rep's week: **Due this week**, then pick the rep (or My orders), and 
 | Next due | The earliest date still to ship. |
 | Status | Open, **Late** (open and past its next due date), Complete or Cancelled. |
 | Production | How far an open order has got: Waiting for materials, Waiting for production, In production, Ready to ship or Part shipped, as [Orders by stage](../general/dashboard-panels.md#orders-by-stage) decides. Blank once the order is closed. |
-| Acknowledgement | Not sent, Sent, or Changed since sent. |
+| Acknowledgement | Not sent, Sent, or Changed since sent. Blank on a complete order, and on a cancelled one the customer was never sent one for. |
 | Price check | **Price typed** (an open line at a price nothing on file gives) **On price hold** (held for a price dispute) and **Waiting for payment** ([paid for before it ships](orders-paid-before-shipping.md)). |
 | Lines | How many lines. |
 | Value, Outstanding | Hidden without `prices.view`. |
@@ -72,6 +72,10 @@ shipped) and filter by **On price hold**.
 
 - **New order** (`orders.edit`: Sales / CSR, Order desk, Manager, Admin): see
   [Enter a sales order](enter-a-sales-order.md).
+- Tick orders, then **Email acknowledgements** in the bar at the bottom: one email for each
+  customer, each shown to you before it goes. The ticks show for staff who may email them
+  (`orders.edit`, `prices.view` and `contacts.view`). See
+  [Email several](order-acknowledgement.md#email-several).
 - **Print acknowledgements**: a batch by order number and date range. See
   [Send an order acknowledgement](order-acknowledgement.md).
 

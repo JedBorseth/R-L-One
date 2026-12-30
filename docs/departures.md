@@ -1048,7 +1048,9 @@ Why: as with invoices, what matters is that the customer has it, however it went
 `20261217000100_order_acknowledgement.sql`.
 
 A cancelled order's acknowledgement still lists the lines it had, marked cancelled and with nothing
-to pay, so the customer can see what won't be made.
+to pay, so the customer can see what won't be made. It is emailed and marked sent like any other.
+If the customer had one before the order was cancelled, the order says **Changed since sent** until
+that one goes.
 
 ## A changed job's printed sheet is void
 
@@ -5333,7 +5335,8 @@ ready, a supplier quote request, and an approved price increase's letter to a cu
 message and the PDF as it will go, and nothing leaves until someone presses **Send email**.
 
 - **Several at once** go one email for each customer or supplier: invoices ticked in the register,
-  POs ticked in the list or in a print run, and all the letters of an increase. Each email is
+  POs or orders (their acknowledgements) ticked in the list or in a print run, and all the letters of
+  an increase. Each email is
   shown in turn, to send or skip. Nothing sends the lot unseen.
 - **Who gets it** is the contact marked for that document: a customer's contact for invoices and
   credit notes, acknowledgements, pickup notices or price letters, a supplier's for purchase

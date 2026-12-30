@@ -77,7 +77,7 @@ export const SAVES_ONCE = [
   "creditCustomerReturn",
   "duplicateQuote",
   "emailInvoices",
-  "emailOrderAcknowledgement",
+  "emailOrderAcknowledgements",
   "emailPickupReady",
   "emailPriceIncreaseLetter",
   "emailProofOfDelivery",

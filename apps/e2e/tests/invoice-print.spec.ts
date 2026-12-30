@@ -114,7 +114,7 @@ test("prints a credit note and several documents in one run", async ({ page, req
   await page.goto(`/invoices/print?nos=${invoice.invoiceNo},${credit.invoiceNo}`);
   await expect(page.getByRole("heading", { name: "2 invoices and credit notes" })).toBeVisible();
   const pdf = await downloadPdf(page);
-  expect(pdf.fileName).toBe("2 invoices and credit notes.pdf");
+  expect(pdf.fileName).toBe(`Invoices and credits ${invoice.invoiceNo}, ${credit.invoiceNo}.pdf`);
   // Each starts a page of its own.
   expect(pdf.pages).toHaveLength(2);
   expect(pdf.pages[0]).toContain(`Invoice ${invoice.invoiceNo}`);
@@ -197,5 +197,6 @@ test("holds an invoice for the signed BOL, then prints the two as one PDF", asyn
   const withBol = email.getByRole("checkbox", { name: /^With signed BOL/ });
   await expect(withBol).toBeChecked();
   await expect(withBol).toBeDisabled();
-  await expect(email).toContainText(`Invoice ${invoiceNo} with signed BOL.pdf`);
+  // It goes under the name it downloads as.
+  await expect(email).toContainText(alone.fileName);
 });

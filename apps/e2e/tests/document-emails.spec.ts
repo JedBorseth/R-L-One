@@ -73,6 +73,11 @@ test("emails an invoice to the contact marked for it, after a look at the PDF", 
     timeout: 30_000,
   });
 
+  // Named as it downloads: their PO, the number and the date.
+  await expect(email.getByText(/^PO-.+\.pdf$/)).toHaveText(
+    new RegExp(`^PO-${code} - Invoice ${invoiceNo} - \\d{4}-\\d{2}-\\d{2}\\.pdf$`),
+  );
+
   await email.getByRole("button", { name: "Send email" }).click();
   const notSent = email.getByRole("alert");
   await expect(notSent).toContainText("Not sent: email isn't set up here");

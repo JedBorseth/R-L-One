@@ -8,7 +8,7 @@ import type {
 import { Code } from "@/components/app/page";
 import { DataTableColumnHeader } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
-import { Checkbox } from "@/components/ui/checkbox";
+import { PickAllBox, PickBox } from "@/components/email/picked";
 import { formatDate, formatInteger, todayIso } from "@/lib/format";
 import { FollowUpFlag } from "./follow-ups";
 import {
@@ -211,33 +211,26 @@ export const pickColumn = (
 ) =>
   columnHelper.display({
     id: "select",
-    header: ({ table }) => {
-      const rows = table.getRowModel().rows.map((r) => r.original);
-      const nos = rows.filter(canPick).map((r) => r.poNo);
-      const on = nos.filter((no) => picked.has(no)).length;
-      return (
-        <Checkbox
-          aria-label="Select all purchase orders listed"
-          disabled={nos.length === 0}
-          checked={on > 0 && on === nos.length ? true : on > 0 ? "indeterminate" : false}
-          onCheckedChange={(value) => pick(nos, value === true)}
-          className="translate-y-0.5"
-        />
-      );
-    },
+    header: ({ table }) => (
+      <PickAllBox
+        label="Select all purchase orders listed"
+        nos={table
+          .getRowModel()
+          .rows.map((r) => r.original)
+          .filter(canPick)
+          .map((r) => r.poNo)}
+        picked={picked}
+        pick={pick}
+      />
+    ),
     cell: ({ row: { original } }) => (
-      // The cell swallows clicks so ticking a box never opens the PO.
-      // biome-ignore lint/a11y/noStaticElementInteractions: wrapper only stops propagation.
-      // biome-ignore lint/a11y/useKeyWithClickEvents: the checkbox inside handles the keyboard.
-      <span onClick={(e) => e.stopPropagation()} className="inline-flex">
-        <Checkbox
-          aria-label={`Select PO ${original.poNo}`}
-          disabled={!canPick(original)}
-          checked={picked.has(original.poNo)}
-          onCheckedChange={(value) => pick([original.poNo], value === true)}
-          className="translate-y-0.5"
-        />
-      </span>
+      <PickBox
+        label={`Select PO ${original.poNo}`}
+        no={original.poNo}
+        disabled={!canPick(original)}
+        picked={picked}
+        pick={pick}
+      />
     ),
     enableSorting: false,
     enableHiding: false,

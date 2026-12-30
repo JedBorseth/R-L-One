@@ -2,7 +2,6 @@ import {
   AcknowledgementLine,
   AcknowledgementSpecDocument,
   type CurrentUser,
-  InvalidState,
   IsoDate,
   type ListOrderAcknowledgementsInput,
   MAX_ACKNOWLEDGEMENT_BATCH,
@@ -59,9 +58,6 @@ const decodeSettings = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ value: Schema.Unknown })),
 );
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const decodeStatus = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ status: Schema.String })),
-);
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
@@ -76,7 +72,7 @@ export class AcknowledgementRepo extends Context.Service<
     readonly get: (orderNo: number) => Effect.Effect<OrderAcknowledgement, NotFound>;
     readonly markSent: (
       orderNo: number,
-    ) => Effect.Effect<OrderAcknowledgement, NotFound | InvalidState, CurrentUser>;
+    ) => Effect.Effect<OrderAcknowledgement, NotFound, CurrentUser>;
     /** A batch run over a range of orders (`PCKp033`), lowest number first. */
     readonly list: (
       input: ListOrderAcknowledgementsInput,
@@ -84,7 +80,7 @@ export class AcknowledgementRepo extends Context.Service<
     /** Marks each order's acknowledgement sent, in one transaction. */
     readonly markAllSent: (
       orderNos: ReadonlyArray<number>,
-    ) => Effect.Effect<ReadonlyArray<OrderAcknowledgement>, NotFound | InvalidState, CurrentUser>;
+    ) => Effect.Effect<ReadonlyArray<OrderAcknowledgement>, NotFound, CurrentUser>;
   }
 >()("rl-one/sales/AcknowledgementRepo") {
   static readonly layer = Layer.effect(
@@ -228,34 +224,29 @@ export class AcknowledgementRepo extends Context.Service<
         const [row] = yield* sql`
           UPDATE sales_orders
           SET ack_sent_at = now(), ack_sent_by = ${by}, ack_sent_digest = order_ack_digest(order_no)
-          WHERE order_no = ${orderNo} AND status <> 'cancelled'
-          RETURNING status
-        `.pipe(Effect.flatMap(decodeStatus), Effect.orDie);
-        if (!row) {
-          const [exists] = yield* sql`
-            SELECT status FROM sales_orders WHERE order_no = ${orderNo}
-          `.pipe(Effect.flatMap(decodeStatus), Effect.orDie);
-          if (!exists) return yield* new NotFound({ entity: "SalesOrder", key: String(orderNo) });
-          return yield* new InvalidState({
-            entity: "SalesOrder",
-            key: String(orderNo),
-            message: "the order is cancelled",
-          });
-        }
+          WHERE order_no = ${orderNo}
+          RETURNING order_no AS id
+        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        if (!row) return yield* new NotFound({ entity: "SalesOrder", key: String(orderNo) });
         return yield* get(orderNo).pipe(Effect.orDie);
       });
 
       const list = Effect.fn("AcknowledgementRepo.list")(function* (
         input: ListOrderAcknowledgementsInput,
       ) {
-        const where = [sql`so.status <> 'cancelled'`];
+        // A run over a range leaves cancelled orders out; one picked by its number is wanted.
+        const where = [
+          input.orderNos === undefined
+            ? sql`so.status <> 'cancelled'`
+            : sql.in("so.order_no", input.orderNos),
+        ];
         if (input.fromOrderNo !== undefined) where.push(sql`so.order_no >= ${input.fromOrderNo}`);
         if (input.toOrderNo !== undefined) where.push(sql`so.order_no <= ${input.toOrderNo}`);
         if (input.fromDate !== undefined) {
           where.push(sql`so.order_date >= ${input.fromDate}::date`);
         }
         if (input.toDate !== undefined) where.push(sql`so.order_date <= ${input.toDate}::date`);
-        if (where.length === 1) {
+        if (where.length === 1 && input.orderNos === undefined) {
           return yield* new ValidationFailed({
             message: "Give a range of order numbers or order dates",
           });

@@ -1,9 +1,10 @@
-import type {
-  CompanySettings,
-  InvoiceDetail,
-  InvoiceLine,
-  InvoicePriceUnit,
-  InvoiceTax,
+import {
+  type CompanySettings,
+  emailedInvoicesName,
+  type InvoiceDetail,
+  type InvoiceLine,
+  type InvoicePriceUnit,
+  type InvoiceTax,
 } from "@rl-one/domain";
 import { palletBreakdown } from "@/components/despatch/bol-copy";
 import { companyAddressLines } from "@/lib/company-address";
@@ -29,17 +30,21 @@ export const invoicesTitle = (invoices: ReadonlyArray<InvoiceDetail>) => {
 };
 
 /**
- * What the PDF is saved as. One document is named the way the office files them: the customer's
- * PO, the items, the number and the date. A batch says how many it holds.
+ * What the PDF is saved as, and attached to an email as. One document is named the way the office
+ * files them: the customer's PO, the items, the number and the date. Several are named by their
+ * numbers, or by how many there are.
  */
 export const invoicesFileName = (invoices: ReadonlyArray<InvoiceDetail>) => {
   const [only] = invoices;
-  const title = invoicesTitle(invoices);
-  if (invoices.length !== 1 || !only) return title;
+  if (invoices.length !== 1 || !only) {
+    return emailedInvoicesName(
+      invoices.map((i) => ({ invoiceNo: i.invoiceNo, isCredit: i.type === "credit_note" })),
+    );
+  }
   return fileNameOf(
     only.customerPo || namedInFile(only.lines.map((l) => l.customerPo)),
     namedInFile(only.lines.map((l) => l.partNo ?? "")),
-    title,
+    invoicesTitle(invoices),
     only.invoiceDate,
   );
 };

@@ -74,7 +74,7 @@ const ON_SCREEN_ONLY: { readonly [Name in RpcName]?: string } = {
   emailQuote: OUTSIDE,
   emailProofOfDelivery: OUTSIDE,
   emailInvoices: OUTSIDE,
-  emailOrderAcknowledgement: OUTSIDE,
+  emailOrderAcknowledgements: OUTSIDE,
   emailPurchaseOrders: OUTSIDE,
   emailPickupReady: OUTSIDE,
   emailSupplierRequest: OUTSIDE,

@@ -43,8 +43,11 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
+import { useMayEmail } from "@/components/email/email-access";
+import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
 import { salesOrderCsvColumns } from "@/components/exports/list-columns";
 import { CrossBorderBadge } from "@/components/orders/cross-border";
+import { OrderBatchBar } from "@/components/orders/email-acknowledgement";
 import { OrderStageBadge, orderStageOptions } from "@/components/orders/order-stage";
 import { OrderStatusBadge, orderStatusOptions } from "@/components/orders/order-status";
 import { Button } from "@/components/ui/button";
@@ -470,7 +473,9 @@ const columns = columnHelper.columns([
   columnHelper.accessor("acknowledgement", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Acknowledgement" />,
     cell: (info) =>
-      info.row.original.status !== "open" ? (
+      // A cancelled order shows it only when the customer had one: they are told of that too.
+      info.row.original.status === "complete" ||
+      (info.row.original.status === "cancelled" && info.getValue() === "not_sent") ? (
         <span className="text-muted-foreground/50">—</span>
       ) : (
         <AcknowledgementBadge state={info.getValue()} />
@@ -509,6 +514,34 @@ const columns = columnHelper.columns([
     meta: { label: "Outstanding", align: "right" },
   }),
 ]);
+
+/** The ticks of the order book, for emailing the acknowledgements of those picked. */
+const pickColumn = (
+  picked: ReadonlySet<number>,
+  pick: (orderNos: ReadonlyArray<number>, on: boolean) => void,
+) =>
+  columnHelper.display({
+    id: "select",
+    header: ({ table }) => (
+      <PickAllBox
+        label="Select all orders listed"
+        nos={table.getRowModel().rows.map((r) => r.original.orderNo)}
+        picked={picked}
+        pick={pick}
+      />
+    ),
+    cell: ({ row: { original } }) => (
+      <PickBox
+        label={`Select order ${original.orderNo}`}
+        no={original.orderNo}
+        picked={picked}
+        pick={pick}
+      />
+    ),
+    enableSorting: false,
+    enableHiding: false,
+    meta: { cellClassName: "w-10 pr-0" },
+  });
 
 const isLate = (due: string | null) => due !== null && daysBetween(todayIso(), due) < 0;
 
@@ -592,6 +625,8 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
   }, [view, range, query, repCodes, search.starred]);
 
   const prices = useAccess().can("prices.view");
+  const mayEmail = useMayEmail("acknowledgement");
+  const { picked, pick, clear } = usePicked();
   useRememberRecordList("pageSalesOrders", payload);
   const list = useInfiniteList("pageSalesOrders", payload, orderBookPaging);
   const { result, rows } = list;
@@ -599,7 +634,10 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
     urlState: true,
     server: { sorts: serverSorts },
     data: rows,
-    columns,
+    columns: useMemo(
+      () => (mayEmail ? [pickColumn(picked, pick), ...columns] : columns),
+      [mayEmail, picked, pick],
+    ),
     getRowId: (r) => String(r.orderNo),
     initialState: { columnVisibility: { orderValue: prices, outstandingValue: prices } },
   });
@@ -739,6 +777,7 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
           </>
         ))
         .render()}
+      <OrderBatchBar orderNos={[...picked]} onClear={clear} />
     </Panel>
   );
 }

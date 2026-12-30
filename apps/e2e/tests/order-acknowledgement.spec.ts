@@ -16,6 +16,7 @@ async function newOrder(request: Parameters<typeof rpc>[0]) {
   await rpc(request, "createCustomer", {
     code,
     name: `ZZ Ack ${code}`,
+    email: "zz.office@example.com",
     addressLines: ["9 ZZ Box Lane"],
     city: "Testville",
     region: "BC",
@@ -187,6 +188,57 @@ test("prints acknowledgements for a range of orders and marks them all sent", as
     expect(awaiting).not.toMatch(names(low));
     expect(awaiting).not.toMatch(names(high));
   }
+});
+
+test("emails the orders ticked in the order book, a cancelled one among them", async ({
+  page,
+  request,
+}) => {
+  const { code, orderNo, specNo } = await newOrder(request);
+  const created = await rpc<Created>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 2000,
+    price: 0.75,
+    dueOn: businessDaysFromToday(15),
+  });
+  const cancelledNo = created.order.orderNo;
+  await rpc(request, "cancelSalesOrder", { orderNo: cancelledNo });
+
+  await page.goto("/orders?view=all&rep=all");
+  await page.getByRole("textbox", { name: "Search" }).fill(code);
+  for (const no of [orderNo, cancelledNo]) {
+    await page.getByLabel(`Select order ${no}`).check({ timeout: 30_000 });
+  }
+  // Ticking opens nothing.
+  await expect(page).toHaveURL(/\/orders\?/);
+  await page
+    .getByRole("toolbar", { name: "Selected orders" })
+    .getByRole("button", { name: "Email acknowledgements" })
+    .click();
+  const email = page.getByRole("dialog", { name: `Email ZZ Ack ${code}` });
+  await expect(email.getByRole("textbox", { name: "To", exact: true })).toHaveValue(
+    "zz.office@example.com",
+  );
+  await expect(email.getByRole("textbox", { name: "Subject" })).toHaveValue(
+    `Order acknowledgements ${orderNo}, ${cancelledNo}`,
+  );
+  await expect(email.getByRole("textbox", { name: "Message" })).toHaveValue(
+    new RegExp(`- Order ${cancelledNo}, please send your PO number, cancelled`),
+  );
+  await expect(email.locator("iframe")).toBeVisible({ timeout: 30_000 });
+  await email.getByRole("button", { name: "Send email" }).click();
+  await expect(email.getByRole("alert")).toContainText("Not sent: email isn't set up here");
+  await email.getByRole("button", { name: "Cancel" }).click();
+
+  // The attempt is on each order, and a cancelled one's can be emailed or marked sent there too.
+  await page.goto(`/orders/${cancelledNo}/acknowledgement`);
+  await expect(page.getByRole("list", { name: "Emails" })).toContainText(
+    "Email not sent: zz.office@example.com",
+    { timeout: 30_000 },
+  );
+  await expect(page.getByRole("button", { name: "Email it" })).toBeVisible();
+  await page.getByRole("button", { name: "Mark sent", exact: true }).click();
+  await expect(page.getByText(/^Sent .+ by /)).toBeVisible();
 });
 
 test("lists the spec documents to send with the acknowledgement, and prints them enclosed", async ({

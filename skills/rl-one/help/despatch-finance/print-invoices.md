@@ -26,7 +26,8 @@ Needs `invoicing.view`.
 4. Click **Show invoices**. It says how many documents will print, and shows them as one PDF,
    each starting a new page.
 5. Click **Print**, or **Download PDF** to keep or attach the file. One invoice's file is named by
-   the customer's PO, the items, the invoice number and its date; a batch's says how many it holds.
+   the customer's PO, the items, the invoice number and its date; a batch's by the invoice numbers,
+   or how many there are when it holds more than five. Emailed, it has the same name.
 
 ## Print an invoice with its signed BOL
 

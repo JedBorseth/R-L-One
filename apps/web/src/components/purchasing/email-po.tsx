@@ -7,26 +7,19 @@ import {
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { MailIcon, XIcon } from "lucide-react";
+import { MailIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { drawingLabel } from "@/components/app/drawing-badge";
 import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
 import { useMayEmail } from "@/components/email/email-access";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";
+import { PickedBar, PickedNotice } from "@/components/email/picked";
 import { signOff } from "@/components/email/sign-off";
 import { useMadePdf } from "@/components/pdf/kit/pdf-frame";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import { useAccess } from "@/lib/access";
 import { attachmentsQuery } from "@/rpc/attachments";
 import { documentEmailKeys, emailPurchaseOrdersMutation } from "@/rpc/document-emails";
@@ -87,51 +80,16 @@ export function PoBatchBar({
   readonly poNos: ReadonlyArray<number>;
   readonly onClear: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  if (poNos.length === 0) return null;
   return (
-    <>
-      <div
-        role="toolbar"
-        aria-label="Selected purchase orders"
-        className="bg-popover text-popover-foreground shadow-lg ring-border animate-in fade-in-0 slide-in-from-bottom-2 fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-xl p-1.5 pl-3 ring-1 md:left-[calc(50%+var(--sidebar-width,0px)/2)]"
-      >
-        <span className="text-sm font-medium tabular whitespace-nowrap">
-          {poNos.length} selected
-        </span>
-        <Separator orientation="vertical" className="mx-2 h-5" />
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={poNos.length > MAX_PICKED_POS}
-          onClick={() => setOpen(true)}
-        >
-          <MailIcon />
-          {poNos.length > MAX_PICKED_POS
-            ? `Email at most ${MAX_PICKED_POS} at once`
-            : "Email suppliers"}
-        </Button>
-        <Separator orientation="vertical" className="mx-1 h-5" />
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-8"
-          onClick={onClear}
-          aria-label="Clear selection"
-        >
-          <XIcon />
-        </Button>
-      </div>
-      {open && (
-        <EmailPickedPos
-          poNos={poNos}
-          onClose={(finished) => {
-            setOpen(false);
-            if (finished) onClear();
-          }}
-        />
-      )}
-    </>
+    <PickedBar
+      label="Selected purchase orders"
+      count={poNos.length}
+      most={MAX_PICKED_POS}
+      action="Email suppliers"
+      onClear={onClear}
+    >
+      {(onClose) => <EmailPickedPos poNos={poNos} onClose={onClose} />}
+    </PickedBar>
   );
 }
 
@@ -149,20 +107,13 @@ function EmailPickedPos({
     return <EmailPoBatch orders={orders} onClose={onClose} />;
   }
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose(false)}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Email suppliers</DialogTitle>
-          <DialogDescription>
-            {orders !== null
-              ? "None of these can be emailed: they have been cancelled."
-              : AsyncResult.isFailure(result)
-                ? "The purchase orders couldn't be loaded. Close this and try again."
-                : "Loading the purchase orders…"}
-          </DialogDescription>
-        </DialogHeader>
-      </DialogContent>
-    </Dialog>
+    <PickedNotice title="Email suppliers" onClose={() => onClose(false)}>
+      {orders !== null
+        ? "None of these can be emailed: they have been cancelled."
+        : AsyncResult.isFailure(result)
+          ? "The purchase orders couldn't be loaded. Close this and try again."
+          : "Loading the purchase orders…"}
+    </PickedNotice>
   );
 }
 
