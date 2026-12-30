@@ -6,6 +6,7 @@ import { ArrowDownIcon, ArrowUpIcon, Loader2Icon, PlusIcon } from "lucide-react"
 import { useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
+import { OneLine } from "@/components/one-line";
 import { Page } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -71,7 +72,7 @@ function DieTypesPage() {
 
   const columnsFor = (types: ReadonlyArray<DieTypeSetup>): Array<Column<DieTypeSetup>> => {
     const columns: Array<Column<DieTypeSetup>> = [
-      { header: "Die type", cell: (t) => t.name, wrap: true },
+      { header: "Die type", cell: (t) => <OneLine className="max-w-64">{t.name}</OneLine> },
       // No sorting: the order is theirs to set, with the arrows.
       { header: "Dies in use", cell: (t) => t.dieCount, numeric: true },
       {

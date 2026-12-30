@@ -205,7 +205,9 @@ test("shows stock sheets promised to another job, and orders the second componen
   await decisionCard(page, orderJob).getByRole("button", { name: "Decide" }).click();
   const decide = page.getByRole("dialog", { name: `Board for job ${orderJob}` });
   await decide.getByRole("radio", { name: "Use stock sheets" }).click();
-  await expect(decide.getByTestId(`stock-sheet-${stockPartNo}`)).toContainText("400 promised");
+  await expect(decide.getByRole("columnheader", { name: "Promised" })).toBeVisible();
+  const sheet = decide.getByTestId(`stock-sheet-${stockPartNo}`);
+  await expect(sheet.getByRole("cell", { name: "400", exact: true })).toBeVisible();
 
   // The insert is named, and ordered on the same PO unless the decider unticks it.
   await decide.getByRole("radio", { name: "Order board" }).click();

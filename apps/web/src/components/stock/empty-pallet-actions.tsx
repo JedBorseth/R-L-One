@@ -5,6 +5,7 @@ import { AlertCircleIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { movementLabels } from "@/components/stock/model";
 import { Button } from "@/components/ui/button";
@@ -226,14 +227,16 @@ function PalletActionForm({
 
 const changeColumns: ReadonlyArray<Column<EmptyPalletChange>> = [
   { header: "When", cell: (c) => formatDate(c.at) },
-  { header: "What", cell: (c) => movementLabels[c.type] ?? c.type, wrap: true },
+  { header: "What", cell: (c) => movementLabels[c.type] ?? c.type },
   {
     header: "Details",
-    cell: (c) => [c.reference, c.reason].filter((t) => t.trim() !== "").join(": ") || "—",
-    wrap: true,
+    cell: (c) => (
+      <OneLine fill>{[c.reference, c.reason].filter((t) => t.trim() !== "").join(": ")}</OneLine>
+    ),
+    className: fillColumn,
     priority: 2,
   },
-  { header: "Who", cell: (c) => c.byName ?? "—", wrap: true, priority: 1 },
+  { header: "Who", cell: (c) => <OneLine className="max-w-32">{c.byName}</OneLine>, priority: 1 },
   { header: "Was", cell: (c) => formatInteger(c.before), numeric: true },
   { header: "Now", cell: (c) => formatInteger(c.after), numeric: true },
 ];

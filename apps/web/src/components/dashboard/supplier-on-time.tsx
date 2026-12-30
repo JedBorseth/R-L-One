@@ -69,6 +69,7 @@ function Figures({ figures, today }: { readonly figures: SupplierOnTime; readonl
   const { thisMonth, lastMonth, suppliers } = figures;
   const shown = all ? suppliers : suppliers.slice(0, SHOWN);
   const overdueTo = addDays(today, -1);
+  const anyOverdue = suppliers.some((s) => s.overdue > 0);
   return (
     <div className="space-y-4">
       <dl className="grid grid-cols-2 gap-4">
@@ -103,9 +104,10 @@ function Figures({ figures, today }: { readonly figures: SupplierOnTime; readonl
               <TableHead className="text-right">Lines in</TableHead>
               <TableHead className="text-right">On time</TableHead>
               <TableHead className="text-right whitespace-normal">Avg days late</TableHead>
-              <TableHead className="pr-0 text-right whitespace-normal">
+              <TableHead className={cn("text-right whitespace-normal", !anyOverdue && "pr-0")}>
                 Avg days to deliver
               </TableHead>
+              {anyOverdue && <TableHead className="pr-0 text-right">Overdue</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -121,24 +123,31 @@ function Figures({ figures, today }: { readonly figures: SupplierOnTime; readonl
                   >
                     {s.supplierName}
                   </Link>
-                  {s.overdue > 0 && (
-                    <Link
-                      to="/po-lines"
-                      search={{ supplier: s.supplierCode, dueTo: overdueTo }}
-                      className="text-critical-ink text-xs hover:underline"
-                    >
-                      {formatInteger(s.overdue)} overdue
-                    </Link>
-                  )}
                 </TableCell>
                 <TableCell className="text-right tabular">{formatInteger(s.received)}</TableCell>
                 <TableCell className={cn("text-right font-medium tabular", warn(s.rate))}>
                   {formatRate(s.rate)}
                 </TableCell>
                 <TableCell className="text-right tabular">{formatDays(s.avgDaysLate)}</TableCell>
-                <TableCell className="pr-0 text-right tabular">
+                <TableCell className={cn("text-right tabular", !anyOverdue && "pr-0")}>
                   {formatDays(s.avgDaysToDeliver)}
                 </TableCell>
+                {anyOverdue && (
+                  <TableCell className="pr-0 text-right tabular">
+                    {s.overdue > 0 ? (
+                      <Link
+                        to="/po-lines"
+                        search={{ supplier: s.supplierCode, dueTo: overdueTo }}
+                        className="text-critical-ink hover:underline"
+                        aria-label={`${formatInteger(s.overdue)} overdue`}
+                      >
+                        {formatInteger(s.overdue)}
+                      </Link>
+                    ) : (
+                      "—"
+                    )}
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>

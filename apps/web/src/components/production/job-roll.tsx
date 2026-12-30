@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { OneLine } from "@/components/one-line";
 import { isOutstanding } from "@/components/production/status";
 import { formatLinFt, formatRollWidth } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
@@ -259,7 +260,7 @@ function LoadedJobRoll({
         )}
       </div>
       <Dialog open={picking !== null} onOpenChange={(open) => !open && setPicking(null)}>
-        <DialogContent className="gap-0 p-0 sm:max-w-3xl">
+        <DialogContent className="gap-0 p-0 sm:max-w-5xl">
           {picking !== null && (
             <PickRollForm
               job={job}
@@ -403,12 +404,13 @@ function PickRollForm({
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-4 px-6 py-5">
-        <div className="max-h-72 overflow-y-auto rounded-lg border">
-          <table className="w-full text-sm" aria-label="Rolls in stock">
+        <div className="max-h-72 overflow-auto rounded-lg border">
+          <table className="w-full text-sm sm:whitespace-nowrap" aria-label="Rolls in stock">
             <thead className="bg-muted/50 text-muted-foreground sticky top-0 text-xs">
               <tr className="text-left">
                 <th className="w-8 px-2 py-1.5" />
                 <th className="py-1.5 pr-3 font-medium">Roll</th>
+                <th className="hidden py-1.5 pr-3 font-medium md:table-cell">Part</th>
                 <th className="py-1.5 pr-3 text-right font-medium">Free</th>
                 <th className="hidden py-1.5 pr-3 font-medium sm:table-cell">Layout</th>
                 <th className="py-1.5 pr-3 text-right font-medium">Job takes</th>
@@ -542,12 +544,14 @@ function ChoiceRow({
             Least waste
           </StatusBadge>
         )}
-        <span className="text-muted-foreground block text-xs">{c.partNo}</span>
+      </td>
+      <td className="text-muted-foreground hidden py-1.5 pr-3 md:table-cell">
+        <OneLine className="max-w-40">{c.partNo}</OneLine>
       </td>
       <td className="py-1.5 pr-3 text-right">
         <span className={cn(!c.enough && fits && "text-warning-ink")}>{feet(c.freeLinFt)}</span>
         {c.freeLinFt < c.rollLinFt - 0.05 && (
-          <span className="text-muted-foreground block text-xs">of {feet(c.rollLinFt)}</span>
+          <span className="text-muted-foreground text-xs"> of {feet(c.rollLinFt)}</span>
         )}
       </td>
       <td className="text-muted-foreground hidden py-1.5 pr-3 sm:table-cell">

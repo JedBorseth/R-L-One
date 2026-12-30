@@ -12,6 +12,7 @@ import { Code, Panel, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { useAppForm } from "@/components/form";
 import { OrderRef, PurchaseOrderLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { PalletQuantities, usePalletSplit } from "@/components/production/pallet-quantities";
 import {
   describeFailure,
@@ -211,7 +212,11 @@ const componentColumns = (
         ),
       ),
     },
-    { header: "Description", cell: figure((c) => c.description), wrap: true },
+    {
+      header: "Description",
+      cell: figure((c) => <OneLine fill>{c.description}</OneLine>),
+      className: fillColumn,
+    },
     ...some((c) => c.boughtIn, {
       header: "Supply",
       cell: figure((c) => (c.boughtIn ? "Bought in" : "Made here")),

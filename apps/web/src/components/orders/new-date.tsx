@@ -9,6 +9,7 @@ import {
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -236,7 +237,7 @@ export function CustomerTold({
     );
   }
   return (
-    <span className="inline-flex flex-wrap items-center gap-2">
+    <span className={cn("inline-flex items-center gap-2", !short && "flex-wrap")}>
       <span className="text-critical-ink font-medium">
         {short ? "Not told" : "Customer not told"}
       </span>
@@ -267,7 +268,19 @@ export function CustomerTold({
   );
 }
 
-/** What was promised, on an order line or a job due later than that; nothing on any other. */
+/** The day a moved line was promised for, with why it moved beside it. */
+export function PromisedDate({ move }: { readonly move: OrderDateMove }) {
+  const why = moveReasonText(move);
+  const promised = formatDate(move.promisedOn);
+  return (
+    <OneLine className="tabular" text={why ? `${promised} · ${why}` : promised}>
+      {promised}
+      {why && <span className="text-muted-foreground ml-2 text-xs">{why}</span>}
+    </OneLine>
+  );
+}
+
+/** What was promised, on a job due later than that; nothing on any other. */
 export function DateMoveNote({
   move,
   className,

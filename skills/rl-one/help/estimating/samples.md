@@ -39,8 +39,9 @@ Filters: **Status** (pending, approved, rejected), **Making** (to make, being ma
 | Replied, Replied by, Reply | Once any sample listed has an answer: when, who, and their notes. |
 
 At the end of a pending sample's row, for staff who may use them: **Make sample** (until it has a
-job), **Mark sent** (unless its job is still making it), **Change** and **Record reply**. Once
-sent, a row has **Packing slip** and **Correct sending** instead of **Mark sent**.
+job), **Mark sent** (unless its job is still making it) and **Record reply**. Once sent, a row has
+**Packing slip** instead of **Mark sent**. The **⋯** menu after them has **Change** (while pending)
+and **Correct sending** (once sent).
 
 Click a heading to sort, once every sample is loaded. On a narrow screen the table leaves out some
 columns; the note under it shows them again. Hold the pointer over text that is cut short to read

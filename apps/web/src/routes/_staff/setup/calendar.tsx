@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { CalendarDayDialog, dayClassLabel } from "@/components/setup/calendar-day-dialog";
@@ -19,7 +20,7 @@ import {
 } from "@/components/setup/working-week";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { addDays, date, qty, text, todayIso } from "@/lib/format";
+import { addDays, date, qty, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { calendarKey, copyMachineCalendarMutation, deleteCalendarDayMutation } from "@/rpc/setup";
 import { RlOneClient } from "@/rpc-client";
@@ -53,7 +54,12 @@ const baseColumns: ReadonlyArray<Column<CalendarDay>> = [
     cell: (d) => dayClassLabel(d.dayClass),
     sort: (d) => dayClassLabel(d.dayClass),
   },
-  { header: "Note", cell: (d) => text(d.note), sort: (d) => d.note, wrap: true },
+  {
+    header: "Note",
+    cell: (d) => <OneLine fill>{d.note}</OneLine>,
+    sort: (d) => d.note,
+    className: fillColumn,
+  },
 ];
 
 function CalendarPage() {

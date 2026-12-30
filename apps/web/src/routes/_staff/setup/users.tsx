@@ -56,18 +56,18 @@ export const Route = createFileRoute("/_staff/setup/users")({ component: UsersPa
 
 const roleLabel = (role: Role) => ROLE_DEFINITIONS[role].label;
 
+/** The roles by name, as a list sorts them. */
+const rolesText = (roles: ReadonlyArray<Role>) => roles.map(roleLabel).join(", ");
+
 const RoleBadges = ({ roles }: { readonly roles: ReadonlyArray<Role> }) => (
-  <div className="flex flex-wrap gap-1">
+  <OneLine className="max-w-md" text={rolesText(roles)}>
     {roles.map((role) => (
-      <Badge key={role} variant="secondary" className="font-normal">
+      <Badge key={role} variant="secondary" className="mr-1 font-normal">
         {roleLabel(role)}
       </Badge>
     ))}
-  </div>
+  </OneLine>
 );
-
-/** The roles by name, as a list sorts them. */
-const rolesText = (roles: ReadonlyArray<Role>) => roles.map(roleLabel).join(", ");
 
 const ErrorNote = ({ message }: { readonly message: string | null }) =>
   message && (

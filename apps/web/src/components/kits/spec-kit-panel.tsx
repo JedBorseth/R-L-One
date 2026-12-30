@@ -9,6 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Panel, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { describeFailure } from "@/components/production/status";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { PartPicker } from "@/components/stock/part-picker";
@@ -155,9 +156,9 @@ const componentColumns = (
     },
     {
       header: "Description",
-      cell: (c) => c.description || c.customerRef || "No description",
+      cell: (c) => <OneLine fill>{c.description || c.customerRef || "No description"}</OneLine>,
       sort: (c) => c.description || c.customerRef,
-      wrap: true,
+      className: fillColumn,
     },
     ...when((c) => c.status !== null, {
       header: "Status",
@@ -219,8 +220,7 @@ const componentColumns = (
     },
     ...when((c) => Boolean(c.notes), {
       header: "Notes",
-      cell: (c) => c.notes || "—",
-      wrap: true,
+      cell: (c) => <OneLine>{c.notes}</OneLine>,
       priority: 2,
     }),
   ];

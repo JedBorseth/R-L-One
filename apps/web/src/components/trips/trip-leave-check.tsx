@@ -2,6 +2,7 @@ import { type Trip, tripLabel } from "@rl-one/domain";
 import { TriangleAlertIcon } from "lucide-react";
 import { ShipButton } from "@/components/despatch/ship-line-dialog";
 import { OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { tripRows } from "@/components/trips/collection-stop";
 import {
   AlertDialog,
@@ -91,8 +92,8 @@ export function TripLeaveCheck({
                       </OrderLink>
                     </TableCell>
                     <TableCell className="font-mono">{line.customerCode}</TableCell>
-                    <TableCell className="hidden whitespace-normal sm:table-cell">
-                      {line.partNo}
+                    <TableCell className="hidden sm:table-cell">
+                      <OneLine className="max-w-40">{line.partNo}</OneLine>
                     </TableCell>
                     <TableCell className="tabular text-right">{qty(line.quantity)}</TableCell>
                     {/*

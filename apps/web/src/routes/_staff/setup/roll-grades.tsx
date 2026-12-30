@@ -4,6 +4,7 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { SupplierLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -11,7 +12,7 @@ import { formatRollWidth } from "@/components/stock/roll-figures";
 import { RollGradeDialog, RollSupplierRuleDialog } from "@/components/stock/roll-grade-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { formatInteger, formatNumber, text } from "@/lib/format";
+import { formatInteger, formatNumber } from "@/lib/format";
 import { rollGradesAtom, rollSupplierRulesAtom } from "@/rpc/roll-stock";
 
 /**
@@ -25,9 +26,8 @@ const gradeColumns: ReadonlyArray<Column<RollGrade>> = [
   { header: "Code", cell: (g) => <span className="font-mono">{g.code}</span>, sort: (g) => g.code },
   {
     header: "Description",
-    cell: (g) => text(g.description),
+    cell: (g) => <OneLine>{g.description}</OneLine>,
     sort: (g) => g.description,
-    wrap: true,
     priority: 2,
   },
   {
@@ -55,23 +55,25 @@ const gradeColumns: ReadonlyArray<Column<RollGrade>> = [
       g.supplierCode === null ? (
         "—"
       ) : (
-        <SupplierLink code={g.supplierCode}>{g.supplierName ?? g.supplierCode}</SupplierLink>
+        <OneLine text={g.supplierName ?? g.supplierCode}>
+          <SupplierLink code={g.supplierCode}>{g.supplierName ?? g.supplierCode}</SupplierLink>
+        </OneLine>
       ),
     sort: (g) => g.supplierName ?? g.supplierCode,
-    wrap: true,
   },
   {
     header: "Widths stocked",
-    wrap: true,
-    cell: (g) =>
-      g.widths.length === 0
-        ? "—"
-        : g.widths
-            .map(
-              (w) =>
-                `${formatRollWidth(w.widthIn)} (min ${w.minRolls}, ${formatInteger(w.rollLbs)} lb a roll)`,
-            )
-            .join(", "),
+    className: fillColumn,
+    cell: (g) => (
+      <OneLine fill>
+        {g.widths
+          .map(
+            (w) =>
+              `${formatRollWidth(w.widthIn)} (min ${w.minRolls}, ${formatInteger(w.rollLbs)} lb a roll)`,
+          )
+          .join(", ")}
+      </OneLine>
+    ),
   },
   {
     header: "Roll parts",
@@ -90,9 +92,12 @@ const gradeColumns: ReadonlyArray<Column<RollGrade>> = [
 const ruleColumns: ReadonlyArray<Column<RollSupplierRule>> = [
   {
     header: "Supplier",
-    cell: (r) => <SupplierLink code={r.supplierCode}>{r.supplierName}</SupplierLink>,
+    cell: (r) => (
+      <OneLine text={r.supplierName}>
+        <SupplierLink code={r.supplierCode}>{r.supplierName}</SupplierLink>
+      </OneLine>
+    ),
     sort: (r) => r.supplierName,
-    wrap: true,
   },
   {
     header: "Full truck (rolls)",
@@ -119,8 +124,8 @@ const ruleColumns: ReadonlyArray<Column<RollSupplierRule>> = [
   },
   {
     header: "Widths stocked",
-    cell: (r) => (r.widths.length === 0 ? "—" : r.widths.join(", ")),
-    wrap: true,
+    cell: (r) => <OneLine fill>{r.widths.join(", ")}</OneLine>,
+    className: fillColumn,
   },
 ];
 

@@ -10,6 +10,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
 import { taxCodeLabel } from "@/components/invoices/tax-codes";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -82,7 +83,7 @@ export function AmendInvoiceDialog({
   const credit = invoice.type === "credit_note";
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-4xl">
+      <DialogContent className="sm:max-w-7xl">
         <DialogHeader>
           <DialogTitle>
             Amend {credit ? "credit note" : "invoice"} {invoice.invoiceNo}
@@ -286,16 +287,19 @@ function AmendForm({
       </div>
 
       <div className="max-h-[40vh] overflow-auto rounded-lg border">
-        <table className={cn("w-full min-w-[46rem] text-sm", condensedTable)}>
+        <table className={cn("w-full min-w-[64rem] text-sm", condensedTable)}>
           <thead className="bg-muted/40 text-muted-foreground text-xs">
-            <tr className="[&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
-              <th className="text-left">Line</th>
-              <th className="w-28 text-right">Quantity</th>
-              <th className="w-24 text-right">Price</th>
-              <th className="w-24 text-left">Per</th>
-              <th className="w-32 text-left">Tax code</th>
-              <th className="w-24 text-right">Cost</th>
-              <th className="w-32 text-left">PO</th>
+            <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
+              <th className="text-right">Line</th>
+              <th className="text-left">Item</th>
+              <th className={cn(fillColumn, "text-left")}>Description</th>
+              <th className="text-left">Income account</th>
+              <th className="text-right">Quantity</th>
+              <th className="text-right">Price</th>
+              <th className="text-left">Per</th>
+              <th className="text-left">Tax code</th>
+              <th className="text-right">Cost</th>
+              <th className="text-left">PO</th>
             </tr>
           </thead>
           <tbody>
@@ -303,21 +307,21 @@ function AmendForm({
               const draft = lines[line.id]!;
               const locked = lockedOn(line);
               return (
-                <tr key={line.id} className="border-t align-top [&>td]:px-2 [&>td]:py-1.5">
-                  <td className="max-w-48">
-                    <div className="truncate">{line.description || "—"}</div>
-                    <div className="text-muted-foreground text-xs">
-                      {[
-                        `Line ${line.lineNo}`,
-                        line.partNo,
-                        line.isCharge && "Charge",
-                        line.priceCredit && "Price credit",
-                      ]
+                <tr key={line.id} className="border-t [&>td]:px-2 [&>td]:py-1.5">
+                  <td className="text-muted-foreground text-right tabular">{line.lineNo}</td>
+                  <td className="text-muted-foreground">
+                    <OneLine className="max-w-40">
+                      {[line.partNo, line.isCharge && "Charge", line.priceCredit && "Price credit"]
                         .filter(Boolean)
                         .join(" · ")}
-                    </div>
+                    </OneLine>
+                  </td>
+                  <td>
+                    <OneLine fill>{line.description}</OneLine>
+                  </td>
+                  <td>
                     <IncomeAccountSelect
-                      className="mt-1 h-7 w-full text-xs"
+                      className="h-8 w-44 text-xs"
                       label={`Income account, line ${line.lineNo}`}
                       accounts={accounts}
                       value={draft.incomeAccount}
@@ -331,7 +335,7 @@ function AmendForm({
                       inputMode="decimal"
                       min={0}
                       step="any"
-                      className="h-8 text-right tabular"
+                      className="h-8 w-24 text-right tabular"
                       value={draft.quantity}
                       disabled={locked.quantity}
                       onChange={(e) => setLine(line.id, { quantity: e.target.value })}
@@ -344,7 +348,7 @@ function AmendForm({
                       inputMode="decimal"
                       min={0}
                       step="any"
-                      className="h-8 text-right tabular"
+                      className="h-8 w-24 text-right tabular"
                       value={draft.price}
                       disabled={locked.price}
                       onChange={(e) => setLine(line.id, { price: e.target.value })}
@@ -363,7 +367,7 @@ function AmendForm({
                         <SelectTrigger
                           aria-label={`Per, line ${line.lineNo}`}
                           size="sm"
-                          className="w-full"
+                          className="w-24"
                         >
                           <SelectValue />
                         </SelectTrigger>
@@ -389,7 +393,7 @@ function AmendForm({
                       <SelectTrigger
                         aria-label={`Tax code, line ${line.lineNo}`}
                         size="sm"
-                        className="w-full"
+                        className="w-36"
                       >
                         <SelectValue />
                       </SelectTrigger>
@@ -423,7 +427,7 @@ function AmendForm({
                         inputMode="decimal"
                         min={0}
                         step="any"
-                        className="h-8 text-right tabular"
+                        className="h-8 w-24 text-right tabular"
                         value={draft.costPrice}
                         onChange={(e) => setLine(line.id, { costPrice: e.target.value })}
                       />
@@ -432,7 +436,7 @@ function AmendForm({
                   <td>
                     <Input
                       aria-label={`PO, line ${line.lineNo}`}
-                      className="h-8"
+                      className="h-8 w-32"
                       maxLength={60}
                       value={draft.customerPo}
                       onChange={(e) => setLine(line.id, { customerPo: e.target.value })}

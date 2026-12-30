@@ -1,7 +1,9 @@
 import { QUOTE_REQUEST_STATUS_LABELS, type QuoteRequest } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
+import { Fragment } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { StatusBadge } from "@/components/status-badge";
 import { date, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -13,20 +15,18 @@ export const isLate = (r: QuoteRequest, today: string) =>
 /** The quotes started from a request. */
 export function RequestQuotes({ request }: { readonly request: QuoteRequest }) {
   if (request.quotes.length === 0) return <>—</>;
-  return (
-    <span className="flex flex-wrap gap-x-2">
-      {request.quotes.map((q) => (
-        <Link
-          key={q.quoteNo}
-          to="/quotes/$quoteNo"
-          params={{ quoteNo: String(q.quoteNo) }}
-          className="font-mono underline-offset-4 hover:underline"
-        >
-          {q.reference}
-        </Link>
-      ))}
-    </span>
-  );
+  return request.quotes.map((q, i) => (
+    <Fragment key={q.quoteNo}>
+      {i > 0 && ", "}
+      <Link
+        to="/quotes/$quoteNo"
+        params={{ quoteNo: String(q.quoteNo) }}
+        className="font-mono underline-offset-4 hover:underline"
+      >
+        {q.reference}
+      </Link>
+    </Fragment>
+  ));
 }
 
 const columns = (today: string): ReadonlyArray<Column<QuoteRequest>> => [
@@ -43,21 +43,28 @@ const columns = (today: string): ReadonlyArray<Column<QuoteRequest>> => [
     ),
     sort: (r) => r.requestNo,
   },
-  { header: "What", cell: (r) => r.title, sort: (r) => r.title, wrap: true },
+  {
+    header: "What",
+    cell: (r) => <OneLine fill>{r.title}</OneLine>,
+    sort: (r) => r.title,
+    className: fillColumn,
+  },
   {
     header: "Customer",
-    cell: (r) =>
-      r.customerCode === null ? (
-        r.company
-      ) : (
-        <CustomerLink code={r.customerCode}>{r.company}</CustomerLink>
-      ),
+    cell: (r) => (
+      <OneLine text={r.company}>
+        {r.customerCode === null ? (
+          r.company
+        ) : (
+          <CustomerLink code={r.customerCode}>{r.company}</CustomerLink>
+        )}
+      </OneLine>
+    ),
     sort: (r) => r.company,
     csv: [
       { header: "Customer code", value: (r) => r.customerCode },
       { header: "Customer", value: (r) => r.company },
     ],
-    wrap: true,
   },
   {
     header: "Status",
@@ -84,7 +91,11 @@ const columns = (today: string): ReadonlyArray<Column<QuoteRequest>> => [
   },
   {
     header: "Quotes",
-    cell: (r) => <RequestQuotes request={r} />,
+    cell: (r) => (
+      <OneLine text={r.quotes.map((q) => q.reference).join(", ")}>
+        <RequestQuotes request={r} />
+      </OneLine>
+    ),
     csv: (r) => r.quotes.map((q) => q.reference).join(", "),
     priority: 1,
   },

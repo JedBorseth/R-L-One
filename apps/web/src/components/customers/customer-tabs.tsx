@@ -44,6 +44,7 @@ import {
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { OrderLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { AddressPricesButton } from "@/components/prices/address-prices-dialog";
 import { useAccess } from "@/lib/access";
 import {
@@ -862,9 +863,13 @@ const taskColumns = taskColumnHelper.columns([
     {
       id: "notes",
       header: "Notes",
-      cell: (info) => muted(info.getValue()),
+      cell: (info) => (
+        <OneLine fill className="text-muted-foreground">
+          {info.getValue()}
+        </OneLine>
+      ),
       enableSorting: false,
-      meta: { label: "Notes", wrap: true, cellClassName: "w-full" },
+      meta: { label: "Notes", cellClassName: fillColumn },
     },
   ),
   taskColumnHelper.accessor("assignedTo", {

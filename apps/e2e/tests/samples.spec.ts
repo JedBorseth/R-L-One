@@ -213,7 +213,8 @@ test("changes a pending sample request and shows the item's reference and size",
   // Sized as the item list and item page print it.
   await expect(row).toContainText("18.3125″ × 12.5″ × 10.5″");
 
-  await row.getByRole("button", { name: /Change sample/ }).click();
+  await row.getByRole("button", { name: /^More for sample 1/ }).click();
+  await page.getByRole("menuitem", { name: "Change" }).click();
   const dialog = page.getByRole("dialog", { name: "Change sample request" });
   await expect(dialog.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("2");
   await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("6");
@@ -238,7 +239,7 @@ test("changes a pending sample request and shows the item's reference and size",
   await reply.getByRole("button", { name: "Save reply" }).click();
   await expect(reply).toBeHidden();
   await expect(panelRow).toContainText("Approved");
-  await expect(panelRow.getByRole("button", { name: /Change sample/ })).toHaveCount(0);
+  await expect(panelRow.getByRole("button", { name: /^More for sample/ })).toHaveCount(0);
 });
 
 test("makes a requested sample on a job of its own, and nothing goes into stock", async ({

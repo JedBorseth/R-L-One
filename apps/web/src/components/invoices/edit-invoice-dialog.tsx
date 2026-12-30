@@ -10,6 +10,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -74,7 +75,7 @@ export function EditInvoiceDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent className="sm:max-w-7xl">
         <DialogHeader>
           <DialogTitle>Edit invoice {invoice.invoiceNo}</DialogTitle>
           <DialogDescription>
@@ -218,6 +219,8 @@ function EditInvoiceForm({
     }
   };
 
+  const someOrders = invoice.lines.some((line) => line.orderNo !== null);
+
   return (
     <form
       noValidate
@@ -251,14 +254,20 @@ function EditInvoiceForm({
       </div>
 
       <div className="max-h-[45vh] overflow-auto rounded-lg border">
-        <table className={cn("w-full min-w-[42rem] text-sm", condensedTable)}>
+        <table className={cn("w-full min-w-[68rem] text-sm", condensedTable)}>
           <thead className="bg-muted/40 text-muted-foreground text-xs">
-            <tr className="[&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
-              <th className="text-left">Line</th>
+            <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
+              <th className="text-right">Line</th>
+              <th className="text-left">Item</th>
+              <th className={cn(fillColumn, "text-left")}>Description</th>
+              {someOrders && <th className="text-left">Order</th>}
+              {invoice.lines.length > 1 && <th className="text-center">Gap above</th>}
+              <th className="text-left">Income account</th>
               <th className="text-right">Quantity</th>
-              <th className="w-28 text-right">Price</th>
-              <th className="w-36 text-left">Tax code</th>
-              <th className="w-32 text-left">PO</th>
+              <th className="text-right">Price</th>
+              <th className="text-left">Per</th>
+              <th className="text-left">Tax code</th>
+              <th className="text-left">PO</th>
               <th className="text-right">Goods</th>
             </tr>
           </thead>
@@ -267,40 +276,42 @@ function EditInvoiceForm({
               const draft = lines[line.id]!;
               const value = lineValue(line, draft);
               return (
-                <tr key={line.id} className="border-t align-top [&>td]:px-2 [&>td]:py-1.5">
-                  <td className="max-w-56">
-                    <div className="truncate">{line.description || "—"}</div>
-                    <div className="text-muted-foreground text-xs">
-                      {[
-                        `Line ${line.lineNo}`,
-                        line.partNo,
-                        line.orderNo !== null &&
-                          orderText({ customerPo: line.customerPo, orderNo: line.orderNo }),
-                        line.isCharge && "Charge",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </div>
-                    {/* Nothing prints above the first line, so it has no gap to set. */}
-                    {index > 0 && (
-                      <div className="mt-1 flex items-center gap-1.5">
+                <tr key={line.id} className="border-t [&>td]:px-2 [&>td]:py-1.5">
+                  <td className="text-muted-foreground text-right tabular">{line.lineNo}</td>
+                  <td className="text-muted-foreground">
+                    <OneLine className="max-w-40">
+                      {[line.partNo, line.isCharge && "Charge"].filter(Boolean).join(" · ")}
+                    </OneLine>
+                  </td>
+                  <td>
+                    <OneLine fill>{line.description}</OneLine>
+                  </td>
+                  {someOrders && (
+                    <td className="text-muted-foreground">
+                      <OneLine className="max-w-40">
+                        {line.orderNo === null
+                          ? null
+                          : orderText({ customerPo: line.customerPo, orderNo: line.orderNo })}
+                      </OneLine>
+                    </td>
+                  )}
+                  {/* Nothing prints above the first line, so it has no gap to set. */}
+                  {invoice.lines.length > 1 && (
+                    <td className="text-center">
+                      {index > 0 && (
                         <Checkbox
-                          id={`invoice-gap-${line.id}`}
+                          aria-label={`Gap above line ${line.lineNo}`}
                           checked={draft.spaceBefore}
                           onCheckedChange={(checked) =>
                             setLine(line.id, { spaceBefore: checked === true })
                           }
                         />
-                        <Label
-                          htmlFor={`invoice-gap-${line.id}`}
-                          className="text-muted-foreground text-xs font-normal"
-                        >
-                          Gap above line {line.lineNo}
-                        </Label>
-                      </div>
-                    )}
+                      )}
+                    </td>
+                  )}
+                  <td>
                     <IncomeAccountSelect
-                      className="mt-1 h-7 w-full text-xs"
+                      className="h-8 w-44 text-xs"
                       label={`Income account, line ${line.lineNo}`}
                       accounts={accounts}
                       value={draft.incomeAccount}
@@ -331,14 +342,12 @@ function EditInvoiceForm({
                       inputMode="decimal"
                       min={0}
                       step="any"
-                      className="h-8 text-right tabular"
+                      className="h-8 w-24 text-right tabular"
                       value={draft.price}
                       onChange={(e) => setLine(line.id, { price: e.target.value })}
                     />
-                    <div className="text-muted-foreground mt-0.5 text-right text-[11px]">
-                      {line.priceUnitCode}
-                    </div>
                   </td>
+                  <td className="text-muted-foreground">{line.priceUnitCode}</td>
                   <td>
                     <Select
                       value={draft.taxCode}
@@ -347,7 +356,7 @@ function EditInvoiceForm({
                       <SelectTrigger
                         aria-label={`Tax code, line ${line.lineNo}`}
                         size="sm"
-                        className="w-full"
+                        className="w-36"
                       >
                         <SelectValue />
                       </SelectTrigger>
@@ -376,7 +385,7 @@ function EditInvoiceForm({
                   <td>
                     <Input
                       aria-label={`PO, line ${line.lineNo}`}
-                      className="h-8"
+                      className="h-8 w-32"
                       maxLength={60}
                       value={draft.customerPo}
                       onChange={(e) => setLine(line.id, { customerPo: e.target.value })}

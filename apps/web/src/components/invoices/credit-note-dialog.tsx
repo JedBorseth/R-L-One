@@ -10,6 +10,7 @@ import { Code } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -112,7 +113,7 @@ export function CreditNoteDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[760px]">
+      <DialogContent className="gap-0 p-0 sm:max-w-5xl">
         {open && (
           <CreditNoteBody
             invoice={invoice}
@@ -248,12 +249,15 @@ function CreditNoteBody({
           <div className="overflow-x-auto rounded-lg border">
             <table className={cn("w-full text-sm", condensedTable)}>
               <thead className="bg-muted/40 text-muted-foreground text-xs">
-                <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
+                <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
+                  <th className="text-right">Line</th>
                   <th className="text-left">Item</th>
+                  <th className={cn(fillColumn, "text-left")}>Description</th>
+                  <th className="text-right">Price</th>
                   <th className="text-right">Invoiced</th>
                   <th className="text-right">Left to credit</th>
-                  <th className="w-28 text-right">Credit</th>
-                  <th className="w-28 text-right">At price</th>
+                  <th className="text-right">Credit</th>
+                  <th className="text-right">At price</th>
                   <th className="text-right">Amount</th>
                 </tr>
               </thead>
@@ -261,17 +265,17 @@ function CreditNoteBody({
                 {lines.map((line, i) => {
                   const left = remaining(line);
                   return (
-                    <tr key={line.id} className="border-t align-top [&>td]:px-3 [&>td]:py-2">
-                      <td>
-                        <div className="font-medium">{line.description || "—"}</div>
-                        <div className="text-muted-foreground flex gap-2 text-xs">
-                          <span>Line {line.lineNo}</span>
-                          {line.partNo && <span className="font-mono">{line.partNo}</span>}
-                          <span>
-                            {linePrice(line.price, line.isCharge ? 0 : perOf(line))}/
-                            {line.priceUnitCode}
-                          </span>
-                        </div>
+                    <tr key={line.id} className="border-t [&>td]:px-3 [&>td]:py-2">
+                      <td className="text-muted-foreground text-right tabular">{line.lineNo}</td>
+                      <td className="font-mono text-xs">
+                        <OneLine className="max-w-40">{line.partNo}</OneLine>
+                      </td>
+                      <td className="font-medium">
+                        <OneLine fill>{line.description}</OneLine>
+                      </td>
+                      <td className="text-muted-foreground text-right whitespace-nowrap tabular">
+                        {linePrice(line.price, line.isCharge ? 0 : perOf(line))}/
+                        {line.priceUnitCode}
                       </td>
                       <td className="text-muted-foreground text-right tabular">
                         {formatNumber(line.quantity)}
@@ -295,7 +299,7 @@ function CreditNoteBody({
                                     type="number"
                                     inputMode="decimal"
                                     aria-label={`Quantity to credit on line ${line.lineNo}`}
-                                    className="h-8 text-right tabular"
+                                    className="h-8 w-24 text-right tabular"
                                     aria-invalid={invalid || undefined}
                                     min={0}
                                     step="any"
@@ -322,7 +326,7 @@ function CreditNoteBody({
                               type="number"
                               inputMode="decimal"
                               aria-label={`Price to credit at on line ${line.lineNo}`}
-                              className="h-8 text-right tabular"
+                              className="h-8 w-24 text-right tabular"
                               min={0}
                               step="any"
                               placeholder={line.price === null ? "" : String(line.price)}

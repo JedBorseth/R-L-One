@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -68,7 +69,7 @@ export function ConfirmDraftDialog({
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <DialogContent className="sm:max-w-[600px]">
+      <DialogContent className="sm:max-w-4xl">
         {open && (
           <ConfirmDraftBody
             draft={draft}
@@ -215,15 +216,17 @@ export function ConfirmDraftBody({
           invoice.
         </DialogDescription>
       </DialogHeader>
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-x-auto rounded-lg border">
         <table className={cn("w-full text-sm", condensedTable)}>
           <thead className="bg-muted/40 text-muted-foreground text-xs">
-            <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
+            <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
               <th className="w-8" />
               <th className="text-left">Line</th>
+              <th className={cn(fillColumn, "text-left")}>Description</th>
+              <th className="text-left">Customer PO</th>
               <th className="text-right">Drafted</th>
-              <th className="w-28 text-right">Loaded</th>
-              <th className="w-20 text-right">Pallets</th>
+              <th className="text-right">Loaded</th>
+              <th className="text-right">Pallets</th>
             </tr>
           </thead>
           <tbody>
@@ -242,17 +245,20 @@ export function ConfirmDraftBody({
                       aria-label={`Ship line ${ref}`}
                     />
                   </td>
-                  <td>
-                    <span className="font-mono text-xs">{ref}</span>{" "}
-                    <span className="font-mono text-xs">{line.partNo}</span>
-                    <p className="text-muted-foreground max-w-56 truncate text-xs">
+                  <td className="font-mono text-xs whitespace-nowrap">
+                    {ref} {line.partNo}
+                  </td>
+                  <td className="text-muted-foreground">
+                    <OneLine fill>
                       {line.closed ? "Order line no longer open" : line.description}
-                    </p>
+                    </OneLine>
+                  </td>
+                  <td className="text-muted-foreground whitespace-nowrap">
                     {line.customerPo.trim() ? (
-                      <p className="text-muted-foreground text-xs">PO {line.customerPo}</p>
+                      `PO ${line.customerPo}`
                     ) : (
                       <Input
-                        className="mt-1 h-7 w-40 text-xs"
+                        className="h-7 w-40 text-xs"
                         aria-label={`Customer PO for line ${ref}`}
                         placeholder="No customer PO: add it"
                         disabled={!entry?.include}
@@ -262,11 +268,11 @@ export function ConfirmDraftBody({
                     )}
                   </td>
                   <td className="text-muted-foreground text-right tabular">{qty(line.quantity)}</td>
-                  <td className="text-right">
+                  <td className="text-right whitespace-nowrap">
                     <Input
                       type="number"
                       inputMode="decimal"
-                      className="h-8 text-right tabular"
+                      className="inline-flex h-8 w-24 text-right tabular"
                       aria-label={`Quantity loaded for line ${ref}`}
                       min={0}
                       step="any"
@@ -279,7 +285,7 @@ export function ConfirmDraftBody({
                       }
                     />
                     {shortBy(line, entry) > 0 && (
-                      <Label className="mt-1 justify-end text-xs font-normal">
+                      <Label className="ml-2 inline-flex text-xs font-normal">
                         <Checkbox
                           checked={entry?.close ?? false}
                           onCheckedChange={(v) => update({ close: v === true })}
@@ -293,7 +299,7 @@ export function ConfirmDraftBody({
                     <Input
                       type="number"
                       inputMode="numeric"
-                      className="h-8 text-right tabular"
+                      className="h-8 w-16 text-right tabular"
                       aria-label={`Pallets for line ${ref}`}
                       min={0}
                       step={1}

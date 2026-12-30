@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeExit } from "@/lib/errors";
@@ -40,7 +41,12 @@ export function HistoryPanel({
       cell: (v) => dateTime(v.createdAt),
       sort: (v) => v.createdAt.getTime(),
     },
-    { header: "Reason", cell: (v) => v.reason || "Updated", sort: (v) => v.reason, wrap: true },
+    {
+      header: "Reason",
+      cell: (v) => <OneLine fill>{v.reason || "Updated"}</OneLine>,
+      sort: (v) => v.reason,
+      className: fillColumn,
+    },
     {
       header: "Prices effective",
       cell: (v) => formatDate(v.effectiveDate),

@@ -433,7 +433,7 @@ function SupplierLadder({
                 <TableCell className="px-3 py-1.5">
                   {s.tier.label}
                   {s.pricedAs && (
-                    <span className="text-muted-foreground block text-xs">
+                    <span className="text-muted-foreground ml-2 text-xs">
                       no price listed; {s.pricedAs} price
                     </span>
                   )}

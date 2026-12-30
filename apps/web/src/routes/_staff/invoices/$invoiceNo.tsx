@@ -19,6 +19,7 @@ import {
 import { InvoiceTaxWarning } from "@/components/invoices/invoice-tax-warning";
 import { SignedBolNote } from "@/components/invoices/signed-bol";
 import { CustomerLink, DespatchLink, InvoiceLink, ItemLink, OrderLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -51,22 +52,24 @@ const lineColumns: ReadonlyArray<Column<InvoiceLine>> = [
   },
   {
     header: "Description",
-    cell: (l) => (
-      <span>
-        {text(l.description)}
-        {l.isCharge && <span className="text-muted-foreground ml-1 text-xs">(charge)</span>}
-        {lineAdjustments(l) && (
-          <span className="text-muted-foreground ml-1 text-xs">({lineAdjustments(l)})</span>
-        )}
-        {linePallets(l) && (
-          <span className="text-muted-foreground ml-1 text-xs">({linePallets(l)})</span>
-        )}
-        {l.deliveryRef && (
-          <span className="text-muted-foreground ml-1 text-xs">(delivery ref {l.deliveryRef})</span>
-        )}
-      </span>
-    ),
-    className: "max-w-sm whitespace-normal",
+    cell: (l) => {
+      const notes = [
+        l.isCharge && "charge",
+        lineAdjustments(l),
+        linePallets(l),
+        l.deliveryRef && `delivery ref ${l.deliveryRef}`,
+      ]
+        .filter(Boolean)
+        .map((note) => ` (${note})`)
+        .join("");
+      return (
+        <OneLine fill className="min-w-48" text={`${text(l.description)}${notes}`}>
+          {text(l.description)}
+          <span className="text-muted-foreground text-xs">{notes}</span>
+        </OneLine>
+      );
+    },
+    className: fillColumn,
   },
   { header: "Customer PO", cell: (l) => text(l.customerPo) },
   {
@@ -127,7 +130,7 @@ const amendmentColumns: ReadonlyArray<Column<InvoiceAmendment>> = [
   },
   { header: "Was", cell: (a) => text(a.oldValue) },
   { header: "Now", cell: (a) => text(a.newValue) },
-  { header: "Reason", cell: (a) => a.reason, className: "max-w-sm whitespace-normal" },
+  { header: "Reason", cell: (a) => <OneLine fill>{a.reason}</OneLine>, className: fillColumn },
 ];
 
 /** PCKs025: what was amended on an issued invoice, by whom and why. Hidden when nothing was. */

@@ -6,6 +6,7 @@ import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -57,7 +58,7 @@ const documentColumns = (
     sort: (d) => d.url,
     priority: 2,
   },
-  { header: "Notes", cell: (d) => text(d.notes), wrap: true },
+  { header: "Notes", cell: (d) => <OneLine fill>{d.notes}</OneLine>, className: fillColumn },
   {
     header: "Reminds on",
     cell: (d) =>

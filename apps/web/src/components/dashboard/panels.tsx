@@ -33,6 +33,7 @@ import {
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ItemFlags } from "@/components/item-flags";
 import { OrderRef } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { isBelowMinimum } from "@/components/stock/below-minimum";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -1075,20 +1076,18 @@ const recentOrderColumns = recentColumns.columns([
   }),
   recentColumns.accessor("customerName", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
-    cell: (info) => (
-      <div className="flex min-w-0 flex-col">
-        <span className="truncate font-medium">{info.getValue()}</span>
-        <span className="text-muted-foreground font-mono text-xs">
-          {info.row.original.customerCode}
-        </span>
-      </div>
-    ),
+    cell: (info) => <OneLine className="max-w-64 font-medium">{info.getValue()}</OneLine>,
     meta: { label: "Customer" },
+  }),
+  recentColumns.accessor("customerCode", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
+    cell: (info) => <Code className="text-muted-foreground">{info.getValue()}</Code>,
+    meta: { label: "Code", priority: 3 },
   }),
   recentColumns.accessor("orderDate", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
     cell: (info) => <span className="text-muted-foreground">{formatDate(info.getValue())}</span>,
-    meta: { label: "Ordered" },
+    meta: { label: "Ordered", priority: 2 },
   }),
   recentColumns.accessor("nextDueOn", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Next due" />,

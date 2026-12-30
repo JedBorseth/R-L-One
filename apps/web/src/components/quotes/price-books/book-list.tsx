@@ -3,6 +3,7 @@ import { BOARD_STALE_DAYS, boardAgeDays } from "@rl-one/domain/quoting";
 import { Code, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { SupplierLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { formatDate } from "@/lib/format";
 import { ageText } from "./draft";
 
@@ -22,12 +23,13 @@ export function BookList({
     {
       header: "Book",
       cell: (b) => (
-        <span className="font-semibold" aria-current={b.code === selected || undefined}>
-          {b.name}
-        </span>
+        <OneLine className="max-w-64" text={b.name}>
+          <span className="font-semibold" aria-current={b.code === selected || undefined}>
+            {b.name}
+          </span>
+        </OneLine>
       ),
       sort: (b) => b.name,
-      wrap: true,
     },
     { header: "Code", cell: (b) => <Code>{b.code}</Code>, sort: (b) => b.code },
     {

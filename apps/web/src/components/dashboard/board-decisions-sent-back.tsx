@@ -13,6 +13,7 @@ import {
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { CustomerLink, JobLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { AnswerBoardDecisionDialog } from "@/components/purchasing/board-decisions";
 import { Button } from "@/components/ui/button";
 import { date, dateTime } from "@/lib/format";
@@ -60,13 +61,15 @@ const columns = helper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
     cell: ({ row }) =>
       row.original.customerCode ? (
-        <CustomerLink code={row.original.customerCode}>
-          {row.original.customerName ?? row.original.customerCode}
-        </CustomerLink>
+        <OneLine text={row.original.customerName ?? row.original.customerCode}>
+          <CustomerLink code={row.original.customerCode}>
+            {row.original.customerName ?? row.original.customerCode}
+          </CustomerLink>
+        </OneLine>
       ) : (
         <span className="text-muted-foreground">Stock job</span>
       ),
-    meta: { label: "Customer", wrap: true, priority: 2 },
+    meta: { label: "Customer", priority: 2 },
   }),
   helper.accessor("customerDueOn", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer due" />,
@@ -81,11 +84,11 @@ const columns = helper.columns([
   helper.accessor("returnedAt", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Sent back" />,
     cell: ({ row }) => (
-      <span className="text-muted-foreground">
-        {row.original.returnedByName ?? "—"} · {dateTime(row.original.returnedAt)}
-      </span>
+      <OneLine className="text-muted-foreground max-w-64">
+        {`${row.original.returnedByName ?? "—"} · ${dateTime(row.original.returnedAt)}`}
+      </OneLine>
     ),
-    meta: { label: "Sent back", wrap: true, priority: 1 },
+    meta: { label: "Sent back", priority: 1 },
   }),
   helper.accessor("boardRequiredOn", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Board needed by" />,

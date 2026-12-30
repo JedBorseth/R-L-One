@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { RowCommentsButton } from "@/components/comments/comments-button";
 import { ShipButton } from "@/components/despatch/ship-line-dialog";
 import { CustomerLink, ItemLink, JobLink, OrderLink, TripLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import type { ReportColumn } from "@/components/report/report";
 import {
   Select,
@@ -185,6 +186,8 @@ function ShipCell({ row }: { readonly row: ScheduleRow }) {
   );
 }
 
+const deliverToText = (r: ScheduleRow) => [r.deliverToName, r.city].filter(Boolean).join(", ");
+
 /**
  * The schedule's columns; the trip column picks a trip when `trips` is given, the order
  * column has a star and a comment button when `comments` gives each order's comment count,
@@ -201,7 +204,7 @@ export const scheduleColumns = (
     header: "Order",
     value: orderText,
     cell: (r) => (
-      <span className="flex flex-wrap items-center gap-1 whitespace-nowrap">
+      <span className="flex items-center gap-1 whitespace-nowrap">
         {comments && <StarButton row={{ orderNo: r.orderNo }} name={`order ${r.orderNo}`} />}
         <OrderLink orderNo={r.orderNo}>{orderText(r)}</OrderLink>
         {comments && <OrderCommentsButton row={r} count={comments(r.orderNo)} />}
@@ -210,18 +213,19 @@ export const scheduleColumns = (
   },
   {
     header: "Customer",
-    className: "whitespace-normal",
     value: (r) => r.customerName,
     cell: (r) => (
-      <CustomerLink code={r.customerCode}>
-        <span className="font-sans">{r.customerName}</span>
-      </CustomerLink>
+      <OneLine text={r.customerName}>
+        <CustomerLink code={r.customerCode}>
+          <span className="font-sans">{r.customerName}</span>
+        </CustomerLink>
+      </OneLine>
     ),
   },
   {
     header: "Deliver to",
-    value: (r) => [r.deliverToName, r.city].filter(Boolean).join(", "),
-    className: "whitespace-normal",
+    value: deliverToText,
+    cell: (r) => <OneLine>{deliverToText(r)}</OneLine>,
   },
   { header: "Post code", priority: 3, value: (r) => r.postcode },
   { header: "Zone", priority: 2, value: (r) => r.zoneCode ?? "" },

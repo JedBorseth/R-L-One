@@ -12,6 +12,7 @@ import {
   POST_CODE_COLOURS,
   PostCodeDialog,
 } from "@/components/freight/freight-setup";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
@@ -65,9 +66,8 @@ function FreightSetupPage() {
     },
     {
       header: "Zone name",
-      cell: (p) => text(p.zoneDescription),
+      cell: (p) => <OneLine>{p.zoneDescription}</OneLine>,
       sort: (p) => p.zoneDescription,
-      wrap: true,
       priority: 2,
     },
     ...(prices

@@ -14,3 +14,10 @@ export const condensedTable =
 /** For a cell with a note under its text (a name under a code): beside it in compact view. */
 export const cellWithNote =
   "flex flex-col leading-tight compact:flex-row compact:items-baseline compact:gap-2";
+
+/**
+ * Around a second badge in a Status cell: in compact view it goes beside the first as coloured
+ * words, without the pill and dot, so the row stays on one line and the column hardly widens.
+ */
+export const besideStatus =
+  "compact:[&>span]:h-auto compact:[&>span]:bg-transparent compact:[&>span]:px-0 compact:[&>span]:text-[11px] compact:[&>span>span]:hidden";

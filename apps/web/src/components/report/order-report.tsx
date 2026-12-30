@@ -17,6 +17,7 @@ import {
   SpecLink,
   SupplierLink,
 } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { homeValue, outstandingValue } from "@/components/purchasing/po-meta";
 import { QueryView } from "@/components/query-view";
 import {
@@ -277,7 +278,7 @@ export const outstandingColumns = {
     header: "Routing",
     priority: 2,
     value: routingText,
-    className: "min-w-48 whitespace-normal",
+    cell: (l) => <OneLine className="max-w-64">{routingText(l)}</OneLine>,
   },
 } satisfies Record<string, ReportColumn<Outstanding>>;
 
