@@ -154,3 +154,30 @@ test("production valuation values crew hours at the machine's labour rate", asyn
   await expect(page).toHaveURL(/fullCrew=true/);
   await expect(jobRow(page, woNo)).toContainText("$160.00");
 });
+
+test("a completed job's margin is on its page and in gross profit by job, with a CSV", async ({
+  page,
+  request,
+}) => {
+  const { code, woNo } = await bookedJob(request);
+  // Setup 0.5 h for one person, 0.6 h running for the crew of 2, at 80: 136.00 of labour.
+  await page.goto(`/production/${woNo}`);
+  const margin = page.getByTestId("job-margin");
+  await expect(margin).toContainText("Selling value$1,500.00");
+  await expect(margin).toContainText("$136.00");
+  await expect(margin).toContainText("$1,364.00 · 90.9%");
+
+  await rpc(request, "completeWorksOrder", { woNo, reason: "ZZ e2e margin" });
+  await page.goto(`/reports/job-profit?customer=${code}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Gross profit by job" })).toBeVisible();
+  const row = jobRow(page, woNo);
+  await expect(row).toContainText("$1,500.00");
+  await expect(row).toContainText("$1,364.00");
+  await expect(row).toContainText("90.9%");
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download CSV" }).click();
+  const csv = await readFile(await (await download).path(), "utf8");
+  expect(csv).toContain("Gross profit");
+  expect(csv).toContain(String(woNo));
+});

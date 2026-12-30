@@ -2,7 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { AccountCode, IsoDate, ValidationFailed } from "./Common.ts";
+import { AccountCode, FollowFilters, IsoDate, ValidationFailed } from "./Common.ts";
 
 /**
  * The production reports: what was booked on the shop floor over a date range, worked out
@@ -15,6 +15,8 @@ import { AccountCode, IsoDate, ValidationFailed } from "./Common.ts";
  *   hours from the production calendar.
  * - `productionValuation` (Production Valuation, PCKp063): the standard labour and fixed
  *   overhead value of what was made, per machine and job.
+ * - `jobProfit` (Gross Profit Analysis, PCKp035): what each job completed in the range sold
+ *   for, what it was quoted to cost and what it cost.
  * - `productionDowntime`, `productionWaste` and `productionOee`: the down hours booked, by
  *   reason and machine; the scrap booked, by waste reason and machine; and each machine's
  *   OEE (availability x performance x quality). OrderlineBOX has none of these; they follow
@@ -253,6 +255,49 @@ export const ProductionOee = Schema.Struct({
 });
 export type ProductionOee = typeof ProductionOee.Type;
 
+/**
+ * Gross profit by job (docs/departures.md, "Job margin and gross profit by job"): the jobs
+ * completed in the range that were sold on an order.
+ */
+export const JobProfitInput = Schema.Struct({
+  from: IsoDate,
+  /** On or after `from`, at most `PRODUCTION_REPORT_MAX_DAYS` days after it. */
+  to: IsoDate,
+  customerCode: Schema.optionalKey(AccountCode),
+  /** One rep's customers. */
+  repCode: FollowFilters.repCode,
+  /** The customers of the rep the signed-in user is linked to. */
+  myCustomers: FollowFilters.myCustomers,
+});
+export type JobProfitInput = typeof JobProfitInput.Type;
+
+/** One completed job: money in Canadian dollars, each figure as in `JobMargin` and `JobCosts`. */
+export const JobProfitLine = Schema.Struct({
+  woNo: Schema.Int,
+  completedOn: IsoDate,
+  customerCode: AccountCode,
+  customerName: Schema.String,
+  /** The customer's rep; null when it has none. */
+  repCode: Schema.NullOr(Schema.String),
+  repName: Schema.NullOr(Schema.String),
+  orderNo: Schema.Int,
+  lineNo: Schema.Int,
+  partNo: Schema.String,
+  description: Schema.String,
+  soldQty: Schema.Number,
+  /** False while the order line still has some to ship: `soldQty` is what was ordered. */
+  shipped: Schema.Boolean,
+  /** Null for staff without `prices.view`. */
+  sales: Schema.NullOr(Schema.Number),
+  quotedCost: Schema.NullOr(Schema.Number),
+  material: Schema.Number,
+  labour: Schema.Number,
+  outwork: Schema.Number,
+  /** The three together; null when nothing was recorded on the job. */
+  actualCost: Schema.NullOr(Schema.Number),
+});
+export type JobProfitLine = typeof JobProfitLine.Type;
+
 export class ProductionReportRpcs extends RpcGroup.make(
   Rpc.make("productionReport", {
     payload: ProductionReportInput,
@@ -267,6 +312,11 @@ export class ProductionReportRpcs extends RpcGroup.make(
   Rpc.make("productionValuation", {
     payload: ProductionValuationInput,
     success: Schema.Array(ValuationLine),
+    error: ValidationFailed,
+  }),
+  Rpc.make("jobProfit", {
+    payload: JobProfitInput,
+    success: Schema.Array(JobProfitLine),
     error: ValidationFailed,
   }),
   Rpc.make("productionDowntime", {

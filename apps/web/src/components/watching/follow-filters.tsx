@@ -80,18 +80,31 @@ interface FollowFilterProps {
   readonly onChange: (patch: FollowSearch) => void;
 }
 
+/** The rep filter alone, in a `FilterBar`. */
+export function RepFilter({
+  value,
+  onChange,
+}: {
+  readonly value: string | undefined;
+  readonly onChange: (rep: string | undefined) => void;
+}) {
+  const options = useRepOptions(value);
+  return (
+    <SelectFilter
+      label="Rep"
+      value={value}
+      options={options}
+      allLabel="Everyone"
+      onChange={onChange}
+    />
+  );
+}
+
 /** The two filters in a `FilterBar`, each under its label. */
 export function FollowFilterFields({ search, onChange }: FollowFilterProps) {
-  const options = useRepOptions(search.rep);
   return (
     <>
-      <SelectFilter
-        label="Rep"
-        value={search.rep}
-        options={options}
-        allLabel="Everyone"
-        onChange={(rep) => onChange({ rep })}
-      />
+      <RepFilter value={search.rep} onChange={(rep) => onChange({ rep })} />
       <CheckboxFilter
         label="Starred only"
         checked={search.starred === true}

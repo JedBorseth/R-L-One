@@ -1028,6 +1028,7 @@ it corrects. The screens print and export CSV.
 | `productionReport` | Production Report (`PCKp073`): quantities and setup, run and down hours per day, operator, machine and job operation, with board area. |
 | `productionEfficiency` | Production Efficiency (`WIPp028`): the same lines with the route's standard setup and run time, and each machine's working hours from the calendar; by machine or cost centre. |
 | `productionValuation` | Production Valuation (`PCKp063`): standard machine and crew hours per machine and job, valued at the machine's labour and fixed overhead rates; setup with one person or the full crew. |
+| `jobProfit` | Gross profit by job (`PCKp035`): the jobs completed in the range that were sold on an order, with their sale, quoted cost and actual cost (material, labour, outwork) in Canadian dollars; by customer or rep. Needs `costs.view`; the sale is null without `prices.view`. |
 | `productionDowntime` | Down hours booked by day, machine, downtime reason and job, with their cost at standard rates (null without `costs.view`). |
 | `productionWaste` | Scrap booked by day, machine, waste reason and job, and each machine's good and scrap. |
 | `productionOee` | Each machine's OEE (availability x performance x quality) over the working calendar, and the plant's. |

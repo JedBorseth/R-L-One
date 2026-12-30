@@ -1,6 +1,7 @@
 import {
   type DowntimeLine,
   JobLeftover,
+  type JobProfitLine,
   JobReceipt,
   JobSheet,
   MaterialIssue,
@@ -10,8 +11,9 @@ import {
 import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
 
 /**
- * Production as `user` may see it. Jobs carry no selling prices; the unit costs of material
- * issued, of stock received and of leftovers are blanked without `costs.view`.
+ * Production as `user` may see it. The unit costs of material issued, of stock received and of
+ * leftovers are blanked without `costs.view`; what the job sells for against its cost needs
+ * `prices.view` too.
  */
 export const redactIssue = (user: StaffUser, issue: MaterialIssue): MaterialIssue =>
   user.can("costs.view") ? issue : new MaterialIssue({ ...issue, unitCost: null });
@@ -21,10 +23,11 @@ export const redactReceipt = (user: StaffUser, receipt: JobReceipt): JobReceipt 
 
 export const redactWorksOrder = (user: StaffUser, shown: WorksOrder): WorksOrder => {
   // A sample request's notes are masked here as they are on the Samples list.
-  const job =
-    shown.sampleNotes === "" || seesContacts(user)
-      ? shown
-      : new WorksOrder({ ...shown, sampleNotes: withoutContacts(shown.sampleNotes) });
+  const job = new WorksOrder({
+    ...shown,
+    sampleNotes: seesContacts(user) ? shown.sampleNotes : withoutContacts(shown.sampleNotes),
+    margin: user.can("costs.view") && user.can("prices.view") ? (shown.margin ?? null) : null,
+  });
   return user.can("costs.view")
     ? job
     : new WorksOrder({
@@ -36,6 +39,10 @@ export const redactWorksOrder = (user: StaffUser, shown: WorksOrder): WorksOrder
         leftovers: job.leftovers.map((l) => new JobLeftover({ ...l, unitCost: 0 })),
       });
 };
+
+/** What a job sold for is a selling price: null without `prices.view`. */
+export const redactJobProfit = (user: StaffUser, line: JobProfitLine): JobProfitLine =>
+  user.can("prices.view") ? line : { ...line, sales: null };
 
 /** Downtime at standard rates is a cost: null without `costs.view`. */
 export const redactDowntimeLine = (user: StaffUser, line: DowntimeLine): DowntimeLine =>

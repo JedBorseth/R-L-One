@@ -2,6 +2,8 @@ import {
   type DowntimeLine,
   EfficiencyLine,
   type IsoDate,
+  type JobProfitInput,
+  JobProfitLine,
   type MachineOee,
   PRODUCTION_REPORT_MAX_DAYS,
   type ProductionEfficiency,
@@ -20,8 +22,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { followFilters } from "../shared/followFilters.ts";
 import { daysBetween, isNormalDay, ProductionCalendar } from "./Calendar.ts";
+import { IS_SOLD, MATERIAL_COST, QUOTED_COST, SALES_VALUE, SOLD_QTY } from "./jobProfitSql.ts";
+import { OUTWORK_COST } from "./outworkSql.ts";
 import { BOX_BLANK_AREA } from "./pieces.ts";
+import { LABOUR_COST } from "./rows.ts";
 
 /** A booked line with what the reports need beyond the Production Report's columns. */
 const BookedLine = Schema.Struct({
@@ -92,6 +98,7 @@ const DowntimeRow = Schema.Struct({
   downCost: Schema.Number,
 });
 const decodeDowntimeRows = Schema.decodeUnknownEffect(Schema.Array(DowntimeRow));
+const decodeJobProfitLines = Schema.decodeUnknownEffect(Schema.Array(JobProfitLine));
 const decodeWasteLines = Schema.decodeUnknownEffect(Schema.Array(WasteLine));
 
 /** The calendar of one machine over a report's range, day by day. */
@@ -271,6 +278,10 @@ export class ProductionReportRepo extends Context.Service<
     readonly valuation: (
       input: ProductionValuationInput,
     ) => Effect.Effect<ReadonlyArray<ValuationLine>, ValidationFailed>;
+    /** What each job completed in the range sold for and cost (redacted by the handler). */
+    readonly jobProfit: (
+      input: JobProfitInput & { readonly viewerId: string },
+    ) => Effect.Effect<ReadonlyArray<JobProfitLine>, ValidationFailed>;
     /** Down hours by day, machine, reason and job, with their cost (redacted by the handler). */
     readonly downtime: (
       input: ProductionReportInput,
@@ -582,7 +593,52 @@ export class ProductionReportRepo extends Context.Service<
         return { machines, plantOee: plantOee(machines) };
       });
 
-      return ProductionReportRepo.of({ report, efficiency, valuation, downtime, waste, oee });
+      const jobProfit = Effect.fn("ProductionReportRepo.jobProfit")(function* (
+        input: JobProfitInput & { readonly viewerId: string },
+      ) {
+        yield* checkRange(input);
+        const where = [
+          sql`w.status = 'complete'`,
+          sql`w.completed_at >= ${input.from}::date AND w.completed_at < ${input.to}::date + 1`,
+          sql.literal(IS_SOLD),
+          ...(input.customerCode === undefined ? [] : [sql`c.code = ${input.customerCode}`]),
+          ...followFilters(sql, input, { customer: "c.code", order: "so.order_no" }),
+        ];
+        return yield* sql`
+          SELECT j.*, nullif(j.material + j.labour + j.outwork, 0) AS "actualCost"
+          FROM (
+            SELECT w.wo_no AS "woNo", w.completed_at::date::text AS "completedOn",
+                   c.code AS "customerCode", c.name AS "customerName",
+                   c.rep_code AS "repCode", rep.description AS "repName",
+                   so.order_no AS "orderNo", l.line_no AS "lineNo", p.part_no AS "partNo",
+                   l.description, ${sql.literal(SOLD_QTY)}::float8 AS "soldQty",
+                   l.status = 'complete' AS shipped,
+                   round(${sql.literal(SALES_VALUE)}, 2)::float8 AS sales,
+                   round(${sql.literal(QUOTED_COST)}, 2)::float8 AS "quotedCost",
+                   round(${sql.literal(MATERIAL_COST)}, 2)::float8 AS material,
+                   round(${sql.literal(LABOUR_COST)}, 2)::float8 AS labour,
+                   round(${sql.literal(OUTWORK_COST)}, 2)::float8 AS outwork
+            FROM works_orders w
+            JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+            JOIN sales_orders so ON so.order_no = l.order_no
+            JOIN customers c ON c.code = so.customer_code
+            JOIN parts p ON p.id = w.part_id
+            LEFT JOIN reference_codes rep ON rep.kind = 'rep' AND rep.code = c.rep_code
+            WHERE ${sql.and(where)}
+          ) j
+          ORDER BY j."completedOn", j."woNo"
+        `.pipe(Effect.flatMap(decodeJobProfitLines), Effect.orDie);
+      });
+
+      return ProductionReportRepo.of({
+        report,
+        efficiency,
+        valuation,
+        jobProfit,
+        downtime,
+        waste,
+        oee,
+      });
     }),
   );
 }

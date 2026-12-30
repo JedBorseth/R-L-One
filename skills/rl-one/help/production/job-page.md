@@ -89,6 +89,11 @@ On **Details**:
   [A customer's own sheets](../purchasing-stock/receive-goods.md#a-customers-own-sheets).
 - **Cost so far** (only if you can see costs): material, labour, outwork, and board planned
   against issued.
+- **Margin** (only if you can see both selling prices and costs): the **Selling value** of the order
+  line, the **Quoted cost** and the **Actual cost** so far, each with its profit and margin %. It
+  goes by what was ordered until the line has shipped in full, then by what shipped. Tax, order
+  charges and freight are left out. Stock jobs, samples and a kit's components have none. For many
+  jobs at once, see [Gross profit by job](report-job-profit.md).
 - **Outwork**: work suppliers do for this job.
 - **Bookings**, **Material issued**, **Stock received** and **Pallets**, each a full-width table;
   one with nothing in it yet says so on one line ("Nothing booked yet"). Then **Leftover stock**

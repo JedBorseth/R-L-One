@@ -11,13 +11,13 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
-| In scope (not `wont-build`) | 160 of 192 | |
-| Has an API | 159 | 99% |
-| Has a screen | 159 | 99% |
-| Browser-tested | 158 | 99% |
-| Done | 119 | 74% |
+| In scope (not `wont-build`) | 161 of 192 | |
+| Has an API | 160 | 99% |
+| Has a screen | 160 | 99% |
+| Browser-tested | 159 | 99% |
+| Done | 120 | 75% |
 
-Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
+Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
 
 ## sales
 
@@ -235,7 +235,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKp032` | Customer Activity | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp055` | Customer Status | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp034` | Invoice Analysis | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
-| `PCKp035` | Gross Profit Analysis | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
+| `PCKp035` | Gross Profit Analysis | `phase-1` | `done` | 1 |  |
 | `PCKp049` | Customer Sales Volume | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp068` | Sales Comparison | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp051` | Valuation By Rep | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |

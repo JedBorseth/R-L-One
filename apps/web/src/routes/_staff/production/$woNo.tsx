@@ -3,8 +3,10 @@ import {
   canSendForBoardDecision,
   type JobBoardCosting,
   type JobCosts,
+  type JobMargin,
   type JobOperation,
   type MaterialIssue,
+  marginPctOf,
   type ProductionBooking,
   type SpecClosure,
   type SpecJoint,
@@ -42,7 +44,7 @@ import {
   XCircleIcon,
   ZapIcon,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
@@ -132,6 +134,7 @@ import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, price } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { inchText } from "@/lib/units";
+import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { kitProgressQuery } from "@/rpc/kits";
 import { salesOrdersKey } from "@/rpc/orders";
@@ -814,6 +817,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         {job.costs !== null && (
           <CostsPanel costs={job.costs} quantity={job.quantity} toStock={job.sample === null} />
         )}
+        {job.margin && <MarginPanel margin={job.margin} finished={job.status === "complete"} />}
       </div>
 
       <OutworkPanel
@@ -1031,6 +1035,66 @@ function CostsPanel({
         </dd>
       </dl>
       {costs.board !== null && <BoardCostingFacts board={costs.board} toStock={toStock} />}
+    </Panel>
+  );
+}
+
+/**
+ * What the job sells for against what it was quoted to cost and what it has cost, for staff who
+ * see both prices and costs (docs/departures.md, "Job margin and gross profit by job").
+ */
+function MarginPanel({
+  margin,
+  finished,
+}: {
+  readonly margin: JobMargin;
+  /** The job is complete, so its actual cost should be all in. */
+  readonly finished: boolean;
+}) {
+  const { sales, soldQty, shipped } = margin;
+  const costs = [
+    ["Quoted", margin.quotedCost, "No cost on the item"],
+    [finished ? "Actual" : "Actual so far", margin.actualCost, "Nothing booked or issued"],
+  ] as const;
+  return (
+    <Panel
+      title="Margin"
+      description={`${formatInteger(soldQty)} ${shipped ? "shipped" : "ordered"}, before tax, charges and freight`}
+    >
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm" data-testid="job-margin">
+        <dt className="text-muted-foreground">Selling value</dt>
+        <dd className="text-right font-medium tabular">{formatMoney(sales)}</dd>
+        {costs.map(([label, cost, missing]) => {
+          const pct = marginPctOf(sales, cost);
+          const profit = cost === null ? null : sales - cost;
+          return (
+            <Fragment key={label}>
+              <dt className="text-muted-foreground border-t pt-2">{label} cost</dt>
+              <dd className="border-t pt-2 text-right tabular">
+                {cost === null ? (
+                  <span className="text-muted-foreground">{missing}</span>
+                ) : (
+                  formatMoney(cost)
+                )}
+              </dd>
+              {profit !== null && (
+                <>
+                  <dt className="text-muted-foreground">{label} margin</dt>
+                  <dd
+                    className={cn(
+                      "text-right font-medium tabular",
+                      profit < 0 && "text-critical-ink",
+                    )}
+                  >
+                    {formatMoney(profit)}
+                    {pct !== null && ` · ${pct.toFixed(1)}%`}
+                  </dd>
+                </>
+              )}
+            </Fragment>
+          );
+        })}
+      </dl>
     </Panel>
   );
 }

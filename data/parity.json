@@ -3297,8 +3297,17 @@
     },
     "PCKp035": {
       "area": "reports",
-      "plan": "wont-build",
-      "why": "Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14)."
+      "plan": "phase-1",
+      "rpcs": [
+        "jobProfit"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/reports/job-profit.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/production-reports.spec.ts"
+      ],
+      "notes": "Moved to phase-1 on the owner's word, 2026-12-29 (the go-live questionnaire R1 had left it out). By job completed rather than by invoice (docs/departures.md, \"Job margin and gross profit by job\")."
     },
     "PCKp049": {
       "area": "reports",

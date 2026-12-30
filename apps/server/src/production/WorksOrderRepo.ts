@@ -76,6 +76,7 @@ import { settleJobBoard } from "./jobBoard.ts";
 import { JOB_BOARD_COSTING_JSON } from "./jobBoardCosting.ts";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
 import { completeJob, reopenJob } from "./jobCompletion.ts";
+import { JOB_MARGIN_JSON, MATERIAL_COST } from "./jobProfitSql.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
 import { operationFlags, outsideProcessOf } from "./operationFlags.ts";
 import { dueBack, IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS, WHOLE_ITEM_PO } from "./outworkSql.ts";
@@ -235,11 +236,11 @@ const DETAIL_LISTS = `
           WHERE jdl.sales_order_line_id = w.sales_order_line_id AND dn.status <> 'cancelled'
           GROUP BY dn.despatch_no, dn.despatch_date) jd), '[]'::json) AS despatches,
   json_build_object(
-    'material', round(coalesce((SELECT sum(i.quantity * i.unit_cost) FROM material_issues i
-                                WHERE i.wo_no = w.wo_no), 0), 2)::float8,
+    'material', round(${MATERIAL_COST}, 2)::float8,
     'labour', round(${LABOUR_COST}, 2)::float8,
     'outwork', round(${OUTWORK_COST}, 2)::float8,
-    'board', ${JOB_BOARD_COSTING_JSON}) AS costs`;
+    'board', ${JOB_BOARD_COSTING_JSON}) AS costs,
+  ${JOB_MARGIN_JSON} AS margin`;
 const decodeSchedule = Schema.decodeUnknownEffect(MachineSchedule);
 const decodeScheduled = Schema.decodeUnknownEffect(Schema.Array(ScheduledOperation));
 

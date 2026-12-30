@@ -97,6 +97,7 @@ import { Route as StaffReportsDowntimeRouteImport } from './routes/_staff/report
 import { Route as StaffReportsExportsRouteImport } from './routes/_staff/reports/exports'
 import { Route as StaffReportsFinishedStockCoverRouteImport } from './routes/_staff/reports/finished-stock-cover'
 import { Route as StaffReportsFinishedStockValuationRouteImport } from './routes/_staff/reports/finished-stock-valuation'
+import { Route as StaffReportsJobProfitRouteImport } from './routes/_staff/reports/job-profit'
 import { Route as StaffReportsMaterialStockRouteImport } from './routes/_staff/reports/material-stock'
 import { Route as StaffReportsMaterialStockValuationRouteImport } from './routes/_staff/reports/material-stock-valuation'
 import { Route as StaffReportsMinimumStockRouteImport } from './routes/_staff/reports/minimum-stock'
@@ -653,6 +654,11 @@ const StaffReportsFinishedStockValuationRoute =
     path: '/reports/finished-stock-valuation',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffReportsJobProfitRoute = StaffReportsJobProfitRouteImport.update({
+  id: '/reports/job-profit',
+  path: '/reports/job-profit',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffReportsMaterialStockRoute =
   StaffReportsMaterialStockRouteImport.update({
     id: '/reports/material-stock',
@@ -1260,6 +1266,7 @@ export interface FileRoutesByFullPath {
   '/reports/exports': typeof StaffReportsExportsRoute
   '/reports/finished-stock-cover': typeof StaffReportsFinishedStockCoverRoute
   '/reports/finished-stock-valuation': typeof StaffReportsFinishedStockValuationRoute
+  '/reports/job-profit': typeof StaffReportsJobProfitRoute
   '/reports/material-stock': typeof StaffReportsMaterialStockRoute
   '/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
   '/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
@@ -1448,6 +1455,7 @@ export interface FileRoutesByTo {
   '/reports/exports': typeof StaffReportsExportsRoute
   '/reports/finished-stock-cover': typeof StaffReportsFinishedStockCoverRoute
   '/reports/finished-stock-valuation': typeof StaffReportsFinishedStockValuationRoute
+  '/reports/job-profit': typeof StaffReportsJobProfitRoute
   '/reports/material-stock': typeof StaffReportsMaterialStockRoute
   '/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
   '/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
@@ -1638,6 +1646,7 @@ export interface FileRoutesById {
   '/_staff/reports/exports': typeof StaffReportsExportsRoute
   '/_staff/reports/finished-stock-cover': typeof StaffReportsFinishedStockCoverRoute
   '/_staff/reports/finished-stock-valuation': typeof StaffReportsFinishedStockValuationRoute
+  '/_staff/reports/job-profit': typeof StaffReportsJobProfitRoute
   '/_staff/reports/material-stock': typeof StaffReportsMaterialStockRoute
   '/_staff/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
   '/_staff/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
@@ -1828,6 +1837,7 @@ export interface FileRouteTypes {
     | '/reports/exports'
     | '/reports/finished-stock-cover'
     | '/reports/finished-stock-valuation'
+    | '/reports/job-profit'
     | '/reports/material-stock'
     | '/reports/material-stock-valuation'
     | '/reports/minimum-stock'
@@ -2016,6 +2026,7 @@ export interface FileRouteTypes {
     | '/reports/exports'
     | '/reports/finished-stock-cover'
     | '/reports/finished-stock-valuation'
+    | '/reports/job-profit'
     | '/reports/material-stock'
     | '/reports/material-stock-valuation'
     | '/reports/minimum-stock'
@@ -2205,6 +2216,7 @@ export interface FileRouteTypes {
     | '/_staff/reports/exports'
     | '/_staff/reports/finished-stock-cover'
     | '/_staff/reports/finished-stock-valuation'
+    | '/_staff/reports/job-profit'
     | '/_staff/reports/material-stock'
     | '/_staff/reports/material-stock-valuation'
     | '/_staff/reports/minimum-stock'
@@ -2954,6 +2966,13 @@ declare module '@tanstack/react-router' {
       path: '/reports/finished-stock-valuation'
       fullPath: '/reports/finished-stock-valuation'
       preLoaderRoute: typeof StaffReportsFinishedStockValuationRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/reports/job-profit': {
+      id: '/_staff/reports/job-profit'
+      path: '/reports/job-profit'
+      fullPath: '/reports/job-profit'
+      preLoaderRoute: typeof StaffReportsJobProfitRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/reports/material-stock': {
@@ -3714,6 +3733,7 @@ interface StaffRouteChildren {
   StaffReportsExportsRoute: typeof StaffReportsExportsRoute
   StaffReportsFinishedStockCoverRoute: typeof StaffReportsFinishedStockCoverRoute
   StaffReportsFinishedStockValuationRoute: typeof StaffReportsFinishedStockValuationRoute
+  StaffReportsJobProfitRoute: typeof StaffReportsJobProfitRoute
   StaffReportsMaterialStockRoute: typeof StaffReportsMaterialStockRoute
   StaffReportsMaterialStockValuationRoute: typeof StaffReportsMaterialStockValuationRoute
   StaffReportsMinimumStockRoute: typeof StaffReportsMinimumStockRoute
@@ -3892,6 +3912,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffReportsFinishedStockCoverRoute: StaffReportsFinishedStockCoverRoute,
   StaffReportsFinishedStockValuationRoute:
     StaffReportsFinishedStockValuationRoute,
+  StaffReportsJobProfitRoute: StaffReportsJobProfitRoute,
   StaffReportsMaterialStockRoute: StaffReportsMaterialStockRoute,
   StaffReportsMaterialStockValuationRoute:
     StaffReportsMaterialStockValuationRoute,
