@@ -444,6 +444,12 @@ test("splits bought-in goods over pallets as they are received", async ({ page, 
     { poNo },
   );
   const grnNo = po.receipts[0]!.grnNo;
+  const grn = await rpc<{ lines: ReadonlyArray<{ palletIds: ReadonlyArray<number> }> }>(
+    request,
+    "getGoodsReceipt",
+    { grnNo },
+  );
+  expect(grn.lines[0]!.palletIds).toHaveLength(3);
   await page.goto(`/goods-in/${grnNo}`);
   await expect(page.getByRole("cell", { name: /^#\d+, #\d+, #\d+$/ })).toBeVisible({
     timeout: 30_000,
