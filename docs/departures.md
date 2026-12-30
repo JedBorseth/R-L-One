@@ -3314,9 +3314,9 @@ it comes off the sales of whoever had them. The register and the export file sti
 called now.
 
 Why: moving a new customer from prepaid to 30 days gave every old invoice a new due date, and a
-reprint for an auditor no longer matched what was sent. The rep is the owner's decision of
-2026-12-30: moving an account to another rep must not move its past sales (the sales by rep report
-comes later). The database keeps them, whatever issues
+reprint for an auditor no longer matched what was sent. Decided
+2026-12-30 (owner delegated the choice): the rep is kept too, because moving an account to another
+rep must not move its past sales. The sales by rep report comes later. The database keeps them, whatever issues
 the invoice (the `keep_invoice_account` trigger). Migration
 `20270211040411_invoice_account_snapshot.sql`, which gave the invoices already issued the details
 they showed that day: nothing older was on file.
@@ -4895,8 +4895,9 @@ copy, with no photo, location or note, as for the emailed proof.
 
 A batch does the same, each BOL after its own invoice, and names the invoices that have none.
 
-Why: some customers don't pay an invoice without the signed BOL. Emailing the two together,
-with a button, is decided and not built yet. Migration
+Why: some customers don't pay an invoice without the signed BOL. Decided
+2026-12-30 (owner delegated the choice): staff will email the two together with a button, never
+automatically; not built yet. Migration
 `20270211024033_signed_bol_required.sql`; `InvoiceService.issue`,
 `apps/web/src/components/invoices/pdf/append-proof.ts`.
 
