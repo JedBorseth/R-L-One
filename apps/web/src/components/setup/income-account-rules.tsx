@@ -12,11 +12,13 @@ import { Loader2Icon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { cellWithNote } from "@/components/data-table/condensed";
 import {
   defaultAccountOf,
   IncomeAccountSelect,
   useIncomeAccounts,
 } from "@/components/invoices/income-account";
+import { OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
 import { ErrorMessage, QueryView } from "@/components/query-view";
 import { PartPicker } from "@/components/stock/part-picker";
@@ -82,7 +84,11 @@ function Rules({ rules }: { readonly rules: ReadonlyArray<IncomeAccountRule> }) 
   const fallback = defaultAccountOf(useIncomeAccounts());
   const usual = fallback ? `The default (${fallback})` : "The default account";
   const columns: ReadonlyArray<Column<IncomeAccountRule>> = [
-    { header: "For", cell: nameOf, sort: nameOf, wrap: true },
+    {
+      header: "For",
+      cell: (r) => <OneLine className="max-w-72">{nameOf(r)}</OneLine>,
+      sort: nameOf,
+    },
     {
       header: "Income account",
       cell: (r) =>
@@ -214,26 +220,28 @@ function OwnAccounts() {
   const [editing, setEditing] = useState<ItemAccounts | "new" | null>(null);
   const account = (own: string | null, styles: string | null) =>
     own ? (
-      <>
-        {own}
+      <div className={cellWithNote}>
+        <span>{own}</span>
         {own !== styles && (
-          <p className="text-warning-ink text-xs">{styles ? `Style: ${styles}` : "Style: none"}</p>
+          <span className="text-warning-ink text-xs">
+            {styles ? `Style: ${styles}` : "Style: none"}
+          </span>
         )}
-      </>
+      </div>
     ) : (
       <span className="text-muted-foreground">{styles || "—"}</span>
     );
   const columns: ReadonlyArray<Column<ItemAccounts>> = [
     {
       header: "Item",
-      cell: (i) => (
-        <>
-          <span className="font-medium">{i.partNo}</span>
-          <p className="text-muted-foreground text-xs">{i.description}</p>
-        </>
-      ),
+      cell: (i) => <span className="font-medium">{i.partNo}</span>,
       sort: (i) => i.partNo,
-      wrap: true,
+    },
+    {
+      header: "Description",
+      cell: (i) => <OneLine>{i.description}</OneLine>,
+      sort: (i) => i.description,
+      priority: 1,
     },
     { header: "Style", cell: (i) => i.styleNo || "—", sort: (i) => i.styleNo },
     {

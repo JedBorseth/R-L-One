@@ -1,6 +1,7 @@
 import type { PostingException, PostingProblem, PostingTotal, PostingTotals } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import { type Column, DataTable } from "@/components/data-table";
+import { OneLine } from "@/components/one-line";
 import { date, formatInteger, formatMoneyIn } from "@/lib/format";
 
 const problems: Record<PostingProblem, string> = {
@@ -109,11 +110,10 @@ export function PostingTotalsView({
             { header: "Document", cell: documentLink },
             { header: "Date", cell: (e) => date(e.date) },
             { header: "Name", cell: (e) => e.name, priority: 1 },
-            { header: "Problem", cell: (e) => problems[e.problem], wrap: true },
+            { header: "Problem", cell: (e) => problems[e.problem] },
             {
               header: "Detail",
-              cell: (e) => (e.problem === "amended" ? date(e.detail) : e.detail),
-              wrap: true,
+              cell: (e) => <OneLine>{e.problem === "amended" ? date(e.detail) : e.detail}</OneLine>,
             },
           ]}
         />

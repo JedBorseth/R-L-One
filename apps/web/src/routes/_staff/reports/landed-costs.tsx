@@ -2,6 +2,7 @@ import type { IsoDate, LandedCost } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { PurchaseOrderLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { CodeFilter, codeOf, OrderReportPage } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { addDays, date, formatMoney, todayIso } from "@/lib/format";
@@ -23,21 +24,33 @@ const money = { numeric: true, format: formatMoney } as const;
 const addedPct = (r: LandedCost) =>
   r.goods > 0 ? Math.round(((r.expected + r.billed) / r.goods) * 1000) / 10 : null;
 
+/** "ZZ duty (ZZBROKER 1001); ZZ tariff (to be billed)". */
+const chargesText = (r: LandedCost) =>
+  r.charges
+    .map((c) =>
+      c.invoiceNo === null
+        ? `${c.description} (to be billed)`
+        : `${c.description} (${c.supplierCode} ${c.invoiceNo}${c.value === null ? ", no exchange rate" : ""})`,
+    )
+    .join("; ");
+
 const columns: ReadonlyArray<ReportColumn<LandedCost>> = [
   { header: "Ordered", value: (r) => r.orderDate, cell: (r) => date(r.orderDate) },
   { header: "PO", value: (r) => r.poNo, cell: (r) => <PurchaseOrderLink poNo={r.poNo} /> },
-  { header: "Jobs", value: (r) => r.jobNos.join(", "), className: "max-w-40 truncate" },
+  {
+    header: "Jobs",
+    value: (r) => r.jobNos.join(", "),
+    cell: (r) => <OneLine className="max-w-40">{r.jobNos.join(", ")}</OneLine>,
+  },
   {
     header: "Charges",
-    value: (r) =>
-      r.charges
-        .map((c) =>
-          c.invoiceNo === null
-            ? `${c.description} (to be billed)`
-            : `${c.description} (${c.supplierCode} ${c.invoiceNo}${c.value === null ? ", no exchange rate" : ""})`,
-        )
-        .join("; "),
-    className: "max-w-md",
+    value: chargesText,
+    cell: (r) => (
+      <OneLine fill className="min-w-48">
+        {chargesText(r)}
+      </OneLine>
+    ),
+    className: fillColumn,
   },
   { header: "Goods received", value: (r) => r.goods, ...money, total: "sum" },
   { header: "To be billed", value: (r) => r.expected, ...money, total: "sum" },
