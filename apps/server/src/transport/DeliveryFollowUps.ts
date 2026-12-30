@@ -109,7 +109,7 @@ export class DeliveryFollowUps extends Context.Service<
       });
 
       const orderDesk = staff(
-        sql`u.id IN (SELECT s.user_id FROM staff_roles s WHERE s.role = 'sales')`,
+        sql`u.id IN (SELECT s.user_id FROM staff_roles s WHERE s.role IN ('sales', 'orderdesk'))`,
       );
 
       const tell = Effect.fn("DeliveryFollowUps.tell")(function* (

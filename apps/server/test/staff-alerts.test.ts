@@ -40,6 +40,8 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("alerts to everyone", (it) =>
         const driver = yield* staff(["driver"], "ZZ Driver");
         const leaver = yield* staff(["sales"], "ZZ Leaver");
         const pending = yield* staff([], "ZZ Pending");
+        const outsider = yield* staff(["designer"], "ZZ Outside");
+        const both = yield* staff(["designer", "shopfloor"], "ZZ Both");
         yield* sql`INSERT INTO staff_disabled (user_id) VALUES (${leaver.id})`;
 
         const message = `ZZ ${"closed on Friday ".repeat(20)}\nZZ end`;
@@ -58,6 +60,9 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("alerts to everyone", (it) =>
         expect(yield* told(admin.id)).toHaveLength(2);
         expect(yield* told(leaver.id)).toEqual([]);
         expect(yield* told(pending.id)).toEqual([]);
+        // Company news is for staff: not for someone who holds only an outside role.
+        expect(yield* told(outsider.id)).toEqual([]);
+        expect(yield* told(both.id)).toHaveLength(2);
 
         yield* client.markNotificationsRead({}).pipe(as(driver));
         const listed = yield* client.listStaffAlerts().pipe(as(admin));

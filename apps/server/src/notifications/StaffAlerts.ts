@@ -1,5 +1,6 @@
 import {
   CurrentUser,
+  OUTSIDE_ROLES,
   type SendStaffAlertInput,
   StaffAlert,
   type StaffUser,
@@ -25,7 +26,10 @@ export class StaffAlerts extends Context.Service<
   {
     /** The latest alerts, newest first, with how many have yet to read each. */
     readonly list: Effect.Effect<ReadonlyArray<StaffAlert>>;
-    /** To everyone with a role whose account isn't disabled, whoever sends it included. */
+    /**
+     * To everyone with a staff role whose account isn't disabled, whoever sends it included.
+     * Someone outside the company (`OUTSIDE_ROLES` only) gets none.
+     */
     readonly send: (input: SendStaffAlertInput) => Effect.Effect<StaffAlert, never, CurrentUser>;
   }
 >()("rl-one/notifications/StaffAlerts") {
@@ -58,9 +62,11 @@ export class StaffAlerts extends Context.Service<
         from,
       }: SendStaffAlertInput) {
         const user = yield* CurrentUser;
+        // Company news is for staff: someone who holds only an outside role is left out.
         const everyone = yield* staffWhere(
           sql,
-          sql`EXISTS (SELECT 1 FROM staff_roles sr WHERE sr.user_id = u.id)`,
+          sql`EXISTS (SELECT 1 FROM staff_roles sr
+                      WHERE sr.user_id = u.id AND sr.role NOT IN ${sql.in(OUTSIDE_ROLES)})`,
         );
         const [row] = yield* sql<{ id: number }>`
           INSERT INTO staff_alerts (message, from_system, sent_by, sent_to)

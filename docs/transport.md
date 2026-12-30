@@ -535,7 +535,7 @@ our own truck is not one: it waits on the delivery board for another trip.
   with `despatch.edit`, `orders.edit` or `invoices.issue`, and opens BOLs filtered to them.
 - **Who is told.** The customer's rep and whoever entered the order, as a **Problems** notice.
   Whoever watches the BOL or its order hears of it as a change to a record they watch. With none of
-  them, everyone with the Sales role is told ([notifications.md](notifications.md)).
+  them, everyone with the Sales or Order desk role is told ([notifications.md](notifications.md)).
 - **The invoice warns.** While it is open, the invoice's page and panel and the Issue and Post
   dialogs say what went wrong. Nothing is blocked: accounts decide.
 

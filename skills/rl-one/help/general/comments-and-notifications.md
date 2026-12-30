@@ -122,7 +122,7 @@ Edge show an install button in the address bar.
 - Watching your customers' new orders covers orders staff enter from then on, not ones already
   there. It follows the customer's rep code on the day the order is entered.
 - **Customer requests**: when a customer asks for a quote or orders again from their status page,
-  the rep linked to the account and the order desk (Sales staff not linked to a rep) are told, if
+  the rep linked to the account and the order desk (Sales and Order desk staff not linked to a rep) are told, if
   they may accept it. Once someone answers it, the unread notifications go.
 - **Follow-ups** reach the bell too. When someone else gives you a CRM task, or sends a quote
   you wrote so its follow-up is yours, you're told ("gave you a follow-up"). Each working
@@ -143,7 +143,7 @@ Edge show an install button in the address bar.
   [Submit a quote for approval](../estimating/approve-a-quote.md).
 - **Problems with deliveries** reach the customer's rep and whoever entered the order when a load
   was short, damaged or refused, and anyone watching the BOL or the order. With none of those,
-  everyone in Sales / CSR is told. See
+  everyone in Sales / CSR or Order desk is told. See
   [Deliveries with a problem](../despatch-finance/deliveries-with-a-problem.md).
 - **Alerts to everyone** come from an admin ("Alert from SYSTEM"). The bell shows the whole message;
   click it to mark it read. See [Alerts to everyone](alerts-to-everyone.md).
