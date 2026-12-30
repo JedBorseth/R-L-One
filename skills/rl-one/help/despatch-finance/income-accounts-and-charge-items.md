@@ -58,7 +58,19 @@ the item comes off the list. Loading stock from the accounting system can fill t
 3. **Income account**: the account it is charged to, or "The default account".
 4. **Usual price** and **Per** (blank: you type the price on each invoice), and **Tax code**
    ("The customer's" unless it is always taxed one way).
-5. **Save**. The list shows each item's price, tax and account.
+5. Tick **Earns no commission** if [Sales by rep](sales-by-rep.md) should leave it out.
+6. **One-time charges of a quote**: tick the ones an order made from a quote bills as this item (**Print
+   plates**, **Cutting die**, **Tooling**, **Set-up**, **Freight**, **Anything else**).
+7. **Save**. The list shows each item's price, tax and account.
+
+## Charges that come from a quote
+
+A quote's plates, dies, tooling, set-up and freight go on its order as the charge item ticked for each, and
+are billed to that item's income account. RL One starts with an item for each, with **no account**: open
+each one and pick its **Income account**, or its lines go to the account set for **Charges on an order**.
+Each kind belongs to one item, so ticking it on another moves it there. RL One tells what a typed charge
+is from its words ("plate", "die", "set-up", "freight" or "delivery"); anything else is tooling. Someone can
+pick another item on the [order's charges](../sales/order-charges.md).
 
 ## Good to know
 

@@ -382,6 +382,84 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("supplier charges, tax and cr
     ),
   );
 
+  it.effect("gives no landed cost for a US dollar PO with no exchange rate", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const { client, po, poNo, supplierCode } = yield* newPo;
+      const woNo = yield* newJob;
+      yield* client.setPurchaseOrderCharges({
+        poNo,
+        charges: [{ description: "ZZ tariff", value: 20 }],
+      });
+      yield* receive(po);
+      yield* sql`UPDATE purchase_order_lines SET works_order_no = ${woNo} WHERE po_no = ${poNo}`;
+      const landed = client.listLandedCosts({ supplierCode });
+      const onJob = sql`SELECT sum(value)::float8 AS value FROM job_landed_costs WHERE wo_no = ${woNo}`;
+
+      yield* sql`UPDATE purchase_orders SET currency_code = 'USD', exchange_rate = NULL
+                   WHERE po_no = ${poNo}`;
+      expect(yield* landed).toMatchObject([
+        { poNo, noRate: true, goods: null, expected: null, landed: null },
+      ]);
+      expect(yield* onJob).toEqual([{ value: null }]);
+
+      yield* sql`UPDATE purchase_orders SET exchange_rate = 1.5 WHERE po_no = ${poNo}`;
+      expect(yield* landed).toMatchObject([
+        { poNo, noRate: false, goods: 150, expected: 30, landed: 180 },
+      ]);
+      expect(yield* onJob).toEqual([{ value: 30 }]);
+    }),
+  );
+
+  it.effect("adds up stock adjustments by the account the stock is held in", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const client = yield* RpcTest.makeClient(RlOneRpcs);
+        const board = yield* fixtures.boardPart();
+        yield* client.setIncomeAccountRule({ appliesTo: "board", assetAccount: "ZZ-1520" });
+        const [pallet] = yield* sql`
+          INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${board.partId}, 500, 2)
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds));
+        const move = (type: string, quantity: number, on: string, cost = 2) => sql`
+          INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, unit_cost,
+                                       stock_after, reference, moved_on)
+          VALUES (${board.partId}, ${pallet!.id}, ${type}, ${quantity}, ${cost}, 0, 'ZZ',
+                  ${on}::date)
+        `;
+        yield* move("adjustment", 10, "2001-06-01");
+        yield* move("adjustment", -4, "2001-06-30");
+        yield* move("adjustment", 3, "2001-06-15", 0);
+        yield* move("stocktake", -5, "2001-06-20");
+        // Not adjustments, or not in the month.
+        yield* move("goods_receipt", 100, "2001-06-10");
+        yield* move("adjustment", 50, "2001-07-01");
+        const june = { from: day("2001-06-01"), to: day("2001-06-30") };
+        expect(yield* client.stockAdjustmentTotals(june)).toEqual([
+          {
+            assetAccount: "ZZ-1520",
+            type: "adjustment",
+            movements: 3,
+            increase: 20,
+            decrease: -8,
+            net: 12,
+            noCostMovements: 1,
+          },
+          {
+            assetAccount: "ZZ-1520",
+            type: "stocktake",
+            movements: 1,
+            increase: 0,
+            decrease: -10,
+            net: -10,
+            noCostMovements: 0,
+          },
+        ]);
+      }),
+    ),
+  );
+
   it.effect("values raw, finished and work in progress, by the account stock is held in", () =>
     rolledBack(
       Effect.gen(function* () {

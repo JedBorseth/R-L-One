@@ -2242,12 +2242,13 @@
     "SAGESOPs001": {
       "area": "finance",
       "plan": "later",
-      "why": "RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). The connection to QuickBooks Online is built (Setup > QuickBooks, 2026-12-17); what RL One sends over it and reads back is still open (A3, A4), so sending invoices waits for that answer. Until then posting marks a batch posted with a reference, for the current period only if ticked, and downloads its export file (markInvoicesPosted, exportInvoiceLines). A posting marked by mistake is undone with a reason (undoInvoicesPosted), and what changed after accounting was given it is listed to correct in QuickBooks (markInvoicesExported).",
+      "why": "RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). The connection to QuickBooks Online is built (Setup > QuickBooks, 2026-12-17); what RL One sends over it and reads back is still open (A3, A4), so sending invoices waits for that answer. Until then posting marks a batch posted with a reference, for the current period only if ticked, and downloads its export file (markInvoicesPosted, exportInvoiceLines). A posting marked by mistake is undone with a reason (undoInvoicesPosted), and what changed after accounting was given it is listed to correct in QuickBooks (markInvoicesExported). Each file and batch is kept with the documents in it and which have changed since (listAccountingExports).",
       "rpcs": [
         "markInvoicesPosted",
         "undoInvoicesPosted",
         "markInvoicesExported",
-        "exportInvoiceLines"
+        "exportInvoiceLines",
+        "listAccountingExports"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -2606,7 +2607,8 @@
         "listUnbilledPurchaseCharges",
         "listLandedCosts",
         "getSupplierPostingTotals",
-        "receivedNotInvoiced"
+        "receivedNotInvoiced",
+        "markPurchaseInvoicesExported"
       ],
       "screens": [
         "apps/web/src/routes/_staff/supplier-invoices/index.tsx",
@@ -2619,7 +2621,7 @@
       "e2e": [
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Export CSV gives accounting the lines as a file, and Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged); one marked by mistake is undone with a reason. Matching stays in RL One and Accounts may do it (docs/departures.md, \"Supplier invoices are matched in RL One\"). Allocating needs purchasing.edit or invoicing.edit, and costs.view; marking posted needs invoices.issue. Supplier price differences lists what was billed off the PO price, and charges, by supplier, PO or job. Every line has an expense account (the PO line's, else the supplier's default nominal; a charge's from the Supplier charges code table); the due date fills from the supplier's payment terms; the list filters by due date with totals; an entered invoice's number, dates, reference, notes and accounts can be corrected (docs/departures.md, \"Supplier invoices: expense accounts, terms and corrections\"); several are marked posted at once. Tax is recorded by tax code and a supplier's credit note is a document of its own. A charge can bill one on the PO, or name a PO or a job, whose cost it goes on (docs/departures.md, \"Landed cost\"). None can be dated in a closed period. Control totals give counts and totals to check against QuickBooks."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Export CSV gives accounting the lines as a file, and Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged); one marked by mistake is undone with a reason. Matching stays in RL One and Accounts may do it (docs/departures.md, \"Supplier invoices are matched in RL One\"). Allocating needs purchasing.edit or invoicing.edit, and costs.view; marking posted needs invoices.issue. Supplier price differences lists what was billed off the PO price, and charges, by supplier, PO or job. Every line has an expense account (the PO line's, else the supplier's default nominal; a charge's from the Supplier charges code table); the due date fills from the supplier's payment terms; the list filters by due date with totals; an entered invoice's number, dates, reference, notes and accounts can be corrected (docs/departures.md, \"Supplier invoices: expense accounts, terms and corrections\"); several are marked posted at once. Tax is recorded by tax code and a supplier's credit note is a document of its own. A charge can bill one on the PO, or name a PO or a job, whose cost it goes on (docs/departures.md, \"Landed cost\"). None can be dated in a closed period. Control totals give counts and totals to check against QuickBooks. Export CSV notes the invoices as given to accounting, and those changed since are listed to correct in QuickBooks."
     },
     "SAGEpops001": {
       "area": "finance",
@@ -2628,7 +2630,9 @@
       "rpcs": [
         "markPurchaseInvoicesPosted",
         "undoPurchaseInvoicesPosted",
-        "getSupplierPostingTotals"
+        "getSupplierPostingTotals",
+        "markPurchaseInvoicesExported",
+        "listAccountingExports"
       ],
       "screens": [
         "apps/web/src/routes/_staff/supplier-invoices/index.tsx",
@@ -3274,7 +3278,8 @@
       "plan": "phase-1",
       "rpcs": [
         "stockValuation",
-        "finishedStockValuation"
+        "finishedStockValuation",
+        "stockAdjustmentTotals"
       ],
       "screens": [
         "apps/web/src/routes/_staff/reports/finished-stock-valuation.tsx",
@@ -3288,7 +3293,7 @@
       "gaps": [
         "Finished stock can only be valued at pallet cost, not at selling price, board cost or total spec cost (`value_using`); which to offer waits on the month-end valuation method (go-live questionnaire A17)."
       ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17). Inventory value adds raw material, work in progress and finished goods figures, and stock by asset account. Stock counts from the date on its receipt, BOL, issue or adjustment, not the day it was keyed; the total covers every part however many are listed, and stock held at no cost is counted and can be listed alone (docs/departures.md, \"Stock reports value stock at pallet cost\")."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17). Inventory value adds raw material, work in progress and finished goods figures, and stock by asset account. Stock counts from the date on its receipt, BOL, issue or adjustment, not the day it was keyed; the total covers every part however many are listed, and stock held at no cost is counted and can be listed alone (docs/departures.md, \"Stock reports value stock at pallet cost\"). It also totals stock adjustments by asset account and cause between two dates, for the period-end journal (stockAdjustmentTotals)."
     },
     "PCKp017": {
       "area": "reports",
@@ -3479,7 +3484,7 @@
         "apps/e2e/tests/record-panels.spec.ts",
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Return to supplier (`PCKt001err`) is on each line of a goods received note: quantity, reason, kept in stock for a credit (\"Retain Stock\") or not, and whether the supplier sends the goods again; stock, the PO line and a credit follow-up are put right in one transaction. A whole receipt booked by mistake is reversed with Cancel receipt (`PCKt006` Delete). Returns on outwork and back-to-back job lines are refused (docs/departures.md, \"Supplier invoice numbers come from matching\"). Each return prints a returns note (/supplier-returns/<return>/print) to go back with the goods: the supplier, our PO and GRN, their delivery note, the item, quantity and reason, and whether to replace or credit it. The supplier's credit note is recorded on Supplier invoices and clears the return's follow-up."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Return to supplier (`PCKt001err`) is on each line of a goods received note: quantity, reason, kept in stock for a credit (\"Retain Stock\") or not, and whether the supplier sends the goods again; stock, the PO line and a credit follow-up are put right in one transaction. A whole receipt booked by mistake is reversed with Cancel receipt (`PCKt006` Delete). Returns on outwork and back-to-back job lines are refused (docs/departures.md, \"Supplier invoice numbers come from matching\"). Each return prints a returns note (/supplier-returns/<return>/print) to go back with the goods: the supplier, our PO and GRN, their delivery note, the item, quantity and reason, and whether to replace or credit it. The supplier's credit note is recorded on Supplier invoices and clears the return's follow-up. Goods a supplier has billed can go back: a follow-up asks for the credit at what they were billed, and the credit note is offered filled in (docs/departures.md, \"Returning goods a supplier has billed\")."
     },
     "WIPp028": {
       "area": "reports",

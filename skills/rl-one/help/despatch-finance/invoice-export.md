@@ -1,6 +1,6 @@
 ---
 title: Export invoices for accounting
-summary: Download issued and posted invoices and credit notes as a CSV file, check its control totals against QuickBooks, see what was corrected since, and list void numbers for the auditor.
+summary: Download issued and posted invoices and credit notes as a CSV file, check its control totals against QuickBooks, see which files accounting was given and what changed since, and list void numbers for the auditor.
 screens: ["/finance/export"]
 roles: [accounts, manager, admin]
 ---
@@ -30,8 +30,8 @@ invoices and credit notes, before tax, tax and total for each currency, then **B
 and **By tax code**. After keying, the same totals in QuickBooks should match.
 
 **Look at these before keying** lists invoices with a line on no account or no tax code, no exchange
-rate, lines that don't add up to the total, or **Amended since it was issued**: a file you made before
-that day has the old values.
+rate, lines that don't add up to the total, or **Changed since export**: it changed after accounting was
+given it, with both dates, so QuickBooks may have the old values.
 
 [Supplier invoices](../purchasing-stock/match-a-supplier-invoice.md) has the same button for bills.
 
@@ -58,6 +58,14 @@ one is amended or voided after that, QuickBooks has the old values.
 
 Downloading another file does not take them off. Files downloaded before 30 December 2026 weren't
 noted, so invoices only exported before then don't show.
+
+## Files given to accounting
+
+Lists every file you noted as given to accounting, and every batch marked posted, for sales and
+supplier invoices: when (**Given**), **What**, **How**, **By**, how many **Documents** it had, and
+**Changed since**: the ones changed after it, to open and correct in QuickBooks. "Removed" means the
+document is no longer in RL One. A document leaves the list once it is noted **Corrected in
+QuickBooks**. Needs `invoices.issue`. The last 100 show, from 30 December 2026 on.
 
 ## Void numbers
 

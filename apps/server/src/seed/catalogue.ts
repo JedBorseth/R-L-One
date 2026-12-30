@@ -274,9 +274,11 @@ export const referenceCodes: ReadonlyArray<SeedReferenceCode> = [
     ["OTHER", "Other income"],
   ]),
   ...codes("charge_type", [
-    ["TOOL", "Tooling"],
-    ["PLATE", "Print plates"],
-    ["FREIGHT", "Freight"],
+    ["TOOL", "Tooling", { noCommission: true, quoteCharges: ["tooling"] }],
+    ["PLATE", "Print plates", { noCommission: true, quoteCharges: ["plates"] }],
+    ["DIE", "Cutting die", { noCommission: true, quoteCharges: ["die"] }],
+    ["SETUP", "Set-up", { quoteCharges: ["setup"] }],
+    ["FREIGHT", "Freight", { noCommission: true, quoteCharges: ["freight"] }],
     ["ADMIN", "Admin fee", { price: 25, priceUnit: "EAC" }],
   ]),
   // What suppliers bill besides goods, with made-up expense accounts.

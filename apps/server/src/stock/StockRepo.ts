@@ -14,6 +14,7 @@ import {
   NotFound,
   OpenPalletCounts,
   type PalletQuantityChange,
+  StockAdjustmentTotal,
   type StockClass,
   StockMovement,
   type StockMovementType,
@@ -27,6 +28,7 @@ import {
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
+import { stockAdjustmentTypes } from "@rl-one/domain/literals";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -206,6 +208,7 @@ const decodePartNoRows = Schema.decodeUnknownEffect(
 const decodeWorksOrders = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ woNo: Schema.Int, status: Schema.String })),
 );
+const decodeAdjustmentTotals = Schema.decodeUnknownEffect(Schema.Array(StockAdjustmentTotal));
 const decodeValuationHead = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -295,6 +298,10 @@ export class StockRepo extends Context.Service<
       input: ListMovementsInput,
     ) => Effect.Effect<ReadonlyArray<StockMovement>>;
     readonly valuation: (input: ValuationInput) => Effect.Effect<StockValuation>;
+    readonly adjustmentTotals: (
+      from: string,
+      to: string,
+    ) => Effect.Effect<ReadonlyArray<StockAdjustmentTotal>>;
     readonly minimumStockList: (
       input: MinimumStockInput,
     ) => Effect.Effect<ReadonlyArray<MinimumStockLine>>;
@@ -1171,6 +1178,34 @@ export class StockRepo extends Context.Service<
         });
       });
 
+      /** What each asset account's stock was adjusted by, by cause. */
+      const adjustmentTotals = Effect.fn("StockRepo.adjustmentTotals")(function* (
+        from: string,
+        to: string,
+      ) {
+        return yield* sql`
+          WITH m AS (
+            SELECT coalesce((SELECT coalesce(nullif(a.own_asset, ''), a.rule_asset)
+                             FROM part_accounts a WHERE a.part_id = sm.part_id), '') AS account,
+                   sm.type, coalesce(sm.unit_cost, 0) AS unit_cost,
+                   sm.quantity_delta * coalesce(sm.unit_cost, 0) AS value
+            FROM stock_movements sm
+            WHERE sm.type IN ${sql.in(stockAdjustmentTypes)}
+              AND sm.moved_on BETWEEN ${from}::date AND ${to}::date
+          ), t AS (
+            SELECT account, type, count(*)::int AS movements,
+                   round(coalesce(sum(value) FILTER (WHERE value > 0), 0), 2) AS up,
+                   round(coalesce(sum(value) FILTER (WHERE value < 0), 0), 2) AS down,
+                   count(*) FILTER (WHERE unit_cost = 0)::int AS no_cost
+            FROM m GROUP BY account, type
+          )
+          SELECT account AS "assetAccount", type, movements, up::float8 AS increase,
+                 down::float8 AS decrease, (up + down)::float8 AS net,
+                 no_cost AS "noCostMovements"
+          FROM t ORDER BY account, type
+        `.pipe(Effect.flatMap(decodeAdjustmentTotals), Effect.orDie);
+      });
+
       const minimumStockList = Effect.fn("StockRepo.minimumStockList")(function* (
         input: MinimumStockInput,
       ) {
@@ -1267,6 +1302,7 @@ export class StockRepo extends Context.Service<
         allocatePallet,
         listMovements,
         valuation,
+        adjustmentTotals,
         minimumStockList,
         locationStock,
       });

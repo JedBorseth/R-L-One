@@ -1,6 +1,7 @@
 import {
   CurrentUser,
   PurchasablePart,
+  PurchaseFollowUp,
   PurchaseOrder,
   PurchaseOrderBookLine,
   PurchaseOrderLine,
@@ -35,12 +36,16 @@ export const blankBookLine = (line: PurchaseOrderBookLine) =>
 export const blankSummary = (summary: PurchaseOrderSummary) =>
   new PurchaseOrderSummary({ ...summary, totalValue: null });
 
+export const blankFollowUp = (followUp: PurchaseFollowUp) =>
+  new PurchaseFollowUp({ ...followUp, creditValue: null });
+
 export const blankOrder = (order: PurchaseOrder) =>
   new PurchaseOrder({
     ...order,
     totalValue: null,
     charges: order.charges.map((charge) => ({ ...charge, value: null })),
     lines: order.lines.map(blankLine),
+    followUps: order.followUps.map(blankFollowUp),
   });
 
 /**

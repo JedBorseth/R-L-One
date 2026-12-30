@@ -54,11 +54,14 @@ export function ReturnToSupplierDialog({
   line,
   open,
   onOpenChange,
+  onReturned,
 }: {
   readonly grnNo: number;
   readonly line: GoodsReceiptLine;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** Once it is saved, with the return. */
+  readonly onReturned?: (ret: SupplierReturn) => void;
 }) {
   const id = useId();
   const send = useAtomSet(returnToSupplierAtom, { mode: "promiseExit" });
@@ -104,6 +107,7 @@ export function ReturnToSupplierDialog({
       setQuantity("");
       setReason("");
       onOpenChange(false);
+      onReturned?.(exit.value);
       return;
     }
     setError(describeExit(exit));
@@ -123,7 +127,8 @@ export function ReturnToSupplierDialog({
           <DialogDescription>
             GRN {grnNo}, PO line {line.lineNo}: {line.description || line.partNo} (
             {qty(line.quantity)} received). The goods come off the receipt's pallets and off the PO
-            line, unless they stay in stock.
+            line, unless they stay in stock. What the supplier has billed already is asked back as a
+            credit note.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
@@ -188,6 +193,7 @@ export function ReturnToSupplierDialog({
               The supplier sends them again
               <span className="text-muted-foreground block text-xs">
                 The PO line reopens for the replacement. Otherwise a follow-up asks for credit.
+                Goods already billed are credited either way: the replacement is billed on its own.
               </span>
             </Label>
           </div>
@@ -348,17 +354,44 @@ export const returnKind = (r: SupplierReturn) =>
         ? "To be sent again"
         : "For credit";
 
+/** The supplier invoices that billed what went back, and whether its credit is still due. */
+function BilledOn({ ret }: { readonly ret: SupplierReturn }) {
+  if (ret.billedOn.length === 0) return null;
+  return (
+    <span className="inline-flex flex-wrap gap-x-1.5">
+      {ret.billedOn.map((b) => (
+        <Link
+          key={b.invoiceId}
+          to="/supplier-invoices/$id"
+          params={{ id: String(b.invoiceId) }}
+          className="underline"
+        >
+          {b.invoiceNo}
+        </Link>
+      ))}
+      <span
+        className={ret.creditFollowUpId === null ? "text-muted-foreground" : "text-warning-ink"}
+      >
+        {ret.creditFollowUpId === null ? "settled" : "credit due"}
+      </span>
+    </span>
+  );
+}
+
 /** Returns as a table: on a receipt, or across receipts with their supplier and PO. */
 export function SupplierReturnList({
   returns,
   showReceipt = false,
   showCosts,
   empty,
+  creditAction,
 }: {
   readonly returns: ReadonlyArray<SupplierReturn>;
   readonly showReceipt?: boolean;
   readonly showCosts: boolean;
   readonly empty: string;
+  /** Records the credit note a return is owed. */
+  readonly creditAction?: (ret: SupplierReturn) => ReactNode;
 }) {
   const canCancel = useAccess().canCall("cancelSupplierReturn");
   const comments = useCommentCounts(
@@ -424,6 +457,14 @@ export function SupplierReturnList({
         ]
       : []),
     { header: "How", cell: (r) => <span data-whole="">{returnKind(r)}</span>, sort: returnKind },
+    ...(returns.some((r) => r.billedOn.length > 0)
+      ? [
+          {
+            header: "Billed on",
+            cell: (r: SupplierReturn) => <BilledOn ret={r} />,
+          },
+        ]
+      : []),
     {
       header: "Reason",
       className: fillColumn,
@@ -449,6 +490,7 @@ export function SupplierReturnList({
           />
           {r.cancelledAt === null && (
             <>
+              {creditAction?.(r)}
               <ReturnsNoteLink returnId={r.id} />
               {canCancel && <CancelSupplierReturnAction ret={r} />}
             </>

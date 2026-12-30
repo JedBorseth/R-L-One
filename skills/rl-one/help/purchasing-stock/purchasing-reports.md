@@ -77,6 +77,8 @@ Needs `costs.view`.
 - Columns: **Ordered**, **PO**, **Jobs**, **Charges** (each with who billed it, or "to be billed"),
   **Goods received** (at the PO price), **To be billed**, **Billed**, **Landed** (the three together) and
   **Added** (the charges as a share of the goods). In Canadian dollars, before tax.
+- **No rate**: the PO is in another currency, or a charge on it is, with no exchange rate, so it isn't in
+  the C$ totals or its jobs' costs. A note above the list counts them. Enter the rate on the purchase order.
 - A charge is on a PO when it is on the PO's own **Charges**, or a supplier's invoice names the PO.
 - The jobs a PO buys for share its charges by value, in their **Cost so far**.
 

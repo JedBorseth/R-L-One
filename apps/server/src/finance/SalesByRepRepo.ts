@@ -20,13 +20,20 @@ const QueriedInvoice = Schema.Struct({
 const decodeInvoices = Schema.decodeUnknownEffect(Schema.Array(QueriedInvoice));
 const decodeSettings = Schema.decodeUnknownEffect(Schema.Array(CommissionSettings));
 
+const decodeCodes = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ code: Schema.String })),
+);
+
 const cents = (value: number) => Math.round(value * 100);
 
-/** Matches a description with one of `words` as a whole word, or its plural; none match null. */
+/**
+ * Matches a description with one of `words` as a whole word, or its plural; none match null.
+ * `substring` with it gives the word. In any case: `(?i)`.
+ */
 const wordPattern = (words: ReadonlyArray<string>): string | null =>
   words.length === 0
     ? null
-    : `\\m(${words.map((word) => word.replace(/[^\p{L}\p{N} ]/gu, "\\$&")).join("|")})(s|es)?\\M`;
+    : `(?i)\\m(${words.map((word) => word.replace(/[^\p{L}\p{N} ]/gu, "\\$&")).join("|")})(?:s|es)?\\M`;
 
 const byRep = (invoices: ReadonlyArray<typeof QueriedInvoice.Type>): ReadonlyArray<RepSales> => {
   const groups = new Map<string | null, Array<typeof QueriedInvoice.Type>>();
@@ -104,25 +111,30 @@ export class SalesByRepRepo extends Context.Service<
             SELECT l.invoice_id, l.line_no, l.description,
                    round(l.goods_value * coalesce(i.exchange_rate, 1), 2)
                      * CASE WHEN i.type = 'credit_note' THEN -1 ELSE 1 END AS value,
-                   -- A credited line counts as the line it credits did. An item always earns
-                   -- commission, whatever it is called.
-                   (coalesce(o.is_charge, l.is_charge)
-                      OR (coalesce(o.part_id, l.part_id) IS NULL
-                          AND coalesce(o.sales_order_line_id, l.sales_order_line_id) IS NULL))
-                     AND (coalesce(coalesce(o.description, l.description) ~* ${pattern}::text, false)
-                          OR coalesce(o.id, l.id) IN (
-                            SELECT freight_invoice_line_id FROM despatch_notes
-                            WHERE freight_invoice_line_id IS NOT NULL)) AS left_out
+                   -- What left it out, or null. A credited line counts as the line it credits
+                   -- did. An item always earns commission, whatever it is called; a charge item
+                   -- says for itself, and only a charge with none goes by its words.
+                   CASE
+                     WHEN c.charge_type IS NOT NULL THEN
+                       CASE WHEN ct.attributes @> '{"noCommission": true}'
+                            THEN 'charge item ' || c.charge_type END
+                     WHEN c.charge_for = 'freight' THEN 'BOL freight'
+                     WHEN c.charge_for = 'pallets' THEN 'BOL pallets'
+                     WHEN c.is_charge OR (c.part_id IS NULL AND c.sales_order_line_id IS NULL)
+                       THEN 'word "' || lower(substring(c.description FROM ${pattern}::text)) || '"'
+                   END AS left_out_by
             FROM invoices i
             JOIN invoice_lines l ON l.invoice_id = i.id
-            LEFT JOIN invoice_lines o ON o.id = l.credited_line_id
+            JOIN invoice_lines c ON c.id = coalesce(l.credited_line_id, l.id)
+            LEFT JOIN reference_codes ct ON ct.kind = c.charge_type_k AND ct.code = c.charge_type
             WHERE i.status IN ('issued', 'posted')
               AND i.invoice_date BETWEEN ${from}::date AND ${to}::date
           ), sums AS (
             SELECT invoice_id, sum(value) AS goods,
-                   coalesce(sum(value) FILTER (WHERE left_out), 0) AS left_out,
-                   coalesce(string_agg(description, ', ' ORDER BY line_no)
-                              FILTER (WHERE left_out), '') AS left_out_lines
+                   coalesce(sum(value) FILTER (WHERE left_out_by IS NOT NULL), 0) AS left_out,
+                   coalesce(string_agg(description || ' (' || left_out_by || ')', ', '
+                                       ORDER BY line_no)
+                              FILTER (WHERE left_out_by IS NOT NULL), '') AS left_out_lines
             FROM lines GROUP BY invoice_id
           )
           SELECT i.rep_code AS "repCode",
@@ -140,9 +152,15 @@ export class SalesByRepRepo extends Context.Service<
           LEFT JOIN reference_codes r ON r.kind = 'rep' AND r.code = i.rep_code
           ORDER BY i.rep_code IS NULL, "repName", i.rep_code, i.invoice_date, i.invoice_no
         `.pipe(Effect.flatMap(decodeInvoices), Effect.orDie);
+        const items = yield* sql`
+          SELECT code FROM reference_codes
+          WHERE kind = 'charge_type' AND attributes @> '{"noCommission": true}'
+          ORDER BY code
+        `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
         return {
           reps: byRep(rows),
           invoices: rows.map(({ repName: _name, commissionPct: _pct, ...invoice }) => invoice),
+          excludedItems: items.map((item) => item.code),
           excludedWords,
         };
       });

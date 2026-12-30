@@ -83,6 +83,7 @@ import { SpecRepo } from "../specs/SpecRepo.ts";
 import { rollGradeNamed, supplierMaterialOf } from "../stock/rollGrades.ts";
 import { type EngineRun, QuoteEngines } from "./QuoteEngines.ts";
 import { QuoteRepo, refusedQuantities } from "./QuoteRepo.ts";
+import { quoteChargeItems } from "./quoteChargeItems.ts";
 
 /** A spec holds at most this many quantity breaks. */
 const MAX_SPEC_BREAKS = 10;
@@ -1398,13 +1399,19 @@ export class ConvertQuote extends Context.Service<
           });
           const specRef = { specNo: spec.specNo, versionNo: spec.versionNo };
           yield* specs.setQtyBreaks(specRef, qtyBreaks);
-          const charges: Array<SpecChargeInput> = oneTime
+          const charges = oneTime
             .map((c) => ({
+              kind: c.kind,
               description: c.label.trim() || c.kind,
               price: r2(c.toConfirm ? (confirmed[c.key] ?? 0) : c.amount),
             }))
             .filter((c) => Number.isFinite(c.price) && c.price > 0);
-          if (charges.length > 0) yield* specs.setCharges(specRef, charges);
+          if (charges.length > 0) {
+            yield* specs.setCharges(
+              specRef,
+              charges.map(({ description, price }): SpecChargeInput => ({ description, price })),
+            );
+          }
 
           // Each piece is an item for the same customer: its blank, sheet, board and the steps
           // that cut it. It is sold only in the kit, so its breaks (the kit's, times the pieces
@@ -1526,11 +1533,14 @@ export class ConvertQuote extends Context.Service<
             // (rl-erp round 22; docs/departures.md, "Quote charges are billed on
             // the order").
             // Later orders from the spec, and repeat orders, get none.
+            const chargeItemFor = yield* quoteChargeItems(sql);
             for (const c of charges) {
               yield* sql`
                 INSERT INTO sales_order_charges ${sql.insert({
                   order_no: orderNo,
                   description: c.description,
+                  // The charge item for it, so it is billed to that item's income account.
+                  charge_type: chargeItemFor(c.kind),
                   // As the quote showed it, like the line's price.
                   value: amountIn(c.price, currency),
                   recurring: false,

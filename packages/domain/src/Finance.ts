@@ -11,12 +11,13 @@ import {
   NonNegative,
   NotFound,
   PageRequest,
+  Paging,
   RowId,
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
 import { InvoiceDetail, InvoiceNo, InvoiceStatus, InvoiceType } from "./Invoice.ts";
-import { PostingTotals } from "./PostingTotals.ts";
+import { AccountingExport, PostingTotals } from "./PostingTotals.ts";
 import { CommissionSettings, SalesByRep, SalesByRepPayload } from "./SalesByRep.ts";
 
 /**
@@ -561,6 +562,11 @@ export class FinanceRpcs extends RpcGroup.make(
     payload: InvoiceExportPayload,
     success: PostingTotals,
     error: ValidationFailed,
+  }),
+  /** What accounting was given, newest first, with what in each changed since. */
+  Rpc.make("listAccountingExports", {
+    payload: { ...Paging },
+    success: Schema.Array(AccountingExport),
   }),
   /** GST, PST and the other taxes charged in a filing period, for the tax return. */
   Rpc.make("getSalesTaxSummary", {

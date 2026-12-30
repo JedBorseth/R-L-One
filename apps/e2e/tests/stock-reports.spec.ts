@@ -47,6 +47,14 @@ test("runs the stock reports, prints and exports CSV", async ({ page, request })
     reasonText: "ZZ e2e no cost given",
   });
 
+  // What was adjusted, for the period-end journal.
+  await page.goto("/stock/valuation");
+  const adjusted = page
+    .getByTestId("stock-adjustments")
+    .getByRole("row")
+    .filter({ hasText: "Adjustment" });
+  await expect(adjusted.first()).toContainText("$", { timeout: 30_000 });
+
   await page.goto("/reports/minimum-stock");
   await expect(page.getByRole("heading", { name: "Minimum stock list", level: 1 })).toBeVisible();
   const minimumRow = page.getByRole("row").filter({ hasText: partNo });

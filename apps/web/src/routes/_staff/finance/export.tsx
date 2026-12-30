@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { CalculatorIcon, DownloadIcon, Loader2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { AccountingExportsSection } from "@/components/finance/accounting-exports";
 import { downloadInvoiceExport } from "@/components/finance/invoice-export";
 import { PostingTotalsView } from "@/components/finance/posting-totals";
 import { VoidNumbers } from "@/components/finance/void-numbers";
@@ -218,6 +219,7 @@ function ExportPage() {
           </QueryView>
         </Section>
       )}
+      {ready && mayNote && <AccountingExportsSection />}
       {ready && <VoidNumbers />}
     </Page>
   );

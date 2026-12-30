@@ -197,38 +197,66 @@ test("a credit override lets one order through for an account on stop", async ({
   await expect(row.getByRole("link", { name: String(created.order.orderNo) })).toBeVisible();
 });
 
+interface Period {
+  readonly yearNo: number;
+  readonly periodNo: number;
+  readonly startsOn: string;
+  readonly endsOn: string;
+}
+
+/**
+ * Closing a period can't be undone, and a supplier's invoice dated in a closed one is refused: so
+ * the years made here are long past, and nothing is closed on a stack (staging) whose open
+ * period has caught up with today. The two closes a run makes leave the open period in the past.
+ */
 test("creates an account year and closes the current period", async ({ page, request }) => {
-  const calendar = await rpc<{
-    years: ReadonlyArray<{ yearNo: number }>;
-    nextYearNo: number | null;
-  }>(request, "getAccountingCalendar", null);
+  const readCalendar = () =>
+    rpc<{
+      years: ReadonlyArray<{ yearNo: number; periods: ReadonlyArray<Period> }>;
+      current: Period | null;
+      nextYearNo: number | null;
+    }>(request, "getAccountingCalendar", null);
+  /** The open period and those after it. */
+  const openPeriods = ({ years, current }: Awaited<ReturnType<typeof readCalendar>>) =>
+    years
+      .flatMap((y) => y.periods)
+      .filter((p) => current !== null && p.startsOn >= current.startsOn);
+  const calendar = await readCalendar();
 
   await page.goto("/finance/calendar");
   await expect(page.getByRole("heading", { name: "Accounting periods" })).toBeVisible();
   if (calendar.years.length === 0) {
     await page.getByRole("button", { name: "Create the first year" }).click();
     const dialog = page.getByRole("dialog", { name: "New account year" });
-    await dialog.getByLabel("Account year number").fill("2627");
-    await dialog.getByLabel("Begins").fill("2026-04-01");
+    await dialog.getByLabel("Account year number").fill("1011");
+    await dialog.getByLabel("Begins").fill("2010-04-01");
     await dialog.getByRole("button", { name: "Save year" }).click();
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole("heading", { name: "Account year 2627" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Account year 1011" })).toBeVisible();
   }
   // Update Accounting Calendar: the next year, so the current period can always close.
-  const next = calendar.years.length === 0 ? 2728 : calendar.nextYearNo!;
-  // A double click makes one year, not two: a year can't be deleted.
-  await page.getByRole("button", { name: `Create next year (${next})` }).dblclick();
-  await expect(page.getByRole("heading", { name: `Account year ${next}` })).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: `Create next year (${next + 101})` }),
-  ).toBeEnabled();
-  await expect(page.getByRole("heading", { name: `Account year ${next + 101}` })).toHaveCount(0);
+  if (openPeriods(await readCalendar()).length < 3) {
+    const next = calendar.years.length === 0 ? 1112 : calendar.nextYearNo!;
+    // A double click makes one year, not two: a year can't be deleted.
+    await page.getByRole("button", { name: `Create next year (${next})` }).dblclick();
+    await expect(page.getByRole("heading", { name: `Account year ${next}` })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: `Create next year (${next + 101})` }),
+    ).toBeEnabled();
+    await expect(page.getByRole("heading", { name: `Account year ${next + 101}` })).toHaveCount(0);
+  }
+  const [open, , afterwards] = openPeriods(await readCalendar());
+  test.skip(
+    !open || !afterwards || afterwards.endsOn >= businessDaysFromToday(0),
+    "Closing two periods here would close the one today is in",
+  );
 
   // Period end, with an invoice still to issue: the list of what to finish says so.
   const customerCode = testCode();
   await rpc(request, "createCustomer", { code: customerCode, name: `ZZ Period ${customerCode}` });
   await rpc(request, "createManualInvoice", {
     customerCode,
+    invoiceDate: open!.endsOn,
     lines: [{ description: "ZZ late boxes", quantity: 1, price: 5 }],
   });
   await page.reload();
@@ -252,12 +280,7 @@ test("creates an account year and closes the current period", async ({ page, req
   const label = (await current.locator(".font-mono").first().textContent()) ?? "";
   await page.getByRole("button", { name: `Close period ${label}` }).click();
   await expect(confirm).toContainText(`Close period ${label}?`);
-  const open = await rpc<{ current: { yearNo: number; periodNo: number } }>(
-    request,
-    "getAccountingCalendar",
-    null,
-  );
-  const { yearNo, periodNo } = open.current;
+  const { yearNo, periodNo } = (await readCalendar()).current!;
   await rpc(request, "closeAccountingPeriod", { yearNo, periodNo });
   await expect(page.locator('[data-testid="current-period"] .font-mono').first()).not.toHaveText(
     label,
@@ -350,6 +373,6 @@ test("shows what each rep sold and their commission, plates left out", async ({
   await totals.getByRole("link", { name: `ZZ Rep ${rep}` }).click();
   const invoices = page.getByRole("table", { name: "Invoices", exact: true });
   await expect(invoices.getByRole("row").filter({ hasText: String(invoiceNo) })).toContainText(
-    "ZZ print plates",
+    'ZZ print plates (word "plate")',
   );
 });

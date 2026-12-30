@@ -6,6 +6,7 @@ import { redactInvoice } from "../invoicing/redact.ts";
 import { offsetPage } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { AccountingCalendarRepo } from "./AccountingCalendarRepo.ts";
+import { AccountingExports } from "./AccountingExports.ts";
 import { CreditOverrides } from "./CreditOverrides.ts";
 import { IncomeAccountRules } from "./IncomeAccountRules.ts";
 import { InvoiceAmendments } from "./InvoiceAmendments.ts";
@@ -21,6 +22,7 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
   Effect.gen(function* () {
     const calendar = yield* AccountingCalendarRepo;
     const exports = yield* InvoiceExportRepo;
+    const given = yield* AccountingExports;
     const amendments = yield* InvoiceAmendments;
     const voids = yield* VoidInvoices;
     const overrides = yield* CreditOverrides;
@@ -55,6 +57,7 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
           }));
         }),
       getPostingTotals: (input) => exports.totals(input),
+      listAccountingExports: (input) => given.list(input),
       getSalesTaxSummary: (input) =>
         Effect.gen(function* () {
           const summary = yield* salesTax.summary(input);
@@ -101,6 +104,7 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
     Layer.mergeAll(
       AccountingCalendarRepo.layer,
       InvoiceExportRepo.layer,
+      AccountingExports.layer,
       VoidInvoices.layer,
       CreditOverrides.layer,
       SalesTaxRepo.layer,

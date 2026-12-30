@@ -1818,11 +1818,14 @@ invoice keeps the account's details").
 
 - It counts issued and posted invoices before tax, in Canadian dollars at the invoice's rate. A
   credit note is taken off the rep of the invoice it credits, on the credit note's own date.
-- The **commission base** leaves out tooling, plates, freight, pallets and tax. An invoice keeps a
-  charge's words and not what kind it is, so a charge is left out when its description has one of
-  the words on Setup → Document numbers (`commission_excluded_words`), and a BOL's freight line
-  always. An item is never left out. Any other charge, such as a rush charge, counts. The report
-  names every line it left out.
+- The **commission base** leaves out tooling, plates, freight, pallets and tax. A charge that is a charge
+  item goes by the item's **Earns no commission** (Setup → Codes), whatever its description says. A
+  charge with no item is left out when its description has one of the words on Setup → Document numbers
+  (`commission_excluded_words`). A BOL's freight and pallets are always left out, and an item never is.
+  Any other charge, such as a rush charge, counts. The report names every line it left out and which rule
+  did it. Items whose names had one of the words started ticked
+  (`20270212164033_accounting_follow_ups.sql`). Invoice lines billed from an order's charge before then
+  were given its item; a manual invoice's older lines had none kept and still go by their words.
 - A rep's **Commission %** is on their code in Setup → Codes, and blank shows no commission figure.
   It is read when the report runs, so a new percentage changes past dates too.
 - No cost or margin: the commission is on sales.
@@ -3838,9 +3841,8 @@ is the reason staff kept their own copies.
 
 **RL One** records the number once, when the invoice is matched to receipts on Supplier
 invoices. The order book shows each line's invoices (linked), what they billed and "Inv comp",
-worked out from the matching. A receipt on an invoice cannot be cancelled, and goods on an
-invoice cannot be returned out of stock, until they are cleared from the invoice; goods kept in
-stock can still be returned for a credit. A return reopens the PO line only when the supplier is
+worked out from the matching. A receipt on an invoice cannot be cancelled until it is cleared
+from the invoice; goods on one can be returned ("Returning goods a supplier has billed"). A return reopens the PO line only when the supplier is
 to send the goods again; otherwise the line keeps its state and a follow-up asks for credit.
 Returns on lines that pay for outwork or a back-to-back job are refused: cancel the receipt.
 
@@ -3849,6 +3851,29 @@ back can no longer be undone as if it never happened. The old system's effect of
 outstanding PO quantity is unknown (docs/functional/03-purchasing-inventory.md section 2.11), so
 the buyer says which applies. Migration `20270101030000_supplier_returns_and_invoices.sql`,
 `apps/server/src/purchasing/PurchaseInvoices.ts` and `SupplierReturns.ts`.
+
+## Returning goods a supplier has billed
+
+**The old system** returns goods from their receipt (`PCKt001err`); what it did about goods already billed
+isn't known.
+
+**RL One** first refused it until the goods were cleared from the invoice, which a posted invoice never
+allows. Now the return goes ahead, the invoice stays as the supplier sent it, and its credit note is
+asked for:
+
+- Goods of the receipt that no invoice bills go back first. The rest count against the latest invoice
+  that billed the receipt, then the one before (`supplier_return_billing`).
+- A follow-up asks for the credit, at what those goods were billed. It is raised even when the supplier
+  sends them again, as the replacement is received and billed on its own.
+- Whoever may record a supplier's credit note is offered it straight away, filled in. Closed for now, it
+  waits as **Credit note** on the return and under **Waiting for credit from** on Supplier invoices.
+- The credit note is keyed when it comes, not made by RL One: only the supplier can say its number,
+  date and amount.
+- Once the follow-up is cleared, by the credit note or by hand, the return can't be cancelled.
+
+Why: Decided 2026-12-30 (owner delegated the choice): bad board is often found after its bill is posted,
+and the bookkeeper corrects a bill with a credit note, not by unpicking it. `SupplierReturns.ts`, migration
+`20270212164033_accounting_follow_ups.sql`.
 
 ## Supplier invoices: expense accounts, terms and corrections
 
@@ -3916,11 +3941,35 @@ board supplier adds is not on the PO, and duty or a customs broker's bill is in 
 - Stock keeps the PO price, for the reason in "Supplier price differences are a report". A PO for
   stock has no job, so its charges are on the report only.
 - A foreign invoice's charge counts at the rate of the PO it names, else the Bank of Canada's for its
-  date. With neither it is in no job's cost, and the control totals list it.
+  date. With neither it is in no job's cost, and the control totals list it. A PO in another currency with
+  no exchange rate shows **No rate** on the report and is left out of its C$ totals and of its jobs' cost,
+  as goods received not invoiced leaves it out: counting US$ as C$ is wrong by a third.
 
 Why: imported and tariffed board cost more than its PO price said, so its jobs looked better than they
 were. By value rather than by weight or area, since every line has a value and freight and duty are
 mostly charged on it.
+
+## What accounting was given is kept
+
+**The old system** marks a batch of invoices posted and writes its file (`PCKs013`). It has no list of what
+changed after that.
+
+**RL One** keeps each file noted as given to accounting and each batch marked posted, sales and supplier
+invoices alike, with the documents in it (**Files given to accounting** on Finance > Invoice export). It
+says which have changed since, so the control totals say "changed since export" with both dates and not only
+that a document was once amended. Decided 2026-12-30 (owner delegated the choice): a supplier invoice
+counts as changed only when what accounting keys did (number, date, currency, tax, a line's account or value),
+and whoever may mark invoices posted (`invoices.issue`) notes and corrects them. Files made before this
+aren't in the list. `AccountingExports.ts`, migration `20270212164033_accounting_follow_ups.sql`.
+
+## Stock adjustments are totalled for the journal
+
+**The old system** lists stock movements one by one on its stock audit, with no totals by account.
+
+**RL One** also totals them by stock asset account and cause between two dates, on Inventory value, for the
+period-end journal. Decided 2026-12-30 (owner delegated the choice): adjustments are the corrections staff
+key, stocktake variances, warehouse use and trim. Receipts, issues to jobs, BOLs and returns have documents
+of their own to journal from. `StockRepo.adjustmentTotals`.
 
 ## Supplier price differences are a report
 
@@ -4267,8 +4316,15 @@ what is sold. `income_account_rules`, migration `20270211102221_supplier_bills_a
 
 An **order's charge** can be one of the charge items too: picking one fills its description and price,
 and its invoice line goes to that item's account. The description stays free text, and a charge that is
-no charge item goes to the account set for Charges on an order. The one-time charges a quote puts on
-an order name none.
+no charge item goes to the account set for Charges on an order.
+
+The **one-time charges a quote puts on an order** are charge items too. Each item says which of them it
+takes (**One-time charges of a quote**: plates, die, tooling, set-up, freight, anything else), one item to a
+kind; converting the quote, or a first order of its item, picks it. Decided 2026-12-30 (owner delegated the
+choice): what kind a typed charge is comes from its words ("Print plates", "Delivery"), and tooling when
+none fit. Migration `20270212164033_accounting_follow_ups.sql` ships items for plates, die, tooling, set-up
+and freight where Setup had none by that name, with no account named, so nothing moves account until
+accounting names one. `quoteChargeItems.ts`.
 
 **An item can have its own accounts**, before its style's: income, stock (asset) and cost of sales
 (`item_accounts`). The same screen gives each style a stock and a cost account, and so board, rolls and

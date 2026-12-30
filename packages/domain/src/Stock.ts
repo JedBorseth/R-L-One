@@ -22,6 +22,7 @@ import {
 } from "./Common.ts";
 import {
   minimumStockModes,
+  stockAdjustmentTypes,
   stockCategories,
   stockClasses,
   stockMovementTypes,
@@ -276,6 +277,29 @@ export class StockValuation extends Schema.Class<StockValuation>("StockValuation
   /** Of the lines, those holding stock at no cost (`noCostQty`). */
   noCostLines: Schema.Int,
 }) {}
+
+/** Movements that change what stock is worth with no receipt, job, BOL or return behind them. */
+export const StockAdjustmentType = Schema.Literals(stockAdjustmentTypes);
+
+/**
+ * What stock was adjusted by over some dates, for one asset account and one cause: what the
+ * period-end journal posts. In home currency, at each pallet's own cost.
+ */
+export const StockAdjustmentTotal = Schema.Struct({
+  /** The account its stock is held in, as `StockValuationLine.assetAccount`; "" when none is set. */
+  assetAccount: Schema.String,
+  type: StockAdjustmentType,
+  movements: Schema.Int,
+  /** What went on, zero or more. */
+  increase: Schema.Number,
+  /** What came off, zero or less. */
+  decrease: Schema.Number,
+  /** `increase + decrease`: the change in the account. */
+  net: Schema.Number,
+  /** Of the movements, those of stock at no cost: they move no money. */
+  noCostMovements: Schema.Int,
+});
+export type StockAdjustmentTotal = typeof StockAdjustmentTotal.Type;
 
 /**
  * Which parts the minimum stock list shows (`PCKp042`): `all` = every part with a minimum;
@@ -721,6 +745,14 @@ export class StockRpcs extends RpcGroup.make(
       ...NoCostFilter,
     },
     success: StockValuation,
+  }),
+  /**
+   * Stock adjustments, stocktake variances, warehouse use and trim between two dates (inclusive),
+   * totalled by asset account and cause, for the period-end journal. Needs `costs.view`.
+   */
+  Rpc.make("stockAdjustmentTotals", {
+    payload: { from: IsoDate, to: IsoDate },
+    success: Schema.Array(StockAdjustmentTotal),
   }),
   Rpc.make("minimumStockList", {
     payload: {

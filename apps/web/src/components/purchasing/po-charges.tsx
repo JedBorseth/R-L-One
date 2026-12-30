@@ -107,7 +107,12 @@ export function PoChargesPanel({ order }: { readonly order: PurchaseOrder }) {
           ))}
         </ul>
       )}
-      {landed && landed.goods > 0 && (
+      {landed?.noRate && (
+        <p className="text-warning-ink mt-3 border-t pt-3 text-sm" data-testid="po-landed-no-rate">
+          No exchange rate, so what the goods landed at in Canadian dollars isn't known.
+        </p>
+      )}
+      {landed && landed.landed !== null && landed.goods !== null && landed.goods > 0 && (
         <p className="text-muted-foreground mt-3 border-t pt-3 text-sm" data-testid="po-landed">
           Goods received {formatMoneyIn(landed.goods, "CAD")}, landed{" "}
           <span className="text-foreground font-medium">{formatMoneyIn(landed.landed, "CAD")}</span>

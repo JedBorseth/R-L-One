@@ -78,7 +78,7 @@ export function useEntryLines(orderDate?: string) {
       (charge): ChargeDraft => ({
         key: nextKey.current++,
         lineKey: key,
-        chargeType: "",
+        chargeType: charge.chargeType ?? "",
         description: charge.description,
         value: String(quotedChargeValue(quoted(charge), parseQuantity(draft.quantity ?? ""))),
         recurring: false,

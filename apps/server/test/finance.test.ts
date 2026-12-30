@@ -653,8 +653,7 @@ layer(
           ]);
           // A BOL's freight line is left out whatever it says.
           yield* sql`
-          INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date, freight_invoice_line_id)
-          VALUES (999999901, ${customerCode}, '2026-11-10', ${sold.lines[4]!.id})
+          UPDATE invoice_lines SET charge_for = 'freight' WHERE id = ${sold.lines[4]!.id}
         `;
           // An item is never left out, even one called a pallet.
           const pallet = yield* raise([{ description: "ZZ pallet boxes", quantity: 10, price: 1 }]);
@@ -700,9 +699,9 @@ layer(
           expect(
             found.invoices.map((i) => [i.invoiceNo, i.goods, i.leftOut, i.leftOutLines]),
           ).toEqual([
-            [sold.invoiceNo, 340, 90, "ZZ cutting dies, ZZ truck"],
+            [sold.invoiceNo, 340, 90, 'ZZ cutting dies (word "die"), ZZ truck (BOL freight)'],
             [pallet.invoiceNo, 10, 0, ""],
-            [credit.invoiceNo, -70, -50, "ZZ cutting dies"],
+            [credit.invoiceNo, -70, -50, 'ZZ cutting dies (word "die")'],
             [next.invoiceNo, 60, 0, ""],
           ]);
 
@@ -713,6 +712,49 @@ layer(
           expect((yield* report).paid).toMatchObject({ leftOut: 40, base: 240 });
         }),
       ),
+  );
+
+  it.effect("goes by the charge item, not its words, for a line that has one", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        const customerCode = yield* customer();
+        const left = yield* fixtures.referenceCode("charge_type", zz("CA"), { noCommission: true });
+        const paid = yield* fixtures.referenceCode("charge_type", zz("CB"), {});
+        const sold = yield* invoices.createManualInvoice({
+          customerCode,
+          invoiceDate: day("2026-10-10"),
+          lines: [
+            { chargeType: left, description: "ZZ artwork", quantity: 1, price: 40 },
+            { chargeType: paid, description: "ZZ die storage", quantity: 1, price: 25 },
+            { description: "ZZ print plates", quantity: 1, price: 10 },
+          ],
+        });
+        yield* invoices.issueInvoices({ invoiceNos: [sold.invoiceNo] });
+        const credit = yield* invoices.createCreditNote({
+          invoiceNo: sold.invoiceNo,
+          creditDate: day("2026-10-11"),
+          narrative: "ZZ",
+          lines: [{ invoiceLineId: sold.lines[0]!.id, quantity: 1 }],
+        });
+        yield* invoices.issueInvoices({ invoiceNos: [credit.invoiceNo] });
+        const report = yield* finance.salesByRep({
+          from: day("2026-10-10"),
+          to: day("2026-10-11"),
+        });
+        expect(report.excludedItems).toContain(left);
+        expect(report.excludedItems).not.toContain(paid);
+        expect(
+          report.invoices
+            .filter((i) => i.customerCode === customerCode)
+            .map((i) => [i.goods, i.leftOut, i.leftOutLines]),
+        ).toEqual([
+          [75, 50, `ZZ artwork (charge item ${left}), ZZ print plates (word "plate")`],
+          [-40, -40, `ZZ artwork (charge item ${left})`],
+        ]);
+      }),
+    ),
   );
 
   it.effect("exports each invoice's tax split into GST and PST", () =>

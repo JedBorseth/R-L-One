@@ -1,6 +1,7 @@
 import {
   type IsoDate,
   type MinimumStockLine,
+  type StockAdjustmentTotal,
   StockPartKind,
   type StockValuation,
   type StockValuationLine,
@@ -25,6 +26,8 @@ const valuationSearch = searchParams({
   asAt: string,
   kind: literal(stockPartKinds),
   noCost: boolean,
+  adjustedFrom: string,
+  adjustedTo: string,
 });
 
 export const Route = createFileRoute("/_staff/stock/valuation")({
@@ -147,6 +150,77 @@ function InventoryFigures({ valuation }: { readonly valuation: StockValuation })
   );
 }
 
+/** What stock was adjusted by over some dates, by asset account: the period-end journal's figures. */
+function StockAdjustments({
+  from,
+  to,
+  onChange,
+}: {
+  readonly from: IsoDate;
+  readonly to: IsoDate;
+  readonly onChange: (patch: {
+    adjustedFrom?: string | undefined;
+    adjustedTo?: string | undefined;
+  }) => void;
+}) {
+  const columns: ReadonlyArray<Column<StockAdjustmentTotal>> = [
+    { header: "Asset account", cell: (t) => t.assetAccount || "None set" },
+    { header: "Cause", cell: (t) => label(t.type) },
+    { header: "Movements", cell: (t) => formatInteger(t.movements), numeric: true, priority: 2 },
+    {
+      header: "At no cost",
+      cell: (t) => (t.noCostMovements > 0 ? formatInteger(t.noCostMovements) : "—"),
+      numeric: true,
+      priority: 3,
+    },
+    { header: "Added", cell: (t) => money(t.increase), numeric: true, priority: 1 },
+    { header: "Taken off", cell: (t) => money(t.decrease), numeric: true, priority: 1 },
+    { header: "Net change", cell: (t) => money(t.net), numeric: true },
+  ];
+  return (
+    <Section
+      title="Stock adjustments by asset account"
+      description="Adjustments, stocktake variances, warehouse use and trim, for the period-end journal. Receipts, issues to jobs, BOLs and returns aren't in it."
+    >
+      <div className="space-y-4" data-testid="stock-adjustments">
+        <FilterBar>
+          <DateFilter
+            label="Adjusted from"
+            value={from}
+            onChange={(value) => onChange({ adjustedFrom: value })}
+          />
+          <DateFilter
+            label="Adjusted to"
+            value={to}
+            onChange={(value) => onChange({ adjustedTo: value })}
+          />
+        </FilterBar>
+        <QueryView atom={RlOneClient.query("stockAdjustmentTotals", { from, to })}>
+          {(totals) => (
+            <>
+              <DataTable
+                rows={totals}
+                rowKey={(t) => `${t.assetAccount}/${t.type}`}
+                exportAs="stock-adjustments-by-asset-account"
+                columns={columns}
+                empty="No stock was adjusted between those dates."
+              />
+              {totals.length > 0 && (
+                <p className="text-sm">
+                  Net change{" "}
+                  <span className="font-medium tabular-nums">
+                    {money(totals.reduce((sum, t) => sum + t.net, 0))}
+                  </span>
+                </p>
+              )}
+            </>
+          )}
+        </QueryView>
+      </div>
+    </Section>
+  );
+}
+
 function ValuationPage() {
   // The valuation needs `costs.view`; everyone with the screen sees the minimums.
   const showValuation = useAccess().canCall("stockValuation");
@@ -224,6 +298,13 @@ function ValuationPage() {
             )}
           </QueryView>
         </Section>
+      )}
+      {showValuation && (
+        <StockAdjustments
+          from={(search.adjustedFrom ?? `${todayIso().slice(0, 8)}01`) as IsoDate}
+          to={(search.adjustedTo ?? todayIso()) as IsoDate}
+          onChange={setSearch}
+        />
       )}
       <Section
         title="Below minimum"

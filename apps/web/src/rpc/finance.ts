@@ -30,6 +30,13 @@ export const exportInvoiceLinesLookup = RlOneClient.lookup("exportInvoiceLines")
 export const postingTotalsAtom = (payload: InvoiceExportPayload) =>
   RlOneClient.query("getPostingTotals", payload, { reactivityKeys: [invoicesKey] });
 
+/** What accounting was given and what of it changed since: both sides' documents. */
+export const accountingExportsAtom = RlOneClient.query(
+  "listAccountingExports",
+  { limit: 100 },
+  { reactivityKeys: [invoicesKey, purchasingKey] },
+);
+
 /** GST, PST and the other taxes charged on invoices dated in a filing period. */
 export const salesTaxAtom = (from: IsoDate, to: IsoDate) =>
   RlOneClient.query(

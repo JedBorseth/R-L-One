@@ -7,6 +7,7 @@ import {
   type IsoDate,
   LandedCost,
   NotFound,
+  PostingException,
   type PostingTotals,
   PURCHASE_INVOICE_TOLERANCE,
   PurchaseInvoice,
@@ -33,6 +34,10 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { containsPattern } from "../customers/sqlHelpers.ts";
+import {
+  recordAccountingExport,
+  SUPPLIER_CHANGED_SINCE_EXPORT,
+} from "../finance/AccountingExports.ts";
 import { EXPORT_ROW_LIMIT } from "../finance/InvoiceExportRepo.ts";
 import { requireOpenPeriod } from "../finance/periods.ts";
 import { type PostingLine, postingTotals } from "../finance/postingTotals.ts";
@@ -124,6 +129,7 @@ export interface ListPurchaseInvoicesInput {
   readonly poLineId?: number;
   readonly poNo?: number;
   readonly search?: string;
+  readonly changedSinceExport?: boolean;
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -228,6 +234,7 @@ const decodeFollowUps = rowsOf(FollowUpRow);
 const decodeDetails = rowsOf(DetailRow);
 const decodeUnbilled = rowsOf(UnbilledPurchaseCharge);
 const decodeLanded = rowsOf(LandedCost);
+const decodeExceptions = rowsOf(PostingException);
 const decodePostings = rowsOf(PostingRow);
 const decodePostingTaxes = rowsOf(PostingTaxRow);
 
@@ -302,6 +309,11 @@ export class PurchaseInvoices extends Context.Service<
       ids: ReadonlyArray<number>,
       postingRef: string,
     ) => Effect.Effect<ReadonlyArray<PurchaseInvoiceSummary>, NotFound | InvalidState, CurrentUser>;
+    /** Accounting is given them in a file; `corrected`: their changes are in QuickBooks too. */
+    readonly markExported: (
+      ids: ReadonlyArray<number>,
+      corrected: boolean,
+    ) => Effect.Effect<ReadonlyArray<PurchaseInvoiceSummary>, NotFound, CurrentUser>;
     /** Posted ones wait for posting again, and can change; why, who and when are kept. */
     readonly undoPosted: (
       ids: ReadonlyArray<number>,
@@ -469,7 +481,8 @@ export class PurchaseInvoices extends Context.Service<
                (SELECT u.name FROM auth_user u WHERE u.id = pi.posted_by) AS "postedByName",
                pi.posting_ref AS "postingRef", pi.unposted_at AS "unpostedAt",
                (SELECT u.name FROM auth_user u WHERE u.id = pi.unposted_by) AS "unpostedByName",
-               pi.unposted_reason AS "unpostedReason", pi.created_at AS "createdAt",
+               pi.unposted_reason AS "unpostedReason", pi.exported_at AS "exportedAt",
+               ${sql.literal(SUPPLIER_CHANGED_SINCE_EXPORT)} AS "changedSinceExport", pi.created_at AS "createdAt",
                (SELECT u.name FROM auth_user u WHERE u.id = pi.created_by) AS "createdByName",
                t.total::float8 AS total, x.tax::float8 AS tax,
                (t.total + x.tax)::float8 AS payable, t.variance::float8 AS variance,
@@ -521,6 +534,9 @@ export class PurchaseInvoices extends Context.Service<
                                 WHERE cl.invoice_id = pi.id AND cl.charge_po_no = ${input.poNo}))`,
               ]
             : []),
+          ...(input.changedSinceExport === undefined
+            ? []
+            : [sql`${sql.literal(SUPPLIER_CHANGED_SINCE_EXPORT)} = ${input.changedSinceExport}`]),
           ...(search ? [sql`pi.invoice_no ILIKE ${containsPattern(search)}`] : []),
         ]);
       };
@@ -1340,9 +1356,15 @@ export class PurchaseInvoices extends Context.Service<
           yield* sql`
             UPDATE purchase_invoices
             SET status = 'posted', posted_at = now(), posted_by = ${yield* actorId},
-                posting_ref = ${postingRef.trim()}, updated_at = now()
+                posting_ref = ${postingRef.trim()}, updated_at = now(),
+                exported_at = now(), exported_fingerprint = supplier_invoice_fingerprint(id)
             WHERE id IN ${sql.in(unique)}
           `.pipe(Effect.orDie);
+          yield* recordAccountingExport(
+            sql,
+            { kind: "supplier_invoices", reason: "posted", reference: postingRef.trim() },
+            unique,
+          );
           return yield* sql`${summarySelect} WHERE pi.id IN ${sql.in(unique)} ORDER BY pi.id`.pipe(
             Effect.flatMap(decodeSummaries),
             Effect.orDie,
@@ -1403,19 +1425,28 @@ export class PurchaseInvoices extends Context.Service<
                  s.name AS "supplierName", po.order_date::text AS "orderDate",
                  g.jobs AS "jobNos", g.goods::float8 AS goods, c.expected::float8 AS expected,
                  c.billed::float8 AS billed, c.charges,
-                 (g.goods + c.expected + c.billed)::float8 AS landed
+                 (CASE WHEN c.unrated THEN NULL ELSE g.goods + c.expected + c.billed END)::float8
+                   AS landed,
+                 (h.rate IS NULL OR c.unrated) AS "noRate"
           FROM purchase_orders po
           JOIN suppliers s ON s.code = po.supplier_code
+          -- With no rate its worth in C$ is not known: never one for one.
           CROSS JOIN LATERAL (
-            SELECT round(coalesce(sum(${receivedValue}), 0) * coalesce(po.exchange_rate, 1), 2)
-                     AS goods,
+            SELECT CASE WHEN po.currency_code = ${HOME_CURRENCY} THEN 1
+                        ELSE po.exchange_rate END AS rate
+          ) h
+          CROSS JOIN LATERAL (
+            SELECT round(coalesce(sum(${receivedValue}), 0) * h.rate, 2) AS goods,
                    coalesce(array_agg(DISTINCT l.works_order_no)
                               FILTER (WHERE l.works_order_no IS NOT NULL), '{}') AS jobs
             FROM purchase_order_lines l
             WHERE l.po_no = po.po_no AND l.status <> 'cancelled'
           ) g
           CROSS JOIN LATERAL (
-            SELECT coalesce(sum(x.value) FILTER (WHERE x."invoiceId" IS NULL), 0) AS expected,
+            SELECT CASE WHEN h.rate IS NOT NULL
+                        THEN coalesce(sum(x.value) FILTER (WHERE x."invoiceId" IS NULL), 0)
+                   END AS expected,
+                   coalesce(bool_or(x.value IS NULL), false) AS unrated,
                    coalesce(sum(x.value) FILTER (WHERE x."invoiceId" IS NOT NULL), 0) AS billed,
                    coalesce(json_agg(json_build_object(
                      'description', x.description, 'invoiceId', x."invoiceId",
@@ -1425,7 +1456,7 @@ export class PurchaseInvoices extends Context.Service<
             FROM (
               SELECT oc.id, oc.description, NULL::int AS "invoiceId", NULL AS "invoiceNo",
                      po.supplier_code AS supplier,
-                     round(oc.value * coalesce(po.exchange_rate, 1), 2) AS value
+                     round(oc.value * h.rate, 2) AS value
               FROM purchase_order_charges oc
               WHERE oc.po_no = po.po_no
                 AND NOT EXISTS (SELECT 1 FROM purchase_invoice_lines b
@@ -1471,8 +1502,50 @@ export class PurchaseInvoices extends Context.Service<
         const lines = rows.map(
           (row): PostingLine => ({ ...row, date: row.date as IsoDate, accountName: "" }),
         );
-        return postingTotals(lines, { documentTaxes: taxes });
+        // In the invoice list's own words: when accounting had it, and the day it last changed.
+        const changed = yield* sql`
+          SELECT pi.id, pi.invoice_no AS "documentNo", s.name, pi.invoice_date::text AS date,
+                 'changed_since_export' AS problem,
+                 ${businessDay("pi.exported_at")}::text || ' / '
+                   || ${businessDay("pi.updated_at")}::text AS detail
+          FROM purchase_invoices pi JOIN suppliers s ON s.code = pi.supplier_code
+          WHERE ${matching({ ...input, changedSinceExport: true })}
+        `.pipe(Effect.flatMap(decodeExceptions), Effect.orDie);
+        return postingTotals(lines, { documentTaxes: taxes }, changed);
       });
+
+      const markExported = Effect.fn("PurchaseInvoices.markExported")(
+        function* (ids: ReadonlyArray<number>, corrected: boolean) {
+          const unique = [...new Set(ids)];
+          const locked = yield* sql`
+            SELECT id FROM purchase_invoices WHERE id IN ${sql.in(unique)} ORDER BY id FOR UPDATE
+          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          const missing = unique.find((id) => !locked.some((row) => row.id === id));
+          if (missing !== undefined) {
+            return yield* new NotFound({ entity: "PurchaseInvoice", key: String(missing) });
+          }
+          // Another file keeps what the first one gave, so what changed since is still to be
+          // corrected in QuickBooks.
+          yield* sql`
+            UPDATE purchase_invoices
+            SET exported_at = now(), exported_fingerprint = supplier_invoice_fingerprint(id)
+            WHERE id IN ${sql.in(unique)} AND (exported_at IS NOT NULL) = ${corrected}
+          `.pipe(Effect.orDie);
+          if (!corrected) {
+            yield* recordAccountingExport(
+              sql,
+              { kind: "supplier_invoices", reason: "file" },
+              unique,
+            );
+          }
+          return yield* sql`${summarySelect} WHERE pi.id IN ${sql.in(unique)} ORDER BY pi.id`.pipe(
+            Effect.flatMap(decodeSummaries),
+            Effect.orDie,
+          );
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
       const undoPosted = Effect.fn("PurchaseInvoices.undoPosted")(
         function* (ids: ReadonlyArray<number>, reason: string) {
@@ -1525,6 +1598,7 @@ export class PurchaseInvoices extends Context.Service<
         exportLines,
         get,
         markPosted,
+        markExported,
         undoPosted,
       });
     }),

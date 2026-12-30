@@ -174,8 +174,11 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await expect(page.getByRole("row").filter({ hasText: invoiceNo })).toBeVisible({
     timeout: 30_000,
   });
-  const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV" }).click();
+  const exporting = page.getByRole("dialog", { name: "Export supplier invoices" });
+  await expect(exporting.getByLabel("Note these as given to accounting")).toBeChecked();
+  const downloading = page.waitForEvent("download");
+  await exporting.getByRole("button", { name: "Download CSV" }).click();
   const csv = await readFile(await (await downloading).path(), "utf8");
   const rows = csv.trim().split(/\r?\n/);
   expect(rows).toHaveLength(3);
@@ -438,6 +441,126 @@ test("bills a PO's charge and its duty with tax, and records the supplier's cred
   const row = page.getByRole("row").filter({ hasText: "ZZ duty" });
   await expect(row).toContainText("$25.00", { timeout: 30_000 });
   await expect(row).toContainText("$37.00");
+
+  // A US dollar PO with no exchange rate has no landed cost in Canadian dollars.
+  const us = testCode(10);
+  await rpc(request, "createSupplier", { code: us, name: `ZZ US Supplier ${us}` });
+  const { poNo: usPo } = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+    type: "sundry",
+    supplierCode: us,
+    currencyCode: "USD",
+    lines: [
+      {
+        description: "ZZ liner",
+        quantity: 10,
+        unitCode: "EAC",
+        price: 2.5,
+        dueOn: businessDaysFromToday(3),
+      },
+    ],
+  });
+  await rpc(request, "setPurchaseOrderCharges", {
+    poNo: usPo,
+    charges: [{ description: "ZZ US tariff", value: 5 }],
+  });
+  await page.goto(`/reports/landed-costs?supplier=${us}`);
+  await expect(page.getByRole("row").filter({ hasText: "ZZ US tariff" })).toContainText("No rate", {
+    timeout: 30_000,
+  });
+  await expect(page.getByText(/^One purchase order is in\s+another currency/)).toBeVisible();
+});
+
+test("asks for the credit note when goods already billed go back", async ({ page, request }) => {
+  const r = await receivedPo(request);
+  const invoiceDate = await openDate(request);
+  const [receipt] = await rpc<ReadonlyArray<{ grnLineId: number }>>(
+    request,
+    "listUnallocatedReceipts",
+    { supplierCode: r.supplierCode },
+  );
+  const invoiceNo = `ZZSENT-${testCode(8)}`;
+  await rpc(request, "allocatePurchaseInvoice", {
+    supplierCode: r.supplierCode,
+    invoiceNo,
+    invoiceDate,
+    receipts: [{ grnLineId: receipt!.grnLineId, nominal: "ZZ5000" }],
+  });
+
+  await page.goto(`/goods-in/${r.grnNo}`);
+  await expect(
+    page.getByText("Nothing from this receipt has gone back to the supplier."),
+  ).toBeVisible({ timeout: 30_000 });
+  const returning = page.getByRole("dialog", { name: "Return to supplier" });
+  await expect(async () => {
+    await page
+      .getByRole("button", { name: "Return PO line 1 to supplier" })
+      .click({ timeout: 1000 });
+    await expect(returning).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await returning.getByLabel("Quantity returned").fill("4");
+  await returning.getByLabel("Reason").fill("ZZ crushed");
+  await returning.getByRole("button", { name: "Return goods" }).click();
+
+  // The credit note is filled in at what the invoice billed; closed, it waits on the return.
+  const credit = page.getByRole("dialog", {
+    name: `Record a supplier's credit note against invoice ${invoiceNo}`,
+  });
+  await expect(credit.getByLabel("Credit value, 1")).toHaveValue("10.00", { timeout: 30_000 });
+  await page.keyboard.press("Escape");
+  await expect(credit).toBeHidden();
+  const returned = page.getByRole("row").filter({ hasText: "ZZ crushed" });
+  await expect(returned).toContainText(invoiceNo);
+  await expect(returned).toContainText("credit due");
+
+  await returned.getByRole("button", { name: /^Record the credit note for return \d+$/ }).click();
+  const creditNo = `ZZCN-${testCode(8)}`;
+  await credit.getByLabel("Credit note no.").fill(creditNo);
+  await credit.getByLabel("Credit note date").fill(invoiceDate);
+  await credit.getByRole("button", { name: "Record credit note" }).click();
+  await expect(page.getByRole("heading", { name: `Supplier credit note ${creditNo}` })).toBeVisible(
+    { timeout: 30_000 },
+  );
+  await page.goto(`/goods-in/${r.grnNo}`);
+  await expect(returned).toContainText("settled", { timeout: 30_000 });
+});
+
+test("lists a supplier invoice changed since accounting had it, until QuickBooks is corrected", async ({
+  page,
+  request,
+}) => {
+  const r = await receivedPo(request);
+  const invoiceNo = `ZZGIVEN-${testCode(8)}`;
+  const { id } = await rpc<{ id: number }>(request, "allocatePurchaseInvoice", {
+    supplierCode: r.supplierCode,
+    invoiceNo,
+    invoiceDate: await openDate(request),
+    receipts: [],
+    charges: [{ description: "ZZ freight", value: 15 }],
+  });
+  await rpc(request, "markPurchaseInvoicesExported", { ids: [id] });
+  await rpc(request, "updatePurchaseInvoice", { id, invoiceNo: `${invoiceNo}A` });
+
+  await page.goto(`/supplier-invoices?supplier=${r.supplierCode}`);
+  const row = page.getByRole("row").filter({ hasText: `${invoiceNo}A` });
+  await expect(row).toContainText("Changed since export", { timeout: 30_000 });
+  await page.getByRole("checkbox", { name: "Changed since export" }).click();
+  await expect(page).toHaveURL(/changed=true/);
+  await expect(row).toBeVisible();
+
+  // The file that had it names it on Invoice export.
+  await page.goto("/finance/export");
+  await expect(
+    page
+      .getByRole("table", { name: "Files given to accounting" })
+      .getByRole("row")
+      .filter({ hasText: `${invoiceNo}A` }),
+  ).toContainText("Supplier invoices", { timeout: 30_000 });
+
+  await page.goto(`/supplier-invoices/${id}`);
+  const corrected = page.getByRole("button", { name: "Corrected in QuickBooks" });
+  await expect(corrected).toBeVisible({ timeout: 30_000 });
+  await corrected.click();
+  await expect(corrected).toHaveCount(0);
 });
 
 test("puts a charge on a purchase order", async ({ page, request }) => {

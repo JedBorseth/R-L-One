@@ -53,6 +53,7 @@ export const StockHandlers = StockRpcs.toLayer(
         offsetPage(repo.listMovements, input).pipe(withCosts(eachRowOf(blankMovement))),
       // The RPC itself needs `costs.view`.
       stockValuation: (input) => repo.valuation(input),
+      stockAdjustmentTotals: ({ from, to }) => repo.adjustmentTotals(from, to),
       minimumStockList: (input) => repo.minimumStockList(input),
       locationStock: (input) => repo.locationStock(input),
       pageLocationStock: (input) => offsetPage(repo.locationStock, input),

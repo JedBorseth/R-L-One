@@ -1935,9 +1935,15 @@ export const quoteConversionSuite = () =>
             WHERE l.order_no = ${orderNo}
           `;
           expect(decided).toEqual([{ lineId: order.lines[1]!.id }]);
-          expect(order.charges.map((c) => [c.description, c.value])).toEqual([
-            ["ZZ plates A", 150],
-            ["ZZ plates C", 150],
+          // Each is the charge item Setup > Codes names for plates, so it bills to its account.
+          const [plates] = yield* (yield* SqlClient.SqlClient)`
+            SELECT code FROM reference_codes WHERE kind = 'charge_type' AND active
+              AND attributes -> 'quoteCharges' ? 'plates'
+          `;
+          expect(plates).toBeDefined();
+          expect(order.charges.map((c) => [c.description, c.value, c.chargeType])).toEqual([
+            ["ZZ plates A", 150, plates!.code],
+            ["ZZ plates C", 150, plates!.code],
           ]);
           const spec = yield* specs.getSpec({ specNo: two.specNo });
           expect(spec.jobNotes).toContain("Outside work: ZZ coating");

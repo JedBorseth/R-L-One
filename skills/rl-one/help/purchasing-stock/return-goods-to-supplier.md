@@ -1,6 +1,6 @@
 ---
 title: Return goods to a supplier
-summary: Send goods from a receipt back to the supplier for credit or replacement, and print the returns note.
+summary: Send goods from a receipt back to the supplier for credit or replacement, billed already or not, record the credit note owed, and print the returns note.
 screens: ["/goods-in/$grnNo", "/supplier-returns/$returnId/print", "/reports/supplier-returns"]
 roles: [purchasing, manager, admin]
 ---
@@ -27,8 +27,28 @@ Shipping, Manager, Admin). All returns are on Reports →
    - **Keep the goods in stock**: records the return for a credit only; nothing leaves stock.
    - **The supplier sends them again**: the PO line reopens for the replacement.
    - Neither: the goods leave stock and a follow-up asks the supplier for credit.
-5. Click **Return goods**. The message offers the **Returns note**.
+5. Click **Return goods**. The message offers the **Returns note**. If the supplier had already billed
+   the goods, RL One then asks for its credit note ([below](#goods-the-supplier-has-billed)).
 6. Print the returns note and send it with the goods.
+
+## Goods the supplier has billed
+
+Goods on a supplier invoice, posted or not, can go back. The invoice stays as it is and the supplier
+owes a credit note:
+
+- After **Return goods**, **Record a supplier's credit note** opens with the goods, the PO and what they were
+  billed at filled in. If its credit note is in hand, type the **Credit note no.** and date, check the
+  tax, and record it. If not, close it.
+- Until then the return shows the invoice under **Billed on** with **credit due**, and a
+  [follow-up](supplier-follow-ups.md) asks for the credit. When it comes, click **Credit note** on the
+  return, or **Record credit note** on [Supplier invoices](match-a-supplier-invoice.md) and press
+  **Credited**. **Billed on** then says **settled**.
+- Goods from the receipt that aren't billed yet count as going back first.
+- With **The supplier sends them again** the credit is still asked for: the replacement is received
+  and billed on its own.
+
+Recording a credit note needs `costs.view`, with `purchasing.edit` or `invoicing.edit`. Without them the
+follow-up waits for someone who has.
 
 ## The returns note
 
@@ -51,8 +71,6 @@ with), or once the replacement has been received: cancel that receipt first.
 
 ## Good to know
 
-- Goods on a supplier invoice can't be returned out of stock until they are cleared from the
-  invoice; goods kept in stock can still be returned for a credit.
 - Returns on lines that pay for outwork or a back-to-back job are refused: cancel the receipt.
 - A whole receipt booked by mistake is [cancelled](cancel-a-goods-receipt.md), not returned.
 - Each return has a speech bubble for comments and a paperclip for its files (the supplier's credit

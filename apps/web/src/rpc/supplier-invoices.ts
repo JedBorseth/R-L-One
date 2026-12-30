@@ -74,6 +74,8 @@ export interface PurchaseInvoicesFilter {
   readonly invoicedTo?: IsoDate | undefined;
   /** Due on or before this day. */
   readonly dueBy?: IsoDate | undefined;
+  /** Only those changed since accounting was given them. */
+  readonly changedSinceExport?: boolean | undefined;
 }
 export const purchaseInvoicesPayload = (filter: PurchaseInvoicesFilter) => ({
   ...(filter.supplierCode ? { supplierCode: filter.supplierCode } : {}),
@@ -83,6 +85,7 @@ export const purchaseInvoicesPayload = (filter: PurchaseInvoicesFilter) => ({
   ...(filter.invoicedFrom ? { invoicedFrom: filter.invoicedFrom } : {}),
   ...(filter.invoicedTo ? { invoicedTo: filter.invoicedTo } : {}),
   ...(filter.dueBy ? { dueBy: filter.dueBy } : {}),
+  ...(filter.changedSinceExport ? { changedSinceExport: true } : {}),
 });
 
 /** One supplier's invoices with a number like the one typed, to warn it is already in. */
@@ -160,4 +163,7 @@ export const recordSupplierCreditAtom = RlOneClient.mutation("recordSupplierCred
 export const updatePurchaseInvoiceAtom = RlOneClient.mutation("updatePurchaseInvoice");
 export const removePurchaseInvoiceLineAtom = RlOneClient.mutation("removePurchaseInvoiceLine");
 export const markPurchaseInvoicesPostedAtom = RlOneClient.mutation("markPurchaseInvoicesPosted");
+export const markPurchaseInvoicesExportedAtom = RlOneClient.mutation(
+  "markPurchaseInvoicesExported",
+);
 export const undoPurchaseInvoicesPostedAtom = RlOneClient.mutation("undoPurchaseInvoicesPosted");

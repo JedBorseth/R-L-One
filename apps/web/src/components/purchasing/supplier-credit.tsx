@@ -1,9 +1,9 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { IsoDate, PurchaseFollowUp, PurchaseInvoice } from "@rl-one/domain";
+import type { IsoDate, PurchaseFollowUp, PurchaseInvoice, SupplierReturn } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon, PlusIcon, Trash2Icon, Undo2Icon } from "lucide-react";
+import { Loader2Icon, PlusIcon, ReceiptTextIcon, Trash2Icon, Undo2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatMoneyIn, formatNumber, label, todayIso } from "@/lib/format";
 import { purchaseFollowUpsAtom, purchasingKey } from "@/rpc/purchasing";
@@ -58,6 +59,9 @@ const newLine = (): CreditLine => ({
   ...forNothing,
 });
 
+/** The invoice a credit note corrects. */
+type CreditedInvoice = Pick<PurchaseInvoice, "id" | "invoiceNo" | "supplierCode" | "currencyCode">;
+
 /** Records the credit note a supplier sent: on its own, or against `invoice`. */
 export function RecordSupplierCreditAction({
   supplierCode,
@@ -73,26 +77,121 @@ export function RecordSupplierCreditAction({
         <Undo2Icon />
         Record credit note
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
-          <DialogHeader>
-            <DialogTitle>
-              Record a supplier's credit note
-              {invoice ? ` against invoice ${invoice.invoiceNo}` : ""}
-            </DialogTitle>
-            <DialogDescription>
-              Key it as the supplier printed it, with amounts above 0. It counts below zero in every
-              total. Stock doesn't move: return goods from their receipt.
-            </DialogDescription>
-          </DialogHeader>
-          <CreditForm
-            startWith={invoice?.supplierCode ?? supplierCode ?? null}
-            invoice={invoice}
-            onDone={() => setOpen(false)}
-          />
-        </DialogContent>
-      </Dialog>
+      <SupplierCreditDialog
+        open={open}
+        onOpenChange={setOpen}
+        supplierCode={invoice?.supplierCode ?? supplierCode ?? null}
+        invoice={invoice}
+      />
     </>
+  );
+}
+
+/**
+ * The credit note a supplier owes for goods returned that it had billed: filled in with what it
+ * billed them at, ready for the number and date once its credit note comes.
+ */
+export function ReturnCreditDialog({
+  ret,
+  open,
+  onOpenChange,
+}: {
+  readonly ret: SupplierReturn;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const [billed, ...others] = ret.billedOn;
+  return (
+    <SupplierCreditDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      supplierCode={ret.supplierCode}
+      // Billed on two invoices, the supplier's credit note is against neither one alone.
+      invoice={
+        billed && others.length === 0
+          ? {
+              id: billed.invoiceId,
+              invoiceNo: billed.invoiceNo,
+              supplierCode: ret.supplierCode,
+              currencyCode: ret.currencyCode,
+            }
+          : undefined
+      }
+      intro={`Return ${ret.id} sent back ${formatNumber(ret.billedQuantity)} ${ret.unitCode} that ${ret.supplierCode} billed on ${ret.billedOn.map((b) => b.invoiceNo).join(" and ")}. Record its credit note now, or close this and do it when it comes: the follow-up stays open until then.`}
+      start={{
+        ...newLine(),
+        ...forPo(ret.poNo),
+        description: `Return ${ret.id} · ${formatNumber(ret.billedQuantity)} ${ret.unitCode} · ${ret.description}`,
+        value: round2(ret.billedOn.reduce((sum, b) => sum + (b.value ?? 0), 0)).toFixed(2),
+        nominal: billed?.nominal ?? "",
+        ...(ret.creditFollowUpId === null ? {} : { followUpId: ret.creditFollowUpId }),
+      }}
+    />
+  );
+}
+
+/** A return's credit note, while the supplier still owes one for goods it had billed. */
+export function ReturnCreditAction({ ret }: { readonly ret: SupplierReturn }) {
+  const [open, setOpen] = useState(false);
+  const canCredit = useAccess().canCall("recordSupplierCredit");
+  if (!canCredit || !owesCredit(ret)) return null;
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={`Record the credit note for return ${ret.id}`}
+        onClick={() => setOpen(true)}
+      >
+        <ReceiptTextIcon />
+        Credit note
+      </Button>
+      <ReturnCreditDialog ret={ret} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
+/** The supplier billed goods that went back, and its credit note isn't recorded yet. */
+export const owesCredit = (ret: SupplierReturn) =>
+  ret.billedOn.length > 0 && ret.creditFollowUpId !== null;
+
+function SupplierCreditDialog({
+  open,
+  onOpenChange,
+  supplierCode,
+  invoice,
+  intro,
+  start,
+}: {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly supplierCode: string | null;
+  readonly invoice: CreditedInvoice | undefined;
+  readonly intro?: string;
+  readonly start?: CreditLine;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle>
+            Record a supplier's credit note
+            {invoice ? ` against invoice ${invoice.invoiceNo}` : ""}
+          </DialogTitle>
+          <DialogDescription>
+            {intro ? `${intro} ` : ""}Key it as the supplier printed it, with amounts above 0. It
+            counts below zero in every total. Stock doesn't move
+            {start ? "" : ": return goods from their receipt"}.
+          </DialogDescription>
+        </DialogHeader>
+        <CreditForm
+          startWith={supplierCode}
+          invoice={invoice}
+          start={start}
+          onDone={() => onOpenChange(false)}
+        />
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -102,10 +201,12 @@ const followUpText = (f: PurchaseFollowUp) =>
 function CreditForm({
   startWith,
   invoice,
+  start,
   onDone,
 }: {
   readonly startWith: string | null;
-  readonly invoice: PurchaseInvoice | undefined;
+  readonly invoice: CreditedInvoice | undefined;
+  readonly start: CreditLine | undefined;
   readonly onDone: () => void;
 }) {
   const id = useId();
@@ -120,10 +221,11 @@ function CreditForm({
     useAtomValue(purchaseFollowUpsAtom({ openOnly: true })),
     () => [],
   ).filter((f) => f.supplierCode === supplierCode && f.action === "ask_for_credit");
+  const [first] = useState(() => start ?? newLine());
   const [creditNo, setCreditNo] = useState("");
   const [creditDate, setCreditDate] = useState(todayIso());
   const [internalRef, setInternalRef] = useState("");
-  const [lines, setLines] = useState<ReadonlyArray<CreditLine>>(() => [newLine()]);
+  const [lines, setLines] = useState<ReadonlyArray<CreditLine>>(() => [first]);
   /** Null until changed: the supplier's own tax code until then. */
   const [typedTaxes, setTypedTaxes] = useState<ReadonlyArray<TaxRow> | null>(null);
   const taxes = typedTaxes ?? taxRowsFor(supplier?.taxCode);
@@ -131,7 +233,9 @@ function CreditForm({
   const [error, setError] = useState<string | null>(null);
 
   const used = lines.filter((l) => l.description.trim() || l.value.trim());
-  useDirtyDialog(creditNo.trim() !== "" || internalRef.trim() !== "" || used.length > 0);
+  useDirtyDialog(
+    creditNo.trim() !== "" || internalRef.trim() !== "" || used.some((l) => l !== first),
+  );
   const net = round2(lines.reduce((sum, l) => sum + (typedNumber(l.value) || 0), 0));
   const tax = taxTotal(taxes, net, taxCodes);
   const currency = invoice?.currencyCode ?? supplier?.currencyCode ?? "CAD";
@@ -141,7 +245,14 @@ function CreditForm({
   const addFollowUp = (f: PurchaseFollowUp) =>
     setLines((prev) => [
       ...prev.filter((l) => l.description.trim() || l.value.trim()),
-      { ...newLine(), ...forPo(f.poNo), description: followUpText(f), followUpId: f.id },
+      {
+        ...newLine(),
+        ...forPo(f.poNo),
+        description: followUpText(f),
+        followUpId: f.id,
+        // Goods returned after they were billed: what they were billed at.
+        value: f.creditValue === null ? "" : f.creditValue.toFixed(2),
+      },
     ]);
 
   const save = async () => {

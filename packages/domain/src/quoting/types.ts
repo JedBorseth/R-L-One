@@ -1,3 +1,4 @@
+import type { quoteChargeKinds } from "../literals.ts";
 import type { SpecPartition } from "../PartitionPieces.ts";
 import type { BoardSpec, QuoteTypeId, QuotingSettingsValue } from "../Quote.ts";
 import type { SpecHandHoles } from "../Spec.ts";
@@ -127,7 +128,7 @@ export interface OneTimeCharge {
   readonly label: string;
   /** CAD. */
   readonly amount: number;
-  readonly kind: "plates" | "die" | "tooling" | "setup" | "freight" | "other";
+  readonly kind: (typeof quoteChargeKinds)[number];
   /**
    * The amount is still to be confirmed: the copy prints that in place of a price, `amount` is
    * 0, and converting makes no charge of it unless someone enters the amount.

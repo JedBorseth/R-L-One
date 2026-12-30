@@ -5,7 +5,13 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalculatorIcon, FilePlus2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
-import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
+import {
+  CheckboxFilter,
+  DateFilter,
+  FilterBar,
+  SearchFilter,
+  SelectFilter,
+} from "@/components/filters";
 import { PostingTotalsView } from "@/components/finance/posting-totals";
 import { ExportSupplierInvoicesButton } from "@/components/finance/supplier-invoice-export";
 import { PurchaseOrderLink } from "@/components/links";
@@ -30,7 +36,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { date, formatInteger, formatMoneyIn } from "@/lib/format";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import {
   type PurchaseInvoicesFilter,
   purchaseInvoicesList,
@@ -46,6 +52,7 @@ const invoicesSearch = searchParams({
   from: string,
   to: string,
   due: string,
+  changed: boolean,
 });
 
 export const Route = createFileRoute("/_staff/supplier-invoices/")({
@@ -129,7 +136,18 @@ const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
     numeric: true,
     sort: (i) => i.variance,
   },
-  { header: "Status", cell: (i) => <StatusBadge status={i.status} />, sort: (i) => i.status },
+  {
+    header: "Status",
+    cell: (i) => (
+      <span className="inline-flex items-center gap-2">
+        <StatusBadge status={i.status} />
+        {i.changedSinceExport && (
+          <span className="text-warning-ink text-xs">Changed since export</span>
+        )}
+      </span>
+    ),
+    sort: (i) => i.status,
+  },
 ];
 
 /**
@@ -165,6 +183,7 @@ function SupplierInvoicesPage() {
     invoicedFrom: search.from as IsoDate | undefined,
     invoicedTo: search.to as IsoDate | undefined,
     dueBy: search.due as IsoDate | undefined,
+    changedSinceExport: search.changed,
   };
   const list = purchaseInvoicesList(filter);
 
@@ -234,6 +253,11 @@ function SupplierInvoicesPage() {
             />
             <DateFilter label="Dated to" value={search.to} onChange={(to) => setSearch({ to })} />
             <DateFilter label="Due by" value={search.due} onChange={(due) => setSearch({ due })} />
+            <CheckboxFilter
+              label="Changed since export"
+              checked={search.changed ?? false}
+              onChange={(changed) => setSearch({ changed: changed || undefined })}
+            />
           </FilterBar>
           <InvoiceTotals filter={filter} />
           <PagedView query={list} noun="invoices">

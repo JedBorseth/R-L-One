@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { kgToLb, lbToKg, type ReferenceCodeKind, referenceAttributesSchema } from "@rl-one/domain";
+import { quoteChargeKinds } from "@rl-one/domain/literals";
 import { ClientOnly } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -24,7 +25,7 @@ import { keys, RlOneClient } from "@/rpc-client";
  * classification's margin range and nominal, a delivery price, a pallet's weight, the default
  * warehouse, a customer location's customer, a cost centre's costing and budgets, an operation's flags, an outside process's
  * expense codes, the CRM task type raised to follow up a quote, a rep's email and phone, the default
- * income account, a charge item's account, price, unit and tax, a supplier charge's expense account), as the add/change form edits them. Other kinds keep whatever they hold:
+ * income account, a charge item's account, price, unit, tax, commission and quote charges, a supplier charge's expense account), as the add/change form edits them. Other kinds keep whatever they hold:
  * the form leaves their attributes alone.
  */
 export type AttributeKind =
@@ -110,7 +111,23 @@ export interface AttributeDraft {
   /** A charge item's income account and tax code; "" for none. */
   incomeAccount: string;
   taxCode: string;
+  noCommission: boolean;
+  quoteCharges: ReadonlyArray<QuoteChargeKind>;
 }
+
+type QuoteChargeKind = (typeof quoteChargeKinds)[number];
+const quoteChargeNames: Record<QuoteChargeKind, string> = {
+  plates: "Print plates",
+  die: "Cutting die",
+  tooling: "Tooling",
+  setup: "Set-up",
+  freight: "Freight",
+  other: "Anything else",
+};
+const isQuoteChargeKind = (kind: unknown): kind is QuoteChargeKind =>
+  quoteChargeKinds.some((known) => known === kind);
+const quoteChargesOf = (value: unknown): ReadonlyArray<QuoteChargeKind> =>
+  Array.isArray(value) ? value.filter(isQuoteChargeKind) : [];
 
 export const emptyAttributes: AttributeDraft = {
   unitType: "quantity",
@@ -143,6 +160,8 @@ export const emptyAttributes: AttributeDraft = {
   kept: {},
   incomeAccount: "",
   taxCode: "",
+  noCommission: false,
+  quoteCharges: [],
 };
 
 const NO_UNIT = "__none";
@@ -219,6 +238,8 @@ export function attributeDraftOf(attributes: Readonly<Record<string, unknown>>):
     ),
     incomeAccount: str(attributes.incomeAccount),
     taxCode: str(attributes.taxCode),
+    noCommission: attributes.noCommission === true,
+    quoteCharges: quoteChargesOf(attributes.quoteCharges),
   };
 }
 
@@ -367,6 +388,8 @@ export function buildAttributes(kind: ReferenceCodeKind, draft: AttributeDraft):
         ...(draft.priceUnit.trim() ? { priceUnit: draft.priceUnit.trim() } : {}),
         ...(draft.taxCode.trim() ? { taxCode: draft.taxCode.trim() } : {}),
         ...(draft.incomeAccount.trim() ? { incomeAccount: draft.incomeAccount.trim() } : {}),
+        ...(draft.noCommission ? { noCommission: true } : {}),
+        ...(draft.quoteCharges.length > 0 ? { quoteCharges: draft.quoteCharges } : {}),
       };
       break;
     }
@@ -479,6 +502,14 @@ export function describeAttributes(
           : []),
         ...(a.taxCode ? [`Tax ${String(a.taxCode)}`] : []),
         `Account ${a.incomeAccount ? String(a.incomeAccount) : "(default)"}`,
+        ...(a.noCommission === true ? ["No commission"] : []),
+        ...(quoteChargesOf(a.quoteCharges).length > 0
+          ? [
+              `Quotes: ${quoteChargesOf(a.quoteCharges)
+                .map((k) => quoteChargeNames[k])
+                .join(", ")}`,
+            ]
+          : []),
       ];
       return parts.join(" · ");
     }
@@ -708,6 +739,40 @@ export function AttributeFields({
             Picked on a manual invoice line, a charge item fills its description, price, unit and
             tax code, and charges the line to its income account. Each stays editable on the line.
           </p>
+          <FlagField
+            id="code-no-commission"
+            label="Earns no commission"
+            hint="Sales by rep leaves it out of the commission base, whatever its line is called."
+            checked={value.noCommission}
+            onChange={(noCommission) => set({ noCommission })}
+          />
+          <fieldset className="grid gap-2">
+            <legend className="mb-1 text-sm font-medium">One-time charges of a quote</legend>
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
+              {quoteChargeKinds.map((kind) => (
+                <div key={kind} className="flex items-center gap-2">
+                  <Checkbox
+                    id={`code-quote-${kind}`}
+                    checked={value.quoteCharges.includes(kind)}
+                    onCheckedChange={(next) =>
+                      set({
+                        quoteCharges: quoteChargeKinds.filter((k) =>
+                          k === kind ? next === true : value.quoteCharges.includes(k),
+                        ),
+                      })
+                    }
+                  />
+                  <Label htmlFor={`code-quote-${kind}`} className="font-normal">
+                    {quoteChargeNames[kind]}
+                  </Label>
+                </div>
+              ))}
+            </div>
+            <p className="text-muted-foreground text-xs">
+              An order made from a quote bills these as this charge item. Each belongs to one item:
+              ticking it here takes it off the other.
+            </p>
+          </fieldset>
         </div>
       );
     case "warehouse":
