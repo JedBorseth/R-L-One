@@ -115,7 +115,19 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "Goods customers sent back, newest first: the BOL and invoice, reason (damaged, " +
       "wrong_item, quality, over_delivered, not_ordered, other), each line's quantity and whether " +
       "it was restocked or scrapped, and its credit note. credited: false gives returns not yet " +
-      "credited. Filter by customerCode, orderNo, despatchNo or dates (returnedFrom, returnedTo).",
+      "credited. One with cancelledAt set was recorded by mistake and undone: leave it out of " +
+      "any count. Filter by customerCode, orderNo, despatchNo or dates (returnedFrom, returnedTo).",
+    defaults: { limit: PAGE },
+  }),
+  readTool("pageComplaints", {
+    name: "listComplaints",
+    title: "Find customer complaints",
+    description:
+      "What customers complained about, newest first: the order or BOL, the reason, the notes, " +
+      "the outcome, and in links the return, redo order, redo job and credit note that put it " +
+      "right. status is open or closed. Filter by customerCode, orderNo, despatchNo, returnNo, " +
+      "reasonCode (listReferenceCodes kind complaint_reason names them) or dates (raisedFrom, " +
+      "raisedTo). If next isn't null there are more: pass it as after.",
     defaults: { limit: PAGE },
   }),
   readTool("listTrucks", {

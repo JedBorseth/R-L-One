@@ -46,6 +46,7 @@ import {
   type Tone,
 } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
+import { ComplaintsSection } from "@/components/complaints/complaints";
 import { CashAccountBadge } from "@/components/customers/customer-meta";
 import {
   CustomerStandingInstructions,
@@ -1367,6 +1368,15 @@ function Related({ order, invoices }: { readonly order: SalesOrder; readonly inv
           .render()}
       </Panel>
       <OrderReturnsPanel orderNo={order.orderNo} />
+      <ComplaintsSection
+        filter={{ orderNo: order.orderNo }}
+        about={{
+          customerCode: order.customerCode,
+          customerName: order.customerName,
+          orderNo: order.orderNo,
+        }}
+        always
+      />
       {invoices && <InvoicesPanel order={order} />}
     </>
   );
@@ -1494,7 +1504,10 @@ const returnColumns = (rows: ReadonlyArray<ReturnedLine>): ReadonlyArray<Column<
   },
   {
     header: "Goods",
-    cell: ({ line }) => CUSTOMER_RETURN_DISPOSITION_LABELS[line.disposition],
+    cell: ({ ret, line }) =>
+      ret.cancelledAt === null
+        ? CUSTOMER_RETURN_DISPOSITION_LABELS[line.disposition]
+        : "Return cancelled",
     sort: ({ line }) => CUSTOMER_RETURN_DISPOSITION_LABELS[line.disposition],
     priority: 2,
   },

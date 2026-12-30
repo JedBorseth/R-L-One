@@ -1471,13 +1471,13 @@ export class DespatchService extends Context.Service<
               }
               const [returned] = yield* sql`
                 SELECT min(id) AS "despatchNo" FROM customer_returns
-                WHERE despatch_no = ${despatchNo} HAVING count(*) > 0
+                WHERE despatch_no = ${despatchNo} AND cancelled_at IS NULL HAVING count(*) > 0
               `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
               if (returned) {
                 return yield* new InvalidState({
                   entity: "Despatch",
                   key: String(despatchNo),
-                  message: `Goods have come back against it (return ${returned.despatchNo}): credit the invoice instead`,
+                  message: `Goods have come back against it (return ${returned.despatchNo}): credit the invoice instead, or cancel the return if it was recorded by mistake`,
                 });
               }
               const [invoice] = yield* sql`
@@ -1536,7 +1536,8 @@ export class DespatchService extends Context.Service<
                                                 FROM customer_return_lines rl
                                                 JOIN customer_returns r ON r.id = rl.return_id
                                                 WHERE rl.sales_order_line_id = l.id
-                                                  AND r.reopen_lines), 0), 0) AS qty
+                                                  AND r.reopen_lines
+                                                  AND r.cancelled_at IS NULL), 0), 0) AS qty
                     FROM sales_order_lines l
                     LEFT JOIN despatch_lines dl ON dl.sales_order_line_id = l.id
                       AND dl.despatch_no <> ${despatchNo}

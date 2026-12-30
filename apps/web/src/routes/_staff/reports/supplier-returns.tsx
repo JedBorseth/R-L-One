@@ -85,7 +85,12 @@ function SupplierReturnsReportPage() {
   const showCosts = useAccess().can("costs.view");
   const { from, to } = rangeOf(search);
   const supplierCode = codeOf(search.supplier);
-  const atom = supplierReturnsAtom({ supplierCode, returnedFrom: from, returnedTo: to });
+  const atom = supplierReturnsAtom({
+    supplierCode,
+    returnedFrom: from,
+    returnedTo: to,
+    cancelled: false,
+  });
 
   return (
     <OrderReportPage

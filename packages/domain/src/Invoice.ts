@@ -28,7 +28,7 @@ import { inDifferentProvinces } from "./Province.ts";
  * BOL's number); manual invoices (700000+) and credit notes (900000+) have their own series.
  * Lifecycle: pending (raised, not yet sent) -> issued (sent; amended only with a reason,
  * `amendIssuedInvoice`) -> posted (handed to accounting; corrections only by credit note); void
- * cancels a pending one (docs/departures.md).
+ * cancels a pending one, or a credit note not posted yet (docs/departures.md).
  */
 
 /** Invoice, manual invoice or credit note number. Unique across the three series. */
@@ -643,6 +643,7 @@ export class InvoiceRpcs extends RpcGroup.make(
     success: Schema.Array(InvoiceSummary),
     error: Schema.Union([NotFound, InvalidState]),
   }),
+  /** A pending manual invoice, or a credit note accounting has not posted yet. */
   Rpc.make("voidInvoice", {
     payload: { invoiceNo: InvoiceNo, reason: Schema.NonEmptyString },
     success: InvoiceDetail,

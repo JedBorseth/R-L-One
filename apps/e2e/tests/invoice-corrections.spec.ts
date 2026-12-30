@@ -120,6 +120,42 @@ test("a credit shows the full unit price, and only the value earlier credits lef
   await expect(rows.first()).toContainText(String(credit.invoiceNo));
 });
 
+test("an issued credit note is amended, then voided, with a reason", async ({ page, request }) => {
+  const { invoiceNo, lineId } = await pendingInvoice(request);
+  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  const { invoiceNo: creditNo } = await rpc<Invoice>(request, "createCreditNote", {
+    invoiceNo,
+    narrative: "ZZ damaged",
+    returnGoods: false,
+    lines: [{ invoiceLineId: lineId, quantity: 50 }],
+  });
+  await rpc(request, "issueInvoices", { invoiceNos: [creditNo] });
+
+  await page.goto(`/invoices/${creditNo}`);
+  await page.getByRole("button", { name: "Amend", exact: true }).click({ timeout: 30_000 });
+  const amend = page.getByRole("dialog", { name: `Amend credit note ${creditNo}` });
+  await amend.getByLabel("Reason for the amendment").fill("ZZ miscounted");
+  // More than the invoice has left to credit is refused, saying how much there is.
+  const quantity = amend.getByLabel("Quantity, line 1");
+  await quantity.fill("101");
+  await amend.getByRole("button", { name: "Save amendment" }).click();
+  await expect(amend.getByRole("alert")).toContainText("100 left to credit");
+  await quantity.fill("40");
+  await amend.getByRole("button", { name: "Save amendment" }).click();
+  await expect(amend).toBeHidden();
+  await expect(page.locator("main")).toContainText("80.00");
+
+  await page.getByRole("button", { name: "Void", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: new RegExp(`Void .*${creditNo}`) });
+  await dialog.getByLabel("Reason").fill("ZZ wrong invoice");
+  await dialog.getByRole("button", { name: /^Void/ }).click();
+  await expect(dialog).toBeHidden();
+  const amendments = page.getByRole("table").filter({ hasText: "ZZ miscounted" });
+  await expect(amendments.getByRole("row").filter({ hasText: "ZZ wrong invoice" })).toContainText(
+    "Status",
+  );
+});
+
 test("a tax rate of three decimals prints in full", async ({ page, request }) => {
   const { invoiceNo } = await pendingInvoice(request, { ratePct: 9.975 });
   await page.goto(`/invoices/${invoiceNo}`);

@@ -15,7 +15,7 @@ deliver today?" on the order. Type **@** and a name to mention someone; they're 
 ## Where
 
 - **Any record's page**: the **Comments** tab, on customers, suppliers, items, quotes, sales
-  orders, jobs, purchase orders, BOLs and invoices. The tab is tinted and shows how many comments there are
+  orders, jobs, purchase orders, BOLs, invoices and complaints. The tab is tinted and shows how many comments there are
   ([A record's tabs](record-tabs.md)).
 - **Delivery schedule** (and **by day**): the speech-bubble button beside each order number. A
   delivery is talked over on its sales order, so it's the same conversation as on the order.

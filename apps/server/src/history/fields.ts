@@ -340,6 +340,15 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     price: fields("price goods_value tax_value"),
     cost: fields("cost_price"),
   },
+  complaints: {
+    open: fields(`
+      id customer_code order_no despatch_no reason_code notes raised_on status outcome closed_at
+      closed_by created_by
+    `),
+  },
+  complaint_links: {
+    open: fields("id complaint_id return_no order_no wo_no credit_note_no created_by"),
+  },
 };
 
 const visibilityOf: ReadonlyMap<string, Visibility> = new Map(

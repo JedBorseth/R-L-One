@@ -2,8 +2,8 @@ import { useAtomSet } from "@effect/atom-react";
 import type { GoodsReceiptLine, IsoDate, SupplierReturn } from "@rl-one/domain";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { CircleAlertIcon, Loader2Icon, PrinterIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { CircleAlertIcon, Loader2Icon, PrinterIcon, Undo2Icon } from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
@@ -22,11 +22,12 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { date, money, qty, todayIso } from "@/lib/format";
+import { date, dateTime, money, qty, todayIso } from "@/lib/format";
 import { purchasingKey } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
-import { returnToSupplierAtom } from "@/rpc/supplier-invoices";
+import { cancelSupplierReturnAtom, returnToSupplierAtom } from "@/rpc/supplier-invoices";
 
 /** A refusal or error shown in a dialog or form. */
 export function ErrorNote({ message }: { readonly message: string | null }) {
@@ -204,6 +205,121 @@ export function ReturnToSupplierDialog({
   );
 }
 
+/** "Cancelled 5 Mar 2027, 10:02 by ZZ: wrong BOL", for a return cancelled as a mistake. */
+export const cancelledText = (r: {
+  readonly cancelledAt: Date | null;
+  readonly cancelledByName: string | null;
+  readonly cancelReason: string;
+}) =>
+  r.cancelledAt === null
+    ? null
+    : `Cancelled ${dateTime(r.cancelledAt)}${r.cancelledByName ? ` by ${r.cancelledByName}` : ""}: ${r.cancelReason}`;
+
+/** Cancel a return recorded by mistake, customer's or supplier's, saying why. */
+export function CancelReturnDialog({
+  returnNo,
+  open,
+  onOpenChange,
+  onCancel,
+  children,
+}: {
+  readonly returnNo: number;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  /** Cancels it; answers with what stopped it, or null when it is done. */
+  readonly onCancel: (reason: string) => Promise<string | null>;
+  /** What cancelling puts back. */
+  readonly children: ReactNode;
+}) {
+  const id = useId();
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async () => {
+    if (!reason.trim()) return setError("Say why the return is cancelled.");
+    setBusy(true);
+    setError(null);
+    const refused = await onCancel(reason.trim());
+    setBusy(false);
+    if (refused !== null) return setError(refused);
+    toast.success(`Return ${returnNo} cancelled`);
+    onOpenChange(false);
+  };
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (busy) return;
+        setError(null);
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent className="sm:max-w-md" dirty={reason.trim() !== ""}>
+        <DialogHeader>
+          <DialogTitle>Cancel return {returnNo}?</DialogTitle>
+          <DialogDescription>{children}</DialogDescription>
+        </DialogHeader>
+        <Field>
+          <FieldLabel htmlFor={id}>Reason</FieldLabel>
+          <Input
+            id={id}
+            autoComplete="off"
+            placeholder="e.g. Wrong quantity entered"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </Field>
+        <ErrorNote message={error} />
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Keep return
+          </Button>
+          <Button type="button" variant="destructive" disabled={busy} onClick={run}>
+            {busy && <Loader2Icon className="animate-spin" />}
+            Cancel return
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CancelSupplierReturnAction({ ret }: { readonly ret: SupplierReturn }) {
+  const cancel = useAtomSet(cancelSupplierReturnAtom, { mode: "promiseExit" });
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={`Cancel return ${ret.id}`}
+        onClick={() => setOpen(true)}
+      >
+        <Undo2Icon />
+        Cancel
+      </Button>
+      <CancelReturnDialog
+        returnNo={ret.id}
+        open={open}
+        onOpenChange={setOpen}
+        onCancel={async (reason) => {
+          const exit = await cancel({
+            payload: { id: ret.id, reason },
+            reactivityKeys: [purchasingKey, stockKey],
+          });
+          return Exit.isSuccess(exit) ? null : describeExit(exit);
+        }}
+      >
+        For a return recorded by mistake.{" "}
+        {ret.retainStock
+          ? "The goods stayed in stock, so only the return is undone."
+          : `The goods go back on the pallets they came from and count as received on PO ${ret.poNo} again.`}{" "}
+        A follow-up still asking for credit is cleared. The return is kept, marked cancelled.
+      </CancelReturnDialog>
+    </>
+  );
+}
+
 /** Opens the return's returns note, to print and send back with the goods. */
 export function ReturnsNoteLink({ returnId }: { readonly returnId: number }) {
   return (
@@ -220,9 +336,15 @@ export function ReturnsNoteLink({ returnId }: { readonly returnId: number }) {
   );
 }
 
-/** How a return left the goods: out of stock, kept, or to be sent again. */
+/** How a return left the goods: out of stock, kept, to be sent again, or not returned at all. */
 export const returnKind = (r: SupplierReturn) =>
-  r.retainStock ? "Kept in stock" : r.expectReplacement ? "To be sent again" : "For credit";
+  r.cancelledAt !== null
+    ? "Cancelled"
+    : r.retainStock
+      ? "Kept in stock"
+      : r.expectReplacement
+        ? "To be sent again"
+        : "For credit";
 
 /** Returns as a table: on a receipt, or across receipts with their supplier and PO. */
 export function SupplierReturnList({
@@ -236,6 +358,7 @@ export function SupplierReturnList({
   readonly showCosts: boolean;
   readonly empty: string;
 }) {
+  const canCancel = useAccess().canCall("cancelSupplierReturn");
   const columns: ReadonlyArray<Column<SupplierReturn>> = [
     { header: "Return", cell: (r) => r.id, numeric: true, sort: (r) => r.id },
     { header: "Returned on", cell: (r) => date(r.returnedOn), sort: (r) => r.returnedOn },
@@ -298,7 +421,7 @@ export function SupplierReturnList({
     {
       header: "Reason",
       className: fillColumn,
-      cell: (r) => <OneLine fill text={r.reason} />,
+      cell: (r) => <OneLine fill text={cancelledText(r) ?? r.reason} />,
       sort: (r) => r.reason,
     },
     {
@@ -307,7 +430,17 @@ export function SupplierReturnList({
       cell: (r) => <OneLine text={r.createdByName} className="max-w-36" />,
       sort: (r) => r.createdByName,
     },
-    { header: "", cell: (r) => <ReturnsNoteLink returnId={r.id} />, className: "text-right" },
+    {
+      header: "",
+      cell: (r) =>
+        r.cancelledAt === null && (
+          <span className="inline-flex items-center">
+            <ReturnsNoteLink returnId={r.id} />
+            {canCancel && <CancelSupplierReturnAction ret={r} />}
+          </span>
+        ),
+      className: "text-right",
+    },
   ];
   return <DataTable rows={returns} columns={columns} rowKey={(r) => r.id} empty={empty} />;
 }

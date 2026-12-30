@@ -19,6 +19,8 @@ export const SupplierReturnHandlers = SupplierReturnRpcs.toLayer(
     const returns = yield* SupplierReturns;
     return {
       returnToSupplier: (input) => returns.returnToSupplier(input).pipe(withCosts(blankReturn)),
+      cancelSupplierReturn: ({ id, reason }) =>
+        returns.cancel(id, reason).pipe(withCosts(blankReturn)),
       listSupplierReturns: (input) => returns.list(input).pipe(withCosts(eachOf(blankReturn))),
     };
   }),

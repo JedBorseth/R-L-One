@@ -20,7 +20,7 @@ view setup can look; only Admin and Manager can add, change, retire or restore, 
 
 | For | Code tables |
 | --- | --- |
-| Customers and CRM | Reps, Areas, Classifications, Markets, Sectors, Enquiry sources, Lapsed reasons, Lost reasons, Outcomes, CRM task types |
+| Customers and CRM | Reps, Areas, Classifications, Markets, Sectors, Enquiry sources, Lapsed reasons, Lost reasons, Outcomes, CRM task types, Complaint reasons |
 | Delivery | Delivery codes, Zones |
 | Quoting | Stock inks |
 | Pricing and invoicing | Units, Currencies, Tax codes, Charge items, Income accounts |

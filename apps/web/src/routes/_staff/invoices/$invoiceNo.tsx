@@ -109,6 +109,7 @@ const amendmentFields: Record<InvoiceAmendment["field"], string> = {
   taxCode: "Tax code",
   costPrice: "Cost",
   incomeAccount: "Income account",
+  status: "Status",
 };
 
 const amendmentColumns: ReadonlyArray<Column<InvoiceAmendment>> = [

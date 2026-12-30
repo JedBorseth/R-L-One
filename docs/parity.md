@@ -119,7 +119,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKp005` | Board Orders (Batch) | `phase-1` | `e2e` | 3 | RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF. |
 | `PCKp045` | Board Orders (Select) | `phase-1` | `e2e` | 5 | RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF. |
 | `PCKp023` | Supplier Requests | `phase-1` | `e2e` | 8 | RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent.; An item's page does not list the supplier quote requests that ask for it; they are found with the Item no. filter on the request list. |
-| `PCKp062` | Supplier Returns | `phase-1` | `e2e` | 3 | A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5. |
+| `PCKp062` | Supplier Returns | `phase-1` | `e2e` | 4 | A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5. |
 | `PCKe019` | Collection Schedule | `phase-1` | `done` | 10 |  |
 | `PCKs003` | Delete Board Orders | `phase-1` | `done` | 3 |  |
 | `PCKs016` | Unlock Printed PO | `phase-1` | `done` | 4 |  |
@@ -185,7 +185,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKm012` | Print Invoices | `phase-1` | `e2e` | 6 | Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser on its own. |
 | `PCKt007` | Create Manual Invoice | `phase-1` | `e2e` | 4 | Staff on the Accounts role alone cannot add a delivery address from the manual invoice: New address needs sales.edit, which Accounts does not hold (whether to let invoicing staff add addresses is the owner's decision). |
 | `SAGESOPs001` | Update Invoices | `later` | `e2e` | 2 | Posting does not send invoices to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks the batch posted and downloads its export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
-| `PCKt013` | Create Manual Credit | `phase-1` | `done` | 8 |  |
+| `PCKt013` | Create Manual Credit | `phase-1` | `done` | 15 |  |
 | `SAGESOPs008` | Update Credit Notes | `later` | `ui` | 2 | Posting does not send credit notes to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks them posted and downloads their export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
 | `PCKt017` | Allocate PO Invoice | `phase-1` | `e2e` | 7 | Tax on a supplier invoice is not recorded (the total is receipts and charges); it waits on where supplier invoices are matched and posted (go-live questionnaire A5). |
 | `SAGEpops001` | Update PO Invoice to Sage | `later` | `e2e` | 1 | Supplier invoices are not sent to the accounting system and have no export file: the old system's Update can write them to it (PO invoices are N/A at RL), and RL One only marks one posted once accounting has keyed it (what goes to QuickBooks Online is open, A3). |

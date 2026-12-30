@@ -44,9 +44,9 @@ Shown only where they apply:
 | Button | When | Needs |
 | --- | --- | --- |
 | **Edit** | To issue | `invoicing.edit`, `prices.view` |
-| **Amend** | Issued, not a credit note | `invoices.amend`, `prices.view` |
+| **Amend** | Issued | `invoices.amend`, `prices.view` |
 | **Raise credit note** | Issued or Posted, not a credit note | `invoices.credit` |
-| **Void** | A manual invoice or credit note, To issue | `invoices.credit` |
+| **Void** | A manual invoice, To issue; a credit note, To issue or Issued | `invoices.credit` |
 | **Print invoice** / **Print credit note** | Always | `invoicing.view` |
 
 The side sheet also has **Issue** and **Mark posted** for one document.

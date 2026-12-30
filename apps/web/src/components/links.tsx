@@ -168,6 +168,18 @@ export function CustomerReturnLink({
   );
 }
 
+export function ComplaintLink({ complaintNo }: { complaintNo: Key }) {
+  return (
+    <Link
+      to="/complaints/$complaintNo"
+      params={{ complaintNo: String(complaintNo) }}
+      className={linkClass}
+    >
+      {complaintNo}
+    </Link>
+  );
+}
+
 export function InvoiceLink({ invoiceNo, children }: { invoiceNo: Key; children?: ReactNode }) {
   return (
     <Link

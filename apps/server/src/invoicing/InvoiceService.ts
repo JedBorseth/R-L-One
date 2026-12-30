@@ -31,6 +31,7 @@ import { assignPeriods, periodLabel } from "../finance/periods.ts";
 import { accountCurrency, amountIn, orderCurrency, type SaleCurrency } from "../sales/currency.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import { asPieceUnit, partMeasures, typedLinePrice } from "../sales/priceUnits.ts";
+import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT, LEFT_TO_INVOICE } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { isHouseAccount } from "../shared/houseAccount.ts";
@@ -40,6 +41,13 @@ import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { specCostEach } from "../shared/specCost.ts";
+import {
+  cents,
+  creditableLines,
+  lotBilledAgain,
+  priceCredit,
+  quantityCredit,
+} from "./creditValues.ts";
 import { type InvoiceLineInput, InvoiceStore, type LockedInvoice } from "./InvoiceStore.ts";
 
 const decodeFreePallets = Schema.decodeUnknownEffect(
@@ -76,9 +84,6 @@ const PartRow = Schema.Struct({
   house: Schema.Boolean,
 });
 const decodePartRows = Schema.decodeUnknownEffect(Schema.Array(PartRow));
-const decodeGoods = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ goods: Schema.Number })),
-);
 const decodeOrders = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -93,31 +98,6 @@ const decodeAddressRows = Schema.decodeUnknownEffect(
     Schema.Struct({ customerCode: Schema.String, taxCode: Schema.NullOr(Schema.String) }),
   ),
 );
-const CreditableLine = Schema.Struct({
-  id: Schema.Int,
-  lineNo: Schema.Int,
-  salesOrderNo: Schema.NullOr(Schema.Int),
-  customerPo: Schema.String,
-  salesOrderLineId: Schema.NullOr(Schema.Int),
-  partId: Schema.NullOr(Schema.Int),
-  description: Schema.String,
-  quantity: Schema.Number,
-  price: Schema.Number,
-  priceUnitCode: Schema.String,
-  goodsValue: Schema.Number,
-  taxCode: Schema.NullOr(Schema.String),
-  taxRatePct: Schema.Number,
-  taxValue: Schema.Number,
-  costPrice: Schema.Number,
-  isCharge: Schema.Boolean,
-  plussagePct: Schema.Number,
-  discountPct: Schema.Number,
-  creditedQty: Schema.Number,
-  creditedGoods: Schema.Number,
-  creditedTax: Schema.Number,
-  billsAhead: Schema.Boolean,
-});
-const decodeCreditable = Schema.decodeUnknownEffect(Schema.Array(CreditableLine));
 /** A charge item (`charge_type` code); attributes it does not know are ignored. */
 const decodeChargeItems = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ description: Schema.String, attributes: ChargeTypeAttributes })),
@@ -240,8 +220,6 @@ const decodeInvoicePeriods = Schema.decodeUnknownEffect(
   ),
 );
 
-/** Money and quantities in integer hundredths, to compare and split without float drift. */
-const cents = (value: number) => Math.round(value * 100);
 /** A price typed on an invoice, to the 3 decimals prices are entered at; null when none was. */
 const newPrice = (price: number | undefined) =>
   price === undefined ? null : roundLinePrice(price);
@@ -1103,31 +1081,7 @@ export class InvoiceService extends Context.Service<
                 });
               }
 
-              const creditable = yield* sql`
-                SELECT l.id, l.line_no AS "lineNo", l.sales_order_line_id AS "salesOrderLineId",
-                       l.sales_order_no AS "salesOrderNo", l.customer_po AS "customerPo",
-                       l.part_id AS "partId", l.description, l.quantity::float8 AS quantity,
-                       l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
-                       l.goods_value::float8 AS "goodsValue", l.tax_code AS "taxCode",
-                       l.tax_rate_pct::float8 AS "taxRatePct", l.tax_value::float8 AS "taxValue",
-                       l.cost_price::float8 AS "costPrice", l.is_charge AS "isCharge",
-                       l.plussage_pct::float8 AS "plussagePct",
-                       l.discount_pct::float8 AS "discountPct",
-                       coalesce(cr.qty, 0)::float8 AS "creditedQty",
-                       coalesce(cr.goods, 0)::float8 AS "creditedGoods",
-                       coalesce(cr.tax, 0)::float8 AS "creditedTax",
-                       l.bills_ahead AS "billsAhead"
-                FROM invoice_lines l
-                LEFT JOIN LATERAL (
-                  SELECT sum(cl.quantity) FILTER (WHERE NOT cl.price_credit) AS qty,
-                         sum(cl.goods_value) AS goods,
-                         sum(cl.tax_value) AS tax
-                  FROM invoice_lines cl JOIN invoices ci ON ci.id = cl.invoice_id
-                  WHERE cl.credited_line_id = l.id AND ci.status <> 'void'
-                ) cr ON true
-                WHERE l.invoice_id = ${invoice.id}
-              `.pipe(Effect.flatMap(decodeCreditable), Effect.orDie);
-              const byId = new Map(creditable.map((line) => [line.id, line]));
+              const byId = yield* creditableLines(sql, invoice.id);
 
               const seen = new Set<number>();
               const creditLines: Array<
@@ -1151,10 +1105,7 @@ export class InvoiceService extends Context.Service<
                   });
                 }
                 seen.add(line.id);
-                const goodsLeft = cents(line.goodsValue) - cents(line.creditedGoods);
-                const taxLeft = cents(line.taxValue) - cents(line.creditedTax);
-                const quantity = cents(request.quantity);
-                if (quantity === 0) {
+                if (cents(request.quantity) === 0) {
                   return yield* new ValidationFailed({
                     message: `Line ${line.lineNo}: the smallest quantity to credit is 0.01`,
                   });
@@ -1164,28 +1115,7 @@ export class InvoiceService extends Context.Service<
                   // To 3 decimals like any typed price; the line's own price stays as billed.
                   const creditPrice =
                     request.price === line.price ? line.price : roundLinePrice(request.price);
-                  if (quantity > cents(line.quantity)) {
-                    return yield* new ValidationFailed({
-                      message: `Line ${line.lineNo}: ${request.quantity} is more than the ${line.quantity} invoiced`,
-                    });
-                  }
-                  const [priced] = yield* sql`
-                    SELECT round(priced_value(${request.quantity}::numeric,
-                                              ${creditPrice}::numeric,
-                                              ${line.priceUnitCode}), 2)::float8 AS goods
-                  `.pipe(Effect.flatMap(decodeGoods), Effect.orDie);
-                  const goods = cents(priced!.goods);
-                  if (goods > goodsLeft) {
-                    return yield* new ValidationFailed({
-                      message: `Line ${line.lineNo}: a credit of ${goods / 100} is more than the ${goodsLeft / 100} left to credit`,
-                    });
-                  }
-                  // The credit that takes the last of the goods takes the last of the tax, so
-                  // cents lost rounding the earlier ones don't stay owing.
-                  const tax =
-                    goods === goodsLeft
-                      ? taxLeft
-                      : Math.min(Math.round((goods * line.taxRatePct) / 100), taxLeft);
+                  const values = yield* priceCredit(sql, line, request.quantity, creditPrice);
                   creditLines.push({
                     creditedLineId: line.id,
                     salesOrderLineId: line.salesOrderLineId,
@@ -1203,28 +1133,12 @@ export class InvoiceService extends Context.Service<
                     plussagePct: 0,
                     discountPct: 0,
                     priceCredit: true,
-                    goodsValue: goods / 100,
-                    taxValue: tax / 100,
+                    ...values,
                     billsAhead: false,
                   });
                   continue;
                 }
-                const remaining = cents(line.quantity) - cents(line.creditedQty);
-                if (quantity > remaining) {
-                  return yield* new ValidationFailed({
-                    message: `Line ${line.lineNo}: ${request.quantity} is more than the ${remaining / 100} left to credit`,
-                  });
-                }
-                // The last credit of a line takes whatever value is left, so credits add up
-                // to the invoiced value exactly; earlier ones are pro rata, never more than
-                // is left (a price credit may have taken some).
-                const whole = quantity === remaining;
-                const share = (value: number, left: number) =>
-                  whole
-                    ? left / 100
-                    : Math.min(Math.round((cents(value) * quantity) / cents(line.quantity)), left) /
-                      100;
-                const goodsValue = share(line.goodsValue, goodsLeft);
+                const values = yield* quantityCredit(line, request.quantity);
                 creditLines.push({
                   creditedLineId: line.id,
                   salesOrderLineId: line.salesOrderLineId,
@@ -1242,9 +1156,7 @@ export class InvoiceService extends Context.Service<
                   plussagePct: line.plussagePct,
                   discountPct: line.discountPct,
                   priceCredit: false,
-                  goodsValue,
-                  taxValue:
-                    cents(goodsValue) === goodsLeft ? taxLeft / 100 : share(line.taxValue, taxLeft),
+                  ...values,
                   billsAhead: line.billsAhead,
                 });
               }
@@ -1505,14 +1417,29 @@ export class InvoiceService extends Context.Service<
                   message: "A shipment invoice is voided by cancelling its shipment",
                 });
               }
-              if (invoice.status !== "pending") {
+              // A credit note can still be voided once issued, until accounting has posted it:
+              // the same window an issued invoice is amended in (docs/finance.md).
+              const credit = invoice.type === "credit_note";
+              if (invoice.status !== "pending" && !(credit && invoice.status === "issued")) {
                 return yield* new InvalidState({
                   entity: "Invoice",
                   key: String(invoiceNo),
-                  message: `Only a pending invoice can be voided; this one is ${statusLabel[invoice.status]}`,
+                  message: credit
+                    ? invoice.status === "posted"
+                      ? `Credit note ${invoiceNo} is posted to accounting: bill the amount back on a manual invoice`
+                      : `Credit note ${invoiceNo} is already void`
+                    : `Only a pending invoice can be voided; this one is ${statusLabel[invoice.status]}`,
                 });
               }
               yield* releaseOnVoid(invoice);
+              const rebilled = credit ? yield* lotBilledAgain(sql, invoice.id) : undefined;
+              if (rebilled) {
+                return yield* new InvalidState({
+                  entity: "Invoice",
+                  key: String(invoiceNo),
+                  message: `Order line ${rebilled.orderNo}/${rebilled.lineNo} has a lot price, billed again on invoice ${rebilled.invoiceNo} since this credit, so voiding it would bill the lot twice`,
+                });
+              }
               // Stock the invoice moved goes back: a manual invoice's issued stock returns to
               // its pallets; a credit note's returned goods come off theirs again.
               const moved = yield* linePallets(invoice.id);
@@ -1555,6 +1482,15 @@ export class InvoiceService extends Context.Service<
                     narrative = concat_ws(E'\n', nullif(narrative, ''), ${`Void: ${reason}`}::text)
                 WHERE id = ${invoice.id}
               `.pipe(Effect.orDie);
+              // The customer has an issued one, so who voided it, when and why is kept with
+              // its amendments.
+              if (invoice.status === "issued") {
+                yield* sql`
+                  INSERT INTO invoice_amendments (invoice_id, field, old_value, new_value, reason,
+                                                  amended_by)
+                  VALUES (${invoice.id}, 'status', 'issued', 'void', ${reason}, ${yield* actorId})
+                `.pipe(Effect.orDie);
+              }
             }),
           );
           return yield* store.get(invoiceNo).pipe(Effect.orDie);

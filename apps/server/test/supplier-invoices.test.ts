@@ -237,6 +237,81 @@ layer(TestLive)("supplier returns and invoices", (it) => {
     }),
   );
 
+  it.effect("cancels a return recorded by mistake, so its receipt can be cancelled again", () =>
+    Effect.gen(function* () {
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const returns = yield* RpcTest.makeClient(SupplierReturnRpcs);
+      const r = yield* receivedPo;
+      const line = Effect.map(purchasing.getPurchaseOrder({ poNo: r.poNo }), (po) => po.lines[0]!);
+      const back = { grnLineId: r.grnLineId, reason: "ZZ wrong receipt" };
+
+      // For a credit: 7 off two pallets, back on both, and the follow-up is no longer asked for.
+      const credit = yield* returns.returnToSupplier({ ...back, quantity: 7 });
+      const cancelled = yield* returns.cancelSupplierReturn({
+        id: credit.id,
+        reason: "ZZ wrong GRN",
+      });
+      expect(cancelled).toMatchObject({ cancelReason: "ZZ wrong GRN", cancelledByName: "ZZ Test" });
+      const sql = yield* SqlClient.SqlClient;
+      expect(
+        yield* sql`
+          SELECT quantity::float8 AS quantity, closed_at IS NULL AS open FROM pallets
+          WHERE source_grn_line_id = ${r.grnLineId} ORDER BY id
+        `,
+      ).toEqual([
+        { quantity: 6, open: true },
+        { quantity: 4, open: true },
+      ]);
+      expect(yield* line).toMatchObject({ receivedQty: 10, status: "complete" });
+      const { followUps } = yield* purchasing.getPurchaseOrder({ poNo: r.poNo });
+      expect(followUps[0]).toMatchObject({ reason: "returned" });
+      expect(followUps[0]!.clearedAt).not.toBeNull();
+
+      // To be sent again: refused once the replacement is in, until that receipt is cancelled.
+      const replace = yield* returns.returnToSupplier({
+        ...back,
+        quantity: 10,
+        expectReplacement: true,
+      });
+      expect(yield* line).toMatchObject({ receivedQty: 0, status: "open" });
+      const second = yield* purchasing.receiveGoods({
+        poNo: r.poNo,
+        lines: [{ poLineId: r.poLineId, quantity: 10 }],
+      });
+      const cancelReplace = returns.cancelSupplierReturn({ id: replace.id, reason: "ZZ" });
+      expect((yield* cancelReplace.pipe(Effect.flip)).message).toContain(
+        `received again on GRN ${second.grnNo}`,
+      );
+      yield* purchasing.cancelGoodsReceipt({ grnNo: second.grnNo });
+      yield* cancelReplace;
+      expect(yield* line).toMatchObject({ receivedQty: 10, status: "complete" });
+
+      // With no live return left, the receipt itself can be cancelled.
+      yield* purchasing.cancelGoodsReceipt({ grnNo: r.grn.grnNo });
+      expect(yield* stockOf(r.partId)).toBe(0);
+    }),
+  );
+
+  it.effect("keeps a return the supplier has credited", () =>
+    Effect.gen(function* () {
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const returns = yield* RpcTest.makeClient(SupplierReturnRpcs);
+      const r = yield* receivedPo;
+      const ret = yield* returns.returnToSupplier({
+        grnLineId: r.grnLineId,
+        quantity: 2,
+        reason: "ZZ",
+      });
+      const { followUps } = yield* purchasing.getPurchaseOrder({ poNo: r.poNo });
+      yield* purchasing.clearPurchaseFollowUp({ id: followUps[0]!.id, note: "ZZ credit 77" });
+      const refused = yield* returns
+        .cancelSupplierReturn({ id: ret.id, reason: "ZZ" })
+        .pipe(Effect.flip);
+      expect(refused.message).toContain("ZZ credit 77");
+      expect(yield* stockOf(r.partId)).toBe(8);
+    }),
+  );
+
   it.effect("matches a supplier invoice to receipts, split and with a charge", () =>
     Effect.gen(function* () {
       const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);

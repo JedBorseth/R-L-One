@@ -27,6 +27,7 @@ import { AttachmentHandlers } from "./attachments/handlers.ts";
 import { BriefHandlers } from "./brief/handlers.ts";
 import { CommentHandlers } from "./comments/handlers.ts";
 import { CompanyHandlers } from "./company/handlers.ts";
+import { ComplaintHandlers } from "./complaints/handlers.ts";
 import { CustomerHandlers } from "./customers/handlers.ts";
 import { DespatchHandlers } from "./despatch/handlers.ts";
 import { CustomerReturnHandlers } from "./despatch/returnHandlers.ts";
@@ -67,6 +68,7 @@ import { OrderEntryHandlers, SalesOrderHandlers } from "./sales/handlers.ts";
 import { SearchHandlers } from "./search/handlers.ts";
 import { backdateSeeded } from "./seed/backdate.ts";
 import { customerCodes, seedUserId, supplierCodes } from "./seed/catalogue.ts";
+import { seedComplaints } from "./seed/complaints.ts";
 import { seedFollowing } from "./seed/following.ts";
 import { loadSeed, ORDER_CONCURRENCY } from "./seed/load.ts";
 import { countSeeded, resetSeeded } from "./seed/reset.ts";
@@ -136,6 +138,7 @@ const SeedHandlers = Layer.mergeAll(
   StockReportHandlers,
   DespatchHandlers,
   CustomerReturnHandlers,
+  ComplaintHandlers,
   InvoiceHandlers,
   CompanyHandlers,
   QuoteHandlers,
@@ -310,6 +313,7 @@ const program = Effect.gen(function* () {
   yield* loadSeed.pipe(Effect.scoped);
   yield* backdateSeeded;
   yield* seedFollowing;
+  yield* seedComplaints;
   yield* report;
   yield* Effect.log(`Seeded in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 });

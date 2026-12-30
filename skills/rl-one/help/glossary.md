@@ -70,6 +70,8 @@ People who used the old system may use its words. RL One says:
 - **Contact log**: calls, visits, emails and meetings with a customer.
 - **Convert**: turn a won quote into an item, and optionally a sales order.
 - **Costing / recost**: pricing an item on the quote engine; doing it again after prices change.
+- **Complaint**: what a customer was unhappy with, with the return, redo and credit note that
+  answered it.
 - **Credit note**: a negative invoice against an issued or posted one. **Price credit**: a
   credit line for an overcharge.
 - **Credit override**: lets one order or one shipment through for an account on stop.
@@ -194,6 +196,7 @@ People who used the old system may use its words. RL One says:
 - **Trip**: one run of a truck with a driver and stops: Planned, Out, Done.
 - **Valuation**: stock value at each pallet's own cost, as at any date.
 - **Version**: an item's or quote's numbered revision (`ZZ1001.1`).
-- **Void**: cancelling a pending manual invoice or credit note; it keeps its number.
+- **Void**: cancelling a pending manual invoice, or a credit note not posted yet; it keeps its
+  number.
 - **Waste reason / good / scrap**: why pieces were scrapped; pieces made right or thrown away.
 - **Win chance**: an estimate of winning a sent quote.

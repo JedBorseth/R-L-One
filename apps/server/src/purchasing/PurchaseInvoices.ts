@@ -146,7 +146,8 @@ export class PurchaseInvoices extends Context.Service<
                  g.cancelled_at IS NOT NULL AS cancelled, l.id AS po_line_id,
                  gl.quantity - coalesce((
                    SELECT sum(r.quantity) FROM supplier_returns r
-                   WHERE r.grn_line_id = gl.id AND NOT r.retain_stock AND ${by(sql`r.returned_on`)}
+                   WHERE r.grn_line_id = gl.id AND NOT r.retain_stock
+                     AND r.cancelled_at IS NULL AND ${by(sql`r.returned_on`)}
                  ), 0) AS received,
                  coalesce((
                    SELECT sum(il.quantity) FROM purchase_invoice_lines il
@@ -368,7 +369,8 @@ export class PurchaseInvoices extends Context.Service<
                          g.cancelled_at IS NOT NULL AS cancelled,
                          (gl.quantity
                           - coalesce((SELECT sum(r.quantity) FROM supplier_returns r
-                                      WHERE r.grn_line_id = gl.id AND NOT r.retain_stock), 0)
+                                      WHERE r.grn_line_id = gl.id AND NOT r.retain_stock
+                                        AND r.cancelled_at IS NULL), 0)
                           - coalesce((SELECT sum(il.quantity) FROM purchase_invoice_lines il
                                       WHERE il.grn_line_id = gl.id), 0))::float8 AS available,
                          l.expense_nominal AS nominal

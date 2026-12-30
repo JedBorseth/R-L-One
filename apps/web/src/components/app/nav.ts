@@ -41,6 +41,7 @@ import {
   type LucideIcon,
   MapPinnedIcon,
   MessageSquareQuoteIcon,
+  MessageSquareWarningIcon,
   PackageCheckIcon,
   PackageIcon,
   PackageOpenIcon,
@@ -263,6 +264,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         icon: ShoppingCartIcon,
         keywords: ["order book"],
         aliases: ["order", "so"],
+      },
+      {
+        title: "Complaints",
+        to: "/complaints",
+        requires: "orders.view",
+        icon: MessageSquareWarningIcon,
+        keywords: ["customer complaint", "quality", "redo", "remake", "credit"],
       },
       {
         title: "Order schedule",

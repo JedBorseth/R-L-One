@@ -191,6 +191,8 @@ export const InvoiceAmendmentField = Schema.Literals([
   "taxCode",
   "costPrice",
   "incomeAccount",
+  /** An issued credit note voided. */
+  "status",
 ]);
 export type InvoiceAmendmentField = typeof InvoiceAmendmentField.Type;
 
@@ -215,9 +217,11 @@ export const IssuedInvoiceLineChange = Schema.Struct({
 export type IssuedInvoiceLineChange = typeof IssuedInvoiceLineChange.Type;
 
 /**
- * PCKs025: amend an issued (not yet posted) invoice or manual invoice. Every value that
- * changes is recorded with the reason and who changed it; goods, tax and totals are worked
- * out again. A posted invoice is corrected by a credit note.
+ * PCKs025: amend an issued (not yet posted) invoice, manual invoice or credit note. Every value
+ * that changes is recorded with the reason and who changed it; goods, tax and totals are worked
+ * out again. A posted invoice is corrected by a credit note. A credit note's line stays within
+ * what its invoice line has left to credit, at the invoiced price unless it is a price credit,
+ * and always in the invoiced unit and tax code.
  */
 export const AmendIssuedInvoicePayload = Schema.Struct({
   invoiceNo: InvoiceNo,

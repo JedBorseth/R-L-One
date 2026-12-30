@@ -1,8 +1,8 @@
 # Record of changes
 
 Every business record keeps a history: who changed it, when, and what each field was before and
-after. Customers, suppliers, specs, quotes, sales orders, jobs, purchase orders, despatches and
-invoices show it under **History** (a tab of the page; on a quote, a button at the top), newest first, with their lines and
+after. Customers, suppliers, specs, quotes, sales orders, jobs, purchase orders, despatches,
+invoices and complaints show it under **History** (a tab of the page; on a quote, a button at the top), newest first, with their lines and
 other child rows (a sales order's lines, a customer's contacts, a spec's versions, breaks and
 route) in the same list.
 
@@ -32,7 +32,7 @@ route) in the same list.
    load does not write every row twice. Their updates keep before and after values.
 4. **Reading it.** `listRecordHistory({ kind, key, before?, limit? })` returns a page of a
    record's history, newest first, keyed by the record as its page names it (customer code,
-   spec item number, quote/order/job/PO/despatch/invoice number). `before` is the `nextBefore`
+   spec item number, quote/order/job/PO/despatch/invoice/complaint number). `before` is the `nextBefore`
    of the previous page. The list is `RecordHistory` in
    `apps/web/src/components/history/history-sheet.tsx`. A part kept by id (`part_id`,
    `to_part_id`, `stock_board_part_id`…) is shown by its item number, and a line or job moved

@@ -34,7 +34,8 @@ export type ReferenceKind =
   | "downtime_reason"
   | "waste_reason"
   | "buyer"
-  | "income_account";
+  | "income_account"
+  | "complaint_reason";
 
 /** A field to `checkAll`: its name, the code kind, and the code given (if any). */
 export type ReferenceCheck = readonly [

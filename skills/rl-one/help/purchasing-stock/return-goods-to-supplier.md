@@ -37,13 +37,25 @@ these goods", or, when kept, "We are keeping these goods. Please issue a credit 
 It has a space for the supplier to sign for them. Printing records nothing. Reprint it from the
 GRN's **Returns to supplier** panel or the Supplier returns report.
 
+## Recorded by mistake
+
+On the GRN's **Returns to supplier** panel, click **Cancel** on the return and give a **Reason**.
+The goods go back on the pallets they came from and count as received on the PO again, and a
+follow-up still asking for credit is cleared. The return stays on the receipt, marked cancelled
+with who, when and why, and is left off the Supplier returns report. With no other return on it,
+the receipt can then be cancelled too.
+
+It is refused once its follow-up has been cleared (that says the supplier's credit was dealt
+with), or once the replacement has been received: cancel that receipt first.
+
 ## Good to know
 
 - Goods on a supplier invoice can't be returned out of stock until they are cleared from the
   invoice; goods kept in stock can still be returned for a credit.
 - Returns on lines that pay for outwork or a back-to-back job are refused: cancel the receipt.
 - A whole receipt booked by mistake is [cancelled](cancel-a-goods-receipt.md), not returned.
-- The **How** column on lists reads **For credit**, **Kept in stock** or **To be sent again**.
+- The **How** column on lists reads **For credit**, **Kept in stock**, **To be sent again** or
+  **Cancelled**.
 
 ## Coming from the old system
 

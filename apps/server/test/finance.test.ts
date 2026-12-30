@@ -5,6 +5,7 @@ import {
   FinanceRpcs,
   InvoiceRpcs,
   type IsoDate,
+  type IssuedInvoiceLineChange,
   OrderEntryRpcs,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
@@ -519,6 +520,116 @@ layer(
         lines: [{ invoiceLineId: boxes!.id, quantity: 80 }],
       });
       expect(credit).toMatchObject({ goodsTotal: 160, taxTotal: 8 });
+    }),
+  );
+
+  it.effect("amends an issued credit note within what its invoice line has left", () =>
+    Effect.gen(function* () {
+      const finance = yield* RpcTest.makeClient(FinanceRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const invoice = yield* issuedInvoice(yield* customer());
+      const [boxes, plates] = invoice.lines;
+      const credit = yield* invoices.createCreditNote({
+        invoiceNo: invoice.invoiceNo,
+        narrative: "ZZ damaged",
+        lines: [
+          { invoiceLineId: boxes!.id, quantity: 50 },
+          { invoiceLineId: plates!.id, quantity: 1, price: 30 },
+        ],
+      });
+      const [quantityLine, priceLine] = credit.lines;
+      const amend = (lines: ReadonlyArray<IssuedInvoiceLineChange>) =>
+        finance.amendIssuedInvoice({ invoiceNo: credit.invoiceNo, reason: "ZZ miscounted", lines });
+
+      // Pending: raised again instead.
+      const pending = yield* amend([{ invoiceLineId: quantityLine!.id, quantity: 5 }]).pipe(
+        Effect.flip,
+      );
+      expect(pending.message).toContain("void it and raise another");
+      yield* invoices.issueInvoices({ invoiceNos: [credit.invoiceNo] });
+
+      // 20 of 100 at 2.00 and a price credit of 10.00, with 5% tax on both.
+      const amended = yield* amend([
+        { invoiceLineId: quantityLine!.id, quantity: 20 },
+        { invoiceLineId: priceLine!.id, price: 10 },
+      ]);
+      expect(amended).toMatchObject({
+        status: "issued",
+        goodsTotal: 50,
+        taxTotal: 2.5,
+        total: 52.5,
+      });
+      const history = yield* finance.listInvoiceAmendments({ invoiceNo: credit.invoiceNo });
+      expect(history.map((h) => [h.field, h.lineNo, h.oldValue, h.newValue]).sort()).toEqual([
+        ["price", 2, "30", "10"],
+        ["quantity", 1, "50", "20"],
+      ]);
+
+      // What it gave back is there for another credit, and no more than that.
+      yield* invoices.createCreditNote({
+        invoiceNo: invoice.invoiceNo,
+        narrative: "ZZ the rest",
+        lines: [{ invoiceLineId: boxes!.id, quantity: 70 }],
+      });
+      for (const [lines, message] of [
+        [[{ invoiceLineId: quantityLine!.id, quantity: 31 }], "more than the 30 left to credit"],
+        [[{ invoiceLineId: priceLine!.id, price: 50.01 }], "more than the 50 left to credit"],
+        [[{ invoiceLineId: quantityLine!.id, price: 1 }], "at the invoiced price"],
+        [[{ invoiceLineId: priceLine!.id, priceUnitCode: "THO" }], "it was invoiced in"],
+        [
+          [
+            { invoiceLineId: quantityLine!.id, quantity: 0 },
+            { invoiceLineId: priceLine!.id, quantity: 0 },
+          ],
+          "void the credit note instead",
+        ],
+      ] as const) {
+        const refused = yield* amend(lines).pipe(Effect.flip);
+        expect(refused.message).toContain(message);
+      }
+
+      yield* invoices.markInvoicesPosted({ invoiceNos: [credit.invoiceNo], postingRef: "ZZ" });
+      const posted = yield* amend([{ invoiceLineId: quantityLine!.id, quantity: 10 }]).pipe(
+        Effect.flip,
+      );
+      expect(posted.message).toContain("posted to accounting");
+    }),
+  );
+
+  it.effect("voids an issued credit note, keeping who and why, until it is posted", () =>
+    Effect.gen(function* () {
+      const finance = yield* RpcTest.makeClient(FinanceRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const invoice = yield* issuedInvoice(yield* customer());
+      const creditAll = Effect.gen(function* () {
+        const credit = yield* invoices.createCreditNote({
+          invoiceNo: invoice.invoiceNo,
+          narrative: "ZZ all back",
+          lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 100 }],
+        });
+        yield* invoices.issueInvoices({ invoiceNos: [credit.invoiceNo] });
+        return credit.invoiceNo;
+      });
+      const wrong = yield* creditAll;
+      const voided = yield* invoices.voidInvoice({ invoiceNo: wrong, reason: "ZZ wrong invoice" });
+      expect(voided.status).toBe("void");
+      expect(yield* finance.listInvoiceAmendments({ invoiceNo: wrong })).toMatchObject([
+        {
+          field: "status",
+          oldValue: "issued",
+          newValue: "void",
+          reason: "ZZ wrong invoice",
+          amendedBy: "ZZ Test",
+        },
+      ]);
+      // Accounting never sees it, and the invoice can be credited in full again.
+      expect(yield* finance.exportInvoiceLines({ invoiceNos: [wrong] })).toEqual([]);
+      const right = yield* creditAll;
+      yield* invoices.markInvoicesPosted({ invoiceNos: [right], postingRef: "ZZ" });
+      const posted = yield* invoices
+        .voidInvoice({ invoiceNo: right, reason: "ZZ" })
+        .pipe(Effect.flip);
+      expect(posted.message).toContain("posted to accounting");
     }),
   );
 

@@ -35,8 +35,20 @@ The BOL's page → **Record return**. Needs `despatch.edit`.
 
 - Back to stock: a new pallet per line, free of any job, at what the shipped pallets cost.
 - Scrapped: no stock; recorded as a loss at that cost (Scrapped value).
-- The BOL can no longer be cancelled.
+- The BOL can no longer be cancelled, unless the return is.
 - Nothing is credited yet: accounts [credit the return](credit-a-return.md).
+
+## Recorded by mistake
+
+Open the return and click **Cancel return**, with a **Reason**. The restocked goods come out of
+stock again, order lines it reopened count as shipped again, and the BOL is as it was before. The
+return stays listed, marked cancelled, with who, when and why. Then record it again correctly.
+
+It is refused when:
+
+- a credit note credits it: void the credit note first. Once that is posted, the return stands.
+- goods it restocked have been used, shipped or adjusted since.
+- an order line it reopened has shipped again.
 
 ## Good to know
 

@@ -73,6 +73,7 @@ const kindLabels: Record<Kind, string> = {
   buyer: "Buyers",
   ink: "Stock inks",
   income_account: "Income accounts",
+  complaint_reason: "Complaint reasons",
 };
 
 const kindOptions = ReferenceCodeKind.literals

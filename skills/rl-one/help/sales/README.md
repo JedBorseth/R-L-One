@@ -35,6 +35,7 @@ Screens:
 - [A sales order](sales-order-record.md): one order, its lines, call-offs, shipments and invoices.
 - [Order schedule](order-lines.md): lines across every order, filtered by dates and status.
 - [Customer requests](customer-requests.md): quotes and repeat orders customers asked for.
+- [Complaints](complaints.md): what a customer was unhappy with, and what was done about it.
 
 Tasks:
 

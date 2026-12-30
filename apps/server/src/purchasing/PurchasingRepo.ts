@@ -2807,7 +2807,7 @@ export class PurchasingRepo extends Context.Service<
           const [hangers] = yield* sql`
             SELECT (SELECT min(r.id) FROM supplier_returns r
                     JOIN goods_receipt_lines gl ON gl.id = r.grn_line_id
-                    WHERE gl.grn_no = ${grnNo}) AS "returnId",
+                    WHERE gl.grn_no = ${grnNo} AND r.cancelled_at IS NULL) AS "returnId",
                    (SELECT min(pi.invoice_no) FROM purchase_invoices pi
                     JOIN purchase_invoice_lines il ON il.invoice_id = pi.id
                     JOIN goods_receipt_lines gl ON gl.id = il.grn_line_id
@@ -2830,7 +2830,7 @@ export class PurchasingRepo extends Context.Service<
           }
           if (hangers?.returnId != null) {
             return yield* refuse(
-              `Goods from GRN ${grnNo} have been returned to the supplier (return ${hangers.returnId}): the receipt can no longer be cancelled`,
+              `Goods from GRN ${grnNo} have been returned to the supplier (return ${hangers.returnId}): the receipt can only be cancelled if that return is, because it was recorded by mistake`,
             );
           }
           const grnLines = yield* sql`
@@ -2845,7 +2845,9 @@ export class PurchasingRepo extends Context.Service<
           // Its stock must be exactly as it was received.
           const pallets = yield* sql`
             SELECT pa.id, pa.quantity::float8 AS quantity,
-                   (SELECT count(*) FROM stock_movements m WHERE m.pallet_id = pa.id) <> 1
+                   -- A cancelled return took goods off and put them back: that leaves it as it was.
+                   (SELECT count(*) FROM stock_movements m
+                    WHERE m.pallet_id = pa.id AND m.type <> 'supplier_return') <> 1
                      AS touched,
                    (SELECT min(i.wo_no) FROM material_issues i WHERE i.pallet_id = pa.id)
                      AS "issuedTo",

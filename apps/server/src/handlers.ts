@@ -5,6 +5,7 @@ import { AttachmentHandlers } from "./attachments/handlers.ts";
 import { BriefHandlers } from "./brief/handlers.ts";
 import { CommentHandlers } from "./comments/handlers.ts";
 import { CompanyHandlers } from "./company/handlers.ts";
+import { ComplaintHandlers } from "./complaints/handlers.ts";
 import { CustomerHandlers } from "./customers/handlers.ts";
 import { DespatchHandlers } from "./despatch/handlers.ts";
 import { CustomerReturnHandlers } from "./despatch/returnHandlers.ts";
@@ -101,6 +102,7 @@ export const RpcHandlers = Layer.mergeAll(
   StockReportHandlers,
   DespatchHandlers,
   CustomerReturnHandlers,
+  ComplaintHandlers,
   InvoiceHandlers,
   CompanyHandlers,
   QuoteHandlers,

@@ -34,6 +34,7 @@ with something in it is tinted and shows how many; see
   shipped the line in full) and Pallets. The job opens the job, and the item opens the item at
   the version shipped (a stock part opens its stock page).
 - **Returns**: goods the customer sent back against this BOL.
+- **Complaints**: what the customer [complained about](../sales/complaints.md) on this BOL, when they have.
 
 ## Buttons
 
@@ -43,6 +44,7 @@ On a confirmed BOL, depending on your permissions:
 | --- | --- | --- |
 | **Print BOL** | [Prints it](print-a-bol.md) | `despatch.view` |
 | **Record return** | [Takes goods back](record-a-customer-return.md) | `despatch.edit` |
+| **Raise complaint** | [Records a complaint](../sales/complaints.md) about this shipment | `orders.edit` |
 | **Change freight** | [Changes the freight line](change-delivery-or-freight.md), while the invoice is pending | `despatch.edit`, `prices.view` |
 | **Change delivery** | [Changes method, window, terms, carrier](change-delivery-or-freight.md) | `despatch.edit` |
 | **Email proof of delivery** | [Emails the customer the signed copy](email-proof-of-delivery.md) (a driver-mode delivery, to a customer switched on) | `despatch.edit` |

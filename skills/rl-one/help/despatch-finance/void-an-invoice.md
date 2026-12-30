@@ -1,6 +1,6 @@
 ---
 title: Void a manual invoice or credit note
-summary: Cancel a manual invoice or credit note raised in error, before it is issued; it keeps its number.
+summary: Cancel a manual invoice before it is issued, or a credit note before it is posted; it keeps its number.
 screens: ["/invoices/$invoiceNo", "/invoices"]
 roles: [accounts, manager, admin]
 ---
@@ -9,8 +9,9 @@ roles: [accounts, manager, admin]
 
 ## Where
 
-The manual invoice or credit note → **Void**. Shown only while it is **To issue**. Needs
-`invoices.credit` (Accounts, Manager, Admin).
+The manual invoice or credit note → **Void**. Shown on a manual invoice while it is **To issue**,
+and on a credit note while it is **To issue** or **Issued**. Needs `invoices.credit` (Accounts,
+Manager, Admin).
 
 ## Steps
 
@@ -23,12 +24,21 @@ The manual invoice or credit note → **Void**. Shown only while it is **To issu
 It keeps its number but no longer counts towards sales or what the customer owes, and never
 goes to accounting. Voiding cannot be undone.
 
+Voiding a credit note leaves the invoice owing what it credited, so it can be credited again. If
+the credit note put goods back into stock, they come out again. An **Issued** credit note has
+reached the customer: tell them it no longer stands. Who voided it and why is listed under
+**Amendments**.
+
 ## When you can't
 
 - A **shipment invoice** is voided by [cancelling its BOL](cancel-a-bol.md), which also puts
   the stock and order back.
-- An **issued** or **posted** document is corrected by a [credit note](raise-a-credit-note.md)
+- An **issued** or **posted** invoice is corrected by a [credit note](raise-a-credit-note.md)
   (or [amended](amend-an-issued-invoice.md) while issued).
+- A **posted** credit note stands: bill the amount back on a
+  [manual invoice](raise-a-manual-invoice.md).
+- Goods the credit note put back into stock have been used since.
+- A one-off charge it credited has been billed again since: the customer would pay twice.
 
 ## Related
 

@@ -13,6 +13,7 @@ import { ArrowLeftIcon, CircleAlertIcon, SearchXIcon, ShoppingCartIcon } from "l
 import type { ReactNode } from "react";
 import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/page";
 import { type RecordTab, RecordTabs, useOpenRecordTab } from "@/components/app/record-tabs";
+import { ComplaintsSection } from "@/components/complaints/complaints";
 import { NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
 import { AddContactDialog } from "@/components/customers/add-contact-dialog";
 import { ChangeCodeDialog } from "@/components/customers/change-code-dialog";
@@ -236,6 +237,21 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
       : []),
     ...(seePrices
       ? [{ value: "prices", label: "Prices", content: <CustomerPrices code={code} /> }]
+      : []),
+    ...(canCall("pageComplaints")
+      ? [
+          {
+            value: "complaints",
+            label: "Complaints",
+            content: (
+              <ComplaintsSection
+                filter={{ customerCode: code }}
+                about={{ customerCode: code, customerName: customer.name }}
+                always
+              />
+            ),
+          },
+        ]
       : []),
     {
       value: "contacts",

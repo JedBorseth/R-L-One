@@ -9,6 +9,7 @@ import { CloseOutRpcs } from "./CloseOut.ts";
 import { CollectionTripRpcs } from "./CollectionTrip.ts";
 import { CommentRpcs } from "./Comment.ts";
 import { CompanyRpcs } from "./Company.ts";
+import { ComplaintRpcs } from "./Complaint.ts";
 import { CustomerRpcs } from "./Customer.ts";
 import { CustomerReturnRpcs } from "./CustomerReturn.ts";
 import { DeliveryBoardRpcs } from "./DeliveryBoard.ts";
@@ -106,6 +107,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   StockReportRpcs,
   DespatchRpcs,
   CustomerReturnRpcs,
+  ComplaintRpcs,
   InvoiceRpcs,
   CompanyRpcs,
   QuoteRpcs,

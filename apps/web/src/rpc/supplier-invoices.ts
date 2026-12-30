@@ -14,6 +14,8 @@ export const supplierReturnsAtom = (filter: {
   readonly grnNo?: number | undefined;
   readonly returnedFrom?: IsoDate | undefined;
   readonly returnedTo?: IsoDate | undefined;
+  /** False leaves out returns cancelled as mistakes. */
+  readonly cancelled?: boolean | undefined;
 }) =>
   RlOneClient.query(
     "listSupplierReturns",
@@ -22,12 +24,14 @@ export const supplierReturnsAtom = (filter: {
       ...(filter.grnNo ? { grnNo: filter.grnNo } : {}),
       ...(filter.returnedFrom ? { returnedFrom: filter.returnedFrom } : {}),
       ...(filter.returnedTo ? { returnedTo: filter.returnedTo } : {}),
+      ...(filter.cancelled === undefined ? {} : { cancelled: filter.cancelled }),
       limit: 2000,
     },
     { reactivityKeys: [purchasingKey] },
   );
 
 export const returnToSupplierAtom = RlOneClient.mutation("returnToSupplier");
+export const cancelSupplierReturnAtom = RlOneClient.mutation("cancelSupplierReturn");
 
 export const unallocatedReceiptsAtom = (filter: {
   readonly supplierCode?: string | undefined;

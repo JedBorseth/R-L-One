@@ -18,8 +18,13 @@ What you do depends on what is wrong and how far the invoice has got.
 | The driver couldn't deliver and brought the load back, to go again | [Not delivered](not-delivered.md), then put the BOL on another trip | `despatch.edit` |
 | Who received it, or how the delivery went, is recorded wrong | [Correct delivery record](change-a-delivery-record.md) on the BOL | `despatch.edit` |
 | The customer sent goods back | [Record a return](record-a-customer-return.md) on the BOL, then [credit it](credit-a-return.md) | `despatch.edit`, `invoices.credit` |
-| Manual invoice or credit note raised in error, **To issue** | [Void](void-an-invoice.md) | `invoices.credit` |
-| Credit note wrong | Void it while To issue and raise another | `invoices.credit` |
+| Manual invoice raised in error, **To issue** | [Void](void-an-invoice.md) | `invoices.credit` |
+| Credit note raised in error, **To issue** or **Issued** | [Void](void-an-invoice.md) | `invoices.credit` |
+| Quantity, price credited, PO, date or notes wrong on an **Issued** credit note | [Amend](amend-an-issued-invoice.md#an-issued-credit-note) with a reason | `invoices.amend` |
+| Credit note wrong, **Posted** | Bill the amount back on a [manual invoice](raise-a-manual-invoice.md) | `invoicing.edit` |
+| Customer return recorded by mistake | [Cancel return](record-a-customer-return.md#recorded-by-mistake) | `despatch.edit` |
+| Supplier return recorded by mistake | [Cancel](../purchasing-stock/return-goods-to-supplier.md#recorded-by-mistake) on the receipt | `purchasing.edit` |
+| The customer complained | Raise a [complaint](../sales/complaints.md) and link what you did about it | `orders.edit` |
 | Freight wrong, invoice **To issue** | [Change freight](change-delivery-or-freight.md) on the BOL | `despatch.edit` |
 | Carrier, method or window wrong | [Change delivery](change-delivery-or-freight.md) on the BOL | `despatch.edit` |
 

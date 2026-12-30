@@ -97,6 +97,13 @@ function ReturnsNotePrint({ id }: { readonly id: number }) {
       </PrintShell>
     );
   }
+  if (result.value[0]!.cancelledAt !== null) {
+    return (
+      <PrintShell title={title} back={<BackToReceipt grnNo={result.value[0]!.grnNo} />}>
+        <PrintNotice title="Can't print" reasons={[`Return ${id} is cancelled.`]} />
+      </PrintShell>
+    );
+  }
   return <ReturnsNoteFor ret={result.value[0]!} title={title} />;
 }
 

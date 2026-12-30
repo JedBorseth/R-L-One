@@ -115,7 +115,10 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
   );
 });
 
-test("scraps returned goods without putting them in stock", async ({ page, request }) => {
+test("scraps returned goods, and cancels the return recorded by mistake", async ({
+  page,
+  request,
+}) => {
   const { code, despatchNo } = await shipped(request);
   await page.goto(`/despatches/${despatchNo}`);
   await page.getByRole("button", { name: "Record return" }).click({ timeout: 30_000 });
@@ -136,4 +139,21 @@ test("scraps returned goods without putting them in stock", async ({ page, reque
   await expect(page.getByRole("table")).toContainText("Scrapped");
   // The line was not reopened: 400 still to ship.
   expect((await despatchable(request, code))[0]?.outstanding).toBe(400);
+
+  // Cancelled with a reason: it stays, saying so, and all 600 can come back again.
+  await page.getByRole("button", { name: "Cancel return" }).click();
+  const cancel = page.getByRole("dialog", { name: /^Cancel return \d+\?$/ });
+  await cancel.getByRole("button", { name: "Cancel return" }).click();
+  await expect(cancel.getByRole("alert")).toContainText("Say why");
+  await cancel.getByLabel("Reason").fill("ZZ wrong BOL");
+  await cancel.getByRole("button", { name: "Cancel return" }).click();
+  await expect(cancel).toBeHidden();
+  await expect(
+    page.getByText(/^Cancelled .*: ZZ wrong BOL\. It counts for nothing\.$/),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Credit the return" })).toHaveCount(0);
+  await page.goto(`/despatches/${despatchNo}`);
+  await expect(page.getByText("Return cancelled")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Record return" }).click();
+  await expect(dialog.getByRole("spinbutton").first()).toHaveAttribute("max", "600");
 });
