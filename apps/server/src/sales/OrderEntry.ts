@@ -461,7 +461,7 @@ export class OrderEntry extends Context.Service<
         if (line.price === undefined) {
           if (!proposed) {
             return yield* new ValidationFailed({
-              message: `price required: no quoted break or customer price for ${line.quantity}`,
+              message: "price required: the item has no price on file",
             });
           }
           return { pricing: proposed, orderQuantity } satisfies ChosenPrice;

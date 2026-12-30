@@ -154,7 +154,7 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
   await expect(pallets).toContainText("$120.00");
   await page.goto(`/orders/${won.salesOrderNo}/acknowledgement`);
   const ack = (await downloadPdf(page)).text;
-  const row = between(ack, "Pallets for line 1 (estimate)", "Total ");
+  const row = between(ack, "Pallets (estimate)", "Total ");
   expect(row).toContain("the final pallet count is billed on the invoice");
   expect(row).toContain("120.00");
 

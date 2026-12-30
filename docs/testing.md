@@ -226,7 +226,7 @@ weaken one unless the behaviour itself goes.
 
 **`apps/e2e/tests/order-entry.spec.ts`**
 
-- adds a line and a charge to an open order, and edits its details
+- adds lines and a charge to an open order in place, and edits its details
 - prices a per-1,000 item's line per 1,000, worth the same in dollars
 
 **`apps/e2e/tests/order-lines.spec.ts`**

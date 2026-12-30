@@ -500,7 +500,8 @@ export class InvoiceService extends Context.Service<
         priceUnitCode: string = part.priceUnitCode,
       ) {
         // As a sales order line for the same quantity, date, address and currency would be
-        // priced, per the line's price unit.
+        // priced, per the line's price unit; but only a price quoted for the quantity, as the
+        // form doesn't say when a price is another quantity's.
         const priced = yield* pricing.price({
           specVersionId: part.specVersionId,
           customerCode,
@@ -510,6 +511,7 @@ export class InvoiceService extends Context.Service<
           deliveryAddressId,
           priceUnitCode,
           currency,
+          quotedOnly: true,
         });
         const defaults: ManualInvoiceLineDefaults = {
           partId: part.id,

@@ -398,8 +398,7 @@ function ConvertForm({
   const orderBreak = breaks.find((b) => b.seq === orderSeq);
   const qty = parseWholeQuantity(orderQty) ?? 0;
   const qtyOk = qty > 0;
-  // Priced as order entry prices it: a quoted quantity takes its price, one between breaks
-  // only offers the break below.
+  // A quoted quantity takes its price; one between breaks only offers the break below.
   const quoted = qtyOk ? quotedPriceFor(breaks, qty) : null;
   const below = quoted?.below;
   const priceBreak = quoted?.exact ?? (belowFor === qty ? below : undefined);

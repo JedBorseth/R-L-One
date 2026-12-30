@@ -234,7 +234,8 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "Changes nothing: what a new line would cost. specNo and versionNo are from listOrderItems; " +
       "give the customerCode, quantity and deliveryAddressId, and otherQuantity when other lines of the " +
       "same order take the same item (one per ship-to, say): they share its price break. Returns the price proposed and " +
-      "where it comes from, the other prices on file, the minimum order value and the customer's " +
+      "where it comes from (when its fromQuantity is above orderQuantity, the quantity is below the " +
+      "first break and the price is that break's: tell the person to check it), the other prices on file, the minimum order value and the customer's " +
       "last order of it, and itemHistory: past complaints, returns and redo jobs of the item and " +
       "its last job's notes, which the person should hear about. Use it for every line before enterSalesOrder, and compare the price with " +
       "the one on the customer's PO.",

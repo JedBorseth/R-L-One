@@ -77,7 +77,7 @@ named in the window: they are not attached, so send them separately.
   [call-offs](call-offs.md) lists each delivery: its quantity, date and the customer's reference.
   Changing the schedule marks the acknowledgement **Changed since sent**.
 - **Ordered by** prints who placed the order, when the order says.
-- **Pallets for line 1 (estimate)** prints when the item has a price per pallet: the pallets the
+- **Pallets (estimate)** prints under each item that has a price per pallet: the pallets the
   quantity should take and what they come to. It says the final count is billed on the invoice, and
   it is not in the total.
 - A **Make only** line prints **Not billed** instead of a price, and is not in the total.

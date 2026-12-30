@@ -73,8 +73,8 @@ requote. Greyed while the quote still needs approval or AI checking.
    one-time charges added to the order's own. Then pick the **Price break**, the **Quantity**,
    **Required by** and the **Customer PO / reference**. **Required by** starts
    at today plus the sales [lead time](../general/lead-times.md), as in order entry. A quoted
-   quantity takes its quoted price. Between two breaks there is no quoted price, as in order
-   entry: for 2,000 on a quote for 1,000 and 5,000, click **Use quoted break of 1,000** or
+   quantity takes its quoted price. Between two breaks you choose:
+   for 2,000 on a quote for 1,000 and 5,000, click **Use quoted break of 1,000** or
    requote. A quantity under the smallest break can't be ordered from the quote. For a customer billed
    in US dollars the dialog shows the quote's C$ prices and says they will be converted. A
    warning shows when the customer wants a PO on every order and there is none, or when another of

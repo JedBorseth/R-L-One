@@ -1510,7 +1510,7 @@ needs `prices.view`.
   another while entering the line, or change it on the saved order, in the order's currency
   ([sales.md](sales.md), "Order entry"). Putting the line on
   another item or version at the new item's price takes its price per pallet too. The order's Charges
-  panel and the acknowledgement show `palletEstimate`: whole pallets of the line's quantity × the
+  panel and the acknowledgement (under each item) show `palletEstimate`: whole pallets of the line's quantity × the
   price, labelled an estimate and left out of the total. It is worked out when shown, so it follows
   an amended quantity. With no quantity per pallet it is the price alone.
 - **The invoice** (`DespatchService.palletCharges`). A despatch's invoice gets a "Pallets" charge

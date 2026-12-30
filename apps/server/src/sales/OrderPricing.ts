@@ -74,6 +74,9 @@ export const manualPrice = (price: number): LinePricing => ({
   row: null,
 });
 
+/** Which of an item's breaks to look for, against a quantity. */
+type BreakMatch = "exact" | "atOrBelow" | "above";
+
 const roundTo = (n: number, decimals: number) => Math.round(n * 10 ** decimals) / 10 ** decimals;
 
 /**
@@ -157,6 +160,11 @@ export interface PriceQuery {
    * rate. Omitted (or CAD) prices as before currencies: every break and band as it is.
    */
   readonly currency?: SaleCurrency;
+  /**
+   * Only a price quoted for the quantity: null rather than the nearest break's when nothing
+   * prices it. For a screen that can't say beside the price that it is another quantity's.
+   */
+  readonly quotedOnly?: boolean;
 }
 
 /**
@@ -170,18 +178,22 @@ export class OrderPricing extends Context.Service<
     /**
      * The price: the spec's break quoted for exactly the quantity, else the customer's band,
      * from the deliver-to list of the delivery address if it has one that applies, else from
-     * the default list (go-live questionnaire Q2 and S6, 2026-12-14). Null when neither
-     * prices the quantity; a $0 break or band counts as no price, so a price nobody filled in
-     * is never proposed. Per the query's price unit; the row keeps the price per piece.
+     * the default list (go-live questionnaire Q2 and S6, 2026-12-14). When neither prices the
+     * quantity, the nearest price on file: the highest break below it, else (below the first
+     * break) the first break's or band's, whose `row.fromQuantity` is then above the quantity
+     * (docs/departures.md, "A quantity between or below the breaks takes the nearest price").
+     * Null only when the item has no price at all; a $0 break or band counts as none, so a price
+     * nobody filled in is never proposed. Per the query's price unit; the row keeps the price
+     * per piece.
      *
-     * The quantity is `orderQuantity`. The line's own prices it when nothing prices that many, or
-     * when it is cheaper: sharing the order never costs a line its own break.
+     * The quantity is `orderQuantity`. The line's own prices it when it is cheaper: sharing the
+     * order never costs a line its own break.
      */
     readonly price: (query: PriceQuery) => Effect.Effect<PriceOnFile | null>;
     /**
      * `price` as `proposed`, and every price on file that covers the quantity: the customer's
-     * band, and the highest break at or below it (offered, never proposed unless exact), for
-     * `orderQuantity` first and then the line's own.
+     * band, and the highest break at or below it, for `orderQuantity` first and then the line's
+     * own. Below the first break, that one is offered too.
      */
     readonly options: (query: PriceQuery) => Effect.Effect<{
       readonly proposed: PriceOnFile | null;
@@ -269,7 +281,7 @@ export class OrderPricing extends Context.Service<
         specVersionId: number,
         quantity: number,
         asOf: string | null,
-        exact: boolean,
+        match: BreakMatch,
       ) =>
         sql`
           SELECT p.price::float8 AS price, p.increase_id AS "increaseId",
@@ -283,11 +295,18 @@ export class OrderPricing extends Context.Service<
                                       coalesce(${asOf}::date, current_date)) p
           WHERE b.spec_version_id = ${specVersionId} AND b.price_each IS NOT NULL
             AND p.price > 0
-            AND ${exact ? sql`b.quantity = ${quantity}` : sql`b.quantity <= ${quantity}`}
-          ORDER BY b.quantity DESC, b.seq LIMIT 1
+            AND ${
+              match === "exact"
+                ? sql`b.quantity = ${quantity}`
+                : match === "atOrBelow"
+                  ? sql`b.quantity <= ${quantity}`
+                  : sql`b.quantity > ${quantity}`
+            }
+          ORDER BY ${match === "above" ? sql`b.quantity` : sql`b.quantity DESC`}, b.seq LIMIT 1
         `.pipe(Effect.flatMap(decodePriced), Effect.map(first), Effect.orDie);
 
-      const band = (query: PriceQuery & { readonly partId: number }) => {
+      /** The band `query.quantity` falls in, or with `above` the first one past it. */
+      const band = (query: PriceQuery & { readonly partId: number }, above = false) => {
         // The customer's list in the sale's currency first. In another currency, else a
         // Canadian dollar one (converted); a Canadian dollar sale (or one at no rate, from
         // before orders had a currency) falls back to any list, as it always did.
@@ -309,28 +328,29 @@ export class OrderPricing extends Context.Service<
             AND cp.live
             AND (cp.delivery_address_id IS NULL
                  OR cp.delivery_address_id = ${query.deliveryAddressId}::int)
-            AND b.from_qty <= ${query.quantity} AND p.price > 0
+            AND ${above ? sql`b.from_qty > ${query.quantity}` : sql`b.from_qty <= ${query.quantity}`}
+            AND p.price > 0
             ${foreign === null ? sql`` : sql`AND cp.currency_code IN (${foreign}, 'CAD')`}
           ORDER BY cp.delivery_address_id IS NULL,
                    ${own === null ? sql`` : sql`cp.currency_code <> ${own},`}
-                   b.from_qty DESC, cp.id
+                   ${above ? sql`b.from_qty` : sql`b.from_qty DESC`}, cp.id
           LIMIT 1
         `.pipe(Effect.flatMap(decodePriced), Effect.map(first), Effect.orDie);
       };
 
       // Each prices the line at the break or band of `at` pieces: its own quantity, or all the
       // order takes. A lot price is still the line's own quantity's.
-      const bandPrice = (query: PriceQuery, per: number, at: number) =>
+      const bandPrice = (query: PriceQuery, per: number, at: number, above = false) =>
         query.partId === null
           ? Effect.succeed(null)
-          : band({ ...query, quantity: at, partId: query.partId }).pipe(
+          : band({ ...query, quantity: at, partId: query.partId }, above).pipe(
               Effect.map((row) => (row && inCurrency(row, query.currency)) ?? null),
               Effect.map((row) => row && pricedFrom(row, "band", per, query.quantity)),
             );
-      const breakPrice = (query: PriceQuery, per: number, at: number, exact: boolean) =>
+      const breakPrice = (query: PriceQuery, per: number, at: number, match: BreakMatch) =>
         query.specVersionId === null
           ? Effect.succeed(null)
-          : breakAt(query.specVersionId, at, query.asOf, exact).pipe(
+          : breakAt(query.specVersionId, at, query.asOf, match).pipe(
               Effect.map((row) => (row && inCurrency(row, query.currency)) ?? null),
               Effect.map((row) => row && pricedFrom(row, "break", per, query.quantity)),
             );
@@ -366,39 +386,68 @@ export class OrderPricing extends Context.Service<
           null,
         );
 
+      /**
+       * Below everything on file: the first break or band past the quantity, whichever starts
+       * nearer (of two the same, the break). Null when the item has no price.
+       */
+      const firstAbove = Effect.fn("OrderPricing.firstAbove")(function* (
+        query: PriceQuery,
+        per: number,
+        at: number,
+      ) {
+        const fromBreak = yield* breakPrice(query, per, at, "above");
+        const fromBand = yield* bandPrice(query, per, at, true);
+        if (fromBreak === null || fromBand === null) return fromBreak ?? fromBand;
+        return fromBand.row.fromQuantity < fromBreak.row.fromQuantity ? fromBand : fromBreak;
+      });
+
       const price = Effect.fn("OrderPricing.price")(function* (query: PriceQuery) {
         const per = yield* perValue(query.priceUnitCode);
-        const priced = yield* Effect.forEach(quantitiesOf(query), (at) =>
+        const quantities = quantitiesOf(query);
+        const priced = yield* Effect.forEach(quantities, (at) =>
           Effect.gen(function* () {
             return (
               (yield* ownListPrice(query, per, at)) ??
-              (yield* breakPrice(query, per, at, true)) ??
+              (yield* breakPrice(query, per, at, "exact")) ??
               (yield* bandPrice(query, per, at))
             );
           }),
         );
-        return cheapest(priced);
+        if (query.quotedOnly || priced[0] !== null) return cheapest(priced);
+        const together = quantities[0]!;
+        const nearest =
+          (yield* breakPrice(query, per, together, "atOrBelow")) ??
+          (yield* firstAbove(query, per, together));
+        return cheapest([nearest, ...priced]);
       });
 
       const options = Effect.fn("OrderPricing.options")(function* (query: PriceQuery) {
         const per = yield* perValue(query.priceUnitCode);
-        const priced = yield* Effect.forEach(quantitiesOf(query), (at) =>
+        const quantities = quantitiesOf(query);
+        const priced = yield* Effect.forEach(quantities, (at) =>
           Effect.gen(function* () {
             const fromBand = yield* bandPrice(query, per, at);
-            const fromBreak = yield* breakPrice(query, per, at, false);
+            const fromBreak = yield* breakPrice(query, per, at, "atOrBelow");
             const exact = fromBreak?.row.fromQuantity === at;
             const own = yield* ownListPrice(query, per, at);
             return {
               proposed: own ?? (exact ? fromBreak : fromBand),
+              below: fromBreak,
               options: [fromBreak, fromBand].filter((o) => o !== null),
             };
           }),
         );
         const same = (a: PriceOnFile, b: PriceOnFile) =>
           a.source === b.source && a.row.key === b.row.key && a.row.sub === b.row.sub;
-        const all = priced.flatMap((p) => p.options);
+        const together = priced[0]!;
+        const above =
+          together.proposed === null && together.below === null && !query.quotedOnly
+            ? yield* firstAbove(query, per, quantities[0]!)
+            : null;
+        const nearest = query.quotedOnly ? null : (together.below ?? above);
+        const all = [...priced.flatMap((p) => p.options), ...(above === null ? [] : [above])];
         return {
-          proposed: cheapest(priced.map((p) => p.proposed)),
+          proposed: cheapest([together.proposed ?? nearest, ...priced.map((p) => p.proposed)]),
           // Both quantities often fall in the same break or band: once is enough.
           options: all.filter((o, i) => all.findIndex((other) => same(o, other)) === i),
         };

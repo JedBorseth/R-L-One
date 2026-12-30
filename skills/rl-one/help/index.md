@@ -66,7 +66,7 @@ README: what the area is for, its screens and its words.
 - [A sales order](sales/sales-order-record.md): One order's lines and what has shipped, its line changes, call-offs, shipments, invoices, charges, details and status link, and what you can do to each line.
 - [Add a customer or prospect](sales/add-a-customer.md): Open a new trading account or prospect with its code, name, rep, buyer, tax code, currency, billing address and where its goods ship.
 - [Add and edit contacts](sales/customer-contacts.md): Keep the buyers, accounts and goods-in people at a customer, mark who gets which emails, and leave someone out of mailshots.
-- [Add lines to an open order](sales/add-lines-to-an-order.md): Put more items on an order already entered, priced and saved the same way as a new order.
+- [Add lines to an open order](sales/add-lines-to-an-order.md): Put more items on an order already entered, on the order's own page, priced and saved the same way as a new order.
 - [Add, edit, complete or delete a CRM task](sales/manage-a-crm-task.md): Raise a follow-up on an account or item, change it, close it with an outcome and the next step, or delete one raised by mistake.
 - [Amend an order line](sales/amend-an-order-line.md): Change an open line's quantity, due date or price, and choose whether its job and price follow.
 - [Cancel an order](sales/cancel-an-order.md): Cancel every open line of an order in one go, with its jobs, and decide what happens to stock already made and to POs raised for it.

@@ -29,7 +29,6 @@ const subPageNames: Partial<Record<keyof FileRoutesById, string>> = {
   "/_staff/quotes/$quoteNo_/print": "Print",
   "/_staff/orders/new": "New order",
   "/_staff/orders/$orderNo_/acknowledgement": "Acknowledgement",
-  "/_staff/orders/$orderNo_/add-lines": "Add lines",
   "/_staff/bookings_/print": "Outstanding jobs",
   "/_staff/production/print": "Print job sheets",
   "/_staff/production/$woNo_/print": "Job sheet",
@@ -131,10 +130,10 @@ const titleCase = (segment: string) => {
 
 /**
  * The trail for the current location, from the screen's section in `nav.ts` down to the
- * page: "Sales › Sales orders › Order 12 › Add lines". Every crumb but the last links, so
+ * page: "Sales › Sales orders › Order 12 › Acknowledgement". Every crumb but the last links, so
  * a sub-page leads back to its record, unless the record has no page of its own (a trip is
  * only a card on the trips board). Also gives the tab title, most specific part first
- * because tabs truncate: "Add lines · Order 12 · Sales orders · RL One" (on staging it ends
+ * because tabs truncate: "Acknowledgement · Order 12 · Sales orders · RL One" (on staging it ends
  * "RL One (Staging)").
  */
 export function useBreadcrumbs(): {

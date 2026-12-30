@@ -208,6 +208,32 @@ layer(testLayer(SalesOrderHandlers))("order line amendments and multi-line order
     }),
   );
 
+  it.effect("re-prices a line amended below the first break at the first break, and says so", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { specNo } = yield* setup;
+      const { line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        dueOn: day("2033-06-01"),
+      });
+      // Without the price list the first order started, only the quoted breaks price it.
+      yield* sql`UPDATE customer_prices SET live = false WHERE part_id = ${line.partId}`;
+      const lineId = line.id;
+      expect(yield* client.previewOrderLineAmendment({ lineId, quantity: 132 })).toMatchObject({
+        repricedPrice: 2,
+        repriceNote: "Below the first break of 500: check the price.",
+      });
+      const order = yield* client.amendOrderLine({
+        lineId,
+        quantity: 132,
+        priceOption: "reprice",
+      });
+      expect(order.lines[0]).toMatchObject({ quantity: 132, price: 2, priceSource: "break" });
+    }),
+  );
+
   it.effect("closes the line and order when the quantity comes down to what shipped", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
