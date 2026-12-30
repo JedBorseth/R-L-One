@@ -11,13 +11,25 @@ import { Fragment } from "react";
 import { EmptyMessage } from "@/components/app/page";
 import { BoardStatusLine, useBoardStatus } from "@/components/production/board-status";
 import { BoardStockFlag, boardGradeText } from "@/components/production/job-board";
+import { HoldLine } from "@/components/production/job-hold";
+import { holdText } from "@/components/production/job-hold-text";
 import { sampleText } from "@/components/production/job-sample";
 import { StepLine } from "@/components/production/job-step";
 import { shownStep, stepSentence } from "@/components/production/job-step-text";
+import { NoSpeedFlag } from "@/components/production/no-speed";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { CardMenu, focusRing, hours, LoadBar, useBoard, useDraggedItem, weekdayOf } from "./board";
+import {
+  CardMenu,
+  focusRing,
+  hiddenTitle,
+  hours,
+  LoadBar,
+  useBoard,
+  useDraggedItem,
+  weekdayOf,
+} from "./board";
 import { CrewSummary } from "./crew";
 import type { DragData, DropData } from "./dnd";
 import {
@@ -28,10 +40,12 @@ import {
   type Lane,
   type LaneDay,
   type Lanes,
+  machinesWithoutSpeed,
   type PlanItem,
   sheetText,
 } from "./model";
-import { CardDetails } from "./op-card";
+import { CardDetails, NoSpeedLine } from "./op-card";
+import { grabCard } from "./sensors";
 
 /**
  * The lanes board: one column per machine (its planning line, so the Jumbo's three sizes are one
@@ -135,6 +149,7 @@ function LaneView({ lane }: { readonly lane: Lane }) {
             </span>
           )}
         </span>
+        <NoSpeedFlag machines={machinesWithoutSpeed(lane.machines, lane.items)} />
         <CrewSummary
           machineCode={lane.code}
           crew={crew}
@@ -164,7 +179,7 @@ function LaneView({ lane }: { readonly lane: Lane }) {
         {hidden.length > 0 && (
           <span
             data-hidden-steps={hidden.length}
-            title={`Waiting for stock on order: job ${[...new Set(hidden.map((i) => i.woNo))].join(", ")}`}
+            title={`${hiddenTitle(board.hiddenWhy)}: job ${[...new Set(hidden.map((i) => i.woNo))].join(", ")}`}
             className="text-muted-foreground rounded-md border border-dashed px-2 py-1 text-[11px] tabular"
           >
             {hidden.length} hidden · {hours(hidden.reduce((sum, i) => sum + i.estimatedHours, 0))}h
@@ -253,12 +268,13 @@ function LaneCard({ item, lane }: { readonly item: PlanItem; readonly lane: Lane
             aria-label={[
               `Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${formatDate(item.plannedOn)}` : ""}`,
               stepSentence(item.step),
+              item.hold ? holdText(item.hold) : "",
             ]
               .filter(Boolean)
               .join(". ")}
             className={cn(
               "focus-visible:ring-ring/50 block w-full rounded-lg text-left outline-none focus-visible:ring-[3px]",
-              board.canMove && "cursor-grab touch-none active:cursor-grabbing",
+              board.canMove && grabCard,
               drag.isDragging && "opacity-35",
             )}
           >
@@ -381,6 +397,8 @@ export function LaneCardBody({
         {item.sheet && <span className="block">Sheet {sheetText(item.sheet)}</span>}
       </span>
       <StepLine step={item.step} className="mt-1 text-[11px]" />
+      <HoldLine hold={item.hold} className="mt-0.5 text-[11px]" />
+      <NoSpeedLine item={item} className="mt-0.5 text-[11px]" />
       {boardStatus && <BoardStatusLine status={boardStatus} className="mt-0.5 text-[11px]" />}
       {flags[0] && (
         <span className="text-critical-ink mt-1 block text-[10px] font-semibold tracking-wide uppercase">

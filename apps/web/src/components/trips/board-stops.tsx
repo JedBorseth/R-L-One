@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { grabCard } from "@/components/planning/sensors";
 import { poTypeLabels } from "@/components/purchasing/po-meta";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { CustomerPicker } from "@/components/quotes/quote-header";
@@ -251,7 +252,7 @@ export function StopCard({
         aria-label={`${TRIP_PICKUP_KIND_LABELS[stop.kind]}: ${title}`}
         className={cn(
           "focus-visible:ring-ring/50 block w-full rounded-lg text-left outline-none focus-visible:ring-[3px]",
-          canEdit && !fixed && "cursor-grab touch-none active:cursor-grabbing",
+          canEdit && !fixed && grabCard,
           drag.isDragging && "opacity-35",
         )}
       >

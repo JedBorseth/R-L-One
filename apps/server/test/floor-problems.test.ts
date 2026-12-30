@@ -115,6 +115,29 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("problems from the shop floor
     }),
   );
 
+  it.effect("alerts Admin, Manager and Production when nobody is set for the kind", () =>
+    Effect.gen(function* () {
+      const client = yield* makeClient;
+      const job = yield* newJob;
+      yield* staff("ZZ Fallback admin", ["admin"]);
+      yield* staff("ZZ Fallback manager", ["manager"]);
+      yield* staff("ZZ Fallback planner", ["production"]);
+      yield* staff("ZZ Fallback buyer", ["purchasing"]);
+      yield* client.setFloorProblemsOn({ machineCode: job.machine, on: true });
+      yield* client.setFloorProblemRecipients({ type: "quality", emails: [], roles: [] });
+
+      const { alerted } = yield* client.reportFloorProblem({
+        machineCode: job.machine,
+        operationId: job.operationId,
+        type: "quality",
+        stopped: false,
+      });
+      expect(new Set(alerted.filter((name) => name.startsWith("ZZ Fallback")))).toEqual(
+        new Set(["ZZ Fallback admin", "ZZ Fallback manager", "ZZ Fallback planner"]),
+      );
+    }),
+  );
+
   it.effect("alerts the people set for the kind, with the job, the kind and the photo", () =>
     Effect.gen(function* () {
       const client = yield* makeClient;

@@ -41,8 +41,8 @@ on that job. Buttons are sized for gloves, as everywhere on the tablet.
 
 Setup › Machines, **Who is alerted**: one row per kind, each set to people (anyone who has signed
 in), roles, or both (`setFloorProblemRecipients`, `floor_problem_recipients`). With nobody set,
-the **managers** are alerted, so a problem never goes unheard. Nobody whose roles can't open jobs
-is alerted, nor a disabled account. Whoever reported it is told too if they are set for that
+everyone with the **Admin, Manager or Production** role is alerted, so a problem never goes
+unheard. Nobody whose roles can't open jobs is alerted, nor a disabled account. Whoever reported it is told too if they are set for that
 kind.
 
 The alert is an ordinary notification of the new kind `problem` ([notifications.md](notifications.md)):

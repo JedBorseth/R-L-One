@@ -30,7 +30,8 @@ kind of problem. Press **Change** to pick:
 - **People**: type a name or email and press **Add**. They must have signed in to RL One once.
 - **Everyone with the role**: tick roles, such as Purchasing / Stores for board problems.
 
-With nobody set for a kind, the **managers** are alerted, so nothing goes unheard. Someone whose
+With nobody set for a kind, everyone with the **Admin**, **Manager** or **Production / Planning**
+role is alerted, so nothing goes unheard. Someone whose
 roles can't open jobs is never alerted.
 
 Suggested to start: Board → Purchasing; Die and Print plate → whoever handles tooling; Machine →

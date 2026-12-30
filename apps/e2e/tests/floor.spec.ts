@@ -572,6 +572,23 @@ test("leaves a step whose time is entered by hand to the office", async ({ page,
   await expect(page.getByRole("button", { name: /Start run/ })).toHaveCount(0);
 });
 
+test("won't start a job the office put on hold, and says why", async ({ page, request }) => {
+  const { woNo, machineCode } = await floorJob(request);
+  await rpc(request, "holdWorksOrder", { woNo, reason: "ZZ wrong board came in" });
+  await page.goto(`/floor?machine=${machineCode}`);
+  const list = toRun(page);
+  await expect(list).toContainText("ZZ wrong board came in");
+  await list
+    .getByRole("button")
+    .filter({ hasText: String(woNo) })
+    .click();
+  await expect(page.getByRole("heading", { name: "Can't start this job" })).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "This job is on hold: ZZ wrong board came in." }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Start (setup|run)/ })).toHaveCount(0);
+});
+
 test("times multi-op steps beside each other on one machine", async ({ page, request }) => {
   const first = await floorJob(request);
   const second = await floorJob(request);

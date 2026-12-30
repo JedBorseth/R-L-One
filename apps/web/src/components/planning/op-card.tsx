@@ -10,15 +10,44 @@ import {
   useBoardStatus,
 } from "@/components/production/board-status";
 import { BoardStockFlag, boardSummaryText } from "@/components/production/job-board";
+import { HoldLine } from "@/components/production/job-hold";
+import { holdText } from "@/components/production/job-hold-text";
 import { sampleText } from "@/components/production/job-sample";
 import { StepLine } from "@/components/production/job-step";
 import { shownStep, stepSentence } from "@/components/production/job-step-text";
 import { formatCompact, formatDate, formatInteger, formatNumber } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { cn } from "@/lib/utils";
-import { dueIn, type Flag, fitWarning, flagLabel, flagsOf, type PlanItem } from "./model";
+import {
+  dueIn,
+  type Flag,
+  fitWarning,
+  flagLabel,
+  flagsOf,
+  hasNoSpeed,
+  type PlanItem,
+} from "./model";
 
 const hours = (value: number) => `${formatNumber(Math.round(value * 10) / 10)}h`;
+
+/** On a card whose run counts no hours, for its machine or step has no speed. */
+export function NoSpeedLine({
+  item,
+  className,
+}: {
+  readonly item: PlanItem;
+  readonly className?: string;
+}) {
+  if (!hasNoSpeed(item)) return null;
+  return (
+    <span
+      className={cn("text-warning-ink block truncate font-medium", className)}
+      title="The step has no run speed, so its hours are setup only"
+    >
+      No speed set
+    </span>
+  );
+}
 
 /** The coloured edge: red when something is wrong, blue once started, amber when planned. */
 function Edge({ item, flags }: { readonly item: PlanItem; readonly flags: ReadonlyArray<Flag> }) {
@@ -93,6 +122,8 @@ export function BoardCard({
         {item.customerName ?? "Stock"}
       </span>
       <StepLine step={item.step} className="mt-0.5" />
+      <HoldLine hold={item.hold} className="text-[10px] leading-tight" />
+      <NoSpeedLine item={item} className="text-[10px] leading-tight" />
       {board && <BoardStatusLine status={board} className="text-[10px] leading-tight" />}
       {flags[0] && (
         <span className="text-critical-ink mt-0.5 block text-[10px] font-semibold tracking-wide uppercase">
@@ -181,6 +212,8 @@ export function DrawerCard({
         title={stepSentence(item.step)}
         className="mt-1 text-[11px]"
       />
+      <HoldLine hold={item.hold} className="mt-1 text-[11px]" />
+      <NoSpeedLine item={item} className="mt-1 text-[11px]" />
       {board && <BoardStatusLine status={board} className="mt-1 text-[11px] font-medium" />}
       {item.misfits.length > 0 && (
         <span
@@ -234,6 +267,20 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
       {item.dateLocked ? " · locked" : ""}
     </div>,
   ];
+  if (item.hold) {
+    rows.push(
+      <div key="hold" className="font-semibold">
+        {holdText(item.hold)}
+      </div>,
+    );
+  }
+  if (hasNoSpeed(item)) {
+    rows.push(
+      <div key="speed" className="opacity-90">
+        No run speed set for this step, so its hours are setup only
+      </div>,
+    );
+  }
   const step = stepSentence(item.step);
   if (step) {
     rows.push(

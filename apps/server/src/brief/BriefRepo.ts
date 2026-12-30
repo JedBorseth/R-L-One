@@ -16,6 +16,7 @@ import {
   BUSINESS_TIME_ZONE,
   type IsoDate,
   JobBoard,
+  type JobsAtRisk,
   type OperationsBrief,
   type OperationsBriefInput,
   type StaffUser,
@@ -120,6 +121,8 @@ export class BriefRepo extends Context.Service<
       user: StaffUser,
       input: OperationsBriefInput,
     ) => Effect.Effect<OperationsBrief>;
+    /** The brief's late jobs on their own: those that will be, and those that are. */
+    readonly jobsAtRisk: (input: OperationsBriefInput) => Effect.Effect<JobsAtRisk>;
   }
 >()("rl-one/brief/BriefRepo") {
   static readonly layer = Layer.effect(
@@ -206,6 +209,8 @@ export class BriefRepo extends Context.Service<
       const finishingLate = Effect.fn("BriefRepo.finishingLate")(function* (
         asOf: IsoDate,
         limit: number,
+        /** Leaves out jobs already overdue. */
+        notYetDue = false,
       ) {
         const rows = yield* sql`
           WITH hit AS (
@@ -218,6 +223,7 @@ export class BriefRepo extends Context.Service<
               ORDER BY o.planned_on DESC, o.seq DESC LIMIT 1
             ) f
             WHERE ${sql.literal(OUTSTANDING)}
+              ${notYetDue ? sql`AND w.due_on >= ${asOf}::date` : sql``}
             ORDER BY overdue, days DESC, w.wo_no LIMIT ${limit}
           )
           SELECT hit.total, ${sql.literal(JOB_COLUMNS)},
@@ -443,7 +449,17 @@ export class BriefRepo extends Context.Service<
         return { asOf, nextWorkingDay, ...sections };
       });
 
-      return BriefRepo.of({ brief });
+      const jobsAtRisk = Effect.fn("BriefRepo.jobsAtRisk")(function* ({
+        asOf,
+        limit = BRIEF_ROWS,
+      }: OperationsBriefInput) {
+        return yield* Effect.all(
+          { willBeLate: finishingLate(asOf, limit, true), overdue: overdueJobs(asOf, limit) },
+          { concurrency: "unbounded" },
+        );
+      });
+
+      return BriefRepo.of({ brief, jobsAtRisk });
     }),
   );
 }

@@ -19,6 +19,7 @@ import {
   CalendarClockIcon,
   CheckIcon,
   CircleCheckIcon,
+  CirclePauseIcon,
   ClipboardListIcon,
   FileCheckIcon,
   FileTextIcon,
@@ -51,6 +52,7 @@ import { CustomerLink, DespatchLink, OrderRef, SpecLink } from "@/components/lin
 import { OutdatedVersionNotices } from "@/components/orders/item-version-notices";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
+import { noSpeedWork } from "@/components/planning/model";
 import { JobBoardBadge } from "@/components/production/board-status";
 import { BookProductionDialog, isBookable } from "@/components/production/book-production-dialog";
 import { BookToStockDialog, ToBookToStock } from "@/components/production/book-to-stock-dialog";
@@ -69,6 +71,7 @@ import {
   PalletsTable,
   ReceiptsTable,
 } from "@/components/production/job-detail-tables";
+import { HoldJobDialog, JobHoldNotice } from "@/components/production/job-hold";
 import { JobInksPanel } from "@/components/production/job-inks";
 import {
   EditBookingDialog,
@@ -87,6 +90,7 @@ import { SampleBadge, sampleText } from "@/components/production/job-sample";
 import { JobStatusTable } from "@/components/production/job-status-table";
 import { JobTrimPanel } from "@/components/production/job-trim-panel";
 import { nextJobStep } from "@/components/production/next-job-step";
+import { NoSpeedNotice } from "@/components/production/no-speed";
 import { ReconcileJobDialog, ReconciliationsPanel } from "@/components/production/reconcile-job";
 import {
   AddOperationDialog,
@@ -204,6 +208,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [editOpen, setEditOpen] = useState(false);
   const [replanOpen, setReplanOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [holdOpen, setHoldOpen] = useState(false);
   const [editingBooking, setEditingBooking] = useState<ProductionBooking | null>(null);
   const [returningIssue, setReturningIssue] = useState<MaterialIssue | null>(null);
   const [assembleOpen, setAssembleOpen] = useState(false);
@@ -264,6 +269,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const canEditJob = canCall("updateWorksOrder") && outstanding;
   const canReplanJob = canCall("replanWorksOrder") && canReplan(job) && bought === undefined;
   const canCancelJob = canCall("cancelWorksOrder") && canCancel(job);
+  const canHold = canCall("holdWorksOrder") && outstanding;
   // A job still needing board can go to whoever decides where it comes from.
   const canSendForDecision =
     canSendForBoardDecision(user.permissions) &&
@@ -312,8 +318,18 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
     canMarkPrinted ||
     canEditJob ||
     canReplanJob ||
+    canHold ||
     canReconcile ||
     canCancelJob;
+
+  // Steps still to run here with no speed count no run hours in the plan.
+  const noSpeed = outstanding
+    ? noSpeedWork(
+        job.operations
+          .filter((op) => op.completedAt === null && op.outsideProcessCode === null)
+          .map((op) => ({ ...op, remainingQty: op.plannedQty - op.bookedQty - op.scrappedQty })),
+      )
+    : [];
 
   const openItem = (
     <Link
@@ -393,6 +409,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
               Job <span className="font-mono">{job.woNo}</span>
             </span>
             <WorksOrderStatusBadge status={job.status} />
+            {job.hold && <StatusBadge tone="critical">On hold</StatusBadge>}
             <SampleBadge sample={job.sample} />
             <JobBoardBadge woNo={job.woNo} />
             <ItemFlags ids={job.flagIds} labelled />
@@ -519,6 +536,12 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                       Re-plan dates
                     </DropdownMenuItem>
                   )}
+                  {canHold && (
+                    <DropdownMenuItem onSelect={() => setHoldOpen(true)}>
+                      <CirclePauseIcon />
+                      {job.hold ? "Change hold reason" : "Put job on hold"}
+                    </DropdownMenuItem>
+                  )}
                   {canReconcile && (
                     <DropdownMenuItem onSelect={() => setReconcileOpen(true)}>
                       <ScaleIcon />
@@ -542,6 +565,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       />
 
       <RunningTimers woNo={job.woNo} />
+      <JobHoldNotice job={job} />
 
       {job.jobSheetVoidNote !== "" && job.jobSheetPrintedAt === null && outstanding && (
         <div
@@ -701,6 +725,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           )
         }
       >
+        <NoSpeedNotice work={noSpeed} className="mb-3" />
         <JobStatusTable
           job={job}
           onBook={openBook}
@@ -866,6 +891,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       <EditJobDialog job={job} open={editOpen} onOpenChange={setEditOpen} />
       <ReplanJobDialog job={job} open={replanOpen} onOpenChange={setReplanOpen} />
       <CancelJobDialog job={job} open={cancelOpen} onOpenChange={setCancelOpen} />
+      <HoldJobDialog job={holdOpen ? job : null} onClose={() => setHoldOpen(false)} />
 
       <EditBookingDialog
         job={job}

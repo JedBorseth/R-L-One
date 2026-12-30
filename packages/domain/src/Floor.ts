@@ -17,7 +17,7 @@ import {
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard } from "./JobBoard.ts";
-import { JobStep, ProductionBooking, WorksOrderStatus } from "./Production.ts";
+import { JobHold, JobStep, ProductionBooking, WorksOrderStatus } from "./Production.ts";
 import { JobSample } from "./Spec.ts";
 
 /**
@@ -116,6 +116,8 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   description: Schema.String,
   /** The sample the job makes; null (or absent) for every other job. */
   sample: Schema.optionalKey(Schema.NullOr(JobSample)),
+  /** Why the job is on hold, so it can't be started; null (or absent) when it is not. */
+  hold: Schema.optionalKey(Schema.NullOr(JobHold)),
   /** The job's earlier operation still to do, if any. */
   previousMachineCode: Schema.NullOr(Schema.String),
   /**

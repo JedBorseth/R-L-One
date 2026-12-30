@@ -4,16 +4,12 @@ import {
   DndContext,
   type DragEndEvent,
   DragOverlay,
-  KeyboardSensor,
   MeasuringStrategy,
-  PointerSensor,
   pointerWithin,
   rectIntersection,
   useDndContext,
   useDraggable,
   useDroppable,
-  useSensor,
-  useSensors,
 } from "@dnd-kit/core";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
@@ -56,7 +52,8 @@ import {
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DespatchLink } from "@/components/links";
-import { planningKeyboardCoordinates, shownRects } from "@/components/planning/dnd";
+import { shownRects } from "@/components/planning/dnd";
+import { grabCard, useCardSensors } from "@/components/planning/sensors";
 import {
   AddStopButton,
   PoPickupDialog,
@@ -472,10 +469,7 @@ export function DeliveryBoardView({
 
   const days = board.days;
   const daySet = useMemo(() => new Set<string>(days), [days]);
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: planningKeyboardCoordinates }),
-  );
+  const sensors = useCardSensors();
 
   const shownPlace = (c: DeliveryCard) => pendingPlaces.get(cardKey(c)) ?? placeOf(c, daySet);
   /** Where a stop shows, counting a move the board has not caught up with. */
@@ -1876,7 +1870,7 @@ export function DeliveryCardView({
         aria-label={`Order ${orderText(card)} for ${card.customerName}, due ${formatDate(card.dueOn)}`}
         className={cn(
           "focus-visible:ring-ring/50 block w-full rounded-lg text-left outline-none focus-visible:ring-[3px]",
-          board.canEdit && !fixed && "cursor-grab touch-none active:cursor-grabbing",
+          board.canEdit && !fixed && grabCard,
           drag.isDragging && "opacity-35",
         )}
       >
@@ -2122,7 +2116,7 @@ export function NoteCard({
         aria-label={`Note: ${note.body}`}
         className={cn(
           "focus-visible:ring-ring/50 block w-full rounded-lg text-left outline-none focus-visible:ring-[3px]",
-          board.canEdit && "cursor-grab touch-none active:cursor-grabbing",
+          board.canEdit && grabCard,
           drag.isDragging && "opacity-35",
         )}
       >

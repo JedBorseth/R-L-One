@@ -143,7 +143,7 @@ export class FloorProblemPerson extends Schema.Class<FloorProblemPerson>("FloorP
 
 /**
  * Who is alerted about a kind of problem: these people, and everyone holding one of these
- * roles. With nobody set, managers are.
+ * roles. With nobody set, everyone with the Admin, Manager or Production role is.
  */
 export class FloorProblemRecipients extends Schema.Class<FloorProblemRecipients>(
   "FloorProblemRecipients",

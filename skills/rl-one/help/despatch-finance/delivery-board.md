@@ -75,7 +75,8 @@ between Table, Board and Trips keeps it.
 The lanes run on past the right of the screen. Their scroll bar is at the top of the board,
 under the filters, and at the bottom of the screen, and both stay in view however far down
 the lanes go: drag either one to slide the board sideways. Shift with the mouse wheel, or a
-sideways swipe on a trackpad, also slides it.
+sideways swipe on a trackpad, also slides it. **On a tablet**, swipe over the cards to scroll;
+to drag a card, hold your finger on it for a moment, then move it.
 
 ## Steps
 

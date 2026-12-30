@@ -234,7 +234,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       wo_no sales_order_line_id part_id quantity due_on status job_notes special_requirements
       job_sheet_printed_at completed_at created_by kit_wo_no completion_reason auto_completed
       board_required_on board_no_overage board_overage_pct spec_sample_id
-      board_issue_completed_at job_sheet_void_note roll_waste_ft
+      board_issue_completed_at job_sheet_void_note roll_waste_ft held_at held_by hold_reason
     `),
     cost: fields("unit_cost"),
   },

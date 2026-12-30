@@ -296,6 +296,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `pageBookings` | `listBookings` a page at a time with no cap ([paging](#paged-lists)). |
 | `issueMaterial`, `reverseMaterialIssue` | Issue board to a job from its stock as a whole (the job's own sheets first, then free ones oldest PO first; one issue row per lot it came off, each with its PO), from one PO lot (`fromPoRef`, as on the load tag) or from one named pallet; or return an issue to the lot (and PO) it came from. |
 | `completeOperation`, `completeWorksOrder`, `reopenWorksOrder`, `cancelWorksOrder` | Close out operations and jobs, and reopen a complete job. |
+| `holdWorksOrder`, `releaseWorksOrder` | Put an open job on hold with a reason, so no timer is started or resumed on it, and take it off again. Its plan stays, and the office can still book it. |
 
 ### Production plan: `ProductionPlanRpcs`
 
@@ -469,7 +470,7 @@ Beyond the old system (Trello card 118; [floor-problems.md](floor-problems.md)).
 | `listFloorProblems` | The office list: problems not fixed yet (stopped machines first, then the longest waiting), those fixed in the last 30 days, or one job's. |
 | `answerFloorProblem` | Seen or Fixed, with a short reply the tablet shows. Anyone who sees jobs may answer. |
 | `floorProblemSettings`, `setFloorProblemsOn` | Which planning lines take problem reports, and turning one on or off (Setup › Machines). |
-| `setFloorProblemRecipients` | Who each kind of problem alerts: people and roles. With nobody set, the managers. |
+| `setFloorProblemRecipients` | Who each kind of problem alerts: people and roles. With nobody set, everyone with the Admin, Manager or Production role. |
 
 ### Stock: `StockRpcs`
 
@@ -997,6 +998,7 @@ the same answer. No money and no contact details. Claude's connector offers it
 | RPC | What |
 | --- | --- |
 | `operationsBrief` | The plant's next working day; the caller's CRM tasks (overdue, due today, completed in the last 7 days); overdue jobs; plan flags (jobs planned to finish after they are due, machines past their hours or closed on a day with work in the next 14 days); jobs planned by the next working day whose board isn't here; deliveries due in the next 7 days short of stock or on no trip; overdue PO lines; job sheets to print by the next working day. Each list counts everything and holds the first 50 rows (`limit` for fewer). A section is null for staff without its `view` permission (`BRIEF_PERMISSIONS`). |
+| `jobsAtRisk` | The brief's late jobs on their own, for the At risk panel (Dashboard and Planning): outstanding jobs not late yet with a step planned after their due date, most days late first, and those already overdue. Each list counts everything and holds the first 50 rows. |
 
 ### Production reports: `ProductionReportRpcs`
 

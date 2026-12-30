@@ -32,14 +32,24 @@ import { ArrearsButton } from "@/components/planning/arrears";
 import { boardCsv } from "@/components/planning/export";
 import { FloorNoticesButton } from "@/components/planning/floor-notices";
 import { JobsWithoutRoute } from "@/components/planning/jobs-without-route";
-import { isMonday, mondayOf } from "@/components/planning/model";
+import {
+  fromScheduled,
+  fromUnplanned,
+  isMonday,
+  mondayOf,
+  noSpeedWork,
+  readyToRun,
+} from "@/components/planning/model";
+import { MoveStepsButton } from "@/components/planning/move-steps";
 import { OnOrderCount, OnOrderView } from "@/components/planning/on-order";
 import {
   type HiddenWork,
   type PlanningLayout,
   PlanningWorkspace,
 } from "@/components/planning/workspace";
-import { BoardStatusProvider } from "@/components/production/board-status";
+import { AtRiskPanel } from "@/components/production/at-risk";
+import { BoardStatusProvider, useBoardStatuses } from "@/components/production/board-status";
+import { NoSpeedNotice } from "@/components/production/no-speed";
 import { RunningTimers } from "@/components/production/running-timers";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Button } from "@/components/ui/button";
@@ -78,6 +88,8 @@ const planningSearch = searchParams({
   view: literal(["on-order"]),
   /** Jobs waiting for stock on order are left off the board. */
   hideWaiting: boolean,
+  /** Only jobs ready to run: not held, board in stock, die, plates and ink in. */
+  ready: boolean,
   /** `calendar`: machines by days, a week at a time; omitted = the lanes (a column per machine). */
   layout: literal(["calendar"]),
   /** A job to pick out on the board and in the drawer (Open in Planning on the job page). */
@@ -175,6 +187,7 @@ function PlanningTabs() {
             <BoardStatusProvider>
               <PlanningView />
             </BoardStatusProvider>
+            <AtRiskPanel quiet />
             <JobsWithoutRoute />
             <OutworkPanel
               filter={{ openOnly: true }}
@@ -218,7 +231,27 @@ function PlanningView() {
   );
   const waitingJobs =
     hideWaiting && AsyncResult.isSuccess(onOrderResult) ? onOrderResult.value?.waitingJobs : null;
-  const hiddenJobs = useMemo(() => (waitingJobs ? new Set(waitingJobs) : noJobs), [waitingJobs]);
+  const boardStatuses = useBoardStatuses();
+  const readyOnly = search.ready === true && boardStatuses.state !== "off";
+  const items = useMemo(
+    () => [
+      ...(AsyncResult.isSuccess(scheduleResult)
+        ? scheduleResult.value.operations.filter((o) => o.completedAt === null).map(fromScheduled)
+        : []),
+      ...(AsyncResult.isSuccess(unplannedResult) ? unplannedResult.value.map(fromUnplanned) : []),
+    ],
+    [scheduleResult, unplannedResult],
+  );
+  const hiddenJobs = useMemo(() => {
+    const notReady =
+      readyOnly && boardStatuses.state === "ready"
+        ? items.filter((i) => !readyToRun(i, boardStatuses.byJob.get(i.woNo))).map((i) => i.woNo)
+        : [];
+    return waitingJobs || notReady.length > 0
+      ? new Set([...(waitingJobs ?? []), ...notReady])
+      : noJobs;
+  }, [waitingJobs, readyOnly, boardStatuses, items]);
+  const noSpeed = useMemo(() => noSpeedWork(items), [items]);
   const applyMoves = useAtomSet(applyPlanMovesAtom, { mode: "promiseExit" });
   // What-if (OrderlineBOX's What If): moves are kept here and the board shows the plan they
   // would make, worked out by the server without saving, until they are saved or thrown away.
@@ -307,6 +340,12 @@ function PlanningView() {
       replace: true,
     });
 
+  const setReadyOnly = (ready: boolean) =>
+    navigate({
+      search: (prev) => ({ ...prev, ready: ready ? true : undefined }),
+      replace: true,
+    });
+
   const toolbar = (
     <div className="contents">
       <ToggleGroup
@@ -380,7 +419,24 @@ function PlanningView() {
           Hide jobs waiting for stock
         </label>
       )}
+      {boardStatuses.state !== "off" && (
+        <label
+          htmlFor="planning-ready"
+          title="Not on hold, board in stock or issued, and no die, plates or ink still to come"
+          className="text-muted-foreground hidden items-center gap-2 text-xs font-medium sm:flex"
+        >
+          <Checkbox
+            id="planning-ready"
+            checked={readyOnly}
+            onCheckedChange={(v) => setReadyOnly(v === true)}
+          />
+          Ready to run only
+        </label>
+      )}
       <ArrearsButton today={today} />
+      {AsyncResult.isSuccess(machinesResult) && (
+        <MoveStepsButton today={today} machines={machinesResult.value} disabled={whatIf !== null} />
+      )}
       <Button
         variant={whatIf === null ? "outline" : "secondary"}
         size="sm"
@@ -501,6 +557,7 @@ function PlanningView() {
         confirmLabel="Discard"
         onConfirm={discardWhatIf}
       />
+      <NoSpeedNotice work={noSpeed} />
       {focus !== null && (
         <div
           role="status"
@@ -602,23 +659,49 @@ function PlanningView() {
         weeks={weeks}
         layout={layout}
         hiddenJobs={hiddenJobs}
+        hiddenWhy={
+          !readyOnly
+            ? "waiting for stock on order"
+            : hideWaiting
+              ? "waiting for stock on order, or not ready to run"
+              : "not ready to run"
+        }
         focus={focus}
         notice={
-          hideWaiting
+          readyOnly
             ? (hidden) => (
-                <HiddenNotice
+                <ReadyNotice
                   hidden={hidden}
                   state={
-                    waitingJobs
+                    boardStatuses.state === "ready"
                       ? "ready"
-                      : AsyncResult.isFailure(onOrderResult)
+                      : boardStatuses.state === "failed"
                         ? "failed"
                         : "loading"
                   }
-                  onShow={() => void setHideWaiting(false)}
+                  onShow={() =>
+                    void navigate({
+                      search: (prev) => ({ ...prev, ready: undefined, hideWaiting: undefined }),
+                      replace: true,
+                    })
+                  }
                 />
               )
-            : undefined
+            : hideWaiting
+              ? (hidden) => (
+                  <HiddenNotice
+                    hidden={hidden}
+                    state={
+                      waitingJobs
+                        ? "ready"
+                        : AsyncResult.isFailure(onOrderResult)
+                          ? "failed"
+                          : "loading"
+                    }
+                    onShow={() => void setHideWaiting(false)}
+                  />
+                )
+              : undefined
         }
         refreshing={
           scheduleResult.waiting ||
@@ -636,6 +719,51 @@ function PlanningView() {
           </div>
         }
       />
+    </div>
+  );
+}
+
+/** What "Ready to run only" leaves off the board, and what ready means. */
+function ReadyNotice({
+  hidden,
+  state,
+  onShow,
+}: {
+  readonly hidden: HiddenWork;
+  readonly state: "loading" | "failed" | "ready";
+  readonly onShow: () => void;
+}) {
+  return (
+    <div
+      role="status"
+      aria-label="Jobs hidden"
+      className="bg-info-soft text-info-ink mx-5 mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-3 py-2 text-xs"
+    >
+      <span>
+        {state === "loading" ? (
+          "Finding the jobs ready to run…"
+        ) : state === "failed" ? (
+          "Couldn't work out which jobs are ready to run, so every job shows."
+        ) : hidden.jobs === 0 ? (
+          "Every job here is ready to run, so nothing is hidden."
+        ) : (
+          <>
+            <span className="font-semibold">
+              {hidden.jobs} job{hidden.jobs === 1 ? "" : "s"} hidden ({hidden.steps} step
+              {hidden.steps === 1 ? "" : "s"}), not ready to run:
+            </span>{" "}
+            on hold, short of board, or waiting for a die, plates or ink. Their hours still count in
+            every total.
+          </>
+        )}
+      </span>
+      <button
+        type="button"
+        onClick={onShow}
+        className="font-medium underline-offset-4 hover:underline"
+      >
+        Show every job
+      </button>
     </div>
   );
 }

@@ -798,6 +798,55 @@ layer(
     }),
   );
 
+  it.effect("starts nothing on a job on hold, but lets what was running finish", () =>
+    Effect.gen(function* () {
+      const { floor, production, woNo, m1, op, operatorCode, reload } = yield* newJob();
+      const start = (kind: "setup" | "run") =>
+        floor.startTimer({ machineCode: m1, operationId: op(m1), kind, operatorCode });
+      const setup = yield* start("setup");
+      yield* production.holdWorksOrder({ woNo, reason: "Customer is changing the print" });
+
+      // The tablet has the reason to show.
+      const seen = yield* floor.floorJob({ machineCode: m1, woNo });
+      expect(seen.hold).toMatchObject({ reason: "Customer is changing the print", heldOn: today });
+      const refusal = {
+        _tag: "InvalidState",
+        message: "job is on hold: Customer is changing the print",
+      };
+      // The setup can be stopped, or go down, but not go on to a run or be taken up again.
+      const run = floor.stopTimer({ timerId: setup.id, next: { kind: "run" } });
+      expect(yield* run.pipe(Effect.flip)).toMatchObject(refusal);
+      yield* floor.pauseTimer({ timerId: setup.id });
+      expect(yield* floor.resumeTimer({ timerId: setup.id }).pipe(Effect.flip)).toMatchObject(
+        refusal,
+      );
+      yield* floor.stopTimer({ timerId: setup.id });
+      expect(yield* start("run").pipe(Effect.flip)).toMatchObject(refusal);
+      // The office can still book what was made.
+      yield* production.bookProduction({ operationId: op(m1), goodQty: 10, operatorCode });
+
+      const released = yield* production.releaseWorksOrder({ woNo });
+      expect(released.hold).toBeNull();
+      const running = yield* start("run");
+      // Held in the middle of a run, a count is still booked and the run carries on.
+      yield* production.holdWorksOrder({ woNo, reason: "ZZ again" });
+      const counted = yield* floor.stopTimer({
+        timerId: running.id,
+        goodQty: 5,
+        next: { kind: "run" },
+      });
+      expect(counted.next?.kind).toBe("run");
+      yield* floor.discardTimer({ timerId: counted.next!.id });
+
+      // Completing leaves nothing on hold, and reopening doesn't bring the hold back.
+      yield* production.completeWorksOrder({ woNo, reason: "ZZ done" });
+      expect((yield* reload()).hold).toBeNull();
+      const late = production.holdWorksOrder({ woNo, reason: "ZZ too late" });
+      expect(yield* late.pipe(Effect.flip)).toMatchObject({ message: "job is complete" });
+      expect((yield* production.reopenWorksOrder({ woNo })).hold).toBeNull();
+    }),
+  );
+
   it.effect("stops a timer for now and books its time with the next one on the step", () =>
     Effect.gen(function* () {
       const { sql, floor, woNo, m1, op, operatorCode, reload, backdate } = yield* newJob();

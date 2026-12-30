@@ -195,7 +195,8 @@ When a shop floor tablet reports a problem ([floor-problems.md](floor-problems.m
 set for that kind of problem on Setup › Machines are told ("Problem reported on Job 1234 · AOL"),
 with the kind, whether the machine is stopped, the operator, the board's supplier and PO or the
 die's or plate's number, whether there is a photo, and the note. It opens the problem on Shop
-floor problems, ready to answer. With nobody set for a kind, the managers are told. Someone who
+floor problems, ready to answer. With nobody set for a kind, everyone with the Admin,
+Manager or Production role is told. Someone who
 can't open jobs isn't. **Problems on the shop floor** is its own row in the settings.
 
 ## Quote approvals
