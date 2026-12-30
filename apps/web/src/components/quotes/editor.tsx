@@ -202,7 +202,16 @@ export function QuoteEditor({
   const [conflict, setConflict] = useState<Quote | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [dialog, setDialog] = useState<
-    "won" | "lost" | "convert" | "delete" | "send" | "requote" | "submit" | "type" | "takeBack" | null
+    | "won"
+    | "lost"
+    | "convert"
+    | "delete"
+    | "send"
+    | "requote"
+    | "submit"
+    | "type"
+    | "takeBack"
+    | null
   >(() => {
     if (opens === "requote") {
       return access.canCall("requoteQuote") && quote.status !== "draft" && !quote.replacedBy
