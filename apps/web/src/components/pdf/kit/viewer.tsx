@@ -4,13 +4,11 @@ import { DocumentSkeleton } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 
 /**
- * Showing a PDF made in the browser on a print page: the PDF made again whenever what it
- * prints changes (`usePdf`), shown in the browser's own PDF viewer (`PdfFrame`), with Print
- * (the PDF, not the page: `usePdfFrame`) and Download (`DownloadPdf`). The quote's view
- * (components/quotes/pdf/quote-pdf-view.tsx) works the same way.
- *
- * This module holds no react-pdf: a page passes `make`, which `import()`s the renderer, so
- * react-pdf loads only when a PDF is made.
+ * A PDF on a print page, in the browser: made from the page's data (`usePdf`), shown in the
+ * browser's own PDF viewer (`PdfFrame`), saved (`DownloadPdfButton`) and printed (`usePdfPrint`
+ * with the page's `PrintButton`). The quote's copy (components/quotes/pdf/quote-pdf-view.tsx)
+ * works the same way. React only: react-pdf itself stays behind the `make` the page passes,
+ * which should `import()` it.
  */
 
 /** A made PDF: its bytes and how many pages it took. */
@@ -24,78 +22,67 @@ export type PdfState =
   | ({ readonly status: "ready"; readonly url: string } & PdfMade)
   | { readonly status: "failed"; readonly message: string };
 
-/** How long `usePdf` waits for what the PDF prints to stop changing before it makes one. */
-const MAKE_DELAY_MS = 150;
-
 /**
- * The PDF `make` makes, made again whenever `make` changes (memoise it on what it prints),
- * with a `blob:` URL to show, print and download it; the URL is let go when a newer PDF
- * replaces it or the page closes. Null `make`: not ready to make one yet.
+ * The PDF `make` makes of `input`, made again whenever `input` changes (keep it the same object
+ * until the data changes: `useMemo`), with a `blob:` URL to show, print and download it. The URL
+ * is let go when a newer PDF replaces it or the page closes. Null input (still loading) is
+ * "making". The PDF of an earlier input is never handed back as ready, so nothing prints or
+ * downloads a PDF the page has moved on from. `make` must not change between renders.
  */
-export function usePdf(make: (() => Promise<PdfMade>) | null): PdfState {
-  const [state, setState] = useState<PdfState>({ status: "making" });
+export function usePdf<I>(input: I | null, make: (input: I) => Promise<PdfMade>): PdfState {
+  const [made, setMade] = useState<{ readonly for: I; readonly state: PdfState } | null>(null);
   useEffect(() => {
-    if (make === null) return;
+    if (input === null) return;
     let live = true;
     let url: string | null = null;
-    setState({ status: "making" });
-    const run = () =>
-      make().then(
-        (made) => {
-          if (!live) return;
-          url = URL.createObjectURL(made.blob);
-          setState({ status: "ready", url, ...made });
-        },
-        (error: unknown) => {
-          if (live) {
-            setState({
-              status: "failed",
-              message: error instanceof Error ? error.message : String(error),
-            });
-          }
-        },
-      );
-    // A moment's pause first: typing a number into a box makes one PDF, not one a keystroke.
-    const timer = setTimeout(() => void run(), MAKE_DELAY_MS);
+    make(input).then(
+      (pdf) => {
+        if (!live) return;
+        url = URL.createObjectURL(pdf.blob);
+        setMade({ for: input, state: { status: "ready", url, ...pdf } });
+      },
+      (error: unknown) => {
+        if (!live) return;
+        const message = error instanceof Error ? error.message : String(error);
+        setMade({ for: input, state: { status: "failed", message } });
+      },
+    );
     return () => {
       live = false;
-      clearTimeout(timer);
       if (url !== null) URL.revokeObjectURL(url);
     };
-  }, [make]);
-  return make === null ? { status: "making" } : state;
+  }, [input, make]);
+  return input !== null && made !== null && made.for === input ? made.state : { status: "making" };
 }
 
-/** How long a frame may take to show a made PDF before Print stops waiting for it. */
-const FRAME_WAIT_MS = 3000;
+/**
+ * How long Print waits for the viewer to say it has shown the PDF before it is offered anyway:
+ * a browser with no PDF viewer (a headless one) never says so.
+ */
+const VIEWER_GRACE_MS = 3000;
 
 /**
- * The frame a PDF is shown in, and printing it. `ready` once the frame has loaded the PDF now
- * made (Print waits for the viewer, or it prints a blank), or once it has had a few seconds
- * to: a browser with no PDF viewer never says it loaded, and Print then opens the PDF in a tab
- * of its own.
+ * Printing the PDF shown in a `PdfFrame`: give `frame` and `onLoad` to the frame, and `print` to
+ * the page's `PrintButton`, greyed out until `ready`. Print waits for the viewer to have the PDF
+ * (or it prints a blank page), or for `VIEWER_GRACE_MS` in a browser that shows no viewer.
  */
-export function usePdfFrame(pdf: PdfState) {
+export function usePdfPrint(url: string | null) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [shown, setShown] = useState<string | null>(null);
   const [waited, setWaited] = useState<string | null>(null);
-  const url = pdf.status === "ready" ? pdf.url : null;
   useEffect(() => {
     if (url === null) return;
-    const timer = setTimeout(() => setWaited(url), FRAME_WAIT_MS);
+    const timer = setTimeout(() => setWaited(url), VIEWER_GRACE_MS);
     return () => clearTimeout(timer);
   }, [url]);
   return {
     frame,
-    url,
-    ready: url !== null && (shown === url || waited === url),
     onLoad: () => {
       if (url !== null) setShown(url);
     },
+    ready: url !== null && (shown === url || waited === url),
     print: () => {
-      if (url === null) return;
-      if (shown === url) printPdfFrame(frame.current, url);
-      else window.open(url, "_blank", "noopener");
+      if (url !== null) printPdfFrame(frame.current, url);
     },
   };
 }
@@ -115,13 +102,12 @@ export const printPdfFrame = (frame: HTMLIFrameElement | null, url: string) => {
   }
 };
 
-/** Download PDF: a link to the made PDF, off until it is made. */
-export function DownloadPdf({
+/** Saves the PDF as `<fileName>.pdf`; greyed out while it is made. */
+export function DownloadPdfButton({
   url,
   fileName,
 }: {
   readonly url: string | null;
-  /** Without `.pdf`. */
   readonly fileName: string;
 }) {
   const label = (
@@ -143,18 +129,18 @@ export function DownloadPdf({
   );
 }
 
-/** The PDF in the browser's viewer; a skeleton while it is made, the reason if it failed. */
+/** The PDF in the browser's viewer; a skeleton while it is made, and why when it can't be. */
 export function PdfFrame({
   pdf,
+  title,
   frame,
   onLoad,
-  title,
 }: {
   readonly pdf: PdfState;
+  /** What the frame is, for screen readers ("BOL 30001 PDF"). */
+  readonly title: string;
   readonly frame: RefObject<HTMLIFrameElement | null>;
   readonly onLoad: () => void;
-  /** What the frame is, for screen readers ("Job sheet PDF"). */
-  readonly title: string;
 }) {
   if (pdf.status === "failed") {
     return (

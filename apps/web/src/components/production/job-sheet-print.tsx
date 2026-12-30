@@ -7,7 +7,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/kit/viewer";
+import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/kit/print-view";
 import {
   DocumentSkeleton,
   PrintButton,

@@ -31,7 +31,7 @@ import { orderNumber } from "@/lib/order-ref";
 import { currentPlace, rememberPlanningScroll } from "@/lib/planning-back";
 import { cn } from "@/lib/utils";
 import { despatchAtom } from "@/rpc/despatch";
-import { palletBreakdown } from "./despatch-note-document";
+import { palletBreakdown } from "./bol-copy";
 import {
   despatchStatusLabels,
   despatchStatusTones,

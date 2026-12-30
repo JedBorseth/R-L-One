@@ -1,4 +1,4 @@
-import type { PdfMade } from "@/components/pdf/kit/viewer";
+import type { PdfMade } from "@/components/pdf/kit/print-view";
 import type * as FilesModule from "./pdf/production-pdf-files";
 
 /**

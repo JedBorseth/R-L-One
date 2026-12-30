@@ -4,7 +4,8 @@ RL One's documents are PDFs that [react-pdf](https://react-pdf.org) (`@react-pdf
 makes in the browser, with no browser print step and no server
 ([docs/departures.md](../../../../../../docs/departures.md), "Documents are PDFs"). This folder
 holds what every document shares. The quote (`components/quotes/pdf/`) is the first document
-built on it. Port the others the same way.
+built on it, and the BOLs (`components/despatch/pdf/`) the second: a print page there uses
+`viewer.tsx`. Port the others the same way.
 
 ## Files
 
@@ -19,6 +20,9 @@ built on it. Port the others the same way.
 | `measure.ts` | `PdfFont`, `measureText`, `widest`, `minContentWidth`, `wrappedLines`, `ColumnContent`, `autoTableWidths` | Text widths from Inter's own advance widths, before rendering. Use them to size table columns the way a browser's auto table layout would, and to count wrapped lines. Kerning is left out, so measures run about 2% wide. |
 | `inter-widths.ts` | `INTER_UPM`, `INTER_CHARS`, `INTER_TNUM_CHARS`, `INTER_WIDTHS` | Generated table of advance widths for 400–700, plain and tabular figures. |
 | `text.ts` | `TNUM`, `timesSigns`, `INLINE_GAP` | Tabular figures; "12 x 10" written as "12 × 10"; a gap that does not break. |
+| `barcode.tsx` | `PdfBarcode` | A Code 128 barcode as vectors, the same bars as the screen's `Barcode`. |
+| `unbranded.tsx` | `UnbrandedPdfDocument` | `PdfDocument` with empty Author, Creator and Producer, for a document that must not name R&L Packaging (a blind BOL). |
+| `viewer.tsx` | `usePdf`, `usePdfPrint`, `PdfFrame`, `DownloadPdfButton`, `printPdfFrame` | The print page's side, in the browser: make the PDF from the page's data (never handing back one made from older data), show it in the browser's viewer, download it, and print it. Print waits for the viewer, or 3 seconds where there is none (a headless browser). |
 | `fonts-italic.ts`, `fonts-italic-browser.ts` | `registerPdfItalic(src)`, `registerBrowserPdfItalic()` | Inter 500 italic, registered only by the documents that set italic (the acknowledgement's "Please send your PO number"). |
 | `wrap.ts` | `WRAP_ANYWHERE`, `anywhereMinWidth`, `LONG_WORD` | CSS's `wrap-anywhere`: spread on a `Text` that may hold a run with no spaces (a pasted reference), so it breaks inside instead of running off the page; the narrowest such a text wraps to, for sizing columns. |
 | `letterhead.tsx` | `remOf`, `Rem`, `PdfLetterhead`, `PdfFromAddress`, `PdfFactList`, `PdfFact`, `PdfSectionHeading`, `PdfAddressBlock`, `PdfAddress` | The pieces of `print/print-page.tsx` the customer documents share, sized in the HTML's CSS pixels as rem (`remOf(base)`): the logo with the sender and the title with its facts, section headings, addresses. |
@@ -26,7 +30,7 @@ built on it. Port the others the same way.
 | `batch.ts` | `documentTag`, `documentStart`, `pagesByDocument`, `fitEach` | Several documents in one PDF: renders the batch once at full size and fits only the documents that ran over. Spread `documentStart(i)` on each document's first block. |
 | `extrabold.ts` | `PDF_EXTRABOLD_FILE`, `registerExtraBold(src)`, `measureExtraBold` | Inter at 800 for labels and tags read from a forklift: registered on its own (react-pdf adds it to the Inter family) with its advance widths. |
 | `extrabold-browser.ts` | `registerBrowserExtraBold()` | The browser's `src` for the 800 weight. |
-| `viewer.tsx` | `usePdf`, `usePdfFrame`, `printPdfFrame`, `PdfFrame`, `DownloadPdf`, `PdfMade`, `PdfState` | A print page that shows a PDF: makes it again (debounced) when its inputs change, shows it in a frame, and prints the frame (or opens the PDF when the browser has no viewer). |
+| `print-view.tsx` | `usePdf`, `usePdfFrame`, `printPdfFrame`, `PdfFrame`, `DownloadPdf`, `PdfMade`, `PdfState` | A print page that shows a PDF: makes it again (debounced) when its inputs change, shows it in a frame, and prints the frame (or opens the PDF when the browser has no viewer). |
 | `one-page.ts` | `fitAlwaysOnePage`, `OnePageFit`, `LAST_RESORT_SCALE` | The page rule for floor paperwork: one page always. Full size, else tightened, else shrunk as far as it takes; says whether the smallest text is still readable. The trip sheets (`components/trips/pdf/`) use it. |
 
 ## The page rule for customer documents

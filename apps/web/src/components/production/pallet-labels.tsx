@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { CompanySettings, JobSheet } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useMemo, useState } from "react";
-import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/kit/viewer";
+import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/kit/print-view";
 import {
   type AddressLike,
   DocumentSkeleton,
