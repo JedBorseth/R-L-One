@@ -271,7 +271,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
 
         const refused = yield* client
           .resolveDeliveryProblem({ despatchNo: no, note: "ZZ" })
-          .pipe(asRoles(["production"]), Effect.flip);
+          .pipe(asRoles(["estimating"]), Effect.flip);
         expect(refused._tag).toBe("Forbidden");
         const closed = yield* client.resolveDeliveryProblem({
           despatchNo: no,
