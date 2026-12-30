@@ -12,12 +12,14 @@ be ordered. Only approved and live items can go on an order.
 
 ## Where
 
-On the item page, **Approve**. Shown on the latest version of a pending or unapproved item to
+On the item page, or in the quick look that opens when you click a row of the
+[Items list](items-list.md), **Approve**. Shown on the latest version of a pending or unapproved item to
 staff with `quotes.approve` and `estimating.edit` (Quoting, Manager, Admin). Sales / CSR can't
 approve.
 
 The queue: the dashboard's **Items to approve** card opens Items filtered to Pending and
-Unapproved, with each blank size shown.
+Unapproved, with each blank size shown. Click the first one, approve it in the quick look, and
+use the arrows at the top to go to the next.
 
 ## The checklist
 

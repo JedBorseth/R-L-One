@@ -20,7 +20,8 @@ person has compared it with the file. Until then:
 - Quotes list: the **AI, not checked** tab (shown while there are some), or search **All** by the
   old item number, the customer or the size. They are left out of **Drafts**. Items list: tick
   **AI, not checked**. Unchecked rows carry an "AI, not checked" badge.
-- On the record, the **Converted by AI, not checked yet** banner.
+- On the record, the **Converted by AI, not checked yet** banner. An item's quick look on the
+  Items list has it too.
 
 Marking checked needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
 

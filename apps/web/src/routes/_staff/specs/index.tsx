@@ -12,6 +12,7 @@ import { ArrowUpRightIcon, RulerIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AiUncheckedBadge } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { RecordNav } from "@/components/app/record-nav";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -30,6 +31,7 @@ import { ItemFlags } from "@/components/item-flags";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { ItemTabs } from "@/components/specs/item-tabs";
 import { NewSpecButton } from "@/components/specs/new-spec-dialog";
+import { SpecAiConversion } from "@/components/specs/spec-ai-conversion";
 import {
   QtyBreaks,
   RouteSteps,
@@ -49,6 +51,8 @@ import {
   DeleteSpecsButton,
   RestoreSpecButton,
 } from "@/components/specs/spec-housekeeping";
+import { specReadiness } from "@/components/specs/spec-readiness";
+import { SpecOrderButton, SpecStatusActions } from "@/components/specs/spec-status-actions";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -444,7 +448,22 @@ function SpecCatalogue() {
       >
         <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl">
           {search.spec !== undefined && (
-            <SpecQuickLook key={search.spec} specNo={search.spec} summary={openSummary} />
+            <>
+              {/* Outside the item, so the steps stay put while the next one loads. */}
+              <div className="absolute top-3 right-11">
+                <RecordNav
+                  list="pageSpecs"
+                  current={search.spec}
+                  link={(spec) => ({
+                    to: "/specs",
+                    search: { ...search, spec },
+                    replace: true,
+                    resetScroll: false,
+                  })}
+                />
+              </div>
+              <SpecQuickLook key={search.spec} specNo={search.spec} summary={openSummary} />
+            </>
           )}
         </SheetContent>
       </Sheet>
@@ -454,11 +473,14 @@ function SpecCatalogue() {
 
 function SpecQuickLook({
   specNo,
-  summary,
+  summary: listed,
 }: {
   readonly specNo: string;
   readonly summary: SpecSummary | undefined;
 }) {
+  // Approving an item takes it off a list filtered to those waiting: keep the row it had.
+  const [summary, setSummary] = useState(listed);
+  if (listed !== undefined && listed !== summary) setSummary(listed);
   const [version, setVersion] = useState<number | undefined>(undefined);
   const result = useAtomValue(specQuery(specNo, version));
   const showPrices = useAccess().can("prices.view");
@@ -492,8 +514,8 @@ function SpecQuickLook({
     ))
     .onSuccess((spec) => (
       <>
-        <SheetHeader className="space-y-1 border-b p-5 pr-12">
-          <div className="flex items-center gap-2.5">
+        <SheetHeader className="space-y-1 border-b p-5">
+          <div className="flex flex-wrap items-center gap-2.5 pr-40">
             <SheetTitle className="font-mono text-lg tracking-tight">
               {itemNumber(spec.specNo, spec.versionNo)}
             </SheetTitle>
@@ -511,8 +533,16 @@ function SpecQuickLook({
             <span>{spec.customerName}</span>
             <Code className="text-muted-foreground text-[11px]">{spec.customerCode}</Code>
           </div>
+          <div className="flex flex-wrap gap-2 pt-2 empty:hidden">
+            <SpecStatusActions
+              spec={spec}
+              checks={specReadiness(spec, { seesPrices: showPrices })}
+            />
+            <SpecOrderButton spec={spec} />
+          </div>
         </SheetHeader>
         <div className="space-y-6 p-5">
+          <SpecAiConversion spec={spec} />
           <SpecSize spec={spec} />
           <SpecFacts spec={spec} summary={summary} />
           <Separator />

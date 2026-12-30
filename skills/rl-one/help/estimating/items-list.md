@@ -43,8 +43,13 @@ An old quote nobody has made an item of yet isn't here: it is on the
 same search there.
 
 Click a row for a **quick look** on the right: size, facts, price breaks (quantity breaks
-without `prices.view`), route and versions, with **Open full item**. On an archived item the
-quick look offers **Restore**.
+without `prices.view`), route and versions, with **Open full item**. The arrows at its top step to
+the previous and next item in the list.
+
+You can also act on the item there, with the same buttons as its page and the same rules on who
+sees them: **Approve** ([Approve an item](approve-an-item.md)), **Change status**, **New
+version**, **New order**, **Mark checked** on one AI read from a file, and **Restore** on an
+archived one.
 
 ## Buttons
 
