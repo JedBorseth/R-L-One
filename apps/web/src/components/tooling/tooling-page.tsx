@@ -269,7 +269,7 @@ export function ToolingPage({
     isDie
       ? {
           // The die's overall cut size (Trello card 101), width × length as on the item.
-          header: "Die size (W × L)",
+          header: "Finished size (W × L)",
           cell: (t) => sizeInches([t.width16ths, t.length16ths]) || "—",
           sort: (t) => t.width16ths * 100_000 + t.length16ths || null,
           csv: (t) => sizeInches([t.width16ths, t.length16ths]),

@@ -351,15 +351,16 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
       <QuoteSection title="Die cut">
         <FieldGrid cols={4}>
           <InchInput
-            label="Gap between blanks"
+            label="Gap between pieces"
             value={R.dcGutter}
             onChange={(dcGutter) => set({ dcGutter })}
             hint="0 = common-line"
           />
           <InchInput
-            label="Sheet edge"
-            value={R.dcMargin}
-            onChange={(dcMargin) => set({ dcMargin })}
+            label="Trim, both sides together"
+            value={R.dcTrim}
+            onChange={(dcTrim) => set({ dcTrim })}
+            hint="what a new quote starts with"
           />
           {rule("stripPerPc", "Hand stripping $/pc", { prefix: "$", hint: "per difficulty level" })}
           <MachineCodeField

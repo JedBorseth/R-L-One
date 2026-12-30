@@ -80,9 +80,14 @@ cutting** (both types):
 
 1. Pick the **Die cutter**: Rotary, Jumbo or Flatbed. Flatbed also asks how hard the **Hand
    stripping** is, 0 (none) to 4.
-2. **Number out on the die** is how many laminated pieces one stroke cuts: 1 unless you change it.
-   More out means fewer strokes, so less cutting time in the price. It doesn't change the sheets:
-   type a blank that carries them if the pieces are laminated together.
+2. Set the **Number out** across and along. The table shows the **finished size** (the die, every
+   piece it cuts out), the trim (1" to start, both sides together) and the **sheet size**. Every
+   board is bought and laminated at the sheet size, then cut: 2,500 pieces at 4 out are 625 sheets
+   of each board, and spoilage. See **Finished size and sheet size** in [Quote editor](quote-editor.md).
+   - On a Laminated quote, tick **Quote by the blank size** first. By the inside size there is no flat
+     piece to lay out, so it asks only for the **Number out on the die**, which cuts the strokes and
+     not the sheets. The same goes for a piece joined from two sheets, or an inner of its own size.
+   - A quote saved before keeps its price until you press **Set the sheet size and trim**.
 3. Type the **Die number** if the die has one, and what a **New die (one-time)** costs. A number
    with no cost is a die they already have: no charge. Both together is a new die whose number you
    know. Tick **To be confirmed** when you don't know the cost yet.

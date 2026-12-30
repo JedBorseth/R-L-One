@@ -41,6 +41,7 @@ import {
   type SlottedPiece,
 } from "./boxes.ts";
 import type { LaminationDieCutInputs } from "./lamination-die-cut.ts";
+import type { LaminationSheetType } from "./lamination-die-sheet.ts";
 
 /**
  * Laminated (rl-erp `legacy/js/templates/laminate.js`, type 'lamination', CONTRACT-10 round 19):
@@ -522,6 +523,24 @@ export const laminationOuterBlank = (
   ctx: QuotingContext,
 ): { readonly w: number; readonly l: number } =>
   laminationPieceBlank({ ...I, sizeBy: "inside" }, "outer", ctx);
+
+/** The laminated piece a die cuts out of a laminated sheet, when it can be laid out on one. */
+export const laminationSheetType: LaminationSheetType<LaminationInputs> = {
+  piece: (I) =>
+    laminationByBlank(I) &&
+    !laminationInnerOwnSize(I) &&
+    !I.outer.twoSheets &&
+    num(I.blankW) > 0 &&
+    num(I.blankL) > 0
+      ? { w: num(I.blankW), l: num(I.blankL) }
+      : null,
+  onSheet: (I, blankW, blankL) => ({
+    ...I,
+    blankW,
+    blankL,
+    inner: { ...I.inner, ownSize: false },
+  }),
+};
 
 /** One piece's blank as priced, inches (w across the flutes): what a stock sheet is cut into. */
 export const laminationPieceBlank = (

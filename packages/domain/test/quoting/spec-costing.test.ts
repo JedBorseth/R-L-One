@@ -145,6 +145,43 @@ describe("seedSpecCosting machines", () => {
   });
 });
 
+describe("seedSpecCosting on a die-cut item", () => {
+  const sheetOf = (patch: Partial<SpecCostingFacts>) => {
+    const seed = seedSpecCosting(
+      facts({
+        blankLayout: "die_cut",
+        blankWidthIn: 12,
+        blankLengthIn: 20,
+        numberUp: 4,
+        numberOut: [2, 2],
+        sheetWidthIn: 25,
+        sheetLengthIn: 41.5,
+        ...patch,
+      }),
+      QUOTE_ENGINES,
+      ctx,
+    );
+    return (seed.inputs as unknown as { readonly dieSheet: unknown }).dieSheet;
+  };
+
+  it("costs it on its own number out, die and sheet: the trim is what the die leaves", () => {
+    expect(sheetOf({})).toMatchObject({ across: 2, along: 2, trimW: 1, trimL: 1.5 });
+    // A recorded die, its pieces nested: the finished size is the die's own.
+    const dieSize = { widthIn: 23, lengthIn: 39, trimWidthIn: 1, trimLengthIn: 1 };
+    expect(sheetOf({ dieSize })).toMatchObject({
+      finishedW: 23,
+      finishedL: 39,
+      trimW: 2,
+      trimL: 2.5,
+    });
+    // No sheet recorded: the trim it says.
+    expect(sheetOf({ dieSize, sheetWidthIn: 0, sheetLengthIn: 0 })).toMatchObject({
+      trimW: 1,
+      trimL: 1,
+    });
+  });
+});
+
 describe("seedSpecCosting margin", () => {
   it("starts from the gross profit a new quote of the same type starts from", () => {
     // A made-up starting gross profit on the boxes rate table, as `pnpm import:rl-erp` stores it.

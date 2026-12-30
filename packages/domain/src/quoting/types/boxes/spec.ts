@@ -17,6 +17,7 @@ import {
   quoteMachines,
   scoreText,
 } from "./calc.ts";
+import { dieSheetNote, specDieSize } from "./die-sheet.ts";
 import {
   BOX_STYLES,
   boxType,
@@ -235,15 +236,17 @@ export const boxesToSpec = (
   if (st.padSheet) {
     const lay = g.layout;
     const ol = g.orderLine;
-    notes.push(
-      `Cut ${intText(ol.up)} up${lay && lay.up === ol.up ? ` (${lay.cols} × ${lay.rows})` : ""} from ${inchesText(ol.sheetW)} × ${inchesText(ol.sheetL)} ${
-        inp.padSheet.mode === "custom"
-          ? "custom sheet, no trim"
-          : inp.padSheet.mode === "stock" && lay
-            ? `stock sheet, trim ${lay.trimPct.toFixed(1)}%`
-            : "sheet"
-      }`,
-    );
+    if (lay?.die) notes.push(dieSheetNote(lay.die));
+    else
+      notes.push(
+        `Cut ${intText(ol.up)} up${lay && lay.up === ol.up ? ` (${lay.cols} × ${lay.rows})` : ""} from ${inchesText(ol.sheetW)} × ${inchesText(ol.sheetL)} ${
+          inp.padSheet.mode === "custom"
+            ? "custom sheet, no trim"
+            : inp.padSheet.mode === "stock" && lay
+              ? `stock sheet, trim ${lay.trimPct.toFixed(1)}%`
+              : "sheet"
+        }`,
+      );
   }
   if (sl) {
     notes.push(
@@ -351,6 +354,7 @@ export const boxesToSpec = (
         ? { layout: { across, along, turned: false } }
         : {}),
     ...(orderedSheet ? { orderedSheet } : {}),
+    ...(laidOut && lay?.die ? specDieSize(lay.die) : {}),
     ...(glueFlapIn > 0 ? { glueFlapIn } : {}),
     dieCut: st.dieCut,
     printed,

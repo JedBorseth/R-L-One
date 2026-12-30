@@ -577,9 +577,10 @@ export function PartitionForm({
             {dieCut && (
               <FieldGrid cols={3}>
                 <InchInput
-                  label="Trim round the die (each side)"
-                  value={cut.dieTrim}
-                  onChange={(dieTrim) => setCut({ dieTrim: Math.max(0, dieTrim) })}
+                  label="Trim (both sides together)"
+                  value={cut.dieTrim * 2}
+                  onChange={(trim) => setCut({ dieTrim: Math.max(0, trim) / 2 })}
+                  hint="Sheet size = finished size + trim"
                 />
                 {(!cut.together || g.cell.pad) &&
                   g.parts
@@ -1428,9 +1429,9 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
             onChange={(v) => set({ stockSpoilagePct: v ?? 0 })}
           />
           <InchInput
-            label="Die trim, each side"
-            value={R.dieTrim}
-            onChange={(dieTrim) => set({ dieTrim })}
+            label="Die trim, both sides together"
+            value={R.dieTrim * 2}
+            onChange={(trim) => set({ dieTrim: trim / 2 })}
           />
           <InchInput
             label="Air cell width"

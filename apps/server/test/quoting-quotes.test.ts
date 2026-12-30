@@ -2274,7 +2274,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       // 1,000 ÷ 12 = 84 sheets.
       expect(turned.sheet.board).toMatchObject({ numberUp: 12, sheetsRequired: 84 });
 
-      // Die cut 12 × 20, common-line: 4 × 4 = 16 up on 48 × 80; 63 sheets + 3% = 65.
+      // Die cut 12 × 20 saved before a die had trim: 4 × 4 = 16 up on 48 × 80, 63 sheets.
       const diecut = yield* convert("diecut", {
         L: 20,
         W: 12,
@@ -2287,6 +2287,27 @@ layer(TestLayer)("quote RPCs", (it) => {
         custom: false,
       });
       expect(diecut.sheet.board).toMatchObject({ numberUp: 16, sheetsRequired: 63 });
+
+      // The same piece 2 × 2 out: a 24 × 40 die and an inch of trim on a 25 × 41 sheet.
+      const fourOut = yield* convert("diecut", {
+        L: 20,
+        W: 12,
+        dieSheet: { across: 2, along: 2, trimW: 1, trimL: 1 },
+      });
+      expect(layoutOf(fourOut.spec)).toEqual({
+        blank: [192, 320],
+        out: [2, 2],
+        sheet: [400, 656],
+        custom: true,
+      });
+      expect(fourOut.spec).toMatchObject({
+        dieCutType: "full",
+        dieWidth16ths: 384,
+        dieLength16ths: 640,
+        trimDeckle16ths: 16,
+        trimChop16ths: 16,
+      });
+      expect(fourOut.sheet.board).toMatchObject({ numberUp: 4, sheetsRequired: 250 });
 
       // A plain glued RSC: one blank, ordered to size, joined on its 1 5/8" glue tab.
       const rsc = yield* convert("slotted", {});

@@ -160,6 +160,30 @@ const gen = (r: Rng) => {
     plateCost: pick([0, 0, 250, 400]),
   });
   const box3 = () => ({ L: rr(4, 40, 0.0625), W: rr(3, 30, 0.0625), D: rr(2, 30, 0.0625) });
+  /** A die's number out, trim and now and then a finished size typed over, or none (an old quote). */
+  const dieSheet = () =>
+    rnd() < 0.2
+      ? undefined
+      : {
+          across: pick([1, 1, 2, 3]),
+          along: pick([1, 2, 4]),
+          ...(rnd() < 0.3 ? { turned: true } : {}),
+          finishedW: rnd() < 0.1 ? rr(10, 80, 0.125) : null,
+          finishedL: null,
+          trimW: pick([1, 1, 0, 0.5]),
+          trimL: pick([1, 1, 2]),
+        };
+  const laminatedDie = () =>
+    rnd() < 0.5
+      ? {}
+      : {
+          dieCut: {
+            machine: pick(["rotary", "flatbed"]),
+            stripDiff: pick([0, 2]),
+            die: { cost: pick([0, 300]), number: "" },
+            sheet: dieSheet(),
+          },
+        };
   const oneOf3 = (keys: ReadonlyArray<string>) => {
     const m = pick(keys);
     return Object.fromEntries(keys.map((k) => [k, k === m]));
@@ -241,6 +265,7 @@ const gen = (r: Rng) => {
         stockL: pick([80, 96]),
       },
       machines: { gluing: rnd() < 0.3 },
+      dieSheet: dieSheet(),
     }),
     partition: (i) => ({
       ...i,
@@ -337,6 +362,7 @@ const gen = (r: Rng) => {
         columns: qtys(),
         outer: piece("outer"),
         inner: piece("inner"),
+        ...laminatedDie(),
       };
     },
     custom_lamination: (i) => ({
@@ -351,6 +377,7 @@ const gen = (r: Rng) => {
         print: print(),
         msfOverride: rnd() < 0.2 ? rr(200, 900, 1) : null,
       })),
+      ...laminatedDie(),
     }),
     kitting: (i) => ({
       ...i,
@@ -379,7 +406,8 @@ const gen = (r: Rng) => {
       const wcs = ["wc_cnc", "wc_flatbed", "wc_rotary", "wc_ffg", "wc_glue", "wc_pack"];
       return {
         ...i,
-        style: pick(["RSC", "Display", "Insert", "Custom"]),
+        style: pick(["RSC", "Display", "Insert", "Custom", "Die-cut"]),
+        blank: pick([null, { w: rr(6, 30, 0.125), l: rr(6, 40, 0.125) }]),
         dims: box3(),
         board: Array.from({ length: 1 + Math.floor(rnd() * 2) }, (_, k) => ({
           desc: k === 0 ? "Box" : "Insert",
@@ -390,6 +418,7 @@ const gen = (r: Rng) => {
           costPerSheet: rnd() < 0.2 ? rr(0.2, 5, 0.01) : null,
           board: board(),
           msfOverride: null,
+          ...(k === 0 ? { dieSheet: dieSheet() } : {}),
         })),
         ops: Array.from({ length: Math.floor(rnd() * 4) }, () => ({
           workcenterId: pick(wcs),

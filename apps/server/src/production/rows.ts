@@ -13,11 +13,11 @@ import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { WHOLE_ITEM_PO } from "./outworkSql.ts";
 import {
   HAS_SECOND_COMPONENT,
+  INNER_SLEEVE_SHEETS,
   PIECES_PER_BOX,
   SECOND_COMPONENT_SHEETS,
   SECOND_SHEET_CHOP,
   SECOND_SHEET_DECKLE,
-  SLEEVES_PER_BOX,
 } from "./pieces.ts";
 import { JOB_STEP_JSON, NEXT_PLACE } from "./stepSql.ts";
 
@@ -248,15 +248,14 @@ export const PRESS_PER_ORDER_SHEET = `(CASE WHEN v.stock_board_part_id IS NULL
     ELSE 1 END)`;
 
 /** Sheets job `w` needs that are not cut from its main blank: second component, inner sleeve. */
-const OTHER_SHEETS = `(${SECOND_COMPONENT_SHEETS}
-    + (CASE WHEN coalesce(v.inner_sleeve, false) THEN ceil(w.quantity * ${SLEEVES_PER_BOX}) ELSE 0 END))`;
+const OTHER_SHEETS = `(${SECOND_COMPONENT_SHEETS} + ${INNER_SLEEVE_SHEETS})`;
 
 /**
  * Sheets of board job `w` (spec version `v`, part `p`) needs: its quantity times the pieces
  * per box over the number up and the press sheets on each order sheet (board comes in as order
  * sheets; Trello card 101), rounded up, with no overs (RL orders no extra board), plus the
- * second component's sheets when the spec has one, plus one inner-sleeve sheet a box on a
- * laminated job, as the job sheet works them out (`JobSheetRepo`, `PIECES_PER_BOX`,
+ * second component's sheets when the spec has one, plus a laminated job's inner-sleeve sheets
+ * (`INNER_SLEEVE_SHEETS`), as the job sheet works them out (`JobSheetRepo`, `PIECES_PER_BOX`,
  * `SECOND_COMPONENT_SHEETS`). A job a board decision put on stock sheets needs the sheets
  * decided for its first component, as its job sheet prints. Null when the job needs no board.
  */

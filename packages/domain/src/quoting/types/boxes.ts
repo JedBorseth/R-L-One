@@ -46,6 +46,7 @@ import { boxesToSpec, describeBoxes } from "./boxes/spec.ts";
 
 export type { BoxGeometry } from "./boxes/calc.ts";
 export { boxGeometry, scoreText as boxScoreText } from "./boxes/calc.ts";
+export * from "./boxes/die-sheet.ts";
 export {
   BOX_STYLES,
   BOX_TYPES,
@@ -54,6 +55,7 @@ export {
   canBeTwoSheets,
   DIE_CUTTER_LABELS,
   DIE_CUTTERS,
+  dieSheetShown,
   FLAP_STYLES,
   missingBoxSize,
   pricesPrint,

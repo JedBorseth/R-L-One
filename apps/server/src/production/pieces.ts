@@ -20,6 +20,19 @@ export const PIECES2_PER_BOX = `coalesce(nullif(v.pieces2_per_unit, 0), (
 /** Inner sleeves glued in one laminated box: 2 when it is joined from two sheets. */
 export const SLEEVES_PER_BOX = "greatest(coalesce(v.inner_pieces, 1), 1)";
 
+/**
+ * Sheets job `w` (spec version `v`) needs for its inner sleeves: one a sleeve, or one for the
+ * die's whole number out when the inner is bought at the outer's sheet size and cut after it is
+ * laminated (`innerNumberOut`, the same rule); 0 for a job that is not laminated.
+ */
+export const INNER_SLEEVE_SHEETS = `(CASE WHEN coalesce(v.inner_sleeve, false) THEN
+    ceil(w.quantity * ${SLEEVES_PER_BOX}
+         / CASE WHEN v.die_cut AND v.inner_blank_width_16ths > 0
+                 AND v.inner_blank_width_16ths = v.sheet_deckle_16ths
+                 AND v.inner_blank_length_16ths = v.sheet_chop_16ths
+                THEN greatest(v.number_out_deckle * v.number_out_chop, 1) ELSE 1 END)
+  ELSE 0 END)`;
+
 /** Spec version `v` has a second component: a blank of its own (OrderlineBOX `dimwidth2`). */
 export const HAS_SECOND_COMPONENT = `(coalesce(v.blank2_width_16ths, 0) > 0
     AND coalesce(v.blank2_length_16ths, 0) > 0)`;

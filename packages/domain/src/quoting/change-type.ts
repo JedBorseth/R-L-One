@@ -19,7 +19,7 @@ import {
   strippedByHand,
 } from "./types/boxes.ts";
 import type { CustomBoardLine, CustomInputs, CustomOp, CustomWorkCentre } from "./types/custom.ts";
-import { customRatesInUse } from "./types/custom.ts";
+import { customDieLayout, customRatesInUse } from "./types/custom.ts";
 import { boxMachineOfCentre } from "./types/custom-centres.ts";
 import type { BaseInputs, OneTimeInput, PriceExtra, QuotingContext } from "./types.ts";
 
@@ -120,13 +120,32 @@ const msfOf = (ln: CustomBoardLine, lost: Array<string>, check: Array<string>): 
 /** The sheet the first board line is cut from, as the new type keeps it. */
 const sheetPart = (
   to: QuoteMoveType,
+  I: CustomInputs,
   ln: CustomBoardLine | undefined,
+  sizes: Sizes,
+  ctx: QuotingContext,
 ): Readonly<Record<string, unknown>> => {
   if (!ln || !(ln.sheetW > 0 && ln.sheetL > 0)) return {};
   const up = Math.max(1, Math.round(ln.outs) || 1);
   const sheet = { auto: false, sheetW: ln.sheetW, sheetL: ln.sheetL, up };
   if (!BOX_STYLES[to].padSheet) {
     return { orderSheets: [{ ...sheet, ...(ln.stock ? { stock: true } : {}) }] };
+  }
+  // The number out, finished size and trim, for flat work cut on the quote's own blank.
+  const die = sizes.dcShape === "flat" && ln === I.board[0] ? customDieLayout(I) : null;
+  if (die && ln.dieSheet) {
+    // A Custom quote leaves no gutter between pieces. Where the Boxes rates do, the die keeps the
+    // finished size it was quoted at.
+    const keep = boxesRatesOf(ctx).dcGutter > 0 && die.out > 1;
+    return {
+      padSheet: ln.stock
+        ? { mode: "stock", stockW: ln.sheetW, stockL: ln.sheetL }
+        : { mode: "custom" },
+      dieSheet: {
+        ...ln.dieSheet,
+        ...(keep ? { finishedW: die.finishedW, finishedL: die.finishedL } : {}),
+      },
+    };
   }
   return {
     orderSheets: [sheet],
@@ -455,7 +474,7 @@ export const moveCustomQuote = (
     ...(to === "slotted" ? { flaps } : {}),
     board: picked,
     msfOverride,
-    ...sheetPart(to, first),
+    ...sheetPart(to, I, first, sizes, ctx),
     machines,
     ...(prints ? { print: { colours: print.inks.length, inks: print.inks } } : {}),
     ...(to === "diecut" ? { dcMachine, dcPrinted, die: die ?? { cost: 0, number: "" } } : {}),

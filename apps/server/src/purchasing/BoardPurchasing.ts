@@ -16,6 +16,7 @@ import {
   InvalidState,
   type IsoDate,
   ItemNo,
+  innerNumberOut,
   innerSleeveOf,
   isShortBeyondTolerance,
   JobWithoutBoard,
@@ -302,9 +303,9 @@ const componentsOf = (job: JobRow): ReadonlyArray<ComponentNeed> => {
 
 /**
  * A laminated job's inner sleeve, when the item names the sleeve's grade and supplier: one
- * sheet a box, the sleeve's own blank when the item gives it one, else as tall as the outer's
- * depth score and as long as its blank (`innerSleeveOf`),
- * as the job sheet and the job's board count it. Its cover is board of its grade at its sheet
+ * sheet a box (or one for the die's number out, `innerNumberOut`), the sleeve's own blank when
+ * the item gives it one, else as tall as the outer's depth score and as long as its blank
+ * (`innerSleeveOf`), as the job sheet and the job's board count it. Its cover is board of its grade at its sheet
  * size; when that is also the outer's first sheet (grade and size), the outer takes what it
  * needs first. `bySize` is the sleeve's cover at a sheet size, to take from the outer's.
  */
@@ -315,7 +316,7 @@ const sleeveOf = (job: JobRow) => {
   const geometry = innerSleeveOf(job);
   const deckle = geometry?.blankWidth16ths ?? 0;
   const chop = geometry?.blankLength16ths ?? 0;
-  const neededSheets = Math.ceil(job.jobQuantity * job.innerPieces);
+  const neededSheets = Math.ceil((job.jobQuantity * job.innerPieces) / innerNumberOut(job));
   const matching = job.boardCover.filter(
     (r) =>
       geometry !== null &&
@@ -848,7 +849,11 @@ export class BoardPurchasing extends Context.Service<
           components.flatMap((c) => {
             const numberUp = Math.max(1, c.numberOutDeckle * c.numberOutChop);
             // Blanks the boxes take (two a box for a two-piece box) over the number up, no overs.
-            const blanks = job.jobQuantity * Math.max(1, c.piecesPerBox);
+            // A sleeve's blank is its whole sheet.
+            const blanks =
+              c.component === INNER_SLEEVE_COMPONENT
+                ? c.neededSheets
+                : job.jobQuantity * Math.max(1, c.piecesPerBox);
             const neededSheets = c.neededSheets;
             const covered = coverTotal(c.cover);
             const terms = suppliers.filter((s) => s.materialId === c.materialId);

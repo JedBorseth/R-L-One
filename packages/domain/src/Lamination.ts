@@ -74,3 +74,24 @@ export const innerSleeveOf = (outer: OuterBlank): InnerSleeveGeometry | null => 
     crossScores16ths: [...cross],
   };
 };
+
+/**
+ * Pieces cut out of each inner sheet. A product laminated a sheet at a time and die cut after has
+ * its inner bought at the outer's sheet size, so one inner sheet serves the die's whole number
+ * out; any other sleeve is one to a sheet.
+ */
+export const innerNumberOut = (item: {
+  readonly dieCut: boolean;
+  readonly innerBlankWidth16ths: number;
+  readonly innerBlankLength16ths: number;
+  readonly sheetDeckle16ths: number;
+  readonly sheetChop16ths: number;
+  readonly numberOutDeckle: number;
+  readonly numberOutChop: number;
+}): number =>
+  item.dieCut &&
+  item.innerBlankWidth16ths > 0 &&
+  item.innerBlankWidth16ths === item.sheetDeckle16ths &&
+  item.innerBlankLength16ths === item.sheetChop16ths
+    ? Math.max(1, item.numberOutDeckle * item.numberOutChop)
+    : 1;

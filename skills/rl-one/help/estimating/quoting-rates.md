@@ -160,7 +160,8 @@ The box table holds:
 - **Margin, printing and extras**: the handholes and count & band every quote type can tick, **Starting gross profit**, the margin new box
   quotes and item costing start from, and **Custom ink set-up, each**: $ for each custom ink colour
   on a quote, spread over the run like other set-up. 0 charges nothing.
-- **Die cut**: gap between blanks (0 = common-line), sheet edge, the stripping machine.
+- **Die cut**: gap between pieces (0 = common-line), **Trim, both sides together** (1" to start: what
+  a new die cut quote's sheet size has over its finished size), the stripping machine.
 - **Flute allowances**: per flute, the inches added to each inside Length, Width and Depth per
   panel, and the caliper. To add a flute that isn't there, type it in **Another flute** and click
   **Add flute**; it starts with C's figures (BC's for double wall), so change them to its own, then
@@ -175,8 +176,8 @@ pallets**:
   of 5 (15 to start).
 - **Stock sheet spoilage**: the percentage added to the stock sheets a partition orders (5 to
   start). Custom sheets and chipboard rolls add none, and it is not priced.
-- **Die trim, each side**: the trim round a partition's die (0.5" to start), so a die cut sheet
-  is 1" bigger each way than its die. A quote can change it.
+- **Die trim, both sides together**: the trim round a partition's die (1" to start), so a die cut
+  sheet is 1" bigger each way than its die. A quote can change it.
 - **Collapsed: boards per piece**: how thick an assembled partition is folded flat: (long + short
   pieces) × this × the board caliper. 1 means the pieces lie flat on one another. Partitions use
   the box table's pallet size, overhang and stack height.

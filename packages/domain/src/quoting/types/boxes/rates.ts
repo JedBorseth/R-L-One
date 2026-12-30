@@ -109,8 +109,11 @@ export interface BoxesRates {
   readonly extras: Readonly<Record<string, BoxExtraRate>>;
   /** Pads: count & band, $ per piece added to the price. */
   readonly bandPerPc: number;
-  /** Die cut: gap between blanks and sheet edge, inches (0 = common-line layout). */
+  /** Die cut: gap between the pieces of a die, inches (0 = cut on a common line). */
   readonly dcGutter: number;
+  /** Die cut: the trim a new quote's sheet starts with, inches, both sides together. */
+  readonly dcTrim: number;
+  /** Die cut quotes saved before they had a finished size and trim: left at each edge, inches. */
   readonly dcMargin: number;
   /** Die cut: hand stripping $ per piece per difficulty level (flatbed). */
   readonly stripPerPc: number;
@@ -224,6 +227,7 @@ export const defaultBoxesRates = (): BoxesRates => ({
   extras: { handholes: { label: "Handholes", setupMin: 10, perPc: 0.05, jumboOnly: true } },
   bandPerPc: 0.02,
   dcGutter: 0,
+  dcTrim: 1,
   dcMargin: 0,
   stripPerPc: 0.04,
   padCustomSetup: 100,

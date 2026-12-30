@@ -17,6 +17,7 @@ import type {
   QuotingContext,
   ToolingStatus,
 } from "../../types.ts";
+import { type DieSheet, newDieSheet, readDieSheet } from "./die-sheet.ts";
 import {
   BOX_STYLES,
   blankInUse,
@@ -180,6 +181,12 @@ export interface BoxesInputs {
   readonly band: boolean;
   /** Pads and die cut: the sheet the pieces are cut from. */
   readonly padSheet: { readonly mode: SheetMode; readonly stockW: number; readonly stockL: number };
+  /**
+   * Die cut: the die's number out, finished size and trim. Left out on quotes saved before they
+   * had one, which lay the most pieces that fit on the stock sheet with no trim, and on a sheet
+   * set by hand.
+   */
+  readonly dieSheet?: DieSheet;
   readonly dcMachine: DieCutter;
   readonly dcShape: DieShape;
   /** Die cut: printed on the rotary or the Jumbo. */
@@ -308,6 +315,7 @@ export const boxDefaults = (style: BoxStyleId, ctx?: QuotingContext): BoxesInput
         glueTab: 0,
         machines: { rotary: true },
         columns: { mode: "qty", values: [1000, 2500, 5000, 10000] },
+        dieSheet: newDieSheet(boxesRates(ctx?.savedRates(BOXES_RATES_KEY)).dcTrim),
       };
   }
 };
@@ -432,6 +440,21 @@ const blankOverrideOf = (raw: unknown): { readonly blankOverride?: BoxBlankOverr
   return blankOverride ? { blankOverride } : {};
 };
 
+/**
+ * A die-cut quote's die sheet. One saved with a sheet and no die sheet is older than they are and
+ * keeps the layout it was priced on; inputs with neither (an import) start as a new quote does.
+ */
+const dieSheetOf = (
+  raw: Readonly<Record<string, unknown>>,
+  mode: SheetMode,
+  d: BoxesInputs,
+): { readonly dieSheet?: DieSheet } => {
+  if (d.dieSheet === undefined || mode === "manual") return {};
+  const read = readDieSheet(raw.dieSheet, d.dieSheet.trimW);
+  if (read) return { dieSheet: read };
+  return raw.padSheet === undefined ? { dieSheet: d.dieSheet } : {};
+};
+
 /** Tolerant read: anything missing or invalid takes the style's default. */
 export const normalizeBoxes = (
   style: BoxStyleId,
@@ -446,6 +469,7 @@ export const normalizeBoxes = (
     Array.isArray(o.orderSheets) && isRecord(o.orderSheets[0]) ? o.orderSheets[0] : {};
   const firstDef = d.orderSheets[0] as BoxOrderLine;
   const ps = isRecord(o.padSheet) ? o.padSheet : {};
+  const sheetMode = oneOf(ps.mode, ["stock", "custom", "manual"] as const, d.padSheet.mode);
   const fr = isRecord(o.freight) ? o.freight : {};
   // rl-erp round 9: a saved "ritesize" tick is AOpack.
   const machinesRaw = isRecord(o.machines) ? { ...o.machines } : undefined;
@@ -501,10 +525,11 @@ export const normalizeBoxes = (
     ...blankOverrideOf(o.blankOverride),
     band: o.band === true,
     padSheet: {
-      mode: oneOf(ps.mode, ["stock", "custom", "manual"] as const, d.padSheet.mode),
+      mode: sheetMode,
       stockW: Math.max(0, n(ps.stockW, d.padSheet.stockW)),
       stockL: Math.max(0, n(ps.stockL, d.padSheet.stockL)),
     },
+    ...dieSheetOf(o, sheetMode, d),
     dcMachine: oneOf(o.dcMachine, DIE_CUTTERS, d.dcMachine),
     dcShape: oneOf(o.dcShape, ["flat", "mailer", "rotray"] as const, d.dcShape),
     dcPrinted: o.dcPrinted === true,

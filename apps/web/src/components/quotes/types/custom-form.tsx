@@ -15,11 +15,15 @@ import {
   type CustomRates as CustomRateTable,
   type CustomTooling,
   type CustomWorkCentre,
+  customDieCut,
+  customDieLayout,
   customFluteListed,
   customOutsOnSheet,
   customRates,
   customRatesInUse,
   customSuggestBlank,
+  type DieSheet,
+  type DieSheetLayout,
   defaultBoardSpec,
   inchesText,
   isFreeTooling,
@@ -27,9 +31,14 @@ import {
   mergeRates,
   newCustomBoardLine,
   newCustomOp,
+  newDieSheet,
   noCentreRate,
+  outText,
   stockSheetOnLine,
   unitPriceText,
+  withCustomDie,
+  withNumberOut,
+  withSheetSize,
 } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
@@ -55,6 +64,8 @@ import {
 } from "../fields.tsx";
 import { StockSheetDialog } from "../stock-sheets-card.tsx";
 import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
+import { ratesFor } from "./boxes/shared.tsx";
+import { DieSheetFields } from "./die-sheet-fields.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { InksSection } from "./job-print-section.tsx";
 import { MachineCodeField } from "./machine-code-field.tsx";
@@ -91,10 +102,14 @@ export function CustomForm({
 }: QuoteFormProps<CustomInputs>) {
   const R = customRates(ctx);
   const top = topColumn(result.columns);
-  const set = (patch: Partial<CustomInputs>) => onChange({ ...inputs, ...patch });
+  // A die sets the first line's sheet and outs, whatever changed.
+  const set = (patch: Partial<CustomInputs>) => onChange(withCustomDie({ ...inputs, ...patch }));
   return (
     <QuoteForm readOnly={readOnly}>
       <BoxSection inputs={inputs} set={set} R={R} ctx={ctx} />
+      {customDieCut(inputs) && (
+        <DieSection inputs={inputs} set={set} ctx={ctx} readOnly={readOnly} />
+      )}
       <BoardSection inputs={inputs} set={set} ctx={ctx} top={top} readOnly={readOnly} />
       <InksSection
         inks={inputs.print?.inks ?? []}
@@ -183,16 +198,18 @@ function BoxSection({
         <InchInput label="Inside depth" value={inputs.dims.D} onChange={dims("D")} />
       </FieldGrid>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" variant="outline" onClick={() => setBlankOpen((o) => !o)}>
-          Suggest blank
-        </Button>
-        {inputs.blank && (
+        {!customDieCut(inputs) && (
+          <Button type="button" size="sm" variant="outline" onClick={() => setBlankOpen((o) => !o)}>
+            Suggest blank
+          </Button>
+        )}
+        {inputs.blank && !customDieCut(inputs) && (
           <span className="text-muted-foreground text-xs">
             Blank on the quote: {inchesText(inputs.blank.w)} × {inchesText(inputs.blank.l)} in
           </span>
         )}
       </div>
-      {blankOpen && (
+      {blankOpen && !customDieCut(inputs) && (
         <div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
           {!canBlank ? (
             <QuoteHint>
@@ -264,6 +281,111 @@ function BoxSection({
 }
 
 // ---------------------------------------------------------------------------------------
+// The die: the finished size, the trim and the sheet size of a die-cut quote
+
+/**
+ * What the die cuts out and the sheet it needs (docs/quoting.md, "Finished size and sheet size").
+ * They set the first board line's sheet size and outs. A quote whose sheet was typed keeps it
+ * until it is worked out from the die.
+ */
+function DieSection({
+  inputs,
+  set,
+  ctx,
+  readOnly,
+}: SectionProps & { readonly ctx: QuoteFormProps["ctx"]; readonly readOnly: boolean }) {
+  const trim = ratesFor(ctx).dcTrim;
+  const line = inputs.board[0];
+  const piece = inputs.blank ?? { w: 0, l: 0 };
+  const setDie = (dieSheet: DieSheet, blank: CustomInputs["blank"] = inputs.blank) =>
+    set({
+      blank,
+      board: inputs.board.length
+        ? replace(inputs.board, 0, { dieSheet })
+        : [{ ...newCustomBoardLine("Box"), dieSheet }],
+    });
+  // The outs and sheet typed, as a die: what the pieces leave of the sheet is its trim.
+  const fromTyped = () => {
+    const laid = withNumberOut(newDieSheet(trim), line?.outs ?? 1, piece);
+    const typed = inputs.blank && line && withSheetSize(laid, piece, line);
+    setDie(typed || laid);
+  };
+  const typedSheet = line !== undefined && !line.dieSheet && line.sheetW > 0 && line.sheetL > 0;
+  const value = line?.dieSheet ?? newDieSheet(trim);
+  return (
+    <QuoteSection
+      title="Die"
+      hint="finished size, trim and sheet size"
+      help={
+        <p>
+          The finished size is the size of the die, every piece it cuts out. The sheet size is what
+          you buy: the finished size and the trim, which starts at {inchesText(trim)}" (both sides
+          together). They fill in the first board line.
+        </p>
+      }
+    >
+      {typedSheet ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted-foreground">
+            The sheet size and outs are typed on the board line.
+          </span>
+          {!readOnly && (
+            <Button type="button" size="sm" variant="outline" onClick={fromTyped}>
+              Work them out from the die
+            </Button>
+          )}
+        </div>
+      ) : (
+        <>
+          <DieSheetFields
+            value={value}
+            onChange={(dieSheet) => setDie(dieSheet)}
+            piece={piece}
+            onPiece={(patch) => setDie(value, { ...piece, ...patch })}
+            pieceNote="cut out, flat"
+            stock={line?.stock ? { sheetW: line.sheetW, sheetL: line.sheetL } : undefined}
+            onStock={({ sheetW, sheetL }) => {
+              // A size typed by hand is no longer the stock sheet's: the trim takes it up.
+              const next =
+                line &&
+                withSheetSize(value, piece, {
+                  sheetW: sheetW ?? line.sheetW,
+                  sheetL: sheetL ?? line.sheetL,
+                });
+              if (next)
+                set({ board: inputs.board.map((l, i) => (i === 0 ? typedLine(l, next) : l)) });
+            }}
+            readOnly={readOnly}
+          />
+          {line?.stock && !readOnly && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                set({
+                  board: inputs.board.map((l, i) =>
+                    i === 0 ? typedLine(l, { ...value, trimW: trim, trimL: trim }) : l,
+                  ),
+                })
+              }
+            >
+              Order a sheet made to size instead
+            </Button>
+          )}
+        </>
+      )}
+    </QuoteSection>
+  );
+}
+
+/** The line on a sheet made to size for its die, no longer from stock. */
+const typedLine = (line: CustomBoardLine, dieSheet: DieSheet): CustomBoardLine => {
+  const { stock: _, ...rest } = line;
+  return { ...rest, dieSheet };
+};
+
+// ---------------------------------------------------------------------------------------
 // Board lines
 
 const BOARD_ADDS: ReadonlyArray<readonly [string, string]> = [
@@ -285,6 +407,7 @@ function BoardSection({
   readonly readOnly: boolean;
 }) {
   const setLines = (board: ReadonlyArray<CustomBoardLine>) => set({ board });
+  const die = customDieLayout(inputs);
   const remove = (i: number) =>
     set({
       board: inputs.board.filter((_, j) => j !== i),
@@ -313,13 +436,14 @@ function BoardSection({
           i={i}
           line={ln}
           blank={i === 0 ? inputs.blank : null}
+          die={i === 0 ? die : null}
           ctx={ctx}
           top={top}
           readOnly={readOnly}
           onChange={(patch) => setLines(replace(inputs.board, i, patch))}
           onTyped={(patch) => {
             // A size typed by hand is no longer the stock sheet's.
-            const { stock: _was, ...typed } = ln;
+            const { stock: _was, dieSheet: _die, ...typed } = ln;
             setLines(inputs.board.map((l, j) => (j === i ? { ...typed, ...patch } : l)));
           }}
           onRemove={() => remove(i)}
@@ -346,6 +470,7 @@ function BoardLineRow({
   i,
   line,
   blank,
+  die,
   ctx,
   top,
   readOnly,
@@ -357,6 +482,8 @@ function BoardLineRow({
   readonly line: CustomBoardLine;
   /** The quote's blank, cut from its first line; null when the line has none. */
   readonly blank: CustomInputs["blank"];
+  /** The die that sets its sheet size and outs; null when they are typed. */
+  readonly die: DieSheetLayout | null;
   readonly ctx: QuoteFormProps["ctx"];
   readonly top: CalcColumn | null;
   readonly readOnly: boolean;
@@ -366,6 +493,9 @@ function BoardLineRow({
   readonly onRemove: () => void;
 }) {
   const [choosing, setChoosing] = useState(false);
+  const pieces = blank
+    ? [{ ...blank, trimW: line.dieSheet?.trimW ?? 0, trimL: line.dieSheet?.trimL ?? 0 }]
+    : [];
   const v = top?.values ?? {};
   const k = `board.${i}.`;
   const source = v[`${k}source`] as CustomCostSource | undefined;
@@ -386,22 +516,40 @@ function BoardLineRow({
           onChange={(desc) => onChange({ desc })}
           className="col-span-2"
         />
-        <InchInput
-          label="Sheet width"
-          value={line.sheetW}
-          onChange={(sheetW) => onTyped({ sheetW })}
-        />
-        <InchInput
-          label="Sheet length"
-          value={line.sheetL}
-          onChange={(sheetL) => onTyped({ sheetL })}
-        />
-        <NumberInput
-          label="Outs / sheet"
-          value={line.outs}
-          min={0}
-          onChange={(outs) => onChange({ outs: outs ?? 1 })}
-        />
+        {die ? (
+          <QField label="Sheet size, from the die" className="col-span-3">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <b className="tabular-nums">
+                {inchesText(die.sheetW)} × {inchesText(die.sheetL)} in
+              </b>
+              <span>{outText(die)}</span>
+              {!readOnly && (
+                <Button type="button" size="sm" variant="ghost" onClick={() => onTyped({})}>
+                  Type them instead
+                </Button>
+              )}
+            </div>
+          </QField>
+        ) : (
+          <>
+            <InchInput
+              label="Sheet width"
+              value={line.sheetW}
+              onChange={(sheetW) => onTyped({ sheetW })}
+            />
+            <InchInput
+              label="Sheet length"
+              value={line.sheetL}
+              onChange={(sheetL) => onTyped({ sheetL })}
+            />
+            <NumberInput
+              label="Outs / sheet"
+              value={line.outs}
+              min={0}
+              onChange={(outs) => onChange({ outs: outs ?? 1 })}
+            />
+          </>
+        )}
         <NumberInput
           label="Pieces / unit"
           value={line.piecesPerUnit}
@@ -444,8 +592,9 @@ function BoardLineRow({
           open={choosing}
           onOpenChange={setChoosing}
           board={line.board}
-          pieces={blank ? [blank] : []}
+          pieces={pieces}
           rotate
+          what={die ? "Die" : "Blank"}
           readOnly={readOnly}
           onUse={(sheet) => onChange(stockSheetOnLine(line, sheet, blank))}
         />
@@ -462,7 +611,7 @@ function BoardLineRow({
           compact
           readOnly={readOnly}
           hex={{
-            pieces: blank ? [blank] : [],
+            pieces,
             rotate: true,
             onUse: (sheet) => onChange(stockSheetOnLine(line, sheet, blank)),
           }}

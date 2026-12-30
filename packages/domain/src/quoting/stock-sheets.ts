@@ -2,6 +2,7 @@ import type { BoardSpec } from "../Quote.ts";
 import { type BoardLiner, gradeLabel, hexThickness, isHexBoard } from "./board.ts";
 import { num } from "./common.ts";
 import { parseStockGrade, type StockBoardQuery } from "./stock-grades.ts";
+import { mostOutOnSheet } from "./types/boxes/die-sheet.ts";
 import { BOX_STYLES, blankInUse, blanksUp } from "./types/boxes/geometry.ts";
 import { applyStyle, type BoxesInputs } from "./types/boxes/inputs.ts";
 import type { BoxesRates } from "./types/boxes/rates.ts";
@@ -48,6 +49,10 @@ export interface StockSheetPiece {
   readonly w: number;
   readonly l: number;
   readonly n?: number;
+  /** Trim a die needs on the sheet, inches, both sides together, and the gap between pieces. */
+  readonly trimW?: number;
+  readonly trimL?: number;
+  readonly gutter?: number;
 }
 
 export interface StockSheetPieceFit {
@@ -82,16 +87,21 @@ export const stockSheetFit = (
   const W = num(sheetW);
   const L = num(sheetL);
   const area = W * L;
-  const fit = (w: number, l: number) => {
-    const a = Math.floor(W / w + 1e-9) * Math.floor(L / l + 1e-9);
-    return rotate ? Math.max(a, Math.floor(W / l + 1e-9) * Math.floor(L / w + 1e-9)) : a;
+  const fit = (w: number, l: number, p: StockSheetPiece) => {
+    const g = num(p.gutter);
+    const across = (size: number) =>
+      Math.max(0, Math.floor((W - num(p.trimW) + g) / (size + g) + 1e-9));
+    const along = (size: number) =>
+      Math.max(0, Math.floor((L - num(p.trimL) + g) / (size + g) + 1e-9));
+    const a = across(w) * along(l);
+    return rotate ? Math.max(a, across(l) * along(w)) : a;
   };
   const per = pieces
     .filter((p) => num(p.w) > 0 && num(p.l) > 0)
     .map((p) => {
       const w = num(p.w);
       const l = num(p.l);
-      const up = area > 0 ? fit(w, l) : 0;
+      const up = area > 0 ? fit(w, l, p) : 0;
       return {
         label: p.label ?? "",
         up,
@@ -199,11 +209,22 @@ export const boxStockPieces = (
 ): { readonly pieces: ReadonlyArray<StockSheetPiece>; readonly rotate: boolean } => {
   const st = BOX_STYLES[inputs.style];
   const b = blankInUse(applyStyle(inputs, R), R);
-  return { pieces: [{ w: b.w, l: b.l }], rotate: st.padSheet || st.dieCut };
+  const die = st.dieCut ? inputs.dieSheet : undefined;
+  return {
+    pieces: [
+      {
+        w: b.w,
+        l: b.l,
+        ...(die ? { trimW: die.trimW, trimL: die.trimL, gutter: num(R.dcGutter) } : {}),
+      },
+    ],
+    rotate: st.padSheet || st.dieCut,
+  };
 };
 
 /**
- * "Use" on a box quote: pads and die cut cut from that stock sheet (stock layout); other boxes
+ * "Use" on a box quote: pads and die cut cut from that stock sheet (stock layout), a die taking
+ * the most pieces that leave its trim; other boxes
  * order that sheet at its number up. null when the blank does not fit. Hex takes the sheet's
  * cost (`boardFromStockSheet`).
  */
@@ -215,9 +236,20 @@ export const stockSheetOnBox = (
   const st = BOX_STYLES[inputs.style];
   const board = boardFromStockSheet(inputs.board, sheet);
   if (st.padSheet) {
+    const most =
+      st.dieCut && inputs.dieSheet
+        ? mostOutOnSheet(
+            inputs.dieSheet,
+            blankInUse(applyStyle(inputs, R), R),
+            sheet.sheetW,
+            sheet.sheetL,
+            R.dcGutter,
+          )
+        : null;
     return {
       ...inputs,
       board,
+      ...(most ? { dieSheet: most } : {}),
       padSheet: { mode: "stock", stockW: sheet.sheetW, stockL: sheet.sheetL },
     };
   }
@@ -247,9 +279,18 @@ export const stockSheetOnLine = (
   sheet: ChosenStockSheet,
   blank: { readonly w: number; readonly l: number } | null,
 ): CustomBoardLine => {
-  const up = blank ? stockSheetFit(sheet.sheetW, sheet.sheetL, [blank], true).up : null;
+  const most =
+    line.dieSheet && blank
+      ? mostOutOnSheet(line.dieSheet, blank, sheet.sheetW, sheet.sheetL)
+      : null;
+  const up = most
+    ? most.across * most.along
+    : blank
+      ? stockSheetFit(sheet.sheetW, sheet.sheetL, [blank], true).up
+      : null;
   return {
     ...line,
+    ...(most ? { dieSheet: most } : {}),
     stock: true,
     sheetW: sheet.sheetW,
     sheetL: sheet.sheetL,

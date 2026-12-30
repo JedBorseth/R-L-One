@@ -252,6 +252,32 @@ describe("moving a Custom quote", () => {
     expect(none.check).toContain("Enter the blank size from the CAD: the quote has none.");
   });
 
+  it("keeps a die's number out, finished size and trim, on its own sheet or a stock one", () => {
+    const line = { desc: "Tray", board: C_SW };
+    const dieSheet = { across: 2, along: 3, finishedL: 88, trimW: 1.5, trimL: 1 };
+    const quoted = (over: Record<string, unknown>) =>
+      custom({
+        style: "Die-cut",
+        dims: { L: 0, W: 0, D: 0 },
+        blank: { w: 20, l: 30 },
+        board: [{ ...line, dieSheet, ...over }],
+      });
+    const own = moved(quoted({}), "diecut");
+    expect(own.inputs).toMatchObject({
+      padSheet: { mode: "custom" },
+      dieSheet: { across: 2, along: 3, finishedW: null, finishedL: 88, trimW: 1.5, trimL: 1 },
+    });
+    expect(own.result.summary).toContainEqual({
+      label: "Sheet size",
+      value: '41.5 × 89 in · finished size + 1.5" × 1" trim',
+    });
+    const stock = moved(quoted({ stock: true, sheetW: 48, sheetL: 96 }), "diecut");
+    expect(stock.inputs).toMatchObject({
+      padSheet: { mode: "stock", stockW: 48, stockL: 96 },
+      dieSheet: { across: 2, along: 3 },
+    });
+  });
+
   it("keeps the flap style of a box, and its breaks whatever the type", () => {
     expect(moved(custom({ style: "HSC" }), "slotted").inputs.flaps).toBe("HSC");
     for (const to of QuoteMoveType.literals) {

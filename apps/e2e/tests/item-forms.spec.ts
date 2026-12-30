@@ -192,7 +192,7 @@ test("a die number typed past another die's leaves that die's size behind", asyn
 
   const sheet = await openEdit(page, specNo);
   const number = sheet.getByLabel("Die number");
-  const width = sheet.getByLabel("Die size width (in)");
+  const width = sheet.getByLabel("Finished size width (in)");
   await number.fill(sized.number);
   await expect(width).toHaveValue("18");
   await number.press("End");
@@ -218,9 +218,9 @@ test("a die number typed before the die register has loaded still takes the die'
 
   const sheet = await openEdit(page, specNo);
   await sheet.getByLabel("Die number").fill(die.number);
-  await expect(sheet.getByLabel("Die size width (in)")).toHaveValue("");
+  await expect(sheet.getByLabel("Finished size width (in)")).toHaveValue("");
   arrive();
-  await expect(sheet.getByLabel("Die size width (in)")).toHaveValue("18");
+  await expect(sheet.getByLabel("Finished size width (in)")).toHaveValue("18");
 });
 
 test("an item changed from a box to a pad loses the box's blank and scores", async ({

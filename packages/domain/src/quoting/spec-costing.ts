@@ -3,6 +3,7 @@ import type { BoardSpec, QuoteTypeId } from "../Quote.ts";
 import { defaultBoardSpec, isHexBoard } from "./board.ts";
 import { applyMinimumPerBreak, priceBreaks, r2 } from "./common.ts";
 import { fluteWall, parseStockGrade } from "./stock-grades.ts";
+import type { DieSheet } from "./types/boxes/die-sheet.ts";
 import { BOX_STYLES, type BoxStyle } from "./types/boxes/geometry.ts";
 import type { BoxesInputs, BoxStyleId, FlapStyle } from "./types/boxes/inputs.ts";
 import { inksOfItem } from "./types/boxes/print.ts";
@@ -13,6 +14,7 @@ import type {
   CalcResult,
   QuoteEngine,
   QuotingContext,
+  SpecDieSize,
   SpecDraft,
 } from "./types.ts";
 
@@ -49,6 +51,10 @@ export interface SpecCostingFacts {
   readonly dieRef: string;
   readonly numberUp: number;
   /** The ordered sheet, inches; 0 when none is recorded. */
+  /** The number out across the sheet and along it, when `numberUp` is their product. */
+  readonly numberOut?: readonly [across: number, along: number];
+  /** The die's finished size and trim, inches; 0 when the item has none. */
+  readonly dieSize?: SpecDieSize;
   readonly sheetWidthIn: number;
   readonly sheetLengthIn: number;
   /** The machine codes on the spec's route. */
@@ -146,6 +152,29 @@ const routeMachines = (
 };
 
 /**
+ * A die-cut item's die for the quote engine: its own number out, die size and trim, so it is
+ * costed on the sheet it is made on. The trim is what the die leaves on the item's sheet when it
+ * records one.
+ */
+const dieSheetOfItem = (facts: SpecCostingFacts, up: number): DieSheet => {
+  const [across, along] = facts.numberOut ?? [1, up];
+  const die = facts.dieSize;
+  const sized = die !== undefined && die.widthIn > 0 && die.lengthIn > 0;
+  const finishedW = sized ? die.widthIn : across * facts.blankWidthIn;
+  const finishedL = sized ? die.lengthIn : along * facts.blankLengthIn;
+  const trim = (sheet: number, finished: number, own: number | undefined) =>
+    sheet > 0 ? Math.max(0, sheet - finished) : (own ?? 0);
+  return {
+    across,
+    along,
+    finishedW: sized ? finishedW : null,
+    finishedL: sized ? finishedL : null,
+    trimW: trim(facts.sheetWidthIn, finishedW, die?.trimWidthIn),
+    trimL: trim(facts.sheetLengthIn, finishedL, die?.trimLengthIn),
+  };
+};
+
+/**
  * The starting inputs for costing a spec: its sizes, style, board, print, route machines and
  * quantity breaks as box quote inputs, normalized by the engine. `notes` say what it could not
  * read, for staff to set by hand.
@@ -187,6 +216,7 @@ export const seedSpecCosting = (
   const up = Math.max(1, Math.round(facts.numberUp) || 1);
   const sheet = facts.sheetWidthIn > 0 && facts.sheetLengthIn > 0;
   const cutter = DIE_CUTTER_KEYS.find((k) => machines[k]);
+  const dieSheet = type === "diecut" ? dieSheetOfItem(facts, up) : null;
   const raw: Record<string, unknown> = {
     columns: {
       mode: "qty",
@@ -220,7 +250,12 @@ export const seedSpecCosting = (
       : { mode: "custom" },
     ...(type === "specialty" ? { boxType: "manual" } : {}),
     ...(type === "diecut"
-      ? { dcShape: "flat", dcPrinted: facts.printed, ...(cutter ? { dcMachine: cutter } : {}) }
+      ? {
+          dcShape: "flat",
+          dcPrinted: facts.printed,
+          ...(cutter ? { dcMachine: cutter } : {}),
+          ...(dieSheet ? { dieSheet } : {}),
+        }
       : {}),
     die: { cost: 0, number: facts.dieRef },
   };

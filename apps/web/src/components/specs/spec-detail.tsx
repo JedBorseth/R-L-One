@@ -130,13 +130,14 @@ export function SpecSize({ spec }: { readonly spec: SpecDetail }) {
       )}
       {spec.dieWidth16ths > 0 && spec.dieLength16ths > 0 && (
         <div className="text-muted-foreground mt-1 text-xs tabular">
-          Die size {formatSixteenths(spec.dieWidth16ths)} × {formatSixteenths(spec.dieLength16ths)}{" "}
-          (W × L) · {spec.numberOutDeckle * spec.numberOutChop} up
+          Finished size (die) {formatSixteenths(spec.dieWidth16ths)} ×{" "}
+          {formatSixteenths(spec.dieLength16ths)} (W × L) ·{" "}
+          {spec.numberOutDeckle * spec.numberOutChop} up
         </div>
       )}
       {spec.sheetDeckle16ths > 0 && spec.sheetChop16ths > 0 && (
         <div className="text-muted-foreground mt-1 text-xs tabular">
-          Press sheet {formatSixteenths(spec.sheetDeckle16ths)} ×{" "}
+          Sheet size {formatSixteenths(spec.sheetDeckle16ths)} ×{" "}
           {formatSixteenths(spec.sheetChop16ths)} (W × L)
           {spec.sheetCustom && <> · custom size</>}
         </div>

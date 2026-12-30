@@ -13,6 +13,7 @@ import {
   itemColoursText,
   jobPrintText,
   missingBoxSize,
+  newDieSheet,
   padEngine,
   priceSlottedPiece,
   printInks,
@@ -841,7 +842,12 @@ describe("pads and die cut", () => {
   });
   it("die cut: cutter per sheet ÷ up, a new die is one-time with or without its number, an existing die is free", () => {
     const inp = diecutEngine.normalize(
-      { ...diecutEngine.defaults(ctx), board: C_SW, die: { cost: 800, number: "" } },
+      {
+        ...diecutEngine.defaults(ctx),
+        board: C_SW,
+        die: { cost: 800, number: "" },
+        dieSheet: { ...newDieSheet(), across: 4, along: 4 },
+      },
       ctx,
     );
     const res = diecutEngine.calc(inp, ctx);

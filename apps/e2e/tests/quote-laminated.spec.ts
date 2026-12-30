@@ -272,3 +272,33 @@ test("a custom laminated quote takes as many layers as the job needs", async ({ 
   await page.reload();
   await expect(msf).toHaveCount(3);
 });
+
+test("a laminated quote die cut 4 out shows its finished size, trim and sheet size", async ({
+  page,
+}) => {
+  await page.goto("/quotes/new");
+  await page.getByRole("button", { name: /^Laminated/ }).click();
+  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+  const msf = page.getByRole("textbox", { name: "Your $/MSF" });
+  await msf.nth(0).fill("500");
+  await msf.nth(1).fill("400");
+  await page.getByRole("checkbox", { name: "Quote by the blank size" }).check();
+  const outer = page.getByRole("region", { name: "Outer piece" });
+  await outer.getByRole("textbox", { name: "Blank width" }).fill("12");
+  await outer.getByRole("textbox", { name: "Blank length" }).fill("20");
+
+  const cutting = page.getByRole("region", { name: "Die cutting" });
+  await cutting.getByRole("checkbox", { name: "Die cut after laminating" }).check();
+  await expect(cutting.getByRole("textbox", { name: "Sheet width" })).toHaveValue("13");
+  await cutting.getByRole("textbox", { name: "Number out across" }).fill("2");
+  await cutting.getByRole("textbox", { name: "Number out along" }).fill("2");
+  await expect(cutting.getByRole("textbox", { name: "Finished width" })).toHaveValue("24");
+  await expect(cutting.getByRole("textbox", { name: "Sheet length" })).toHaveValue("41");
+  // Both boards are bought at that size: 263 sheets for 1,000 at 5% spoilage.
+  await expect(page.getByTestId("outer-sheet")).toContainText("Sheet 25 × 41 in, 4 up");
+  await expect(page.getByTestId("inner-sheet")).toContainText("Sheet 25 × 41 in, 4 up");
+
+  await save(page);
+  await page.reload();
+  await expect(cutting.getByRole("textbox", { name: "Sheet width" })).toHaveValue("25");
+});

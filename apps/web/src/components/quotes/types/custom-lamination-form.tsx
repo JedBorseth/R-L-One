@@ -6,8 +6,10 @@ import {
   type CustomLaminationLayer,
   type CustomLaminationMachine,
   customLaminationLayerLabel,
+  customLaminationSheetType,
   type DieProcessInputs,
   type LaminationGluingInputs,
+  laminationDieLayout,
   newCustomLaminationLayer,
 } from "@rl-one/domain/quoting";
 import { PlusIcon } from "lucide-react";
@@ -59,6 +61,7 @@ function LayerRow({
   count,
   layer,
   blank,
+  noun,
   onChange,
   onRemove,
   onMove,
@@ -69,7 +72,9 @@ function LayerRow({
   readonly i: number;
   readonly count: number;
   readonly layer: CustomLaminationLayer;
+  /** What the layer is bought as: the blank, or the sheet a die cuts the pieces out of. */
   readonly blank: { readonly w: number; readonly l: number };
+  readonly noun: "blank" | "sheet";
   readonly onChange: (layer: CustomLaminationLayer) => void;
   readonly onRemove: () => void;
   readonly onMove: (to: number) => void;
@@ -141,6 +146,7 @@ function LayerRow({
         what={label}
         board={layer.board}
         blank={blank}
+        noun={noun}
         value={layer.stockSheet}
         onChange={(stockSheet) => set({ stockSheet })}
         readOnly={readOnly}
@@ -184,17 +190,20 @@ export function CustomLaminationForm({ inputs, onChange, result, readOnly, ctx }
   };
   const first = result.columns[0] ?? null;
   const made = first?.values.made;
-  const sqft = (inputs.blankW * inputs.blankL) / 144;
+  // Die cut out of a sheet: every layer is bought and laminated at that size.
+  const die = laminationDieLayout(customLaminationSheetType, inputs, inputs.dieCut?.sheet, ctx);
+  const sqft = die ? (die.sheetW * die.sheetL) / 144 : (inputs.blankW * inputs.blankL) / 144;
   const joins = Math.max(0, layers.length - 1);
   return (
     <QuoteForm readOnly={readOnly}>
       <QuoteSection
         title="Blank"
-        hint="every layer is cut to it"
+        hint={die ? "one finished piece; the die cuts it out" : "every layer is cut to it"}
         help={
           <p>
-            The finished laminated sheet. Every layer is bought or cut to this blank, so they line
-            up when laminated.
+            One finished laminated piece. Every layer is bought or cut to this blank, so they line
+            up when laminated. Die cut after laminating, the layers are bought at the sheet size
+            under Die cutting instead.
           </p>
         }
       >
@@ -234,7 +243,10 @@ export function CustomLaminationForm({ inputs, onChange, result, readOnly, ctx }
               i={i}
               count={layers.length}
               layer={layer}
-              blank={{ w: inputs.blankW, l: inputs.blankL }}
+              blank={
+                die ? { w: die.sheetW, l: die.sheetL } : { w: inputs.blankW, l: inputs.blankL }
+              }
+              noun={die ? "sheet" : "blank"}
               onChange={(next) => setLayers(layers.map((l, j) => (j === i ? next : l)))}
               onRemove={() => setLayers(layers.filter((_, j) => j !== i))}
               onMove={(to) => move(i, to)}
@@ -282,6 +294,10 @@ export function CustomLaminationForm({ inputs, onChange, result, readOnly, ctx }
           const { dieCut: _, ...rest } = inputs;
           onChange(dieCut ? { ...rest, dieCut } : rest);
         }}
+        piece={customLaminationSheetType.piece(inputs)}
+        noSheet="Its sheet size and trim are worked out when it has a blank size and no layer is joined from two sheets. Until then the number out only sets how many strokes the job takes."
+        ctx={ctx}
+        readOnly={readOnly}
         processes={dieProcesses}
         onProcessesChange={(next) => onChange(withOptional(inputs, "dieProcesses", next))}
       />

@@ -1820,6 +1820,74 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "a laminated quote die cut 4 out buys both boards at the sheet size, a sheet for every 4",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+          const production = yield* RpcTest.makeClient(ProductionRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          yield* material(`${grade} C`, [mill]);
+          const { quote } = yield* quoteFor("lamination", (d) => {
+            const i = withBoard(d as Record<string, unknown>, quoteBoard(grade, book));
+            return {
+              ...(i as Record<string, unknown>),
+              sizeBy: "blank",
+              blankW: 12,
+              blankL: 20,
+              columns: { mode: "qty", values: [2500] },
+              dieCut: {
+                machine: "flatbed",
+                stripDiff: 1,
+                die: { cost: 0, number: "ZZDIE8" },
+                sheet: { across: 2, along: 2, trimW: 1, trimL: 1 },
+              },
+            };
+          });
+          const result = yield* quotes.convertQuote({
+            quoteNo: quote.quoteNo,
+            order: { breakSeq: 1 },
+          });
+          // Finished size 24 × 40 and an inch of trim: a 25 × 41 sheet.
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect(spec).toMatchObject({
+            blankWidth16ths: 12 * 16,
+            blankLength16ths: 20 * 16,
+            numberOutDeckle: 2,
+            numberOutChop: 2,
+            dieCutType: "full",
+            dieWidth16ths: 24 * 16,
+            dieLength16ths: 40 * 16,
+            trimDeckle16ths: 16,
+            trimChop16ths: 16,
+            sheetDeckle16ths: 25 * 16,
+            sheetChop16ths: 41 * 16,
+            innerSleeve: true,
+            innerBlankWidth16ths: 25 * 16,
+            innerBlankLength16ths: 41 * 16,
+          });
+
+          // 2,500 pieces are 625 laminated sheets: 625 outer and 625 inner.
+          const proposals = (yield* purchasing.listJobBoardProposals({})).filter(
+            (p) => p.specNo === result.specNo,
+          );
+          expect(
+            proposals.map((p) => [p.sheetDeckle16ths, p.sheetChop16ths, p.neededSheets]),
+          ).toEqual([
+            [25 * 16, 41 * 16, 625],
+            [25 * 16, 41 * 16, 625],
+          ]);
+          const sheet = yield* production.getJobSheet({ woNo: proposals[0]!.worksOrderNo });
+          expect(sheet.board).toMatchObject({ numberUp: 4, sheetsRequired: 625 });
+          expect(sheet.innerSleeve?.board).toMatchObject({ sheetsRequired: 625 });
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "a laminated quote's inner cut from a stock sheet takes that stock board",
       () =>
         Effect.gen(function* () {
