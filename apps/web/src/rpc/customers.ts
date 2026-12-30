@@ -163,6 +163,12 @@ export const customerSpecsAtom = (code: CustomerCode) =>
 export const createCustomerMutation = RlOneClient.mutation("createCustomer");
 export const updateCustomerMutation = RlOneClient.mutation("updateCustomer");
 export const renameCustomerMutation = RlOneClient.mutation("renameCustomer");
+export const mergeCustomersMutation = RlOneClient.mutation("mergeCustomers");
+/** What merging `code` into `intoCode` would move; asked again each time the dialog opens. */
+export const customerMergePreviewAtom = (input: {
+  readonly code: CustomerCode;
+  readonly intoCode: CustomerCode;
+}) => RlOneClient.query("previewCustomerMerge", input, { timeToLive: 0 });
 export const createContactMutation = RlOneClient.mutation("createContact");
 export const createCrmTaskMutation = RlOneClient.mutation("createCrmTask");
 export const updateCrmTaskMutation = RlOneClient.mutation("updateCrmTask");

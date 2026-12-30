@@ -40,6 +40,7 @@ import {
   typeMeta,
 } from "./invoice-meta";
 import { InvoiceTaxWarning } from "./invoice-tax-warning";
+import { SignedBolNote, waitsForSignedBol } from "./signed-bol";
 
 /**
  * One invoice or credit note in a side sheet: header, bill-to, lines, tax summary,
@@ -154,12 +155,14 @@ function InvoiceView({
                 Print
               </Link>
             </Button>
-            {invoice.status === "pending" && canCall("issueInvoices") && (
-              <Button size="sm" variant="outline" onClick={() => setAction("issue")}>
-                <SendIcon />
-                Issue
-              </Button>
-            )}
+            {invoice.status === "pending" &&
+              !waitsForSignedBol(invoice) &&
+              canCall("issueInvoices") && (
+                <Button size="sm" variant="outline" onClick={() => setAction("issue")}>
+                  <SendIcon />
+                  Issue
+                </Button>
+              )}
             {invoice.status === "issued" && canCall("markInvoicesPosted") && (
               <Button size="sm" variant="outline" onClick={() => setAction("post")}>
                 <BookCheckIcon />
@@ -173,6 +176,7 @@ function InvoiceView({
 
       <div className="flex flex-1 flex-col gap-7 px-6 py-6">
         <InvoiceChecks invoice={invoice} />
+        <SignedBolNote invoice={invoice} />
         <InvoiceTaxWarning invoice={invoice} />
         <InvoiceDeliveryWarning invoice={invoice} />
 

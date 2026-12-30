@@ -44,6 +44,7 @@ export const PurchaseInvoiceHandlers = PurchaseInvoiceRpcs.toLayer(
       removePurchaseInvoiceLine: ({ id }) => withCostAccess(invoices.removeLine(id)),
       listPurchaseInvoices: (input) => withCostAccess(invoices.list(input)),
       pagePurchaseInvoices: (input) => withCostAccess(offsetPage(invoices.list, input)),
+      exportPurchaseInvoiceLines: (input) => withCostAccess(invoices.exportLines(input)),
       getPurchaseInvoice: ({ id }) => withCostAccess(invoices.get(id)),
       markPurchaseInvoicesPosted: ({ ids, postingRef }) =>
         withCostAccess(invoices.markPosted(ids, postingRef)),

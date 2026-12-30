@@ -212,6 +212,7 @@ export class CustomerRepo extends Context.Service<
                freight_terms AS "freightTerms", call_ahead AS "callAhead",
                call_ahead_note AS "callAheadNote",
                email_proof_of_delivery AS "emailProofOfDelivery",
+               signed_bol_required AS "signedBolRequired",
                CASE WHEN latitude IS NULL THEN NULL
                     ELSE json_build_object('lat', latitude::float8, 'lng', longitude::float8)
                END AS location,
@@ -221,6 +222,9 @@ export class CustomerRepo extends Context.Service<
                home_or_export AS "homeOrExport", cash_account AS "cashAccount",
                apply_delivery_charge AS "applyDeliveryCharge", po_required AS "poRequired",
                item_prefix AS "itemPrefix", house_account AS "houseAccount", notes, inactive,
+               merged_into_code AS "mergedInto",
+               ARRAY(SELECT d.code FROM customers d WHERE d.merged_into_code = customers.code
+                     ORDER BY d.code) AS "mergedFrom",
                json_build_object(
                  'lastContactOn', (SELECT max(a.occurred_on)::text FROM customer_activities a
                                    WHERE a.customer_code = customers.code),
@@ -259,13 +263,18 @@ export class CustomerRepo extends Context.Service<
         SELECT code, name, account_type AS "accountType", pipeline_stage AS "pipelineStage",
                address_lines AS "addressLines",
                city, region, country, postcode, phone, rep_code AS "repCode",
-               credit_status AS "creditStatus",
+               credit_status AS "creditStatus", area_code AS "areaCode",
+               classification_code AS "classificationCode", market_code AS "marketCode",
+               sector_code AS "sectorCode",
                cash_account AS "cashAccount", house_account AS "houseAccount", inactive,
                ${sql.literal(LAST_CONTACT_ON)}::text AS "lastContactOn",
                ${sql.literal(NEXT_FOLLOW_UP_ON)}::text AS "nextFollowUpOn",
                created_at AS "createdAt"
         FROM customers
       `;
+
+      /** A duplicate merged into another account is on no list: its records are the survivor's. */
+      const notMerged = sql`merged_into_code IS NULL`;
 
       const find = (code: string) =>
         sql`${select} WHERE code = ${code}`.pipe(
@@ -318,7 +327,7 @@ export class CustomerRepo extends Context.Service<
 
       const list = Effect.fn("CustomerRepo.list")(function* (input: ListCustomersInput) {
         const { limit, offset } = pageOf(input);
-        const where = [];
+        const where = [notMerged];
         if (input.search?.trim()) {
           const pattern = containsPattern(input.search);
           where.push(
@@ -340,7 +349,7 @@ export class CustomerRepo extends Context.Service<
       });
 
       const page = Effect.fn("CustomerRepo.page")(function* (input: PageCustomersInput) {
-        const where: Array<Statement.Fragment> = [];
+        const where: Array<Statement.Fragment> = [notMerged];
         if (input.search?.trim()) {
           const pattern = containsPattern(input.search);
           where.push(
@@ -355,6 +364,17 @@ export class CustomerRepo extends Context.Service<
         }
         if (input.repCodes?.length) {
           where.push(sql`coalesce(rep_code, '') IN ${sql.in(input.repCodes)}`);
+        }
+        const analysis = [
+          ["area_code", input.areaCodes],
+          ["classification_code", input.classificationCodes],
+          ["market_code", input.marketCodes],
+          ["sector_code", input.sectorCodes],
+        ] as const;
+        for (const [column, codes] of analysis) {
+          if (codes?.length) {
+            where.push(sql`coalesce(${sql.literal(column)}, '') IN ${sql.in(codes)}`);
+          }
         }
         if (input.creditStatuses?.length) {
           where.push(sql`credit_status IN ${sql.in(input.creditStatuses)}`);
@@ -401,6 +421,7 @@ export class CustomerRepo extends Context.Service<
                     )) ORDER BY m.month)
              FROM months m) AS "newByMonth"
           FROM customers
+          WHERE ${notMerged}
         `.pipe(Effect.orDie);
         return yield* decodeListSummary(row).pipe(Effect.orDie);
       });
@@ -436,6 +457,12 @@ export class CustomerRepo extends Context.Service<
 
       const update = Effect.fn("CustomerRepo.update")(
         function* (input: UpdateCustomerInput) {
+          const current = yield* find(input.code);
+          if (current?.mergedInto) {
+            return yield* new ValidationFailed({
+              message: `${input.code} was merged into ${current.mergedInto}: change that account instead`,
+            });
+          }
           yield* checkCodes(input);
           yield* placeCountry(input, false);
           const columns = accountColumns(input);
@@ -520,6 +547,14 @@ export class CustomerRepo extends Context.Service<
               entity: "Customer",
               key: code,
               message: "The account is already a customer",
+            });
+          }
+          const merged = (yield* find(code))?.mergedInto;
+          if (merged) {
+            return yield* new InvalidState({
+              entity: "Customer",
+              key: code,
+              message: `The account was merged into ${merged}`,
             });
           }
           const missing: Array<OnboardingCheck> = [];

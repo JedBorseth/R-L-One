@@ -25,6 +25,8 @@ export interface LineFacts {
   readonly dueOn: IsoDate;
   /** The line's works order status; null when it has none (sold from stock, bought in). */
   readonly jobStatus: string | null;
+  /** The whole item is bought from a supplier, not made here. */
+  readonly boughtIn: boolean;
   /**
    * The day it should be ready: when the job's plan has it ready (`plannedReadyOn`) or a
    * supplier's work on it is due back, whichever is later; null with neither.
@@ -92,7 +94,8 @@ export interface DeliveryState {
  *
  * Progress is `shipped` once it is closed or all of it has gone; `part_shipped` when some has;
  * `ready` when the job is finished or enough finished stock is on hand for what is left
- * (stock goes to the earliest call-off first); otherwise `in_production`.
+ * (stock goes to the earliest call-off first); otherwise `on_order` for goods we buy in, and
+ * `in_production` for those we make.
  *
  * The line's ETA is its next delivery's: the next call-off not fully shipped, else (with none,
  * or once they have all gone) the rest of the line, due on the line's date or the last
@@ -105,6 +108,7 @@ export const describeLine = (
   const outstanding = line.quantity - line.despatchedQty;
   const closed = line.status === "complete" || outstanding <= 0;
   const made = line.jobStatus === "complete";
+  const waiting = line.boughtIn ? "on_order" : "in_production";
 
   /** The state of `owed` more to ship on `dueOn`, once `before` has been shipped ahead of it. */
   const state = (
@@ -116,7 +120,7 @@ export const describeLine = (
     if (closed || owed <= 0) return { progress: "shipped", eta: null };
     const ready = made || line.stockOnHand >= before + owed;
     return {
-      progress: despatched > 0 ? "part_shipped" : ready ? "ready" : "in_production",
+      progress: despatched > 0 ? "part_shipped" : ready ? "ready" : waiting,
       eta: deliveryEta(dueOn, ready, line.readyOn, today),
     };
   };

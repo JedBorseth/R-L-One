@@ -71,6 +71,10 @@ const KINDS: { readonly [Kind in NotificationKind]: { label: string; hint: strin
     label: "New jobs",
     hint: "Someone raises a job. For staff with the Production / Planning role.",
   },
+  request: {
+    label: "Customer requests",
+    hint: "One of your customers asks for a quote or a repeat order from their status page. Sales staff with no rep code hear of every customer's.",
+  },
 };
 
 /**

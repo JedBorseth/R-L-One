@@ -132,7 +132,7 @@ new code by trigger. For a customer it is **Change code**, the
 pencil beside the code on the customer's record. It needs `setup.edit`, the stricter choice
 until the owner says who may change a code. A supplier's code changes through
 `renameSupplier` only: no screen makes that call yet. No account is ever deleted: one keyed by mistake
-has its code changed, or is set inactive. A prospect can also take a new code when it is
+has its code changed, is set inactive, or is merged into the account it duplicates (below). A prospect can also take a new code when it is
 converted to a customer.
 
 A test (`customers.test.ts`, "has every foreign key to an account code follow a rename") fails
@@ -157,6 +157,35 @@ still sends it as a prospect.
 Why: codes are keyed by people and people make mistakes; customers merge and rebrand.
 Migrations `20261213000700_rename_account_codes.sql` and
 `20270209090000_account_codes_follow_everywhere.sql`.
+
+## Duplicate customers are merged
+
+**The old system** can't join two accounts for one customer. Staff stop using one, and its orders,
+prices and invoices stay split between the two.
+
+**RL One** merges them: **Merge into…** on the duplicate's record picks the account that stays,
+shows what would move, and moves it in one transaction. It needs `setup.edit` (Manager, Admin),
+like a change of code, and can't be undone.
+
+- Orders, quotes, items, BOLs, invoices, complaints, prices, contacts, addresses, CRM records,
+  files, comments, watchers and status links go to the survivor. The numbers on documents don't change, and a
+  document already printed isn't redrawn.
+- The survivor's own details stand: name, address, terms, credit limit and status, notes. The
+  duplicate's address becomes one more delivery address when it is a different place, and an order
+  or BOL that went there still says so.
+- Where both price the same item, the survivor's price stands and the duplicate's stays behind on
+  it. A credit pass not yet used is cancelled: it was given to the other account.
+- The duplicate is not deleted (no account is). It stays on file inactive, off the lists, naming
+  the survivor (`customers.merged_into_code`), and keeps the history of its own details; its
+  page links to the survivor. An import that still sends its code lands on the survivor.
+- Refused, with the reason: different currencies (their prices and balances can't be added up), a
+  customer into a prospect, an account on stop into one that isn't (its orders would be let go),
+  the house account, and an account already merged.
+
+Why: the same customer gets keyed twice, and half its orders are then missing wherever someone
+looks. Migration `20270211014032_customer_merge_and_notices.sql`; `CustomerMerge.ts`. A test
+(`customer-merge.test.ts`, "deals with every table that names a customer") fails when a new table
+names a customer and the merge doesn't say what happens to it.
 
 ## Spec versions are frozen
 
@@ -2326,7 +2355,7 @@ off (`portalinuse=N`).
 **RL One** gives customers no logons at all: only `@rlpackaging.ca` staff sign in. Staff create
 an order-status link from a sales order, or one per customer for all their open orders, and
 email it themselves. The link opens a read-only page under `/s/<token>` with each line's
-progress, shipments, call-offs and ETA, and no prices; staff can revoke it or give it a last day.
+progress, shipments (with BOL number and signed proof of delivery), call-offs and ETA, and no prices; staff can revoke it or give it a last day.
 The full link is shown only when it is made, because only a hash of its token is kept; a lost
 link is replaced (the old one revoked and a new one shown, in one step), never shown again.
 [auth.md](auth.md), "Customer pages", has the token and ETA rules.
@@ -4095,11 +4124,17 @@ booked like any other, with these differences:
 - **The version's design holds while its sample is being made**, so what the customer approves is
   what the item says.
 
+- **Sending is recorded on the request**: when, by whom or what courier, the tracking number and
+  where to, with a packing slip to put in the parcel. A sample is not shipped on a BOL: it is on
+  no order, nothing is invoiced and no stock leaves. One made elsewhere (a bought-in item's, or
+  one cut by hand) can be marked as sent with no job.
+- **Whoever asked for it is told when it is made** ([notifications.md](notifications.md)).
+
 Raising the job takes `estimating.edit`, as the rest of the request does: whoever asks for the
 sample raises its job, as whoever enters an order raises the order's.
 
 Why: staff asked for a way to produce samples. `SampleJobs`, `makeSpecSample`,
-`components/specs/sample-job.tsx`.
+`sendSpecSample`, `components/specs/sample-job.tsx`, `components/specs/send-sample-dialog.tsx`.
 
 ## One stock by location screen
 
@@ -4628,6 +4663,23 @@ own unless staff pick who placed them (**Ordered by**), so "the order's contact"
 else the contact on the item ordered (the spec's contact).
 Migration `20270210000556_proof_of_delivery_emails.sql`; `apps/server/src/despatch/ProofEmails.ts`,
 [transport.md](transport.md) ("Emailing the proof of delivery"), [email.md](email.md).
+
+## An invoice can wait for the signed BOL
+
+**The old system** keeps no proof of delivery and issues an invoice whether or not the signed
+bill of lading came back; staff who must send both keep a pile of paper.
+
+**RL One** has a switch on the customer, **Signed BOL required to invoice** (off by default,
+`customers.signed_bol_required`). With it on, a shipment's invoice can't be issued until the BOL
+has its proof of delivery, whether a scan or our driver's receipt; a batch leaves it out and says
+so. Manual invoices and credit notes, which bill no shipment, never wait. The invoice's print page
+puts the signed BOL after the invoice in one PDF; a driver's receipt goes in as the customer's
+copy, with no photo, location or note, as for the emailed proof.
+
+Why: some customers don't pay an invoice without the signed BOL. Emailing the two together waits
+on the open question about email beyond quotes. Migration
+`20270211024033_signed_bol_required.sql`; `InvoiceService.issue`,
+`apps/web/src/components/invoices/pdf/append-proof.ts`.
 
 ## Customer documents are PDFs that fit their pages
 

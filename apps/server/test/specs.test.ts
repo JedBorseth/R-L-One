@@ -1376,6 +1376,21 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
         tolerance16ths: 200,
       });
       expect(wide.map((m) => m.spec.specNo)).toContain(far.specNo);
+
+      // Only items of one style.
+      const styleNo = zz("");
+      yield* sql`
+        UPDATE spec_versions SET style_id = (
+          SELECT id FROM styles ORDER BY id LIMIT 1) WHERE id = ${near.specVersionId}
+      `;
+      const [style] = yield* sql<{ styleNo: string }>`
+        SELECT st.style_no AS "styleNo" FROM styles st
+        JOIN spec_versions v ON v.style_id = st.id WHERE v.id = ${near.specVersionId}
+      `;
+      const size = { customerCode, length16ths: 192, width16ths: 160, depth16ths: 128 };
+      const styled = yield* rpc.searchSpecsBySize({ ...size, styleNo: style!.styleNo });
+      expect(styled.map((m) => m.spec.specNo)).toEqual([near.specNo]);
+      expect(yield* rpc.searchSpecsBySize({ ...size, styleNo })).toEqual([]);
     }),
   );
 

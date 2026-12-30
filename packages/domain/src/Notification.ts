@@ -18,7 +18,8 @@ import { RowId, ValidationFailed } from "./Common.ts";
  * their follow-ups is due (`due`, the morning reminder RL One sends itself); or a shop floor
  * tablet reported a problem of a kind they are set to hear about (`problem`, docs/floor-problems.md);
  * or a quote waits for their approval, or theirs was answered (`approval`); or somebody raised a
- * job, for Production staff (`newJob`).
+ * job, for Production staff (`newJob`); or a customer sent a quote or order request from their
+ * status page (`request`).
  */
 export const NOTIFICATION_KINDS = [
   "mention",
@@ -30,6 +31,7 @@ export const NOTIFICATION_KINDS = [
   "problem",
   "approval",
   "newJob",
+  "request",
 ] as const;
 export const NotificationKind = Schema.Literals(NOTIFICATION_KINDS);
 export type NotificationKind = typeof NotificationKind.Type;
@@ -54,6 +56,7 @@ export const NotificationSettings = Schema.Struct({
   problem: NotificationChannels,
   approval: NotificationChannels,
   newJob: NotificationChannels,
+  request: NotificationChannels,
   /** Watch each quote, sales order and item they create. */
   autoWatchCreate: Schema.Boolean,
   /** Watch each record they comment on. */
@@ -75,6 +78,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   approval: both,
   // Many a day: on the bell, and on a phone for whoever wants it.
   newJob: { bell: true, push: false },
+  request: both,
   autoWatchCreate: false,
   autoWatchComment: false,
   autoWatchCustomers: false,
@@ -91,6 +95,7 @@ export const NotificationSettingsPatch = Schema.Struct({
   problem: Schema.optionalKey(NotificationChannels),
   approval: Schema.optionalKey(NotificationChannels),
   newJob: Schema.optionalKey(NotificationChannels),
+  request: Schema.optionalKey(NotificationChannels),
   autoWatchCreate: Schema.optionalKey(Schema.Boolean),
   autoWatchComment: Schema.optionalKey(Schema.Boolean),
   autoWatchCustomers: Schema.optionalKey(Schema.Boolean),

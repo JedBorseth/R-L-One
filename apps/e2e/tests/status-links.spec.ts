@@ -12,6 +12,7 @@ async function newOrder(request: Parameters<typeof rpc>[0]) {
   const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ status carton",
+    customerRef: "ZZ-PART-77",
   });
   await rpc(request, "setSpecQtyBreaks", {
     specNo: spec.specNo,
@@ -66,6 +67,7 @@ test("staff send a customer a status link, and revoking it closes the page", asy
     const order = view.getByRole("region", { name: `Order ${orderNo}` });
     await expect(order).toContainText("ZZ-PO-77");
     await expect(order).toContainText("ZZ status carton");
+    await expect(order).toContainText("Your part no. ZZ-PART-77");
     await expect(order).toContainText("In production");
     await expect(order).toContainText("0 of 1,000 shipped");
     await expect(order).toContainText("Expected to ship");

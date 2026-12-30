@@ -48,6 +48,10 @@ invoice from another period, naming it, and posts nothing.
 
 ## Invoice export (PCKs013)
 
+**Purchasing > Supplier invoices > Export CSV** downloads the lines of the supplier invoices the
+filters match (`exportPurchaseInvoiceLines`), for accounting to key or import. It carries no tax,
+because RL One records none on a supplier invoice, and marks nothing posted.
+
 **Finance > Invoice export** downloads a CSV file of issued and posted invoices and credit
 notes, one row per invoice line with the invoice's values, by invoice date or posting date
 (posting date: only posted ones). Pending and void invoices are never in it. Posting a batch

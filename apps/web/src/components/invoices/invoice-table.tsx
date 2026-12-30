@@ -28,6 +28,7 @@ import {
   statusOptions,
   typeOptions,
 } from "./invoice-meta";
+import { waitsForSignedBol } from "./signed-bol";
 
 /**
  * The invoice register's table: the shared list feature set plus row selection, so
@@ -264,10 +265,13 @@ const columns = helper.columns([
   helper.accessor("status", {
     header: header("Status"),
     cell: (info) => (
-      <span className="inline-flex gap-1.5">
+      <span className="inline-flex flex-wrap items-center gap-1.5">
         <InvoiceStatusBadge status={info.getValue()} />
         {isHeld(info.row.original) && <StatusBadge tone="warning">Price hold</StatusBadge>}
         {info.row.original.poMissing && <StatusBadge tone="warning">No PO</StatusBadge>}
+        {waitsForSignedBol(info.row.original) && (
+          <StatusBadge tone="warning">Needs signed BOL</StatusBadge>
+        )}
       </span>
     ),
     filterFn: "oneOf",

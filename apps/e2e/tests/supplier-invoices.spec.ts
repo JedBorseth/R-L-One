@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
@@ -150,6 +151,20 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await expect(page.getByRole("row").filter({ hasText: "ZZ stretch wrap" })).toContainText(
     "$10.40",
   );
+
+  // Accounting's file: a row for the receipt and one for the charge.
+  await page.goto(`/supplier-invoices?supplier=${r.supplierCode}`);
+  await expect(page.getByRole("row").filter({ hasText: invoiceNo })).toBeVisible({
+    timeout: 30_000,
+  });
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  const csv = await readFile(await (await downloading).path(), "utf8");
+  const rows = csv.trim().split(/\r?\n/);
+  expect(rows).toHaveLength(3);
+  expect(rows[0]).toContain("Invoiced Value");
+  expect(rows[1]).toContain("ZZ stretch wrap");
+  expect(rows[2]).toContain("ZZ delivery");
 
   // ⌘K finds it by the supplier's number.
   const { menu, input } = await openCommandMenu(page);

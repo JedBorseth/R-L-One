@@ -119,6 +119,7 @@ function DeliveryPanel({ customer: c }: { readonly customer: Customer }) {
         <Fact label="Proof of delivery">
           {c.emailProofOfDelivery ? "Emailed when our driver delivers" : "Not emailed"}
         </Fact>
+        {c.signedBolRequired && <Fact label="Signed BOL">Required before invoicing</Fact>}
         <Fact label="Delivery charge">{c.applyDeliveryCharge ? "Applies" : "No"}</Fact>
         {c.deliveryCode && (
           <Fact label="Delivery code">

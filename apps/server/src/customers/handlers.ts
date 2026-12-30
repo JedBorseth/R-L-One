@@ -21,6 +21,7 @@ import { SpecRepo } from "../specs/SpecRepo.ts";
 import { ActivityRepo } from "./ActivityRepo.ts";
 import { ContactRepo } from "./ContactRepo.ts";
 import { CrmTaskRepo } from "./CrmTaskRepo.ts";
+import { CustomerMerge } from "./CustomerMerge.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
 import { DeliveryAddressRepo } from "./DeliveryAddressRepo.ts";
 import {
@@ -55,11 +56,13 @@ export const CustomerReposLive = Layer.mergeAll(
   ContactRepo.layer,
   DeliveryAddressRepo.layer,
   ActivityRepo.layer,
+  CustomerMerge.layer,
 ).pipe(Layer.provideMerge(CrmTaskRepo.layer), Layer.provideMerge(CustomerRepo.layer));
 
 export const CustomerHandlers = CustomerRpcs.toLayer(
   Effect.gen(function* () {
     const customers = yield* CustomerRepo;
+    const merging = yield* CustomerMerge;
     const contacts = yield* ContactRepo;
     const addresses = yield* DeliveryAddressRepo;
     const tasks = yield* CrmTaskRepo;
@@ -172,6 +175,8 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
           }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         }).pipe(visible(redactCustomer)),
       renameCustomer: (input) => customers.rename(input).pipe(visible(redactCustomer)),
+      previewCustomerMerge: (input) => merging.preview(input),
+      mergeCustomers: (input) => merging.merge(input).pipe(visible(redactCustomer)),
       convertProspect: (input) => customers.convertProspect(input).pipe(visible(redactCustomer)),
       recordOnboardingCheck: (input) => customers.recordCheck(input).pipe(visible(redactCustomer)),
       suggestItemPrefix: ({ code }) => itemNumbers.previewPrefix(code),

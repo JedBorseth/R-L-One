@@ -77,6 +77,11 @@ export const createSpecSampleMutation = RlOneClient.mutation("createSpecSample")
 export const updateSpecSampleMutation = RlOneClient.mutation("updateSpecSample");
 export const makeSpecSampleMutation = RlOneClient.mutation("makeSpecSample");
 export const replySpecSampleMutation = RlOneClient.mutation("replySpecSample");
+export const sendSpecSampleMutation = RlOneClient.mutation("sendSpecSample");
+
+/** A sent sample's packing slip. */
+export const samplePackingSlipQuery = (id: number) =>
+  RlOneClient.query("getSamplePackingSlip", { id }, { reactivityKeys: [specSamplesKey] });
 
 /** A spec's history: copies, moves, archiving and restoring. */
 export const specEventsQuery = (specNo: string) =>
@@ -152,3 +157,15 @@ export const removeSpecDocumentMutation = RlOneClient.mutation("removeSpecDocume
 
 /** Marks an item converted by AI as checked. */
 export const markSpecAiReviewedMutation = RlOneClient.mutation("markSpecAiReviewed");
+
+/** Items of exactly this size, any customer's: the hint in the quote editor. */
+export const sameSizeItemsAtom = (size: {
+  readonly length16ths: number;
+  readonly width16ths: number;
+  readonly depth16ths: number;
+}) =>
+  RlOneClient.query(
+    "searchSpecsBySize",
+    { ...size, tolerance16ths: 0, limit: 50 },
+    { reactivityKeys: [specsKey] },
+  );

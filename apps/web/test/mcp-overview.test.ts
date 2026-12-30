@@ -1,7 +1,7 @@
 import { businessDate, type Role } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { addDays } from "../src/lib/format.ts";
-import { callRpc, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
+import { callRpc, callTool, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
 
 // The overview tools over the real handlers. What belongs in each section of the brief is
 // tested in apps/server/test/brief.test.ts; here, that Claude gets it without saying the day.
@@ -76,5 +76,32 @@ describe("the other overview tools", () => {
     const book = await toolJson(as("admin"), "orderBookSummary");
     expect(book.months).toHaveLength(6);
     expect(book.months.at(-1).month).toBe(today.slice(0, 7));
+  });
+});
+
+describe("a record's history and comments", () => {
+  it("read as the person signed in, and only for records they may open", async () => {
+    const code = await newCustomer();
+    await callRpc(["sales"], "updateCustomer", { code, phone: "604-555-0199" });
+    await callRpc(["sales"], "addComment", {
+      kind: "customer",
+      key: code,
+      body: "ZZ likes a call first",
+      mentions: [],
+    });
+    const history = await toolJson(as("sales"), "listRecordHistory", {
+      kind: "customer",
+      key: code,
+    });
+    expect(history.entries[0].fields).toContainEqual(
+      expect.objectContaining({ field: "phone", after: "604-555-0199" }),
+    );
+    const comments = await toolJson(as("sales"), "listComments", { kind: "customer", key: code });
+    expect(comments).toEqual([expect.objectContaining({ body: "ZZ likes a call first" })]);
+
+    for (const tool of ["listRecordHistory", "listComments"]) {
+      const refused = await callTool(as("shopfloor"), tool, { kind: "customer", key: code });
+      expect(refused).toEqual({ isError: true, text: expect.stringContaining("sales.view") });
+    }
   });
 });

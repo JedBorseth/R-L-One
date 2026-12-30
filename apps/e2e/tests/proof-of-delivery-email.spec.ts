@@ -105,6 +105,21 @@ test("a customer switched on is emailed our driver's proof of delivery, by itsel
     const automatic = page.getByRole("list", { name: "Proof of delivery email log" });
     await expect(automatic).toContainText("Automatic");
     await expect(automatic).toContainText("Not sent: email isn't set up here");
+
+    // The order's status link names the BOL and opens the customer's copy, and no other's.
+    const [order] = await rpc<ReadonlyArray<{ orderNo: number }>>(request, "listSalesOrders", {
+      customerCode: allGood.code,
+    });
+    const { token } = await rpc<{ token: string }>(request, "createStatusLink", {
+      orderNo: order!.orderNo,
+    });
+    await page.goto(`/s/${token}`);
+    await expect(page.getByText(`BOL ${allGood.despatchNo}`)).toBeVisible();
+    const link = page.getByRole("link", { name: /Proof of delivery/ });
+    const proof = await request.get((await link.getAttribute("href"))!);
+    expect(proof.headers()["content-type"]).toBe("image/jpeg");
+    expect((await proof.body()).toString("base64")).toBe(JPEG);
+    expect((await request.get(`/s/${token}/proof/${short.despatchNo}`)).status()).toBe(404);
   } finally {
     await rpc(request, "setTruckActive", { code: truckCode, active: false });
   }

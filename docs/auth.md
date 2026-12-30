@@ -84,8 +84,9 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
   same `StatusLinkInvalid` and the same neutral "This link is no longer valid" page, so the
   page never says whether a link ever existed.
 - **What it shows.** Order number, the customer's PO, order date, and for each line not
-  cancelled: description, quantity ordered and shipped, progress (in production, ready to
-  ship, part shipped, shipped), the dates and quantities shipped, its call-offs (each with its
+  cancelled: description, the customer's own part number, quantity ordered and shipped, progress
+  (on order for goods we buy in, in production for those we make, then ready to ship, part
+  shipped, shipped), each shipment's BOL number, date and quantity, its call-offs (each with its
   quantity, the customer's reference, progress and ETA), and an ETA. The **ETA** is the day the
   next delivery is due: the line's due date, or its next call-off's. While the goods are still to
   be made it is later if the plan says so: the day the job's last in-house operation finishes,
@@ -95,6 +96,13 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
   prices, costs, notes, account details, staff
   names or another customer's orders: every order is selected by the link's customer as well
   as its order.
+- **Proof of delivery.** Once our driver has confirmed a delivery, its shipment says the day and who
+  signed for it, and links to the signed proof (`/s/<token>/proof/<BOL>`, `getOrderStatusProof`):
+  the customer's copy, the same picture that is emailed ([transport.md](transport.md)), with no
+  photo, location or driver's note. A refused delivery shows neither. A carrier's signed BOL that
+  staff scanned is not offered: it can carry anything written on it. The picture opens only for a
+  BOL on an order the link shows, goes out as `no-store`, and every failure is the same "not
+  available".
 - **Not leaked on.** The page sets `noindex` and `no-referrer`, so search engines skip it and
   the token is not sent to sites it links to. Its HTML holds the orders, so it goes out as
   `no-store`: no cache keeps it.
@@ -265,8 +273,9 @@ What a user without it gets (`apps/server/src/shared/Contacts.ts` and each area'
 - **Quotes** (`getQuote` and the calls returning a quote): no recipients on each send, and
   notes without phone numbers or emails. (Without `prices.view` the prices each send and
   version went out at are blanked too.)
-- **Samples** (`listSpecSamples`): no "requested by" or "replied by", which are usually the
-  customer's people, and notes without phone numbers or emails.
+- **Samples** (`listSpecSamples`, `getSamplePackingSlip`): no "requested by" or "replied by",
+  which are usually the customer's people, no address it was sent to, and notes without phone
+  numbers or emails.
 - **Purchasing** (`getPurchaseOrder` and the other calls that return a purchase order): the
   customer's delivery address on a PO delivered to the customer, by name only. No role holds
   `purchasing.view` without `contacts.view` today.

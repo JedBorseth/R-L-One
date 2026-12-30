@@ -44,7 +44,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       apply_delivery_charge home_or_export new_customer_form_on new_customer_form_by
       converted_at converted_by converted_without_checks po_required next_item_no
       delivery_method delivery_window freight_terms call_ahead call_ahead_note house_account
-      email_proof_of_delivery
+      email_proof_of_delivery signed_bol_required merged_into_code merged_at merged_by
     `),
     contact: fields(`
       address_lines postcode phone fax email credit_limit credit_status payment_terms city
@@ -149,9 +149,9 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   spec_samples: {
     open: fields(`
       id spec_id sample_no version_no requested_on due_on quantity notes status replied_on
-      reply_notes
+      reply_notes requester_id sent_on sent_via sent_reference
     `),
-    contact: fields("requested_by replied_by"),
+    contact: fields("requested_by replied_by sent_to"),
   },
   spec_versions: {
     open: fields(`

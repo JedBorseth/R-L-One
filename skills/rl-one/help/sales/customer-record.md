@@ -29,9 +29,14 @@ Buttons, each shown only to those who may use it:
 - **New order**: starts a sales order for this account (`orders.edit`).
   See [Enter a sales order](enter-a-sales-order.md).
 - **Add contact** (`sales.edit`): see [Add and edit contacts](customer-contacts.md).
+- **Merge into…** (`setup.edit`: Manager, Admin): for a customer entered twice. See
+  [Merge a duplicate customer](edit-a-customer.md#merge-a-duplicate-customer).
 - **Edit** (`sales.edit`): see [Edit a customer's details](edit-a-customer.md).
 - **Convert to customer**, on a prospect (`sales.edit`): see
   [Convert a prospect](convert-a-prospect.md).
+
+A customer that was merged into another says so under its name, with a link to the one that has
+its records; it has none of these buttons. The one that stays says "Merged from" with the codes.
 
 ## Highlights
 
@@ -64,6 +69,7 @@ Under the highlights:
 | Invoices | Invoices and credit notes (credit notes shown negative). Click one, or its order, to open it. | `invoicing.view` |
 | Quotes | The account's quotes, newest first, one line each: quote number, title with the style, size and board after it, customer ref, type, the smallest quantity with its unit price, margin and total, status, approval, date, valid to (open quotes; amber once expired) and author. **+** shows its other prices. Customer ref and Approval show only when a quote has one. Click a row to open the quote. **Print quotes together** puts the ticked ones on one customer's copy (see below). **New quote** starts one for the account. | `estimating.view`; printing needs `prices.view` and the quote workings |
 | Items | Every item on file for the account: customer ref, description, style, size (L × W × D), grade, status. | `estimating.view` |
+| Samples | Samples asked for of any of the account's items: the job making each, when it was sent and the reply, with **New sample** and the same buttons as the [Samples](../estimating/samples.md) list. | `estimating.view` |
 | Prices | The account's price lists and its recent price changes. See [Change a customer's prices](change-customer-prices.md). | `prices.view` |
 | Complaints | What the customer [complained about](complaints.md) and what was done about it, newest first. **Raise complaint** starts one. | `orders.view`; raising needs `orders.edit` |
 | Contacts | The people you deal with, with their job, phone, mobile, email and notes. | everyone who can open the record |
@@ -95,7 +101,7 @@ The second tab, right after the account's orders. Its panels:
 
 - **Account**: phone, email, fax, rep, home or export, item letters, alternate code, and its area,
   classification, sector, market and enquiry source (**Segment**).
-- **Delivery**: terms, call ahead, proof of delivery (emailed or not), delivery charge, delivery
+- **Delivery**: terms, call ahead, proof of delivery (emailed or not), signed BOL (when it is required before invoicing), delivery charge, delivery
   code (with its description), zone and restrictions (each when set).
 - **Billing**: payment terms, credit limit, cash account, tax code ("Not set: invoices can't
   be issued" when missing), tax number, currency, whether a PO number is required on every order,

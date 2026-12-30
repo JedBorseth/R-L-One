@@ -241,12 +241,12 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
        * The signed scan shows the consignee's address and signature, which a file can't be
        * blanked of, so it also needs `contacts.view`.
        */
-      getProofOfDelivery: ({ despatchNo }) =>
+      getProofOfDelivery: ({ despatchNo, forCustomer }) =>
         Effect.gen(function* () {
           if (!seesContacts(yield* CurrentUser)) {
             return yield* new Forbidden({ permission: "contacts.view" });
           }
-          return yield* proofs.get(despatchNo);
+          return yield* proofs.get(despatchNo, forCustomer);
         }),
       getPastReceipt: ({ despatchNo, pastDeliveryId }) =>
         Effect.gen(function* () {

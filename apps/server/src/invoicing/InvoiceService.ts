@@ -1288,7 +1288,8 @@ export class InvoiceService extends Context.Service<
        * Issue: `invoiceDate` given, every invoice takes it; omitted, each keeps its own. Lines
        * with no tax code take the customer's first, and none issue while it has none. Nor
        * while one is on a price hold, or misses a PO its customer requires, unless
-       * `withoutPoReason` says why it goes without.
+       * `withoutPoReason` says why it goes without, or waits for the signed BOL its customer
+       * wants with it.
        */
       const issue = (
         invoiceNos: ReadonlyArray<number>,
@@ -1313,6 +1314,13 @@ export class InvoiceService extends Context.Service<
                   `Invoice ${invoiceNo} bills order ${heldOrderNos.join(", ")}, on hold for a price dispute: clear the order's hold first`,
                 );
               }
+            }
+            const waiting = checks.find((check) => check.signedBol === "required");
+            if (waiting !== undefined) {
+              return yield* refuse(
+                waiting.invoiceNo,
+                `Invoice ${waiting.invoiceNo} waits for the signed BOL: customer ${waiting.customerCode} needs it with the invoice. Upload the proof of delivery on BOL ${waiting.despatchNo} first`,
+              );
             }
             const withoutPo = checks.filter((check) => check.poMissing);
             const [first] = withoutPo;
