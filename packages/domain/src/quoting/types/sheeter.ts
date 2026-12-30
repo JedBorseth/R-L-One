@@ -1,3 +1,4 @@
+import { bestRollFit, LB_PER_TON } from "../../Roll.ts";
 import {
   clone,
   columnLabel,
@@ -19,9 +20,11 @@ import type {
   QuoteDescription,
   QuoteEngine,
   QuotingContext,
+  RollOrder,
   SpecDraft,
   SpecRouteDraft,
 } from "../types.ts";
+import { partitionRates } from "./partition/rates.ts";
 
 /**
  * Sheeter & laminating (rl-erp legacy/js/templates/sheeter.js, SHEETER COSTING in
@@ -436,6 +439,51 @@ const sheeterDescribe = (I: SheeterInputs): QuoteDescription => ({
   colours: 0,
 });
 
+/**
+ * The roll behind the sheets: of the roll widths bought (the partition rates' list, the one
+ * place they are kept), the one that wastes least. A sheet wider than every roll gets one its
+ * own width, to be sorted out by whoever buys it.
+ */
+const sheeterRollOrders = (
+  I: SheeterInputs,
+  sheets: number,
+  ctx: QuotingContext,
+): ReadonlyArray<RollOrder> => {
+  const grade = I.material.trim();
+  const sheetW = num(I.sheetW);
+  const sheetL = num(I.sheetL);
+  const lbPerMsf = num(I.weightPerMSF);
+  if (grade === "" || !(lbPerMsf > 0)) return [];
+  const fitOn = (widthsIn: ReadonlyArray<number>) =>
+    bestRollFit({
+      sheetWidthIn: sheetW,
+      sheetLengthIn: sheetL,
+      sheets,
+      widthsIn,
+      directional: false,
+    });
+  const fit = fitOn(partitionRates(ctx).rollWidths) ?? fitOn([Math.min(sheetW, sheetL)]);
+  if (fit === null) return [];
+  const lbs = (fit.sqFt / 1000) * lbPerMsf;
+  const d3 = (v: number) => Math.round(v * 1000) / 1000;
+  return [
+    {
+      key: "sheet",
+      label: "Sheets",
+      grade,
+      rollW: fit.widthIn,
+      sheetL: fit.turned ? sheetW : sheetL,
+      sheets,
+      linFt: Math.round(fit.linFt),
+      msf: d3(fit.sqFt / 1000),
+      lbPerMsf,
+      lbs: Math.round(lbs),
+      tons: d3(lbs / LB_PER_TON),
+      perTon: num(I.costPerTon),
+    },
+  ];
+};
+
 const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext): SpecDraft => {
   const R = sheeterRates(ctx);
   const p = sheeterPerSheet(I, R);
@@ -464,6 +512,7 @@ const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext
     });
   }
   const lbs = sheets * p.weightSheet;
+  const rolls = sheeterRollOrders(I, sheets, ctx);
   const desc = sheeterDescribe(I);
   return {
     style: "Sheet",
@@ -479,6 +528,10 @@ const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext
     colours: 0,
     board: null,
     boardLabel: I.material || null,
+    ...(I.material.trim() === "" ? {} : { rollGrade: I.material.trim() }),
+    ...(rolls.length > 0 ? { rolls } : {}),
+    // A laminated piece takes two sheets, so its job cuts and draws rolls for two.
+    ...(I.laminate ? { piecesPerUnit: 2 } : {}),
     joint: "none",
     closure: "none",
     route,

@@ -89,6 +89,8 @@ item's first component's line offers it.
 - A job already partly covered is proposed again only once it is short by more than the
   supplier's shipping tolerance.
 - A line with a problem (no supplier, no sheet size) can't be ticked; the problem is shown.
+- A job cut from a [roll](roll-stock.md) is listed like any other, to buy sheets of its grade. Once
+  a roll is planned for it or issued to it, on the job, it leaves the list.
 - **Jobs with no board on the item** are listed apart: set the board on the item, or order it
   by hand.
 - Jobs on a stock board size are not proposed here; stock sheets are re-ordered against their

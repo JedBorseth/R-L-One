@@ -282,6 +282,13 @@ export interface SpecDraft {
   readonly palletQty?: number;
   /** Pieces in a bundle, when the quote bundles them (box freight): the spec is bundled. */
   readonly bundleQty?: number;
+  /**
+   * The roll stock the job is sheeted from, as the quote names it ("40pt chipboard"), when it
+   * is cut from rolls rather than bought as board (`board` is then null): conversion matches
+   * it to a roll grade (Setup > Roll grades) and puts that grade on the item, so its jobs count
+   * in roll demand.
+   */
+  readonly rollGrade?: string;
   /** The existing cutting die the quote uses. */
   readonly dieRef?: string;
   readonly printMethod?: "flexo";

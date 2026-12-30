@@ -108,7 +108,6 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
   oversPct: 0,
   nearBreakPct: 15,
   defaultValidDays: 30,
-  leadTimeDays: 15,
   terms:
     "Prices are in Canadian dollars, FOB our plant, plus applicable taxes. Quantities may vary ±10%. Valid for the period shown.",
   closing: "",
@@ -509,9 +508,9 @@ export const unpricedBoardMessage = (
 };
 
 /**
- * The break whose price an order of `quantity` takes: the largest quoted quantity at or below
- * it (an order between two breaks pays the smaller break's price, never the larger's). Undefined
- * when the order is smaller than every break: the quote has no price for it.
+ * The break an order of `quantity` falls in: the largest quoted quantity at or below it (an
+ * order between two breaks never takes the larger's price). Undefined when the order is
+ * smaller than every break: the quote has no price for it.
  */
 export const breakForQuantity = <B extends { readonly quantity: number }>(
   breaks: ReadonlyArray<B>,
@@ -523,6 +522,21 @@ export const breakForQuantity = <B extends { readonly quantity: number }>(
     if (best === undefined || b.quantity > best.quantity) best = b;
   }
   return best;
+};
+
+/**
+ * What a quote prices an order of `quantity` at, one rule for order entry
+ * (`OrderPricing`, on the item's breaks) and for converting a quote: a quantity it quoted
+ * takes that break's price (`exact`); any other quantity has no price of its own, and the
+ * break below is only offered (`below`), for whoever enters the order to choose. Neither when
+ * the order is smaller than every break.
+ */
+export const quotedPriceFor = <B extends { readonly quantity: number }>(
+  breaks: ReadonlyArray<B>,
+  quantity: number,
+): { readonly exact: B | undefined; readonly below: B | undefined } => {
+  const exact = breaks.find((b) => b.quantity > 0 && Math.round(b.quantity) === quantity);
+  return { exact, below: exact ? undefined : breakForQuantity(breaks, quantity) };
 };
 
 /**

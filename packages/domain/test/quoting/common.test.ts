@@ -6,6 +6,7 @@ import {
   type CalcResult,
   emptyResult,
   priceBreaks,
+  quotedPriceFor,
   round,
   sentPriceOverrides,
   unpricedBoardMessage,
@@ -201,6 +202,15 @@ describe("sentPriceOverrides", () => {
   it("gives way to a price typed on the requote", () => {
     const kept = sentPriceOverrides(priceBreaks(priced(small), {}));
     expect(offer(priced(small), { ...kept, "300": 7.1239 })).toEqual([[7.124, 2137.2]]);
+  });
+});
+
+describe("quotedPriceFor", () => {
+  const breaks = [{ quantity: 1000 }, { quantity: 2500 }];
+  it("prices a quoted quantity, and only offers the break below any other", () => {
+    expect(quotedPriceFor(breaks, 2500)).toEqual({ exact: breaks[1], below: undefined });
+    expect(quotedPriceFor(breaks, 2400)).toEqual({ exact: undefined, below: breaks[0] });
+    expect(quotedPriceFor(breaks, 900)).toEqual({ exact: undefined, below: undefined });
   });
 });
 

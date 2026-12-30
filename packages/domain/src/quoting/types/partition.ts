@@ -1741,6 +1741,10 @@ const partitionDescribe = (I: PartitionInputs, ctx: QuotingContext): QuoteDescri
 };
 const d3n = (v: number) => Math.round(v * 1000) / 1000;
 
+/** The chipboard a partition is made of, as the quote names it. */
+const chipGradeOf = (I: PartitionInputs, R: PartitionRates) =>
+  I.chipLabel || R.chip.label || "40pt chipboard";
+
 /** Chipboard off the roll: the rolls behind the sheets to order (none for corrugated). */
 export const partitionRollOrders = (
   I: PartitionInputs,
@@ -1753,7 +1757,7 @@ export const partitionRollOrders = (
   const lbPerMSF = numOr(R.chipRoll?.lbPerMSF, d.lbPerMSF);
   const tonLbs = numOr(R.chipRoll?.tonLbs, d.tonLbs) || d.tonLbs;
   const perTon = numOr(R.chipRoll?.perTon, d.perTon);
-  const grade = I.chipLabel || R.chip.label || "40pt chipboard";
+  const grade = chipGradeOf(I, R);
   const widths = num(I.sheet.rollW) > 0 ? [num(I.sheet.rollW)] : R.rollWidths;
   return sheets
     .filter((s) => s.sheetW > 0 && s.sheetL > 0 && s.sheets > 0)
@@ -2048,6 +2052,8 @@ const partitionToSpec = (
     colours: 0,
     board,
     boardLabel: material,
+    // Chipboard is always sheeted off a roll.
+    ...(I.material !== "board" ? { rollGrade: chipGradeOf(I, R) } : {}),
     route,
     sheets,
     ...(rolls.length > 0 ? { rolls } : {}),

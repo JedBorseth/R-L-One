@@ -1,6 +1,7 @@
 import {
   BoardCombination,
   type BoardSpec,
+  businessDate,
   ConversionBoard,
   type ConversionBoardChoice,
   ConversionInnerBoard,
@@ -25,7 +26,6 @@ import {
   ValidationFailed,
 } from "@rl-one/domain";
 import {
-  breakForQuantity,
   type CalcColumn,
   type CalcResult,
   inkName,
@@ -35,8 +35,10 @@ import {
   MAX_PRINT_COLOURS,
   parseStockGrade,
   type QuotingContext,
+  quotedPriceFor,
   r2,
   r4,
+  roundUnitPrice,
   type SpecDraft,
   type SpecPieceDraft,
   type SpecRouteDraft,
@@ -58,9 +60,11 @@ import {
   piecePriceIn,
   saleCurrencyFor,
 } from "../sales/currency.ts";
+import { customerIncreasesSince } from "../sales/lastOrder.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
+import { rollGradeNamed, supplierMaterialOf } from "../stock/rollGrades.ts";
 import { type EngineRun, QuoteEngines } from "./QuoteEngines.ts";
 import { QuoteRepo } from "./QuoteRepo.ts";
 
@@ -393,8 +397,10 @@ const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Sc
  * one-time charges as LOT spec charges; the route rows whose rate row names an active RL One
  * machine; the requirements page as special requirements; and the job notes: quote and board,
  * print colours (and which are custom inks), the engine's job lines, the sheets to order with
- * scores, the quote's internal notes, and route steps without a machine. The delivery address is the one picked, else the
- * customer's default.
+ * scores, the quote's internal notes, and route steps without a machine. The delivery address
+ * is the one picked, else the quote's Ship to, else the customer's default. A job sheeted off
+ * a roll (chipboard partitions, the sheeter) takes the roll grade its material matches as its
+ * board (`stock/rollGrades.ts`), so its jobs count in roll demand.
  * When it raises an order, the one-time charges also become that order's non-recurring
  * charges, so the first invoice bills them.
  * The spec starts pending; raising an order approves it first (only approved specs order).
@@ -521,7 +527,11 @@ export class ConvertQuote extends Context.Service<
       /** Every active board, those matching the quote's board first, and the one to use. */
       const boardsFor = Effect.fn("ConvertQuote.boardsFor")(function* (draft: SpecDraft | null) {
         const rows = yield* loadBoards();
-        const matches = matcherFor(draft?.board ?? null);
+        const quoted = draft?.rollGrade;
+        const roll = quoted === undefined ? null : yield* rollGradeNamed(sql, quoted);
+        const sameBoard = matcherFor(draft?.board ?? null);
+        const matches = (r: BoardRow) =>
+          sameBoard(r) || (roll !== null && r.grade.toLowerCase() === roll.code.toLowerCase());
         const boards = rows.map(
           (r) =>
             new ConversionBoard({
@@ -537,9 +547,23 @@ export class ConvertQuote extends Context.Service<
               matches: matches(r),
             }),
         );
-        const suggested = yield* suggestFor(rows, draft?.board ?? null, draft?.stockSheet);
+        const suggested =
+          roll === null
+            ? yield* suggestFor(rows, draft?.board ?? null, draft?.stockSheet)
+            : roll.supplierMaterialId === null
+              ? null
+              : { kind: "supplier" as const, id: roll.supplierMaterialId };
         const sorted = [...boards].sort((a, b) => Number(b.matches) - Number(a.matches));
-        return { boards: sorted, suggested, rows };
+        const rollGrade =
+          quoted === undefined
+            ? null
+            : {
+                quoted,
+                code: roll?.code ?? null,
+                supplierCode: roll?.supplierCode ?? null,
+                adds: roll?.canAdd ?? false,
+              };
+        return { boards: sorted, suggested, rows, rollGrade };
       });
 
       /** A quoted board's matches and suggestion, for a piece or an inner sleeve. */
@@ -590,7 +614,7 @@ export class ConvertQuote extends Context.Service<
           first?.seq ?? 1,
           ctx,
         );
-        const { boards, suggested, rows } = yield* boardsFor(a.draft);
+        const { boards, suggested, rows, rollGrade } = yield* boardsFor(a.draft);
         const style = yield* styleFor(a.draft);
         const pieces: Array<ConversionPiece> = [];
         for (const p of piecesOf(a.draft)) {
@@ -624,6 +648,7 @@ export class ConvertQuote extends Context.Service<
           boardLabel: a.draft?.boardLabel ?? a.run.description.boardLabel,
           boardRequired: a.draft?.board != null,
           board: a.draft?.board ?? null,
+          rollGrade,
           boards,
           suggestedBoard: suggested,
           style: a.draft?.style ?? "",
@@ -732,6 +757,21 @@ export class ConvertQuote extends Context.Service<
             });
           }
 
+          // The customer's price increases since the quote date, when asked for: each unit price
+          // is raised once, as a requote with the increase raises it.
+          const since = input.withIncrease
+            ? yield* customerIncreasesSince(sql, row.customerCode, row.quoteDate)
+            : null;
+          if (input.withIncrease && since === null) {
+            return yield* refuse(
+              "No customer price increase has taken effect since this quote's date",
+            );
+          }
+          const raised = (unitPrice: number) =>
+            since === null
+              ? Math.max(0, unitPrice)
+              : roundUnitPrice(Math.max(0, unitPrice) * since.factor);
+
           // The breaks the spec carries, in quantity order.
           const bySeq = new Map(locked.breaks.map((b) => [b.seq, b]));
           const seqs = input.breakSeqs ?? locked.breaks.map((b) => b.seq);
@@ -762,7 +802,7 @@ export class ConvertQuote extends Context.Service<
             qtyBreaks.push({
               quantity,
               totalCostPer1000: r4(Math.max(0, b.unitCost) * 1000),
-              priceEach: r4(Math.max(0, b.unitPrice)),
+              priceEach: r4(raised(b.unitPrice)),
               priceFixed: true,
             });
           }
@@ -782,16 +822,26 @@ export class ConvertQuote extends Context.Service<
               message: `Break ${orderBreak!.seq} (${orderBreak!.quantity}) has no order quantity`,
             });
           }
-          // The order pays the price of the break its quantity falls in, not the break picked:
-          // 500 off a quote whose 5,000 break was picked is not sold at the 5,000 price.
-          const priceBreak =
-            orderQty === undefined ? undefined : breakForQuantity(locked.breaks, orderQty);
+          // Priced as order entry prices it (docs/sales.md): a quantity the quote priced takes
+          // its price; one between breaks takes the break below only when whoever converts
+          // chose it (`priceBreakSeq`), never the break picked above it.
+          const quoted = orderQty === undefined ? null : quotedPriceFor(locked.breaks, orderQty);
+          const priceBreak = quoted?.exact ?? quoted?.below;
           if (orderQty !== undefined && priceBreak === undefined) {
             const smallest = Math.min(
               ...locked.breaks.filter((b) => b.quantity > 0).map((b) => b.quantity),
             );
             return yield* new ValidationFailed({
               message: `The quote has no price for ${orderQty}: its smallest break is ${smallest}. Order at least ${smallest}, or requote for this quantity`,
+            });
+          }
+          if (
+            input.order !== undefined &&
+            priceBreak !== undefined &&
+            (input.order.priceBreakSeq ?? quoted?.exact?.seq) !== priceBreak.seq
+          ) {
+            return yield* new ValidationFailed({
+              message: `The quote has no price for ${orderQty}: use its price for ${Math.round(priceBreak.quantity)}, or requote for this quantity`,
             });
           }
           const unpriced = unpricedBoardMessage(row.results, [
@@ -873,16 +923,24 @@ export class ConvertQuote extends Context.Service<
             readonly stockBoardPartId: number | null;
           }
           const noBoard: PickedBoard = { supplierMaterialId: null, stockBoardPartId: null };
+          // A job cut from a roll: its roll grade, unless another board was picked. With no grade
+          // to match, the item has none until someone picks it, as the dialog says.
+          const rollGrade =
+            topChoice === undefined && draft?.rollGrade !== undefined
+              ? yield* rollGradeNamed(sql, draft.rollGrade)
+              : null;
           const mainBoard =
             boughtIn !== undefined || kitPieces
               ? noBoard
-              : yield* pickBoard(
-                  topChoice,
-                  draft?.board ?? null,
-                  draft?.stockSheet,
-                  "",
-                  boardLabel,
-                );
+              : rollGrade !== null
+                ? { ...noBoard, supplierMaterialId: yield* supplierMaterialOf(sql, rollGrade) }
+                : yield* pickBoard(
+                    topChoice,
+                    draft?.board ?? null,
+                    draft?.stockSheet,
+                    "",
+                    boardLabel,
+                  );
           // A laminated box's inner sleeve, on the board the quote priced it on.
           const inner = boughtIn === undefined && !kitPieces ? draft?.innerBoard : undefined;
           const innerBoard = inner
@@ -909,13 +967,14 @@ export class ConvertQuote extends Context.Service<
           const styleId =
             input.styleId !== undefined ? input.styleId : ((yield* styleFor(draft))?.id ?? null);
 
-          // Delivery: as picked, else the customer's default address.
+          // Delivery: as picked, else the quote's Ship to, else the customer's default address.
           let deliveryAddressId: number | null = input.deliveryAddressId ?? null;
           if (input.deliveryAddressId === undefined) {
             const [address] = yield* sql`
               SELECT id FROM delivery_addresses
-              WHERE customer_code = ${row.customerCode} AND is_default AND active
-              ORDER BY number LIMIT 1
+              WHERE customer_code = ${row.customerCode} AND active
+                AND (is_default OR id = ${row.shipToAddressId})
+              ORDER BY (id = ${row.shipToAddressId}) IS TRUE DESC, number LIMIT 1
             `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
             deliveryAddressId = address?.id ?? null;
           }
@@ -972,6 +1031,13 @@ export class ConvertQuote extends Context.Service<
               boughtIn === "supplier_despatch"
                 ? "Bought in: the supplier ships it to the customer"
                 : "Bought in: received into stock, then shipped",
+            );
+          }
+          if (since !== null) {
+            notes.push(
+              `Prices raised ${r2(since.pct)}% from the quote's, for the price increases since ${row.quoteDate}: ${since.increases
+                .map((i) => `${i.name} (${i.effectiveDate})`)
+                .join(", ")}`,
             );
           }
           if (draft?.style) notes.push(`Style: ${draft.style}`);
@@ -1218,8 +1284,10 @@ export class ConvertQuote extends Context.Service<
             // Only approved items are ordered; a kit's pieces go with it.
             for (const ref of pieceRefs) yield* specs.setStatus({ ...ref, status: "approved" });
             yield* specs.setStatus({ ...specRef, status: "approved" });
+            // Due as order entry fills it in: the sales lead time from today.
             const [today] = yield* sql`
-              SELECT (current_date + ${ctx.settings.leadTimeDays}::int)::text AS day
+              SELECT (${businessDate()}::date + sales_lead_days)::text AS day
+              FROM system_parameters
             `.pipe(Effect.flatMap(decodeToday), Effect.orDie);
             // The order is in the customer's currency: for one on US dollars, the US$ price
             // the quote showed (its Canadian dollar unit price ÷ the quote's own US$ selling
@@ -1239,9 +1307,7 @@ export class ConvertQuote extends Context.Service<
                 {
                   ...specRef,
                   quantity: orderQty,
-                  price: r4(
-                    piecePriceIn(Math.max(0, (priceBreak ?? orderBreak).unitPrice), currency),
-                  ),
+                  price: r4(piecePriceIn(raised((priceBreak ?? orderBreak).unitPrice), currency)),
                   dueOn: input.order.requiredDate ?? (today!.day as IsoDate),
                   ...(input.order.customerOrderRef === undefined
                     ? {}

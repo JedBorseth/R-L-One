@@ -30,6 +30,7 @@ import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { contactsAtom } from "@/rpc/customers";
 import { quotingSetupAtom } from "@/rpc/quote-workflow";
 import { emailQuoteMutation, quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
+import { ExpiredNotice } from "./expired-notice";
 import type { QuotePdfInput } from "./pdf/quote-pdf-data";
 import { blobBytes, makeQuotePdf, useQuotePdfInput } from "./pdf/use-quote-pdf";
 import { copyBreaks } from "./quote-copy";
@@ -50,11 +51,17 @@ export function SendQuoteDialog({
   open,
   onOpenChange,
   onDone,
+  onChanged,
+  onRequoted,
 }: {
   readonly quote: Quote;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onDone: (quote: Quote) => void;
+  /** An expired draft was dated today; the dialog stays open. */
+  readonly onChanged: (quote: Quote) => void;
+  /** An expired sent quote was requoted instead. */
+  readonly onRequoted: (quote: Quote) => void;
 }) {
   const first = quote.status === "draft";
   return (
@@ -70,7 +77,16 @@ export function SendQuoteDialog({
             record.
           </DialogDescription>
         </DialogHeader>
-        {open && <SendForm quote={quote} onCancel={() => onOpenChange(false)} onDone={onDone} />}
+        {open && <ExpiredNotice quote={quote} onRedated={onChanged} onRequoted={onRequoted} />}
+        {open && (
+          // Dated today, the quote text to send is written again.
+          <SendForm
+            key={quote.quoteDate}
+            quote={quote}
+            onCancel={() => onOpenChange(false)}
+            onDone={onDone}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

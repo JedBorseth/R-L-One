@@ -15,10 +15,11 @@ import type {
 } from "@rl-one/domain";
 import {
   boardMoney,
-  breakForQuantity,
   coloursText,
   ectOfGradeKey,
   inchesText,
+  quotedPriceFor,
+  roundUnitPrice,
   unitPriceText,
 } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
@@ -61,18 +62,14 @@ import {
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { addDays, formatInteger, formatMoney, todayIso } from "@/lib/format";
+import { addDays, formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
 import { palletPriceText } from "@/lib/pallet-charge";
 import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
+import { useSalesLeadDays } from "@/lib/sales-lead-days";
 import { cn } from "@/lib/utils";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { stylesAtom } from "@/rpc/estimating";
-import {
-  conversionPreviewQuery,
-  convertQuoteAtom,
-  convertQuoteKeys,
-  quotingSetupAtom,
-} from "@/rpc/quote-workflow";
+import { conversionPreviewQuery, convertQuoteAtom, convertQuoteKeys } from "@/rpc/quote-workflow";
 import { AddBoardDialog } from "./add-board-dialog";
 import {
   type ComponentRow,
@@ -81,6 +78,9 @@ import {
   newComponentRow,
 } from "./convert-kit-components";
 import { convertedItem } from "./converted-spec";
+import { ExpiredNotice } from "./expired-notice";
+import { shipToAddress } from "./quote-copy";
+import { increasePctText } from "./requote-dialog";
 import { useQuotingContext } from "./use-quoting";
 
 /** Turn a quote into a spec (and optionally an order). OWNER: quote workflow web agent. */
@@ -89,6 +89,10 @@ export interface ConvertQuoteDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onConverted: (result: ConvertQuoteResult) => void;
+  /** An expired draft was dated today; the dialog stays open. */
+  readonly onChanged: (quote: Quote) => void;
+  /** An expired sent quote was requoted instead. */
+  readonly onRequoted: (quote: Quote) => void;
 }
 
 /** A quote with no customer has no account to read. */
@@ -153,6 +157,8 @@ export function ConvertQuoteDialog({
   open,
   onOpenChange,
   onConverted,
+  onChanged,
+  onRequoted,
 }: ConvertQuoteDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -164,6 +170,7 @@ export function ConvertQuoteDialog({
             (prices pinned). You can also raise the customer's order for one break.
           </DialogDescription>
         </DialogHeader>
+        {open && <ExpiredNotice quote={quote} onRedated={onChanged} onRequoted={onRequoted} />}
         {open && (
           <ConvertForm
             quote={quote}
@@ -190,8 +197,7 @@ function ConvertForm({
   const access = useAccess();
   const canOrder = access.can("orders.edit");
   const canConvert = access.canCall("convertProspect");
-  const setup = useAtomValue(quotingSetupAtom);
-  const leadDays = AsyncResult.isSuccess(setup) ? setup.value.settings.leadTimeDays : 15;
+  const leadDays = useSalesLeadDays();
   const breaks = quote.breaks.filter((b) => b.quantity > 0);
   const previewResult = useAtomValue(conversionPreviewQuery(quote.quoteNo));
   const preview = AsyncResult.isSuccess(previewResult) ? previewResult.value : null;
@@ -205,7 +211,17 @@ function ConvertForm({
   const [withOrderPicked, setWithOrder] = useState(canOrder);
   const [orderSeq, setOrderSeq] = useState<number | null>(breaks[0]?.seq ?? null);
   const [orderQty, setOrderQty] = useState(String(breaks[0]?.quantity ?? ""));
-  const [requiredDate, setRequiredDate] = useState(() => addDays(todayIso(), leadDays));
+  // The quantity between two breaks that takes the price of the break below it, when chosen.
+  const [belowFor, setBelowFor] = useState<number | null>(null);
+  // Follows the sales lead time, as order entry proposes it, until a date is typed.
+  const [datePicked, setDate] = useState<string | undefined>(undefined);
+  const requiredDate = datePicked ?? (leadDays === null ? "" : addDays(todayIso(), leadDays));
+  // The customer's price increases since the quote date: only when asked for.
+  const increase = quote.priceIncreaseSince;
+  const [increasePicked, setWithIncrease] = useState(false);
+  const withIncrease = increasePicked && increase !== null;
+  const priced = (price: number | null) =>
+    price === null || !withIncrease ? price : roundUnitPrice(price * increase.factor);
   const [poRef, setPoRef] = useState("");
   const [pending, setPending] = useState(false);
   const [supply, setSupply] = useState<Supply>("make");
@@ -242,8 +258,9 @@ function ConvertForm({
   const addresses = AsyncResult.isSuccess(addressesResult)
     ? addressesResult.value.filter((a) => a.active)
     : [];
-  const defaultAddress = addresses.find((a) => a.isDefault) ?? null;
-  const addressId = addressPicked !== undefined ? addressPicked : (defaultAddress?.id ?? null);
+  // The quote's Ship to, else the customer's default, as the server picks when none is chosen.
+  const shipTo = shipToAddress(addresses, quote.copy.shipToAddressId);
+  const addressId = addressPicked !== undefined ? addressPicked : (shipTo?.id ?? null);
 
   // An account on stop still takes the one order a credit override lets through (PCKs017).
   const stopped = customer?.creditStatus === "on_stop";
@@ -266,6 +283,7 @@ function ConvertForm({
     board: useId(),
     style: useId(),
     pallet: useId(),
+    increase: useId(),
     die: useId(),
     address: useId(),
     inner: useId(),
@@ -306,8 +324,11 @@ function ConvertForm({
         ? boardKey(preview.suggestedBoard)
         : null;
   const board = preview?.boards.find((b) => boardKey(b) === boardChoice) ?? null;
-  const boardMissing =
-    making && pieces.length === 0 && preview?.boardRequired === true && board === null;
+  // A job cut from a roll takes the roll grade the quote's roll stock matches.
+  const roll = preview?.rollGrade ?? null;
+  const boardRequired =
+    preview?.boardRequired === true || (roll !== null && preview?.suggestedBoard != null);
+  const boardMissing = making && pieces.length === 0 && boardRequired && board === null;
   // A kit is ordered with its components: the order waits until they are listed.
   const componentsMissing = kitted && components.length === 0;
   const styleId = stylePicked !== undefined ? stylePicked : (preview?.suggestedStyleId ?? null);
@@ -339,8 +360,12 @@ function ConvertForm({
   const orderBreak = breaks.find((b) => b.seq === orderSeq);
   const qty = parseWholeQuantity(orderQty) ?? 0;
   const qtyOk = qty > 0;
-  // The order pays the price of the break its quantity falls in (the server prices it so).
-  const priceBreak = qtyOk ? breakForQuantity(breaks, qty) : undefined;
+  // Priced as order entry prices it: a quoted quantity takes its price, one between breaks
+  // only offers the break below.
+  const quoted = qtyOk ? quotedPriceFor(breaks, qty) : null;
+  const below = quoted?.below;
+  const priceBreak = quoted?.exact ?? (belowFor === qty ? below : undefined);
+  const orderPrice = priced(priceBreak?.unitPrice ?? null);
 
   const go = async () => {
     if (chosen.size === 0) {
@@ -352,7 +377,11 @@ function ConvertForm({
       return;
     }
     if (withOrder && !priceBreak) {
-      toast.error("The quote has no price for that quantity: order at least its smallest break");
+      toast.error(
+        below
+          ? `The quote has no price for ${formatInteger(qty)}: use its price for ${formatInteger(below.quantity)}, or requote for this quantity`
+          : "The quote has no price for that quantity: order at least its smallest break",
+      );
       return;
     }
     if (boardMissing || pieceMissing) {
@@ -408,7 +437,9 @@ function ConvertForm({
             ...(palletQty === null ? {} : { palletQty }),
             dieRef: dieRef.trim(),
           }),
-      ...(AsyncResult.isSuccess(addressesResult) ? { deliveryAddressId: addressId } : {}),
+      // Only one that was picked: the server knows the quote's Ship to even when we don't.
+      ...(addressPicked === undefined ? {} : { deliveryAddressId: addressPicked }),
+      ...(withIncrease ? { withIncrease: true } : {}),
       ...(making ? {} : { boughtIn: supply }),
       ...(amounts.length > 0 ? { confirmedCharges: Object.fromEntries(amounts) } : {}),
       ...(withOrder && orderBreak
@@ -416,6 +447,7 @@ function ConvertForm({
             order: {
               breakSeq: orderBreak.seq,
               quantity: qty,
+              ...(quoted?.exact || !priceBreak ? {} : { priceBreakSeq: priceBreak.seq }),
               ...(requiredDate === "" ? {} : { requiredDate: requiredDate as IsoDate }),
               ...(poRef.trim() === "" ? {} : { customerOrderRef: poRef.trim() }),
             },
@@ -501,6 +533,35 @@ function ConvertForm({
         </p>
       )}
 
+      {increase !== null && (
+        <div
+          role="note"
+          aria-label="Price increase since this quote"
+          className="bg-warning-soft text-warning-ink grid gap-2 rounded-md px-3 py-2 text-sm"
+        >
+          <p>
+            {quote.customerName ?? "The customer"} has had a price increase since this quote's date
+            ({formatDate(quote.quoteDate)}):{" "}
+            {increase.increases
+              .map(
+                (i) => `${i.name}, ${increasePctText(i.pct)} from ${formatDate(i.effectiveDate)}`,
+              )
+              .join("; ")}
+            . The quote's prices are from before it.
+          </p>
+          <div className="flex items-center gap-3">
+            <Checkbox
+              id={ids.increase}
+              checked={withIncrease}
+              onCheckedChange={(v) => setWithIncrease(v === true)}
+            />
+            <Label htmlFor={ids.increase} className="cursor-pointer">
+              Convert with the increase ({increasePctText(increase.pct)})
+            </Label>
+          </div>
+        </div>
+      )}
+
       <fieldset className="grid gap-2">
         <legend className="mb-2 text-sm font-medium">
           Price breaks for the item{" "}
@@ -527,10 +588,14 @@ function ConvertForm({
                 />
                 <span className="tabular-nums">
                   <span className="font-medium">{formatInteger(b.quantity)}</span>
-                  <span className="text-muted-foreground"> @ {unitPrice(b.unitPrice)}</span>
+                  <span className="text-muted-foreground"> @ {unitPrice(priced(b.unitPrice))}</span>
                 </span>
                 <span className="text-muted-foreground ml-auto text-xs tabular-nums">
-                  {total(b.total)}
+                  {total(
+                    withIncrease && b.unitPrice !== null
+                      ? (priced(b.unitPrice) ?? 0) * b.quantity
+                      : b.total,
+                  )}
                 </span>
               </label>
             );
@@ -572,12 +637,16 @@ function ConvertForm({
           </div>
           {making && preview !== null && pieces.length === 0 && (
             <div className="grid gap-1.5 sm:col-span-2">
-              <Label htmlFor={ids.board}>Board{preview.boardRequired ? "" : " (optional)"}</Label>
+              <Label htmlFor={ids.board}>
+                {roll ? "Roll grade" : "Board"}
+                {boardRequired ? "" : " (optional)"}
+              </Label>
               <BoardPicker
                 id={ids.board}
                 boards={preview.boards}
                 isMatch={(b) => b.matches}
-                required={preview.boardRequired}
+                required={boardRequired}
+                {...(roll?.adds ? { empty: `${roll.code}, added when it converts` } : {})}
                 value={boardChoice}
                 invalid={boardMissing}
                 onChange={setBoard}
@@ -590,13 +659,18 @@ function ConvertForm({
               >
                 {preview.boardLabel ? `Quoted on ${preview.boardLabel}. ` : ""}
                 {boardMissing
-                  ? "No RL One board matches it: pick the board to buy, so the job reaches Board to order."
+                  ? roll
+                    ? "Pick the roll grade the job is sheeted from."
+                    : "No RL One board matches it: pick the board to buy, so the job reaches Board to order."
                   : board?.kind === "stock"
                     ? "Cut from stock sheets."
                     : board !== null
-                      ? "Bought for the job on Board to order."
+                      ? board.matches && roll
+                        ? "Cut from a roll: the job counts in roll demand, and takes a roll on its Roll panel."
+                        : "Bought for the job on Board to order."
                       : ""}
               </p>
+              {roll && board === null && <RollGradeNote roll={roll} />}
               {boardMissing && preview.board && (
                 <MissingBoard board={preview.board} onAdded={setBoard} />
               )}
@@ -907,7 +981,7 @@ function ConvertForm({
                   <SelectContent>
                     {breaks.map((b) => (
                       <SelectItem key={b.seq} value={String(b.seq)}>
-                        {formatInteger(b.quantity)} @ {unitPrice(b.unitPrice)}
+                        {formatInteger(b.quantity)} @ {unitPrice(priced(b.unitPrice))}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -932,26 +1006,45 @@ function ConvertForm({
                   id={ids.date}
                   type="date"
                   value={requiredDate}
-                  onChange={(e) => setRequiredDate(e.target.value)}
+                  onChange={(e) => setDate(e.target.value)}
                 />
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor={ids.po}>Customer PO / reference</Label>
                 <Input id={ids.po} value={poRef} onChange={(e) => setPoRef(e.target.value)} />
               </div>
-              {qtyOk && !priceBreak && breaks.length > 0 && (
+              {below && !priceBreak && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:col-span-2">
+                  <p className="text-destructive text-xs">
+                    The quote has no price for {formatInteger(qty)}. Use a quoted price, or requote
+                    for this quantity.
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setBelowFor(qty)}
+                  >
+                    Use quoted break of {formatInteger(below.quantity)}
+                    {below.unitPrice === null
+                      ? ""
+                      : ` (${unitPrice(priced(below.unitPrice))} each)`}
+                  </Button>
+                </div>
+              )}
+              {qtyOk && !priceBreak && !below && breaks.length > 0 && (
                 <p className="text-destructive text-xs sm:col-span-2">
                   The quote has no price for {formatInteger(qty)}: its smallest break is{" "}
                   {formatInteger(Math.min(...breaks.map((b) => b.quantity)))}. Order at least that,
                   or requote for this quantity.
                 </p>
               )}
-              {priceBreak && priceBreak.unitPrice !== null && (
+              {priceBreak && orderPrice !== null && (
                 <p className="text-muted-foreground text-xs sm:col-span-2">
                   Order value about {usd ? "C" : ""}
-                  {formatMoney(qty * priceBreak.unitPrice)} at {usd ? "C" : ""}
-                  {unitPrice(priceBreak.unitPrice)} each
-                  {priceBreak.seq !== orderBreak?.seq &&
+                  {formatMoney(qty * orderPrice)} at {usd ? "C" : ""}
+                  {unitPrice(orderPrice)} each
+                  {quoted?.exact === undefined &&
                     ` (the ${formatInteger(priceBreak.quantity)} break's price)`}
                   .
                   {usd &&
@@ -986,6 +1079,34 @@ function ConvertForm({
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+/** Why a job cut from a roll has no roll grade to pick yet, and what that costs it. */
+function RollGradeNote({
+  roll,
+}: {
+  readonly roll: NonNullable<QuoteConversionPreview["rollGrade"]>;
+}) {
+  if (roll.adds) {
+    return (
+      <p className="text-muted-foreground text-xs">
+        Roll grade {roll.code} is not on the board list yet: converting adds it there, bought from{" "}
+        {roll.supplierCode}, so the job counts in roll demand.
+      </p>
+    );
+  }
+  return (
+    <p role="alert" className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
+      {roll.code === null
+        ? `No roll grade matches ${roll.quoted}`
+        : `Roll grade ${roll.code} has no active supplier`}
+      , so the job won't count in roll demand and can't have a roll planned. Set it up on{" "}
+      <Link to="/setup/roll-grades" className="font-medium underline underline-offset-4">
+        Setup › Roll grades
+      </Link>{" "}
+      and convert again, or pick a board.
+    </p>
   );
 }
 
@@ -1067,6 +1188,7 @@ function BoardPicker({
   required,
   value,
   invalid,
+  empty,
   onChange,
 }: {
   readonly id: string;
@@ -1075,6 +1197,8 @@ function BoardPicker({
   readonly required: boolean;
   readonly value: string | null;
   readonly invalid: boolean;
+  /** What to show when nothing is picked; "No board" (or "Pick the board") otherwise. */
+  readonly empty?: string;
   readonly onChange: (value: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -1110,7 +1234,7 @@ function BoardPicker({
             <span className="truncate">{boardText(selected)}</span>
           ) : (
             <span className="text-muted-foreground">
-              {required ? "Pick the board" : "No board"}
+              {empty ?? (required ? "Pick the board" : "No board")}
             </span>
           )}
           <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />

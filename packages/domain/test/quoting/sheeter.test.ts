@@ -126,6 +126,13 @@ describe("sheeter engine", () => {
       },
     ]);
     expect(spec.jobNotes).toContain("Laminated: 2 sheets per piece");
+    // 300 pieces take 600 sheets. Across a 48" roll they leave no trim: 40" off it each time,
+    // 2,000 ft of 4 ft roll is 8 MSF at 110 lb.
+    expect(spec.piecesPerUnit).toBe(2);
+    expect(spec.rollGrade).toBe("40pt chip");
+    expect(spec.rolls).toMatchObject([
+      { grade: "40pt chip", rollW: 48, sheetL: 40, sheets: 600, linFt: 2000, msf: 8, lbs: 880 },
+    ]);
     expect(sheeterEngine.describe(I, ctx).lines).toEqual([
       "40pt chip sheets 40 × 48 in",
       "Laminated (2 sheets)",

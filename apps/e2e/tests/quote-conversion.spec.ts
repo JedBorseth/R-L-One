@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { boardOnFile, newCustomer, newQuote, openQuote, rpc } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -291,4 +292,120 @@ test("a partition cut separately converts to one item, its pieces underneath (ca
   await expect(pieces.getByRole("row", { name: /^Short pieces 3 / })).toBeVisible();
   await expect(pieces).toContainText("25 × 31″");
   await expect(pieces).toContainText("21 × 41″");
+});
+
+const increasesToUndo: Array<number> = [];
+test.afterAll(async ({ request }) => {
+  for (const id of increasesToUndo) {
+    await rpc(request, "undoPriceIncrease", { id }).catch(() => undefined);
+  }
+});
+
+interface Priced {
+  readonly quoteDate: string;
+  readonly breaks: ReadonlyArray<{ readonly quantity: number; readonly unitPrice: number }>;
+}
+
+test("an old quote converts with the increase since, to its own Ship to, at the break chosen", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const customer = await newCustomer(request);
+  await rpc(request, "createDeliveryAddress", {
+    customerCode: customer.code,
+    name: "ZZ Main dock",
+    isDefault: true,
+  });
+  const other = await rpc<{ id: number }>(request, "createDeliveryAddress", {
+    customerCode: customer.code,
+    name: "ZZ Second dock",
+  });
+  const quote = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    title: "ZZ old quote",
+  });
+  const { inputs } = await rpc<{ inputs: object }>(request, "getQuote", {
+    quoteNo: quote.quoteNo,
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    quoteDate: businessDaysFromToday(-60),
+    validDays: 30,
+    inputs: { ...inputs, columns: { mode: "qty", values: [1000, 5000] } },
+    copy: { shipToAddressId: other.id },
+  });
+  const sent = await rpc<Priced>(request, "sendQuote", {
+    quoteNo: quote.quoteNo,
+    recipients: ["zz.buyer@example.com"],
+  });
+  const increase = await rpc<{ id: number }>(request, "savePriceIncrease", {
+    kind: "customer",
+    name: `ZZ convert increase ${customer.code}`,
+    effectiveDate: businessToday(),
+    defaultPct: 10,
+    customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
+  });
+  increasesToUndo.push(increase.id);
+  await rpc(request, "applyPriceIncrease", { id: increase.id });
+
+  await openQuote(page, quote);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
+  // It says the quote is out of date, and what the prices are missing.
+  await expect(
+    dialog.getByRole("note", { name: `Quote ${quote.reference} has expired` }),
+  ).toContainText("a new version takes today's date");
+  await dialog.getByRole("checkbox", { name: "Convert with the increase (+10%)" }).click();
+  await expect(dialog.getByRole("combobox", { name: "Delivery address" })).toContainText(
+    "ZZ Second dock",
+  );
+
+  // 2,000 was never quoted: the 1,000 price is offered, as order entry offers it.
+  await dialog.getByRole("textbox", { name: "Quantity", exact: true }).fill("2000");
+  await expect(dialog.getByText(/The quote has no price for 2,000/)).toBeVisible();
+  await dialog.getByRole("button", { name: /^Use quoted break of 1,000/ }).click();
+  await expect(dialog.getByText(/the 1,000 break's price/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Create item and order" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const won = await rpc<{ salesOrderNo: number }>(request, "getQuote", { quoteNo: quote.quoteNo });
+  const order = await rpc<{
+    deliveryAddressId: number | null;
+    lines: ReadonlyArray<{ quantity: number; price: number }>;
+  }>(request, "getSalesOrder", { orderNo: won.salesOrderNo });
+  const quoted = sent.breaks.find((b) => b.quantity === 1000)!.unitPrice;
+  expect(order.lines.map((l) => [l.quantity, l.price])).toEqual([
+    [2000, Math.round((quoted * 1.1 + Number.EPSILON) * 1000) / 1000],
+  ]);
+  expect(order.deliveryAddressId).toBe(other.id);
+});
+
+test("an expired draft is dated today before it is sent", async ({ page, request }) => {
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    title: "ZZ expired draft",
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    quoteDate: businessDaysFromToday(-60),
+    validDays: 30,
+  });
+
+  // The customer's copy warns that it prints the old date.
+  const notice = page.getByRole("note", { name: `Quote ${quote.reference} has expired` });
+  await page.goto(`/quotes/${quote.quoteNo}/print`);
+  await expect(notice).toBeVisible({ timeout: 30_000 });
+
+  await openQuote(page, quote);
+  await page.getByRole("button", { name: /^Send \d+ prices?$/ }).click();
+  const dialog = page.getByRole("dialog", { name: `Send quote ${quote.reference}` });
+  await dialog.getByRole("button", { name: "Re-date to today" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  const dated = await rpc<Priced>(request, "getQuote", { quoteNo: quote.quoteNo });
+  expect(dated.quoteDate).toBe(businessToday());
 });

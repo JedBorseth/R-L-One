@@ -1,13 +1,17 @@
 import { expect, layer } from "@effect/vitest";
 import {
+  businessDate,
+  type IsoDate,
   KitRpcs,
   ProductionRpcs,
   PurchasingRpcs,
   type Quote,
   QuoteRpcs,
   type QuoteTypeId,
+  RollStockRpcs,
   SalesOrderRpcs,
   SpecRpcs,
+  StockRpcs,
 } from "@rl-one/domain";
 import { roundUnitPrice } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
@@ -21,6 +25,8 @@ import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { QuoteHandlers } from "../src/quoting/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
+import { StockHandlers } from "../src/stock/handlers.ts";
+import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
 import { fixtures, freeEct, rolledBack, testLayer, zz } from "./support.ts";
 
 /**
@@ -46,6 +52,8 @@ const TestLive = testLayer(
     PurchasingHandlers,
     KitHandlers,
     ProductionHandlers,
+    StockHandlers,
+    RollStockHandlers,
   ),
 );
 
@@ -1119,7 +1127,7 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
-      "an order raised at conversion pays the price of the break its quantity falls in",
+      "an order raised at conversion is priced and dated as order entry would",
       () =>
         Effect.gen(function* () {
           const quotes = yield* RpcTest.makeClient(QuoteRpcs);
@@ -1145,13 +1153,214 @@ export const quoteConversionSuite = () =>
             "its smallest break is 1000",
           );
 
-          // 2,000 picked off the 5,000 break pays the 1,000 break's price.
+          // Between breaks nothing was quoted: the break below is used only when it is chosen,
+          // and never the one above.
+          for (const chosen of [{}, { priceBreakSeq: 2 }]) {
+            const between = yield* quotes
+              .convertQuote({
+                quoteNo: quote.quoteNo,
+                order: { breakSeq: 2, quantity: 2000, ...chosen },
+              })
+              .pipe(Effect.flip);
+            expect(between).toMatchObject({ _tag: "ValidationFailed" });
+            expect(String((between as { message?: string }).message)).toContain(
+              "use its price for 1000",
+            );
+          }
+          // Due the sales lead time from today when no date is given.
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`UPDATE system_parameters SET sales_lead_days = 9`;
           const result = yield* quotes.convertQuote({
             quoteNo: quote.quoteNo,
-            order: { breakSeq: 2, quantity: 2000 },
+            order: { breakSeq: 2, quantity: 2000, priceBreakSeq: 1 },
           });
           const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
           expect(order.lines.map((l) => [l.quantity, l.price])).toEqual([[2000, small!.unitPrice]]);
+          const [due] = yield* sql<{ day: string }>`
+            SELECT (${businessDate()}::date + 9)::text AS day
+          `;
+          expect(order.lines[0]!.dueOn).toBe(due!.day);
+        }).pipe(withQuoting({}), rolledBack),
+      60_000,
+    );
+
+    it.effect(
+      "delivers to the quote's Ship to, and raises the prices by the increase since when asked",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+          const { quote, customerCode } = yield* quoteFor("sheeter", (d) => ({
+            ...(d as object),
+            columns: { mode: "qty", values: [500, 1000] },
+          }));
+          const address = (number: number, isDefault: boolean) =>
+            firstId(sql`
+              INSERT INTO delivery_addresses (customer_code, number, name, is_default)
+              VALUES (${customerCode}, ${number}, ${`ZZ Dock ${number}`}, ${isDefault})
+              RETURNING id
+            `);
+          yield* address(1, true);
+          const shipTo = yield* address(2, false);
+          yield* quotes.saveQuote({
+            quoteNo: quote.quoteNo,
+            quoteDate: "2026-01-05" as IsoDate,
+            copy: { shipToAddressId: shipTo },
+          });
+
+          const none = yield* quotes
+            .convertQuote({ quoteNo: quote.quoteNo, withIncrease: true })
+            .pipe(Effect.flip);
+          expect(none._tag).toBe("InvalidState");
+
+          const increaseId = yield* firstId(sql`
+            INSERT INTO price_increases (kind, name, status, effective_date, default_pct)
+            VALUES ('customer', 'ZZ spring increase', 'applied', '2026-03-01', 0) RETURNING id
+          `);
+          yield* sql`
+            INSERT INTO price_increase_customers (increase_id, customer_code, pct)
+            VALUES (${increaseId}, ${customerCode}, 10)
+          `;
+          // A draft of ours is priced at today's costs; one read in from an old letter is not.
+          expect(
+            (yield* quotes.getQuote({ quoteNo: quote.quoteNo })).priceIncreaseSince,
+          ).toBeNull();
+          yield* sql`
+            UPDATE quotes SET ai_source_file = 'ZZ letter.pdf', ai_converted_at = now(),
+              ai_confidence = 'high', ai_reviewed_at = now() WHERE quote_no = ${quote.quoteNo}
+          `;
+          const old = yield* quotes.getQuote({ quoteNo: quote.quoteNo });
+          expect(old.priceIncreaseSince?.pct).toBeCloseTo(10, 9);
+
+          // Each price raised once, to 3 decimals, on the item's breaks and on the order.
+          const raised = old.breaks.map((b) => roundUnitPrice(b.unitPrice! * 1.1));
+          expect(raised[0]).toBeGreaterThan(old.breaks[0]!.unitPrice!);
+          const result = yield* quotes.convertQuote({
+            quoteNo: quote.quoteNo,
+            withIncrease: true,
+            order: { breakSeq: 1 },
+          });
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect(spec.qtyBreaks.map((b) => [b.quantity, b.priceEach])).toEqual([
+            [500, raised[0]],
+            [1000, raised[1]],
+          ]);
+          expect(spec.internalNotes).toContain("Prices raised 10%");
+          expect(spec.deliveryAddressId).toBe(shipTo);
+          const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
+          expect(order.deliveryAddressId).toBe(shipTo);
+          expect(order.lines[0]!.price).toBe(raised[0]);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a job cut from a roll takes its roll grade, so it counts in roll demand and can have a roll planned",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const stock = yield* RpcTest.makeClient(StockRpcs);
+          const rollStock = yield* RpcTest.makeClient(RollStockRpcs);
+          const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+          const supplierCode = yield* fixtures.supplier();
+          // Named as the roll grade is but for chip or chipboard, case and spacing.
+          const name = zz("G");
+          const code = `${name} 40PT CHIP`;
+          const quoted = `${name.toLowerCase()} 40 pt chipboard`;
+          const sheeter = (label: string) =>
+            quoteFor("sheeter", (d) => ({
+              ...(d as object),
+              material: label,
+              weightPerMSF: 110,
+              costPerTon: 1000,
+              sheetW: 20,
+              sheetL: 30,
+              laminate: true,
+              columns: { mode: "qty", values: [1000] },
+            }));
+
+          // Nothing set up: the dialog can say so, and the quote still converts.
+          const { quote: unmatched } = yield* sheeter(quoted);
+          const before = yield* quotes.previewQuoteConversion({ quoteNo: unmatched.quoteNo });
+          expect(before.rollGrade).toEqual({
+            quoted,
+            code: null,
+            supplierCode: null,
+            adds: false,
+          });
+          const bare = yield* quotes.convertQuote({ quoteNo: unmatched.quoteNo });
+          expect((yield* specs.getSpec({ specNo: bare.specNo })).supplierMaterialId).toBeNull();
+
+          yield* rollStock.upsertRollGrade({
+            code,
+            lbPerMsf: 120,
+            supplierCode: supplierCode as never,
+            widths: [{ widthIn: 42, minRolls: 1, rollLbs: 2000 }],
+          });
+          const { quote } = yield* sheeter(quoted);
+          const materials = sql<{ n: number }>`
+            SELECT count(*)::int AS n FROM materials WHERE grade = ${code}
+          `.pipe(Effect.map((r) => r[0]!.n));
+          const first = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          expect(first.rollGrade).toEqual({ quoted, code, supplierCode, adds: true });
+          expect(yield* materials).toBe(0);
+          const result = yield* quotes.convertQuote({
+            quoteNo: quote.quoteNo,
+            order: { breakSeq: 1 },
+          });
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect(spec.supplierMaterialId).not.toBeNull();
+
+          // A laminated piece is two sheets: 2,000 of 20 × 30.
+          const [job] = yield* sql<{ woNo: number }>`
+            SELECT w.wo_no AS "woNo" FROM works_orders w
+            JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+            WHERE l.order_no = ${result.salesOrderNo}
+          `;
+          const rolls = yield* rollStock.jobRolls({ woNo: job!.woNo });
+          expect([rolls.grade, rolls.sheets]).toEqual([code, 2000]);
+          // The rolls to buy are of that grade, at its weight.
+          const needs = yield* purchasing.rollNeeds({ quoteNo: quote.quoteNo });
+          expect(needs.rolls.map((r) => [r.grade, r.lbPerMsf, r.sheets])).toEqual([
+            [code, 120, 2000],
+          ]);
+
+          // The next quote takes the board grade the first one added; so does a partition.
+          const { quote: partition } = yield* quoteFor("partition", (d) => ({
+            ...(d as object),
+            material: "chip",
+            chipLabel: quoted,
+          }));
+          const second = yield* quotes.previewQuoteConversion({ quoteNo: partition.quoteNo });
+          expect(second.suggestedBoard).toEqual({ kind: "supplier", id: spec.supplierMaterialId });
+          expect(second.rollGrade?.adds).toBe(false);
+          const divided = yield* quotes.convertQuote({ quoteNo: partition.quoteNo });
+          expect((yield* specs.getSpec({ specNo: divided.specNo })).supplierMaterialId).toBe(
+            spec.supplierMaterialId,
+          );
+
+          // Waiting for board until a roll is planned for it.
+          const listed = () =>
+            purchasing
+              .listJobBoardProposals({})
+              .pipe(Effect.map((all) => all.some((p) => p.worksOrderNo === job!.woNo)));
+          expect(yield* listed()).toBe(true);
+          const roll = yield* stock.createPart({
+            kind: "roll",
+            grade: code,
+            rollWidthIn: 42,
+            lbPerMsf: 120,
+          });
+          const palletId = yield* firstId(sql`
+            INSERT INTO pallets (part_id, quantity, unit_cost)
+            VALUES (${roll.id}, 2000, 0.5) RETURNING id
+          `);
+          yield* rollStock.planJobRoll({ woNo: job!.woNo, palletId });
+          expect(yield* listed()).toBe(false);
         }).pipe(withQuoting({})),
       60_000,
     );
