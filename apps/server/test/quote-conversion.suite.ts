@@ -10,6 +10,7 @@ import {
   type QuoteTypeId,
   RollStockRpcs,
   SalesOrderRpcs,
+  SpecCostingRpcs,
   SpecRpcs,
   StockRpcs,
 } from "@rl-one/domain";
@@ -24,6 +25,7 @@ import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { QuoteHandlers } from "../src/quoting/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
+import { SpecCostingHandlers } from "../src/specs/costing-handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
 import { StockHandlers } from "../src/stock/handlers.ts";
 import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
@@ -48,6 +50,7 @@ const TestLive = testLayer(
   Layer.mergeAll(
     QuoteHandlers,
     SpecHandlers,
+    SpecCostingHandlers,
     SalesOrderHandlers,
     PurchasingHandlers,
     KitHandlers,
@@ -435,6 +438,7 @@ export const quoteConversionSuite = () =>
         Effect.gen(function* () {
           const quotes = yield* RpcTest.makeClient(QuoteRpcs);
           const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const costing = yield* RpcTest.makeClient(SpecCostingRpcs);
           const grade = freshGrade();
           const mill = yield* fixtures.supplier();
           const book = yield* priceBook(grade, mill);
@@ -544,6 +548,32 @@ export const quoteConversionSuite = () =>
             if (c.blank !== false && c.type !== "sheeter") {
               expect(spec.blankWidth16ths, c.type).toBeGreaterThan(0);
             }
+            // It keeps what it was costed from: recosted today it comes to the quoted cost, and
+            // its blank and board stay (docs/quoting.md).
+            const saved = yield* costing.getSpecCosting({ specNo: result.specNo });
+            expect(saved, c.type).toMatchObject({ saved: true, quoteType: c.type, editable: true });
+            const again = yield* costing.costSpec({
+              specNo: result.specNo,
+              quoteType: saved.quoteType,
+              inputs: saved.inputs,
+            });
+            expect(
+              again.qtyBreaks.map((q) => [q.quantity, q.priceEach]),
+              c.type,
+            ).toEqual(spec.qtyBreaks.map((q) => [q.quantity, q.priceEach]));
+            for (const [i, q] of again.qtyBreaks.entries()) {
+              expect(q.totalCostPer1000, c.type).toBeCloseTo(
+                spec.qtyBreaks[i]!.totalCostPer1000!,
+                1,
+              );
+            }
+            expect(again, c.type).toMatchObject({
+              blankWidth16ths: spec.blankWidth16ths,
+              blankLength16ths: spec.blankLength16ths,
+              millScores16ths: spec.millScores16ths,
+              crossScores16ths: spec.crossScores16ths,
+              supplierMaterialId: spec.supplierMaterialId,
+            });
           }
         }).pipe(withQuoting({})),
       60_000,
@@ -691,6 +721,160 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "a custom quote's print, die, outside step, tooling and pallet go on its item, and its job to Board decisions",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          yield* material(`${grade} C`, [mill]);
+          const press = yield* machine;
+          const process = zz("P");
+          const pallet = zz("PT");
+          // A size nothing else on this database has.
+          const side = 1000 + Math.floor(Math.random() * 100_000);
+          yield* sql`
+            INSERT INTO reference_codes (kind, code, description)
+            VALUES ('outside_process', ${process}, 'ZZ litho print'),
+                   ('pallet_type', ${pallet}, ${`ZZ ${side} x 40`})
+          `;
+          yield* sql`
+            INSERT INTO quoting_rates (rates_key, value)
+            VALUES ('custom', ${JSON.stringify({
+              workcenters: [
+                {
+                  key: "zzout",
+                  name: "ZZ outside print",
+                  kind: "outside",
+                  ratePerHr: 100,
+                  crew: 1,
+                  defaultSetupMin: 10,
+                  defaultRunPerHr: 1000,
+                  unitLabel: "sheets",
+                  active: true,
+                  machineCode: press,
+                  outsideProcessCode: process,
+                },
+              ],
+            })}::jsonb)
+            ON CONFLICT (rates_key) DO UPDATE SET value = excluded.value
+          `;
+          const inputs = (d: unknown) => ({
+            ...(d as object),
+            columns: { mode: "qty", values: [500, 1000] },
+            blank: { w: 20, l: 30 },
+            board: [
+              {
+                desc: "ZZ box",
+                board: quoteBoard(grade, book),
+                sheetW: 22,
+                sheetL: 32,
+                outs: 1,
+                piecesPerUnit: 1,
+                costPerSheet: null,
+                msfOverride: null,
+              },
+            ],
+            ops: [
+              {
+                workcenterId: "zzout",
+                desc: "ZZ print",
+                setupMin: 10,
+                runPerHr: 1000,
+                basis: "sheets",
+                boardIdx: null,
+                crew: null,
+              },
+            ],
+            tooling: [
+              { desc: "Printing plates", cost: 120, billing: "separate" },
+              { desc: "Cutting die", cost: 300, billing: "separate" },
+            ],
+            print: {
+              inks: [
+                { name: "Black", kind: "stock" },
+                { name: "ZZ Blue", kind: "custom" },
+              ],
+            },
+            piecesPerPallet: 480,
+          });
+          const { quote } = yield* quoteFor("custom", inputs);
+          expect(quote.breaks[0]!.unitPrice).toBeGreaterThan(0);
+          yield* quotes.saveQuote({
+            quoteNo: quote.quoteNo,
+            copy: { palletSize: `40 × ${side}` },
+          });
+          const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          expect(preview).toMatchObject({
+            palletQty: 480,
+            suggestedPalletType: pallet,
+            chargedTooling: { die: true, plates: true },
+            colours: 2,
+          });
+
+          const result = yield* quotes.convertQuote({
+            quoteNo: quote.quoteNo,
+            order: { breakSeq: 1, sendForBoardDecision: true },
+          });
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect(spec).toMatchObject({
+            palletQty: 480,
+            palletTypeCode: pallet,
+            colours: ["Black", "ZZ Blue"],
+          });
+          const steps = yield* sql`
+            SELECT r.machine_code AS machine, r.outside_process_code AS process
+            FROM spec_route_ops r JOIN spec_versions v ON v.id = r.spec_version_id
+            JOIN specs s ON s.id = v.spec_id WHERE s.item_no = ${result.specNo}
+          `;
+          expect(steps).toEqual([{ machine: press, process }]);
+          // Neither was ticked on the quote: a price is enough to buy it.
+          const needs = yield* sql`
+            SELECT n.kind, n.colours, n.charge::float8 AS charge
+            FROM tooling_needs n JOIN specs s ON s.id = n.spec_id
+            WHERE s.item_no = ${result.specNo} ORDER BY n.kind
+          `;
+          expect(needs).toEqual([
+            { kind: "die", colours: [], charge: 300 },
+            { kind: "plate", colours: ["Black", "ZZ Blue"], charge: 120 },
+          ]);
+          const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
+          const decisions = yield* sql`
+            SELECT d.status FROM board_decisions d JOIN works_orders w ON w.wo_no = d.wo_no
+            WHERE w.sales_order_line_id = ${order.lines[0]!.id}
+          `;
+          expect(decisions).toEqual([{ status: "awaiting_decision" }]);
+
+          // An existing die is not made again, and nothing is sent that wasn't asked for.
+          const again = yield* quoteFor("custom", inputs);
+          const second = yield* quotes.convertQuote({
+            quoteNo: again.quote.quoteNo,
+            dieRef: "ZZDIE9",
+            palletTypeCode: null,
+            order: { breakSeq: 1 },
+          });
+          const other = yield* specs.getSpec({ specNo: second.specNo });
+          expect(other).toMatchObject({ dieRef: "ZZDIE9", palletTypeCode: null });
+          const made = yield* sql`
+            SELECT n.kind FROM tooling_needs n JOIN specs s ON s.id = n.spec_id
+            WHERE s.item_no = ${second.specNo}
+          `;
+          expect(made).toEqual([{ kind: "plate" }]);
+          const sent = yield* sql`
+            SELECT 1 FROM board_decisions d JOIN works_orders w ON w.wo_no = d.wo_no
+            JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+            WHERE l.order_no = ${second.salesOrderNo}
+          `;
+          expect(sent).toEqual([]);
+        }).pipe(withQuoting({}), rolledBack),
+      60_000,
+    );
+
+    it.effect(
       "an old quote's item says where it came from, with its letter's prices and files",
       () =>
         Effect.gen(function* () {
@@ -721,7 +905,8 @@ export const quoteConversionSuite = () =>
                                      original_quote, source_path)
             VALUES (${quoteId}, 'ZZ1 Docket.xlsx', 'application/zip', 2, '\\x5a5a'::bytea, true,
                     ${sourceFile}),
-                   (${quoteId}, 'ZZ email.pdf', 'application/pdf', 2, '\\x5a5a'::bytea, false, NULL)
+                   (${quoteId}, 'ZZ email.pdf', 'application/pdf', 2, '\\x5a5a'::bytea, false, NULL),
+                   (${quoteId}, 'ZZ artwork.png', 'image/png', 2, '\\x5a5a'::bytea, false, NULL)
           `;
           yield* quotes.markQuoteAiReviewed({ quoteNo: quote.quoteNo });
           const { specNo } = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
@@ -737,8 +922,14 @@ export const quoteConversionSuite = () =>
           const files = yield* sql<{ name: string; originalQuote: boolean }>`
             SELECT a.file_name AS name, a.original_quote AS "originalQuote"
             FROM attachments a JOIN specs s ON s.id = a.spec_id WHERE s.item_no = ${specNo}
+            ORDER BY a.file_name COLLATE "C"
           `;
-          expect(files).toEqual([{ name: "ZZ1 Docket.xlsx", originalQuote: true }]);
+          // Artwork is the shop floor's too; a letter or an email can show prices.
+          expect(files).toEqual([
+            { name: "ZZ artwork.png", originalQuote: false },
+            { name: "ZZ email.pdf", originalQuote: true },
+            { name: "ZZ1 Docket.xlsx", originalQuote: true },
+          ]);
           // The quote keeps its own.
           const after = yield* quotes.getQuote({ quoteNo: quote.quoteNo });
           expect(after.priceHistory).toHaveLength(1);

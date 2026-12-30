@@ -606,6 +606,22 @@ layer(TestLive)("po documents", (it) => {
     }),
   );
 
+  it.effect("keeps whether new jobs go to Board decisions; only setup.edit changes it", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const reference = yield* RpcTest.makeClient(ReferenceRpcs);
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`UPDATE system_parameters SET send_for_board_decision = false`;
+        const refused = yield* reference
+          .setOrderEntrySettings({ sendForBoardDecision: true })
+          .pipe(asRoles(["sales"]), Effect.flip);
+        expect(refused).toMatchObject({ _tag: "Forbidden", permission: "setup.edit" });
+        yield* reference.setOrderEntrySettings({ sendForBoardDecision: true });
+        expect(yield* reference.getOrderEntrySettings()).toEqual({ sendForBoardDecision: true });
+      }),
+    ),
+  );
+
   it.effect("proposes a PO line's due date from the purchase lead time; 0 proposes none", () =>
     rolledBack(
       Effect.gen(function* () {

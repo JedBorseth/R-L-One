@@ -1,10 +1,11 @@
 import { expect, layer } from "@effect/vitest";
-import { type IsoDate, OrderEntryRpcs } from "@rl-one/domain";
+import { type IsoDate, KitRpcs, OrderEntryRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { KitHandlers } from "../src/kits/handlers.ts";
 import { OrderEntryHandlers } from "../src/sales/handlers.ts";
 import { asRoles, fixtures, testLayer, zz } from "./support.ts";
 
@@ -14,7 +15,7 @@ import { asRoles, fixtures, testLayer, zz } from "./support.ts";
  * supplier PO, raised in the order's own transaction.
  */
 
-const TestLive = testLayer(Layer.mergeAll(OrderEntryHandlers));
+const TestLive = testLayer(Layer.mergeAll(OrderEntryHandlers, KitHandlers));
 
 const day = (s: string) => s as IsoDate;
 const DUE = day("2034-09-15");
@@ -272,6 +273,36 @@ layer(TestLive)("buying with the order", (it) => {
         SELECT status FROM board_decisions WHERE wo_no = ${job!.woNo}
       `.pipe(Effect.orDie);
       expect(rows).toEqual([{ status: "awaiting_decision" }]);
+    }),
+  );
+
+  it.effect("sends a kit's component jobs, which are the ones that need board", () =>
+    Effect.gen(function* () {
+      const entry = yield* RpcTest.makeClient(OrderEntryRpcs);
+      const kits = yield* RpcTest.makeClient(KitRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const s = yield* setup;
+      const kit = yield* fixtures.spec(s.customerCode, { status: "pending" });
+      yield* kits.setSpecComponents({
+        specNo: kit.specNo,
+        components: [{ componentSpecNo: s.made.specNo, qtyPerKit: 2 }],
+      });
+      yield* sql`
+        UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}
+      `.pipe(Effect.orDie);
+      const order = yield* entry.enterSalesOrder({
+        customerCode: s.customerCode,
+        lines: [
+          { specNo: kit.specNo, quantity: 100, price: 3, dueOn: DUE, sendForBoardDecision: true },
+        ],
+      });
+      const kitJob = yield* jobOf(order.lines[0]!.id);
+      const sent = yield* sql`
+        SELECT w.kit_wo_no AS "kitJob" FROM board_decisions d
+        JOIN works_orders w ON w.wo_no = d.wo_no
+        WHERE w.wo_no = ${kitJob!.woNo} OR w.kit_wo_no = ${kitJob!.woNo}
+      `.pipe(Effect.orDie);
+      expect(sent).toEqual([{ kitJob: kitJob!.woNo }]);
     }),
   );
 });

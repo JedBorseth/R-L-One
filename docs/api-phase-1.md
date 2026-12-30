@@ -73,6 +73,7 @@ codes).
 | `setReferenceCodeActive` | Retire or restore a code (codes are never deleted). |
 | `listOutsideProcessContracts`, `upsertOutsideProcessContract`, `deleteOutsideProcessContract` | Which suppliers do an outside process, at what cost per unit, which is preferred, and any blanket PO (the old system `WIPm007l`). |
 | `listNumberSequences`, `setNumberSequence` | See and raise the next document numbers (to continue the old system's series at cut-over; never lowered). |
+| `getOrderEntrySettings`, `setOrderEntrySettings` | How a new order is filled in, kept with the system parameters: whether its jobs that need board start ticked to go to Board decisions, on order entry and when a quote is converted. Off until someone turns it on. |
 | `getLeadTimes`, `setLeadTimes` | Sales and purchase lead times in days (`PCKs014`), kept with the system parameters: they propose a new sales order line's due date and the due date of a PO line entered without one. 0, as at RL, proposes nothing. |
 
 ### Customers, prospects and CRM: `CustomerRpcs`

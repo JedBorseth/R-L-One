@@ -257,13 +257,15 @@ export interface SpecGeometry {
   readonly glueFlap16ths: number;
 }
 
+/** `blankManual`: the blank keeps the size set by hand, as a won quote's item does. */
 export const geometryOfDraft = (draft: SpecDraft): SpecGeometry => {
   const mill = draft.scores ? scoreParts16ths(draft.scores.mill) : [];
   const cross = draft.scores ? scoreParts16ths(draft.scores.cross) : [];
   const sum = (xs: ReadonlyArray<number>) => xs.reduce((a, b) => a + b, 0);
   return {
-    blankWidth16ths: mill.length ? sum(mill) : sixteenths(draft.blankWidthIn),
-    blankLength16ths: cross.length ? sum(cross) : sixteenths(draft.blankLengthIn),
+    blankWidth16ths: mill.length && !draft.blankManual ? sum(mill) : sixteenths(draft.blankWidthIn),
+    blankLength16ths:
+      cross.length && !draft.blankManual ? sum(cross) : sixteenths(draft.blankLengthIn),
     millScores16ths: mill,
     crossScores16ths: cross,
     glueFlap16ths: sixteenths(draft.glueFlapIn ?? 0),
@@ -312,6 +314,44 @@ export const runSpecCosting = (
       : [],
   );
   return { result, geometry, breaks };
+};
+
+const BOX_TYPES: ReadonlyArray<QuoteTypeId> = [
+  "slotted",
+  "pad",
+  "tray",
+  "wrap",
+  "specialty",
+  "diecut",
+];
+
+/**
+ * Whether costing an item as `type` also works out its blank and scores. The other types (a
+ * partition, a laminated box, a kit, a custom job) give the item its costs and prices only:
+ * what they are made of is changed on the item.
+ */
+export const costingSetsBlank = (type: QuoteTypeId): boolean => BOX_TYPES.includes(type);
+
+/**
+ * A won quote's inputs as its item keeps them: priced at the quantities the item carries, each
+ * with the gross profit its own break had. A sq ft bracket becomes the quantity it came to.
+ */
+export const costingInputsOf = (
+  inputs: BaseInputs,
+  breaks: ReadonlyArray<{ readonly quantity: number; readonly columnKey: string | undefined }>,
+): BaseInputs => {
+  const { gpByCol, ...rest } = inputs;
+  const gp = Object.fromEntries(
+    breaks.flatMap((b) => {
+      const own = b.columnKey === undefined ? undefined : gpByCol?.[b.columnKey];
+      return own === undefined ? [] : [[`q${b.quantity}`, own]];
+    }),
+  );
+  return {
+    ...rest,
+    columns: { mode: "qty", values: breaks.map((b) => b.quantity) },
+    ...(Object.keys(gp).length > 0 ? { gpByCol: gp } : {}),
+  };
 };
 
 /** The engine inputs' quantities, for laying the price table out. */

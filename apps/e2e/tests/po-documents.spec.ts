@@ -306,6 +306,10 @@ test("finds a supplier's quote requests by an item they price", async ({ page, r
 
 test("keeps the lead times with the document numbers; 0 proposes no dates", async ({ page }) => {
   await page.goto("/setup/sequences");
+  // Not ticked here: every order entered on this database would start with it.
+  await expect(
+    page.getByRole("checkbox", { name: "Send new jobs for a board decision" }),
+  ).toBeEnabled();
   const form = page.getByRole("form", { name: "Lead times" });
   await expect(form.getByLabel("Sales lead time (days)")).toHaveValue("0", { timeout: 30_000 });
   await expect(form.getByLabel("Purchase lead time (days)")).toHaveValue("0");

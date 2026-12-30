@@ -1,7 +1,7 @@
 import {
   type CurrentUser,
   NotFound,
-  type QuoteTypeId,
+  QuoteTypeId,
   SpecRecost,
   SpecRecostBreak,
   SpecRecostItem,
@@ -76,7 +76,7 @@ const Line = Schema.Struct({
   priceFixed: Schema.Boolean,
 });
 
-const BOX_TYPES: ReadonlyArray<string> = ["slotted", "pad", "tray", "wrap", "specialty", "diecut"];
+const isQuoteType = Schema.is(QuoteTypeId);
 
 /** Why a costed version is not recosted; null when it is. */
 const skipReasonOf = (c: Candidate): string | null => {
@@ -85,7 +85,7 @@ const skipReasonOf = (c: Candidate): string | null => {
   }
   if (c.status === "dead") return "Dead";
   if (c.ordered) return "Ordered: raise a new version to recost it";
-  if (c.quoteType === null || !BOX_TYPES.includes(c.quoteType)) {
+  if (!isQuoteType(c.quoteType)) {
     return "Not costed on the quote engine";
   }
   return null;

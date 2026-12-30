@@ -3,10 +3,14 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { KitRepo } from "../kits/KitRepo.ts";
+import { BoardDecisions } from "../purchasing/BoardDecisions.ts";
+import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
+import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { SalesOrderLive } from "../sales/handlers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { offsetPage } from "../shared/Paging.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
+import { StockRepo } from "../stock/StockRepo.ts";
 import { BankOfCanada } from "./BankOfCanada.ts";
 import { ConvertQuote } from "./ConvertQuote.ts";
 import { FxRateRepo } from "./FxRateRepo.ts";
@@ -40,6 +44,18 @@ export const QuotesServices = ConvertQuote.layer.pipe(
   Layer.provide(KitRepo.layer.pipe(Layer.provide(SpecServices))),
   Layer.provide(SpecServices),
   Layer.provide(SalesOrderLive),
+  // Jobs the converted order sends for a board decision. Built apart (`fresh`): purchasing
+  // brings quoting settings on the live engines, which would otherwise be shared with the ones
+  // above in place of the caller's engines.
+  Layer.provide(
+    Layer.fresh(
+      BoardDecisions.layer.pipe(
+        Layer.provideMerge(BoardPurchasing.layer),
+        Layer.provide(PurchasingRepo.layer),
+        Layer.provide(StockRepo.layer),
+      ),
+    ),
+  ),
 );
 
 /** Quotes, quoting settings and rate tables, priced by the real engines. */

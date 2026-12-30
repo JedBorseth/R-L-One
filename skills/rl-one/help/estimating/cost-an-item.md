@@ -7,7 +7,8 @@ roles: [estimating, sales, manager, admin]
 
 # Cost an item on the quote engine
 
-An item made without a quote has no prices until someone sets them. **Cost it** prices it
+An item made without a quote has no prices until someone sets them; one made from a quote keeps the
+quote's costing, to recost. **Cost it** prices it
 exactly as a quote would: board from the suppliers' price books, labour from the quoting rates,
 and the starting margin, so an item and a quote for the same box agree.
 
@@ -40,6 +41,13 @@ on the quote engine" or "Costed … by …".
   only its markup moves; a break's minimum order value stays.
 - The inputs are kept with the item: **Recost** reopens them, and they travel with a new version
   or a copy.
+
+## Items made from a quote
+
+An item [converted from a quote](convert-a-quote.md) is costed already, from what the quote was
+priced on: click **Recost** to change it. A partition, laminated, sheeter, kitted or custom item
+opens as that kind of quote. Applying changes its costs and prices only; change its sizes, board
+and route on the item. **Start again from the design** is offered for box items only.
 
 ## Good to know
 

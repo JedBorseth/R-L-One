@@ -89,7 +89,9 @@ export function OriginalQuoteFiles({
   recordKey,
   conversion,
 }: KeptOn & { readonly conversion: AiConversion | null }) {
-  if (conversion === null) return null;
+  if (conversion === null) {
+    return kind === "spec" ? <QuoteDocuments recordKey={recordKey} /> : null;
+  }
   return (
     <RecordFiles
       kind={kind}
@@ -97,6 +99,29 @@ export function OriginalQuoteFiles({
       originalQuote
       title="Original quote"
       description={`The docket, letter and drawings this ${kind === "spec" ? "item" : "quote"} was read from, copied from the old quotes. Hidden from the shop floor: they can show costs and margins.`}
+    />
+  );
+}
+
+/**
+ * The documents that came with the quote an item was converted from (the customer's PO, a
+ * letter): shown once there are any, to staff who see prices and contacts.
+ */
+function QuoteDocuments({ recordKey }: { readonly recordKey: string }) {
+  const { can } = useAccess();
+  return canViewOriginalQuotes(can) ? <QuoteDocumentsPanel recordKey={recordKey} /> : null;
+}
+
+function QuoteDocumentsPanel({ recordKey }: { readonly recordKey: string }) {
+  const result = useAtomValue(attachmentsQuery("spec", recordKey));
+  if (!AsyncResult.isSuccess(result) || !result.value.some((f) => f.originalQuote)) return null;
+  return (
+    <RecordFiles
+      kind="spec"
+      recordKey={recordKey}
+      originalQuote
+      title="Quote documents"
+      description="What was on the quote besides drawings and artwork: the customer's PO, letters. Hidden from the shop floor, as they can show prices."
     />
   );
 }

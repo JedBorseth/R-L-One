@@ -1214,8 +1214,20 @@ export const ConvertQuoteInput = Schema.Struct({
   styleId: Schema.optionalKey(Schema.NullOr(RowId)),
   /** Pieces per pallet; omit for what the quote holds. */
   palletQty: Schema.optionalKey(NonNegativeInt),
+  /**
+   * The pallet type (Setup > Codes) the item ships on; omit for the one of the quote's pallet
+   * size, null for none.
+   */
+  palletTypeCode: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** The cutting die's number; omit for what the quote holds. */
   dieRef: Schema.optionalKey(Schema.String),
+  /**
+   * New die or plates to put on Tooling to order. Omit for the quote's ticks, and for what it
+   * charges when the job is made here and names no existing die.
+   */
+  newTooling: Schema.optionalKey(
+    Schema.Struct({ newDie: Schema.Boolean, newPlates: Schema.Boolean }),
+  ),
   /**
    * The spec's (and the order's) delivery address; omit for the quote's Ship to, else the
    * customer's default. null for none.
@@ -1268,6 +1280,11 @@ export const ConvertQuoteInput = Schema.Struct({
       /** Omit for today plus the sales lead time (System parameters), as order entry fills in. */
       requiredDate: Schema.optionalKey(IsoDate),
       customerOrderRef: Schema.optionalKey(Schema.String),
+      /**
+       * Send the order's jobs that need board to whoever decides where it comes from (Board
+       * decisions), as order entry's tick does. Omit to leave them on Board to order.
+       */
+      sendForBoardDecision: Schema.optionalKey(Schema.Boolean),
     }),
   ),
 });
@@ -1418,6 +1435,11 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   style: Schema.String,
   suggestedStyleId: Schema.NullOr(RowId),
   palletQty: NonNegativeInt,
+  /** The pallet the quote is for ("40 × 48"), blank when it names none, and its type if any. */
+  palletSize: Schema.String,
+  suggestedPalletType: Schema.NullOr(Schema.String),
+  /** What the quote charges new tooling for: the dialog ticks it to go on Tooling to order. */
+  chargedTooling: Schema.Struct({ die: Schema.Boolean, plates: Schema.Boolean }),
   /** One-time charges quoted "to be confirmed": the dialog asks for their amounts. */
   unconfirmedCharges: Schema.Array(Schema.Struct({ key: Schema.String, label: Schema.String })),
   dieRef: Schema.String,

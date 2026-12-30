@@ -1,6 +1,7 @@
 import type { QuoteTypeId } from "../Quote.ts";
 import { applyMinimumPerBreak, emptyResult } from "./common.ts";
 import { withOneTimeCharges } from "./one-time.ts";
+import { withPiecesPerPallet } from "./pallet-quantity.ts";
 import {
   diecutEngine,
   padEngine,
@@ -27,8 +28,12 @@ export * from "./board.ts";
 export * from "./board-breaks.ts";
 export * from "./board-list.ts";
 export * from "./common.ts";
+export * from "./join.ts";
+export * from "./new-tooling.ts";
 export * from "./one-time.ts";
 export * from "./pallet.ts";
+export * from "./pallet-quantity.ts";
+export * from "./pallet-type.ts";
 export * from "./spec-costing.ts";
 export * from "./stock-sheet-prices.ts";
 export * from "./stock-sheets.ts";
@@ -54,11 +59,11 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
   specialty: withOneTimeCharges(specialtyEngine),
   diecut: withOneTimeCharges(diecutEngine),
   partition: withOneTimeCharges(partitionEngine),
-  sheeter: withOneTimeCharges(sheeterEngine),
-  lamination: withOneTimeCharges(laminationEngine),
-  custom_lamination: withOneTimeCharges(customLaminationEngine),
-  kitting: withOneTimeCharges(kittingEngine),
-  custom: withOneTimeCharges(customEngine),
+  sheeter: withPiecesPerPallet(withOneTimeCharges(sheeterEngine)),
+  lamination: withPiecesPerPallet(withOneTimeCharges(laminationEngine)),
+  custom_lamination: withPiecesPerPallet(withOneTimeCharges(customLaminationEngine)),
+  kitting: withPiecesPerPallet(withOneTimeCharges(kittingEngine)),
+  custom: withPiecesPerPallet(withOneTimeCharges(customEngine)),
 };
 
 export const quoteEngine = (id: QuoteTypeId): QuoteEngine<BaseInputs> => QUOTE_ENGINES[id];

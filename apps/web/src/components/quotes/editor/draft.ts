@@ -9,6 +9,7 @@ import type {
 } from "@rl-one/domain";
 import {
   type BaseInputs,
+  chargedTooling,
   type QuoteRates,
   type QuotingContext,
   quoteEngine,
@@ -153,6 +154,36 @@ export const changesPricing = (c: Changes) =>
   c.priceOverrides !== undefined ||
   c.fxUSDCAD !== undefined ||
   c.usdSell !== undefined;
+
+/**
+ * `next` with "New die needed" and "New print plate needed" following what the quote charges
+ * for: ticked when a die or plates are first priced (or quoted to be confirmed), unticked when
+ * the charge goes. A tick changed by hand stays until its charge comes or goes.
+ */
+export const withToolingTicks = (
+  d: QuoteDraft,
+  next: QuoteDraft,
+  quoteType: Quote["quoteType"],
+  ctx: QuotingContext,
+): QuoteDraft => {
+  const chargedFor = (inputs: BaseInputs) => {
+    const run = runQuote(quoteType, inputs, ctx);
+    return chargedTooling(quoteType, run.inputs, run.result.oneTime);
+  };
+  const was = chargedFor(d.inputs);
+  const is = chargedFor(next.inputs);
+  if (was.die === is.die && was.plates === is.plates) return next;
+  return {
+    ...next,
+    tooling: {
+      ...next.tooling,
+      ...(was.die === is.die ? {} : { newDie: is.die }),
+      ...(was.plates === is.plates
+        ? {}
+        : { newPlates: is.plates, ...(is.plates ? {} : { plateColours: [] }) }),
+    },
+  };
+};
 
 /**
  * `d` with its inputs, its Send ticks or both changed, and the quantities the customer's copy

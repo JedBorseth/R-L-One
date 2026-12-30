@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { SpecCosting, SpecDetail } from "@rl-one/domain";
-import { type BaseInputs, quoteEngine, runQuote } from "@rl-one/domain/quoting";
+import { type BaseInputs, costingSetsBlank, quoteEngine, runQuote } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalculatorIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
@@ -85,7 +85,9 @@ function CostingDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cost = useAtomSet(costSpecMutation, { mode: "promiseExit" });
-  const quoteType = initial.quoteType;
+  // Starting again from the design costs it as its style's box type, whatever it was before.
+  const [quoteType, setQuoteType] = useState(initial.quoteType);
+  const setsBlank = costingSetsBlank(quoteType);
   const engine = quoteEngine(quoteType);
   const { Form, Pricing, Shipping, StockSheets } = QUOTE_TYPE_UI[quoteType];
   const remembered = useRef<RememberedColumns>({});
@@ -103,6 +105,7 @@ function CostingDialog({
 
   const startOver = () => {
     if (!AsyncResult.isSuccess(freshResult) || freshResult.value.inputs === null) return;
+    setQuoteType(freshResult.value.quoteType);
     setInputs(freshResult.value.inputs as BaseInputs);
     setFresh(true);
   };
@@ -131,9 +134,9 @@ function CostingDialog({
         <DialogHeader>
           <DialogTitle>Cost {spec.specNo}</DialogTitle>
           <DialogDescription>
-            {engine.title}: the item's sizes, style and board as a quote. Pick the board's grade,
-            liner and upgrades, and the print, gluing and margin, then apply: the blank, scores and
-            each quantity's cost and price go on the item. Pinned prices stay.
+            {setsBlank
+              ? `${engine.title}: the item's sizes, style and board as a quote. Pick the board's grade, liner and upgrades, and the print, gluing and margin, then apply: the blank, scores and each quantity's cost and price go on the item. Pinned prices stay.`
+              : `${engine.title}: what its quote was costed from, at today's prices and rates. Apply puts each quantity's cost and price on the item; its sizes, board and route stay as they are, so change those on the item. Pinned prices stay.`}
           </DialogDescription>
         </DialogHeader>
         {notes.length > 0 && (
@@ -205,10 +208,15 @@ function CostingDialog({
           </p>
         )}
         <DialogFooter className="sm:justify-between">
-          <Button variant="ghost" onClick={startOver} disabled={!initial.saved || busy}>
-            <RotateCcwIcon />
-            Start again from the design
-          </Button>
+          {/* A partition, laminated box, kit or custom job has no box design to start from. */}
+          {setsBlank ? (
+            <Button variant="ghost" onClick={startOver} disabled={!initial.saved || busy}>
+              <RotateCcwIcon />
+              Start again from the design
+            </Button>
+          ) : (
+            <span />
+          )}
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose} disabled={busy}>
               Cancel

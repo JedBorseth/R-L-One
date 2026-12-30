@@ -138,12 +138,7 @@ export function LineCard({
   const option = shown && !rolledBack ? optionAt(shown, shown.price) : null;
   const others = shown && !rolledBack ? shown.options.filter((o) => o !== option) : [];
   const showMore =
-    more ||
-    line.callOffs.length > 0 ||
-    line.orderBoard ||
-    line.sendForBoardDecision ||
-    line.buy ||
-    line.boardRequiredOn !== "";
+    more || line.callOffs.length > 0 || line.orderBoard || line.buy || line.boardRequiredOn !== "";
   const priceChoices =
     shown !== null && !rolledBack && (others.length > 0 || line.priceText !== null);
   const optionsLabel = "Call-offs, line PO, board and job options, price choices";
@@ -402,6 +397,24 @@ export function LineCard({
           />
         )}
 
+        {makesJob(line) && (
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={`${id}-board-decision`}
+              checked={line.sendForBoardDecision}
+              onCheckedChange={(checked) =>
+                change({
+                  sendForBoardDecision: checked === true,
+                  ...(checked === true ? { orderBoard: false } : {}),
+                })
+              }
+            />
+            <Label htmlFor={`${id}-board-decision`} className="text-xs font-normal">
+              Send for a board decision: stock sheets or an order, and from which supplier
+            </Label>
+          </div>
+        )}
+
         {showMore && <LineOptions line={line} quantity={quantity} onChange={change} />}
 
         {problem && (
@@ -647,21 +660,6 @@ function LineOptions({
               </Label>
             </div>
           )}
-          <div className="flex items-center gap-2 pb-5">
-            <Checkbox
-              id={`${id}-board-decision`}
-              checked={line.sendForBoardDecision}
-              onCheckedChange={(checked) =>
-                onChange({
-                  sendForBoardDecision: checked === true,
-                  ...(checked === true ? { orderBoard: false } : {}),
-                })
-              }
-            />
-            <Label htmlFor={`${id}-board-decision`} className="font-normal">
-              Send for a board decision: stock sheets or an order, and from which supplier
-            </Label>
-          </div>
         </div>
       )}
       {item.boughtIn && canBuy && (

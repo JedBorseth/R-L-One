@@ -40,7 +40,13 @@ requote. Greyed while the quote still needs approval or AI checking.
      it converts, it goes on the board list from the roll grade's supplier. If it says no roll
      grade matches, set one up first or pick a board; you can still convert without.
    - **Inner sleeve board** (laminated quotes), **Style** (matched from the quote's style),
-     **Pallet quantity** and **Die number** (blank = new die). Change any of them.
+     **Pallet quantity**, **Pallet type** and **Die number** (blank = new die). Change any of them.
+   - **Pallet type** is matched from the quote's pallet size to the pallet types on Setup › Code
+     tables. If it says no type matches, pick one: without it the item's jobs are left out of
+     [Pallets to order](../purchasing-stock/empty-pallets.md).
+   - **Tooling to order**: **New die** and **New print plates** start ticked when the quote charges
+     for them (or was ticked for them). Typing a **Die number** unticks a die that was only
+     charged for. Untick anything RL already has.
    - A quote made of pieces (a custom quote with several board lines, or one line at more than
      one piece per unit) becomes a kit with one item per piece; pick each piece's board.
    - A partition becomes one item. Cut separately, its long pieces are the item's blank and its
@@ -63,6 +69,10 @@ requote. Greyed while the quote still needs approval or AI checking.
    in US dollars the dialog shows the quote's C$ prices and says they will be converted. A
    warning shows when the customer wants a PO on every order and there is none, or when another of
    their orders already has this PO; you can go on.
+   - **Send for a board decision** sends the order's jobs to
+     [Board decisions](../purchasing-stock/decide-where-board-comes-from.md), where someone picks
+     stock sheets or a supplier; unticked, they go to Board to order. It starts as
+     [Document numbers](../general/document-numbers.md) says.
 6. Click **Create item and order** (or **Create item**).
 
 The quote shows "Converted to item … with order …" with links to both.
@@ -78,8 +88,21 @@ item. The internal notes say which are custom inks), packing, the price per pall
 the route, the chosen price breaks, one-time charges as item charges, and the requirements page
 as special requirements. What the quote worked out (the quote's internal notes, sheets to order,
 layout and scores) goes in the item's **Internal notes**, for the office: it is never printed.
-The job notes stay empty unless a step has no machine, so the job sheet carries no block of
-notes.
+The job notes stay empty unless a step has no machine or the quote's **Join** is one an item has
+no closure for, so the job sheet carries no block of notes.
+
+It also gets:
+
+- **The quote's costing.** The **Costing** panel says when it was costed, and **Recost** opens it
+  ([Cost an item](cost-an-item.md)).
+- **The quote's files**: artwork, CAD and pictures under **Files**, for the job too. Other documents
+  (the customer's PO, letters, emails) are under **Quote documents**, hidden from the shop floor
+  because they can show prices.
+- **Hand holes**, the **Join** as the item's closure, and an **outside** step of a custom quote as
+  outwork on the route.
+- **A minimum order value** on each break: the quoting settings' minimum for a break, never more
+  than the break itself comes to.
+- **The price unit**: a quote priced per 1,000 makes an item priced per 1,000.
 
 An old quote read by an AI also gives its item the old item number, its price history, its
 original quote files and the note of where it was read from and who checked it.
@@ -88,7 +111,7 @@ original quote files and the note of where it was read from and who checked it.
 
 - With an order, the item is approved with it, and the quote's one-time charges (plates, dies)
   go on that order to bill on its first invoice.
-- A quote ticked **New die needed** or **New print plate needed** puts the die or plates on
+- **New die** and **New print plates** put the die or plates on
   [Tooling to order](../purchasing-stock/tooling-to-order.md), for the item (and the order, if
   one was entered). Nothing is bought until purchasing raises a tooling PO.
 - Without an order, the item starts **Pending**: approve it on the item page

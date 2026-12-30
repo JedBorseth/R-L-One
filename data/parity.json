@@ -618,7 +618,9 @@
       "plan": "phase-1",
       "rpcs": [
         "getLeadTimes",
-        "setLeadTimes"
+        "setLeadTimes",
+        "getOrderEntrySettings",
+        "setOrderEntrySettings"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/sequences.tsx"
@@ -3689,7 +3691,9 @@
         "getFreightSettings",
         "updateFreightSettings",
         "getLeadTimes",
-        "setLeadTimes"
+        "setLeadTimes",
+        "getOrderEntrySettings",
+        "setOrderEntrySettings"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/sequences.tsx",

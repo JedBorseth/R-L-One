@@ -1,4 +1,5 @@
 import {
+  ATTACHMENT_FILE_TYPES,
   BoardCombination,
   type BoardSpec,
   businessDate,
@@ -28,11 +29,17 @@ import {
 import {
   type CalcColumn,
   type CalcResult,
+  chargedTooling,
+  closureOfJoin,
+  costingInputsOf,
+  customRates,
+  inchesText,
   inkName,
   intText,
   itemColours,
   jobPrintText,
   MAX_PRINT_COLOURS,
+  palletTypeOfSize,
   parseStockGrade,
   type QuotingContext,
   quotedPriceFor,
@@ -42,6 +49,7 @@ import {
   type SpecDraft,
   type SpecPieceDraft,
   type SpecRouteDraft,
+  saysPalletSize,
   sheetText,
   stockBoardMatches,
   stockBoardQuery,
@@ -53,6 +61,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { KitRepo } from "../kits/KitRepo.ts";
+import { BoardDecisions } from "../purchasing/BoardDecisions.ts";
+import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
 import {
   amountIn,
   isForeign,
@@ -61,6 +71,7 @@ import {
   saleCurrencyFor,
 } from "../sales/currency.ts";
 import { customerIncreasesSince } from "../sales/lastOrder.ts";
+import { toUnitPrice } from "../sales/OrderPricing.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
@@ -368,6 +379,36 @@ const secondComponentOf = (second: SpecDraft["second"]) => {
   };
 };
 
+/**
+ * The pallet the quote is for, as text: the size typed on its pallet, else the one its pallet
+ * charge names, else the one the engine laid the load on. Blank when it says none.
+ */
+const palletSizeOf = (run: EngineRun, chargedFor: string): string => {
+  const inputs: Readonly<Record<string, unknown>> = { ...run.inputs };
+  for (const typed of [inputs.freight, inputs.pallet]) {
+    if (!isRecord(typed)) continue;
+    const [w, l] = [Number(typed.palletW), Number(typed.palletL)];
+    if (w > 0 && l > 0) return `${inchesText(w)} × ${inchesText(l)}`;
+  }
+  if (saysPalletSize(chargedFor)) return chargedFor.trim();
+  const laid = run.result.pallet?.load.pallet;
+  return laid ? `${inchesText(laid.w)} × ${inchesText(laid.l)}` : "";
+};
+
+/** The artwork and CAD types whose content type is not `image/…`, quoted for SQL. */
+const DRAWING_TYPES = ["ai", "eps", "ard", "cf2"]
+  .flatMap((ext) => ATTACHMENT_FILE_TYPES[ext]?.contentType ?? [])
+  .map((type) => `'${type}'`)
+  .join(", ");
+
+/**
+ * File types that are artwork, a drawing or a picture whatever they are called: they go on the
+ * item for everyone who sees items. Anything else that nobody marked as a drawing (a PDF, an
+ * office document, an email) may be the customer's PO or letter.
+ */
+const DRAWING_FILE = `(a.drawing IS NOT NULL OR a.content_type LIKE 'image/%'
+  OR a.content_type IN (${DRAWING_TYPES}))`;
+
 /** What the engine says the job is, with its route checked against RL One's machines. */
 interface Analysis {
   readonly draft: SpecDraft | null;
@@ -381,6 +422,10 @@ const decodeAccountCurrency = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ currencyCode: Schema.String })),
 );
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const decodeCodes = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ code: Schema.String, description: Schema.String })),
+);
+const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ woNo: Schema.Int })));
 
 /**
  * Turns a won (or approved) quote into an RL One spec, and optionally a sales order for one
@@ -403,6 +448,11 @@ const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Sc
  * board (`stock/rollGrades.ts`), so its jobs count in roll demand.
  * When it raises an order, the one-time charges also become that order's non-recurring
  * charges, so the first invoice bills them.
+ * The item keeps the quote's engine inputs (`spec_costings`), so it shows what it was costed
+ * at and can be recosted; its price unit (a quote priced per M sells per thousand); the
+ * minimum order value in force; the hand holes; and how it is joined. The quote's files go on
+ * it too: drawings and artwork for everyone, other documents for staff who see prices and
+ * contacts (docs/attachments.md, "A quote's files on its item").
  * The spec starts pending; raising an order approves it first (only approved specs order).
  *
  * Kits and pieces (docs/quoting.md, "Kits and pieces"): a kitted quote's spec becomes a kit of
@@ -436,6 +486,15 @@ export class ConvertQuote extends Context.Service<
       const specs = yield* SpecRepo;
       const orders = yield* SalesOrderRepo;
       const kits = yield* KitRepo;
+      const boardBuying = yield* BoardPurchasing;
+      const decisions = yield* BoardDecisions;
+
+      /** Active codes of a kind, in the order staff list them. */
+      const activeCodes = (kind: string) =>
+        sql`
+          SELECT code, description FROM reference_codes
+          WHERE kind = ${kind} AND active ORDER BY sort_order, code
+        `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
 
       /** The engine's spec for one column, and which of its route steps have a machine. */
       const analyse = Effect.fn("ConvertQuote.analyse")(function* (
@@ -616,6 +675,7 @@ export class ConvertQuote extends Context.Service<
         );
         const { boards, suggested, rows, rollGrade } = yield* boardsFor(a.draft);
         const style = yield* styleFor(a.draft);
+        const palletSize = palletSizeOf(a.run, quote.copy.palletSize);
         const pieces: Array<ConversionPiece> = [];
         for (const p of piecesOf(a.draft)) {
           const choices = yield* boardChoices(rows, p.board, p.stockSheet);
@@ -654,6 +714,13 @@ export class ConvertQuote extends Context.Service<
           style: a.draft?.style ?? "",
           suggestedStyleId: style?.id ?? null,
           palletQty: Math.max(0, Math.round(a.draft?.palletQty ?? 0)),
+          palletSize,
+          suggestedPalletType: palletTypeOfSize(palletSize, yield* activeCodes("pallet_type")),
+          chargedTooling: chargedTooling(
+            quoteType,
+            a.run.inputs,
+            storedResult(quote.results).oneTime,
+          ),
           unconfirmedCharges: storedResult(quote.results)
             .oneTime.filter((c) => c.toConfirm)
             .map(({ key, label }) => ({ key, label })),
@@ -669,9 +736,33 @@ export class ConvertQuote extends Context.Service<
       });
 
       /**
+       * The quote's files, on the item it becomes (docs/attachments.md, "A quote's files on its
+       * item"), sharing their stored content; the quote keeps its own. A drawing keeps its
+       * revision and approval. A document that may be the customer's PO or letter is kept as an
+       * original quote file, which staff without prices and contacts (the shop floor) never see.
+       */
+      const carryFiles = (quoteId: number, specId: number) =>
+        sql`
+          INSERT INTO attachments (spec_id, file_name, content_type, size_bytes, content,
+                                   storage_key, note, uploaded_by, uploaded_at, original_quote,
+                                   source_path, drawing, revision, approved_at, approved_by,
+                                   copied_from_id)
+          SELECT ${specId}::int, a.file_name, a.content_type, a.size_bytes, a.content,
+                 a.storage_key, a.note, a.uploaded_by, a.uploaded_at,
+                 a.original_quote OR NOT ${sql.literal(DRAWING_FILE)}, a.source_path,
+                 a.drawing, a.revision, a.approved_at, a.approved_by, a.id
+          FROM attachments a WHERE a.quote_id = ${quoteId}
+            AND NOT EXISTS (
+              SELECT 1 FROM attachments d WHERE d.spec_id = ${specId}
+                AND (d.copied_from_id = a.id OR d.id = a.copied_from_id
+                     OR d.copied_from_id = a.copied_from_id))
+          ORDER BY a.uploaded_at, a.id
+          ON CONFLICT DO NOTHING
+        `.pipe(Effect.orDie);
+
+      /**
        * What came with an old quote goes on the item it becomes (docs/quote-import.md): where
-       * it was read from and who checked it, the prices of its letter, and its original files.
-       * The quote keeps its own, sharing the files' stored content.
+       * it was read from and who checked it, and the prices of its letter.
        */
       const carryOldQuote = Effect.fn("ConvertQuote.carryOldQuote")(function* (
         quoteId: number,
@@ -690,16 +781,6 @@ export class ConvertQuote extends Context.Service<
           SELECT ${specId}::int, h.priced_on, h.quantity, h.price, h.price_unit_code,
                  h.currency_code, h.increase_pct, h.source, h.created_by
           FROM spec_price_history h WHERE h.quote_id = ${quoteId}
-          ON CONFLICT DO NOTHING
-        `;
-        yield* sql`
-          INSERT INTO attachments (spec_id, file_name, content_type, size_bytes, content,
-                                   storage_key, note, uploaded_by, uploaded_at, original_quote,
-                                   source_path, copied_from_id)
-          SELECT ${specId}::int, a.file_name, a.content_type, a.size_bytes, a.content,
-                 a.storage_key, a.note, a.uploaded_by, a.uploaded_at, true, a.source_path, a.id
-          FROM attachments a WHERE a.quote_id = ${quoteId} AND a.original_quote
-          ORDER BY a.uploaded_at, a.id
           ON CONFLICT DO NOTHING
         `;
       }, Effect.orDie);
@@ -791,6 +872,14 @@ export class ConvertQuote extends Context.Service<
               message: `An item holds at most ${MAX_SPEC_BREAKS} quantity breaks; choose which to carry`,
             });
           }
+          const quoteCtx = yield* quotes.context(row);
+          // The minimum order value the item's breaks carry: the company's, or a custom quote's
+          // minimum order when that is higher. A break the quote sold for less keeps what it
+          // came to, so an order at the quoted price is never below its own minimum.
+          const minimumOrder = Math.max(
+            quoteCtx.settings.minBreakValue,
+            quoteType === "custom" ? customRates(quoteCtx).minOrderCharge : 0,
+          );
           const qtyBreaks: Array<SpecQtyBreakInput> = [];
           for (const b of chosen) {
             const quantity = Math.round(b.quantity);
@@ -799,11 +888,14 @@ export class ConvertQuote extends Context.Service<
                 message: `Break ${b.seq} (${b.quantity}) cannot be an item quantity break`,
               });
             }
+            const priceEach = r4(raised(b.unitPrice));
+            const minOrderValue = r2(Math.min(minimumOrder, quantity * priceEach));
             qtyBreaks.push({
               quantity,
               totalCostPer1000: r4(Math.max(0, b.unitCost) * 1000),
-              priceEach: r4(raised(b.unitPrice)),
+              priceEach,
               priceFixed: true,
+              ...(minOrderValue > 0 ? { minOrderValue } : {}),
             });
           }
           const orderBreak =
@@ -853,7 +945,7 @@ export class ConvertQuote extends Context.Service<
           }
 
           // What the engine says the job is, for the ordered (or first chosen) break.
-          const ctx = yield* quotes.context(row);
+          const ctx = quoteCtx;
           const results = storedResult(row.results);
           const main = orderBreak ?? chosen[0]!;
           const analysis = yield* analyse(quoteType, row.inputs, results, main.seq, ctx);
@@ -982,6 +1074,11 @@ export class ConvertQuote extends Context.Service<
           // Route: rows on an active RL One machine; the rest go to the job notes. A
           // bought-in product has no route. A kit of pieces keeps the unit's own steps
           // (assembly); each piece takes the steps that cut it.
+          const processes = new Set(
+            routeDrafts.some((r) => r.outsideProcessCode)
+              ? (yield* activeCodes("outside_process")).map((p) => p.code)
+              : [],
+          );
           const routeOf = (drafts: ReadonlyArray<SpecRouteDraft>, numberUp: number) => {
             const route: Array<SpecRouteOpInput> = [];
             for (const r of drafts) {
@@ -992,6 +1089,10 @@ export class ConvertQuote extends Context.Service<
                 seq: (route.length + 1) * 10,
                 machineCode: r.machineCode,
                 ...(r.piece ? { piece: r.piece } : {}),
+                // A supplier does it: the step is outwork, not time on our machine.
+                ...(r.outsideProcessCode && processes.has(r.outsideProcessCode)
+                  ? { outsideProcessCode: r.outsideProcessCode }
+                  : {}),
                 setupMinutes: Math.round(finiteNonNeg(r.setupMinutes)),
                 runSpeed: r2(finiteNonNeg(perHour)),
                 operators: Math.round(finiteNonNeg(r.operators)),
@@ -1093,6 +1194,23 @@ export class ConvertQuote extends Context.Service<
             ? Math.min(MAX_PRINT_COLOURS, Math.max(1, Math.round(draft!.colours)))
             : 0;
           const dieRef = (input.dieRef ?? draft?.dieRef ?? "").trim();
+          // The closure the quote priced, else the one its Join names. A Join the item's closure
+          // does not say goes in the job notes, where the floor reads it.
+          const join = row.join.trim();
+          const joined = closureOfJoin(join);
+          const closure = draft?.closure ?? joined ?? undefined;
+          const joinNote = join !== "" && (joined === null || joined !== closure) ? join : null;
+          // Sold per 1,000 on the quote, so priced per 1,000 on the item's orders and invoices;
+          // breaks and price lists hold a price per piece whatever the unit.
+          const perThousand =
+            row.priceUnit === "per_m" && (yield* activeCodes("unit")).some((u) => u.code === "THO");
+          const palletTypeCode =
+            input.palletTypeCode !== undefined
+              ? input.palletTypeCode
+              : palletTypeOfSize(
+                  palletSizeOf(run, row.palletSize),
+                  yield* activeCodes("pallet_type"),
+                );
 
           // A blank with scores is as long and wide as they add up to, so a cut to its
           // scores (a laminated box's sleeve) is the blank to the 1/16". A kit of pieces has
@@ -1174,13 +1292,16 @@ export class ConvertQuote extends Context.Service<
             dieCut: kitPieces ? false : (draft?.dieCut ?? false),
             dieRef: kitPieces ? "" : dieRef,
             ...(draft?.joint ? { joint: draft.joint } : {}),
-            ...(draft?.closure ? { closure: draft.closure } : {}),
+            ...(closure === undefined ? {} : { closure }),
+            ...(draft?.handHoles ? { handHoles: draft.handHoles } : {}),
+            ...(perThousand ? { priceUnitCode: "THO" } : {}),
             ...mainBoard,
             ...(boardCombination === undefined ? {} : { boardCombination }),
             printed,
             printMethod: printed ? (draft?.printMethod ?? null) : null,
             // The quote's ink names; one it leaves unnamed is `Colour n`, to name on the item.
             colours: itemColours(colourCount, draft?.inks),
+            palletTypeCode,
             palletQty: input.palletQty ?? Math.max(0, Math.round(draft?.palletQty ?? 0)),
             // The quote's bundles (box freight): the item is bundled in that many.
             ...(draft?.bundleQty && draft.bundleQty > 0
@@ -1197,10 +1318,12 @@ export class ConvertQuote extends Context.Service<
                   ...innerSizeOf(draft.innerSize),
                 }
               : {}),
-            jobNotes:
-              unroutedLabels.length > 0
-                ? `Not on the route (no RL One machine): ${unroutedLabels.join(", ")}`
-                : "",
+            jobNotes: [
+              ...(joinNote === null ? [] : [`Join: ${joinNote}`]),
+              ...(unroutedLabels.length > 0
+                ? [`Not on the route (no RL One machine): ${unroutedLabels.join(", ")}`]
+                : []),
+            ].join("\n"),
             internalNotes: notes.join("\n"),
             specialRequirements: requirementsText(row.notesDoc),
             externalNotes: row.customerNotes,
@@ -1249,9 +1372,9 @@ export class ConvertQuote extends Context.Service<
               joint: "none",
               closure: "none",
               ...pieceBoards[i]!,
-              printed: false,
-              printMethod: null,
-              colours: [],
+              printed: p.print !== undefined,
+              printMethod: p.print ? "flexo" : null,
+              colours: p.print ? itemColours(p.print.colours, p.print.inks) : [],
               palletQty: 0,
               internalNotes: [
                 `From quote ${row.reference}: ${p.perUnit} in each ${description || "unit"} (item ${spec.specNo})`,
@@ -1302,12 +1425,15 @@ export class ConvertQuote extends Context.Service<
               isForeign(todays) && ctx.settings.usdSell > 0
                 ? { ...todays, rate: ctx.settings.usdSell }
                 : todays;
+            const eachPrice = piecePriceIn(raised((priceBreak ?? orderBreak).unitPrice), currency);
             const created = yield* orders
               .createFromSpec(
                 {
                   ...specRef,
                   quantity: orderQty,
-                  price: r4(piecePriceIn(raised((priceBreak ?? orderBreak).unitPrice), currency)),
+                  price: perThousand ? toUnitPrice(eachPrice, 1000, orderQty) : r4(eachPrice),
+                  // The quoted price is what was agreed, whatever break the item carries.
+                  acceptBelowMinimum: true,
                   dueOn: input.order.requiredDate ?? (today!.day as IsoDate),
                   ...(input.order.customerOrderRef === undefined
                     ? {}
@@ -1317,7 +1443,7 @@ export class ConvertQuote extends Context.Service<
                 currency.rate ?? undefined,
               )
               .pipe(
-                // A new spec's breaks carry no minimum order value, so this cannot happen.
+                // Taken below the minimum above, so this cannot happen.
                 Effect.catchTag("BelowMinimumOrderValue", (e) => Effect.die(e)),
               );
             orderNo = created.order.orderNo;
@@ -1338,13 +1464,46 @@ export class ConvertQuote extends Context.Service<
                 })
                 .pipe(Effect.orDie);
             }
+            if (input.order.sendForBoardDecision) {
+              const jobs = yield* sql`
+                SELECT w.wo_no AS "woNo" FROM works_orders w
+                LEFT JOIN works_orders k ON k.wo_no = w.kit_wo_no
+                JOIN sales_order_lines l
+                  ON l.id = coalesce(w.sales_order_line_id, k.sales_order_line_id)
+                WHERE l.order_no = ${orderNo} AND w.status <> 'cancelled' ORDER BY w.wo_no
+              `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
+              for (const { woNo } of jobs) {
+                // A kit's own job, and one on stock board, has no board to decide on.
+                if ((yield* boardBuying.forDecision(woNo)) === null) continue;
+                yield* decisions.send({ woNo });
+              }
+            }
           }
 
           const [specRow] = yield* sql`SELECT id FROM specs WHERE item_no = ${spec.specNo}`.pipe(
             Effect.flatMap(decodeIds),
             Effect.orDie,
           );
+          yield* carryFiles(row.id, specRow!.id);
           if (row.aiSourceFile !== null) yield* carryOldQuote(row.id, specRow!.id);
+          // The item keeps what it was costed from, so it shows its costing and can be recosted.
+          // Something bought in has a supplier's price instead.
+          if (made) {
+            const inputs = costingInputsOf(
+              run.inputs,
+              chosen.map((b) => ({
+                quantity: Math.round(b.quantity),
+                columnKey: results.columns[b.seq - 1]?.key,
+              })),
+            );
+            yield* sql`
+              INSERT INTO spec_costings (spec_version_id, quote_type, inputs, costed_at, costed_by)
+              SELECT v.id, ${quoteType}, ${JSON.stringify(inputs)}::jsonb, now(), ${yield* actorId}
+              FROM spec_versions v
+              WHERE v.spec_id = ${specRow!.id} AND v.version_no = ${spec.versionNo}
+              ON CONFLICT (spec_version_id) DO NOTHING
+            `.pipe(Effect.orDie);
+          }
           // New die or plates the quote said it needs go on Tooling to order, with what the
           // customer is charged for them (Trello card 69). Nothing is bought until someone
           // raises the PO.
@@ -1358,10 +1517,21 @@ export class ConvertQuote extends Context.Service<
                   0,
                 ),
             );
+          // Whoever converts says which; else the quote's ticks, and what it charges for when the
+          // job is made here. A die it already has a number for is not made again.
+          const charged = chargedTooling(quoteType, run.inputs, results.oneTime);
+          const { newDie, newPlates } = input.newTooling ?? {
+            newDie: row.newDieNeeded || (made && charged.die && dieRef === ""),
+            newPlates: row.newPlateNeeded || (made && charged.plates),
+          };
+          const plateColours =
+            row.newPlateColours.length > 0
+              ? row.newPlateColours
+              : (draft?.inks ?? []).map(inkName).filter((name) => name !== "");
           const needs = [
-            ...(row.newDieNeeded ? [{ kind: "die", colours: [], charge: chargeOf("die") }] : []),
-            ...(row.newPlateNeeded
-              ? [{ kind: "plate", colours: [...row.newPlateColours], charge: chargeOf("plates") }]
+            ...(newDie ? [{ kind: "die", colours: [], charge: chargeOf("die") }] : []),
+            ...(newPlates
+              ? [{ kind: "plate", colours: [...plateColours], charge: chargeOf("plates") }]
               : []),
           ];
           if (needs.length > 0) {

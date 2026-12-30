@@ -64,6 +64,7 @@ import {
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
+import { useSendForBoardDecision } from "@/lib/order-entry-settings";
 import { palletPriceText } from "@/lib/pallet-charge";
 import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
 import { useSalesLeadDays } from "@/lib/sales-lead-days";
@@ -71,6 +72,7 @@ import { cn } from "@/lib/utils";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { stylesAtom } from "@/rpc/estimating";
 import { conversionPreviewQuery, convertQuoteAtom, convertQuoteKeys } from "@/rpc/quote-workflow";
+import { palletTypesAtom } from "@/rpc/specs";
 import { AddBoardDialog } from "./add-board-dialog";
 import {
   type ComponentRow,
@@ -233,6 +235,12 @@ function ConvertForm({
   // Amounts for charges quoted "to be confirmed", by key; blank leaves one uncharged.
   const [confirmed, setConfirmed] = useState<Readonly<Record<string, string>>>({});
   const [diePicked, setDie] = useState<string | undefined>(undefined);
+  const [palletTypePicked, setPalletType] = useState<string | null | undefined>(undefined);
+  const [newDiePicked, setNewDie] = useState<boolean | undefined>(undefined);
+  const [newPlatesPicked, setNewPlates] = useState<boolean | undefined>(undefined);
+  const [boardDecisionPicked, setBoardDecision] = useState<boolean | undefined>(undefined);
+  const boardDecisionDefault = useSendForBoardDecision();
+  const palletTypes = AsyncResult.getOrElse(useAtomValue(palletTypesAtom), () => []);
   const [addressPicked, setAddress] = useState<number | null | undefined>(undefined);
   // A kitted quote's components (1.4); a piece's or the inner sleeve's board (1.5).
   const [componentRows, setComponentRows] = useState<ReadonlyArray<ComponentRow>>(() => [
@@ -284,6 +292,10 @@ function ConvertForm({
     board: useId(),
     style: useId(),
     pallet: useId(),
+    palletType: useId(),
+    newDie: useId(),
+    newPlates: useId(),
+    boardDecision: useId(),
     increase: useId(),
     die: useId(),
     address: useId(),
@@ -339,6 +351,16 @@ function ConvertForm({
   const palletQty = /^0*$/.test(pallet.trim()) ? 0 : parseWholeQuantity(pallet);
   const palletOk = palletQty !== null;
   const dieRef = diePicked ?? preview?.dieRef ?? "";
+  const palletType =
+    palletTypePicked !== undefined ? palletTypePicked : (preview?.suggestedPalletType ?? null);
+  // What goes on Tooling to order: the quote's ticks, and what it charges new tooling for. A die
+  // that has a number already is not made again.
+  const newDie =
+    newDiePicked ??
+    (quote.tooling.newDie || (preview?.chargedTooling.die === true && dieRef.trim() === ""));
+  const newPlates =
+    newPlatesPicked ?? (quote.tooling.newPlates || preview?.chargedTooling.plates === true);
+  const boardDecision = boardDecisionPicked ?? boardDecisionDefault;
   const unrouted = making ? (preview?.steps.filter((st) => st.problem !== null) ?? []) : [];
 
   const blocked = quote.needsApproval
@@ -437,6 +459,7 @@ function ConvertForm({
             styleId,
             ...(palletQty === null ? {} : { palletQty }),
             dieRef: dieRef.trim(),
+            ...(making ? { palletTypeCode: palletType, newTooling: { newDie, newPlates } } : {}),
           }),
       // Only one that was picked: the server knows the quote's Ship to even when we don't.
       ...(addressPicked === undefined ? {} : { deliveryAddressId: addressPicked }),
@@ -451,6 +474,7 @@ function ConvertForm({
               ...(quoted?.exact || !priceBreak ? {} : { priceBreakSeq: priceBreak.seq }),
               ...(requiredDate === "" ? {} : { requiredDate: requiredDate as IsoDate }),
               ...(poRef.trim() === "" ? {} : { customerOrderRef: poRef.trim() }),
+              ...(making && boardDecision ? { sendForBoardDecision: true } : {}),
             },
           }
         : {}),
@@ -737,6 +761,37 @@ function ConvertForm({
               )}
             </div>
           )}
+          {making && preview !== null && (
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor={ids.palletType}>Pallet type</Label>
+              <Select
+                value={palletType ?? "none"}
+                onValueChange={(v) => setPalletType(v === "none" ? null : v)}
+              >
+                <SelectTrigger id={ids.palletType} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Not set</SelectItem>
+                  {palletTypes
+                    .filter((t) => t.active || t.code === palletType)
+                    .map((t) => (
+                      <SelectItem key={t.code} value={t.code}>
+                        {t.description || t.code}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+              {palletType === null && (
+                <p className="text-muted-foreground text-xs">
+                  {preview.palletSize !== "" && preview.suggestedPalletType === null
+                    ? `No pallet type matches the quote's ${preview.palletSize}. `
+                    : ""}
+                  Without a type its jobs are left out of Pallets to order.
+                </p>
+              )}
+            </div>
+          )}
           {making && preview?.dieCut && (
             <div className="grid gap-1.5">
               <Label htmlFor={ids.die}>Die number</Label>
@@ -752,6 +807,33 @@ function ConvertForm({
             <p className="text-muted-foreground text-xs sm:col-span-2">
               {printNote(preview.colours, preview.inkNames)}
             </p>
+          )}
+          {making && preview !== null && (
+            <fieldset className="grid gap-2 sm:col-span-2">
+              <legend className="mb-1.5 text-sm font-medium">Tooling to order</legend>
+              {(preview.dieCut || newDie || preview.chargedTooling.die) && (
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id={ids.newDie}
+                    checked={newDie}
+                    onCheckedChange={(v) => setNewDie(v === true)}
+                  />
+                  <Label htmlFor={ids.newDie} className="font-normal">
+                    New die
+                  </Label>
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={ids.newPlates}
+                  checked={newPlates}
+                  onCheckedChange={(v) => setNewPlates(v === true)}
+                />
+                <Label htmlFor={ids.newPlates} className="font-normal">
+                  New print plates
+                </Label>
+              </div>
+            </fieldset>
           )}
         </div>
         {pieces.length > 0 && preview !== null && (
@@ -1020,6 +1102,18 @@ function ConvertForm({
                 customerPo={poRef}
                 className="sm:col-span-2"
               />
+              {making && (
+                <div className="flex items-center gap-2 sm:col-span-2">
+                  <Checkbox
+                    id={ids.boardDecision}
+                    checked={boardDecision}
+                    onCheckedChange={(v) => setBoardDecision(v === true)}
+                  />
+                  <Label htmlFor={ids.boardDecision} className="font-normal">
+                    Send for a board decision: stock sheets or an order, and from which supplier
+                  </Label>
+                </div>
+              )}
               {below && !priceBreak && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:col-span-2">
                   <p className="text-destructive text-xs">

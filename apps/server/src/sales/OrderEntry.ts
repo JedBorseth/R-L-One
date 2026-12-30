@@ -507,18 +507,27 @@ export class OrderEntry extends Context.Service<
               "Order the board now or send it for a board decision, not both",
             );
           }
-          const woNo = jobOf.get(lineIds[index]!);
-          // Sales only, bought in, on stock board or a kit: no board to decide on.
-          if (woNo === undefined || (yield* board.forDecision(woNo)) === null) continue;
-          yield* decisions.send({ woNo }).pipe(
-            Effect.catchTags({
-              NotFound: (e) =>
-                Effect.fail(
-                  refuse(index + 1, "InvalidState", `${e.entity} ${e.key} was not found`),
-                ),
-              InvalidState: (e) => Effect.fail(refuse(index + 1, "InvalidState", e.message)),
-            }),
-          );
+          const lineJob = jobOf.get(lineIds[index]!);
+          if (lineJob === undefined) continue;
+          // A kit takes no board itself: the jobs that make its components do.
+          const made = yield* sql`
+            SELECT ${lineIds[index]!}::int AS "lineId", wo_no AS "woNo" FROM works_orders
+            WHERE (wo_no = ${lineJob} OR kit_wo_no = ${lineJob}) AND status <> 'cancelled'
+            ORDER BY wo_no
+          `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
+          for (const { woNo } of made) {
+            // On stock board: nothing to decide.
+            if ((yield* board.forDecision(woNo)) === null) continue;
+            yield* decisions.send({ woNo }).pipe(
+              Effect.catchTags({
+                NotFound: (e) =>
+                  Effect.fail(
+                    refuse(index + 1, "InvalidState", `${e.entity} ${e.key} was not found`),
+                  ),
+                InvalidState: (e) => Effect.fail(refuse(index + 1, "InvalidState", e.message)),
+              }),
+            );
+          }
         }
 
         const boardJobs = lines.flatMap((line, index) => {

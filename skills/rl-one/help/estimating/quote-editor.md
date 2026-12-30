@@ -138,6 +138,11 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
 - **Choose from stock…** (custom quotes, on a board line priced from **Price books**): the same
   list; **Use** fills in the sheet size. Check **Outs / sheet** after: it is worked out only for
   the first line, once the quote has a blank (**Suggest blank**).
+- **Print** (custom quotes): pick how many colours in **Printed** and name each. They print on the
+  customer's copy and go on the item, but add nothing to the price: cost the printing as an
+  operation, the ink as an extra and the plates as tooling. **Existing die**, under **Tooling &
+  freight**, is the number of a die RL already has; a die cut partition has it as **Existing die
+  number**.
 - **Print colours** (when **Jumbo printing** is ticked, a die cut is **Printed on the** rotary or
   Jumbo, or a laminated box's outer is on Jumbo printing): a row per colour.
   - Type its name (`Black`, `PMS 186 red`). Your stock inks are suggested as you type; they are
@@ -206,11 +211,14 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     - When the quote becomes an item, the item is marked bundled with the same bundle quantity.
   - **Tooling**: tick **New die needed** and **New print plate needed** (with the plate
     **Colours**, separated by commas) when the job needs tooling bought. They are saved at once,
-    even on a sent quote. When the quote is converted, each tick goes on
+    even on a sent quote. Pricing a die or plates (or ticking them **To be confirmed**) ticks them for
+    you, and taking the price off unticks them; change either tick if it's wrong. When the quote is converted, each tick goes on
     [Tooling to order](../purchasing-stock/tooling-to-order.md) for purchasing, with the die or
     plate charge the quote bills. Below them (not on a custom quote, which has its own tooling
     list): charges billed once that the quote has no field for. Add **Cutting die**,
     **Printing plates** or **Tooling**, type its amount, or tick **To be confirmed**.
+  - **Pallets and freight** (laminated, sheeter, kitted and custom quotes): **Pieces per pallet**, which goes on
+    the item for pallet tickets and Pallets to order. It doesn't change the price.
   - **Customer's copy**: Quote date, Valid for, Price per, Show delivered price, Our
     ref, Join, Printed, Attention and notes
     ([Customer's copy](quote-customers-copy.md)).
