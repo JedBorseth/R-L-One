@@ -106,6 +106,17 @@ layer(TestLive)("tooling CAD revisions", (it) => {
         expect(again).toEqual([]);
         const withCad = yield* purchasing.getPurchaseOrder({ poNo: po.poNo });
         expect(withCad.lines[0]!.tooling?.drawing).toMatchObject({ revision: "B" });
+        // The PO lines list, and one line by itself, read the drawing's approval date too.
+        const [listed] = yield* purchasing.listPurchaseOrderLines({ poNo: po.poNo });
+        const acknowledged = yield* purchasing.setPurchaseOrderLineAcknowledged({
+          id: line.id,
+          acknowledged: true,
+        });
+        for (const read of [listed!, acknowledged])
+          expect(read.tooling?.drawing).toMatchObject({
+            revision: "B",
+            approvedAt: withCad.lines[0]!.tooling!.drawing!.approvedAt,
+          });
 
         // An unapproved drawing waits; approving it makes it current and B old.
         const draft = copied[0]!;

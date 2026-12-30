@@ -59,7 +59,8 @@ Delivery and invoicing → Trucks and drivers → **Trips**. Needs `despatch.vie
 ## Good to know
 
 - Only a **Planned** trip can change; an Out trip is locked until it goes back to planned.
-- ETAs, return time and km are estimates from straight-line distance times the road factor.
+- ETAs, return time and km are estimates from straight-line distance times the road factor. The
+  return time and km count the planned order lines not shipped yet as well as the BOLs.
   They need the plant and the ship-to on the map ([transport setup](transport-setup.md)).
 - Carrier and customer-pickup BOLs never show here.
 

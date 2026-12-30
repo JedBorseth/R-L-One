@@ -473,11 +473,22 @@ const decodePoRates = rowsOf(
 );
 const decodeRates = rowsOf(Schema.Struct({ rate: Schema.Number }));
 const decodeGrades = rowsOf(Schema.Struct({ value: Schema.String, supplied: Schema.Boolean }));
-const decodeLines = rowsOf(PurchaseOrderLine);
+/**
+ * A PO line's `tooling` column is JSON, so the approval date of the drawing in it is text, while
+ * the row's own dates are dates.
+ */
+const jsonTooling = { tooling: Schema.toCodecJson(PurchaseOrderLine.fields.tooling) };
+const decodeLineRows = rowsOf(Schema.Struct({ ...PurchaseOrderLine.fields, ...jsonTooling }));
+const decodeLines = (rows: unknown) =>
+  Effect.map(decodeLineRows(rows), (lines) => lines.map((l) => new PurchaseOrderLine(l)));
 const decodeLineItems = rowsOf(
   Schema.Struct({ id: Schema.Int, itemNo: Schema.NullOr(Schema.String) }),
 );
-const decodeBookLines = rowsOf(PurchaseOrderBookLine);
+const decodeBookLineRows = rowsOf(
+  Schema.Struct({ ...PurchaseOrderBookLine.fields, ...jsonTooling }),
+);
+const decodeBookLines = (rows: unknown) =>
+  Effect.map(decodeBookLineRows(rows), (lines) => lines.map((l) => new PurchaseOrderBookLine(l)));
 const decodeSummaries = rowsOf(PurchaseOrderSummary);
 const decodeReceiptSummaries = rowsOf(GoodsReceiptSummary);
 const decodeJsonLines = decodeJsonRows(PurchaseOrderLine);

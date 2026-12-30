@@ -1,6 +1,8 @@
 import {
+  type BoardSupplierRule,
   boardTestLabel,
   boardTypeLabels,
+  isSizedRule,
   type Material,
   type SupplierMaterial,
 } from "@rl-one/domain";
@@ -9,6 +11,7 @@ import { ListPlusIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { combinationLine } from "@/components/estimating/board-combination";
+import { BoardSupplierRuleDialog } from "@/components/estimating/board-supplier-rule-dialog";
 import { MaterialDialog } from "@/components/estimating/material-dialog";
 import { StandardGradesDialog } from "@/components/estimating/standard-grades-dialog";
 import { SupplierPriceDialog } from "@/components/estimating/supplier-price-dialog";
@@ -20,9 +23,14 @@ import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { money, qty, text } from "@/lib/format";
+import { formatDate, inchRange, money, qty, text } from "@/lib/format";
 import { boolean, number, searchParams, string } from "@/lib/search-params";
-import { flutesAtom, materialsAtom, supplierMaterialsAtom } from "@/rpc/estimating";
+import {
+  boardSupplierRulesAtom,
+  flutesAtom,
+  materialsAtom,
+  supplierMaterialsAtom,
+} from "@/rpc/estimating";
 
 const materialsSearch = searchParams({
   q: string,
@@ -115,11 +123,65 @@ const supplierColumns = (
     : []),
 ];
 
-/** Which dialog is open: a grade (new or existing) or a supplier price (new or existing). */
+/** The sheets a rule is for, width × length: `20–48" × any`, or "Every size". */
+const ruleSizes = (r: BoardSupplierRule) =>
+  isSizedRule(r)
+    ? `${inchRange(r.minWidth16ths, r.maxWidth16ths)} × ${inchRange(r.minLength16ths, r.maxLength16ths)}`
+    : "Every size";
+
+const ruleColumns = (
+  onEdit: ((rule: BoardSupplierRule) => void) | null,
+): ReadonlyArray<Column<BoardSupplierRule>> => [
+  { header: "Grade", cell: (r) => r.grade, sort: (r) => r.grade },
+  {
+    header: "Sheet (width × length)",
+    cell: (r) => ruleSizes(r),
+    sort: (r) => r.minWidth16ths ?? 0,
+  },
+  {
+    header: "Buy from",
+    cell: (r) => <SupplierLink code={r.supplierCode}>{r.supplierName}</SupplierLink>,
+    sort: (r) => r.supplierName,
+  },
+  { header: "Notes", cell: (r) => <OneLine>{r.notes}</OneLine>, sort: (r) => r.notes, priority: 2 },
+  {
+    header: "In use",
+    cell: (r) =>
+      r.sells ? "Yes" : <span className="text-destructive">No: doesn't sell this grade now</span>,
+    sort: (r) => (r.sells ? 0 : 1),
+  },
+  {
+    header: "Last changed",
+    cell: (r) => `${formatDate(new Date(r.updatedAt))}${r.updatedBy ? ` · ${r.updatedBy}` : ""}`,
+    sort: (r) => new Date(r.updatedAt).getTime(),
+    priority: 3,
+  },
+  ...(onEdit
+    ? [
+        {
+          header: "",
+          cell: (r: BoardSupplierRule) => (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`Edit the preferred supplier for ${r.grade}, ${ruleSizes(r)}`}
+              onClick={() => onEdit(r)}
+            >
+              Edit
+            </Button>
+          ),
+          className: "text-right",
+        },
+      ]
+    : []),
+];
+
+/** Which dialog is open: a grade, a supplier price or a preferred supplier (new or existing). */
 type Editing =
   | { readonly kind: "material"; readonly material: Material | null }
   | { readonly kind: "standard" }
   | { readonly kind: "price"; readonly price: SupplierMaterial | null }
+  | { readonly kind: "rule"; readonly rule: BoardSupplierRule | null }
   | null;
 
 function MaterialsPage() {
@@ -133,6 +195,8 @@ function MaterialsPage() {
   const seeCosts = access.can("costs.view");
   const canEditGrade = access.canCall("updateMaterial");
   const canEditPrice = access.canCall("upsertSupplierMaterial");
+  const canEditRule = access.canCall("saveBoardSupplierRule");
+  const editRule = (rule: BoardSupplierRule) => setEditing({ kind: "rule", rule });
   const closeDialog = (open: boolean) => {
     if (!open) setEditing(null);
   };
@@ -315,6 +379,36 @@ function MaterialsPage() {
           </QueryView>
         </div>
       </Section>
+      <Section
+        title="Preferred suppliers"
+        description="Who board of a grade is bought from first, for every sheet or for a size range. Board to order, board decisions and stock sheets start with this supplier in place of the item's own or the last one used; the buyer can still pick another."
+        actions={
+          canEditRule && (
+            <Button variant="outline" onClick={() => setEditing({ kind: "rule", rule: null })}>
+              <PlusIcon />
+              Add preferred supplier
+            </Button>
+          )
+        }
+      >
+        <QueryView atom={boardSupplierRulesAtom}>
+          {(rules) => (
+            <DataTable
+              rows={rules.filter((r) => !search.material || r.materialId === search.material)}
+              columns={ruleColumns(canEditRule ? editRule : null)}
+              rowKey={(r) => r.id}
+              onRowClick={canEditRule ? editRule : undefined}
+              empty="No preferred suppliers: board is proposed from the item's own supplier."
+            />
+          )}
+        </QueryView>
+      </Section>
+      <BoardSupplierRuleDialog
+        open={editing?.kind === "rule"}
+        rule={editing?.kind === "rule" ? editing.rule : null}
+        materialId={search.material}
+        onOpenChange={closeDialog}
+      />
       <MaterialDialog
         open={editing?.kind === "material"}
         material={editing?.kind === "material" ? editing.material : null}

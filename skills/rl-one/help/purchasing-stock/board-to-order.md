@@ -37,7 +37,8 @@ board** needs `purchasing.decide`.
   When they cover the job there is nothing to order and the line can't be ticked: click **Hold for
   the job** (with `purchasing.edit`) and it leaves the list. Until then another job can take them.
   Stock sheets and trim are not counted here: use **Use stock board**.
-- Editable: **Supplier** (the item's supplier is marked "(item's supplier)"), **Sheets**,
+- Editable: **Supplier** (the item's supplier is marked "(item's supplier)", the grade's
+  [preferred supplier](../estimating/board-grades.md) "(preferred supplier)"), **Sheets**,
   **$ / MSF** (blank = the supplier's band price) and **Due**. The MSF and value update as you type.
 - **With mill scores (…)**, ticked, when the sheet has the item's mill scores: untick it to
   order plain sheets ([with or without mill scores](order-board-with-or-without-mill-scores.md)).
@@ -82,8 +83,9 @@ order. Stock sheets promised to another job are not free to this one.
   under the grade and sheet size: the job item's own, else the grade's. A line ordered with
   mill scores prints them in inches; one ordered plain prints "No mill scores".
 - The proposal orders exactly the sheets the job needs (quantity ÷ number up), no waste
-  allowance. The supplier is the item's board supplier, else the cheapest that sells the grade,
-  compared in Canadian dollars. A supplier's prices and its PO are in its own currency; hints
+  allowance. The supplier is the grade's preferred supplier for that sheet size (set in Setup →
+  [Board grades](../estimating/board-grades.md)), else the item's board supplier, else the
+  cheapest that sells the grade, compared in Canadian dollars. A supplier's prices and its PO are in its own currency; hints
   give savings in Canadian dollars, and a cheaper supplier is named only when it is still
   cheaper with its small-order premium.
 - A [laminated](../estimating/add-an-inner-sleeve.md) job whose sleeve board is a mill grade

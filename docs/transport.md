@@ -138,7 +138,10 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   (see [Estimated weights](#estimated-weights)).
 - **Estimates.** With the plant on the map, each stop gets an estimated arrival from the trip
   settings, the trip its return time and kilometres, and a stop that will miss its delivery
-  window shows how late. A stop whose ship-to is not on the map is off the clock.
+  window shows how late. A stop whose ship-to is not on the map is off the clock. Until the
+  truck leaves, the return time and kilometres count the order lines planned onto the trip that
+  have no BOL yet, where the Google Maps route puts them: after the last BOL, lines in a row to
+  one place as one drop. A truck that has left went without them.
 - **Google Maps.** The trip opens in Google Maps from the plant through its stops and back,
   in legs of at most nine waypoints. A stop not on the map goes by its address. The route
   (`tripRoute`, `routeLinks` in the domain) is its BOLs with the stops that are not drops

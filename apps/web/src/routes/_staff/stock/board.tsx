@@ -824,7 +824,7 @@ function ReorderRow({
                 {l.suppliers.map((s) => (
                   <SelectItem key={s.supplierCode} value={s.supplierCode}>
                     {s.supplierName}
-                    {s.preferred ? " (last ordered)" : ""}
+                    {s.byRule ? " (preferred supplier)" : s.preferred ? " (last ordered)" : ""}
                   </SelectItem>
                 ))}
               </SelectContent>

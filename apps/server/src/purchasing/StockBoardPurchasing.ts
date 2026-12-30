@@ -12,6 +12,7 @@ import {
   NotFound,
   type PriceCurrency,
   type PurchaseOrder,
+  preferredBoardSupplier,
   reviewStockBoardOrder,
   StockBoardLine,
   type StockBoardOrderReview,
@@ -36,6 +37,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { partFigures } from "../stock/figures.ts";
+import { boardSupplierRules } from "./BoardSupplierRules.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 import { PRICE_BOOK_CODE, priceBookBands } from "./priceBookBands.ts";
@@ -287,6 +289,7 @@ export class StockBoardPurchasing extends Context.Service<
           WHERE sm.material_id IN ${sql.in(materialIds)} AND sm.active AND NOT su.inactive
           ORDER BY su.name
         `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
+        const rules = yield* boardSupplierRules(sql, materialIds);
         // The PO is in the supplier's currency, so its prices are read in it.
         const rates = yield* buyingRates(sql);
         const suppliers = supplierRows.map((s) => {
@@ -335,7 +338,11 @@ export class StockBoardPurchasing extends Context.Service<
               return { terms, priceBook, ...boardQuote(terms, sheets, sheetFt2) };
             });
           const last = priced.find((o) => o.terms.supplierCode === p.lastSupplierCode);
-          const chosen = last ?? cheapestInCad(priced) ?? priced[0];
+          const ruleSupplier = preferredBoardSupplier(rules, p, (code) =>
+            priced.some((o) => o.terms.supplierCode === code),
+          );
+          const byRule = priced.find((o) => o.terms.supplierCode === ruleSupplier);
+          const chosen = byRule ?? last ?? cheapestInCad(priced) ?? priced[0];
           const usage = {
             sheetsPerWeek4: sheetsPerWeek(p.used4, 4, historyWeeks),
             sheetsPerWeek13: sheetsPerWeek(p.used13, USAGE_BASIS_WEEKS, historyWeeks),
@@ -376,6 +383,7 @@ export class StockBoardPurchasing extends Context.Service<
                   supplierCode: o.terms.supplierCode,
                   supplierName: o.terms.supplierName,
                   preferred: o.terms.supplierCode === p.lastSupplierCode,
+                  byRule: o.terms.supplierCode === ruleSupplier,
                   supplierRef: o.terms.supplierRef,
                   currencyCode: o.terms.currencyCode,
                   exchangeRate: o.terms.exchangeRate,

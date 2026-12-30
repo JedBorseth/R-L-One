@@ -57,6 +57,11 @@ export interface McpTool {
    * price, on a tool for moving a date). Undefined: all of them.
    */
   readonly only: ReadonlyArray<string> | undefined;
+  /**
+   * Cuts a result down before it goes to Claude, for an RPC with no limit of its own (a screen
+   * shows it all). What it leaves out it must say, so Claude never takes a part for the whole.
+   */
+  readonly trim: ((result: never) => unknown) | undefined;
   /** Whether it changes records: it then needs the connection's `WRITE_SCOPE`. */
   readonly writes: boolean;
   /** Tool annotations (MCP `ToolAnnotations`): hints for the client, not a guarantee. */
@@ -85,6 +90,7 @@ interface ToolSpec {
   readonly fixed?: ToolArgs;
   readonly fields?: Readonly<Record<string, Schema.Top>>;
   readonly only?: ReadonlyArray<string>;
+  readonly trim?: (result: never) => unknown;
 }
 
 /**
@@ -132,6 +138,7 @@ const make = (
   fixed: spec.fixed ?? {},
   fields: spec.fields ?? {},
   only: spec.only,
+  trim: spec.trim,
   writes,
   annotations: {
     title: spec.title,

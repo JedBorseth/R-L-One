@@ -3,6 +3,7 @@ import {
   type CreateTripPayload,
   type CurrentUser,
   deliveryWindowRange,
+  type GeoPoint,
   InvalidState,
   IsoDate,
   type ListTripsPayload,
@@ -10,7 +11,6 @@ import {
   NotFound,
   type PlanOrderLinesPayload,
   type PlanStop,
-  type PlanTiming,
   type PlanTripsPayload,
   planTrips,
   type RestrictionProblem,
@@ -30,7 +30,6 @@ import {
   type TripStopOnTrip,
   timeOfDay,
   tripLabel,
-  tripRoute,
   tripTimeline,
   truckPallets,
   type UpdateTripPayload,
@@ -334,6 +333,29 @@ const pickupWeight = (p: TripPickupRow) =>
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
+const samePlace = (a: GeoPoint | null | undefined, b: GeoPoint | null | undefined) =>
+  !!a && !!b && a.lat === b.lat && a.lng === b.lng;
+
+/**
+ * The drops a trip's planned order lines make, as `tripRoute` puts them on the map: after its
+ * last BOL, before the stops placed after it, and one drop for lines in a row to one place (the
+ * last BOL's, too). They have no BOL yet, so no window and no arrival of their own to show. A
+ * truck that has left went without them.
+ */
+const plannedDrops = (
+  row: TripRow,
+  lines: ReadonlyArray<TripLine>,
+  lastStop: GeoPoint | null,
+): ReadonlyArray<PlanStop> => {
+  if (row.status !== "planned") return [];
+  let before = lastStop;
+  return lines.flatMap(({ location }) => {
+    if (!location || samePlace(location, before)) return [];
+    before = location;
+    return [{ id: 0, location, spots: 0, weightLb: 0, window: null }];
+  });
+};
+
 /**
  * The trip with its stops in order, its load and, with the plant on the map, its clock.
  * Collection stops take their place among the drops: on the clock when their supplier is on
@@ -353,23 +375,21 @@ const buildTrip = (
   ].sort((a, b) => a.seq - b.seq || (a.stop ? -1 : 1));
   const timing = timingOf(settings);
   const startMin = minutesOfDay(row.departAt ?? settings.departAt);
-  const timeline = timing
-    ? tripTimeline(
-        items.map((it) =>
-          it.stop
-            ? planStop(it.stop)
-            : {
-                id: -it.pickup!.pickupId,
-                location: it.pickup!.location,
-                spots: 0,
-                weightLb: 0,
-                window: null,
-              },
-        ),
-        startMin,
-        timing,
-      )
-    : null;
+  const drops = plannedDrops(row, lines, stops.at(-1)?.location ?? null);
+  const calls = items.map((it) =>
+    it.stop
+      ? planStop(it.stop)
+      : {
+          id: -it.pickup!.pickupId,
+          location: it.pickup!.location,
+          spots: 0,
+          weightLb: 0,
+          window: null,
+        },
+  );
+  calls.splice(items.findLastIndex((it) => it.stop) + 1, 0, ...drops);
+  const timeline = timing ? tripTimeline(calls, startMin, timing) : null;
+  const clock = new Map(timeline?.stops.map((s) => [s.id, s]));
   const onTrip: Array<TripStopOnTrip> = [];
   const pickups: Array<TripPickup> = [];
   // Planned lines ride the whole trip: which drop they are for is not known yet. What a quick
@@ -384,8 +404,8 @@ const buildTrip = (
     lines.reduce((n, l) => n + (l.weightLb ?? 0), 0);
   let heaviest = weight;
   const collected = pickupRows.flatMap((p) => p.collections);
-  items.forEach((it, i) => {
-    const t = timeline?.stops[i];
+  items.forEach((it) => {
+    const t = clock.get(it.stop ? it.stop.despatchNo : -it.pickup!.pickupId);
     const arriveAt = t?.arriveMin == null ? null : timeOfDay(t.arriveMin);
     if (it.stop) {
       onTrip.push({
@@ -439,7 +459,7 @@ const buildTrip = (
     linesWithoutWeight: [...lines, ...collected].filter((l) => l.weightLb === null).length,
     restrictionProblems: restrictionProblems(row, stops, lines),
     estimate:
-      timeline && items.length > 0
+      timeline && calls.length > 0
         ? {
             leavesAt: timeOfDay(timeline.startMin),
             backAt: timeOfDay(timeline.endMin),
@@ -450,30 +470,6 @@ const buildTrip = (
     dispatchedAt: row.dispatchedAt,
     doneAt: row.doneAt,
   };
-};
-
-/**
- * When a planned trip that Plan the day keeps is back at the plant, minutes after midnight. Its
- * estimate has no drops for its planned lines, which have no BOL yet, so they are driven here
- * (`tripRoute`): its truck must not be given another trip while it is out with them.
- */
-const backMinutes = (trip: Trip, settings: TransportSettings, timing: PlanTiming): number => {
-  const start = minutesOfDay(trip.departAt ?? settings.departAt);
-  const route = tripRoute(trip).filter((stop, i, all) => {
-    const before = all[i - 1]?.location;
-    return !(
-      before &&
-      stop.location &&
-      before.lat === stop.location.lat &&
-      before.lng === stop.location.lng
-    );
-  });
-  const { endMin } = tripTimeline(
-    route.map(({ location }, id) => ({ id, location, spots: 0, weightLb: 0, window: null })),
-    start,
-    timing,
-  );
-  return Math.max(endMin, trip.estimate ? minutesOfDay(trip.estimate.backAt) : start);
 };
 
 const tripState = (tripNo: number, message: string) =>
@@ -985,10 +981,9 @@ export class TripService extends Context.Service<
         const freeAt: Record<string, number> = {};
         for (const trip of day.trips) {
           if (planned.includes(trip)) continue;
-          const back = kept.includes(trip)
-            ? backMinutes(trip, settings, timing)
-            : trip.estimate && minutesOfDay(trip.estimate.backAt);
-          if (back === null) continue;
+          // One it keeps with nothing on the map still has its truck when it leaves.
+          if (!trip.estimate && !kept.includes(trip)) continue;
+          const back = minutesOfDay(trip.estimate?.backAt ?? trip.departAt ?? settings.departAt);
           freeAt[trip.truckCode] = Math.max(
             freeAt[trip.truckCode] ?? 0,
             back + timing.reloadMinutes,

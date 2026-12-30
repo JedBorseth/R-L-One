@@ -300,8 +300,10 @@ and versions.
    (`tool.ts`). The tool's name is the RPC's and its input schema is the RPC's payload `Schema`
    (field doc comments don't reach Claude, so the description explains the fields: units, what
    an omitted field does, what to look up first). Give list tools a `limit` default; results
-   over 100,000 characters are refused. `defaults` and `fixed` can use who is calling and the
-   plant's date: `({ today }) => ({ asOf: today })`. A required field with a default is optional.
+   over 100,000 characters are refused. For an RPC with no limit of its own, `trim` cuts the
+   result down and says in it what was left out (`getTripBoard`: the first 50 BOLs waiting).
+   `defaults` and `fixed` can use who is calling and the plant's date:
+   `({ today }) => ({ asOf: today })`. A required field with a default is optional.
 2. A general RPC can back a narrower tool: `name` gives the tool its own name, `fixed` sets
    payload fields the tool always sends (hidden from its input), and `fields` types a loose
    field (`saveTaxCode` fixes `kind: "tax_code"` and checks `attributes` against

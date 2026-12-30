@@ -51,7 +51,7 @@ Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm003` | Styles | `phase-1` | `e2e` | 12 | Style route rows have no backflush (reporting) station: RL has backflushing off (`autoissue`, docs/functional/02-production-planning.md), so nothing would use it; the owner may drop this.; A style's process route cannot be copied from another style into one that already exists (the old route screen's From Style/Flute, "Copy Process Route?"): RL One copies a route only by copying the whole style to a new style number and flute, so an existing style's route is keyed step by step. |
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
-| `PCKm001` | Material Prices | `phase-1` | `done` | 8 |  |
+| `PCKm001` | Material Prices | `phase-1` | `done` | 11 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 5 |  |
 | `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 61 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
