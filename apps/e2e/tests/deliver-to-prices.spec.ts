@@ -2,7 +2,8 @@ import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
+// Wide enough for every column: a narrower list leaves out its reference columns.
+test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 900 } });
 // The pages load several lists; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 

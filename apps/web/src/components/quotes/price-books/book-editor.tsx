@@ -413,9 +413,7 @@ export function BookEditor({
         </TabsContent>
         <TabsContent value="history">
           <Panel title="History" description="Every save keeps the version it replaced.">
-            <ReadOnlyArea readOnly={readOnly}>
-              <HistoryPanel book={book} onRestored={follow} />
-            </ReadOnlyArea>
+            <HistoryPanel book={book} onRestored={follow} readOnly={readOnly} />
           </Panel>
         </TabsContent>
       </Tabs>
@@ -473,7 +471,7 @@ export function BookEditor({
   );
 }
 
-/** Read-only: every field inside disabled, and its add, remove and restore buttons hidden. */
+/** Read-only: every field inside disabled, and its add and remove buttons hidden. */
 function ReadOnlyArea({
   readOnly,
   children,

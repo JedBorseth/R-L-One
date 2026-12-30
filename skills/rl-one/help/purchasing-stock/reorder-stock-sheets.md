@@ -26,13 +26,14 @@ sheets** tab of Purchasing → [To order](to-order.md), with the To order tabs a
 - **Sheet sizes** table: **Grade**, **Test**, **Width × Length (in)**, **On hand**,
   **Allocated** (held for jobs), **On order** (for stock), **Required** (by open jobs),
   **Available**, **Min**, **Re-order**, **Use / week**, **Weeks cover**, **Status** (Below
-  min, Re-order, In stock, No stock) and **Standard order**. Weeks cover turns amber past the size's
+  min, Re-order, In stock, No stock), **Standard order**, **Standard value** (with costs) and
+  **Standard supplier**. Weeks cover turns amber past the size's
   maximum. On a narrower screen **Allocated** and **Required** are left out (they are in each
-  ticked size's summary).
-- **Standard order**: what is usually ordered of the size, as "500 sh · 13.33 MSF" over its
-  price and supplier ("$2,666.67 · ZZ Mill"), or **No price on file**. "—" when none is set.
-  The gear beside it opens the size's [settings](#re-order-settings-for-a-size), where it is
-  set.
+  ticked size's summary), and so are **Standard value** and **Standard supplier** (rest the mouse
+  on the standard order to see them).
+- **Standard order**: what is usually ordered of the size, as "500 sh · 13.33 MSF", then its value
+  and supplier, or **No price on file**. "—" when none is set. The gear at the end of the row
+  opens the size's [settings](#re-order-settings-for-a-size), where it is set.
 - **Available** = on hand less held for jobs, plus on order for stock. A size is **Below min**
   when available is under its minimum, and due a **Re-order** at or under its re-order level.
 - **Use / week** is sheets issued to jobs (less any returned) a week over the last 13 weeks.
@@ -82,7 +83,7 @@ sheets** tab of Purchasing → [To order](to-order.md), with the To order tabs a
 
 ## Re-order settings for a size
 
-Click the gear in a size's **Standard order** column, or **Settings** under a ticked size:
+Click the gear at the end of a size's row, or **Settings** under a ticked size:
 
 - **Minimum** and **Re-order level** (sheets). "From usage" shows the levels its use suggests,
   and **Use these** fills them in: the minimum covers the supplier's lead time plus a week; the

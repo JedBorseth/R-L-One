@@ -16,17 +16,22 @@ A supplier's page → **Board prices** or **Product prices** tab.
 ## Board prices
 
 Grades this supplier sells, with area price bands: **Grade**, **Supplier ref**, **Currency**,
-**Contract**, **Transport** and **Price per MSF by ft² band**. **Add grade price** and **Edit**
+**Contract**, **Transport**, the price per MSF in a column for each band of ft² (for example
+**0–1,000 ft²**), and **Status**. **Add grade price** and **Edit**
 add or change a grade's bands; they need `setup.edit` (Manager, Admin), since board prices are
 setup data.
 
-Board POs take the price for the order's area from these bands by default, on
-[Board to order](board-to-order.md), [Board inventory](reorder-stock-sheets.md) and when a board line
-is added by hand. Price books across all suppliers are on Setup › Board and styles › **Board prices**.
+Board POs take the price for the order's area from these bands by default, on [Board to
+order](board-to-order.md), [Board inventory](reorder-stock-sheets.md) and when a board line is
+added by hand. Price books across all suppliers are on Setup › Board and styles › **Board
+prices**.
 
 ## Product prices
 
 Bought-in products this supplier sells, and what it charges.
+
+The list shows each **Part** and **Description** with its **Supplier ref**, **Pack size**,
+**Price** and when it was **Updated**.
 
 1. Click **Add price**.
 2. Choose the product, then the price, **Per** (the unit), **Pack size** and **Supplier ref**.

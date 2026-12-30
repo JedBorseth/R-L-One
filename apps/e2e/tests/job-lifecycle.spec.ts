@@ -202,8 +202,7 @@ test("edits a booking, returns board to stock and edits the job", async ({ page,
     .getByRole("table", { name: "Job status" })
     .locator('tr[data-row="step"]')
     .filter({ hasText: machineCode });
-  // Planned qty is the step row's fifth cell.
-  await expect(step.getByRole("cell").nth(4)).toHaveText("120");
+  await expect(step.locator('td[data-col="plannedQty"]')).toHaveText("120");
   await page.getByRole("tab", { name: "Notes, 1" }).click();
   await expect(page.getByText("ZZ run 120 for the customer")).toBeVisible();
 });

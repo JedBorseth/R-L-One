@@ -23,8 +23,8 @@ Click a PO anywhere (the PO list, a supplier, a job, a GRN), or go to `/purchasi
 - **Line … has no item**: a board PO for a customer order with a sheet line RL One can't find
   the item for, so the supplier would get the plain PO number for it. Edit the line and give it
   its **Job** ([Item codes on board POs](board-po-item-codes.md)).
-- Board lines for a customer's item show **Supplier's PO 70158-Z1014A**: the PO number with the
-  item code the supplier puts on the load tag.
+- Board lines for a customer's item show **Supplier's PO**, for example 70158-Z1014A: the PO
+  number with the item code the supplier puts on the load tag.
 - **Goods received on this PO aren't matched to the supplier's invoice yet**: **Match supplier
   invoice** opens [the supplier's receipts to match](match-a-supplier-invoice.md). Only for staff
   who match invoices, and a receipt's own page says the same.
@@ -34,13 +34,20 @@ Click a PO anywhere (the PO list, a supplier, a job, a GRN), or go to `/purchasi
 
 On **Details**:
 
-- **Supplier follow-ups**: what to take up with the supplier. See [Supplier follow-ups](supplier-follow-ups.md).
-- **Lines**: item (part number, the job and step it is for, and the sales order line,
-  customer and item the goods are for, all links), discounts, supplier ref, pack
-  size, expense coding, **Due**, **Received** against ordered with a bar, the price (per MSF
-  for board, per ton for rolls, per unit otherwise) and value, and the line status.
-  A tooling line also says what it buys: the die or plates (a link to the register), a new
-  one's number ("number to come" until the maker gives it), die type or colours, and its items.
+- **Supplier follow-ups**: what to take up with the supplier. See [Supplier
+  follow-ups](supplier-follow-ups.md).
+- **Lines**, one row each: **Part**, **Description**, **Due** and **When** (how late or how
+  soon), **Received** against ordered, **Price** (per MSF for board, per ton for rolls, per unit
+  otherwise), **Value** and **Status**. The rest have a column only when a line on the PO uses
+  them: **Job** (and its step, for outwork), **For order**, **Customer** and **Item** (what the
+  goods are for, all links), **Supplier's PO**, **Mill scores**, **Supplier ref**, **Pack**,
+  **Charge to** (expense coding), **Weight and length** and **Per MSF** (rolls), **Sent out**,
+  **Discount**, **Value in CAD** (foreign POs) and **Follow-ups**. On a narrow screen some are
+  left out; the note under the table brings them back.
+  A tooling line also says what it buys: **Tool** is the die or plates (a link to the register),
+  or a new one's number ("number to come" until the maker gives it), then **For items**,
+  **Specification** (die type or colours, and what the maker needs), **Drawing** (the approved
+  CAD or artwork) and **Checked**.
 - **Files** (tooling POs): the CADs and artwork that go to the die maker or plate supplier with
   the PO; the printed PO lists them. See
   [Tooling to order and tooling POs](tooling-to-order.md).
@@ -50,8 +57,9 @@ On **Details**:
 - **Cost vs charge** (tooling POs, costs only): each line's cost next to the charge billed to
   the customer for it, and the difference.
 - **Details**: Supplier, Type, Category, **Deliver to** (with the customer's address when the
-  supplier delivers there; the printed PO gives it too), Exchange rate (foreign POs), Sales
-  order (back-to-back, and a sundry PO bought for an order), Ordered, **Raised by**, Last changed, and how it was sent to the supplier.
+  supplier delivers there; the printed PO gives it too), Exchange rate (foreign POs), Sales order
+  (back-to-back, and a sundry PO bought for an order), Ordered, **Raised by**, Last changed, and
+  how it was sent to the supplier.
 
 ## Buttons
 

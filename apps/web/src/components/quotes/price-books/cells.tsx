@@ -9,7 +9,7 @@ import { fmt4, parsePrice } from "./draft";
  */
 
 const cellClass =
-  "border-input bg-background focus-visible:ring-ring/50 h-9 rounded-md border px-2 text-sm outline-none focus-visible:ring-[3px] aria-invalid:border-critical";
+  "border-input bg-background focus-visible:ring-ring/50 h-9 rounded-md border px-2 text-sm compact:h-(--control-h-sm) compact:px-1.5 compact:text-[13px] outline-none focus-visible:ring-[3px] aria-invalid:border-critical";
 
 export function NumCell({
   value,

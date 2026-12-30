@@ -65,10 +65,11 @@ it, its groups side by side. Needs `sales.edit` (Sales / CSR, Manager, Admin).
   and something for one order only goes in that order's **Special instructions**.
 - **Where goods ship**: to the default delivery address, else to the billing address. Change
   that on the [Delivery addresses](delivery-addresses.md) tab.
-- **Stage** shows beside the account type at the top of the record and in its **Sales** panel,
+- **Stage** shows beside the account type at the top of the record and under **Sales** on its
+  **Details** tab,
   and is a column and filter on the [Customers](customers.md) list. Converting a prospect to a
   customer clears it.
-- **No further contact** and **Lapsed reason** show in the record's **Sales** panel. The
+- **No further contact** and **Lapsed reason** show under **Sales** on the record's **Details** tab. The
   Marketing campaign export (Reports → Exports) leaves out every account marked no further
   contact, and its **Lapsed accounts only** filter picks the accounts with a lapsed reason. Neither
   one stops orders or makes the account inactive: use **Status** for that.

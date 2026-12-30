@@ -55,19 +55,22 @@ export const rollPriceText = (
     lbPerMsf ? ` (${formatMoneyIn(perTonToPerMsf(perTon, lbPerMsf), currencyCode)} / MSF)` : ""
   }`;
 
+/** A weight of roll stock on one line for a table: tons, with the pounds, MSF and feet in its title. */
+export function RollTons({ lbs, spec }: { readonly lbs: number; readonly spec: RollSpec }) {
+  if (lbs === 0) return <span className="text-muted-foreground/60">—</span>;
+  return <span title={rollQuantityText(lbs, spec)}>{formatTons(lbs / LB_PER_TON)}</span>;
+}
+
 /** A weight of roll stock: tons on top, then pounds, MSF and linear feet. */
 export function RollQuantity({
   lbs,
   spec,
   className,
-  muteZero = false,
 }: {
   readonly lbs: number;
   readonly spec: RollSpec;
   readonly className?: string;
-  readonly muteZero?: boolean;
 }) {
-  if (muteZero && lbs === 0) return <span className="text-muted-foreground/60">—</span>;
   return (
     <span className={cn("inline-flex flex-col tabular", className)}>
       <span>{formatTons(lbs / LB_PER_TON)}</span>

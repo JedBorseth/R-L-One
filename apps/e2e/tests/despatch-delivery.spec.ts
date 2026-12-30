@@ -156,6 +156,8 @@ test("picks lines for one delivery address per shipment, and blind only to a nam
   const homeRef = `${home.orderNo}/${home.lineNo}`;
   const awayRef = `${away.orderNo}/${away.lineNo}`;
 
+  // Wide enough for the Deliver to column, which a narrower screen may leave out.
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(code);
   await expect(page.getByRole("row").filter({ hasText: awayRef })).toContainText(

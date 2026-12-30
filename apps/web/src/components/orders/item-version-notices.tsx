@@ -6,7 +6,9 @@ import { ArrowUpCircleIcon, BadgeDollarSignIcon, LockIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
+import { type Column, DataTable } from "@/components/data-table";
 import { JobLink, OrderLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { type ChangeableLine, ChangeItemDialog } from "@/components/orders/change-item-dialog";
 import { Button } from "@/components/ui/button";
 import { usePriceUnits } from "@/hooks/use-price-units";
@@ -137,6 +139,76 @@ function OutdatedNotice({
   );
 }
 
+/** `onSwitch` is left out for staff who may not change a line's item. */
+const outdatedColumns = (
+  lines: ReadonlyArray<OutdatedOrderLine>,
+  onSwitch: ((line: OutdatedOrderLine) => void) | undefined,
+): ReadonlyArray<Column<OutdatedOrderLine>> => [
+  {
+    header: "Order",
+    cell: (l) => (
+      <OrderLink orderNo={l.orderNo}>
+        {l.orderNo}/{l.lineNo}
+      </OrderLink>
+    ),
+    sort: (l) => `${l.orderNo}/${l.lineNo}`,
+  },
+  {
+    header: "Customer",
+    cell: (l) => <OneLine className="max-w-36 2xl:max-w-56">{l.customerName}</OneLine>,
+    sort: (l) => l.customerName,
+  },
+  { header: "Item", cell: (l) => <Code>{l.partNo}</Code>, sort: (l) => l.partNo },
+  {
+    header: "Job",
+    cell: (l) => (l.woNo === null ? "—" : <JobLink woNo={l.woNo} />),
+    sort: (l) => l.woNo,
+    priority: 3,
+  },
+  {
+    header: "To ship",
+    cell: (l) => formatInteger(l.outstandingQty),
+    sort: (l) => l.outstandingQty,
+    numeric: true,
+  },
+  { header: "Due", cell: (l) => formatDate(l.dueOn), sort: (l) => l.dueOn },
+  ...(lines.some((l) => l.lockedReason !== null)
+    ? [
+        {
+          header: "Why it stays",
+          cell: (l: OutdatedOrderLine) =>
+            l.lockedReason !== null && (
+              // Fills the room left and is cut short to fit it; the whole sentence is its title.
+              <span
+                data-whole=""
+                className="text-muted-foreground flex min-w-32 items-center gap-1 [contain:inline-size]"
+                title={l.lockedReason}
+              >
+                <LockIcon className="size-3 shrink-0" />
+                <span className="truncate">{l.lockedReason}</span>
+              </span>
+            ),
+          className: fillColumn,
+          priority: 1 as const,
+        },
+      ]
+    : []),
+  ...(onSwitch && lines.some((l) => l.lockedReason === null)
+    ? [
+        {
+          header: <span className="sr-only">Actions</span>,
+          cell: (l: OutdatedOrderLine) =>
+            l.lockedReason === null && (
+              <Button size="sm" variant="outline" onClick={() => onSwitch(l)}>
+                Switch
+              </Button>
+            ),
+          className: "text-right",
+        },
+      ]
+    : []),
+];
+
 /**
  * On a new version's item page: the open orders and jobs still on an older version, each with
  * "Switch", and "Switch all that can" (each keeping its price).
@@ -190,52 +262,13 @@ export function OutdatedLinesPanel({ specNo }: { readonly specNo: string }) {
         )
       }
     >
-      <table className="w-full text-sm" data-testid="outdated-lines">
-        <thead className="text-muted-foreground text-left text-xs">
-          <tr>
-            <th className="py-1 font-normal">Order</th>
-            <th className="py-1 font-normal">Item</th>
-            <th className="py-1 font-normal">Job</th>
-            <th className="py-1 text-right font-normal">To ship</th>
-            <th className="py-1 font-normal">Due</th>
-            <th className="py-1" />
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((line) => (
-            <tr key={line.lineId} className="border-t align-top">
-              <td className="py-1.5">
-                <OrderLink orderNo={line.orderNo}>
-                  {line.orderNo}/{line.lineNo}
-                </OrderLink>
-                <div className="text-muted-foreground text-xs">{line.customerName}</div>
-              </td>
-              <td className="py-1.5 font-mono">{line.partNo}</td>
-              <td className="py-1.5">
-                {line.woNo === null ? "—" : <JobLink woNo={line.woNo}>{line.woNo}</JobLink>}
-              </td>
-              <td className="py-1.5 text-right tabular-nums">
-                {formatInteger(line.outstandingQty)}
-              </td>
-              <td className="py-1.5">{formatDate(line.dueOn)}</td>
-              <td className="py-1.5 text-right">
-                {line.lockedReason !== null ? (
-                  <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
-                    <LockIcon className="size-3" />
-                    {line.lockedReason}
-                  </span>
-                ) : (
-                  mayChange && (
-                    <Button size="sm" variant="outline" onClick={() => setChosen(line)}>
-                      Switch
-                    </Button>
-                  )
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div data-testid="outdated-lines">
+        <DataTable
+          rows={lines}
+          columns={outdatedColumns(lines, mayChange ? setChosen : undefined)}
+          rowKey={(line) => line.lineId}
+        />
+      </div>
       <SwitchDialog line={chosen} onClose={() => setChosen(null)} />
     </Panel>
   );

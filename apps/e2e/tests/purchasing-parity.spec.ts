@@ -114,7 +114,9 @@ test("enters a back-to-back order and its PO together, then sees it on the colle
 
   // The PO opens: back-to-back, for the sales order, with the supplier's reference.
   await expect(page.getByRole("heading", { name: /^PO \d+/ })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("Ref ZZ-MAILER-9")).toBeVisible();
+  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 2200, height: 900 });
+  await expect(page.getByRole("cell", { name: "ZZ-MAILER-9", exact: true })).toBeVisible();
   await expect(page.getByText("Ordered 11/02/26")).toBeVisible();
 
   // The collection schedule shows the line with its order, customer PO, pallets and area.

@@ -67,8 +67,13 @@ function ItemFlagsPage() {
           {f.name}
         </span>
       ),
+      sort: (f) => f.name,
     },
-    { header: "Colour", cell: (f) => ITEM_FLAG_COLOUR_LABELS[f.colour] },
+    {
+      header: "Colour",
+      cell: (f) => ITEM_FLAG_COLOUR_LABELS[f.colour],
+      sort: (f) => ITEM_FLAG_COLOUR_LABELS[f.colour],
+    },
   ];
   if (canEdit) {
     flagColumns.push({

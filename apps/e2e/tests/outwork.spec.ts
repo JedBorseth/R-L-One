@@ -133,13 +133,15 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
 
   // Received on its purchase order, the step is done and its cost is on the job.
   await due.getByRole("link", { name: "Receive" }).click();
-  await expect(page.getByText(`Job ${woNo}, step 10`)).toBeVisible();
+  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 2200, height: 900 });
+  await expect(page.getByRole("link", { name: `${woNo}, step 10` })).toBeVisible();
   await page.getByRole("button", { name: "Receive goods" }).click();
   const receive = page.getByRole("dialog");
   await receive.getByRole("spinbutton").first().fill("1000");
   await receive.getByRole("button", { name: /^(Book|Receive)/ }).click();
   await expect(receive).toBeHidden();
-  await page.getByRole("link", { name: `Job ${woNo}, step 10` }).click();
+  await page.getByRole("link", { name: `${woNo}, step 10` }).click();
   await expect(step).toContainText("Back");
   await expect(page.getByTestId("job-costs")).toContainText("$250.00");
 

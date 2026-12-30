@@ -60,7 +60,11 @@ test("raises a tooling PO for a die to order and receives it into the register",
   await expect(page).toHaveURL(/\/purchasing\/\d+$/, { timeout: 30_000 });
   const poNo = Number(new URL(page.url()).pathname.split("/").pop());
   await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible();
-  const line = page.getByTestId("po-line-tooling").first();
+  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 2200, height: 900 });
+  const line = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("button", { name: "Actions for line 1" }) });
   await expect(line).toContainText(specNo);
 
   // The die maker's number and price go on the line before it is received.
@@ -86,15 +90,17 @@ test("raises a tooling PO for a die to order and receives it into the register",
   await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
 
   // The die is in the register, on its item, bought on the PO.
-  // Wide enough for every column: other tests' dies can make the table drop Bought to fit.
-  await page.setViewportSize({ width: 2200, height: 900 });
+  // Wide enough for every column: a narrower list leaves out its PO and costs.
+  await page.setViewportSize({ width: 2400, height: 900 });
   await page.goto("/tooling/dies");
   await expect(page.getByRole("heading", { name: "Dies", level: 1 })).toBeVisible();
   await page.getByLabel("Search").fill(dieNumber);
   const die = page.getByRole("row").filter({ hasText: dieNumber });
   await expect(die).toContainText(specNo, { timeout: 30_000 });
-  await expect(die).toContainText(`PO ${poNo}`);
-  await expect(die).toContainText("$250.00 vs $300.00 charged");
+  await expect(die.getByRole("link", { name: String(poNo), exact: true })).toBeVisible();
+  await expect(die.getByRole("cell", { name: "$250.00", exact: true })).toBeVisible();
+  await expect(die.getByRole("cell", { name: "$300.00", exact: true })).toBeVisible();
+  await expect(die.getByRole("cell", { name: "+$50.00", exact: true })).toBeVisible();
 
   // It has left Tooling to order and shows under On order with its PO.
   await page.goto("/tooling/to-order?state=ordered");
@@ -150,6 +156,11 @@ test("creates a PO from one row with its supplier on file, and opens a blank too
   await expect(page).toHaveURL(/\/purchasing\/\d+$/, { timeout: 30_000 });
   const poNo = Number(new URL(page.url()).pathname.split("/").pop());
   await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible();
-  await expect(page.getByTestId("po-line-tooling").first()).toContainText(specNo);
+  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 2200, height: 900 });
+  const line = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("button", { name: "Actions for line 1" }) });
+  await expect(line).toContainText(specNo);
   await expect(page.getByRole("table", { name: "Cost vs charge" })).toContainText("$275.00");
 });

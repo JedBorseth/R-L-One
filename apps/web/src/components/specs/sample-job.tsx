@@ -6,9 +6,7 @@ import { FactoryIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
-import { JobLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
-import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, formatInteger } from "@/lib/format";
 import { productionKey } from "@/rpc/production";
@@ -27,7 +25,7 @@ const makingTone: Record<SpecSampleMaking, Tone> = {
 };
 
 /** Where a job still being made is: "2 of 5 made · next on FFG". */
-const jobProgress = (job: SpecSampleJob) =>
+export const sampleProgress = (job: SpecSampleJob) =>
   [
     `${formatInteger(job.madeQty)} of ${formatInteger(job.quantity)} made`,
     ...(job.status === "complete" || job.nextMachineCode === null
@@ -35,36 +33,13 @@ const jobProgress = (job: SpecSampleJob) =>
       : [job.nextMachineCode === "outwork" ? "with a supplier" : `next on ${job.nextMachineCode}`]),
   ].join(" · ");
 
-/**
- * How far making a sample has got: its job and where that is, or the button that raises the
- * job. Blank for a sample answered without one.
- */
-export function SampleMaking({ sample }: { readonly sample: SpecSample }) {
-  const { canCall } = useAccess();
-  if (sample.making === null) return <>—</>;
-  return (
-    <div className="flex flex-col items-start gap-1">
-      <div className="flex items-center gap-2">
-        <StatusBadge tone={makingTone[sample.making]}>
-          {sampleMakingLabel[sample.making]}
-        </StatusBadge>
-        {sample.job !== null && (
-          <span className="text-sm" data-whole>
-            Job <JobLink woNo={sample.job.woNo} />
-          </span>
-        )}
-      </div>
-      {sample.job !== null ? (
-        <span className="text-muted-foreground text-xs">{jobProgress(sample.job)}</span>
-      ) : (
-        canCall("makeSpecSample") && <MakeSampleButton sample={sample} />
-      )}
-    </div>
-  );
+/** Whether a sample is made yet. */
+export function SampleMakingBadge({ making }: { readonly making: SpecSampleMaking }) {
+  return <StatusBadge tone={makingTone[making]}>{sampleMakingLabel[making]}</StatusBadge>;
 }
 
 /** Raises the job that makes a pending sample. A second press finds the first one's job. */
-function MakeSampleButton({ sample }: { readonly sample: SpecSample }) {
+export function MakeSampleButton({ sample }: { readonly sample: SpecSample }) {
   const make = useAtomSet(makeSpecSampleMutation, { mode: "promiseExit" });
   const [busy, setBusy] = useState(false);
   const onMake = async () => {
@@ -91,7 +66,7 @@ function MakeSampleButton({ sample }: { readonly sample: SpecSample }) {
       type="button"
       variant="outline"
       size="sm"
-      className="h-7"
+      className="h-7 compact:h-6 compact:px-2 compact:text-xs"
       disabled={busy}
       onClick={onMake}
       aria-label={`Make sample ${sample.sampleNo} of item ${sample.specNo}`}

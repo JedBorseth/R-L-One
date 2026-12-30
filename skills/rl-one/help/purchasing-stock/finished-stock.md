@@ -45,9 +45,9 @@ in, not issued** queue.
 
 ## Columns
 
-**Pallet**, **Part**, **Description**, **Kind**, **Location**, **Type**, **Reference**, **PO**
-(board only), **Quantity**, **Job** (or Free), **Created**, **Closed**. With costs: **Unit
-cost** and **Value**.
+**Pallet**, **Part**, **Description**, **Kind**, **Location**, **Warehouse**, **Type**,
+**Reference**, **PO** (board only), **Quantity**, **Job** (or Free), **Created**, **Closed**. With
+costs: **Unit cost** and **Value**.
 
 ## Split a pallet
 
@@ -65,11 +65,12 @@ offers **Print its new load tag**.
 
 ## Good to know
 
-- **Inventory by location** jumps to [Inventory by location](stock-by-location.md), which sums pallets per
-  part and location, or per warehouse bin.
+- **Inventory by location** jumps to [Inventory by location](stock-by-location.md), which sums
+  pallets per part and location, or per warehouse bin.
 - **Adjust stock** corrects a pallet ([Adjust stock](adjust-stock.md)).
 - Each pallet keeps the cost it came in at; valuations use it.
-- Pallet labels (load tags) are printed from the job (see the [production area](../production/README.md)).
+- Pallet labels (load tags) are printed from the job (see the [production
+  area](../production/README.md)).
 
 ## Related
 

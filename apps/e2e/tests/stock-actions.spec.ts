@@ -2,7 +2,8 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 
-test.use({ storageState: STAFF_STATE });
+// Wide enough for every column of the tables: a narrower screen leaves some out to fit.
+test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 1000 } });
 // The stock screens load several RPCs; a busy dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 

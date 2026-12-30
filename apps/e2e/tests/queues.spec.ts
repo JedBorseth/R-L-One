@@ -288,9 +288,11 @@ test("bought-in order lines are ordered from the buyer's list", async ({ page, r
   const partNo = toOrder.find((l) => l.salesOrderLineId === line.id)?.partNo;
   if (!partNo) throw new Error(`item ${specNo}'s line is not on the bought-in list`);
 
+  // Wide enough for every column: a narrower screen leaves the customer or the product out.
+  await page.setViewportSize({ width: 2200, height: 1000 });
   await page.goto("/board-to-order#bought-in");
-  const table = page.getByRole("table", { name: "Bought-in order lines" });
-  const row = table.getByRole("row").filter({ hasText: `${order.orderNo}/1` });
+  const lines = page.getByRole("region", { name: "Bought-in order lines" });
+  const row = lines.getByRole("row").filter({ hasText: `${order.orderNo}/1` });
   await expect(row).toBeVisible({ timeout: 30_000 });
   await expect(row).toContainText(partNo);
   await expect(row).toContainText(`ZZ Bought ${code}`);

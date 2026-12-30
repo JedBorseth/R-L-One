@@ -28,9 +28,11 @@ Production → **Production**. Needs `production.view`.
 - **Rep** (one rep's customers, or **My customers**) and **Starred only**
   ([Follow orders to delivery](../sales/follow-orders.md)).
 - A **star** at the start of each row, to follow the job's order; on a stock job, the job itself.
-- The table: job, customer (with "For stock" or **Sample 1** when there is no order), item, quantity, status, current machine, how
-  much is booked to stock, and whether the job sheet is printed. Press a column heading to sort
-  the jobs shown by it.
+- The table, one line a job: job, customer, the customer's PO, order ("For stock" or **Sample 1**
+  when there is none), item, description, customer ref, quantity, due and how long until then,
+  status, what it is **waiting for** (its board, a die or plates, ink), current machine, how much
+  is booked **to stock** and still **to book**, and whether the job sheet is printed. Press a
+  column heading to sort the jobs shown by it.
 - Buttons: **Production plan**, **Planning board**, and **New stock job** (if you can raise jobs).
 
 Press a row to open the job.

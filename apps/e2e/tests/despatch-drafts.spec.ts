@@ -228,9 +228,19 @@ test("ships a back-to-back line straight from the supplier with no stock", async
   const poNo = order.purchaseOrder.poNo;
 
   // Listed although nothing is in stock, with the PO that delivers it.
+  // A wide window, so the list has room for its Back-to-back PO column whatever else it holds.
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(customer);
-  await expect(page.getByText(`Back-to-back PO ${poNo}`)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("columnheader", { name: "Back-to-back PO" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(
+    page
+      .getByRole("row")
+      .filter({ hasText: ref })
+      .getByRole("link", { name: String(poNo) }),
+  ).toBeVisible();
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
   await page.getByRole("button", { name: "Create shipment…" }).click();
   const dialog = page.getByRole("dialog", { name: "Create BOL" });

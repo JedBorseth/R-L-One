@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
+import { SupplierLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -21,21 +22,44 @@ import { rollGradesAtom, rollSupplierRulesAtom } from "@/rpc/roll-stock";
 export const Route = createFileRoute("/_staff/setup/roll-grades")({ component: RollGradesPage });
 
 const gradeColumns: ReadonlyArray<Column<RollGrade>> = [
-  { header: "Code", cell: (g) => <span className="font-mono">{g.code}</span> },
-  { header: "Description", cell: (g) => text(g.description), wrap: true, priority: 2 },
+  { header: "Code", cell: (g) => <span className="font-mono">{g.code}</span>, sort: (g) => g.code },
+  {
+    header: "Description",
+    cell: (g) => text(g.description),
+    sort: (g) => g.description,
+    wrap: true,
+    priority: 2,
+  },
   {
     header: "Basis weight (lb / 1,000 sq ft)",
     cell: (g) => formatNumber(g.lbPerMsf),
+    sort: (g) => g.lbPerMsf,
     numeric: true,
   },
   {
     header: "Caliper (pt)",
     cell: (g) => (g.caliperPt === null ? "—" : formatNumber(g.caliperPt)),
+    sort: (g) => g.caliperPt,
     numeric: true,
     priority: 3,
   },
-  { header: "Grain", cell: (g) => (g.directional ? "Directional" : "Either way"), priority: 2 },
-  { header: "Supplier", cell: (g) => text(g.supplierName ?? g.supplierCode), wrap: true },
+  {
+    header: "Grain",
+    cell: (g) => (g.directional ? "Directional" : "Either way"),
+    sort: (g) => (g.directional ? "Directional" : "Either way"),
+    priority: 2,
+  },
+  {
+    header: "Supplier",
+    cell: (g) =>
+      g.supplierCode === null ? (
+        "—"
+      ) : (
+        <SupplierLink code={g.supplierCode}>{g.supplierName ?? g.supplierCode}</SupplierLink>
+      ),
+    sort: (g) => g.supplierName ?? g.supplierCode,
+    wrap: true,
+  },
   {
     header: "Widths stocked",
     wrap: true,
@@ -49,12 +73,27 @@ const gradeColumns: ReadonlyArray<Column<RollGrade>> = [
             )
             .join(", "),
   },
-  { header: "Roll parts", cell: (g) => formatInteger(g.rollParts), numeric: true, priority: 3 },
-  { header: "Status", cell: (g) => <StatusBadge status={g.active ? "live" : "inactive"} /> },
+  {
+    header: "Roll parts",
+    cell: (g) => formatInteger(g.rollParts),
+    sort: (g) => g.rollParts,
+    numeric: true,
+    priority: 3,
+  },
+  {
+    header: "Status",
+    cell: (g) => <StatusBadge status={g.active ? "live" : "inactive"} />,
+    sort: (g) => (g.active ? 0 : 1),
+  },
 ];
 
 const ruleColumns: ReadonlyArray<Column<RollSupplierRule>> = [
-  { header: "Supplier", cell: (r) => r.supplierName, wrap: true },
+  {
+    header: "Supplier",
+    cell: (r) => <SupplierLink code={r.supplierCode}>{r.supplierName}</SupplierLink>,
+    sort: (r) => r.supplierName,
+    wrap: true,
+  },
   {
     header: "Full truck (rolls)",
     cell: (r) => (
@@ -63,16 +102,19 @@ const ruleColumns: ReadonlyArray<Column<RollSupplierRule>> = [
         {!r.saved && <span className="text-muted-foreground"> (default)</span>}
       </span>
     ),
+    sort: (r) => r.minRolls,
     numeric: true,
   },
   {
     header: "Most rolls",
     cell: (r) => (r.maxRolls === null ? "No limit" : formatInteger(r.maxRolls)),
+    sort: (r) => r.maxRolls,
     numeric: true,
   },
   {
     header: "Weight limit",
     cell: (r) => (r.maxLbs === null ? "No limit" : `${formatInteger(r.maxLbs)} lb`),
+    sort: (r) => r.maxLbs,
     numeric: true,
   },
   {

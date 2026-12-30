@@ -5,6 +5,7 @@ import {
   FLOOR_PROBLEM_QUICK_REPLIES,
   FLOOR_PROBLEM_REPLY_MAX,
   FLOOR_PROBLEM_STATUS_LABELS,
+  FLOOR_PROBLEM_TYPE_LABELS,
   type FloorProblem,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
@@ -13,7 +14,8 @@ import { useState } from "react";
 import { StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { agoText, timeText, useNow } from "@/components/forklift/model";
-import { JobLink } from "@/components/links";
+import { JobLink, PurchaseOrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,99 +40,147 @@ const whenText = (at: Date, now: number) =>
     ? timeText(at)
     : `${formatDate(at)} ${timeText(at)}`;
 
+const dash = "—";
+
 const columns = (
   now: number,
+  canOpenPo: boolean,
   onAnswer: ((p: FloorProblem) => void) | undefined,
 ): ReadonlyArray<Column<FloorProblem>> => [
   {
     header: "Status",
+    sort: (p) => ["sent", "seen", "fixed"].indexOf(p.status),
     cell: (p) => (
-      <span className="flex flex-col items-start gap-1">
-        <StatusBadge tone={PROBLEM_STATUS_TONES[p.status]}>
-          {FLOOR_PROBLEM_STATUS_LABELS[p.status]}
-        </StatusBadge>
-        {p.stopped && p.status !== "fixed" && (
-          <StatusBadge tone="critical">Machine stopped</StatusBadge>
-        )}
-      </span>
+      <StatusBadge tone={PROBLEM_STATUS_TONES[p.status]}>
+        {FLOOR_PROBLEM_STATUS_LABELS[p.status]}
+      </StatusBadge>
     ),
   },
   {
     header: "Waiting",
+    sort: (p) => (p.status === "fixed" && p.fixedAt ? p.fixedAt : p.reportedAt).getTime(),
     cell: (p) =>
       p.status === "fixed" && p.fixedAt ? (
-        <span title={dateTime(p.fixedAt)}>Fixed {whenText(p.fixedAt, now)}</span>
+        <span data-whole="" title={dateTime(p.fixedAt)}>
+          Fixed {whenText(p.fixedAt, now)}
+        </span>
       ) : (
-        <span title={dateTime(p.reportedAt)} className="font-medium tabular-nums">
+        <span data-whole="" title={dateTime(p.reportedAt)} className="font-medium tabular-nums">
           {agoText(p.reportedAt, now)}
         </span>
       ),
   },
-  { header: "Problem", cell: (p) => problemTitle(p), wrap: true },
+  {
+    header: "Problem",
+    sort: (p) => FLOOR_PROBLEM_TYPE_LABELS[p.type],
+    cell: (p) => FLOOR_PROBLEM_TYPE_LABELS[p.type],
+  },
+  {
+    header: "Running",
+    sort: (p) => (p.stopped ? 0 : 1),
+    cell: (p) =>
+      p.stopped && p.status !== "fixed" ? (
+        <StatusBadge tone="critical">Machine stopped</StatusBadge>
+      ) : (
+        <span data-whole="">{p.stopped ? "Machine stopped" : "Still running"}</span>
+      ),
+  },
   {
     header: "Job",
-    cell: (p) => (p.woNo !== null ? <JobLink woNo={p.woNo} /> : "—"),
+    sort: (p) => p.woNo,
+    cell: (p) => (p.woNo !== null ? <JobLink woNo={p.woNo} /> : dash),
   },
-  { header: "Machine", cell: (p) => p.stepMachineCode ?? p.machineCode },
-  { header: "Operator", priority: 2, cell: (p) => p.operatorName ?? p.reportedByName },
+  {
+    header: "Machine",
+    sort: (p) => p.stepMachineCode ?? p.machineCode,
+    cell: (p) => p.stepMachineCode ?? p.machineCode,
+  },
+  {
+    header: "Operator",
+    priority: 2,
+    sort: (p) => p.operatorName ?? p.reportedByName,
+    cell: (p) => <OneLine>{p.operatorName ?? p.reportedByName}</OneLine>,
+  },
   {
     header: "Item",
     priority: 3,
-    wrap: true,
-    cell: (p) => [p.partNo, p.customerName].filter(Boolean).join(" · ") || "—",
+    sort: (p) => p.partNo,
+    cell: (p) => <OneLine>{p.partNo}</OneLine>,
   },
-  { header: "Board, die or plate", priority: 2, wrap: true, cell: (p) => problemFacts(p) || "—" },
   {
-    header: "Note",
-    wrap: true,
-    cell: (p) => (
-      <span className="space-y-1">
-        {p.note && <span className="block">{p.note}</span>}
-        {p.attachmentId !== null && (
-          <a
-            href={attachmentUrl(p.attachmentId)}
-            target="_blank"
-            rel="noreferrer"
-            className="text-primary inline-flex items-center gap-1 underline-offset-4 hover:underline"
-          >
-            <CameraIcon className="size-4" />
-            Photo
-          </a>
-        )}
-        {!p.note && p.attachmentId === null && "—"}
-      </span>
-    ),
+    header: "Customer",
+    priority: 3,
+    sort: (p) => p.customerName,
+    cell: (p) => <OneLine>{p.customerName}</OneLine>,
+  },
+  {
+    header: "Supplier",
+    priority: 3,
+    sort: (p) => p.supplierName ?? p.supplierCode,
+    cell: (p) => <OneLine>{p.supplierName ?? p.supplierCode}</OneLine>,
+  },
+  {
+    header: "PO",
+    priority: 2,
+    sort: (p) => p.poNo,
+    cell: (p) =>
+      p.poNo === null ? dash : canOpenPo ? <PurchaseOrderLink poNo={p.poNo} /> : p.poNo,
+  },
+  {
+    header: "Die or plate",
+    priority: 2,
+    sort: (p) => p.toolingNumber,
+    cell: (p) =>
+      p.toolingNumber !== null ? `${p.type === "die" ? "Die" : "Plate"} ${p.toolingNumber}` : dash,
+  },
+  { header: "Note", className: "w-1/2", cell: (p) => <OneLine fill>{p.note}</OneLine> },
+  {
+    header: "Photo",
+    priority: 1,
+    cell: (p) =>
+      p.attachmentId !== null ? (
+        <a
+          href={attachmentUrl(p.attachmentId)}
+          target="_blank"
+          rel="noreferrer"
+          className="text-primary inline-flex items-center gap-1 underline-offset-4 hover:underline"
+        >
+          <CameraIcon className="size-4" />
+          Photo
+        </a>
+      ) : (
+        dash
+      ),
   },
   {
     header: "Reply",
-    wrap: true,
-    cell: (p) => (
-      <span className="flex flex-col items-start gap-1">
-        {p.reply && (
-          <span>
-            “{p.reply}”{p.repliedByName && <> · {p.repliedByName}</>}
-          </span>
-        )}
-        {p.status === "seen" && p.seenByName && (
-          <span className="text-muted-foreground text-xs">Seen by {p.seenByName}</span>
-        )}
-        {p.status === "sent" && p.alerted.length > 0 && (
-          <span className="text-muted-foreground text-xs">Alerted {p.alerted.join(", ")}</span>
-        )}
-        {onAnswer && p.status !== "fixed" && (
-          <Button size="sm" variant="outline" onClick={() => onAnswer(p)}>
-            Answer
-          </Button>
-        )}
-      </span>
-    ),
+    priority: 1,
+    className: "w-1/2",
+    cell: (p) => <OneLine fill>{p.reply && `“${p.reply}”`}</OneLine>,
   },
+  { header: "Replied by", priority: 3, cell: (p) => <OneLine>{p.repliedByName}</OneLine> },
+  { header: "Seen by", priority: 3, cell: (p) => <OneLine>{p.seenByName}</OneLine> },
+  { header: "Alerted", priority: 3, cell: (p) => <OneLine>{p.alerted.join(", ")}</OneLine> },
+  ...(onAnswer
+    ? [
+        {
+          header: <span className="sr-only">Actions</span>,
+          cell: (p: FloorProblem) =>
+            p.status !== "fixed" && (
+              <Button size="sm" variant="outline" onClick={() => onAnswer(p)}>
+                Answer
+              </Button>
+            ),
+        },
+      ]
+    : []),
 ];
 
 /**
  * Problems reported from the shop floor tablets (docs/floor-problems.md), as a table: how long
  * each has waited, the kind and whether the machine is stopped, the job, machine and operator,
- * the board's supplier and PO or the die's or plate's number, the note and photo, and the reply.
+ * the board's supplier and PO or the die's or plate's number, the note and photo, and the reply,
+ * a fact a column so each problem is one line.
  * Answer opens Seen or Fixed with a short reply, which the operator sees on the tablet.
  */
 export function FloorProblemsTable({
@@ -159,7 +209,7 @@ export function FloorProblemsTable({
     <>
       <DataTable
         rows={rows}
-        columns={columns(now, canAnswer ? setAnswering : undefined)}
+        columns={columns(now, canCall("getPurchaseOrder"), canAnswer ? setAnswering : undefined)}
         rowKey={(p) => p.id}
         empty={empty}
         rowProps={(p) => ({

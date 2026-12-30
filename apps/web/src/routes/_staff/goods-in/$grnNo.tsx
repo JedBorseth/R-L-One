@@ -5,6 +5,7 @@ import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
@@ -23,23 +24,38 @@ import { supplierReturnsAtom } from "@/rpc/supplier-invoices";
 export const Route = createFileRoute("/_staff/goods-in/$grnNo")({ component: GoodsReceiptPage });
 
 const lineColumns: ReadonlyArray<Column<GoodsReceiptLine>> = [
-  { header: "PO line", cell: (l) => l.lineNo, numeric: true },
+  { header: "PO line", cell: (l) => l.lineNo, numeric: true, sort: (l) => l.lineNo },
   {
     header: "Part",
-    cell: (l) => (l.partId ? <PartLink partId={l.partId}>{l.partNo ?? l.partId}</PartLink> : "—"),
+    cell: (l) => (
+      <OneLine text={l.partNo ?? (l.partId === null ? null : String(l.partId))}>
+        {l.partId !== null && <PartLink partId={l.partId}>{l.partNo ?? l.partId}</PartLink>}
+      </OneLine>
+    ),
+    sort: (l) => l.partNo,
   },
-  { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
-  { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
+  {
+    header: "Description",
+    className: fillColumn,
+    cell: (l) => <OneLine fill text={l.description} />,
+    sort: (l) => l.description,
+  },
+  { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true, sort: (l) => l.quantity },
   {
     header: "Damaged",
     cell: (l) => (l.damagedQty > 0 ? qty(l.damagedQty) : ""),
     numeric: true,
+    sort: (l) => l.damagedQty,
   },
-  { header: "Damage note", cell: (l) => l.damageNote, className: "max-w-xs truncate" },
-  { header: "Closed the line", cell: (l) => (l.markComplete ? "Yes" : "") },
+  {
+    header: "Damage note",
+    priority: 1,
+    cell: (l) => l.damageNote && <OneLine text={l.damageNote} className="max-w-56" />,
+  },
+  { header: "Closed the line", priority: 2, cell: (l) => (l.markComplete ? "Yes" : "") },
   {
     header: "Pallets",
-    cell: (l) => (l.palletIds.length ? l.palletIds.map((id) => `#${id}`).join(", ") : "—"),
+    cell: (l) => <OneLine text={l.palletIds.map((id) => `#${id}`).join(", ")} />,
   },
 ];
 

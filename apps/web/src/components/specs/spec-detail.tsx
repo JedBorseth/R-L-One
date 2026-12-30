@@ -16,6 +16,7 @@ import { itemColoursText } from "@rl-one/domain/quoting";
 import { PinIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAccess } from "@/lib/access";
 import {
@@ -397,7 +398,7 @@ export function QtyBreaks({
   if (breaks.length === 0) return <SectionEmpty>No prices set yet.</SectionEmpty>;
   return (
     <div className="overflow-hidden rounded-lg border">
-      <table className="w-full text-sm">
+      <table className={cn("w-full text-sm", condensedTable)}>
         <thead className="bg-muted/40 text-muted-foreground text-xs">
           <tr>
             <th className="h-8 px-3 text-left font-medium">Quantity</th>

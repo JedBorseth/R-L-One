@@ -158,7 +158,8 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await choose(page, dialog, "Tax code", setup.tax.label);
     await dialog.getByRole("button", { name: "Add customer" }).click();
     await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
-    await expect(page.getByRole("complementary")).toContainText(setup.tax.code);
+    await page.getByRole("tab", { name: "Details" }).click();
+    await expect(page.getByRole("tabpanel", { name: "Details" })).toContainText(setup.tax.code);
 
     // The billing address the invoice is sent to.
     await page.getByRole("button", { name: "Edit" }).click();
@@ -378,7 +379,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     // Not booked yet: the job waits on the list of jobs to book to stock.
     await page.goto(`/production?list=to-stock&q=${code}`);
     const row = page.getByRole("row").filter({ hasText: String(woNo) });
-    await expect(row).toContainText("1,000 to book");
+    await expect(row.locator('td[data-col="toBook"]')).toHaveText("1,000");
     await row.click();
     const waiting = page.getByRole("status").filter({ hasText: "made and not booked to stock" });
     await waiting.getByRole("button", { name: "Book to stock" }).click();

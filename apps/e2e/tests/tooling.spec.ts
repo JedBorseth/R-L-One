@@ -8,7 +8,8 @@ import { rpc, testCode } from "./quotes-helpers.ts";
  * dies and printing plates. Made-up ZZ numbers only; each test retires what it added.
  */
 
-test.use({ storageState: STAFF_STATE });
+// Wide enough for every column: a narrower list leaves out its reference columns.
+test.use({ storageState: STAFF_STATE, viewport: { width: 2400, height: 900 } });
 
 const added: Array<string> = [];
 
@@ -167,7 +168,10 @@ test("shows the items using a die with their customer, and when a job last ran w
   const row = page.getByRole("row").filter({ hasText: number });
   await expect(row.getByRole("link", { name: String(spec.specNo) })).toBeVisible();
   await expect(row).toContainText(`ZZ Tooling ${code}`);
-  await expect(row.getByRole("cell").nth(7)).toHaveText("—");
+  // Once the search has landed: the headings and the die.
+  await expect(page.getByRole("row")).toHaveCount(2);
+  const headings = await page.getByRole("columnheader").allTextContents();
+  await expect(row.getByRole("cell").nth(headings.indexOf("Last used"))).toHaveText("—");
 
   // A job of the item books production: the die was used today.
   await rpc(request, "setSpecQtyBreaks", {

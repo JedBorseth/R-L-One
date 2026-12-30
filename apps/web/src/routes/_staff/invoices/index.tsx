@@ -603,7 +603,7 @@ function RegisterTable({
   const issuing = view === "issue";
   const [issueSort, setIssueSort] = useState<"customer" | "despatchNo">("customer");
   useEffect(() => {
-    for (const id of ["despatchNo", "customerEmail", "itemCount", "goodsOnly", "chargesTotal"]) {
+    for (const id of ["customerEmail", "itemCount", "goodsOnly", "chargesTotal"]) {
       table.getColumn(id)?.toggleVisibility(issuing);
     }
     table.setSorting(issuing ? [{ id: issueSort, desc: false }] : []);

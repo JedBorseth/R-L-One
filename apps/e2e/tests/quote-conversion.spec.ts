@@ -216,7 +216,9 @@ test("a kitted quote converts to a kit of the components the dialog names (1.4)"
   // The kit's item lists the component.
   await banner.getByRole("link", { name: specNo }).click();
   await expect(page).toHaveURL(new RegExp(`/specs/${specNo}$`));
-  await expect(page.getByRole("table", { name: "Components" })).toContainText(componentNo);
+  await expect(page.getByRole("group", { name: "Components", exact: true })).toContainText(
+    componentNo,
+  );
 });
 
 test("a partition cut separately converts to one item, its pieces underneath (card 121)", async ({

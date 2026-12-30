@@ -22,11 +22,11 @@ need `purchasing.edit` (Purchasing / Stores, Manager, Admin). Costs and charges 
 A quote ticked **New die needed** or **New print plate needed** (with the plate colours) in its
 Tooling section ([The quote editor](../estimating/quote-editor.md)) puts the die or plates here
 when it is converted, the way [Board to order](board-to-order.md) proposes board. Each row shows
-what is needed (**Tooling**), the **Item**, **Customer**, **Order** and **Quote**, what the
-quote **Charged** for it, and when it was **Won**. Nothing is ordered until someone raises the PO.
+what is needed (**Tooling**), the **Item**, **Customer**, **Order** and **Quote**, when it was
+**Won**, and what the quote **Charged** for it. Nothing is ordered until someone raises the PO.
 
-Tabs: **To order**, **On order** (with the **PO**, whether it was sent and when it is due),
-**Dismissed**, and **Repairs** (below).
+Tabs: **To order**, **On order** (with the **PO**, when it was **Sent** and when it is **Due**),
+**Dismissed** (when, by whom and why), and **Repairs** (below).
 
 ## Files before ordering
 
@@ -40,8 +40,9 @@ Adding files to an item needs `estimating.edit`.
 ## Repairs
 
 **Repairs** lists each die or plate set flagged as needing repair that an open order or job
-needs: what is wrong, who flagged it and when, the orders and jobs waiting (soonest due first),
-and its **PO** once it is sent out for repair. Press **Create repair PO** to raise a tooling PO
+needs: what is wrong, who flagged it and when, the order and job that need it soonest (**+2 more**
+lists every one waiting), and its **PO** once it is sent out for repair, with when it is **Due
+back**. Press **Create repair PO** to raise a tooling PO
 to repair it (pick the supplier, optionally a price and when it is **Due back**), or
 **Repaired** once it is fixed. See
 [Flag a die or plate for repair](../production/die-or-plate-repairs.md).

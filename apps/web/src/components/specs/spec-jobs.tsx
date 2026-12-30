@@ -3,6 +3,7 @@ import type { WorksOrderSummary } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { FactoryIcon } from "lucide-react";
 import { EmptyMessage, Panel } from "@/components/app/page";
+import { type Column, DataTable } from "@/components/data-table";
 import { JobLink, OrderRef, SpecLink } from "@/components/links";
 import { SampleBadge, sampleText } from "@/components/production/job-sample";
 import { WorksOrderStatusBadge } from "@/components/production/status";
@@ -42,40 +43,56 @@ function LoadedSpecJobs({ specNo }: { readonly specNo: string }) {
           title={AsyncResult.isInitial(result) ? "Loading…" : "No jobs yet"}
         />
       ) : (
-        <ul className="divide-border/70 -my-2 divide-y" data-testid="spec-jobs">
-          {jobs.map((job) => (
-            <JobRow key={job.woNo} job={job} />
-          ))}
-        </ul>
+        <div data-testid="spec-jobs">
+          <DataTable rows={jobs} columns={jobColumns} rowKey={(job) => job.woNo} linkRows />
+        </div>
       )}
     </Panel>
   );
 }
 
-function JobRow({ job }: { readonly job: WorksOrderSummary }) {
-  return (
-    <li className="flex items-center gap-3 py-2.5 text-sm compact:py-1">
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <JobLink woNo={job.woNo}>Job {job.woNo}</JobLink>
-          <SampleBadge sample={job.sample} />
-        </div>
-        <div className="text-muted-foreground mt-0.5 flex flex-wrap gap-x-2 text-xs">
-          {job.orderNo !== null ? (
-            <OrderRef link customerPo={job.customerPo} orderNo={job.orderNo} lineNo={job.lineNo} />
-          ) : (
-            <span>{sampleText(job.sample) ?? "Stock job"}</span>
-          )}
-          {job.specNo !== null && job.versionNo !== null && (
-            <SpecLink specNo={job.specNo} versionNo={job.versionNo}>
-              v{job.versionNo}
-            </SpecLink>
-          )}
-          <span className="tabular">{formatInteger(job.quantity)}</span>
-          <span>due {formatDate(job.dueOn)}</span>
-        </div>
-      </div>
-      <WorksOrderStatusBadge status={job.status} />
-    </li>
-  );
-}
+const jobColumns: ReadonlyArray<Column<WorksOrderSummary>> = [
+  {
+    header: "Job",
+    cell: (job) => <JobLink woNo={job.woNo}>Job {job.woNo}</JobLink>,
+    sort: (job) => job.woNo,
+  },
+  {
+    header: "For",
+    cell: (job) =>
+      job.orderNo !== null ? (
+        <OrderRef link customerPo={job.customerPo} orderNo={job.orderNo} lineNo={job.lineNo} />
+      ) : job.sample ? (
+        <SampleBadge sample={job.sample} />
+      ) : (
+        <span className="text-muted-foreground">Stock job</span>
+      ),
+    sort: (job) => job.orderNo ?? sampleText(job.sample) ?? "Stock job",
+    className: "w-full",
+  },
+  {
+    header: "Version",
+    cell: (job) =>
+      job.specNo !== null && job.versionNo !== null ? (
+        <SpecLink specNo={job.specNo} versionNo={job.versionNo}>
+          v{job.versionNo}
+        </SpecLink>
+      ) : (
+        "—"
+      ),
+    sort: (job) => job.versionNo,
+    priority: 2,
+  },
+  {
+    header: "Quantity",
+    cell: (job) => formatInteger(job.quantity),
+    sort: (job) => job.quantity,
+    numeric: true,
+  },
+  { header: "Due", cell: (job) => formatDate(job.dueOn), sort: (job) => job.dueOn },
+  {
+    header: "Status",
+    cell: (job) => <WorksOrderStatusBadge status={job.status} />,
+    sort: (job) => job.status,
+  },
+];

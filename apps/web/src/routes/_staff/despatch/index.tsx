@@ -43,7 +43,8 @@ import {
   startOfWeek,
 } from "@/components/despatch/model";
 import { ItemFlags } from "@/components/item-flags";
-import { OrderLink } from "@/components/links";
+import { CustomerLink, OrderLink, PurchaseOrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -58,6 +59,7 @@ import { StarButton, starHeader, starredRowProps, useStarred } from "@/component
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
 import {
+  dateTime,
   formatDate,
   formatDue,
   formatInteger,
@@ -196,6 +198,24 @@ function SelectCell({ row }: { readonly row: ReadyRow }) {
 
 const readyHelper = createDataTableColumns<ReadyRow>();
 
+const dash = <span className="text-muted-foreground/60">—</span>;
+
+/** A draft note by its number ("D12"), opening its page. */
+function DraftLink({ draftNo }: { readonly draftNo: number }) {
+  return (
+    <Link
+      to="/despatches/drafts/$draftNo"
+      params={{ draftNo: String(draftNo) }}
+      className="text-primary font-mono underline-offset-4 hover:underline"
+    >
+      {draftLabel(draftNo)}
+    </Link>
+  );
+}
+
+const byDueDate = (a: { original: ReadyRow }, b: { original: ReadyRow }) =>
+  a.original.dueOn.localeCompare(b.original.dueOn);
+
 const dueOptions = (["late", "week", "later"] as const).map((v) => ({
   value: v,
   label: dueBucketLabels[v],
@@ -219,113 +239,152 @@ const readyColumns = readyHelper.columns([
     enableHiding: false,
     meta: { cellClassName: "w-9 pr-0" },
   }),
+  readyHelper.accessor("customerCode", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
+    cell: (info) => <CustomerLink code={info.getValue()} />,
+    meta: { label: "Code", priority: 3 },
+  }),
   readyHelper.accessor("customerName", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
     cell: (info) => {
       const credit = info.row.original.line.creditStatus;
       return (
-        <div className="flex max-w-[15rem] flex-col items-start gap-1 compact:max-w-[17rem] compact:flex-row compact:items-center compact:gap-2">
-          <span className="flex max-w-full min-w-0 items-baseline gap-2" title={info.getValue()}>
-            <span className="truncate font-medium">{info.getValue()}</span>
-            <Code className="text-muted-foreground">{info.row.original.customerCode}</Code>
-          </span>
+        <span className="flex items-center gap-2">
+          <OneLine fill className="min-w-24 flex-1 font-medium">
+            {info.getValue()}
+          </OneLine>
           {/* Null for staff without contacts.view (the shop floor). */}
           {credit !== null && credit !== "clear" && (
-            <span title={creditStatusMeta[credit].hint}>
+            <span className="shrink-0" title={creditStatusMeta[credit].hint}>
               <CreditStatusBadge status={credit} />
             </span>
           )}
-        </div>
+        </span>
       );
     },
     filterFn: "oneOf",
-    meta: { label: "Customer", facet: {} },
+    meta: { label: "Customer", facet: {}, cellClassName: "w-1/5 min-w-40" },
   }),
   readyHelper.accessor("customerPo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
     cell: (info) =>
       info.getValue() ? (
-        <span className="font-medium">{info.getValue()}</span>
+        <span data-whole="" className="block max-w-28 truncate font-medium" title={info.getValue()}>
+          {info.getValue()}
+        </span>
       ) : (
-        <span className="text-muted-foreground/60">—</span>
+        dash
       ),
     meta: { label: "Customer PO" },
   }),
   readyHelper.accessor("orderRef", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Order / line" />,
-    cell: (info) => {
-      const callOff = info.row.original.callOffLabel;
-      const { draftNo, dropShipPoNo } = info.row.original.line;
-      return (
-        <div className="flex flex-col">
-          <Code>{info.getValue()}</Code>
-          {callOff && <span className="text-muted-foreground text-xs">{callOff}</span>}
-          {draftNo !== null && (
-            <span className="text-info-ink text-xs">On draft {draftLabel(draftNo)}</span>
-          )}
-          {dropShipPoNo !== null && (
-            <span className="text-muted-foreground text-xs">Back-to-back PO {dropShipPoNo}</span>
-          )}
-        </div>
-      );
-    },
+    cell: (info) => (
+      <OrderLink orderNo={info.row.original.line.orderNo}>{info.getValue()}</OrderLink>
+    ),
     sortFn: "alphanumeric",
     meta: { label: "Order / line" },
+  }),
+  // These three are listed only when a line has one (`readyColumnsFor`).
+  readyHelper.accessor((r) => (r.callOffLabel ?? "").replace(/^Call-off /, ""), {
+    id: "callOff",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Call-off" />,
+    cell: (info) => (
+      <OneLine fill className="min-w-20">
+        {info.getValue()}
+      </OneLine>
+    ),
+    meta: { label: "Call-off" },
+  }),
+  readyHelper.accessor((r) => (r.line.draftNo === null ? "" : draftLabel(r.line.draftNo)), {
+    id: "draft",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Draft note" />,
+    cell: (info) => {
+      const { draftNo } = info.row.original.line;
+      return draftNo === null ? dash : <DraftLink draftNo={draftNo} />;
+    },
+    sortFn: "alphanumeric",
+    meta: { label: "Draft note", priority: 1 },
+  }),
+  readyHelper.accessor((r) => (r.line.dropShipPoNo === null ? "" : String(r.line.dropShipPoNo)), {
+    id: "dropShipPo",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Back-to-back PO" />,
+    cell: (info) => {
+      const { dropShipPoNo } = info.row.original.line;
+      return dropShipPoNo === null ? dash : <PurchaseOrderLink poNo={dropShipPoNo} />;
+    },
+    sortFn: "alphanumeric",
+    meta: { label: "Back-to-back PO", priority: 1 },
   }),
   readyHelper.accessor("partNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Item" />,
     cell: (info) => (
-      <div className="flex max-w-[18rem] flex-col compact:max-w-[15rem] compact:flex-row compact:items-baseline compact:gap-2">
-        <span className="flex items-center gap-1.5">
-          <Code>{info.getValue()}</Code>
-          <ItemFlags ids={info.row.original.line.flagIds} />
-        </span>
-        <span className="text-muted-foreground truncate text-xs">
-          {info.row.original.description}
-        </span>
-      </div>
+      <span className="flex items-center gap-1.5">
+        <Code>{info.getValue()}</Code>
+        <ItemFlags ids={info.row.original.line.flagIds} />
+      </span>
     ),
     meta: { label: "Item" },
+  }),
+  readyHelper.accessor("description", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
+    cell: (info) => (
+      <OneLine fill className="text-muted-foreground">
+        {info.getValue()}
+      </OneLine>
+    ),
+    meta: { label: "Description", priority: 3, cellClassName: "w-1/5" },
   }),
   readyHelper.accessor("deliverTo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Deliver to" />,
     cell: (info) => (
-      <span
+      <OneLine
+        fill
         className={cn(
-          "block max-w-[14rem] truncate compact:max-w-[10rem]",
+          "min-w-32",
           info.row.original.line.deliveryAddressId === null && "text-muted-foreground",
         )}
-        title={info.getValue()}
       >
         {info.getValue()}
-      </span>
+      </OneLine>
     ),
     filterFn: "oneOf",
-    meta: { label: "Deliver to", facet: {} },
+    meta: { label: "Deliver to", priority: 2, facet: {}, cellClassName: "w-1/6" },
   }),
   readyHelper.accessor("dueBucket", {
     id: "due",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Due" />,
-    sortFn: (a: { original: ReadyRow }, b: { original: ReadyRow }) =>
-      a.original.dueOn.localeCompare(b.original.dueOn),
+    sortFn: byDueDate,
     cell: (info) => {
       const row = info.row.original;
       return (
-        <div className="flex flex-col compact:flex-row compact:items-baseline compact:gap-1.5">
-          <span>{formatDate(row.dueOn)}</span>
-          <span
-            className={cn(
-              "text-xs",
-              row.dueBucket === "late" ? "text-critical-ink font-medium" : "text-muted-foreground",
-            )}
-          >
-            {formatDue(row.dueOn)}
-          </span>
-        </div>
+        <span
+          className={cn("tabular", row.dueBucket === "late" && "text-critical-ink font-medium")}
+          title={formatDue(row.dueOn)}
+        >
+          {formatDate(row.dueOn)}
+        </span>
       );
     },
     filterFn: "oneOf",
     meta: { label: "Due", facet: { options: dueOptions } },
+  }),
+  readyHelper.accessor((r) => formatDue(r.dueOn), {
+    id: "dueIn",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Days to go" />,
+    sortFn: byDueDate,
+    cell: (info) => (
+      <span
+        className={cn(
+          info.row.original.dueBucket === "late"
+            ? "text-critical-ink font-medium"
+            : "text-muted-foreground",
+        )}
+      >
+        {info.getValue()}
+      </span>
+    ),
+    meta: { label: "Days to go", priority: 3 },
   }),
   readyHelper.accessor("outstanding", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Outstanding" />,
@@ -342,7 +401,7 @@ const readyColumns = readyHelper.columns([
     cell: (info) => {
       const v = info.getValue();
       return v === null ? (
-        <span className="text-muted-foreground/60">—</span>
+        dash
       ) : (
         <span className="font-medium">{formatMoneyIn(v, info.row.original.currencyCode)}</span>
       );
@@ -351,13 +410,29 @@ const readyColumns = readyHelper.columns([
   }),
 ]);
 
-/** Stock against outstanding: a small coverage bar and the figure. */
+/**
+ * The list's columns, without those no line has anything in (few lines are called off, on a
+ * draft or shipped by the supplier), which would only take room from the names.
+ */
+const readyColumnsFor = (rows: ReadonlyArray<ReadyRow> | undefined) => {
+  const empty = new Set<string | undefined>([
+    ...(rows?.some((r) => r.callOffLabel !== null) ? [] : ["callOff"]),
+    ...(rows?.some((r) => r.line.draftNo !== null) ? [] : ["draft"]),
+    ...(rows?.some((r) => r.line.dropShipPoNo !== null) ? [] : ["dropShipPo"]),
+  ]);
+  return readyColumns.filter((column) => !empty.has(column.id));
+};
+
+/** Stock against outstanding: the figure, with a small coverage bar where rows have room. */
 function Availability({ row }: { readonly row: ReadyRow }) {
   const covered = row.outstanding > 0 ? Math.min(1, row.available / row.outstanding) : 1;
   const full = covered >= 1;
   return (
     <div className="flex items-center justify-end gap-2.5">
-      <div className="bg-muted hidden h-1.5 w-12 overflow-hidden rounded-full md:block" aria-hidden>
+      <div
+        className="bg-muted hidden h-1.5 w-12 overflow-hidden rounded-full md:block compact:hidden"
+        aria-hidden
+      >
         <div
           className={cn("h-full rounded-full", full ? "bg-success" : "bg-warning")}
           style={{ width: `${covered * 100}%` }}
@@ -379,15 +454,7 @@ const draftHelper = createDataTableColumns<DraftDespatchSummary>();
 const draftColumns = draftHelper.columns([
   draftHelper.accessor("draftNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Draft" />,
-    cell: (info) => (
-      <Link
-        to="/despatches/drafts/$draftNo"
-        params={{ draftNo: String(info.getValue()) }}
-        className="font-mono text-xs font-medium underline-offset-2 hover:underline"
-      >
-        {draftLabel(info.getValue())}
-      </Link>
-    ),
+    cell: (info) => <DraftLink draftNo={info.getValue()} />,
     meta: { label: "Draft" },
   }),
   draftHelper.accessor("despatchDate", {
@@ -395,22 +462,30 @@ const draftColumns = draftHelper.columns([
     cell: (info) => formatDate(info.getValue()),
     meta: { label: "To go" },
   }),
+  draftHelper.accessor("customerCode", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
+    cell: (info) => <CustomerLink code={info.getValue()} />,
+    meta: { label: "Code", priority: 3 },
+  }),
   draftHelper.accessor("customerName", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
     cell: (info) => (
-      <span className="flex max-w-[16rem] items-baseline gap-2" title={info.getValue()}>
-        <span className="truncate font-medium">{info.getValue()}</span>
-        <Code className="text-muted-foreground">{info.row.original.customerCode}</Code>
-      </span>
+      <OneLine fill className="font-medium">
+        {info.getValue()}
+      </OneLine>
     ),
     filterFn: "oneOf",
-    meta: { label: "Customer", facet: {} },
+    meta: { label: "Customer", facet: {}, cellClassName: "w-1/4" },
   }),
   draftHelper.accessor("deliverTo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Deliver to" />,
     cell: (info) =>
-      info.getValue() || <span className="text-muted-foreground">Account address</span>,
-    meta: { label: "Deliver to" },
+      info.getValue() ? (
+        <OneLine fill>{info.getValue()}</OneLine>
+      ) : (
+        <span className="text-muted-foreground">Account address</span>
+      ),
+    meta: { label: "Deliver to", priority: 2, cellClassName: "w-1/4" },
   }),
   draftHelper.accessor("lineCount", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
@@ -433,6 +508,20 @@ const draftColumns = draftHelper.columns([
       );
     },
     meta: { label: "Trip" },
+  }),
+  draftHelper.accessor((d) => d.printedAt?.getTime() ?? 0, {
+    id: "printed",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Printed" />,
+    cell: (info) => {
+      const { printedAt } = info.row.original;
+      return printedAt === null ? (
+        <span className="text-muted-foreground">Not yet</span>
+      ) : (
+        dateTime(printedAt)
+      );
+    },
+    sortFn: "basic",
+    meta: { label: "Printed", priority: 1 },
   }),
 ]);
 
@@ -499,9 +588,10 @@ function DespatchScreen() {
     ],
   );
 
+  const shownColumns = useMemo(() => readyColumnsFor(readyRows), [readyRows]);
   const readyTable = useDataTable({
     data: readyRows,
-    columns: readyColumns,
+    columns: shownColumns,
     getRowId: (r) => r.id,
     initialState: {
       sorting: [{ id: "due", desc: false }],

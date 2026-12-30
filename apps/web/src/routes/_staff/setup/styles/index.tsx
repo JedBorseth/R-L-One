@@ -26,8 +26,8 @@ export const Route = createFileRoute("/_staff/setup/styles/")({
   component: StylesPage,
 });
 
-function Flags({ style: s }: { style: Style }) {
-  const flags = [
+const flagsOf = (s: Style) =>
+  [
     s.flapRequired && "Flap",
     s.twoDimensional && "2D",
     s.blankLayout?.toUpperCase().replace("_", " "),
@@ -35,6 +35,9 @@ function Flags({ style: s }: { style: Style }) {
     s.dimsMode === "manual_scores" && "Manual scores",
     s.nonCorrugated && "Non-corrugated",
   ].filter((f): f is string => Boolean(f));
+
+function Flags({ style }: { style: Style }) {
+  const flags = flagsOf(style);
   if (flags.length === 0) return <>—</>;
   return (
     <span className="flex flex-wrap gap-1">
@@ -51,12 +54,36 @@ const columns: ReadonlyArray<Column<Style>> = [
   {
     header: "Style",
     cell: (s) => <StyleLink styleId={s.id}>{s.styleNo}</StyleLink>,
+    sort: (s) => s.styleNo,
   },
-  { header: "Flute", cell: (s) => <span className="font-mono">{s.fluteCode}</span> },
-  { header: "Description", cell: (s) => text(s.description) },
-  { header: "Flags", cell: (s) => <Flags style={s} /> },
-  { header: "Min job value", cell: (s) => money(s.minJobValue), numeric: true },
-  { header: "Status", cell: (s) => <StatusBadge status={s.live ? "live" : "inactive"} /> },
+  {
+    header: "Flute",
+    cell: (s) => <span className="font-mono">{s.fluteCode}</span>,
+    sort: (s) => s.fluteCode,
+  },
+  {
+    header: "Description",
+    cell: (s) => text(s.description),
+    sort: (s) => s.description,
+    wrap: true,
+  },
+  {
+    header: "Flags",
+    cell: (s) => <Flags style={s} />,
+    sort: (s) => flagsOf(s).join(", "),
+    priority: 2,
+  },
+  {
+    header: "Min job value",
+    cell: (s) => money(s.minJobValue),
+    sort: (s) => s.minJobValue,
+    numeric: true,
+  },
+  {
+    header: "Status",
+    cell: (s) => <StatusBadge status={s.live ? "live" : "inactive"} />,
+    sort: (s) => (s.live ? 0 : 1),
+  },
 ];
 
 function StylesPage() {
@@ -112,7 +139,13 @@ function StylesPage() {
           </FilterBar>
           <QueryView atom={atom}>
             {(rows) => (
-              <DataTable rows={rows} columns={shown} rowKey={(s) => s.id} empty="No styles yet." />
+              <DataTable
+                rows={rows}
+                columns={shown}
+                rowKey={(s) => s.id}
+                linkRows
+                empty="No styles yet."
+              />
             )}
           </QueryView>
         </div>

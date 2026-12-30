@@ -3,10 +3,31 @@ import type { QuoteSummary } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalculatorIcon, CircleAlertIcon, PlusIcon, PrinterIcon } from "lucide-react";
-import { useState } from "react";
+import { useContext, useMemo, useState } from "react";
+import { AiUncheckedBadge } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Panel } from "@/components/app/page";
-import { ApprovalBadge, QuoteStatusBadge } from "@/components/quotes/editor/badges";
-import { minBreak, PriceCount, priceCells } from "@/components/quotes/list-prices";
+import { RECORD_ROWS, RecordTable } from "@/components/customers/record-table";
+import { DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
+import { createDataTableColumns } from "@/components/data-table/features";
+import { ItemFlags } from "@/components/item-flags";
+import {
+  ApprovalBadge,
+  approvalKey,
+  isExpired,
+  QuoteStatusBadge,
+  quoteTypeTitle,
+} from "@/components/quotes/editor/badges";
+import {
+  MinMarginCell,
+  type OpenPrices,
+  OpenPricesButton,
+  OpenPricesContext,
+  otherPriceRows,
+  PickBox,
+  type PrintPick,
+  PrintPickContext,
+} from "@/components/quotes/list-cells";
+import { minBreak, PriceCount, priceCells, useMinMarginPct } from "@/components/quotes/list-prices";
 import {
   MAX_PRINT_QUOTES,
   printableAlone,
@@ -14,10 +35,10 @@ import {
   useCanPrintQuotes,
 } from "@/components/quotes/workflow/print-page";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { customerQuotesQuery } from "@/rpc/quote-workflow";
 
 /** Open quotes: drafts and quotes sent and not yet won or lost. */
@@ -32,10 +53,191 @@ const startPicked = (quotes: ReadonlyArray<QuoteSummary>) =>
       .map((q) => q.quoteNo),
   );
 
+const dash = <span className="text-muted-foreground/50">—</span>;
+
+/** The title, then what the quote worked out (style, size, board), on one line with it. */
+function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
+  const { noun } = useContext(OpenPricesContext);
+  const title = q.title || "Untitled";
+  return (
+    // Its own width doesn't count (`contain`), so it fills the room the other columns leave and is
+    // cut short to fit it; `data-whole` keeps it from wrapping, so a quote stays on one line.
+    <div
+      data-whole=""
+      className="flex min-w-80 items-baseline gap-2 [contain:inline-size]"
+      title={q.description ? `${title} · ${q.description}` : title}
+    >
+      <span className="min-w-0 truncate font-medium">{title}</span>
+      <PriceCount quote={q} noun={noun} />
+      {q.description && (
+        <span className="text-muted-foreground min-w-0 shrink-[99] truncate text-xs">
+          {q.description}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const columnHelper = createDataTableColumns<QuoteSummary>();
+const columns = columnHelper.columns([
+  columnHelper.display({
+    id: "open",
+    header: () => <span className="sr-only">All prices</span>,
+    cell: (info) => <OpenPricesButton quote={info.row.original} />,
+    meta: { label: "All prices", cellClassName: "w-8 pr-0" },
+  }),
+  columnHelper.display({
+    id: "pick",
+    header: () => <span className="sr-only">Pick to print together</span>,
+    cell: (info) => <PickBox quote={info.row.original} />,
+    meta: { label: "Print together", cellClassName: "w-10 pr-0" },
+  }),
+  columnHelper.accessor("quoteNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Quote" />,
+    cell: (info) => {
+      const q = info.row.original;
+      return (
+        <span className="inline-flex items-center gap-1.5">
+          <Code>{q.reference}</Code>
+          <ItemFlags ids={q.flagIds} />
+          {q.replacedBy !== null && (
+            <span className="text-muted-foreground text-[11px]">Replaced by {q.replacedBy}</span>
+          )}
+        </span>
+      );
+    },
+    meta: { label: "Quote" },
+    sortFn: "basic",
+  }),
+  columnHelper.accessor("title", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Title" />,
+    cell: (info) => <TitleCell quote={info.row.original} />,
+    meta: { label: "Title", cellClassName: "w-full" },
+  }),
+  columnHelper.accessor("yourRef", {
+    id: "yourRef",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer ref" />,
+    cell: (info) =>
+      info.getValue() ? (
+        <span data-whole="" className="block max-w-40 truncate" title={info.getValue()}>
+          {info.getValue()}
+        </span>
+      ) : (
+        dash
+      ),
+    meta: { label: "Customer ref", priority: 2 },
+  }),
+  columnHelper.accessor((q) => quoteTypeTitle(q.quoteType), {
+    id: "quoteType",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
+    cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
+    meta: { label: "Type", priority: 3 },
+  }),
+  columnHelper.accessor((q) => minBreak(q)?.quantity ?? 0, {
+    id: "minQty",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Min qty" />,
+    cell: (info) => priceCells.quantity(minBreak(info.row.original)),
+    meta: { label: "Min qty", align: "right" },
+    sortFn: "basic",
+  }),
+  columnHelper.accessor((q) => minBreak(q)?.unitPrice ?? 0, {
+    id: "unitPrice",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Unit price" />,
+    cell: (info) => priceCells.unitPrice(minBreak(info.row.original)),
+    meta: { label: "Unit price", align: "right" },
+    sortFn: "basic",
+  }),
+  columnHelper.accessor((q) => minBreak(q)?.marginPct ?? 0, {
+    id: "margin",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Margin" />,
+    cell: (info) => <MinMarginCell quote={info.row.original} />,
+    meta: { label: "Margin", align: "right", priority: 1 },
+    sortFn: "basic",
+  }),
+  columnHelper.accessor((q) => minBreak(q)?.total ?? 0, {
+    id: "total",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
+    cell: (info) => priceCells.total(minBreak(info.row.original)),
+    meta: { label: "Total", align: "right" },
+    sortFn: "basic",
+  }),
+  columnHelper.accessor("status", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    cell: (info) => {
+      const q = info.row.original;
+      return (
+        <span className="flex items-center gap-1.5">
+          <QuoteStatusBadge status={q.status} />
+          {q.aiUnreviewed && <AiUncheckedBadge />}
+          {q.status === "lost" && q.lostReason && (
+            <span className="text-muted-foreground text-xs">{q.lostReason}</span>
+          )}
+        </span>
+      );
+    },
+    meta: { label: "Status" },
+  }),
+  columnHelper.accessor((q) => approvalKey(q) ?? "", {
+    id: "approval",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Approval" />,
+    cell: (info) => (
+      <ApprovalBadge
+        approvalStatus={info.row.original.approvalStatus}
+        needsApproval={info.row.original.needsApproval}
+      />
+    ),
+    meta: { label: "Approval", priority: 1 },
+  }),
+  columnHelper.accessor("quoteDate", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
+    cell: (info) => <span className="tabular">{formatDate(info.getValue())}</span>,
+    meta: { label: "Date" },
+  }),
+  // Only an open quote runs out.
+  columnHelper.accessor((q) => (isOpen(q) ? q.validUntil : ""), {
+    id: "validUntil",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Valid to" />,
+    cell: (info) => {
+      const until = info.getValue();
+      if (!until) return dash;
+      const expired = isExpired(info.row.original);
+      return (
+        <span
+          className={cn(
+            "tabular",
+            expired ? "text-warning-ink font-medium" : "text-muted-foreground",
+          )}
+          title={expired ? "Expired" : undefined}
+        >
+          {formatDate(until)}
+        </span>
+      );
+    },
+    meta: { label: "Valid to", priority: 2 },
+  }),
+  columnHelper.accessor((q) => q.createdByName ?? q.createdBy ?? "", {
+    id: "author",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Author" />,
+    cell: (info) =>
+      info.getValue() ? (
+        <span
+          data-whole=""
+          className="text-muted-foreground block max-w-32 truncate"
+          title={info.getValue()}
+        >
+          {info.getValue()}
+        </span>
+      ) : (
+        dash
+      ),
+    meta: { label: "Author", priority: 3 },
+  }),
+]);
+
 /**
- * The customer's quotes, newest first, on the customer record, each with the price at its
- * smallest quantity as in the quotes list. For staff who print customer
- * copies, each can be ticked (the open ones that can go to the customer start ticked) and
+ * The customer's quotes, newest first, on the customer record: one line each, with the price at
+ * its smallest quantity as in the quotes list, and the others under it when it is opened. For
+ * staff who print customer copies, each can be ticked (the open ones that can go to the customer start ticked) and
  * **Print together** puts the ticked quotes on one customer's copy (`/quotes/print`).
  */
 export function CustomerQuotes({ code }: { readonly code: string }) {
@@ -69,10 +271,65 @@ function QuotesContent({
   const access = useAccess();
   const canPrint = useCanPrintQuotes();
   const seePrices = access.can("prices.view");
-  const rows = [...quotes].sort((a, b) => b.quoteNo - a.quoteNo);
+  const seeMargins = seePrices && access.can("costs.view");
+  const rows = useMemo(() => [...quotes].sort((a, b) => b.quoteNo - a.quoteNo), [quotes]);
   const [picked, setPicked] = useState<ReadonlySet<number>>(() => startPicked(rows));
   const chosen = rows.filter((q) => picked.has(q.quoteNo));
   const blockers = printBlockers(chosen);
+  const pick = useMemo<PrintPick | null>(
+    () =>
+      canPrint
+        ? {
+            picked: new Map(rows.filter((q) => picked.has(q.quoteNo)).map((q) => [q.quoteNo, q])),
+            toggle: (quote, on) =>
+              setPicked((now) => {
+                const next = new Set(now);
+                if (on) next.add(quote.quoteNo);
+                else next.delete(quote.quoteNo);
+                return next;
+              }),
+          }
+        : null,
+    [canPrint, rows, picked],
+  );
+  const [opened, setOpened] = useState<ReadonlySet<number>>(() => new Set());
+  const minMarginPct = useMinMarginPct();
+  const openPrices = useMemo<OpenPrices>(
+    () => ({
+      isOpen: (quoteNo) => opened.has(quoteNo),
+      toggle: (quoteNo) =>
+        setOpened((now) => {
+          const next = new Set(now);
+          if (!next.delete(quoteNo)) next.add(quoteNo);
+          return next;
+        }),
+      noun: seePrices ? "prices" : "quantities",
+      minMarginPct,
+    }),
+    [opened, seePrices, minMarginPct],
+  );
+  // A column nobody has filled in on any of these quotes only takes room from the titles.
+  const shownColumns = useMemo(() => {
+    const empty = new Set<string | undefined>([
+      ...(rows.some((q) => q.yourRef) ? [] : ["yourRef"]),
+      ...(rows.some((q) => approvalKey(q) !== null) ? [] : ["approval"]),
+    ]);
+    return columns.filter((column) => !empty.has(column.id));
+  }, [rows]);
+  const table = useDataTable({
+    data: rows,
+    columns: shownColumns,
+    pageSize: RECORD_ROWS,
+    getRowId: (q) => String(q.quoteNo),
+    initialState: {
+      columnVisibility: {
+        pick: canPrint,
+        unitPrice: seePrices,
+        total: seePrices,
+        margin: seeMargins,
+      },
+    },
+  });
   const newQuote = access.canCall("createQuote") && (
     <Button size="sm" variant="outline" asChild>
       <Link to="/quotes/new" search={{ customer: code }}>
@@ -95,13 +352,6 @@ function QuotesContent({
     );
   }
 
-  const toggle = (quoteNo: number, on: boolean) =>
-    setPicked((now) => {
-      const next = new Set(now);
-      if (on) next.add(quoteNo);
-      else next.delete(quoteNo);
-      return next;
-    });
   const nos = [...chosen].sort((a, b) => a.quoteNo - b.quoteNo).map((q) => q.quoteNo);
   const openCount = rows.filter(isOpen).length;
 
@@ -140,92 +390,20 @@ function QuotesContent({
           ))}
         </ul>
       )}
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-muted-foreground border-b text-left text-xs">
-              {canPrint && (
-                <th className="w-8 py-2 pr-2 font-medium">
-                  <span className="sr-only">Print together</span>
-                </th>
-              )}
-              <th className="py-2 pr-3 font-medium">Quote</th>
-              <th className="py-2 pr-3 font-medium">Title</th>
-              <th className="py-2 pr-3 font-medium">Status</th>
-              <th className="py-2 pr-3 font-medium">Date</th>
-              <th className="py-2 pr-3 text-right font-medium whitespace-nowrap">Min qty</th>
-              {seePrices && (
-                <>
-                  <th className="py-2 pr-3 text-right font-medium whitespace-nowrap">Unit price</th>
-                  <th className="py-2 text-right font-medium">Total</th>
-                </>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((q) => (
-              <tr key={q.quoteNo} className="border-b last:border-b-0">
-                {canPrint && (
-                  <td className="py-2 pr-2">
-                    <Checkbox
-                      aria-label={`Pick quote ${q.reference} to print together`}
-                      checked={picked.has(q.quoteNo)}
-                      onCheckedChange={(v) => toggle(q.quoteNo, v === true)}
-                      className="translate-y-0.5"
-                    />
-                  </td>
-                )}
-                <td className="py-2 pr-3 whitespace-nowrap">
-                  <Link
-                    to="/quotes/$quoteNo"
-                    params={{ quoteNo: String(q.quoteNo) }}
-                    className="hover:underline"
-                  >
-                    <Code>{q.reference}</Code>
-                  </Link>
-                </td>
-                {/* Takes the room the other columns leave, and shortens the title to fit it. */}
-                <td className="w-full max-w-0 min-w-24 py-2 pr-3">
-                  <div className="flex max-w-72 items-baseline gap-1.5">
-                    <span className="min-w-0 truncate font-medium">{q.title || "Untitled"}</span>
-                    <PriceCount quote={q} noun={seePrices ? "prices" : "quantities"} />
-                  </div>
-                  {q.description && (
-                    <div className="text-muted-foreground max-w-72 truncate text-xs">
-                      {q.description}
-                    </div>
-                  )}
-                </td>
-                <td className="py-2 pr-3">
-                  <div className="flex flex-wrap items-center gap-1">
-                    <QuoteStatusBadge status={q.status} />
-                    <ApprovalBadge
-                      approvalStatus={q.approvalStatus}
-                      needsApproval={q.needsApproval}
-                    />
-                  </div>
-                </td>
-                <td className="text-muted-foreground py-2 pr-3 whitespace-nowrap tabular-nums">
-                  {formatDate(q.quoteDate)}
-                </td>
-                <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">
-                  {priceCells.quantity(minBreak(q))}
-                </td>
-                {seePrices && (
-                  <>
-                    <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">
-                      {priceCells.unitPrice(minBreak(q))}
-                    </td>
-                    <td className="py-2 text-right whitespace-nowrap tabular-nums">
-                      {priceCells.total(minBreak(q))}
-                    </td>
-                  </>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <PrintPickContext.Provider value={pick}>
+        <OpenPricesContext.Provider value={openPrices}>
+          <RecordTable
+            table={table}
+            noun="quotes"
+            linkColumn="quoteNo"
+            getRowLink={(q) => ({
+              to: "/quotes/$quoteNo",
+              params: { quoteNo: String(q.quoteNo) },
+            })}
+            subRows={(q) => (opened.has(q.quoteNo) ? otherPriceRows(q, minMarginPct) : [])}
+          />
+        </OpenPricesContext.Provider>
+      </PrintPickContext.Provider>
     </Panel>
   );
 }

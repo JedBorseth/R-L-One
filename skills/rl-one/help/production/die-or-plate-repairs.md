@@ -24,8 +24,8 @@ the flag and the warnings.
 3. Under **What needs repairing**, say what is wrong (e.g. "Rule broken on the back panel").
 4. Press **Flag for repair**.
 
-The **Condition** column now shows a red **Needs repair** badge with the note, when it was
-flagged and by whom. Tick **Needs repair** above the list to see only the flagged ones.
+The **Repair** column now shows a red **Needs repair** badge with the note, and **Flagged** and
+**Flagged by** when it was flagged and by whom. Tick **Needs repair** above the list to see only the flagged ones.
 
 ## Where it shows
 
@@ -61,7 +61,7 @@ buys**, pick **Repair of a die** (or **Repair of plates**) and the tool.
 
 ## Clear it
 
-- **Repaired**: under the red **Needs repair** badge in the Dies or Printing plates list, or on
+- **Repaired**: on its row in the Dies or Printing plates list, or on
   Tooling to order → Repairs. Say what was done (optional) and press **Repaired**. Every warning
   goes.
 - **A repair PO comes back**: [receiving](../purchasing-stock/receive-goods.md) its line clears

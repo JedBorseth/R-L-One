@@ -50,7 +50,7 @@ export const dueTone = (dueOn: string, status: WorksOrderStatus, today = todayIs
   return "neutral" as const;
 };
 
-const dueText: Record<"neutral" | "warning" | "critical", string> = {
+export const dueText: Record<"neutral" | "warning" | "critical", string> = {
   neutral: "text-muted-foreground",
   warning: "text-warning-ink",
   critical: "text-critical-ink",

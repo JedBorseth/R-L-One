@@ -1,6 +1,5 @@
 import type { CustomerRequest, PortalRequestStatus } from "@rl-one/domain";
 import { StatusBadge, type Tone } from "@/components/app/page";
-import { qty } from "@/lib/format";
 
 export const kindLabel: Record<CustomerRequest["kind"], string> = {
   quote: "Quote",
@@ -17,9 +16,3 @@ export function RequestStatusBadge({ status }: { readonly status: PortalRequestS
   const meta = statusMeta[status];
   return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
 }
-
-/** What was asked for, in a line. */
-export const requestSummary = (r: CustomerRequest) =>
-  r.kind === "quote"
-    ? `${r.description} · ${r.quantities.map(qty).join(" / ")}`
-    : `${r.specNo ?? ""} ${r.itemDescription} · ${qty(r.quantities[0])}`;

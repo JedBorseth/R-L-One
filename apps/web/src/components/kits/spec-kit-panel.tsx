@@ -8,6 +8,7 @@ import { AlertCircleIcon, BoxesIcon, PencilIcon, PlusIcon, Trash2Icon } from "lu
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Panel, StatusBadge } from "@/components/app/page";
+import { type Column, DataTable } from "@/components/data-table";
 import { describeFailure } from "@/components/production/status";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { PartPicker } from "@/components/stock/part-picker";
@@ -124,58 +125,116 @@ export function SpecKitPanel({ spec }: { readonly spec: SpecDetail }) {
   );
 }
 
+type KitComponent = SpecKit["components"][number];
+
+/** What only a bought-in component has shows only for a kit that has some. */
+const componentColumns = (
+  components: ReadonlyArray<KitComponent>,
+): ReadonlyArray<Column<KitComponent>> => {
+  const when = (
+    some: (c: KitComponent) => boolean,
+    column: Column<KitComponent>,
+  ): ReadonlyArray<Column<KitComponent>> => (components.some(some) ? [column] : []);
+  return [
+    {
+      header: "Component",
+      cell: (c) =>
+        c.specNo === null ? (
+          <Code>{c.partNo}</Code>
+        ) : (
+          <Link
+            to="/specs/$specNo"
+            params={{ specNo: String(c.specNo) }}
+            search={{}}
+            className="hover:text-brand underline-offset-4 hover:underline"
+          >
+            <Code>{itemNumber(c.specNo, c.versionNo)}</Code>
+          </Link>
+        ),
+      sort: (c) => (c.specNo === null ? c.partNo : itemNumber(c.specNo, c.versionNo)),
+    },
+    {
+      header: "Description",
+      cell: (c) => c.description || c.customerRef || "No description",
+      sort: (c) => c.description || c.customerRef,
+      wrap: true,
+    },
+    ...when((c) => c.status !== null, {
+      header: "Status",
+      cell: (c) => (c.status === null ? "—" : <SpecStatusBadge status={c.status} />),
+      sort: (c) => c.status,
+      priority: 1,
+    }),
+    ...when((c) => c.boughtIn, {
+      header: "Supply",
+      cell: (c) => (c.boughtIn ? <StatusBadge tone="info">Bought in</StatusBadge> : "Made here"),
+      sort: (c) => (c.boughtIn ? "Bought in" : "Made here"),
+      priority: 1,
+    }),
+    ...when((c) => Boolean(c.supplierName), {
+      header: "Supplier",
+      cell: (c) => c.supplierName || "—",
+      sort: (c) => c.supplierName,
+      priority: 2,
+    }),
+    ...when((c) => c.unitCost !== null, {
+      header: "Cost each",
+      cell: (c) => formatMoney(c.unitCost),
+      sort: (c) => c.unitCost,
+      numeric: true,
+      priority: 1,
+    }),
+    ...when((c) => c.moq > 0, {
+      header: "Minimum",
+      cell: (c) => (c.moq > 0 ? formatInteger(c.moq) : "—"),
+      sort: (c) => c.moq,
+      numeric: true,
+      priority: 2,
+    }),
+    ...when((c) => c.oversPct > 0, {
+      header: "Overs",
+      cell: (c) => (c.oversPct > 0 ? `${formatNumber(c.oversPct)}%` : "—"),
+      sort: (c) => c.oversPct,
+      numeric: true,
+      priority: 3,
+    }),
+    ...when((c) => c.setupCost !== null && c.setupCost > 0, {
+      header: "Set-up",
+      cell: (c) => (c.setupCost !== null && c.setupCost > 0 ? formatMoney(c.setupCost) : "—"),
+      sort: (c) => c.setupCost,
+      numeric: true,
+      priority: 3,
+    }),
+    {
+      header: "Per kit",
+      cell: (c) => formatNumber(c.qtyPerKit),
+      sort: (c) => c.qtyPerKit,
+      numeric: true,
+    },
+    {
+      header: "Free stock",
+      cell: (c) => formatInteger(c.freeStockQty),
+      sort: (c) => c.freeStockQty,
+      numeric: true,
+    },
+    ...when((c) => Boolean(c.notes), {
+      header: "Notes",
+      cell: (c) => c.notes || "—",
+      wrap: true,
+      priority: 2,
+    }),
+  ];
+};
+
 function ComponentsTable({ kit }: { readonly kit: SpecKit }) {
   return (
-    <div className="overflow-x-auto">
-      <Table aria-label="Components">
-        <TableHeader>
-          <TableRow>
-            <TableHead>Component</TableHead>
-            <TableHead className="text-right">Per kit</TableHead>
-            <TableHead className="text-right">Free stock</TableHead>
-            <TableHead>Notes</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {kit.components.map((c) => (
-            <TableRow key={c.seq}>
-              <TableCell>
-                <div className="flex flex-wrap items-center gap-2">
-                  {c.specNo === null ? (
-                    <Code>{c.partNo}</Code>
-                  ) : (
-                    <Link
-                      to="/specs/$specNo"
-                      params={{ specNo: String(c.specNo) }}
-                      search={{}}
-                      className="hover:text-brand underline-offset-4 hover:underline"
-                    >
-                      <Code>{itemNumber(c.specNo, c.versionNo)}</Code>
-                    </Link>
-                  )}
-                  {c.status !== null && <SpecStatusBadge status={c.status} />}
-                  {c.boughtIn && <StatusBadge tone="info">Bought in</StatusBadge>}
-                </div>
-                <div className="text-muted-foreground text-xs">
-                  {[
-                    c.description || c.customerRef || "No description",
-                    c.supplierName,
-                    c.unitCost !== null && `${formatMoney(c.unitCost)} each`,
-                    c.moq > 0 && `min. ${formatInteger(c.moq)}`,
-                    c.oversPct > 0 && `${formatNumber(c.oversPct)}% overs`,
-                    c.setupCost !== null && c.setupCost > 0 && `${formatMoney(c.setupCost)} set-up`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </div>
-              </TableCell>
-              <TableCell className="text-right tabular">{formatNumber(c.qtyPerKit)}</TableCell>
-              <TableCell className="text-right tabular">{formatInteger(c.freeStockQty)}</TableCell>
-              <TableCell className="text-muted-foreground text-xs">{c.notes || "—"}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form fields; this names a table.
+    <div role="group" aria-label="Components">
+      <DataTable
+        rows={kit.components}
+        columns={componentColumns(kit.components)}
+        rowKey={(c) => c.seq}
+      />
     </div>
   );
 }

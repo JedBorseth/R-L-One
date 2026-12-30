@@ -26,13 +26,14 @@ away.
 Two tabs:
 
 - **Ready to ship**: one row per open order line (or call-off instalment) with stock.
-  Columns: Customer (with its credit status), Customer PO, Order / line, Item, Deliver to
-  (the address and its city), Due,
-  Outstanding, In stock and Value ready (in the order's currency). Sorted by due date. Search and filter by customer or
+  Columns: Code, Customer (with its credit status, unless it is clear), Customer PO, Order / line
+  (opens the order), Item, Description, Deliver to (the address and its city), Due, Days to go,
+  Outstanding, In stock and Value ready (in the order's currency). **Call-off**, **Draft note**
+  and **Back-to-back PO** are there only when a line in the list has one. Sorted by due date. Search and filter by customer or
   delivery address, and by **Rep** or **Starred only**; the star on a row follows its order
   ([Follow orders to delivery](../sales/follow-orders.md)). The figures above stay for everyone.
-- **Draft notes**: drafts saved for picking and not yet confirmed (Draft, To go, Customer,
-  Deliver to, Lines, Quantity, Trip). Open one to print or confirm it.
+- **Draft notes**: drafts saved for picking and not yet confirmed (Draft, To go, Code,
+  Customer, Deliver to, Lines, Quantity, Trip, and Printed: when it was, or "Not yet"). Open one to print or confirm it.
 
 What has already shipped is on [BOLs](bols.md): **Past BOLs**, at the top, goes there.
 
@@ -52,8 +53,8 @@ Only one instalment of a call-off line goes on a BOL: ticking another replaces i
 
 - A line appears only once its stock is on a pallet. Lines due but not made yet are on
   [Delivery requirements](delivery-requirements.md).
-- A back-to-back line whose PO delivers to the customer shows even with no stock, marked
-  "Back-to-back PO …" ([ship direct](ship-direct-from-supplier.md)).
+- A back-to-back line whose PO delivers to the customer shows even with no stock, with
+  the PO under **Back-to-back PO** ([ship direct](ship-direct-from-supplier.md)).
 - Opened from a trip's **Ship …** button, the screen lists only that trip's planned lines
   for that customer ([ship a trip's drops](despatch-a-trips-drops.md)); **Show all lines**
   goes back to everything.

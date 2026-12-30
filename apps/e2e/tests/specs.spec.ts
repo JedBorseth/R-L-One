@@ -55,6 +55,8 @@ test("lists an item with its size in inches and opens the quick look", async ({
   request,
 }) => {
   const { code, specNo } = await newSpec(request);
+  // Wide enough for every column: a narrower list leaves out its reference columns.
+  await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto("/specs");
   await expect(page.getByRole("heading", { name: "Items" })).toBeVisible();
   await expect(page.getByRole("table")).toBeVisible();

@@ -1,6 +1,8 @@
 import { ADDER_ON_OPTIONS } from "@rl-one/domain/quoting";
 import { PlusIcon } from "lucide-react";
+import { condensedTable } from "@/components/data-table/condensed";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { BlurCell, NumCell, SelectCell, TextCell } from "./cells";
 import { applyRule, type DraftBody, newId, parseList, ruleText } from "./draft";
 import { RemoveButton } from "./price-grid";
@@ -36,12 +38,14 @@ export function AddersTable({
             : "No adders."}
         </p>
       ) : (
-        <div className="-mx-5 overflow-x-auto">
-          <table className="min-w-full border-separate border-spacing-0 text-sm">
+        <div className="overflow-x-auto">
+          <table
+            className={cn("min-w-full border-separate border-spacing-0 text-sm", condensedTable)}
+          >
             <caption className="sr-only">Adders and upgrades, {currency}</caption>
             <thead>
-              <tr className="text-muted-foreground text-xs [&>th]:border-b [&>th]:px-1 [&>th]:py-2 [&>th]:text-left [&>th]:font-medium">
-                <th className="bg-card sticky left-0 z-10 pl-5">Label</th>
+              <tr className="text-muted-foreground text-xs [&>th]:border-b [&>th]:py-2 [&>th]:text-left [&>th]:font-medium">
+                <th className="bg-card sticky left-0 z-10">Label</th>
                 <th className="text-right">{currency}</th>
                 <th>Applies when</th>
                 <th>Charged</th>
@@ -54,7 +58,7 @@ export function AddersTable({
                 </th>
                 <th className="text-right">Set-up</th>
                 <th>Note</th>
-                <th className="pr-5" />
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -62,11 +66,8 @@ export function AddersTable({
                 const set = (fn: (x: DraftBody["adders"][number]) => void) =>
                   edit((b) => fn(b.adders[i]!));
                 return (
-                  <tr
-                    key={a.id}
-                    className="[&>td]:border-b [&>td]:border-border/50 [&>td]:px-1 [&>td]:py-1"
-                  >
-                    <td className="bg-card sticky left-0 z-10 pl-5">
+                  <tr key={a.id} className="[&>td]:border-b [&>td]:border-border/50 [&>td]:py-1">
+                    <td className="bg-card sticky left-0 z-10">
                       <TextCell
                         label="Adder label"
                         value={a.label}
@@ -80,7 +81,10 @@ export function AddersTable({
                     </td>
                     <td className="text-right">
                       {a.unit === "1000lf" ? (
-                        <div>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <span className="text-muted-foreground text-[11px] whitespace-nowrap">
+                            per 1000 ft
+                          </span>
                           <NumCell
                             label={`${a.label} per 1000 lineal ft`}
                             value={a.per1000lf}
@@ -92,7 +96,6 @@ export function AddersTable({
                               })
                             }
                           />
-                          <div className="text-muted-foreground text-[11px]">per 1000 ft</div>
                         </div>
                       ) : (
                         <NumCell
@@ -109,23 +112,25 @@ export function AddersTable({
                       )}
                     </td>
                     <td>
-                      <SelectCell
-                        label="Applies when"
-                        value={a.on}
-                        options={
-                          onOptions.some((o) => o.value === a.on)
-                            ? onOptions
-                            : [...onOptions, { value: a.on, label: a.on }]
-                        }
-                        onChange={(v) =>
-                          set((x) => {
-                            x.on = v;
-                          })
-                        }
-                      />
-                      {a.variant && (
-                        <div className="text-muted-foreground text-[11px]">{a.variant}</div>
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        <SelectCell
+                          label="Applies when"
+                          value={a.on}
+                          options={
+                            onOptions.some((o) => o.value === a.on)
+                              ? onOptions
+                              : [...onOptions, { value: a.on, label: a.on }]
+                          }
+                          onChange={(v) =>
+                            set((x) => {
+                              x.on = v;
+                            })
+                          }
+                        />
+                        {a.variant && (
+                          <span className="text-muted-foreground text-[11px]">{a.variant}</span>
+                        )}
+                      </div>
                     </td>
                     <td>
                       <SelectCell
@@ -202,7 +207,7 @@ export function AddersTable({
                         }
                       />
                     </td>
-                    <td className="pr-5">
+                    <td>
                       <RemoveButton
                         label={`Remove ${a.label}`}
                         onClick={() =>

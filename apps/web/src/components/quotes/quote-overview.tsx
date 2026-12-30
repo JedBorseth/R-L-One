@@ -5,12 +5,14 @@ import { ArrowLeftIcon } from "lucide-react";
 import { Code, PageHeader, Panel } from "@/components/app/page";
 import { PriceHistoryPanel } from "@/components/app/price-history";
 import { CommentThread } from "@/components/comments/comment-thread";
+import { condensedTable } from "@/components/data-table/condensed";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { OrderLink, SpecLink } from "@/components/links";
 import { ConvertedSpecWaiting, convertedItem } from "@/components/quotes/converted-spec";
 import { QuoteCustomer } from "@/components/quotes/quote-customer";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { ApprovalBar } from "./approval-bar";
 import { ApprovalBadge, isExpired, QuoteStatusBadge, quoteTypeTitle } from "./editor/badges";
 import { NotesEditor } from "./notes-editor";
@@ -138,7 +140,7 @@ export function QuoteOverview({
               <p className="text-muted-foreground text-sm">No quantities priced yet.</p>
             ) : (
               <div className="overflow-x-auto rounded-md border">
-                <table className="w-full text-sm">
+                <table className={cn("w-full text-sm", condensedTable)}>
                   <thead className="text-muted-foreground bg-muted/50 text-xs">
                     <tr>
                       <th className="px-3 py-2 text-right font-medium">Quantity</th>

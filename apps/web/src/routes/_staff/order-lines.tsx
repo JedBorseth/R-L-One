@@ -1,5 +1,5 @@
 import { type IsoDate, type SalesOrderLine, SalesOrderStatus } from "@rl-one/domain";
-import { salesOrderStatuses } from "@rl-one/domain/literals";
+import { itemNumber, salesOrderStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { type Column, DataTable } from "@/components/data-table";
@@ -12,13 +12,14 @@ import {
 } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, JobLink, OrderRef, PartLink, SpecLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { StatusBadge } from "@/components/status-badge";
 import { FollowFilterFields, followPayload } from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
-import { date, formatMoneyIn, qty, text } from "@/lib/format";
+import { date, formatMoneyIn, qty } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
 
@@ -49,13 +50,22 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
   },
   {
     header: "PO / order",
-    cell: (l) => <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />,
+    cell: (l) => (
+      <span data-whole="">
+        <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />
+      </span>
+    ),
+    sort: (l) => l.customerPo || String(l.orderNo),
   },
-  { header: "Customer", cell: (l) => <CustomerLink code={l.customerCode} /> },
+  {
+    header: "Customer",
+    cell: (l) => <CustomerLink code={l.customerCode} />,
+    sort: (l) => l.customerCode,
+  },
   {
     header: "Item",
     cell: (l) => (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <span data-whole="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
         {l.specNo != null ? (
           <SpecLink specNo={l.specNo} versionNo={l.versionNo} />
         ) : (
@@ -64,30 +74,60 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
         <ItemFlags ids={l.flagIds} />
       </span>
     ),
+    sort: (l) => (l.specNo != null ? itemNumber(l.specNo, l.versionNo) : l.partNo),
   },
-  { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
+  {
+    header: "Description",
+    cell: (l) => <OneLine fill>{l.description}</OneLine>,
+    className: fillColumn,
+    sort: (l) => l.description,
+  },
   {
     header: "Customer ref",
     priority: 3,
-    cell: (l) => text(l.customerRef),
-    className: "max-w-32 truncate",
+    cell: (l) => <OneLine className="max-w-32">{l.customerRef}</OneLine>,
+    sort: (l) => l.customerRef,
   },
-  { header: "Qty", priority: 2, cell: (l) => qty(l.quantity), numeric: true },
-  { header: "Shipped", priority: 2, cell: (l) => qty(l.despatchedQty), numeric: true },
-  { header: "Outstanding", cell: (l) => qty(l.outstandingQty), numeric: true },
+  {
+    header: "Qty",
+    priority: 2,
+    cell: (l) => qty(l.quantity),
+    numeric: true,
+    sort: (l) => l.quantity,
+  },
+  {
+    header: "Shipped",
+    priority: 2,
+    cell: (l) => qty(l.despatchedQty),
+    numeric: true,
+    sort: (l) => l.despatchedQty,
+  },
+  {
+    header: "Outstanding",
+    cell: (l) => qty(l.outstandingQty),
+    numeric: true,
+    sort: (l) => l.outstandingQty,
+  },
   {
     header: "Value",
     priority: 2,
     cell: (l) => formatMoneyIn(l.lineValue, l.currencyCode),
     numeric: true,
+    // In Canadian dollars, so that US$ lines fall where they belong.
+    sort: (l) => (l.lineValue === null ? null : l.lineValue * (l.exchangeRate ?? 1)),
   },
-  { header: "Due", cell: (l) => date(l.nextDueOn) },
+  { header: "Due", cell: (l) => date(l.nextDueOn), sort: (l) => l.nextDueOn },
   {
     header: "Job",
     priority: 1,
     cell: (l) => (l.worksOrderNo ? <JobLink woNo={l.worksOrderNo} /> : "—"),
+    sort: (l) => l.worksOrderNo,
   },
-  { header: "Status", cell: (l) => <StatusBadge kind="order" status={l.status} /> },
+  {
+    header: "Status",
+    cell: (l) => <StatusBadge kind="order" status={l.status} />,
+    sort: (l) => l.status,
+  },
 ];
 
 /** Without `prices.view` the server sends no line values. */

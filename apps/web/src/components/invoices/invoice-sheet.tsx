@@ -15,7 +15,9 @@ import {
 import { type ReactNode, useState } from "react";
 import { LinePrice } from "@/components/app/line-price";
 import { Code, EmptyMessage } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import { DespatchLink, ItemLink, OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,7 +25,6 @@ import { useAccess } from "@/lib/access";
 import { dateTime, formatDate, formatMoney, formatNumber, formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { invoiceAtom, invoiceCustomerAtom } from "@/rpc/invoices";
-import { IncomeAccount } from "./income-account";
 import { InvoiceActions } from "./invoice-actions";
 import { ConfirmBatchDialog } from "./invoice-batch";
 import {
@@ -54,7 +55,7 @@ export function InvoiceSheet({
 }) {
   return (
     <Sheet open={invoiceNo !== undefined} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="w-full gap-0 overflow-y-auto p-0 sm:max-w-[640px]">
+      <SheetContent className="w-full gap-0 overflow-y-auto p-0 sm:max-w-[760px]">
         {invoiceNo !== undefined && (
           <InvoiceSheetBody invoiceNo={invoiceNo} onOpenInvoice={onOpenInvoice} />
         )}
@@ -314,52 +315,46 @@ function Lines({
   readonly lines: ReadonlyArray<InvoiceLine>;
   readonly credit: boolean;
 }) {
+  const accounts = lines.some((line) => line.incomeAccount !== null);
   return (
     <section>
       <SectionTitle aside={`${lines.length} ${lines.length === 1 ? "line" : "lines"}`}>
         Lines
       </SectionTitle>
       <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-sm">
+        <table className={cn("w-full text-sm whitespace-nowrap", condensedTable)}>
           <thead>
             <tr className="bg-muted/40 text-muted-foreground text-xs">
               <th className="h-8 px-3 text-left font-medium">Item</th>
+              <th className="h-8 w-1/2 px-3 text-left font-medium">Description</th>
               <th className="h-8 px-3 text-right font-medium">Qty</th>
               <th className="h-8 px-3 text-right font-medium">Price</th>
               <th className="h-8 px-3 text-right font-medium">Tax</th>
               <th className="h-8 px-3 text-right font-medium">Amount</th>
+              {accounts && (
+                <th className="h-8 px-3 text-left font-medium" title="Not printed">
+                  Account
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
             {lines.map((line) => (
-              <tr key={line.id} className="border-t align-top">
+              <tr key={line.id} className="border-t">
                 <td className="px-3 py-2.5">
-                  <div className="font-medium">{line.description || "—"}</div>
-                  <div className="text-muted-foreground mt-0.5 flex items-center gap-2 text-xs">
-                    {line.partNo && (
-                      <span className="text-[11.5px]">
-                        <ItemLink
-                          specNo={line.specNo}
-                          versionNo={line.versionNo}
-                          partId={line.partId}
-                        >
-                          {line.partNo}
-                        </ItemLink>
-                      </span>
-                    )}
-                    {line.isCharge && <span>Charge</span>}
-                    {lineAdjustments(line) && <span>{lineAdjustments(line)}</span>}
-                    {linePallets(line) && <span>{linePallets(line)}</span>}
-                    {line.incomeAccount !== null && (
-                      <span title="Income account (not printed)">
-                        Account{" "}
-                        <IncomeAccount code={line.incomeAccount} name={line.incomeAccountName} />
-                      </span>
-                    )}
-                  </div>
+                  {line.partNo ? (
+                    <ItemLink specNo={line.specNo} versionNo={line.versionNo} partId={line.partId}>
+                      {line.partNo}
+                    </ItemLink>
+                  ) : (
+                    <span className="text-muted-foreground">{line.isCharge ? "Charge" : "—"}</span>
+                  )}
+                </td>
+                <td className="px-3 py-2.5">
+                  <LineDescription line={line} />
                 </td>
                 <td className="px-3 py-2.5 text-right tabular">{formatNumber(line.quantity)}</td>
-                <td className="px-3 py-2.5 text-right whitespace-nowrap tabular">
+                <td className="px-3 py-2.5 text-right tabular">
                   <LinePrice
                     price={line.price}
                     unitCode={line.priceUnitCode}
@@ -367,17 +362,24 @@ function Lines({
                   />
                   <span className="text-muted-foreground ml-1 text-xs">/{line.priceUnitCode}</span>
                 </td>
-                <td className="text-muted-foreground px-3 py-2.5 text-right text-xs whitespace-nowrap tabular">
+                <td className="text-muted-foreground px-3 py-2.5 text-right text-xs tabular">
                   {taxLabel(line.taxCode, line.taxRatePct)}
                 </td>
-                <td className="px-3 py-2.5 text-right font-medium whitespace-nowrap">
+                <td className="px-3 py-2.5 text-right font-medium">
                   <SignedMoney value={line.goodsValue} credit={credit} />
                 </td>
+                {accounts && (
+                  <td className="px-3 py-2.5">
+                    <OneLine fill className="min-w-24">
+                      {[line.incomeAccount, line.incomeAccountName].filter(Boolean).join(" ")}
+                    </OneLine>
+                  </td>
+                )}
               </tr>
             ))}
             {lines.length === 0 && (
               <tr>
-                <td colSpan={5} className="text-muted-foreground h-16 text-center">
+                <td colSpan={6} className="text-muted-foreground h-16 text-center">
                   No lines.
                 </td>
               </tr>
@@ -386,6 +388,27 @@ function Lines({
         </table>
       </div>
     </section>
+  );
+}
+
+/** What a line is for, with what adjusted its price and the pallets it came off beside it. */
+function LineDescription({ line }: { readonly line: InvoiceLine }) {
+  const notes = [
+    line.isCharge && line.partNo ? "Charge" : null,
+    lineAdjustments(line),
+    linePallets(line),
+  ].filter((note) => note !== null);
+  const description = line.description || "—";
+  return (
+    <div
+      className="min-w-32 truncate [contain:inline-size]"
+      title={[description, ...notes].join(" · ")}
+    >
+      <span className="font-medium">{description}</span>
+      {notes.length > 0 && (
+        <span className="text-muted-foreground ml-2 text-xs">{notes.join(" · ")}</span>
+      )}
+    </div>
   );
 }
 

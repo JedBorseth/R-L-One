@@ -23,6 +23,11 @@ built on it, and the BOLs (`components/despatch/pdf/`) the second: a print page 
 | `barcode.tsx` | `PdfBarcode` | A Code 128 barcode as vectors, the same bars as the screen's `Barcode`. |
 | `unbranded.tsx` | `UnbrandedPdfDocument` | `PdfDocument` with empty Author, Creator and Producer, for a document that must not name R&L Packaging (a blind BOL). |
 | `viewer.tsx` | `usePdf`, `usePdfPrint`, `PdfFrame`, `DownloadPdfButton`, `printPdfFrame` | The print page's side, in the browser: make the PDF from the page's data (never handing back one made from older data), show it in the browser's viewer, download it, and print it. Print waits for the viewer, or 3 seconds where there is none (a headless browser). |
+| `fonts-italic.ts`, `fonts-italic-browser.ts` | `registerPdfItalic(src)`, `registerBrowserPdfItalic()` | Inter 500 italic, registered only by the documents that set italic (the acknowledgement's "Please send your PO number"). |
+| `wrap.ts` | `WRAP_ANYWHERE`, `anywhereMinWidth`, `LONG_WORD` | CSS's `wrap-anywhere`: spread on a `Text` that may hold a run with no spaces (a pasted reference), so it breaks inside instead of running off the page; the narrowest such a text wraps to, for sizing columns. |
+| `letterhead.tsx` | `remOf`, `Rem`, `PdfLetterhead`, `PdfFromAddress`, `PdfFactList`, `PdfFact`, `PdfSectionHeading`, `PdfAddressBlock`, `PdfAddress` | The pieces of `print/print-page.tsx` the customer documents share, sized in the HTML's CSS pixels as rem (`remOf(base)`): the logo with the sender and the title with its facts, section headings, addresses. |
+| `fit-table.ts` | `TableFit`, `fullTable`, `fitTable` | The page rule for a document that is a table of rows and a closing block (acknowledgement, invoice): one page if the rule allows, else full size with the last rows carried over with the closing, trying other carries until every page is well filled. |
+| `batch.ts` | `documentTag`, `documentStart`, `pagesByDocument`, `fitEach` | Several documents in one PDF: renders the batch once at full size and fits only the documents that ran over. Spread `documentStart(i)` on each document's first block. |
 | `one-page.ts` | `fitAlwaysOnePage`, `OnePageFit`, `LAST_RESORT_SCALE` | The page rule for floor paperwork: one page always. Full size, else tightened, else shrunk as far as it takes; says whether the smallest text is still readable. The trip sheets (`components/trips/pdf/`) use it. |
 
 ## The page rule for customer documents
@@ -45,6 +50,11 @@ break over pages (step 5), because only it knows its blocks. For an example, see
 its price rows, and falls back to letting rows flow. Floor paperwork such as dockets, job
 sheets and trip sheets is always one page: `fitAlwaysOnePage` (one-page.ts) tightens, then
 shrinks past the floor rather than run onto a second page.
+
+A table document (rows, then totals) can use `fitTable` (fit-table.ts) for the whole rule:
+`components/orders/pdf/` and `components/invoices/pdf/` do, with `fitEach` (batch.ts) for their
+batch prints. Their print pages use `components/pdf/document-view.tsx` (`usePdf`, `PdfView`): the PDF
+in a frame, with Download PDF and Print.
 
 ## Writing a document
 

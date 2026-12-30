@@ -42,7 +42,9 @@ it to print in one go, then comes back to the board.
   again on confirm.
 - An order line (or one call-off instalment) can be on one open draft at a time, so it is never
   picked twice.
-- A line that closed since the draft was saved shows "Order line no longer open".
+- A line that closed since the draft was saved shows "No longer open" under **Order line**, a
+  column that is there only then. **Call-off** and **Supplied** (Direct from supplier or From
+  stock) also show only when a line needs them.
 - Statuses: **To confirm**, **Confirmed**, **Cancelled**.
 - **Print** on the draft note records when it was printed and by whom (needs `despatch.edit`);
   the draft's page shows it under **Printed**, and the delivery board then offers **Reprint

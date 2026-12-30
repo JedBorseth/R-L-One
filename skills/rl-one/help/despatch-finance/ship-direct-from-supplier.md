@@ -22,7 +22,8 @@ Delivery and invoicing → **Shipping**. Needs `despatch.edit`.
 
 ## Steps
 
-1. Find the line on Ready to ship. It shows even with no stock, marked "Back-to-back PO …".
+1. Find the line on Ready to ship. It shows even with no stock, with its PO under **Back-to-back
+   PO**.
 2. Tick it and click **Create shipment…**.
 3. In the **In stock** column, the **Direct** tick is on when nothing is in stock. Leave it on.
 4. Fill in the rest and click **Ship and invoice**.

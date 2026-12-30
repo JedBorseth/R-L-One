@@ -30,8 +30,8 @@ needs `production.edit`; seeing it needs `production.view`.
 4. **Set-up waste (lin ft)**: feet added to the job's first roll for setting up. 0 until set.
 5. Click **Plan roll**.
 
-The panel then shows the roll, its layout (sheets across, cuts × cut length, trim), the linear
-feet and **Held**.
+The panel then shows a line for each roll: its part and location, its layout (sheets across, cuts
+× cut length), trim, the linear feet and where they come from (worked out, or typed), and **Held**.
 
 ## How the feet are worked out
 

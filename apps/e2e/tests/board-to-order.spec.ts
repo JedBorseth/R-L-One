@@ -176,6 +176,8 @@ test("orders a job's sheets with the item's mill scores or plain, and the PO pri
   await raised.getByRole("link", { name: /^PO \d+$/ }).click();
   await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   const poNo = Number(new URL(page.url()).pathname.split("/").pop());
+  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 2200, height: 900 });
   await expect(page.getByTestId("line-mill-scores-1")).toHaveText("No mill scores", {
     timeout: 30_000,
   });

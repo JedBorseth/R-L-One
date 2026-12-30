@@ -241,6 +241,8 @@ test("routes a job to another machine: add, change and remove a step", async ({
 });
 
 test("changes a step's operation, setup, speed and crew on the job", async ({ page, request }) => {
+  // Wide enough for the reference columns (speed, setup, crew), left out of a narrower window.
+  await page.setViewportSize({ width: 1680, height: 900 });
   const { code, woNo, machineCode } = await newJob(request);
   const operationCode = `ZZST${code.slice(-4)}`;
   await rpc(request, "upsertReferenceCode", {
@@ -264,9 +266,12 @@ test("changes a step's operation, setup, speed and crew on the job", async ({ pa
   await edit.getByRole("button", { name: "Save step" }).click();
   await expect(edit).toBeHidden();
   // 45 min setup + 1,000 at 500/h x crew 3.
-  await expect(route).toContainText(
-    `${operationCode} · 500/h · 45 min setup · 3 crew · ~6.8h to go`,
-  );
+  const cell = (column: string) => route.locator(`tr[data-row="step"] td[data-col="${column}"]`);
+  await expect(cell("operation")).toHaveText(operationCode);
+  await expect(cell("speed")).toHaveText("500/h");
+  await expect(cell("setup")).toHaveText("45 min");
+  await expect(cell("crew")).toHaveText("3");
+  await expect(cell("toGo")).toHaveText("~6.8h");
 
   // The dialog opens on what was saved.
   await route.getByRole("button", { name: `Change step 10 (${machineCode})` }).click();

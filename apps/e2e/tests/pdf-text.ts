@@ -12,6 +12,8 @@ import { extractText, getDocumentProxy } from "unpdf";
 /** A downloaded PDF: its file name, and its text with every run of white space made one space. */
 export interface PdfText {
   readonly fileName: string;
+  /** The PDF's bytes, for a closer look (`textBeyond`). */
+  readonly bytes: Uint8Array;
   /** All pages. */
   readonly text: string;
   /** Each page on its own. */
@@ -29,10 +31,31 @@ export async function downloadPdf(page: Page): Promise<PdfText> {
   await expect(link).toBeVisible({ timeout: 30_000 });
   const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
   const file = await download.path();
-  const pdf = await getDocumentProxy(new Uint8Array(fs.readFileSync(file)));
+  const bytes = new Uint8Array(fs.readFileSync(file));
+  const pdf = await getDocumentProxy(bytes.slice());
   const { text } = await extractText(pdf, { mergePages: false });
   const pages = text.map(oneLine);
-  return { fileName: download.suggestedFilename(), text: pages.join(" "), pages };
+  return { fileName: download.suggestedFilename(), bytes, text: pages.join(" "), pages };
+}
+
+/**
+ * The runs of text that reach into a page's side margins (`margin` points, the kit's half
+ * inch by default): text that ran off the sheet instead of wrapping.
+ */
+export async function textBeyond(bytes: Uint8Array, margin = 36): Promise<ReadonlyArray<string>> {
+  const pdf = await getDocumentProxy(bytes.slice());
+  const out: Array<string> = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n);
+    const [, , width = 0] = page.view;
+    const content = await page.getTextContent();
+    for (const item of content.items) {
+      if (!("str" in item) || item.str.trim() === "") continue;
+      const left = item.transform[4] ?? 0;
+      if (left < margin - 1 || left + item.width > width - margin + 1) out.push(item.str);
+    }
+  }
+  return out;
 }
 
 /**

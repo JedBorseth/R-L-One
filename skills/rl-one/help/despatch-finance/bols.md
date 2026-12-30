@@ -20,16 +20,16 @@ Delivery and invoicing → **BOLs**, or **Past BOLs** at the top of Shipping. Ne
 The switch at the top right picks the view. Both take **Customer**, **Sales order** and the
 dates, which stay as you switch.
 
-**By BOL**, one row per BOL, newest first: BOL, Date, Customer, Lines, Quantity, Delivery
-(method and carrier), Trip, Invoice, Invoice total (with `prices.view`), Status (Confirmed or
-Cancelled) and Proof of delivery. **Search** finds part of a BOL or invoice number, or a
-customer's code or name. Also filters by **Status** and **Proof of delivery: Missing**, for
+**By BOL**, one row per BOL, newest first: BOL, Date, Code, Customer, Lines, Quantity, Delivery
+(method and carrier), Trip, Invoice, Invoice status, Invoice total (with `prices.view`), Status
+(Confirmed or Cancelled) and Proof of delivery. **Search** finds part of a BOL or invoice number,
+or a customer's code or name. Also filters by **Status** and **Proof of delivery: Missing**, for
 confirmed BOLs with no signed proof yet. More rows load as you scroll. Click a row to open
 [its page](bol-page.md).
 
-**By shipped line**, one row per line shipped: Shipped, Due, BOL, Customer PO / order,
-Customer, Customer ref, Item, Quantity, Value (or Weight (lb)) and **On time** (Early, On time
-or Late, with how many days). Above the table: "… lines: … early, … on time, … late · …% on or
+**By shipped line**, one row per line shipped: Shipped, Due, BOL, Customer PO, Order, Code,
+Customer, Customer ref, Item, Description, Quantity, Value (or Weight (lb)), **On time** (Early,
+On time or Late) and **Off by** (how many days early or late). Above the table: "… lines: … early, … on time, … late · …% on or
 before the due date". Also filters by **BOL**, **Style** (e.g. 0201), **Late only** and
 **Bought-in only**; **Order by** sorts by date, BOL or order, and **Show** picks value or weight.
 
@@ -50,6 +50,8 @@ Three buttons sit above the shipped lines:
 - Weight is the line's share of the BOL's net weight (gross if no net was keyed), by quantity;
   a BOL with no weight shows none.
 - Without `prices.view` the shipped lines show weight only, and the export has no Value column.
+- Click a heading to sort by it, once every row has loaded: scroll to the end of a long list, or
+  narrow it down.
 - More lines load as you scroll. The early, on time and late counts, Print list and Export CSV
   cover every line that matches, loaded or not.
 - One print run takes 100 BOLs at most. **Print BOLs** is greyed out when the list holds more,

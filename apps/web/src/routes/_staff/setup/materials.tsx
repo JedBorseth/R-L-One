@@ -14,6 +14,7 @@ import { StandardGradesDialog } from "@/components/estimating/standard-grades-di
 import { SupplierPriceDialog } from "@/components/estimating/supplier-price-dialog";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { SupplierLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -53,26 +54,52 @@ const supplierColumns = (
   onEdit: ((price: SupplierMaterial) => void) | null,
   seeCosts: boolean,
 ): ReadonlyArray<Column<SupplierMaterial>> => [
-  { header: "Grade", cell: (m) => m.grade },
-  { header: "Supplier", cell: (m) => <SupplierLink code={m.supplierCode} /> },
-  { header: "Supplier ref", cell: (m) => text(m.supplierRef) },
-  { header: "Currency", cell: (m) => m.currencyCode },
-  { header: "Contract", cell: (m) => (m.contractPrices ? "Contract prices" : "—") },
+  { header: "Grade", cell: (m) => m.grade, sort: (m) => m.grade },
+  {
+    header: "Supplier",
+    cell: (m) => <SupplierLink code={m.supplierCode} />,
+    sort: (m) => m.supplierCode,
+  },
+  {
+    header: "Supplier ref",
+    cell: (m) => text(m.supplierRef),
+    sort: (m) => m.supplierRef,
+    priority: 2,
+  },
+  {
+    header: "Currency",
+    cell: (m) => m.currencyCode,
+    sort: (m) => m.currencyCode,
+    priority: 1,
+  },
+  {
+    header: "Contract",
+    cell: (m) => (m.contractPrices ? "Contract prices" : "—"),
+    sort: (m) => (m.contractPrices ? 0 : 1),
+    priority: 3,
+  },
   ...(seeCosts
     ? [
         {
           header: "Transport",
           cell: (m: SupplierMaterial) => money(m.transportCost),
+          sort: (m: SupplierMaterial) => m.transportCost,
           numeric: true,
         },
         {
           header: "Price per MSF by area",
-          cell: (m: SupplierMaterial) => bandsText(m.bands),
-          className: "max-w-md whitespace-normal text-xs",
+          cell: (m: SupplierMaterial) => (
+            <OneLine className="max-w-sm text-xs">{bandsText(m.bands)}</OneLine>
+          ),
+          sort: (m: SupplierMaterial) => m.bands[0]?.pricePerMsf,
         },
       ]
     : []),
-  { header: "Status", cell: (m) => <StatusBadge status={m.active ? "live" : "inactive"} /> },
+  {
+    header: "Status",
+    cell: (m) => <StatusBadge status={m.active ? "live" : "inactive"} />,
+    sort: (m) => (m.active ? 0 : 1),
+  },
   ...(onEdit
     ? [
         {
@@ -123,21 +150,37 @@ function MaterialsPage() {
   });
 
   const materialColumns: ReadonlyArray<Column<Material>> = [
-    { header: "Grade", cell: (m) => m.grade },
-    { header: "Flute", cell: (m) => text(m.fluteCode) },
-    { header: "Test", cell: (m) => text(boardTestLabel(m)) },
-    { header: "Board type", cell: (m) => boardTypeLabels[m.boardType] },
-    { header: "Description", cell: (m) => text(m.description) },
+    { header: "Grade", cell: (m) => m.grade, sort: (m) => m.grade },
+    { header: "Flute", cell: (m) => text(m.fluteCode), sort: (m) => m.fluteCode },
+    { header: "Test", cell: (m) => text(boardTestLabel(m)), sort: boardTestLabel },
+    {
+      header: "Board type",
+      cell: (m) => boardTypeLabels[m.boardType],
+      sort: (m) => boardTypeLabels[m.boardType],
+      priority: 2,
+    },
+    {
+      header: "Description",
+      cell: (m) => <OneLine>{m.description}</OneLine>,
+      sort: (m) => m.description,
+    },
     {
       header: "Linerboard combination",
-      cell: (m) => (
-        <span className="block max-w-80 truncate" title={combinationLine(m.boardCombination)}>
-          {text(combinationLine(m.boardCombination))}
-        </span>
-      ),
+      cell: (m) => <OneLine className="max-w-80">{combinationLine(m.boardCombination)}</OneLine>,
+      sort: (m) => combinationLine(m.boardCombination),
+      priority: 3,
     },
-    { header: "lbs / MSF", cell: (m) => qty(m.lbsPerMsf), numeric: true },
-    { header: "Status", cell: (m) => <StatusBadge status={m.active ? "live" : "inactive"} /> },
+    {
+      header: "lbs / MSF",
+      cell: (m) => qty(m.lbsPerMsf),
+      sort: (m) => m.lbsPerMsf || null,
+      numeric: true,
+    },
+    {
+      header: "Status",
+      cell: (m) => <StatusBadge status={m.active ? "live" : "inactive"} />,
+      sort: (m) => (m.active ? 0 : 1),
+    },
     {
       header: "",
       cell: (m) => (

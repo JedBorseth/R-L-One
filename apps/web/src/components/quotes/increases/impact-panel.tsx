@@ -2,7 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import type { PriceIncrease, PriceIncreaseImpact } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, FactoryIcon, ScaleIcon, TrendingUpIcon } from "lucide-react";
-import { Code, EmptyMessage, Panel, StatCard } from "@/components/app/page";
+import { EmptyMessage, Panel, StatCard } from "@/components/app/page";
+import { CustomerLink } from "@/components/links";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -204,6 +205,7 @@ function CustomerImpact({
             <TableHeader>
               <TableRow>
                 <TableHead>Customer</TableHead>
+                <TableHead className="w-full">Name</TableHead>
                 <TableHead className="text-right">Increase</TableHead>
                 <TableHead className="text-right">Sales, 12 months</TableHead>
                 <TableHead className="text-right">Revenue increase</TableHead>
@@ -214,9 +216,9 @@ function CustomerImpact({
               {impact.rows.map((r) => (
                 <TableRow key={r.customerCode}>
                   <TableCell>
-                    <span className="font-medium">{r.customerName}</span>{" "}
-                    <Code className="text-muted-foreground">{r.customerCode}</Code>
+                    <CustomerLink code={r.customerCode} />
                   </TableCell>
+                  <TableCell className="font-medium">{r.customerName}</TableCell>
                   <TableCell className="text-right tabular-nums">{pctText(r.pct)}</TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatMoneyWhole(r.annualSales)}
@@ -232,7 +234,9 @@ function CustomerImpact({
             </TableBody>
             <TableFooter>
               <TableRow>
-                <TableCell className="font-medium">Total</TableCell>
+                <TableCell className="font-medium" colSpan={2}>
+                  Total
+                </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {/* A blended % needs sales to weigh by; with none it would read 0%. */}
                   {sales > 0 ? pctText(blended) : "—"}
