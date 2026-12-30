@@ -19,7 +19,7 @@ const page = (first: string, last: string) => `${first}\n${"same\n".repeat(20)}$
 
 let dir = "";
 const git = (...argv: Array<string>) => {
-  const done = gitIn(dir, "-c", "user.name=ZZ", "-c", "user.email=zz@example.com", ...argv);
+  const done = gitIn(dir, ...argv);
   assert.ok(done.ok, `git ${argv.join(" ")}: ${done.out} ${done.err}`);
   return done.out;
 };
@@ -37,7 +37,8 @@ const commit = (files: Record<string, string | null>) => {
 const branch = (name: string, from: string) => git("switch", "--quiet", "-c", name, from);
 /** Merge main into the current branch, giving these files these contents. */
 const mergeMain = (files: Record<string, string | null> = {}) => {
-  gitIn(dir, "merge", "--no-commit", "--no-ff", "main");
+  gitIn(dir, "merge", "--no-commit", "--no-ff", "main"); // exits 1 on a conflict
+  git("rev-parse", "--verify", "MERGE_HEAD");
   return commit(files);
 };
 const unseen = (tested: string, head: string) => notSeenByBrowserTests(dir, tested, head, "main");
@@ -45,6 +46,9 @@ const unseen = (tested: string, head: string) => notSeenByBrowserTests(dir, test
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "rl-one-pr-git-"));
   git("init", "--quiet", "--initial-branch=main");
+  // CI's runner has no name and email of its own, and git refuses to merge without them.
+  git("config", "user.name", "ZZ");
+  git("config", "user.email", "zz@example.com");
   commit({ [SCREEN]: page("top", "bottom"), [DOC]: "one\n", [migration(1)]: "SELECT 1;" });
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));

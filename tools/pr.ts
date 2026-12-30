@@ -483,7 +483,9 @@ const stack = (): never => {
     }
     say(`Building on ${name}: both change`);
     for (const file of clash) say(`  ${file}`);
-    tryGit("merge", "--no-commit", "--no-ff", other.headRefOid);
+    const merged = tryGit("merge", "--no-commit", "--no-ff", other.headRefOid);
+    if (!tryGit("rev-parse", "--verify", "--quiet", "MERGE_HEAD").ok)
+      refuse(1, ["git could not start the merge:", merged.err || merged.out]);
     for (const file of unmerged()) {
       const side = GENERATED.includes(file)
         ? "--ours"
