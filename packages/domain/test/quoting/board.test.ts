@@ -257,7 +257,7 @@ describe("resolve", () => {
     expect(r.warnings).toEqual(
       expect.arrayContaining([
         "Wax medium requires Vinamyl — added.",
-        "ZZ tape: US$25.00 per 1000 lineal ft — add to the quote separately.",
+        "ZZ tape: US$25.00 per 1000 lineal ft — add to the quote separately, or enter the sheet's size.",
       ]),
     );
   });

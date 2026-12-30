@@ -13,8 +13,9 @@ export function PiecesPerPallet({ inputs, onChange, readOnly }: QuoteFormProps<B
         title="Pallet"
         help={
           <p>
-            Goes on the item when the quote is converted: the job's pallet tickets and Pallets to
-            order count by it. It does not change the price.
+            Says how many pallets each quantity takes, and what a price per pallet comes to. It goes
+            on the item when the quote is converted: the job's pallet tickets and Pallets to order
+            count by it. It does not change the unit price.
           </p>
         }
       >

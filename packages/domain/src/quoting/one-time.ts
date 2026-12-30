@@ -1,5 +1,11 @@
 import { numOr, r2 } from "./common.ts";
-import type { BaseInputs, OneTimeCharge, OneTimeInput, QuoteEngine } from "./types.ts";
+import type {
+  BaseInputs,
+  OneTimeCharge,
+  OneTimeInput,
+  QuoteEngine,
+  ToolingStatus,
+} from "./types.ts";
 
 /**
  * Plates, dies and tooling billed once (docs/quoting.md, "Plates, dies and tooling"). The quote
@@ -19,6 +25,50 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 export const toConfirmIf = (v: unknown): { readonly toConfirm?: true } =>
   v === true ? { toConfirm: true } : {};
 
+/** The statuses a charge can carry, in the order they are offered, and what each prints. */
+export const TOOLING_STATUSES: ReadonlyArray<{
+  readonly value: ToolingStatus;
+  readonly label: string;
+  /** After the charge's name on the customer's copy. */
+  readonly printed: string;
+}> = [
+  { value: "estimated", label: "Estimated", printed: "estimated" },
+  { value: "on_file", label: "On file", printed: "on file" },
+  { value: "customer", label: "Customer supplies it", printed: "supplied by you" },
+  { value: "shared", label: "Shared cost", printed: "your share" },
+  { value: "one_time", label: "One-time", printed: "one-time charge" },
+];
+
+/** `{ status }` when a stored one is known, else nothing. */
+export const toolingStatusIf = (v: unknown): { readonly status?: ToolingStatus } => {
+  const found = TOOLING_STATUSES.find((s) => s.value === v);
+  return found ? { status: found.value } : {};
+};
+
+/** Tooling that exists already, RL's or the customer's: nothing to charge or have made. */
+export const isFreeTooling = (status: ToolingStatus | undefined): boolean =>
+  status === "on_file" || status === "customer";
+
+/**
+ * A charge's name as the customer's copy prints it: "Cutting die (estimated)". The copy says every
+ * one of them is one-time.
+ */
+export const oneTimePrintedLabel = (c: Pick<OneTimeCharge, "label" | "status">): string => {
+  const said = TOOLING_STATUSES.find((s) => s.value === c.status);
+  return said && said.value !== "one_time" ? `${c.label} (${said.printed})` : c.label;
+};
+
+/** What a charge comes to, for staff: "$250.00 one-time, estimated", "to be confirmed". */
+export const oneTimeAmountText = (
+  c: Pick<OneTimeCharge, "amount" | "toConfirm" | "status">,
+): string => {
+  const said = TOOLING_STATUSES.find((s) => s.value === c.status);
+  if (said && isFreeTooling(said.value)) return `${said.label.toLowerCase()}: no charge`;
+  const amount = c.toConfirm ? "to be confirmed" : `$${r2(c.amount).toFixed(2)} one-time`;
+  const extra = said && said.value !== "one_time" ? ` (${said.label.toLowerCase()})` : "";
+  return `${amount}${extra}, billed separately`;
+};
+
 /**
  * What a one-time charge is, from its own words: "Print plates", "Cutting die", anything else
  * tooling.
@@ -27,19 +77,22 @@ export const oneTimeKind = (label: string): OneTimeCharge["kind"] =>
   /plate/i.test(label) ? "plates" : /\bdie\b/i.test(label) ? "die" : "tooling";
 
 /**
- * A field's one-time charge: its amount, or "to be confirmed" when that is ticked; none when
- * neither.
+ * A field's one-time charge: its amount, "to be confirmed" when that is ticked, or $0 for
+ * tooling already on file or the customer's own; none when none of these.
  */
 export const oneTimeCharge = (
   charge: Pick<OneTimeCharge, "key" | "label" | "kind">,
   amount: number,
   toConfirm: boolean | undefined,
+  status?: ToolingStatus,
 ): ReadonlyArray<OneTimeCharge> =>
-  toConfirm
-    ? [{ ...charge, amount: 0, toConfirm: true }]
-    : amount > 0
-      ? [{ ...charge, amount }]
-      : [];
+  isFreeTooling(status)
+    ? [{ ...charge, amount: 0, ...toolingStatusIf(status) }]
+    : toConfirm
+      ? [{ ...charge, amount: 0, toConfirm: true, ...toolingStatusIf(status) }]
+      : amount > 0
+        ? [{ ...charge, amount, ...toolingStatusIf(status) }]
+        : [];
 
 /** Tolerant read of a stored list. */
 const readOneTime = (raw: unknown): ReadonlyArray<OneTimeInput> =>
@@ -51,6 +104,7 @@ const readOneTime = (raw: unknown): ReadonlyArray<OneTimeInput> =>
           label: typeof c.label === "string" ? c.label.slice(0, ONE_TIME_LABEL_MAX) : "",
           amount: Math.max(0, numOr(c.amount, 0)),
           ...toConfirmIf(c.toConfirm),
+          ...toolingStatusIf(c.status),
         }))
     : [];
 
@@ -62,6 +116,7 @@ const asCharges = (list: ReadonlyArray<OneTimeInput>): ReadonlyArray<OneTimeChar
       { key: `extra${i}`, label, kind: oneTimeKind(label) },
       r2(c.amount),
       c.toConfirm,
+      c.status,
     );
   });
 
@@ -81,3 +136,15 @@ export const withOneTimeCharges = <I extends BaseInputs>(
     return extra.length === 0 ? result : { ...result, oneTime: [...result.oneTime, ...extra] };
   },
 });
+
+/**
+ * The charges an order at break `qty` pays: those every break needs, and those of the process
+ * that break is made with (`OneTimeCharge.quantities`). All of them when the break is not known.
+ */
+export const oneTimeForQty = (
+  charges: ReadonlyArray<OneTimeCharge>,
+  qty: number | undefined,
+): ReadonlyArray<OneTimeCharge> =>
+  qty === undefined
+    ? charges
+    : charges.filter((c) => c.quantities === undefined || c.quantities.includes(qty));

@@ -3,6 +3,8 @@ import {
   type BoardResolution,
   CUSTOM_BOARD_TEXT,
   customBoardPart,
+  INSERT_CHARGE_TEXT,
+  insertChargeOf,
   STOCK_COST_TEXT,
 } from "../board.ts";
 import {
@@ -22,12 +24,21 @@ import {
   r4,
   roundUnitPrice,
 } from "../common.ts";
-import { oneTimeCharge, oneTimeKind, toConfirmIf } from "../one-time.ts";
+import { readJobPrint } from "../job-print.ts";
+import {
+  isFreeTooling,
+  oneTimeCharge,
+  oneTimeKind,
+  toConfirmIf,
+  toolingStatusIf,
+} from "../one-time.ts";
+import { outsideWorkPart } from "../price-extras.ts";
 import type {
   BaseInputs,
   CalcColumn,
   CalcResult,
   CalcRow,
+  JobPrint,
   OneTimeCharge,
   OrderSheet,
   QuoteDescription,
@@ -36,14 +47,9 @@ import type {
   SpecDraft,
   SpecPieceDraft,
   SpecRouteDraft,
+  ToolingStatus,
 } from "../types.ts";
-import {
-  coloursLabel,
-  coloursText,
-  INK_NAME_MAX,
-  MAX_PRINT_COLOURS,
-  type PrintInk,
-} from "./boxes/print.ts";
+import { coloursLabel, coloursText } from "./boxes/print.ts";
 
 /**
  * Custom (free-form) quote: rl-erp's round-1 costing engine (`legacy/js/calc.js`) and the custom
@@ -131,16 +137,15 @@ export interface CustomTooling {
   readonly billing: CustomToolingBilling;
   /** Billed separately, at a cost still to be confirmed. */
   readonly toConfirm?: true;
+  /** On file or the customer's own: nothing to charge, however it is billed. */
+  readonly status?: ToolingStatus;
 }
 
 /**
  * What the job prints. It says so on the customer's copy and on the item; the cost of printing
  * stays in the operations, extras (ink) and tooling (plates), as before.
  */
-export interface CustomPrint {
-  /** A row per colour, "" for one not named yet. Never empty: a plain job has no print. */
-  readonly inks: ReadonlyArray<PrintInk>;
-}
+export type CustomPrint = JobPrint;
 
 export interface CustomInputs extends BaseInputs {
   /** RSC, HSC, FOL, Tray, Die-cut, Pad, Partition, Display, Insert, Custom. */
@@ -153,6 +158,8 @@ export interface CustomInputs extends BaseInputs {
   readonly print?: CustomPrint;
   /** The number of the existing cutting die it runs on; left out when none is given. */
   readonly dieRef?: string;
+  /** Hand holes, recorded for the item; cutting them is one of the operations. */
+  readonly handHoles?: true;
   readonly board: ReadonlyArray<CustomBoardLine>;
   readonly ops: ReadonlyArray<CustomOp>;
   readonly extras: ReadonlyArray<CustomExtra>;
@@ -392,6 +399,9 @@ export const CUSTOM_FLUTE_ALLOW: Readonly<Record<string, number>> = {
   BC: 0.3125,
   CB: 0.3125,
 };
+/** Whether a blank suggestion has the flute's own allowance (else it takes C's). */
+export const customFluteListed = (flute: string): boolean =>
+  CUSTOM_FLUTE_ALLOW[flute.toUpperCase()] !== undefined;
 export const CUSTOM_GLUE_FLAP = 1.375;
 export const CUSTOM_BLANK_STYLES: ReadonlyArray<string> = ["RSC", "HSC", "FOL", "Tray"];
 
@@ -519,19 +529,6 @@ const normalizeExtra = (v: unknown): CustomExtra => {
   };
 };
 
-const normalizePrint = (v: unknown): CustomPrint | undefined => {
-  const inks = arr(isRecord(v) ? v.inks : undefined)
-    .filter(isRecord)
-    .slice(0, MAX_PRINT_COLOURS)
-    .map(
-      (k): PrintInk => ({
-        name: str(k.name).slice(0, INK_NAME_MAX),
-        kind: k.kind === "custom" ? "custom" : "stock",
-      }),
-    );
-  return inks.length > 0 ? { inks } : undefined;
-};
-
 const normalizeTooling = (v: unknown): CustomTooling => {
   const o = isRecord(v) ? v : {};
   return {
@@ -539,6 +536,7 @@ const normalizeTooling = (v: unknown): CustomTooling => {
     cost: num(o.cost),
     billing: o.billing === "amortize" || o.billing === "absorb" ? o.billing : "separate",
     ...toConfirmIf(o.toConfirm),
+    ...toolingStatusIf(o.status),
   };
 };
 
@@ -664,6 +662,8 @@ export interface CustomBreak {
   readonly sheets: number;
   readonly sqft: number;
   readonly boardCost: number;
+  /** The suppliers' insert charges on the lines that ask for them, CAD. */
+  readonly insertCost: number;
   readonly labourHrs: number;
   readonly crewHrs: number;
   readonly labourCost: number;
@@ -688,6 +688,8 @@ export interface CustomBreak {
     readonly source: CustomCostSource;
     readonly perMSF: number | null;
     readonly setup: number;
+    /** The supplier's insert charge on this line, CAD; not in `cost`. */
+    readonly insert: number;
     readonly cost: number;
     readonly sqft: number;
     readonly msf: number;
@@ -725,12 +727,14 @@ export const customBreak = (
     const sqft = sheets * sqftOf(ln.sheetW, ln.sheetL);
     const c = customLineSheetCost(ln, ctx, sqft / 1000);
     const setup = sheets > 0 ? c.setup : 0;
+    const insert = c.source === "book" ? insertChargeOf(c.resolution, sheets * c.costPerSheet) : 0;
     return {
       sheets,
       costPerSheet: c.costPerSheet,
       source: c.source,
       perMSF: c.perMSF,
       setup,
+      insert,
       cost: sheets * c.costPerSheet + setup,
       sqft,
       msf: sqft / 1000,
@@ -740,6 +744,7 @@ export const customBreak = (
   const sheetsByLine = lines.map((l) => l.sheets);
   const sheets = sheetsByLine.reduce((a, b) => a + b, 0);
   const boardCost = lines.reduce((a, l) => a + l.cost, 0);
+  const insertCost = lines.reduce((a, l) => a + l.insert, 0);
   const sqft = lines.reduce((a, l) => a + l.sqft, 0);
 
   const opsDetail = I.ops.map((op) => {
@@ -769,6 +774,7 @@ export const customBreak = (
   let toolAbsorb = 0;
   let toolingSeparate = 0;
   for (const t of I.tooling) {
+    if (isFreeTooling(t.status)) continue;
     if (t.billing === "amortize") toolAmort += t.cost;
     else if (t.billing === "absorb") toolAbsorb += t.cost;
     else if (!t.toConfirm) toolingSeparate += t.cost;
@@ -778,8 +784,9 @@ export const customBreak = (
   const freightCost = I.freight.billing === "include" ? I.freight.cost : 0;
   const freightSeparate = I.freight.billing === "include" ? 0 : I.freight.cost;
 
-  const totalCost = boardCost + labourCost + overheadCost + extrasCost + toolingCost + freightCost;
-  const marginBase = boardCost + labourCost + overheadCost + extrasMarkup;
+  const totalCost =
+    boardCost + insertCost + labourCost + overheadCost + extrasCost + toolingCost + freightCost;
+  const marginBase = boardCost + insertCost + labourCost + overheadCost + extrasMarkup;
   const passThrough = extrasPass + toolAmort + freightCost;
 
   let calcPrice = qty > 0 ? marginBase / (1 - margin) + passThrough : 0;
@@ -798,6 +805,7 @@ export const customBreak = (
     sheets,
     sqft: r2(sqft),
     boardCost: r2(boardCost),
+    insertCost: r2(insertCost),
     labourHrs: r2(labourHrs),
     crewHrs: r2(crewHrs),
     labourCost: r2(labourCost),
@@ -868,6 +876,16 @@ const ROWS: ReadonlyArray<CalcRow> = [
   { key: "separate", label: "Billed separately", fmt: "money" },
 ];
 
+/** The rows, with the insert charge under the board when a line has one. */
+const rowsOf = (columns: ReadonlyArray<CalcColumn>): ReadonlyArray<CalcRow> =>
+  columns.some((c) => c.values.insertCharge)
+    ? ROWS.flatMap((r) =>
+        r.key === "boardCost"
+          ? [r, { key: "insertCharge", label: INSERT_CHARGE_TEXT, fmt: "money" as const }]
+          : [r],
+      )
+    : ROWS;
+
 const lineName = (ln: CustomBoardLine, i: number) => ln.desc || `Board line ${i + 1}`;
 
 /**
@@ -934,6 +952,7 @@ const columnValues = (b: CustomBreak): Record<string, number | string | null> =>
     labourHrs: b.labourHrs,
     crewHrs: b.crewHrs,
     boardCost: b.boardCost,
+    ...(b.insertCost > 0 ? { insertCharge: b.insertCost } : {}),
     labourCost: b.labourCost,
     overheadCost: b.overheadCost,
     extrasCost: b.extrasCost,
@@ -1024,6 +1043,16 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
     else if (!R.workcenters.some((w) => w.key === op.workcenterId)) {
       warnings.push(`${name}: work centre "${op.workcenterId}" is not in the rate table.`);
     }
+    const w = R.workcenters.find((x) => x.key === op.workcenterId);
+    if (w?.kind === "outside" && !w.outsideProcessCode) {
+      warnings.push(
+        `${name}: ${w.name} is outside work with no outside process, so a won quote's step is made here. Set its process on Quoting rates.`,
+      );
+    } else if (w?.kind === "outside" && !w.machineCode) {
+      warnings.push(
+        `${name}: ${w.name} has an outside process but no RL One machine, so a won quote's route leaves the step off. Set its machine on Quoting rates.`,
+      );
+    }
     if (op.basis === "sheets" && !I.board.length) {
       warnings.push(`${name}: counted per sheet, but the quote has no board lines.`);
     }
@@ -1050,6 +1079,7 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
         { key: `tooling${i}`, label: t.desc || "Tooling", kind: oneTimeKind(t.desc) },
         r2(t.cost),
         t.toConfirm,
+        t.status,
       ),
     );
   });
@@ -1101,7 +1131,7 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
 
   return {
     columns,
-    rows: ROWS,
+    rows: rowsOf(columns),
     summary,
     warnings: [...new Set(warnings)],
     nearBreaks: [],
@@ -1136,6 +1166,7 @@ const describe = (I: CustomInputs, ctx: QuotingContext): QuoteDescription => {
       [words, dims ? `${dimText.replace(/ ID$/, "")} in (inside)` : ""].filter(Boolean).join(" · "),
       ...(material.length ? [`Material: ${material.join("; ")}`] : []),
       ...(I.print ? [`Printed ${coloursText(I.print.inks.length, I.print.inks)}`] : []),
+      ...(I.handHoles ? ["With hand holes"] : []),
       ...(I.dieRef ? ["Uses your existing cutting die"] : []),
     ].filter(Boolean),
     boardLabel: labels.length ? labels.join("; ") : null,
@@ -1272,6 +1303,7 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
     ...(share ? { layout: share.layout } : {}),
     dieCut,
     ...(I.dieRef ? { dieRef: I.dieRef } : {}),
+    ...(I.handHoles ? { handHoles: "full_cut" as const } : {}),
     printed: I.print !== undefined,
     colours: I.print?.inks.length ?? 0,
     ...(I.print ? { inks: I.print.inks, printMethod: "flexo" as const } : {}),
@@ -1281,6 +1313,7 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
     route,
     sheets: orderSheets,
     jobNotes: notes,
+    ...outsideWorkPart(I.extras),
     ...(kit
       ? { kit: { pieces, route: route.filter((_, k) => I.ops[k]?.basis !== "sheets") } }
       : {}),
@@ -1322,7 +1355,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomInputs => {
       : null;
   const freight = isRecord(raw.freight) ? raw.freight : {};
   const columns = normalizeColumns(raw.columns, d.columns);
-  const print = normalizePrint(raw.print);
+  const print = readJobPrint(raw.print);
   const dieRef = str(raw.dieRef).trim();
   return {
     columns: { mode: "qty", values: columns.values },
@@ -1335,6 +1368,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomInputs => {
     blank,
     ...(print ? { print } : {}),
     ...(dieRef ? { dieRef } : {}),
+    ...(raw.handHoles === true ? { handHoles: true as const } : {}),
     board: Array.isArray(raw.board) ? raw.board.map(normalizeLine) : d.board,
     ops: arr(raw.ops).map(normalizeOp),
     extras: arr(raw.extras).map(normalizeExtra),

@@ -197,6 +197,25 @@ describe("blank sizes from inside sizes and the flute allowances", () => {
   });
 });
 
+describe("a flute the allowance table doesn't have", () => {
+  const A_FLUTE = { ...C_SW, flute: "A" };
+  const warned = (board: BoardSpec, c = ctx) =>
+    slottedEngine
+      .calc(slottedEngine.normalize({ ...slottedEngine.defaults(c), board }, c), c)
+      .warnings.filter((w) => w.includes("isn't in the flute allowances"));
+  it("warns that another's is used, until it is added on Quoting rates", () => {
+    expect(warned(A_FLUTE)).toEqual([expect.stringMatching(/^A flute .* uses C's/)]);
+    expect(warned(C_SW)).toEqual([]);
+    const added = makeCtx({
+      rates: { ...RATES, allow: { A: { l: 0.25, w: 0.25, d: 0.5, cal: 0.19 } } },
+    });
+    expect(warned(A_FLUTE, added)).toEqual([]);
+  });
+  it("reads a double wall flute either way round", () => {
+    expect(warned({ ...C_SW, wall: "DW", flute: "CB" })).toEqual([]);
+  });
+});
+
 describe("corrugator scores and slotter panels (order only)", () => {
   it("RSC: flap – depth – flap rounded on the running total; glue tab | W | L | W | L", () => {
     const g = geometry(slotted());
@@ -470,13 +489,13 @@ describe("a full price column", () => {
     expect(big?.orderSheets[0]).toMatchObject({ sheetsNet: 1000, sheets: 1030 });
   });
   it("100 boxes is a small run", () => {
-    // 1,200 sq ft < 5,000: tier at 5 MSF ($600, no set-up charge) × 1.2; waste 1.2;
-    // material 720 × 12 / 1000 × 1.2 = 10.368; handling (32 ECT = heavy) $40 ÷ 100 = 0.40;
-    // set-up $50 × 1.25 ÷ 100 = 0.625; AOpack 0.20. Cost 11.593.
-    expect(small?.values.material).toBeCloseTo(10.368, 9);
+    // 1,200 sq ft < 5,000: the supplier's own small-order price, $600 and a $25 set-up; waste 1.2;
+    // material 600 × 12 / 1000 × 1.2 + 25 ÷ 100 = 8.89; handling (32 ECT = heavy) $40 ÷ 100 = 0.40;
+    // set-up $50 × 1.25 ÷ 100 = 0.625; AOpack 0.20. Cost 10.115.
+    expect(small?.values.material).toBeCloseTo(8.89, 9);
     expect(small?.values.handling).toBeCloseTo(0.4, 9);
     expect(small?.values.setup).toBeCloseTo(0.625, 9);
-    expect(small?.costPerPc).toBeCloseTo(11.593, 9);
+    expect(small?.costPerPc).toBeCloseTo(10.115, 9);
   });
   it("printing: set-up per colour, ink by coverage, % of material on the price, plates one-time", () => {
     const p = slottedEngine.calc(
@@ -510,7 +529,7 @@ describe("a full price column", () => {
     expect(b?.pricePerPc).toBeCloseTo(7.81 / 0.6, 9);
     expect(b?.marginPct).toBeCloseTo(40, 9);
     expect(s?.values.gp).toBe(30);
-    expect(s?.pricePerPc).toBeCloseTo(11.593 / 0.7, 9);
+    expect(s?.pricePerPc).toBeCloseTo(10.115 / 0.7, 9);
     expect(g.columns.map((c) => c.gpPct)).toEqual(g.columns.map((c) => c.values.gp));
   });
   it("per-break gross profits survive a save and are clamped like the quote's", () => {

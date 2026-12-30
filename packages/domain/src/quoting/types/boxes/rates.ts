@@ -96,7 +96,7 @@ export interface BoxesRates {
    */
   readonly bundleQtyFolded: number;
   readonly bundleQtyFlat: number;
-  /** Per-flute allowances (E, F, B, C, EB, BC). */
+  /** Per-flute allowances: E, F, B, C, EB, BC, and any added on Quoting rates. */
   readonly allow: Readonly<Record<string, FluteAllowance>>;
   readonly printSetupMinPerColour: number;
   /** $ of ink per 1,000 sq ft printed, per colour, at 100% coverage. */
@@ -184,6 +184,8 @@ export const defaultBoxesRates = (): BoxesRates => ({
       basis: "sheet",
       smallSetupX: 1,
     }),
+    // No rate until staff enter one: a quote on it is warned, not priced on a made-up figure.
+    machine("handfed", "Handfed die cutter", { noBen: true, basis: "sheet", smallSetupX: 1 }),
     machine("stapling", "Stapling", { wages: 30, hydro: 1, setupHrs: 0.1, pcsPerHr: 250 }),
     machine("tbd", "TBD", { pcsPerHr: 1 }),
   ],

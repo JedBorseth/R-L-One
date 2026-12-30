@@ -30,6 +30,7 @@ kitted). Needs `estimating.edit` (Sales / CSR, Order desk, Quoting, Manager, Adm
    length**, **Inside width**, **Inside depth** (the sleeve's height) and **Glue tab**. The
    inner starts at the outer's size ("the outer's size until you change it"); change any of its
    sizes and it has its own. **Same as the outer** puts it back.
+   Tick **Hand holes** under **Box** when it has them: they are cut in both pieces, on the Jumbo.
 4. Pick each piece's board. Type **Your $/MSF** to price a board yourself.
 5. Check the **Laminating** figures: crew, rate, set-up, speed, glue and spoilage.
 6. Set the quantities and prices, and **Save**.
@@ -79,12 +80,36 @@ cutting** (both types):
 
 1. Pick the **Die cutter**: Rotary, Jumbo or Flatbed. Flatbed also asks how hard the **Hand
    stripping** is, 0 (none) to 4.
-2. Type the **Customer's existing die** number (no charge), or what the **New die (one-time)**
+2. **Number out on the die** is how many laminated pieces one stroke cuts: 1 unless you change it.
+   More out means fewer strokes, so less cutting time in the price. It doesn't change the sheets:
+   type a blank that carries them if the pieces are laminated together.
+3. Type the **Customer's existing die** number (no charge), or what the **New die (one-time)**
    costs. Tick **To be confirmed** when you don't know yet.
 
-One laminated piece is cut to a stroke, at the cutter's double-wall speed from the Boxes card on
+It is cut at the cutter's double-wall speed from the Boxes card on
 [Quoting rates](quoting-rates.md). Set-up, running and stripping go in the price; the die is billed
 once, on a line of its own. Converting adds the die-cutting steps after laminating.
+
+**Another process for larger quantities** runs the bigger quantities on another cutter with its own
+die ([Quote editor](quote-editor.md)).
+
+## Gluing the joint
+
+Under **Gluing the joint**, tick **Glue the joint** and pick the **Gluing difficulty**, 1 to 4. It
+prices the gluer from the Boxes card on [Quoting rates](quoting-rates.md), and converting adds the
+gluing step last.
+
+## A box too big for one sheet
+
+Tick **Joined from two sheets** on each piece (or layer) that takes two sheets. Its blank is halved,
+two are bought for each box, and both joints are glued. When only one piece is in two, its two
+sheets are laid on the other's one. Converting a **Laminated** quote gives the item two sleeves a
+box, so Board to order buys enough.
+
+## The customer's own board
+
+Tick **Customer supplies the board** on a piece or layer to leave its board out of the price. The
+copy says "supplied by you", and the item names no board for it.
 
 ## Good to know
 
@@ -100,7 +125,8 @@ once, on a line of its own. Converting adds the die-cutting steps after laminati
 - Quotes saved before the inner had its own size keep pricing the inner at the outer's size
   until you change it.
 - Converting a won **Custom laminated** quote makes a kit of an item per layer, each with the
-  blank, its board and any machine step; laminating is the kit's own step.
+  blank, its board and any machine step; laminating is the kit's own step. When layer 1 is printed
+  its item has the print colours; the other layers' items are plain.
 
 ## Related
 

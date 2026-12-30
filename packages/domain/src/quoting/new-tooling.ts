@@ -1,5 +1,5 @@
 import type { QuoteTypeId } from "../Quote.ts";
-import { oneTimeKind } from "./one-time.ts";
+import { isFreeTooling, oneTimeKind } from "./one-time.ts";
 import type { CustomInputs } from "./types/custom.ts";
 import type { BaseInputs, OneTimeCharge } from "./types.ts";
 
@@ -27,6 +27,7 @@ export const chargedTooling = (
   for (const c of oneTime) if (c.toConfirm || c.amount > 0) kinds.add(c.kind);
   if (quoteType === "custom") {
     for (const t of (inputs as CustomInputs).tooling ?? []) {
+      if (isFreeTooling(t.status)) continue;
       if (t.toConfirm || t.cost > 0) kinds.add(oneTimeKind(t.desc));
     }
   }

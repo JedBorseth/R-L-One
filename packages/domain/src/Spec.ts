@@ -181,6 +181,8 @@ const SpecDesignFields = {
   innerBlankWidth16ths: Sixteenths,
   innerBlankLength16ths: Sixteenths,
   innerCrossScores16ths: Scores,
+  /** Sleeves glued in one box: 2 when it is joined from two sheets, each half with its own. */
+  innerPieces: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 12 })),
   /** The sleeve's board, bought for the job (a grade from one supplier)... */
   innerSupplierMaterialId: Schema.NullOr(RowId),
   /** ...or cut from a stock sheet. */

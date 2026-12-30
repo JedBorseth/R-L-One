@@ -13,6 +13,8 @@ const LIMITS: ReadonlyArray<{
 }> = [
   { key: "minDeckle", label: "Min width (in)" },
   { key: "minChop", label: "Min length (in)" },
+  { key: "maxDeckle", label: "Max width (in)" },
+  { key: "maxChop", label: "Max length (in)" },
   { key: "maxScores", label: "Max scores", int: true },
   { key: "minScoreGap", label: "Min score gap (in)" },
 ];
@@ -29,8 +31,8 @@ export const withLimit = (g: DraftGrade, key: LimitKey, value: number | null): D
 
 /**
  * What the supplier can run in each grade (OrderlineBOX Adjust Material Prices, PCKm011): the
- * smallest sheet across and along the corrugator, the most scores on a sheet and the least gap
- * between scores. Blank is no limit. A quote whose sheet is under a minimum gets a warning.
+ * smallest and largest sheet across and along the corrugator, the most scores on a sheet and the least gap
+ * between scores. Blank is no limit. A quote whose sheet is outside a limit gets a warning.
  */
 export function GradeLimits({
   body,

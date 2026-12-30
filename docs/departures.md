@@ -5372,3 +5372,47 @@ same. The metric roll weights on the sheeter's quote stay in kilograms: they are
 
 Why: every other weight in RL One is in pounds, and a weight typed in the wrong unit puts a load out
 by half (audit gap M-18, approved 2026-12-29).
+
+## A small run is priced at the supplier's own small-order price
+
+**rl-erp** priced the board of any run under 5,000 sq ft at the 5 MSF price plus 20%, whatever the
+supplier's list said, and raised a typed $/MSF by the same 20%.
+
+**RL One** uses the supplier's own small-order price and per-order set-up charge when its price book
+has one. Only a book with neither falls back to the 5 MSF price plus the percentage on Setup ›
+Quoting rates. A typed $/MSF is used as typed. The quote's **Small-run board price** row says which
+rule priced it. [quoting.md](quoting.md), "Small runs".
+
+Why: the suppliers' lists already charge more for small orders, so the 20% charged for it twice or
+hid the real set-up charge (quoting audit, 2026-12-30). `smallBoardPrice`.
+
+## Breaks by MSF round up
+
+**rl-erp** priced the box types, partitions and roll stock sheets by sq ft as well as by quantity,
+and rounded a band's quantity up. RL's written costing process rounds it down.
+
+**RL One** prices every type by quantity or by MSF band, starting from the bands on
+Setup › Quoting rates (5, 10, 25, 50 and 100 MSF, after a small-run column), and rounds each band's
+quantity up. Decided 2026-12-30 (owner delegated the choice): a band's quantity always reaches the
+band its price is for, because an order one piece short is billed by the supplier at the dearer
+band. [quoting.md](quoting.md), "Breaks by MSF"; `withMsfBands`, `settings.msfBands`.
+
+## A supplier's insert charge is added when a quote ticks it
+
+**rl-erp** kept each price book's insert charge (a % with a minimum an order) and added it to nothing.
+
+**RL One** adds it to a quote when **Add the supplier's insert charge** is ticked under Board prices.
+It is off by default, and shows as its own row in the costing. Decided 2026-12-30 (owner delegated
+the choice): nothing on file says when the suppliers charge it, so whoever prices the quote decides,
+rather than RL One guessing a rule. Accounts or purchasing can say if it should be automatic, and
+for which orders. [quoting.md](quoting.md), "Board prices by supplier"; `insertChargeOf`.
+
+## A quote can be priced by the hour
+
+**The old system** and **rl-erp** price by a margin on cost.
+
+**RL One** also shows what each break earns an hour over board and bought-in cost, and can price a
+quote to a target $ an hour instead of a margin. The margin then follows, and the approval rules
+still read it.
+
+Why: RL prices die cut work to an hourly rate as well as to a margin (quoting audit, 2026-12-30). [quoting.md](quoting.md), "Price an hour"; `withHourlyRate`.

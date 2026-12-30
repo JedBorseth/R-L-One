@@ -1,7 +1,11 @@
 import {
+  DIE_CUTTERS,
+  type DieProcess,
   LAMINATION_DIE_CUTTERS,
   type LaminationDieCut,
+  laminationNumberOut,
   newLaminationDieCut,
+  strippedByHand,
 } from "@rl-one/domain/quoting";
 import {
   CheckChip,
@@ -12,7 +16,8 @@ import {
   Segmented,
   TextInput,
 } from "../fields.tsx";
-import { ToConfirm, withToConfirm } from "../to-confirm.tsx";
+import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
+import { DieProcessesFields } from "./die-processes-fields.tsx";
 
 const CUTTERS = (
   Object.keys(LAMINATION_DIE_CUTTERS) as ReadonlyArray<LaminationDieCut["machine"]>
@@ -26,9 +31,14 @@ const STRIPPING = ["0", "1", "2", "3", "4"].map((value) => ({ value, label: valu
 export function LaminationDieCutSection({
   value,
   onChange,
+  processes,
+  onProcessesChange,
 }: {
   readonly value: LaminationDieCut | undefined;
   readonly onChange: (value: LaminationDieCut | undefined) => void;
+  /** The process its larger quantities run on (`DieProcessesFields`). */
+  readonly processes: ReadonlyArray<DieProcess> | undefined;
+  readonly onProcessesChange: (value: ReadonlyArray<DieProcess> | undefined) => void;
 }) {
   const set = (patch: Partial<LaminationDieCut>) => value && onChange({ ...value, ...patch });
   return (
@@ -37,9 +47,10 @@ export function LaminationDieCutSection({
       hint="after it is laminated"
       help={
         <p>
-          The laminated piece goes through a die cutter, one to a stroke, at the machine's
-          double-wall speed from the Boxes rates. A new die is billed as its own line; with the
-          customer's existing die there is no die charge.
+          The laminated piece goes through a die cutter at the machine's double-wall speed from the
+          Boxes rates, as many to a stroke as the die has out. The sheet sizes stay each piece's
+          own: the number out only sets how many strokes the job takes. A new die is billed as its
+          own line; with the customer's existing die there is no die charge.
         </p>
       }
     >
@@ -60,7 +71,7 @@ export function LaminationDieCutSection({
                 onChange={(machine) => set({ machine })}
               />
             </QField>
-            {value.machine === "flatbed" && (
+            {strippedByHand(value.machine) && (
               <QField label="Hand stripping, 0 none to 4 hardest">
                 <Segmented
                   label="Stripping difficulty"
@@ -70,6 +81,17 @@ export function LaminationDieCutSection({
                 />
               </QField>
             )}
+            <NumberInput
+              label="Number out on the die"
+              className="w-40"
+              min={1}
+              value={value.numberOut ?? 1}
+              onChange={(v) => {
+                const { numberOut: _, ...rest } = value;
+                const out = laminationNumberOut({ numberOut: v ?? 1 });
+                onChange(out > 1 ? { ...rest, numberOut: out } : rest);
+              }}
+            />
           </div>
           <FieldGrid cols={3}>
             <TextInput
@@ -84,19 +106,24 @@ export function LaminationDieCutSection({
                   label="New die (one-time)"
                   prefix="$"
                   min={0}
-                  disabled={value.die.toConfirm === true}
+                  disabled={hasNoAmount(value.die)}
                   value={value.die.cost}
                   onChange={(cost) => set({ die: { ...value.die, cost: cost ?? 0 } })}
                 />
-                <ToConfirm
+                <ToolingStateFields
                   what="New die"
-                  className="self-end pb-2"
-                  checked={value.die.toConfirm === true}
-                  onChange={(on) => set({ die: withToConfirm(value.die, on) })}
+                  className="self-end"
+                  value={value.die}
+                  onChange={(state) => set({ die: withToolingState(value.die, state) })}
                 />
               </>
             )}
           </FieldGrid>
+          <DieProcessesFields
+            value={processes}
+            cutters={DIE_CUTTERS}
+            onChange={onProcessesChange}
+          />
         </>
       )}
     </QuoteSection>

@@ -1,4 +1,6 @@
+import { CUSTOMER_BOARD_TEXT } from "../../board.ts";
 import { inchesText, intText, num, sheetOrder } from "../../common.ts";
+import { isFreeTooling } from "../../one-time.ts";
 import type {
   CalcColumn,
   OrderSheet,
@@ -8,7 +10,17 @@ import type {
   SpecRouteDraft,
 } from "../../types.ts";
 import { boxGeometry, money, orderLineText, quoteMachines, scoreText } from "./calc.ts";
-import { BOX_STYLES, boxType, cutFromStock, FLAP_STYLES, hasJoint, isDw } from "./geometry.ts";
+import {
+  BOX_STYLES,
+  boxType,
+  cutFromStock,
+  DIE_CUTTER_LABELS,
+  FLAP_STYLES,
+  hasJoint,
+  isDw,
+  pricesPrint,
+  strippedByHand,
+} from "./geometry.ts";
 import { applyStyle, type BoxesInputs, difficultyOf } from "./inputs.ts";
 import { coloursLabel, coloursText, inkNamesText, printColours } from "./print.ts";
 import type { BoxesRates } from "./rates.ts";
@@ -52,11 +64,11 @@ export const describeBoxes = (
     );
   }
   if (st.dieCut) {
-    lines.push(
-      `${{ rotary: "Rotary", jumbo: "Jumbo", flatbed: "Flatbed" }[inp.dcMachine]} die cut`,
-    );
+    lines.push(`${DIE_CUTTER_LABELS[inp.dcMachine]} die cut`);
   }
-  lines.push(`Board: ${boardLabel}`);
+  if (g.blanks > 1) lines.push("Made in two pieces, joined");
+  lines.push(`Board: ${boardLabel}${inp.boardSupplied ? ", supplied by you" : ""}`);
+  const priced = pricesPrint(inp);
   const colours = printColours(inp.print);
   const inks = inp.print.inks;
   const coverage = `${num(inp.print.coverage)}% coverage`;
@@ -64,11 +76,11 @@ export const describeBoxes = (
     ? `Printed ${coloursText(colours, inks)} (${coverage})`
     : `Printed ${coloursText(colours)}, ${coverage}`;
   if (st.dieCut) {
-    if (inp.dcPrinted && inp.dcMachine !== "flatbed") lines.push(printedText);
+    if (inp.dcPrinted && !strippedByHand(inp.dcMachine)) lines.push(printedText);
     if (inp.machines.gluing) lines.push("Glued");
     if (inp.die.existingId) lines.push("Uses your existing cutting die");
   } else if (inp.machines.jumboprint) {
-    lines.push(st.print ? printedText : "Printed");
+    lines.push(priced ? printedText : "Printed");
   }
   // The sheet we buy and how many come out of it are ours, not the customer's: the quote's
   // Sheets to order shows them to staff, and the copy leaves them off.
@@ -85,7 +97,7 @@ export const describeBoxes = (
   if (inp.style === "pad" && inp.band) lines.push("Counted and banded");
   // As the spec counts them (boxesToSpec): a die cut box prints on its cutter, else on the Jumbo.
   const printed = st.dieCut
-    ? inp.dcPrinted && inp.dcMachine !== "flatbed"
+    ? inp.dcPrinted && !strippedByHand(inp.dcMachine)
     : !!inp.machines.jumboprint;
   return {
     title,
@@ -93,8 +105,8 @@ export const describeBoxes = (
     dimsAre,
     lines,
     boardLabel,
-    colours: printed ? (st.print ? colours : 1) : 0,
-    ...(printed && st.print && inks ? { inks } : {}),
+    colours: printed ? (priced ? colours : 1) : 0,
+    ...(printed && priced && inks ? { inks } : {}),
   };
 };
 
@@ -111,6 +123,7 @@ export const BOX_ROUTE_ORDER: ReadonlyArray<string> = [
   "jumboprint",
   "rotary",
   "flatbed",
+  "handfed",
   "laminator",
   "stapling",
   "gluing",
@@ -143,9 +156,10 @@ export const boxesToSpec = (
     column.key === "small" || (inp.columns.mode === "qty" && qty * g.sqftBox < R.smallSqft);
   const useSmall = small && g.smallLine !== null;
   const diff = difficultyOf(inp);
-  const colours = st.print ? printColours(inp.print) : 0;
-  const inks = st.print ? inp.print.inks : undefined;
-  const dcPrinted = st.dieCut && inp.dcPrinted && inp.dcMachine !== "flatbed";
+  const colours = pricesPrint(inp) ? printColours(inp.print) : 0;
+  const inks = pricesPrint(inp) ? inp.print.inks : undefined;
+  const byHand = strippedByHand(inp.dcMachine);
+  const dcPrinted = st.dieCut && inp.dcPrinted && !byHand;
   const M = quoteMachines(inp, R, ctx.settings);
 
   // Route: each ticked machine in floor order (rl-erp round 22: cut / print first, glue last),
@@ -167,14 +181,15 @@ export const boxesToSpec = (
       machineKey: m.key,
       label,
       setupMinutes: Math.round(num(m.setupHrs) * 60 * setupX * 10) / 10,
+      // Boxes an hour: a box of two sheets runs two blanks.
       runPerHour: cutter
         ? num(m.pcsPerHr)
-        : Math.round((num(m.pcsPerHr) / (m.key === "gluing" ? diff : 1)) * 100) / 100,
+        : Math.round((num(m.pcsPerHr) / (m.key === "gluing" ? diff : 1) / g.blanks) * 100) / 100,
       basis: cutter || m.basis === "sheet" ? "sheets" : "pieces",
       operators: 1,
       machineCode: m.machineCode ?? null,
     });
-    if (cutter && inp.dcMachine === "flatbed" && inp.stripDiff > 0) {
+    if (cutter && byHand && inp.stripDiff > 0) {
       route.push({
         machineKey: "stripping",
         label: `Hand strip waste (difficulty ${inp.stripDiff})`,
@@ -204,7 +219,11 @@ export const boxesToSpec = (
   );
 
   const notes: Array<string> = [];
-  notes.push(`${st.title}: ${d.lines[0] ?? ""}`, `Board: ${boardLabel || "—"}`);
+  notes.push(
+    `${st.title}: ${d.lines[0] ?? ""}`,
+    `Board: ${boardLabel || "—"}${inp.boardSupplied ? ` (${CUSTOMER_BOARD_TEXT})` : ""}`,
+  );
+  if (g.blanks > 1) notes.push(`Each ${st.one} is joined from ${g.blanks} blanks`);
   if (st.dieCut) notes.push("Final die layout and number up come from the ArtiosCAD drawing");
   if (st.padSheet) {
     const lay = g.layout;
@@ -243,7 +262,7 @@ export const boxesToSpec = (
   );
   if (os.sheets > 0) {
     notes.push(
-      `Order: ${intText(os.sheets)} sheets ${orderLineText(line)} ${os.oversPct > 0 ? ` (${intText(os.sheetsNet)} + ${os.oversPct}% overs)` : ""}${
+      `${inp.boardSupplied ? "The customer sends" : "Order"}: ${intText(os.sheets)} sheets ${orderLineText(line)} ${os.oversPct > 0 ? ` (${intText(os.sheetsNet)} + ${os.oversPct}% overs)` : ""}${
         os.scores ? ` · scored ${os.scores}` : ""
       }`,
     );
@@ -256,7 +275,11 @@ export const boxesToSpec = (
     notes.push(
       inp.die.existingId
         ? `Die: ${inp.die.existingId}`
-        : `Die: new die needed${num(inp.die.cost) > 0 && !inp.die.toConfirm ? ` (quoted ${money(num(inp.die.cost))})` : ""}`,
+        : isFreeTooling(inp.die.status)
+          ? inp.die.status === "customer"
+            ? "Die: the customer's own, to come from them"
+            : "Die: on file, its number still to be entered"
+          : `Die: new die needed${num(inp.die.cost) > 0 && !inp.die.toConfirm ? ` (quoted ${money(num(inp.die.cost))})` : ""}`,
     );
   }
   if (inp.style === "pad" && inp.band) notes.push("Count and band");
@@ -324,8 +347,9 @@ export const boxesToSpec = (
     printed,
     colours: printed ? Math.max(1, colours) : 0,
     ...(printed && inks ? { inks } : {}),
-    board: inp.board,
+    board: inp.boardSupplied ? null : inp.board,
     boardLabel,
+    ...(g.blanks > 1 ? { piecesPerUnit: g.blanks } : {}),
     route,
     sheets: [os],
     jobNotes: notes,

@@ -7,7 +7,7 @@ import {
   truckLoad,
   wholeBundles,
 } from "../../pallet.ts";
-import { allowanceOf, type Blank, hasJoint } from "./geometry.ts";
+import { allowanceOf, type Blank, blanksPerBox, hasJoint } from "./geometry.ts";
 import type { BoxesInputs } from "./inputs.ts";
 import type { BoxesRates } from "./rates.ts";
 
@@ -34,13 +34,14 @@ export interface ShippedPiece extends Size2 {
  */
 export const shippedPiece = (inp: BoxesInputs, blank: Blank, R: BoxesRates): ShippedPiece => {
   const cal = num(allowanceOf(inp, R).cal);
+  const pieces = blanksPerBox(inp);
   if (hasJoint(inp, blank)) {
     const l = blank.panels
       ? blank.panels.L + blank.panels.W
-      : Math.max(0, (blank.l - num(inp.glueTab)) / 2);
+      : Math.max(0, ((blank.l - num(inp.glueTab)) * pieces) / 2);
     return { w: blank.w, l, folded: true, thickness: 2 * cal };
   }
-  return { w: blank.w, l: blank.l, folded: false, thickness: cal };
+  return { w: blank.w, l: blank.l, folded: false, thickness: pieces * cal };
 };
 
 /**

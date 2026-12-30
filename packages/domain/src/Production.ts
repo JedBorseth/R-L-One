@@ -875,6 +875,8 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
       blankWidth16ths: Schema.Int,
       blankLength16ths: Schema.Int,
       crossScores16ths: Schema.Array(Schema.Int),
+      /** Sleeves glued in one box. */
+      piecesPerBox: Schema.Int,
     }),
   ),
   /** Board and material issued to the job so far, net of returns (not ink). */

@@ -6,9 +6,18 @@ import {
   palletsFor,
   palletTotal,
   type Quote,
+  type QuoteBreak,
+  type QuotePriceUnit,
   type QuotingSettingsValue,
 } from "@rl-one/domain";
-import { ratesOfQuote, roundUnitPrice } from "@rl-one/domain/quoting";
+import {
+  isFreeTooling,
+  oneTimePrintedLabel,
+  otherUnitPrice,
+  r2,
+  ratesOfQuote,
+  roundUnitPrice,
+} from "@rl-one/domain/quoting";
 import {
   addressParty,
   cadTotal,
@@ -110,8 +119,10 @@ export type PdfRow =
   | {
       readonly kind: "oneTime";
       readonly label: string;
-      /** Null: "To be confirmed" across the price columns. */
+      /** Null: `says` prints across the price columns instead. */
       readonly price: string | null;
+      /** "To be confirmed", "No charge". */
+      readonly says: string;
       readonly usd: string;
     };
 
@@ -161,6 +172,12 @@ export interface QuotePdfData {
   readonly terms: ReadonlyArray<ReadonlyArray<TextLine>>;
 }
 
+const UNIT_WORDS: Readonly<Record<QuotePriceUnit, string>> = {
+  each: "each",
+  per_m: "per M",
+  per_set: "per set",
+};
+
 const itemRows = (
   item: PdfDocItem,
   showDelivered: boolean,
@@ -170,7 +187,7 @@ const itemRows = (
   const { quote: q, oneTime, perPallet } = item;
   const breaks = copyBreaks(q);
   const perM = q.copy.priceUnit === "per_m";
-  const unitWord = perM ? "per M" : "each";
+  const unitWord = UNIT_WORDS[q.copy.priceUnit];
   const delivered = showDelivered && q.copy.showDelivered;
   const palletPrice = breaks.length === 0 ? null : q.copy.palletPrice;
   const palletSize = q.copy.palletSize.trim();
@@ -182,18 +199,39 @@ const itemRows = (
   if (breaks.length === 0 && oneTime.length === 0) {
     rows.push({ kind: "span", text: "No prices on this quote yet.", muted: true });
   }
-  for (const b of breaks) {
-    rows.push({
-      kind: "break",
-      quantity: formatInteger(b.quantity),
-      price: cadPrice(b.unitPrice),
-      delivered: delivered && b.deliveredUnitPrice !== null ? cadPrice(b.deliveredUnitPrice) : "",
-      usd: showUsd
-        ? usdPrice(b.unitPrice === null ? null : roundUnitPrice(b.unitPrice / usdSell))
-        : "",
-      unit: unitWord,
-      total: cadTotal(b.total),
-    });
+  const breakRow = (
+    b: Pick<QuoteBreak, "quantity" | "unitPrice" | "deliveredUnitPrice" | "total">,
+  ): PdfRow => ({
+    kind: "break",
+    quantity: formatInteger(b.quantity),
+    price: cadPrice(b.unitPrice),
+    delivered: delivered && b.deliveredUnitPrice !== null ? cadPrice(b.deliveredUnitPrice) : "",
+    usd: showUsd
+      ? usdPrice(b.unitPrice === null ? null : roundUnitPrice(b.unitPrice / usdSell))
+      : "",
+    unit: unitWord,
+    total: cadTotal(b.total),
+  });
+  const other = item.otherPrice;
+  if (other && breaks.length > 0) rows.push({ kind: "span", text: other.ownLabel, muted: false });
+  for (const b of breaks) rows.push(breakRow(b));
+  if (other && breaks.length > 0) {
+    rows.push({ kind: "span", text: other.label, muted: false });
+    for (const b of breaks) {
+      const price = b.unitPrice === null ? null : otherUnitPrice(other, b.quantity, b.unitPrice);
+      if (price === null) continue;
+      rows.push(
+        breakRow({
+          quantity: b.quantity,
+          unitPrice: price,
+          deliveredUnitPrice:
+            b.deliveredUnitPrice === null
+              ? null
+              : otherUnitPrice(other, b.quantity, b.deliveredUnitPrice),
+          total: r2(price * b.quantity),
+        }),
+      );
+    }
   }
   if (palletPrice === 0) rows.push({ kind: "span", text: "Pallets included", muted: false });
   if (palletPrice !== null && palletPrice > 0) {
@@ -214,11 +252,16 @@ const itemRows = (
     if (counts.length > 0) rows.push({ kind: "palletCounts", counts });
   }
   for (const c of oneTime) {
+    // A die only a quantity left off the copy is made with.
+    if (c.quantities && !breaks.some((b) => c.quantities?.includes(b.quantity))) continue;
+    const free = isFreeTooling(c.status);
+    const priced = !c.toConfirm && !free;
     rows.push({
       kind: "oneTime",
-      label: c.label,
-      price: c.toConfirm ? null : cadTotal(c.amount),
-      usd: showUsd && !c.toConfirm ? usdTotal(c.amount / usdSell) : "",
+      label: oneTimePrintedLabel(c),
+      price: priced ? cadTotal(c.amount) : null,
+      says: free ? "No charge" : "To be confirmed",
+      usd: showUsd && priced ? usdTotal(c.amount / usdSell) : "",
     });
   }
   return rows;

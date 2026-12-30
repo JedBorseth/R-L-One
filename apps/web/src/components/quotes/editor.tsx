@@ -4,12 +4,15 @@ import {
   type Alternative,
   type BaseInputs,
   type ColumnsInput,
+  DEFAULT_QTY_COLUMNS,
   overrideKey,
   type QuoteRates,
   type QuotingContext,
+  quoteBoards,
   quoteEngine,
   runQuote,
   setupRates,
+  startingColumns,
   withQuoteRates,
 } from "@rl-one/domain/quoting";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -87,7 +90,6 @@ import { BoardCompareOff } from "./board-picker";
 import { ConvertQuoteDialog } from "./convert-dialog";
 import { CustomerCopyFields } from "./copy-fields";
 import { ApprovalBadge, isExpired, QuoteStatusBadge } from "./editor/badges";
-import { quoteBoard } from "./editor/board-prices";
 import {
   type Breaks,
   hiddenQuantitiesOf,
@@ -117,6 +119,7 @@ import { PricePanel, type RememberedColumns } from "./editor/price-panel";
 import { PriceStrip } from "./editor/price-strip";
 import { Alternatives, NearBreaks, Warnings } from "./editor/result-panels";
 import { SameSizeItems } from "./editor/same-size-items";
+import { TargetHourlyField } from "./editor/target-hourly";
 import { QuoteVersions, SentLog } from "./editor/versions";
 import { QField, QuoteForm } from "./fields";
 import { LostQuoteDialog } from "./lost-dialog";
@@ -501,7 +504,7 @@ export function QuoteEditor({
       : undefined;
   // Supplier prices are costs: the Board prices panel needs both, and replaces the board
   // picker's own "Compare suppliers" table where there is one.
-  const boardPrices = seePrices && seeCosts && quoteBoard(saved.quoteType, run.inputs) !== null;
+  const boardPrices = seePrices && seeCosts && quoteBoards(saved.quoteType, run.inputs).length > 0;
 
   const priced = run.result.columns.filter((c) => c.qty > 0);
   const sending = priced.filter((c) => !draft.unsent.includes(c.key)).length;
@@ -555,20 +558,13 @@ export function QuoteEditor({
           },
         ]
       : []),
-    // A custom quote prices these in its own form, and a kitted one as its other costs.
-    ...(quoteType === "custom" || quoteType === "kitting"
-      ? []
-      : [
-          {
-            key: "extras",
-            title: "Extras",
-            says: priceExtras > 0 ? String(priceExtras) : undefined,
-            filled: priceExtras > 0,
-            content: (
-              <ExtrasFields inputs={draft.inputs} onChange={setInputs} readOnly={readOnly} />
-            ),
-          },
-        ]),
+    {
+      key: "extras",
+      title: "Extras",
+      says: priceExtras > 0 ? String(priceExtras) : undefined,
+      filled: priceExtras > 0,
+      content: <ExtrasFields inputs={draft.inputs} onChange={setInputs} readOnly={readOnly} />,
+    },
     // A custom quote has its tooling charges in its own form; every quote has the ticks.
     {
       key: "tooling",
@@ -701,6 +697,7 @@ export function QuoteEditor({
         showCosts={seeCosts}
         showMargins={seeMargins}
         remembered={remembered}
+        startAt={(mode) => startingColumns(mode, DEFAULT_QTY_COLUMNS, ctx).values}
         onColumnsChange={setColumns}
         onValueChange={(place, value, own) =>
           setBreaks((b, cols) => withBreakValue(b, cols, place, value, own))
@@ -724,6 +721,9 @@ export function QuoteEditor({
         pricing={
           <>
             <Pricing {...form} />
+            {seePrices && seeCosts && (
+              <TargetHourlyField inputs={draft.inputs} onChange={setInputs} result={run.result} />
+            )}
             {seePrices && (
               <PalletPriceField
                 options={ctx.settings.palletPrices}
@@ -1084,7 +1084,11 @@ export function QuoteEditor({
                     <RollNeedsPanel source={{ quoteNo: saved.quoteNo }} />
                   )
                 }
-                onBoardChange={(board) => setInputs({ ...draft.inputs, board } as BaseInputs)}
+                onBoardChange={(key, board) => {
+                  const mine = quoteBoards(saved.quoteType, draft.inputs);
+                  const next = mine.find((b) => b.key === key)?.withBoard(board);
+                  if (next) setInputs(next);
+                }}
               />
             ),
           },

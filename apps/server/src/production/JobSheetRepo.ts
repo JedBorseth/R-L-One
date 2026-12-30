@@ -117,6 +117,7 @@ const Facts = Schema.Struct({
   innerBlankWidth16ths: Schema.Int,
   innerBlankLength16ths: Schema.Int,
   innerCrossScores16ths: Schema.Array(Schema.Int),
+  innerPieces: Schema.Int,
 });
 const decodeFacts = Schema.decodeUnknownEffect(Facts);
 
@@ -333,7 +334,8 @@ export class JobSheetRepo extends Context.Service<
                  coalesce(v.cross_scores_16ths, '{}') AS "crossScores16ths",
                  coalesce(v.inner_blank_width_16ths, 0) AS "innerBlankWidth16ths",
                  coalesce(v.inner_blank_length_16ths, 0) AS "innerBlankLength16ths",
-                 coalesce(v.inner_cross_scores_16ths, '{}') AS "innerCrossScores16ths"
+                 coalesce(v.inner_cross_scores_16ths, '{}') AS "innerCrossScores16ths",
+                 coalesce(v.inner_pieces, 1) AS "innerPieces"
           FROM works_orders w JOIN parts p ON p.id = w.part_id
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
           LEFT JOIN styles st ON st.id = v.style_id
@@ -554,7 +556,7 @@ export class JobSheetRepo extends Context.Service<
                 ).up,
               )
             : 1;
-        const innerSheets = Math.ceil(facts.quantity / innerUp);
+        const innerSheets = Math.ceil((facts.quantity * facts.innerPieces) / innerUp);
 
         // A second component's blank (OrderlineBOX `dimwidth2`, `nodecal2`): its pieces a box
         // over its own number up, on sheets of its blank times its number out.
@@ -651,6 +653,7 @@ export class JobSheetRepo extends Context.Service<
                 blankWidth16ths: facts.innerBlankWidth16ths,
                 blankLength16ths: facts.innerBlankLength16ths,
                 crossScores16ths: facts.innerCrossScores16ths,
+                piecesPerBox: facts.innerPieces,
                 board: innerBoard
                   ? {
                       source: innerBoard.source,

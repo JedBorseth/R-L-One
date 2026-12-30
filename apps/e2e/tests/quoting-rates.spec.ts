@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { createTestMachine } from "./print-helpers.ts";
 import { acquireQuotingSettingsLock, rpc } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -154,6 +155,37 @@ test("edits a rate table, saves it, then resets it to the defaults", async ({ pa
   await expect(reloaded.getByText("Placeholder defaults")).toBeVisible();
   await expect(reloaded.getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
   expect((await getSetup(request)).rates.boxes).toEqual({});
+});
+
+test("adds a flute to the allowances and picks a machine from Setup's list", async ({
+  page,
+  request,
+}) => {
+  releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
+  restoreBoxesRates = { value: (await getSetup(request)).rates.boxes };
+  await rpc(request, "setQuotingRates", { ratesKey: "boxes", value: {} });
+  const code = await createTestMachine(request, { description: "ZZ stripper" });
+
+  await openRates(page);
+  const boxes = ratesPanel(page, /Slotted boxes/);
+  const add = boxes.getByRole("button", { name: "Add flute" });
+  await boxes.getByRole("textbox", { name: "Another flute" }).fill("cb");
+  // Double wall reads either way round: CB is BC's row.
+  await expect(add).toBeDisabled();
+  await boxes.getByRole("textbox", { name: "Another flute" }).fill("a");
+  await add.click();
+  await boxes.getByRole("textbox", { name: "A cal" }).fill("0.19");
+  await boxes
+    .getByRole("combobox", { name: "Stripping: RL One machine" })
+    .selectOption({ label: `${code} · ZZ stripper` });
+  await boxes.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(boxes.getByText("Unsaved changes")).toBeHidden();
+
+  await page.reload();
+  await expect(boxes.getByRole("button", { name: "Remove A flute" })).toBeVisible();
+  await expect(boxes.getByRole("combobox", { name: "Stripping: RL One machine" })).toHaveValue(
+    code,
+  );
 });
 
 test("the rate cards fit a phone screen", async ({ page }) => {

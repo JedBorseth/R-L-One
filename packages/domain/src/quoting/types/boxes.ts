@@ -2,7 +2,7 @@ import type { BoardSpec } from "../../Quote.ts";
 import { num, numOr } from "../common.ts";
 import type { CalcColumn, CalcResult, QuoteEngine, QuotingContext, SpecDraft } from "../types.ts";
 import { type BoxGeometry, calcBoxes } from "./boxes/calc.ts";
-import { allowanceOf, FLAP_STYLES } from "./boxes/geometry.ts";
+import { allowanceOf, FLAP_STYLES, fluteNotListed } from "./boxes/geometry.ts";
 import {
   type BoxesInputs,
   type BoxOrderLine,
@@ -49,12 +49,23 @@ export { boxGeometry, scoreText as boxScoreText } from "./boxes/calc.ts";
 export {
   BOX_STYLES,
   BOX_TYPES,
+  blanksPerBox,
   boxType as boxTypeOf,
+  canBeTwoSheets,
+  DIE_CUTTER_LABELS,
   DIE_CUTTERS,
   FLAP_STYLES,
   missingBoxSize,
+  pricesPrint,
+  strippedByHand,
 } from "./boxes/geometry.ts";
-export type { BoxesInputs, BoxStyleId, FlapStyle } from "./boxes/inputs.ts";
+export type {
+  BoxesInputs,
+  BoxStyleId,
+  CuttingDie,
+  DieCutter,
+  FlapStyle,
+} from "./boxes/inputs.ts";
 export { boxDefaults, normalizeBoxes } from "./boxes/inputs.ts";
 export * from "./boxes/print.ts";
 export type { BoxExtraRate, BoxesRates, BoxMachineRate, FluteAllowance } from "./boxes/rates.ts";
@@ -150,7 +161,7 @@ export const specialtyEngine = boxEngine({
 export const diecutEngine = boxEngine({
   id: "diecut",
   title: "Die cut",
-  sub: "Rotary, Jumbo or flatbed; mailers and roll-over trays",
+  sub: "Rotary, Jumbo, flatbed or handfed; mailers and roll-over trays",
   order: 60,
   group: "Die cut",
   unit: "pieces",
@@ -175,6 +186,12 @@ export interface SlottedPiece {
   readonly msfOverride?: number | null | undefined;
   /** The stock sheet it is cut from; null = ordered as its blank, one up. */
   readonly stockSheet?: PieceStockSheet | null | undefined;
+  /** Joined from two sheets (`canBeTwoSheets`). */
+  readonly twoSheets?: true | undefined;
+  /** The customer supplies the board: none in the price. */
+  readonly boardSupplied?: true | undefined;
+  /** Hand holes are cut in it (the boxes rates' extra, on the Jumbo). */
+  readonly handHoles?: boolean | undefined;
 }
 
 /** Board layers under the depth per flap style (RSC 4, HSC 2, FOL 6, sleeve 0). */
@@ -189,6 +206,13 @@ export const FLAP_LAYERS: Readonly<Record<FlapStyle, number>> = {
 export const boxCaliper = (board: BoardSpec, ctx: QuotingContext): number => {
   return num(allowanceOf({ board }, boxesRatesOf(ctx)).cal);
 };
+
+/** `fluteNotListed` for a board on its own, from the boxes' allowance table. */
+export const boardFluteNotListed = (
+  board: BoardSpec,
+  what: string,
+  ctx: QuotingContext,
+): string | null => fluteNotListed({ board }, boxesRatesOf(ctx), what);
 
 /** The stock sheet one piece of a laminated product is cut from, inches. */
 export interface PieceStockSheet {
@@ -235,11 +259,13 @@ export const slottedPieceInputs = (
       gpPct: 0,
       gpByCol: {},
       columns: { mode: "qty", values: [...qtys] },
-      extras: {},
+      extras: piece.handHoles ? { handholes: true } : {},
       scoreNote: "",
       actualW: null,
       actualL: null,
       orderSheets: [pieceSheet(piece.stockSheet)],
+      twoSheets: piece.twoSheets,
+      boardSupplied: piece.boardSupplied,
       print: piece.print ?? d.print,
       machines: {
         gluing: false,
@@ -314,6 +340,10 @@ export interface FlatPiece {
   readonly msfOverride?: number | null | undefined;
   /** The stock sheet it is cut from; null = ordered as its blank, one up. */
   readonly stockSheet?: PieceStockSheet | null | undefined;
+  /** Joined from two sheets (`canBeTwoSheets`). */
+  readonly twoSheets?: true | undefined;
+  /** The customer supplies the board: none in the price. */
+  readonly boardSupplied?: true | undefined;
 }
 
 /**
@@ -349,6 +379,8 @@ export const priceFlatPiece = (
       band: false,
       padSheet: { ...d.padSheet, mode: "manual" },
       orderSheets: [pieceSheet(piece.stockSheet)],
+      twoSheets: piece.twoSheets,
+      boardSupplied: piece.boardSupplied,
       print: piece.print ?? d.print,
       machines: {
         aopack: piece.machine === "aopack",

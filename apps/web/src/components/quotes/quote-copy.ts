@@ -2,6 +2,8 @@ import type { Customer, DeliveryAddress, Quote, QuoteBreak } from "@rl-one/domai
 import {
   coloursText,
   type OneTimeCharge,
+  type OtherPrice,
+  perPalletOfResult,
   type QuoteDescription,
   type QuotingContext,
   quoteEngine,
@@ -51,10 +53,15 @@ const storedOneTime = (results: unknown): ReadonlyArray<OneTimeCharge> | null =>
   );
 };
 
-/** Pieces per pallet as the stored result has it; null when the quote type works none out. */
-const storedPerPallet = (results: unknown): number | null => {
-  const pallet = isRecord(results) && isRecord(results.pallet) ? results.pallet.perPallet : null;
-  return typeof pallet === "number" && pallet > 0 ? pallet : null;
+/** The stored result's second price for each break (a partition assembled or not), if it has one. */
+export const storedOtherPrice = (results: unknown): OtherPrice | null => {
+  const other = isRecord(results) ? results.otherPrice : undefined;
+  return isRecord(other) &&
+    typeof other.label === "string" &&
+    typeof other.ownLabel === "string" &&
+    isRecord(other.addByQty)
+    ? (other as unknown as OtherPrice)
+    : null;
 };
 
 /** A quote with what its engine says about it, as the copy prints it. */
@@ -62,6 +69,8 @@ export interface DocItem {
   readonly quote: Quote;
   readonly description: QuoteDescription | null;
   readonly oneTime: ReadonlyArray<OneTimeCharge>;
+  /** A second price for each break, printed under its own. */
+  readonly otherPrice?: OtherPrice | null | undefined;
   /** Pieces per pallet; null when not known. */
   readonly perPallet: number | null;
 }
@@ -70,7 +79,7 @@ export interface DocItem {
 export const describeQuote = (quote: Quote, setupCtx: QuotingContext): DocItem => {
   const ctx = withQuoteRates(setupCtx, ratesOfQuote(quote, setupCtx.settings));
   const savedOneTime = storedOneTime(quote.results);
-  const perPallet = storedPerPallet(quote.results);
+  const perPallet = perPalletOfResult(quote.results);
   try {
     if (savedOneTime !== null) {
       // Stored results already hold one-time charges; skip re-running full costing on print.
@@ -80,6 +89,7 @@ export const describeQuote = (quote: Quote, setupCtx: QuotingContext): DocItem =
         quote,
         description: engine.describe(inputs, ctx),
         oneTime: savedOneTime,
+        otherPrice: storedOtherPrice(quote.results),
         perPallet,
       };
     }
@@ -88,7 +98,8 @@ export const describeQuote = (quote: Quote, setupCtx: QuotingContext): DocItem =
       quote,
       description: run.description,
       oneTime: run.result.oneTime,
-      perPallet: storedPerPallet(run.result),
+      otherPrice: run.result.otherPrice ?? null,
+      perPallet: perPalletOfResult(run.result),
     };
   } catch {
     return { quote, description: null, oneTime: savedOneTime ?? [], perPallet };

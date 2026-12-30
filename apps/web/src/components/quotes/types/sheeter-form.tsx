@@ -9,6 +9,7 @@ import {
   sheeterPerSheet,
   sheeterRates,
   sheeterRollCalc,
+  sheeterWithStock,
   unitPriceText,
 } from "@rl-one/domain/quoting";
 import { type ReactNode, useMemo } from "react";
@@ -27,6 +28,8 @@ import {
 } from "../fields.tsx";
 import { RollPriceLinks } from "../price-book-link.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
+import { JobPrintSection } from "./job-print-section.tsx";
+import { MachineCodeField } from "./machine-code-field.tsx";
 import { PricingField } from "./pricing.tsx";
 
 /**
@@ -52,13 +55,7 @@ export function SheeterForm({ inputs: I, onChange, ctx, readOnly }: QuoteFormPro
   const rollField = (label: string, k: keyof SheeterRolls, suffix: string) => (
     <NumberInput label={label} value={I.rolls[k]} suffix={suffix} min={0} onChange={setRoll(k)} />
   );
-  const pickChip = (c: SheeterChip) =>
-    set({
-      material: c.label,
-      costPerTon: Number(c.ton) || 0,
-      weightPerMSF: Number(c.weight) || 0,
-      ...(c.convert === undefined || c.convert === null ? {} : { convert: Number(c.convert) || 0 }),
-    });
+  const pickChip = (c: SheeterChip) => onChange(sheeterWithStock(I, c, R));
 
   return (
     <QuoteForm readOnly={readOnly}>
@@ -186,6 +183,8 @@ export function SheeterForm({ inputs: I, onChange, ctx, readOnly }: QuoteFormPro
           </>
         )}
       </QuoteSection>
+
+      <JobPrintSection inputs={I} onChange={onChange} />
 
       <QuoteSection title="Roll calculators" hint="approximate — productivity losses not included">
         <details>
@@ -317,17 +316,15 @@ export function SheeterRates({ value, onChange }: RatesEditorProps) {
           {num("Laminating hourly", "lamHourly", { prefix: "$", suffix: "/hr" })}
           {num("Sheeter set-up", "sheeterSetupHrs", { suffix: "hr" })}
           {num("Sheeter speed", "sheeterRunPerHr", { suffix: "/hr" })}
-          <TextInput
-            label="Sheeter machine"
-            hint="RL One machine"
-            value={R.sheeterMachineCode ?? ""}
-            onChange={(v) => set({ sheeterMachineCode: v.trim() || null })}
+          <MachineCodeField
+            label="Sheeter: RL One machine"
+            value={R.sheeterMachineCode}
+            onChange={(sheeterMachineCode) => set({ sheeterMachineCode })}
           />
-          <TextInput
-            label="Laminator machine"
-            hint="RL One machine"
-            value={R.laminatorMachineCode ?? ""}
-            onChange={(v) => set({ laminatorMachineCode: v.trim() || null })}
+          <MachineCodeField
+            label="Laminator: RL One machine"
+            value={R.laminatorMachineCode}
+            onChange={(laminatorMachineCode) => set({ laminatorMachineCode })}
           />
         </FieldGrid>
       </QuoteSection>
