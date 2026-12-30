@@ -286,7 +286,7 @@ test("edits an ordered item in place: packing at once, a new size with a reason"
   await costing.getByRole("button", { name: "Still right" }).click();
   await expect(costing).toHaveCount(0);
 
-  await page.getByRole("tab", { name: "History" }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
   await expect(page.getByRole("list", { name: "Item history" })).toContainText(
     "size: ZZ deeper contents",
   );

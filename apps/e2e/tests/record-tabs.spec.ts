@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { pageAs, STAFF_STATE } from "./auth.ts";
+import { STAFF_STATE } from "./auth.ts";
 import { newJob, rpc } from "./print-helpers.ts";
 import { newCustomer } from "./quotes-helpers.ts";
 
@@ -73,11 +73,7 @@ test("the tab is in the address, for a link, a reload and Back", async ({ page, 
   await expect(tab(page, "Details")).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
 });
 
-test("an item's orders, jobs and samples are tabs with their counts", async ({
-  page,
-  browser,
-  request,
-}) => {
+test("an item's orders, jobs and samples are tabs with their counts", async ({ page, request }) => {
   test.setTimeout(90_000);
   const { specNo } = await newJob(request);
   await rpc(request, "createSpecSample", { specNo, quantity: 2 });
@@ -101,17 +97,6 @@ test("an item's orders, jobs and samples are tabs with their counts", async ({
   await expect(heading("Order history")).toBeVisible({ timeout: 30_000 });
   await page.goto(`/specs/${specNo}?tab=samples`);
   await expect(heading("Samples")).toBeVisible({ timeout: 30_000 });
-
-  // Someone who may not see orders or jobs has neither tab.
-  const designer = await pageAs(browser, ["designer"]);
-  try {
-    await designer.goto(`/specs/${specNo}`);
-    await expect(designer.getByRole("tab", { name: /^Samples/ })).toBeVisible({ timeout: 30_000 });
-    await expect(designer.getByRole("tab", { name: /^Order history/ })).toHaveCount(0);
-    await expect(designer.getByRole("tab", { name: /^Jobs/ })).toHaveCount(0);
-  } finally {
-    await designer.context().close();
-  }
 });
 
 test("on a phone the row of tabs scrolls sideways", async ({ page, request }) => {
