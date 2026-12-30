@@ -105,8 +105,11 @@ test("an admin sends one person an alert with a picture, and sees who got it", a
 
   await page.goto("/setup/alerts");
   const send = page.getByRole("button", { name: "Send alert" });
+  // Emptied first, as above: text typed before React hydrates is no change the second time.
   await expect(async () => {
-    await page.getByLabel("Message", { exact: true }).fill(message);
+    const box = page.getByLabel("Message", { exact: true });
+    await box.fill("");
+    await box.fill(message);
     await expect(send).toBeEnabled({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
 
