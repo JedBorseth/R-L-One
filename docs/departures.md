@@ -3470,7 +3470,7 @@ Why: most of what is bought is board, which had no account to key it to; bills a
 and correcting a mistyped number meant clearing the invoice and matching it again. Accounts stay
 free text for the reason given in "Supplier buyers, nominal codes and order addresses". This settles
 nothing about where matching belongs ("Where supplier invoices are matched", below).
-`PurchaseInvoices.update`, migration `20270211040206_supplier_bills_and_accounts.sql`.
+`PurchaseInvoices.update`, migration `20270211050722_supplier_bills_and_accounts.sql`.
 
 ## Supplier price differences are a report
 
@@ -3804,7 +3804,7 @@ A shipment's lines name no account, so a second table on the same screen says wh
 style's items, bought-in items, pallets, order charges and freight go to, and the rest take the
 default. Why: with one account for every shipped line, accounting re-coded each one by hand to
 split sales by product. It goes by style number, not by style and flute, as accounts are split by
-what is sold. `income_account_rules`, migration `20270211040206_supplier_bills_and_accounts.sql`.
+what is sold. `income_account_rules`, migration `20270211050722_supplier_bills_and_accounts.sql`.
 
 ## Lists have no pages
 
