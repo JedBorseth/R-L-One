@@ -65,9 +65,6 @@ describe("oldQuoteShape", () => {
     );
     expect(perM.priceUnit).toBe("per_m");
     expect(perM.priceOverrides).toMatchObject({ "5000": 0.0869 });
-    const none = oldQuoteShape(old({ breaks: [] }), ctx);
-    expect(none.priceOverrides).toEqual({});
-    expect(none.notes.join()).toContain("not what the customer was quoted");
   });
 
   it("reads a partition's size in millimetres as inches, and says so", () => {

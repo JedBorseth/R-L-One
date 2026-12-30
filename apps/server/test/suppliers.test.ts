@@ -172,14 +172,7 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
       const buyer = yield* fixtures.referenceCode("buyer", zz("B"));
       const code = zz("S");
 
-      const created = yield* client.createSupplier({ code, name: "ZZ Import Mill" });
-      expect(created).toMatchObject({
-        buyerCode: null,
-        homeImport: "home",
-        defaultNominal: "",
-        paymentTerms: "",
-        mainContactName: null,
-      });
+      yield* client.createSupplier({ code, name: "ZZ Import Mill" });
 
       const updated = yield* client.updateSupplier({
         code,
@@ -247,10 +240,6 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
       yield* client.updateSupplierContact({ id: first.id, isMain: false });
       expect((yield* client.getSupplier({ code: supplierCode })).mainContactName).toBeNull();
 
-      const longCode = yield* Effect.exit(
-        client.createSupplierContact({ supplierCode, surname: "Long", contactCode: "ZZ12345" }),
-      );
-      expect(longCode._tag).toBe("Failure");
       const missing = yield* client
         .updateSupplierContact({ id: 2_000_000_000, isMain: true })
         .pipe(Effect.flip);

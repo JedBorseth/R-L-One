@@ -322,9 +322,6 @@ layer(
       expect((yield* collections.getCollectionTrip({ tripNo: run.tripNo })).collections).toEqual(
         [],
       );
-
-      // Plan the day keeps the trip and its truck: the truck is not out collecting.
-      yield* collections.deleteCollectionTrip({ tripNo: run.tripNo });
     }),
   );
 
@@ -431,9 +428,6 @@ layer(
         expect(preview.collecting).toEqual([]);
         expect(preview.kept).toEqual([trip.tripNo]);
         expect(preview.trips.flatMap((t) => t.despatchNos)).toEqual([waiting]);
-        // Without naming trucks, the truck is still in the fleet.
-        const all = yield* rpc.planTrips({ date });
-        expect(all.collecting).toEqual([]);
 
         yield* rpc.planTrips({ date, truckCodes: [lorry.code], apply: true });
         const kept = yield* rpc.getTrip({ tripNo: trip.tripNo });

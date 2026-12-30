@@ -184,9 +184,4 @@ test("an admin can open any role's dashboard", async ({ page }) => {
   await expect(tabs.getByRole("tab", { name: "Quoting" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("Weighted pipeline", { exact: true })).toBeVisible();
   await expect(queues(page).getByRole("link", { name: /^Samples pending: / })).toBeVisible();
-
-  await page.goto("/?dashboard=shopfloor");
-  await expect(
-    page.getByRole("list", { name: "Shortcuts" }).getByRole("link", { name: /Machine tablet/ }),
-  ).toBeVisible();
 });

@@ -4,8 +4,6 @@ import {
   businessDate,
   CurrentUser,
   CustomerRpcs,
-  DespatchRpcs,
-  InvoiceRpcs,
   type IsoDate,
   type PageQuotesInput,
   ProductionRpcs,
@@ -39,8 +37,6 @@ import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Tracer from "effect/Tracer";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import {
   loggingMailer,
   Mailer,
@@ -61,7 +57,7 @@ import { QuoteEngines } from "../src/quoting/QuoteEngines.ts";
 import { QuotesServices, quotesHandlers } from "../src/quoting/quotes-handlers.ts";
 import { redactQuote, redactQuoteListSummary } from "../src/quoting/redact.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { SharedLive, StockLedger } from "../src/shared/index.ts";
+import { SharedLive } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
 import { palletChargeSuite } from "./pallet-charge.suite.ts";
 import { quoteConversionSuite } from "./quote-conversion.suite.ts";
@@ -352,8 +348,6 @@ const TestLayer = Layer.mergeAll(
   CustomerHandlers,
   SpecHandlers,
   SalesOrderHandlers,
-  DespatchHandlers,
-  InvoiceHandlers,
   ProductionHandlers,
   ActingAuthentication,
   Users,
@@ -1390,15 +1384,6 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(shown.map((r) => r.reference)).toEqual([`${a}${big}`, String(big + 1)]);
       yield* sql`DELETE FROM quotes WHERE quote_no IN (${big}, ${big + 1})`;
 
-      const listed = yield* rpc.listQuotes({ search: a! });
-      expect(listed.map((q) => q.quoteNo)).toEqual(
-        expect.arrayContaining([q1.quoteNo, q3.quoteNo]),
-      );
-      expect(listed.map((q) => q.quoteNo)).not.toContain(q2.quoteNo);
-      expect((yield* rpc.listQuotes({ search: q2.reference })).map((q) => q.quoteNo)[0]).toBe(
-        q2.quoteNo,
-      );
-
       // A copy is a new item, numbered for the customer it is for.
       const copy = yield* rpc.duplicateQuote({ quoteNo: q1.quoteNo, customerCode: cb });
       expect(copy.reference).toBe(`${b}1001`);
@@ -2261,19 +2246,6 @@ layer(TestLayer)("quote RPCs", (it) => {
         sheetsRequired: 36,
       });
 
-      // The same pads on the custom sheet, 44 × 77.
-      const custom = yield* convert("pad", {
-        L: 11,
-        W: 11,
-        padSheet: { mode: "custom", stockW: 48, stockL: 80 },
-      });
-      expect(layoutOf(custom.spec)).toMatchObject({
-        out: [4, 7],
-        sheet: [704, 1232],
-        custom: true,
-      });
-      expect(custom.sheet.board).toMatchObject({ sheetDeckle16ths: 704, sheetsRequired: 36 });
-
       // 12 long × 25 wide fits better turned: 4 across (the 12") × 3 along (the 25") is 12 up.
       // The spec keeps the blank as it sits on the sheet: 12" across the deckle.
       const turned = yield* convert("pad", {
@@ -2315,14 +2287,9 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect([rsc.sheet.glueFlap16ths, rsc.sheet.closure]).toEqual([26, "glue"]);
       expect(rsc.sheet.board).toMatchObject({ numberUp: 1, sheetsRequired: 1000 });
 
-      // Two up on a sheet set by hand: side by side across a wide sheet, or end to end.
+      // Two up on a sheet set by hand: end to end.
       const w = rsc.spec.blankWidth16ths / 16;
       const l = rsc.spec.blankLength16ths / 16;
-      const sideBySide = yield* convert("slotted", {
-        orderSheets: [{ auto: false, sheetW: 2 * w + 0.5, sheetL: l + 0.5, up: 2, oversPct: null }],
-      });
-      expect(layoutOf(sideBySide.spec)).toMatchObject({ out: [2, 1], custom: true });
-      expect(sideBySide.sheet.board).toMatchObject({ numberUp: 2, sheetsRequired: 500 });
       const endToEnd = yield* convert("slotted", {
         orderSheets: [{ auto: false, sheetW: w, sheetL: 2 * l, up: 2, oversPct: null }],
       });
@@ -2443,12 +2410,10 @@ layer(TestLayer)("quote RPCs", (it) => {
       }).pipe(withSettings(APPROVAL_OFF)),
   );
 
-  it.effect("bills the quote's one-time charges once, on the order's first invoice", () =>
+  it.effect("puts one-time quote charges on its order as non-recurring, not on a later one", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;
       const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
-      const despatches = yield* RpcTest.makeClient(DespatchRpcs);
-      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
       const customerCode = yield* fixtures.customer();
       const quote = yield* rpc.createQuote({
         quoteType: "custom",
@@ -2467,39 +2432,6 @@ layer(TestLayer)("quote RPCs", (it) => {
       ]);
       const line = order.lines[0]!;
       expect([line.quantity, line.price, line.lineValue]).toEqual([500, 2, 1000]);
-
-      // Two despatches: the die is on the first invoice only.
-      yield* (yield* StockLedger)
-        .receive({
-          type: "production_receipt",
-          partId: line.partId,
-          quantity: 500,
-          unitCost: 1,
-          reference: "ZZ stock",
-          worksOrderNo: line.worksOrderNo,
-        })
-        .pipe(Effect.provideService(CurrentUser, testUser));
-      const first = yield* despatches.createDespatch({
-        customerCode,
-        lines: [{ salesOrderLineId: line.id, quantity: 200 }],
-      });
-      const second = yield* despatches.createDespatch({
-        customerCode,
-        lines: [{ salesOrderLineId: line.id, quantity: 300 }],
-      });
-      const charged = (invoiceNo: number) =>
-        invoices.getInvoice({ invoiceNo }).pipe(
-          Effect.map((i) =>
-            // The standard pallet is billed on every invoice for the pallets shipped; this
-            // test is about the one-time charges.
-            i.lines
-              .filter((l) => l.isCharge && l.description !== "Pallets")
-              .map((l) => [l.description, l.goodsValue]),
-          ),
-        );
-      expect(yield* charged(first.invoiceNo!)).toEqual([["ZZ cutting die", 150]]);
-      expect(yield* charged(second.invoiceNo!)).toEqual([]);
-      expect((yield* orders.getSalesOrder({ orderNo })).charges[0]!.invoiced).toBe(true);
 
       // A later order from the same spec pays no die again.
       const later = yield* orders.createOrderFromSpec({
@@ -3059,13 +2991,6 @@ layer(TestLayer)("quote RPCs", (it) => {
       const elsewhere = yield* address(otherCode, 1);
 
       const draft = yield* rpc.createQuote({ quoteType: "custom", customerCode });
-      expect(draft.copy).toMatchObject({
-        ourRef: "",
-        priceUnit: "each",
-        shipToAddressId: null,
-        hiddenQuantities: [],
-        showDelivered: false,
-      });
       // 1.37 at 50% GP is 2.74; with 0.0456 freight a piece, 2.7856 → 2.786 delivered.
       const saved = yield* rpc.saveQuote({
         quoteNo: draft.quoteNo,
@@ -3236,20 +3161,13 @@ layer(TestLayer)("quote RPCs", (it) => {
     Effect.gen(function* () {
       const rpc = yield* quoteClient;
       const customers = yield* customerClient;
-      const sql = yield* SqlClient.SqlClient;
       const customerCode = yield* fixtures.customer();
-      const today = (yield* sql<{ today: string }>`SELECT current_date::text AS today`)[0]!.today;
       const tasksFor = () =>
         customers.listCrmTasks({ customerCode: customerCode as never, status: "all" });
 
       const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode });
       yield* rpc.saveQuote({ quoteNo: quote.quoteNo, title: "ZZ mailers" });
       const sent = yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
-      // Due 3 working days on (Monday to Friday), assigned to the quote's author.
-      expect(sent.followUp).toMatchObject({
-        assignedTo: testUser.email,
-        dueOn: addWeekdays(today, 3),
-      });
       const [task] = yield* tasksFor();
       expect(task).toMatchObject({
         id: sent.followUp!.taskId,

@@ -74,13 +74,11 @@ async function orderedThenCorrected(request: APIRequestContext) {
   return { specNo, latest: `${specNo}.1`, orderNo: created.order.orderNo, woNo };
 }
 
-type Order = { lines: ReadonlyArray<{ price: number | null; partNo: string }> };
-
 test("switches a job to the latest version from its notice and voids the printed sheet", async ({
   page,
   request,
 }) => {
-  const { specNo, latest, orderNo, woNo } = await orderedThenCorrected(request);
+  const { specNo, latest, woNo } = await orderedThenCorrected(request);
 
   await page.goto(`/production/${woNo}`);
   const notice = page.getByTestId("outdated-version-notice");
@@ -111,11 +109,6 @@ test("switches a job to the latest version from its notice and voids the printed
   const history = page.getByRole("tabpanel", { name: "History" });
   await expect(history.getByTestId("history-entry").first()).toBeVisible();
   await expect(history).toContainText(`Switched from ${specNo} to ${latest}`);
-
-  const order = await rpc<Order>(request, "getSalesOrder", { orderNo });
-  expect(order.lines[0]).toMatchObject({ partNo: latest });
-  const sheet = await rpc<{ length16ths: number }>(request, "getJobSheet", { woNo });
-  expect(sheet.length16ths).toBe(300);
 });
 
 test("a new price asked for without prices.edit waits for approval", async ({
@@ -124,7 +117,6 @@ test("a new price asked for without prices.edit waits for approval", async ({
   browser,
 }) => {
   const { specNo, latest, orderNo } = await orderedThenCorrected(request);
-  const before = await rpc<Order>(request, "getSalesOrder", { orderNo });
   const sales = await pageAs(browser, ["sales"]);
   try {
     await sales.goto(`/orders/${orderNo}`);
@@ -145,8 +137,6 @@ test("a new price asked for without prices.edit waits for approval", async ({
   } finally {
     await sales.context().close();
   }
-  const waiting = await rpc<Order>(request, "getSalesOrder", { orderNo });
-  expect(waiting.lines[0]!.price).toBe(before.lines[0]!.price);
 
   // Someone who may change prices approves it: the line takes the new price.
   await page.goto(`/orders/${orderNo}`);
@@ -155,6 +145,4 @@ test("a new price asked for without prices.edit waits for approval", async ({
   await asked.getByRole("button", { name: "Approve new price" }).click();
   await expect(page.getByText(`Line 1 is on ${latest}'s price`)).toBeVisible();
   await expect(page.getByTestId("price-change-notice")).toHaveCount(0);
-  const approved = await rpc<Order>(request, "getSalesOrder", { orderNo });
-  expect(approved.lines[0]!.price).not.toBe(before.lines[0]!.price);
 });

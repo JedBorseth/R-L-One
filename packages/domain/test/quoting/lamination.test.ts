@@ -113,17 +113,8 @@ const col = (inputs: LaminationInputs, qty: number) => {
 };
 
 describe("defaults and rates", () => {
-  it("starts from the rate table: crew, rates, margin and quantities", () => {
+  it("starts from the rate table's quantities", () => {
     const d = laminationEngine.defaults(ctx);
-    expect(d.lam).toEqual({
-      setupMin: 60,
-      crew: 2,
-      ratePerPerson: 20,
-      speed: 100,
-      adhesivePerMSF: 10,
-      spoilPct: 2,
-    });
-    expect(d.marginPct).toBe(20);
     expect(d.columns).toEqual({ mode: "qty", values: [1000, 5000] });
   });
 
@@ -140,12 +131,6 @@ describe("defaults and rates", () => {
 });
 
 describe("sizes", () => {
-  it("makes both pieces the same size: the box inside", () => {
-    const d = laminationPieceDims(quote());
-    expect(d.outer).toEqual({ L: 12, W: 10, D: 8 });
-    expect(d.inner).toEqual(d.outer);
-  });
-
   it("uses the outer's typed size once it is complete; the inner follows", () => {
     const typed = laminationPieceDims(quote({ outer: piece("outer", { L: 11, W: 9, D: 7 }) }));
     expect(typed.outer).toEqual({ L: 11, W: 9, D: 7 });

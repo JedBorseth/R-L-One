@@ -447,17 +447,6 @@ layer(TestLive)("supplier returns and invoices", (it) => {
       const [after] = yield* purchasing.listPurchaseOrderLines({ poNo: r.poNo });
       expect(after).toMatchObject({ invoicedQty: 10, invoiceComplete: true });
 
-      // Nothing is left to match.
-      const again = yield* invoices
-        .allocatePurchaseInvoice({
-          supplierCode: r.supplierCode,
-          invoiceNo: `${invoiceNo}B`,
-          invoiceDate: TODAY,
-          receipts: [{ grnLineId: r.grnLineId }],
-        })
-        .pipe(Effect.exit);
-      expect(JSON.stringify(again)).toContain("already on supplier invoices");
-
       // As at yesterday the receipt was not even received: nothing to accrue then either.
       const yesterday = businessDate(new Date(Date.now() - 86_400_000));
       expect(

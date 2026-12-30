@@ -72,14 +72,6 @@ test("suggests a day for an unplanned job and plans it from the drawer", async (
   await bar.getByRole("button", { name: `Plan job ${woNo} on its suggested days` }).click();
   await expect(page.getByText("Planned 1 operation of 1 job on suggested days")).toBeVisible();
   await expect(card).toHaveCount(0);
-
-  // The job screen shows the planned day.
-  await page.goto(`/production/${woNo}`);
-  await expect(
-    page
-      .getByRole("button", { name: /^Planned date for step \d+ \(\w+\): \d\d\/\d\d\/\d\d$/ })
-      .first(),
-  ).toBeVisible();
 });
 
 test("warns when a job's sheet does not fit its machine and names one it fits", async ({

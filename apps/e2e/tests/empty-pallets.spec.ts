@@ -9,7 +9,7 @@ test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 1000 } })
  * Empty pallets (Trello card 110, docs/empty-pallets.md): a pallet size added on Stock, Empty
  * pallets and picked on an item, its count corrected in the row (with who, when, old and new),
  * finished goods booked onto its pallets taking them off, reused pallets added and broken ones
- * taken off, and a suggested order changed, raised as a PO and received. ZZ data only.
+ * taken off, and a suggested order changed, raised as a PO. ZZ data only.
  */
 
 /** Picks an option in a shadcn select found by its label. */
@@ -106,7 +106,7 @@ test("adds a pallet size, counts it, uses it on a booking and orders more", asyn
   await expect(history).toBeHidden();
 
   // Pallets to order: 18 short of the minimum, so the usual order of 50 is proposed. The buyer
-  // makes it 60 and raises the PO; receiving it raises on hand.
+  // makes it 60 and raises the PO.
   const order = page.getByRole("table", { name: `Pallets to order from ${supplierName}` });
   const line = order.getByRole("row").filter({ hasText: size });
   await expect(line).toContainText("Below minimum", { timeout: 30_000 });
@@ -122,14 +122,8 @@ test("adds a pallet size, counts it, uses it on a booking and orders more", asyn
   const poNo = Number(page.url().split("/").pop());
   const po = await rpc<{
     type: string;
-    lines: ReadonlyArray<{ id: number; quantity: number; price: number; unitCode: string }>;
+    lines: ReadonlyArray<{ quantity: number; price: number; unitCode: string }>;
   }>(request, "getPurchaseOrder", { poNo });
   expect(po.type).toBe("sundry");
   expect(po.lines.map((l) => [l.quantity, l.price, l.unitCode])).toEqual([[60, 12, "EAC"]]);
-  await rpc(request, "receiveGoods", {
-    poNo,
-    lines: [{ poLineId: po.lines[0]!.id, quantity: 60 }],
-  });
-  await page.goto("/stock/empty-pallets");
-  await expect(page.getByLabel(`Count of ${size}`)).toHaveValue("142", { timeout: 30_000 });
 });

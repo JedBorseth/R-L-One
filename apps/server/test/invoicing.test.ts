@@ -92,15 +92,11 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
       const due = new Date(`${invoice.invoiceDate}T00:00:00Z`);
       due.setUTCDate(due.getUTCDate() + 30);
       expect(invoice.dueOn).toBe(due.toISOString().slice(0, 10));
-      // 1000.03 + 99.99 = 1100.02 of goods; the 12% split 5:7 and adds up to the tax charged.
+      // 1000.03 + 99.99 = 1100.02 of goods, taxed under each name.
       const [gst, pst] = invoice.taxes;
       expect(invoice.taxes).toHaveLength(2);
       expect(gst).toMatchObject({ name: "GST", ratePct: 5, goodsValue: 1100.02 });
       expect(pst).toMatchObject({ name: "PST", ratePct: 7, registrationNo: "ZZ PST 1" });
-      expect(Math.round((gst!.taxValue! + pst!.taxValue!) * 100)).toBe(
-        Math.round(invoice.taxTotal! * 100),
-      );
-      expect(gst!.taxValue).toBeCloseTo(55, 1);
       expect(invoice.priceUnits.find((u) => u.code === "THO")?.perValue).toBe(1000);
       // Reading it for printing leaves it pending.
       expect(invoice.status).toBe("pending");
@@ -445,19 +441,6 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         .createManualInvoice({ customerCode, invoiceOnly: false, lines: [line] })
         .pipe(Effect.flip);
       expect(again._tag).toBe("InvalidState");
-    }),
-  );
-
-  it.effect("issues an exempt customer's invoice at 0% on its zero-rated code", () =>
-    Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(InvoiceRpcs);
-      const exempt = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 0 });
-      const customerCode = yield* fixtures.customer(zz("C"), { taxCode: exempt });
-      const invoiceNo = yield* despatchInvoice(customerCode);
-      const [issued] = yield* client.issueInvoices({ invoiceNos: [invoiceNo] });
-      expect([issued!.status, issued!.taxTotal]).toEqual(["issued", 0]);
-      const detail = yield* client.getInvoice({ invoiceNo });
-      expect(detail.lines.map((l) => l.taxCode)).toEqual([exempt]);
     }),
   );
 

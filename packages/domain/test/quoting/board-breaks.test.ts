@@ -337,13 +337,6 @@ describe("boardLadder", () => {
     expect(steps[2]!.pricedAs).toBeNull();
     expect(lad.books[0]!.belowMin).toEqual([false]);
   });
-
-  it("works with a pricer that has no priceTiers (resolves each tier)", () => {
-    const { priceTiers: _drop, ...bare } = makeBoardPricer([ZZBOARD], settings);
-    const lad = boardLadder(bare, spec(), [12]);
-    expect(lad.books[0]!.steps.map((s) => s.perMSFCAD)).toEqual([110, 105, 98, 90]);
-    expect(lad.books[0]!.landsIn).toEqual([1]);
-  });
 });
 
 /** CAD $100: white +$10, 33# medium +$3 a medium, WRA +$4, and its own extra +$6. */

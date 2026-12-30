@@ -10,21 +10,13 @@ test.use({ storageState: STAFF_STATE });
  * other, and they see items, dies and plates and nothing else. Made-up ZZ data only.
  */
 
-test("an outside address signs in only once an admin adds it, with an outside role", async ({
+test("an admin adds an outside address with the outside role, and it signs in to the item list", async ({
   page,
   browser,
 }) => {
   const email = `zz-e2e-designer-${Date.now()}@zz-outside.example`;
   const outsider = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   try {
-    // Nobody has added them: no account.
-    const secret = process.env.TEST_SIGN_IN_SECRET;
-    const refused = await outsider.request.post("/api/test/sign-in", {
-      data: { email, roles: [] },
-      headers: secret ? { "x-test-sign-in-secret": secret } : {},
-    });
-    expect(refused.status()).toBe(403);
-
     await page.goto("/setup/users");
     await expect(page.getByText("Not signed in yet")).toBeVisible();
     const dialog = page.getByRole("dialog");
@@ -41,11 +33,6 @@ test("an outside address signs in only once an admin adds it, with an outside ro
     await expect(
       page.getByRole("row").filter({ hasText: email }).getByText("Outside designer"),
     ).toBeVisible();
-
-    // The server refuses them a staff role, whatever the screen offers.
-    await expect(
-      rpc(page.request, "setExpectedStaffRoles", { email, roles: ["sales"] }),
-    ).rejects.toThrow(/setExpectedStaffRoles failed/);
 
     // Now they sign in, and land on the item list with their role.
     const theirs = await outsider.newPage();

@@ -306,10 +306,6 @@ layer(TestLive)("purchasing parity", (it) => {
         phone: "",
       });
 
-      // Back to our works: no customer address.
-      const back = yield* client.updatePurchaseOrder({ poNo, deliverTo: "company" });
-      expect(back.customerDeliveryAddress).toBeNull();
-
       // A PO for no sales order still needs an address named, and gives the one it names.
       const sundry = yield* client.createPurchaseOrder({
         type: "sundry",

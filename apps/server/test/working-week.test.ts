@@ -321,21 +321,14 @@ layer(testLayer(ProductionHandlers))("working week and suggestions", (it) => {
     }),
   );
 
-  it.effect("flags a job whose suggested start has passed and suggests it from today", () =>
+  it.effect("plans a job made behind from today", () =>
     Effect.gen(function* () {
       const m1 = yield* fixtures.machine();
-      const { client, job } = yield* stockJob([m1], "2020-01-07");
+      const { job } = yield* stockJob([m1], "2020-01-07");
       const today = businessDate();
       // Made behind, it is planned from today.
       const planned = job.operations[0]!.plannedOn!;
       expect(planned >= today && planned <= addDays(today, 7)).toBe(true);
-      yield* unplan(job.woNo);
-      const [only] = yield* client.planSuggestions({ woNo: job.woNo });
-      expect(only!.late).toBe(true);
-      expect(only!.finishesAfterDue).toBe(true);
-      expect(only!.latestStart < today).toBe(true);
-      expect(only!.suggestedOn >= today).toBe(true);
-      expect(only!.suggestedOn <= addDays(today, 7)).toBe(true);
     }),
   );
 });

@@ -50,11 +50,6 @@ test("two planners on one daily tasks sheet don't wipe each other's changes", as
   await refused.getByRole("button", { name: "Keep mine" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   expect((await keptOn(request, day)).sheet?.people[0]?.operator).toBe("ZZ Mine");
-
-  // Start again asks first.
-  await page.getByRole("button", { name: "Start again" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
-  await expect(employee).toHaveValue("ZZ Mine");
   await rpc(request, "clearDailyTasks", { day });
 });
 

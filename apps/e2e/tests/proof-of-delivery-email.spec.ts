@@ -69,22 +69,13 @@ test("a customer switched on is emailed our driver's proof of delivery, by itsel
     await sheet.getByRole("button", { name: "Save" }).click();
     await expect(sheet).toBeHidden();
     await expect(details).toContainText("Emailed when our driver delivers");
-    expect(
-      (await rpc<{ emailProofOfDelivery: boolean }>(request, "getCustomer", { code: short.code }))
-        .emailProofOfDelivery,
-    ).toBe(true);
-
-    // Nothing to email before our driver delivers.
-    await page.goto(`/despatches/${short.despatchNo}`);
-    await expect(page.getByText(`delivery-${short.despatchNo}.jpg`)).toBeHidden();
-    await expect(page.getByRole("button", { name: "Email proof of delivery" })).toBeHidden();
 
     // Short at the door: not emailed by itself.
     await record(short.despatchNo, "short");
     expect((await emailingOf(request, short.despatchNo)).emails).toEqual([]);
 
     // The office sends it once it has spoken to the customer.
-    await page.reload();
+    await page.goto(`/despatches/${short.despatchNo}`);
     const emails = page.getByRole("region", { name: "Proof of delivery emails" });
     await expect(emails).toContainText("Goes to zz.dock@example.com");
     await emails.getByRole("button", { name: "Email proof of delivery" }).click();

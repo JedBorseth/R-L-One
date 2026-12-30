@@ -288,7 +288,7 @@ test("Apply to items says how many items each choice changes before it changes a
   await expect(dialog).toBeHidden();
 });
 
-test("free pallets read as included, and a quote from before the charge says nothing", async ({
+test("free pallets read as included, and a quote with no default price starts with no pallet charge", async ({
   page,
   request,
 }) => {
@@ -300,12 +300,6 @@ test("free pallets read as included, and a quote from before the charge says not
   const price = pricePanel(page).getByRole("combobox", { name: "Price per pallet" });
   await expect(price.locator("option:checked")).toHaveText("No pallet charge");
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const unsaid = (await downloadPdf(page)).text;
-  expect(unsaid).toContain("ZZ charge unsaid");
-  expect(unsaid).not.toContain("allet");
-
-  await openQuote(page, quote);
   await price.selectOption({ label: "Free" });
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();

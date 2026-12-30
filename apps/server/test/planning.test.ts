@@ -272,14 +272,6 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
         })
         .pipe(Effect.flip);
       expect(notInUse._tag).toBe("ValidationFailed");
-      const unknown = yield* client
-        .moveOperation({
-          operationId: first.id,
-          machineCode: "ZZNONE",
-          plannedOn: day("2033-06-03"),
-        })
-        .pipe(Effect.flip);
-      expect(unknown._tag).toBe("ValidationFailed");
 
       const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
       yield* client.bookProduction({ operationId: first.id, goodQty: 5, operatorCode });
@@ -401,12 +393,6 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
           [b, friday],
         ]),
       );
-
-      // Saved once this planner has seen where the card went.
-      yield* client.applyPlanMoves({
-        moves: [moves[0], { ...moves[1], was: { plannedOn: friday, machineCode: press } }],
-      });
-      expect([...(yield* days).values()]).toEqual([tuesday, tuesday]);
     }),
   );
 

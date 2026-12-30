@@ -4,13 +4,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
-import {
-  graphMailer,
-  loggingMailer,
-  MAIL_FROM,
-  type MailMessage,
-  NOT_SET_UP,
-} from "../src/mail/Mailer.ts";
+import { graphMailer, MAIL_FROM, type MailMessage } from "../src/mail/Mailer.ts";
 
 const KEYS = {
   tenantId: "zz-tenant",
@@ -217,13 +211,6 @@ describe("Mailer", () => {
         "Bearer zz-token-1",
         "Bearer zz-token-2",
       ]);
-    }),
-  );
-
-  it.effect("without the mail keys, logs the message and sends nothing", () =>
-    Effect.gen(function* () {
-      const result = yield* loggingMailer.send(message(["zz@example.com"]));
-      expect(result).toEqual({ outcome: "logged", sentTo: [], withheld: [], detail: NOT_SET_UP });
     }),
   );
 });

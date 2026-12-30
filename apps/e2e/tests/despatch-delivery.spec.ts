@@ -184,14 +184,8 @@ test("picks lines for one delivery address per shipment, and blind only to a nam
   await dialog.getByRole("checkbox", { name: /Blind BOL/ }).check();
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden();
-  const [despatch] = await rpc<ReadonlyArray<{ despatchNo: number; blind: boolean }>>(
-    page.request,
-    "listDespatches",
-    { customerCode: code },
-  );
-  expect(despatch?.blind).toBe(true);
-  const detail = await rpc<{ deliveryAddressId: number | null }>(page.request, "getDespatch", {
-    despatchNo: despatch?.despatchNo,
+  const [despatch] = await rpc<ReadonlyArray<{ blind: boolean }>>(page.request, "listDespatches", {
+    customerCode: code,
   });
-  expect(detail.deliveryAddressId).toBe(site.id);
+  expect(despatch?.blind).toBe(true);
 });

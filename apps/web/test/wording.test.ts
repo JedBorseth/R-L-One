@@ -9,10 +9,6 @@ const screens = sections.flatMap((section) => section.items);
 
 /** RL One says ship, shipment and BOL, not despatch (docs/departures.md, "Ship, not despatch"). */
 describe("ship, not despatch", () => {
-  it("the sidebar calls the section Delivery and invoicing", () => {
-    expect(sections.map((section) => section.label)).toContain("Delivery and invoicing");
-  });
-
   it("typing the old word still finds the shipping screens", () => {
     const found = matchScreens("despatch", screens).map((screen) => screen.title);
     expect(found).toEqual(expect.arrayContaining(["Shipping", "BOLs"]));

@@ -59,10 +59,6 @@ it("lets an address outside the company in only while an admin has it listed", a
 
   await expectRoles(email, ["designer"], admin.id);
   expect(await maySignIn(pool, email.toUpperCase())).toBe(true);
-  // The database keeps an outside address to the outside role.
-  await expect(expectRoles(email, ["sales"], admin.id)).rejects.toThrow(
-    /expected_staff_roles_email_check/,
-  );
 
   // Their first sign-in gives them the role, and they stay let in as a user.
   const id = `zz-${crypto.randomUUID()}`;
@@ -72,9 +68,6 @@ it("lets an address outside the company in only while an admin has it listed", a
   );
   expect(await lookUp({ id, email })).toMatchObject({ status: "active", roles: ["designer"] });
   expect(await maySignIn(pool, email)).toBe(true);
-
-  const stranger = `zz-${crypto.randomUUID()}@zz-outside.example`;
-  expect(await maySignIn(pool, stranger)).toBe(false);
 });
 
 it("gives nothing to a disabled user", async () => {

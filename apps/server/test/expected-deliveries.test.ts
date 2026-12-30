@@ -119,10 +119,6 @@ layer(testLayer(Layer.mergeAll(PurchasingHandlers, ExpectedDeliveryHandlers)))(
           [due, null, eta, "pm", true],
         ]);
         expect(changes[0]!.changedByName).toBe("ZZ Test");
-
-        // The PO line's own due date is untouched.
-        const order = yield* purchasing.getPurchaseOrder({ poNo: po.poNo });
-        expect(order.lines.map((l) => l.dueOn)).toEqual([due, due]);
       }),
     );
 

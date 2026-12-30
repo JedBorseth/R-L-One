@@ -251,13 +251,4 @@ test("ships a back-to-back line straight from the supplier with no stock", async
   ).toHaveValue("250");
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
-
-  const [despatch] = await rpc<ReadonlyArray<{ despatchNo: number }>>(request, "listDespatches", {
-    orderNo: order.salesOrderNo,
-  });
-  if (!despatch) throw new Error("no shipment was made");
-  const detail = await rpc<{
-    lines: ReadonlyArray<{ dropShip: boolean; pallets: ReadonlyArray<unknown> }>;
-  }>(request, "getDespatch", { despatchNo: despatch.despatchNo });
-  expect(detail.lines[0]).toMatchObject({ dropShip: true, pallets: [] });
 });

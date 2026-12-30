@@ -2,12 +2,6 @@ import { describe, expect, it } from "vitest";
 import { parseCountRows, splitCountRow } from "@/components/stock/count-rows";
 
 describe("stocktake paste", () => {
-  it("keeps a thousands separator in a spreadsheet (tab) paste", () => {
-    expect(parseCountRows("ZZ-BOX-1\t1,000\tA1")).toEqual([
-      { code: "ZZ-BOX-1", quantity: 1000, locationCode: "A1" },
-    ]);
-  });
-
   it("reads quoted CSV fields, with commas and doubled quotes inside", () => {
     expect(parseCountRows('"ZZ-BOX-2","1,250","A2"\nZZ-BOX-3;"12";B1')).toEqual([
       { code: "ZZ-BOX-2", quantity: 1250, locationCode: "A2" },

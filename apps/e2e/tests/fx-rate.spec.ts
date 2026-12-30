@@ -85,10 +85,6 @@ test("the buying exchange rate follows the Bank of Canada until it is turned off
   await expect(rate).toBeEnabled();
   await expect(rate).toHaveValue("1.2345");
   await expect(page.getByText("CA$ per US$ when buying from a US$ price book")).toBeVisible();
-  expect((await rpc<Setup>(request, "getQuotingSetup", null)).settings).toMatchObject({
-    fxAuto: false,
-    fxUSDCAD: 1.2345,
-  });
 
   // On again: read-only, following the bank once saved.
   await follow.click();

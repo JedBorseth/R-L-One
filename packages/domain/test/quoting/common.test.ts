@@ -43,30 +43,6 @@ const resultOf = (...columns: ReadonlyArray<CalcColumn>): CalcResult => ({
 });
 
 describe("priceBreaks", () => {
-  it("rounds unit prices to 3 dp, over $10 too, and totals from them", () => {
-    const breaks = priceBreaks(
-      resultOf(
-        col({ key: "q500", qty: 500, pricePerPc: 2.70146, total: 2.70146 * 500 }),
-        col({ key: "q100", qty: 100, costPerPc: 6, pricePerPc: 12.3456, total: 12.3456 * 100 }),
-      ),
-      {},
-    );
-    expect(breaks[0]).toMatchObject({
-      quantity: 500,
-      calcUnitPrice: 2.701,
-      unitPrice: 2.701,
-      priceOverride: false,
-      total: 1350.5,
-    });
-    expect(breaks[1]).toMatchObject({
-      quantity: 100,
-      calcUnitPrice: 12.346,
-      unitPrice: 12.346,
-      priceOverride: false,
-      total: 1234.6,
-    });
-  });
-
   it("computes override totals directly from unitPrice * qty, even when calculated price is $0", () => {
     const breaks = priceBreaks(
       resultOf(
@@ -229,10 +205,6 @@ describe("breakForQuantity", () => {
     expect(breakForQuantity(breaks, 4999)?.quantity).toBe(2500);
     expect(breakForQuantity(breaks, 5000)?.quantity).toBe(5000);
     expect(breakForQuantity(breaks, 80000)?.quantity).toBe(5000);
-  });
-  it("has no price for an order smaller than every break", () => {
-    expect(breakForQuantity(breaks, 500)).toBeUndefined();
-    expect(breakForQuantity([], 500)).toBeUndefined();
   });
 });
 

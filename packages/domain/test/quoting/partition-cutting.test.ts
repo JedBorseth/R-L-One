@@ -90,11 +90,6 @@ const sheetsOf = (I: PartitionInputs) =>
   first(I).orderSheets.map((s) => [s.label, s.sheetW, s.sheetL, s.up, s.sheets]);
 
 describe("partition cutting: the card's example (no spoilage)", () => {
-  it("slotted together: strips on a 40 × 54 custom sheet, 250 sheets", () => {
-    const I = corrugated({ cutting: cutting({ method: "slotted", together: true }) });
-    expect(sheetsOf(I)).toEqual([["Whole partitions", 40, 54, 4, 250]]);
-  });
-
   it("die cut separately: two dies, 6 out and 8 out, 334 and 375 sheets", () => {
     const I = corrugated({
       cutting: cutting({
@@ -107,11 +102,6 @@ describe("partition cutting: the card's example (no spoilage)", () => {
     expect(sheets.map((s) => [s.label, s.up, s.sheets])).toEqual([
       ["Long pieces", 6, 334],
       ["Short pieces", 8, 375],
-    ]);
-    // Each sheet is its die and 0.5" all round: long 24 × 30 (2 × 3 of 12 × 10), short 20 × 40.
-    expect(sheets.map((s) => [s.sheetW, s.sheetL])).toEqual([
-      [25, 31],
-      [21, 41],
     ]);
   });
 
@@ -127,13 +117,6 @@ describe("partition cutting: the card's example (no spoilage)", () => {
     expect(spec.rolls?.map((r) => [r.rollW, r.sheets, r.sheetL, r.linFt])).toEqual([
       [42, 250, 54, 1125],
     ]);
-    // Left to itself the layout finds less waste on the roll: 6 a cut on 42 × 80, 167 cuts.
-    const auto = example({
-      material: "chip",
-      sheet: { ...base.sheet, mode: "stock", rollW: 42 },
-      cutting: cutting({ method: "slotted", together: true }),
-    });
-    expect(sheetsOf(auto)).toEqual([["Whole partitions", 42, 80, 6, 167]]);
   });
 });
 

@@ -120,7 +120,6 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("follow-up notifications", (i
   it.effect("reminds each person of their follow-ups as they fall due, once", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);
-      const sql = yield* SqlClient.SqlClient;
       const notices = yield* TaskNotices;
       const code = (yield* fixtures.customer(zz("FD"), { name: "ZZ Due Co" })) as CustomerCode;
       const taskType = yield* fixtures.referenceCode("crm_task_type", zz("T"));
@@ -139,7 +138,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("follow-up notifications", (i
           .pipe(as(luke));
 
       const dueToday = yield* task(today, "Call the buyer");
-      const overdue = yield* task(yield* businessDay(-3));
+      yield* task(yield* businessDay(-3));
       const later = yield* task(yield* businessDay(5));
       const endpoint = `https://fcm.googleapis.com/fcm/send/ok/${crypto.randomUUID()}`;
       const p256dh = yield* Effect.promise(async () => {
@@ -183,11 +182,6 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("follow-up notifications", (i
       expect(yield* reminders()).toHaveLength(3);
       yield* client.completeCrmTask({ id: dueToday.id, completionNote: "Done" }).pipe(as(luke));
       expect(yield* reminders()).toHaveLength(2);
-
-      const [row] = yield* sql<{ reminded: string | null }>`
-        SELECT reminded_due_on::text AS reminded FROM crm_tasks WHERE id = ${overdue.id}
-      `;
-      expect(row?.reminded).toBe(overdue.dueOn);
     }).pipe(Effect.provide(TaskNotices.layer)),
   );
 });

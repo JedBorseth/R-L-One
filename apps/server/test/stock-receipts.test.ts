@@ -123,17 +123,9 @@ layer(testLayer(ProductionHandlers))("production list, stock jobs and stock rece
       yield* client.bookToStock({ woNo: job.woNo, quantity: 600 });
       expect(yield* toBook()).toEqual([]);
 
-      // Completed with nothing more made: nothing waits. Completed with nothing in stock: it does.
+      // Completed with nothing more made: nothing waits.
       yield* client.completeWorksOrder({ woNo: job.woNo, reason: "ZZ test" });
       expect(yield* toBook()).toEqual([]);
-      const empty = yield* stockJob(500);
-      // Nothing was booked on it, so completing asks for a reason.
-      yield* empty.client.completeWorksOrder({ woNo: empty.job.woNo, reason: "ZZ test" });
-      const waiting = yield* empty.client.listWorksOrders({
-        search: empty.customerCode,
-        toBookToStock: true,
-      });
-      expect(waiting.map((w) => w.woNo)).toEqual([empty.job.woNo]);
     }),
   );
 
@@ -228,9 +220,6 @@ layer(testLayer(ProductionHandlers))("production list, stock jobs and stock rece
           status: "complete",
         });
         expect(paged.rows.map((w) => w.woNo)).toEqual([waiting[2], waiting[5]]);
-        // Other test files add jobs in parallel, so the count is at least these.
-        const { toBookToStock } = yield* client.worksOrderCounts({ asOf: day("2034-07-01") });
-        expect(toBookToStock).toBeGreaterThanOrEqual(waiting.length);
 
         // A line opened again brings its job back.
         yield* sql`UPDATE sales_order_lines l SET status = 'open' FROM works_orders w

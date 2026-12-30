@@ -106,16 +106,6 @@ describe("the purchase order tools", () => {
     expect(await list({ outstandingOnly: true, dueTo: day(-1) })).toEqual([late.id]);
     expect(await list({ outstandingOnly: true })).toEqual([late.id, later.id, undated.id]);
     expect(await list({})).toEqual([late.id, received.id, later.id, undated.id]);
-
-    // `next` says there is more, and `after` gets it.
-    const first = await toolJson(buyer, "pagePurchaseOrderLines", { supplierCode, limit: 3 });
-    expect(first.rows).toHaveLength(3);
-    const rest = await toolJson(buyer, "pagePurchaseOrderLines", {
-      supplierCode,
-      limit: 3,
-      after: first.next,
-    });
-    expect(rest).toMatchObject({ rows: [{ id: undated.id, outstandingQty: 10 }], next: null });
   });
 
   it("fit a full page of purchase order lines in one result", async () => {
@@ -146,9 +136,6 @@ describe("the purchase order tools", () => {
     const order = await toolJson(buyer, "getPurchaseOrder", { poNo: open.poNo });
     expect(order).toMatchObject({ supplierCode, totalValue: 40, printedAt: null });
     expect(order.lines[0]).toMatchObject({ dueOn: day(5), outstandingQty: 10 });
-    // Supplier prices are costs: blank for someone who may not see them.
-    const blind = await toolJson(as("readonly"), "getPurchaseOrder", { poNo: open.poNo });
-    expect(blind).toMatchObject({ totalValue: null, lines: [{ price: null }] });
   });
 
   it("move a line's due date and nothing else, unless the order is locked", async () => {

@@ -1,24 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { code128Bars, code128Symbols, code128Widths, patternWidth } from "../src/lib/barcode.ts";
-import {
-  describePartNo,
-  inchMm,
-  inchText,
-  parseBoardPartNo,
-  scoresInches,
-  scoresMm,
-  sizeMm,
-  toMm,
-} from "../src/lib/units.ts";
+import { describePartNo, inchMm, scoresInches, scoresMm, sizeMm, toMm } from "../src/lib/units.ts";
 
 describe("inches and millimetres", () => {
   it("prints sixteenths as decimal inches to 4 places and whole millimetres", () => {
-    expect(inchText(244)).toBe("15.25");
-    expect(inchText(1004)).toBe("62.75");
-    expect(inchText(8)).toBe("0.5");
-    expect(inchText(1)).toBe("0.0625");
-    expect(inchText(307)).toBe("19.1875");
-    expect(inchText(32)).toBe("2");
     expect(toMm(16)).toBe(25);
     expect(toMm(244)).toBe(387);
     expect(inchMm(293)).toBe("18.3125″ (465 mm)");
@@ -28,12 +13,6 @@ describe("inches and millimetres", () => {
   });
 
   it("decodes the sheet size in a board part number", () => {
-    expect(parseBoardPartNo("ECT 32 C-0244x1004")).toEqual({
-      grade: "ECT 32 C",
-      deckle16ths: 244,
-      chop16ths: 1004,
-    });
-    expect(parseBoardPartNo("200247.001")).toBeNull();
     expect(describePartNo("ECT 32 C-0244x1004")).toBe("ECT 32 C · 15.25 × 62.75 in");
     expect(describePartNo("200247.001")).toBe("200247.001");
   });

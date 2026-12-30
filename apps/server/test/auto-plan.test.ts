@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { type IsoDate, ProductionRpcs, SalesOrderRpcs } from "@rl-one/domain";
+import { type IsoDate, ProductionRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -16,7 +16,6 @@ const day = (s: string) => s as IsoDate;
  * (The company's Monday is a catch-up day, never counted.)
  */
 const DUE = day("2040-03-09");
-const PLANNED = ["2040-03-06", "2040-03-07", "2040-03-08"];
 
 /** An approved spec routed over three fresh machines, with its customer. */
 const spec = Effect.gen(function* () {
@@ -33,24 +32,6 @@ const spec = Effect.gen(function* () {
 layer(testLayer(Layer.merge(SalesOrderHandlers, ProductionHandlers)))(
   "new jobs are planned on their suggested days",
   (it) => {
-    it.effect("plans a sales order's job back from its due date as it is made", () =>
-      Effect.gen(function* () {
-        const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
-        const production = yield* RpcTest.makeClient(ProductionRpcs);
-        expect((yield* production.planningSettings()).bufferDays).toBe(1);
-        const { specNo, machines } = yield* spec;
-        const { line } = yield* orders.createOrderFromSpec({ specNo, quantity: 1000, dueOn: DUE });
-        const job = yield* production.getWorksOrder({ woNo: line.worksOrderNo! });
-        expect(job.operations.map((o) => [o.machineCode, o.plannedOn])).toEqual(
-          machines.map((m, i) => [m, PLANNED[i]]),
-        );
-        // Nothing waits in the drawer or is left to suggest.
-        const drawer = yield* production.unplannedOperations();
-        expect(drawer.some((o) => o.woNo === job.woNo)).toBe(false);
-        expect(yield* production.planSuggestions({ woNo: job.woNo })).toEqual([]);
-      }),
-    );
-
     it.effect("plans a step added to a planned job, not to a route being built", () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;

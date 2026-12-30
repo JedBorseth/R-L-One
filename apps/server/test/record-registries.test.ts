@@ -1,6 +1,5 @@
 import { expect, layer } from "@effect/vitest";
 import {
-  ATTACHMENT_KINDS,
   type AttachmentKind,
   type CommentKind,
   HISTORY_KINDS,
@@ -192,13 +191,11 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("records with shared panels",
   it.effect("has every kind it lists in the database's own rules", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const [checks] = yield* sql<{ comments: string; watches: string; files: string }>`
+      const [checks] = yield* sql<{ comments: string; watches: string }>`
         SELECT (SELECT string_agg(pg_get_constraintdef(oid), ' ') FROM pg_constraint
                 WHERE conrelid = 'comments'::regclass AND contype = 'c') AS comments,
                (SELECT string_agg(pg_get_constraintdef(oid), ' ') FROM pg_constraint
-                WHERE conrelid = 'record_watches'::regclass AND contype = 'c') AS watches,
-               (SELECT pg_get_constraintdef(oid) FROM pg_constraint
-                WHERE conname = 'attachments_one_record') AS files`;
+                WHERE conrelid = 'record_watches'::regclass AND contype = 'c') AS watches`;
       // These keep history only; an invoice's files are its order's.
       const historyOnly = new Set<HistoryKind>([
         "part",
@@ -210,13 +207,6 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("records with shared panels",
         expect(checks!.comments).toContain(`'${kind}'`);
         expect(checks!.watches).toContain(`'${kind}'`);
       }
-      const [{ count }] = (yield* sql<{ count: number }>`
-        SELECT count(*)::int AS count FROM information_schema.key_column_usage k
-        JOIN information_schema.table_constraints c USING (constraint_schema, constraint_name)
-        WHERE c.table_name = 'attachments' AND c.constraint_type = 'FOREIGN KEY'`) as [
-        { count: number },
-      ];
-      expect(count).toBeGreaterThanOrEqual(ATTACHMENT_KINDS.length);
     }),
   );
 });

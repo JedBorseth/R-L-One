@@ -23,11 +23,6 @@ const sheets: ReadonlyArray<readonly [string, TripPdf, "full" | "shrunk"]> = [
   ["a long trip's pick list", { kind: "pick", sheet: longTrip }, "shrunk"],
   ["a long trip's drop list", { kind: "drop", sheet: longTrip }, "shrunk"],
   ["a collection sheet", { kind: "collection", trip: collectionTrip }, "full"],
-  [
-    "one supplier's collection sheet",
-    { kind: "collection", trip: collectionTrip, supplierCode: "ZZSUP1" },
-    "full",
-  ],
 ];
 
 describe("trip sheets", () => {

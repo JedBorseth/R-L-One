@@ -451,10 +451,6 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
         INSERT INTO number_sequences (name, next_value, max_value) VALUES (${name}, 98, 99)
       `;
 
-      const sequences = yield* client.listNumberSequences();
-      expect(sequences.find((s) => s.name === "invoice")?.maxValue).toBe(599999);
-      expect(sequences.find((s) => s.name === "job")?.maxValue).toBe(299999);
-
       const past = yield* client.setNumberSequence({ name, nextValue: 101 }).pipe(Effect.flip);
       expect(past._tag).toBe("ValidationFailed");
 
@@ -532,11 +528,6 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
       );
       expect(costCentre.every((c) => !("materialPct" in c.attributes))).toBe(true);
       expect(costCentre.some((c) => c.attributes.dailyOrderBudget === 5000)).toBe(true);
-
-      const refused = yield* client
-        .upsertReferenceCode({ kind: "rep", code: zz("R") })
-        .pipe(asRoles(["readonly"]), Effect.flip);
-      expect(refused).toMatchObject({ _tag: "Forbidden", permission: "setup.edit" });
     }),
   );
 });

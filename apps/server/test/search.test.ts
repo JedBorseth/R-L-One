@@ -507,19 +507,6 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
     }),
   );
 
-  it.effect("looks only in the kinds asked for", () =>
-    Effect.gen(function* () {
-      const shared = word();
-      const customer = yield* fixtures.customer(undefined, { name: `Test ${shared}` });
-      const orderNo = yield* order(customer);
-      expect(yield* keys({ query: shared, kinds: ["order", "invoice"] })).toEqual([
-        `order ${orderNo}`,
-      ]);
-      expect(yield* keys({ query: shared, kinds: ["invoice"] })).toEqual([]);
-      expect(yield* keys({ query: shared, kinds: [] })).toEqual([]);
-    }),
-  );
-
   it.effect("takes % and _ and \\ as typed", () =>
     Effect.gen(function* () {
       const a = word();

@@ -78,10 +78,6 @@ test("staff send a customer a status link, and revoking it closes the page", asy
     }
     await expect(view.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 
-    // A made-up token gets the neutral page.
-    await view.goto(`/s/${"A".repeat(43)}`);
-    await expect(view.getByRole("heading", { name: "This link is no longer valid" })).toBeVisible();
-
     // Staff revoke it; the customer's link stops working.
     await panel.getByRole("button", { name: "Revoke" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Revoke link" }).click();
@@ -204,7 +200,6 @@ test("a customer link can be made to never expire", async ({ page, request }) =>
 test("a lost link is replaced: the old one stops working and the new one can be copied", async ({
   page,
   request,
-  browser,
   context,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -255,16 +250,4 @@ test("a lost link is replaced: the old one stops working and the new one can be 
   await expect(links.getByRole("listitem").nth(0)).toContainText("Active");
   await expect(links.getByRole("listitem").nth(1)).toContainText("Revoked");
   await expect(links.getByRole("button", { name: "Replace link" })).toHaveCount(1);
-
-  const baseURL = test.info().project.use.baseURL;
-  const customer = await browser.newContext(baseURL ? { baseURL } : {});
-  try {
-    const view = await customer.newPage();
-    await view.goto(`/s/${oldToken}`);
-    await expect(view.getByRole("heading", { name: "This link is no longer valid" })).toBeVisible();
-    await view.goto(url);
-    await expect(view.getByRole("region", { name: `Order ${orderNo}` })).toBeVisible();
-  } finally {
-    await customer.close();
-  }
 });

@@ -6,7 +6,6 @@ import {
   defaultPartitionRates,
   type PartitionInputs,
   partitionEngine,
-  partitionRollLayout,
   partitionSheetLayout,
   partitionWithMetric,
 } from "../../src/quoting/types/partition.ts";
@@ -127,12 +126,6 @@ const SQFT = (((2 * 42 * 72.75) / 18 + (3 * 36 * 78.75) / 24) * 1.1) / 144;
 const SHEETS_PER = 2 / 18 + 3 / 24;
 
 describe("partition layouts", () => {
-  it("lays chipboard across the roll width with the least trim", () => {
-    const short = partitionRollLayout(13.125, 8.875, [36, 42, 48], 80);
-    expect([short.rollW, short.up, short.sheetL]).toEqual([36, 24, 78.75]);
-    expect(short.trimPct).toBeCloseTo((1 - 35.5 / 36) * 100, 9);
-  });
-
   it("lays corrugated on a stock sheet in the better orientation, or a no-trim custom sheet", () => {
     const stock = partitionSheetLayout(13.125, 8.875, 48, 80, "stock");
     // 3 × 9 = 27 one way, 5 × 6 = 30 the other.

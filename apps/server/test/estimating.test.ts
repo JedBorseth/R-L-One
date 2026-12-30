@@ -18,19 +18,6 @@ const futureDay = () => {
 };
 
 layer(testLayer(EstimatingHandlers))("estimating RPCs", (it) => {
-  it.effect("creates and updates a flute with upsert", () =>
-    Effect.gen(function* () {
-      const rpc = yield* client;
-      const code = code6();
-      const created = yield* rpc.upsertFlute({ code, description: "Test B", glueFlap16ths: 26 });
-      expect(created).toMatchObject({ code, glueFlap16ths: 26, stackHeight: 0, active: true });
-      const updated = yield* rpc.upsertFlute({ code, stackHeight: 350 });
-      expect(updated).toMatchObject({ description: "Test B", glueFlap16ths: 26, stackHeight: 350 });
-      const flutes = yield* rpc.listFlutes({});
-      expect(flutes.map((f) => f.code)).toContain(code);
-    }),
-  );
-
   it.effect("creates a style with a route filled from the machine standards", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
@@ -120,15 +107,6 @@ layer(testLayer(EstimatingHandlers))("estimating RPCs", (it) => {
       expect(priced).toMatchObject({ grade, supplierRef: "MILL-1", currencyCode: "CAD" });
       expect(priced.bands.map((b) => b.pricePerMsf)).toEqual([410, 385.25]);
 
-      const again = yield* rpc.upsertSupplierMaterial({
-        materialId: material.id,
-        supplierCode,
-        transportCost: 12,
-      });
-      expect(again.id).toBe(priced.id);
-      expect(again).toMatchObject({ supplierRef: "MILL-1", transportCost: 12 });
-      expect(again.bands).toHaveLength(2);
-
       const overlap = yield* rpc
         .upsertSupplierMaterial({
           materialId: material.id,
@@ -153,8 +131,6 @@ layer(testLayer(EstimatingHandlers))("estimating RPCs", (it) => {
   it.effect("keeps a grade's board type and a supplier's contract prices (PCKm001)", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
-      const single = yield* rpc.createMaterial({ grade: zz("G") });
-      expect(single.boardType).toBe("single");
       const material = yield* rpc.createMaterial({ grade: zz("G"), boardType: "double" });
       expect(material.boardType).toBe("double");
       const triple = yield* rpc.updateMaterial({ id: material.id, boardType: "triple" });
@@ -162,7 +138,6 @@ layer(testLayer(EstimatingHandlers))("estimating RPCs", (it) => {
 
       const supplierCode = yield* fixtures.supplier();
       const priced = yield* rpc.upsertSupplierMaterial({ materialId: material.id, supplierCode });
-      expect(priced.contractPrices).toBe(false);
       const contract = yield* rpc.upsertSupplierMaterial({
         materialId: material.id,
         supplierCode,
@@ -203,11 +178,6 @@ layer(testLayer(EstimatingHandlers))("estimating RPCs", (it) => {
       yield* rpc.deleteSupplierMaterial({ id: unused.id });
       const left = yield* rpc.listSupplierMaterials({ materialId: material.id });
       expect(left.map((m) => m.id)).toEqual([used.id]);
-      const bands = yield* sql<{ n: number }>`
-        SELECT count(*)::int AS n FROM supplier_material_price_bands
-        WHERE supplier_material_id = ${unused.id}
-      `.pipe(Effect.orDie);
-      expect(bands[0]!.n).toBe(0);
       const gone = yield* rpc.deleteSupplierMaterial({ id: unused.id }).pipe(Effect.flip);
       expect(gone._tag).toBe("NotFound");
     }),

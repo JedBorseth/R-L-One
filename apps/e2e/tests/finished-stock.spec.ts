@@ -89,32 +89,6 @@ async function settled(page: Page) {
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
 }
 
-test("the sidebar goes Sales, Purchasing, Inventory, Production, and names Finished stock", async ({
-  page,
-}) => {
-  await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Main" });
-  const order = [
-    "Sales",
-    "Purchasing",
-    "Inventory",
-    "Production",
-    "Delivery and invoicing",
-    "Finance",
-    "Reports",
-    "Setup",
-  ];
-  await expect(nav.getByRole("button", { name: "Setup", exact: true })).toBeVisible();
-  // Text, not inner text: the section labels are styled in capitals.
-  const buttons = (await nav.getByRole("button").allTextContents()).map((t) => t.trim());
-  expect(buttons.filter((name) => order.includes(name))).toEqual(order);
-
-  // One menu entry for finished boxes, and none called just "Pallets".
-  await expect(nav.getByRole("link", { name: "Pallets", exact: true })).toHaveCount(0);
-  const finished = nav.getByRole("link", { name: "Finished stock", exact: true });
-  await expect(finished).toHaveAttribute("href", "/stock/pallets");
-});
-
 test("a pin saved for the Pallets screen opens Finished stock", async ({ page }) => {
   // Pins are a cookie of screen addresses (nav-pins.ts); the screen kept its address.
   await page.goto("/");

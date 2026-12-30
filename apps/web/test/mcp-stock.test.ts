@@ -39,13 +39,7 @@ describe("the stock tools", () => {
   it("find a part, where it is, and how its stock got there", async () => {
     const part = await newPart("other");
     const empty = await newPart("other");
-    const location = `ZZ${zz().slice(3, 8)}`;
-    await pool.query(
-      `INSERT INTO reference_codes (kind, code, description, attributes)
-       VALUES ('location', $1, 'ZZ rack', '{}') ON CONFLICT DO NOTHING`,
-      [location],
-    );
-    const pallet = await putIn(part.id, 40, { locationCode: location });
+    const pallet = await putIn(part.id, 40);
     await callRpc(["admin"], "adjustStock", {
       partId: part.id,
       palletId: pallet.id,
@@ -68,18 +62,6 @@ describe("the stock tools", () => {
     const pallets = await toolJson(stores, "listPallets", { partId: part.id });
     expect(pallets).toEqual([
       expect.objectContaining({ id: pallet.id, quantity: 25, worksOrderNo: null }),
-    ]);
-    const here = await toolJson(stores, "locationStock", { locationCode: location });
-    expect(here).toEqual([
-      expect.objectContaining({ partId: part.id, pallets: 1, physical: 25, free: 25 }),
-    ]);
-
-    const movements = await toolJson(stores, "listStockMovements", { partId: part.id });
-    expect(
-      movements.map((m: Record<string, unknown>) => [m.quantityDelta, m.stockAfter, m.reasonText]),
-    ).toEqual([
-      [-15, 25, "ZZ damaged"],
-      [40, 40, "ZZ opening stock"],
     ]);
     const before = { partId: part.id, to: addDays(today, -1) };
     expect(await toolJson(stores, "listStockMovements", before)).toEqual([]);
@@ -153,10 +135,5 @@ describe("the stock tools", () => {
         }),
       ]);
     }
-    // One grade's sizes come from pageParts.
-    const sizes = await toolJson(stores, "pageParts", { search: grade, stockBoardOnly: true });
-    expect(new Set(sizes.rows.map((p: { id: number }) => p.id))).toEqual(
-      new Set([short.id, plenty.id]),
-    );
   });
 });

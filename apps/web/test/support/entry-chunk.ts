@@ -1,13 +1,15 @@
 import path from "node:path";
-import { createBuilder, type Plugin } from "vite";
+import { createBuilder, normalizePath, type Plugin } from "vite";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const src = path.join(root, "src/");
-const packages = path.resolve(root, "../../packages/");
-const domain = path.join(packages, "domain/src/");
+// Vite names modules with forward slashes on every system. With Windows' own separators none of
+// our modules were recognised, and both tests of the chunk had nothing to look at.
+const src = normalizePath(path.join(root, "src/"));
+const packages = normalizePath(path.resolve(root, "../../packages/"));
+const domain = normalizePath(path.join(packages, "domain/src/"));
 
 const isOurs = (id: string) => id.startsWith(src) || id.startsWith(domain);
-const nameOf = (id: string) => path.relative(id.startsWith(src) ? src : packages, id);
+const nameOf = (id: string) => path.posix.relative(id.startsWith(src) ? src : packages, id);
 
 /**
  * For each package our modules in the chunk import, the shortest way to it from the router. A
@@ -53,7 +55,8 @@ export const readEntryChunk = async () => {
       order: "pre",
       handler(source, importer, { kind }) {
         if (importer === undefined || !isOurs(importer)) return null;
-        const isPackage = !/^([./\0#]|@\/|@rl-one\/|virtual:)/.test(source);
+        // A path, an alias or a virtual module is ours; on Windows a path can start with a drive.
+        const isPackage = !/^([./\0#]|[A-Za-z]:[\\/]|@\/|@rl-one\/|virtual:)/.test(source);
         return kind === "dynamic-import" || isPackage || /\.css(\?|$)/.test(source)
           ? { id: source, external: true }
           : null;

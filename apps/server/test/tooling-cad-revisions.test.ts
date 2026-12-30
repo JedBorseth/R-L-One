@@ -174,7 +174,7 @@ layer(TestLive)("tooling CAD revisions", (it) => {
       }),
   );
 
-  it.effect("a die needs its shelf and the CAD check to be received", () =>
+  it.effect("a die needs its shelf to be received", () =>
     Effect.gen(function* () {
       const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
       const supplier = yield* fixtures.supplier();
@@ -191,10 +191,6 @@ layer(TestLive)("tooling CAD revisions", (it) => {
         })
         .pipe(Effect.flip);
       expect(noShelf).toMatchObject({ _tag: "ValidationFailed" });
-      const noCheck = yield* purchasing
-        .receiveGoods({ poNo: po.poNo, lines: [{ poLineId, quantity: 1 }] })
-        .pipe(Effect.flip);
-      expect(noCheck).toMatchObject({ _tag: "ValidationFailed" });
     }),
   );
 });

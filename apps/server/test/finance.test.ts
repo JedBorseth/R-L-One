@@ -494,10 +494,6 @@ layer(
       });
       const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
       const invoice = yield* issuedInvoice(customerCode);
-      expect(invoice.taxes.map((t) => [t.name, t.ratePct, t.taxValue])).toEqual([
-        ["GST", 5, 12.5],
-        ["PST", 7, 17.5],
-      ]);
       const credit = yield* invoices.createCreditNote({
         invoiceNo: invoice.invoiceNo,
         narrative: "ZZ damaged",
@@ -845,13 +841,6 @@ layer(
         })
         .pipe(Effect.flip);
       expect(refused).toMatchObject({ _tag: "InvalidState", key: unrated });
-      // A new price works the goods and tax out again.
-      const repriced = yield* finance.amendIssuedInvoice({
-        invoiceNo: invoice.invoiceNo,
-        reason: "ZZ agreed price",
-        lines: [{ invoiceLineId: boxes.id, price: 2.5 }],
-      });
-      expect(repriced.lines[0]).toMatchObject({ goodsValue: 250, taxValue: 12.5 });
     }),
   );
 

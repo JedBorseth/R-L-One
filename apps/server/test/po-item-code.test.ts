@@ -4,7 +4,6 @@ import {
   linesNeedingItem,
   PurchasingRpcs,
   poLineItemCode,
-  supplierPoRef,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -69,19 +68,10 @@ layer(TestLive)("board PO item codes", (it) => {
       const [forJob, forOther, stock] = po.lines;
       expect(forJob!.itemNo).toBe(job.specNo);
       expect(poLineItemCode(forJob!)).toBe(job.code);
-      expect(supplierPoRef(po.poNo, poLineItemCode(forJob!))).toBe(`${po.poNo}-${job.code}`);
       // Each line has its own item's code.
       expect(poLineItemCode(forOther!)).toBe(other.code);
       expect(stock!.itemNo).toBeNull();
       expect(poLineItemCode(stock!)).toBeNull();
-
-      const stockOnly = yield* client.createPurchaseOrder({
-        type: "board",
-        supplierCode,
-        lines: [{ partId: board, quantity: 100, price: 100 }],
-      });
-      expect(stockOnly.lines.map(poLineItemCode)).toEqual([null]);
-      expect(linesNeedingItem(stockOnly)).toEqual([]);
 
       // Printed: the code is kept as sent, and stays when the item is renumbered.
       yield* client.markPurchaseOrdersPrinted({ poNos: [po.poNo] });

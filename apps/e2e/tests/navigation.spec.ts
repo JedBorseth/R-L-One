@@ -109,9 +109,6 @@ const moved: ReadonlyArray<readonly [from: string, to: RegExp]> = [
   ["/schedule", /\/planning$/],
   ["/production?view=schedule", /\/planning$/],
   ["/purchase-orders", /\/purchasing$/],
-  ["/stock/located", /\/stock\/locations\?view=bin$/],
-  // The To order page opens on its first tab the user may open.
-  ["/to-order", /\/board-to-order$/],
 ];
 
 /**

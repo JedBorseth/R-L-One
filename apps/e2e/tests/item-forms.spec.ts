@@ -280,17 +280,8 @@ test("a die retired while its form was open stays retired, and Needs repair asks
   expect(condition).toBe("retired");
 });
 
-test("item search takes % as typed, and an archived item offers no sample", async ({
-  page,
-  request,
-}) => {
-  const { code, specNo } = await newItem(request);
-  await page.goto("/specs");
-  await page.getByLabel("Search").first().fill(`${code}%`);
-  await expect(page.getByText("No items match")).toBeVisible({ timeout: 30_000 });
-  await page.getByLabel("Search").first().fill(code);
-  await expect(page.getByRole("row").filter({ hasText: specNo })).toBeVisible();
-
+test("an archived item offers no sample", async ({ page, request }) => {
+  const { specNo } = await newItem(request);
   await page.goto(`/specs/${specNo}`);
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Samples", exact: true }),

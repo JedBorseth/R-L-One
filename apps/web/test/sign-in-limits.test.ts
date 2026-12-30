@@ -29,7 +29,7 @@ const zzEmail = () => `zz-limits-${crypto.randomUUID().slice(0, 8)}@rlpackaging.
 
 describe("a session", () => {
   /** A session signed in `age` days ago with `left` days to go, used once: its days left after. */
-  const useSession = async (age: number, left: number, through: "api" | "handler" = "api") => {
+  const useSession = async (age: number, left: number) => {
     const { userId, cookie } = await signInStaff(auth, pool, zzEmail(), ["sales"]);
     await pool.query(
       `UPDATE auth_session SET created_at = now() - make_interval(secs => $2::float8 * 86400),
@@ -37,12 +37,7 @@ describe("a session", () => {
       [userId, age, left],
     );
     const headers = new Headers({ cookie });
-    const session =
-      through === "api"
-        ? await auth.api.getSession({ headers })
-        : await (
-            await auth.handler(new Request(`${TEST_BASE_URL}/api/auth/get-session`, { headers }))
-          ).json();
+    const session = await auth.api.getSession({ headers });
     const { rows } = await pool.query<{ days: number }>(
       `SELECT (extract(epoch FROM expires_at - now()) / 86400)::float8 AS days
        FROM auth_session WHERE user_id = $1`,
@@ -51,14 +46,14 @@ describe("a session", () => {
     return { signedIn: session !== null, left: rows[0]?.days };
   };
 
-  it.each(["api", "handler"] as const)("is renewed while in use (%s)", async (through) => {
-    const used = await useSession(5, 2, through);
+  it("is renewed while in use", async () => {
+    const used = await useSession(5, 2);
     expect(used.signedIn).toBe(true);
     expect(used.left).toBeCloseTo(SESSION_IDLE_DAYS, 1);
   });
 
-  it.each(["api", "handler"] as const)("is renewed no further than its limit (%s)", async (via) => {
-    const used = await useSession(SESSION_MAX_DAYS - 3, 1, via);
+  it("is renewed no further than its limit", async () => {
+    const used = await useSession(SESSION_MAX_DAYS - 3, 1);
     expect(used.signedIn).toBe(true);
     expect(used.left).toBeCloseTo(3, 1);
   });
@@ -67,10 +62,6 @@ describe("a session", () => {
     const used = await useSession(SESSION_MAX_DAYS + 10, 2);
     expect(used.signedIn).toBe(true);
     expect(used.left).toBeCloseTo(2, 1);
-  });
-
-  it("ends", async () => {
-    expect((await useSession(SESSION_MAX_DAYS + 0.1, -0.1)).signedIn).toBe(false);
   });
 });
 

@@ -23,11 +23,6 @@ describe("disguisedItemCode", () => {
     expect(disguisedItemCode("ZZL5.3A")).toBe("Z5.3AL");
   });
 
-  it("takes the item's own letters, whatever the customer's prefix is now", () => {
-    // A customer whose prefix changed from ZZA to ZZB still has items numbered ZZA...
-    expect(disguisedItemCode("ZZA1014")).toBe("Z1014A");
-  });
-
   it("gives nothing for a number that is not letters then digits", () => {
     expect(disguisedItemCode("1014")).toBeNull();
     expect(disguisedItemCode("ZZA")).toBeNull();

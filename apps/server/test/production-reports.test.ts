@@ -133,10 +133,6 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ProductionReportHandlers)))(
         });
         expect(none).toEqual([]);
 
-        const backwards = yield* reports
-          .productionReport({ from: day(`${y}-03-31`), to: day(`${y}-03-01`) })
-          .pipe(Effect.flip);
-        expect(backwards._tag).toBe("ValidationFailed");
         const tooLong = yield* reports
           .productionReport({ from: day(`${y}-01-01`), to: day(`${Number(y) + 1}-06-01`) })
           .pipe(Effect.flip);

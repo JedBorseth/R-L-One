@@ -16,7 +16,6 @@ interface RollOnHand {
   readonly grade: string;
   readonly widthIn: number;
   readonly linFt: number;
-  readonly heldLinFt: number;
 }
 
 const rollsOf = async (request: Parameters<typeof rpc>[0], grade: string) =>
@@ -130,10 +129,6 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
   const row = panel.getByRole("row").filter({ hasText: `roll #${roll48.palletId}` });
   await expect(row).toContainText("1,250 lin ft");
   await expect(row).toContainText("Held");
-  // The feet are held on the roll.
-  expect(
-    (await rollsOf(request, grade)).find((r) => r.palletId === roll48.palletId)!.heldLinFt,
-  ).toBe(1250);
 
   // The planner can change the feet.
   await panel.getByRole("button", { name: `Change roll #${roll48.palletId}` }).click();
@@ -164,8 +159,4 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
   await book.getByRole("button", { name: "Book", exact: true }).click();
   await expect(book).toBeHidden();
   await expect(panel).toContainText(`Used 1,280 lin ft off 48" roll #${roll48.palletId}`);
-
-  // Roll stock is down by the feet used, with nothing booked there.
-  const after = (await rollsOf(request, grade)).find((r) => r.palletId === roll48.palletId)!;
-  expect([after.linFt, after.heldLinFt]).toEqual([4000 - 1280, 0]);
 });

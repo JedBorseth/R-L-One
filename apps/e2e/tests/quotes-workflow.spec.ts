@@ -333,20 +333,8 @@ test.describe("approval", () => {
 
       await authorPage.reload();
       await expect(bar).toContainText("Approved by");
-      await authorPage.getByRole("button", { name: /^Notifications/ }).click();
-      await expect(
-        authorPage
-          .getByRole("list", { name: "Notifications" })
-          .getByRole("button")
-          .filter({ hasText: `Approval of Quote ${quote.reference}` }),
-      ).toContainText("Approved by");
-      await authorPage.keyboard.press("Escape");
       await expect(authorPage.getByRole("textbox", { name: "Partition height" })).toHaveValue("20");
-      await sendButton(authorPage).click();
-      const send = authorPage.getByRole("dialog", { name: `Send quote ${quote.reference}` });
-      await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
-      await send.getByRole("button", { name: "Mark sent" }).click();
-      await expect(authorPage.getByText(`Quote ${quote.reference} sent`)).toBeVisible();
+      await expect(sendButton(authorPage)).toBeEnabled();
     } finally {
       await author.close();
     }

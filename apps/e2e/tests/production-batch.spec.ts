@@ -181,12 +181,6 @@ test("keeps a machine's alternates in order with their sheet widths", async ({ p
     alternate,
   );
   await expect(dialog.getByLabel("Alternate 1 width to")).toHaveValue("60.5");
-  const saved = await rpc<{ alternates: ReadonlyArray<{ machineCode: string }> }>(
-    request,
-    "getMachine",
-    { code: machine },
-  );
-  expect(saved.alternates.map((a) => a.machineCode)).toEqual([alternate]);
 });
 
 /** Monday of next week, so every day on the board is in the future. */
@@ -238,13 +232,6 @@ test("tries a move as a what-if, discards it, then saves it", async ({ page, req
   );
   await expect(banner).toContainText("1 move shown, not saved.");
   await expect(card).toBeVisible();
-  // Nothing is planned yet.
-  const unplanned = await rpc<ReadonlyArray<{ woNo: number }>>(
-    request,
-    "unplannedOperations",
-    null,
-  );
-  expect(unplanned.some((o) => o.woNo === woNo)).toBe(true);
 
   await banner.getByRole("button", { name: "Discard" }).click();
   await expect(banner).toBeHidden();

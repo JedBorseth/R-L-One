@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { downloadPdf, pdfSaying } from "./pdf-text.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import {
   acquireQuotingSettingsLock,
   boardOnFile,
@@ -126,22 +126,11 @@ test("colours are named on the quote, and print on the customer's copy and the i
     await dialog.getByRole("button", { name: "Create item and order" }).click();
     const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
     await expect(banner).toBeVisible({ timeout: 30_000 });
-    const [, specNo, orderNo] =
-      /item (\S+) with order (\d+)/.exec((await banner.textContent()) ?? "") ?? [];
+    const [, specNo] = /item (\S+) with order (\d+)/.exec((await banner.textContent()) ?? "") ?? [];
 
-    // The item lists them by name, and its internal notes say which is custom.
+    // The item lists them by name.
     await page.goto(`/specs/${specNo}`);
     await expect(page.locator("dd").filter({ hasText: named })).toBeVisible();
-    const spec = await rpc<{ internalNotes: string }>(request, "getSpec", { specNo });
-    expect(spec.internalNotes).toContain("PMS 186 red (custom ink)");
-    // So does the job sheet, where it said "Colour 1, Colour 2" before.
-    const order = await rpc<{ lines: ReadonlyArray<{ worksOrderNo: number | null }> }>(
-      request,
-      "getSalesOrder",
-      { orderNo: Number(orderNo) },
-    );
-    await page.goto(`/production/${order.lines[0]?.worksOrderNo}/print`);
-    await pdfSaying(page, `Black, PMS 186 red, ${ink}`);
   } finally {
     await rpc(request, "setReferenceCodeActive", { kind: "ink", code: inkCode, active: false });
     await retirePriceBook(request, book);

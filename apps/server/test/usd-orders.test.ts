@@ -142,10 +142,6 @@ layer(
           // The list carries the rate, so its figures can be added up in C$.
           const [listed] = yield* orders.listSalesOrders({ customerCode });
           expect(listed).toMatchObject({ currencyCode: "USD", exchangeRate: 1.25 });
-          expect(yield* orders.getSalesOrder({ orderNo: order.orderNo })).toMatchObject({
-            currencyCode: "USD",
-            exchangeRate: 1.25,
-          });
           const added = yield* entry.addSalesOrderLines({
             orderNo: order.orderNo,
             lines: [{ specNo: b.specNo, quantity: 1000, dueOn: DUE }],

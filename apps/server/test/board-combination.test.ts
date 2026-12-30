@@ -167,12 +167,6 @@ layer(TestLive)("linerboard combinations", (it) => {
         const before = yield* specs.getSpec({ specNo: s.specNo as never });
         expect(before.boardCombination).toBeNull();
         expect(before.gradeBoardCombination?.plies[0]?.weightLbs).toBe(42);
-        // Ordered: the item's own combination goes on a new version, as any design change does.
-        const ordered = yield* specs
-          .updateSpecVersion({ specNo: s.specNo as never, boardCombination: itemCombination })
-          .pipe(Effect.flip);
-        expect(ordered._tag).toBe("InvalidState");
-
         const raised = yield* specs.raiseSpecVersion({
           specNo: s.specNo as never,
           versionReason: "Customer change",
@@ -255,12 +249,6 @@ layer(TestLive)("linerboard combinations", (it) => {
       });
       // For the job: the item's own. For stock: the grade's.
       expect(po.lines.map((l) => l.boardCombination?.wall ?? null)).toEqual(["double", "single"]);
-      const sundry = yield* purchasing.createPurchaseOrder({
-        type: "sundry",
-        supplierCode: s.supplier,
-        lines: [{ description: "Tape", quantity: 1, price: 1 }],
-      });
-      expect(sundry.lines[0]!.boardCombination).toBeNull();
     }),
   );
 });

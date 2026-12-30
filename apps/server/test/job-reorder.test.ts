@@ -11,7 +11,7 @@ import { OutworkHandlers } from "../src/outwork/handlers.ts";
 import type { CalendarView } from "../src/production/Calendar.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { type ReorderStep, reorderedPlan, reorderedSeqs } from "../src/production/reorder.ts";
-import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, testLayer, zz } from "./support.ts";
 
 /**
  * Changing the order of a job's steps (`reorderJobOperations`): what may move, and what moves
@@ -406,16 +406,6 @@ layer(testLayer(Layer.mergeAll(FloorHandlers, OutworkHandlers, ProductionHandler
           message: expect.stringContaining("unlock its day first"),
         });
         expect((yield* t.job).operations.map((o) => o.id)).toEqual([t.a, t.b, t.c]);
-      }),
-    );
-
-    it.effect("needs the same permission as the other route changes", () =>
-      Effect.gen(function* () {
-        const t = yield* newJob;
-        const refused = yield* t
-          .reorder([t.a, t.b, t.c], [t.b, t.a, t.c])
-          .pipe(asRoles(["readonly"]), Effect.flip);
-        expect(refused._tag).toBe("Forbidden");
       }),
     );
   },

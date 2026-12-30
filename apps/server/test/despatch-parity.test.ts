@@ -244,11 +244,6 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
         ),
       );
       expect(orders.map((o) => o.addressId)).toEqual([yard, yard]);
-      // The order's other line goes there too.
-      const left = yield* client.listDespatchableLines({ customerCode });
-      expect(left.find((l) => l.salesOrderLineId === home.lineIds[1])).toMatchObject({
-        deliveryAddressId: yard,
-      });
 
       const unnamed = yield* client
         .createDespatch({

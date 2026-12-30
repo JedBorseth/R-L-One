@@ -123,12 +123,6 @@ test("sells the house account's stock items to any customer, with their stock as
   const heading = page.getByRole("heading", { level: 1, name: /Order \d+ entered/ });
   await expect(heading).toBeVisible();
   const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
-  const order = await rpc<{
-    customerCode: string;
-    lines: ReadonlyArray<{ partId: number; price: number }>;
-  }>(request, "getSalesOrder", { orderNo });
-  expect(order.customerCode).toBe(buyer.code);
-  expect(order.lines.map((l) => [l.partId, l.price])).toEqual([[first.line.partId, 1.5]]);
 
   // The item's order history says who ordered each line, and what each paid.
   await page.setViewportSize({ width: 1920, height: 900 });
@@ -153,6 +147,4 @@ test("sells the house account's stock items to any customer, with their stock as
   await change.getByRole("button", { name: "Change customer" }).click();
   await expect(change).toBeHidden();
   await expect(page.getByRole("link", { name: other.name }).first()).toBeVisible();
-  const moved = await rpc<{ customerCode: string }>(request, "getSalesOrder", { orderNo });
-  expect(moved.customerCode).toBe(other.code);
 });

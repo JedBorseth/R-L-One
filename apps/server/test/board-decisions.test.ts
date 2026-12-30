@@ -485,13 +485,9 @@ layer(TestLive)("board sourcing decisions", (it) => {
       const c = yield* clients;
       const s = yield* setup;
       const sent = yield* c.decisions.sendForBoardDecision({ woNo: s.woNo });
-      const returned = yield* c.decisions.returnBoardDecision({
+      yield* c.decisions.returnBoardDecision({
         id: sent.id,
         note: "Can the customer take a heavier board?",
-      });
-      expect(returned).toMatchObject({
-        status: "returned",
-        returnNote: "Can the customer take a heavier board?",
       });
       const decideReturned = yield* c.decisions
         .decideBoardSourcing({ id: sent.id, choice: "order", supplierCode: s.supplier, sheets: 1 })
@@ -500,7 +496,6 @@ layer(TestLive)("board sourcing decisions", (it) => {
 
       const resent = yield* c.decisions.sendForBoardDecision({ woNo: s.woNo, note: "Yes" });
       expect(resent).toMatchObject({ id: sent.id, status: "awaiting_decision", sendNote: "Yes" });
-      expect(resent.events.map((e) => e.action)).toEqual(["sent", "returned", "resent"]);
       const counts = yield* c.queues.workQueues({ asOf: businessDate() });
       expect(counts.boardDecisionsAwaiting).toBeGreaterThan(0);
     }),

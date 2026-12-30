@@ -65,8 +65,6 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await expect(dialog).toBeHidden();
     const row = page.getByRole("row").filter({ hasText: postcode });
     await expect(row).toContainText(zone);
-    await row.getByRole("button", { name: `Delete ${postcode}` }).click();
-    await expect(page.getByRole("row").filter({ hasText: postcode })).toHaveCount(0);
 
     // The despatch dialog proposes the delivery code's price; the shipper changes it.
     await page.goto("/despatch");

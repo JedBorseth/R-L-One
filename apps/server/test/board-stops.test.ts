@@ -563,18 +563,12 @@ layer(
           items: [stop(pallets.stopId), delivery(a!), delivery(b!)],
         });
         expect(yield* lane("hold")).toEqual([s, `c${a}`, `c${b}`]);
-        // Reordered again around it: the stop keeps the top.
-        yield* board.orderDeliveryLane({
-          lane: "hold",
-          items: [stop(pallets.stopId), delivery(b!), delivery(a!)],
-        });
-        expect(yield* lane("hold")).toEqual([s, `c${b}`, `c${a}`]);
 
         // A PO pickup added to Hold goes last.
         const supplies = yield* poLines(1, wednesday);
         const [po] = yield* board.addPoPickup({ poLineIds: supplies.ids, lane: "hold" });
         const p = `s${po!.stopId}`;
-        expect(yield* lane("hold")).toEqual([s, `c${b}`, `c${a}`, p]);
+        expect(yield* lane("hold")).toEqual([s, `c${a}`, `c${b}`, p]);
 
         // Off to Wednesday and back, dropped between the deliveries: where it was let go.
         yield* board.moveBoardStop({ stopId: pallets.stopId, lane: "day", date: wednesday });

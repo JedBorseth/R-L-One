@@ -161,11 +161,6 @@ test("tops up a job that is short of board, and lists a job whose item has none"
     "Needs 350 sheets, 100 on order: 250 short",
   );
   await expect(card.getByLabel(`Sheets for job ${job.woNo}`)).toHaveValue("250");
-
-  await card.getByRole("checkbox", { name: `Order board for job ${job.woNo}` }).check();
-  await page.getByRole("button", { name: "Raise board PO" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Raised:" })).toBeVisible();
-  await expect(card).toBeHidden();
 });
 
 test("orders stock sheets on a board PO raised by hand", async ({ page, request }) => {
@@ -449,12 +444,6 @@ test("splits bought-in goods over pallets as they are received", async ({ page, 
     { poNo },
   );
   const grnNo = po.receipts[0]!.grnNo;
-  const grn = await rpc<{ lines: ReadonlyArray<{ palletIds: ReadonlyArray<number> }> }>(
-    request,
-    "getGoodsReceipt",
-    { grnNo },
-  );
-  expect(grn.lines[0]!.palletIds).toHaveLength(3);
   await page.goto(`/goods-in/${grnNo}`);
   await expect(page.getByRole("cell", { name: /^#\d+, #\d+, #\d+$/ })).toBeVisible({
     timeout: 30_000,

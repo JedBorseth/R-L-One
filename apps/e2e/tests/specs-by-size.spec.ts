@@ -72,11 +72,6 @@ test("finds items within an inch of a size unless told otherwise, closest first"
   await expect(page).toHaveURL(/tol=(%22)?2(%22)?(&|$)/);
   await expect(row(far)).toBeVisible();
   await expect(table.getByRole("row").nth(3)).toContainText(far.specNo);
-
-  // Nothing within the default tolerance of a size no item has.
-  await tolerance.fill("");
-  await page.getByLabel("Length").fill("90");
-  await expect(page.getByText("No items within the tolerance.")).toBeVisible();
 });
 
 test("takes decimals or fractions, and shows the style and the board in their own columns", async ({

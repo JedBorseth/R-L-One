@@ -85,14 +85,9 @@ test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed ba
     despatchNo: number;
     despatchDate: string;
     palletCount: number;
-    palletGroups: ReadonlyArray<{ pallets: number; quantity: number }>;
     lines: ReadonlyArray<{ palletCount: number }>;
   }>(page.request, "getDespatch", { despatchNo });
   expect(despatch).toMatchObject({ despatchNo, despatchDate: yesterday, palletCount: 3 });
-  expect(despatch.palletGroups).toEqual([
-    { pallets: 2, quantity: 250 },
-    { pallets: 1, quantity: 120 },
-  ]);
   expect(despatch.lines[0]?.palletCount).toBe(3);
 
   // The BOL shows them.

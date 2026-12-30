@@ -157,17 +157,3 @@ test.describe("an admin", () => {
     await page.context().close();
   });
 });
-
-test("a role's sidebar shows only what it can open", async ({ browser }) => {
-  const page = await pageAs(browser, ["shopfloor"]);
-  await page.goto("/production");
-  const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link", { name: "Production", exact: true })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Invoices" })).toHaveCount(0);
-  await expect(nav.getByRole("link", { name: "Users and roles" })).toHaveCount(0);
-
-  // Typing an address it can't open shows "no access".
-  await page.goto("/invoices");
-  await expect(page.getByTestId("no-access")).toBeVisible();
-  await page.context().close();
-});

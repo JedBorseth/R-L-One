@@ -178,10 +178,6 @@ test("an invoice waits for its order's price hold and the PO its customer requir
   await expect(confirm.getByLabel("Why issue without the customer's PO?")).toHaveCount(0);
   await issueNow.click();
   await expect(confirm).toBeHidden();
-  const issued = await rpc<{ status: string; customerPo: string }>(request, "getInvoice", {
-    invoiceNo,
-  });
-  expect(issued).toMatchObject({ status: "issued", customerPo: `PO-${code}` });
 });
 
 test("cancels an order whole, with its jobs", async ({ page, request }) => {

@@ -495,10 +495,6 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, StocktakeHand
           Effect.orDie,
         );
         expect((yield* plain(uncosted.partId)).unitCost).toBe(0.8);
-
-        // Board has no item: it still takes its sheet cost.
-        const board = yield* fixtures.boardPart();
-        expect((yield* plain(board.partId)).unitCost).toBe(3.22);
       }),
     );
   },

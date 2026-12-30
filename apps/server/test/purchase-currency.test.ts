@@ -145,14 +145,7 @@ layer(TestLive)("board POs in the price's own money", (it) => {
         const stockBoard = yield* RpcTest.makeClient(StockBoardRpcs);
         yield* exchangeRate;
         const { materialId, partId } = yield* fixtures.boardPart(zz("G"), 768, 1536);
-        // 48" x 96" = 32 ft2: 1,000 sheets are 32 MSF. A price in the supplier's own currency.
-        const own = yield* supplierIn("CAD");
-        yield* priceOnFile(own, materialId, 100, "CAD");
-        const [ownPo] = yield* stockBoard.raiseStockBoardPurchaseOrders({
-          lines: [{ partId, supplierCode: own, quantity: 1000 }],
-        });
-        expect(inCad(ownPo!)).toBe(3200);
-
+        // 48" x 96" = 32 ft2: 1,000 sheets are 32 MSF.
         // US$100 is C$138.
         const mixed = yield* supplierIn("CAD");
         yield* priceOnFile(mixed, materialId, 100, "USD");

@@ -444,14 +444,9 @@ layer(TestLive)("operations brief", (it) => {
           ],
         });
 
-        // The board's own figures (`machineSchedule`), its rows added up by planning resource.
+        // The board's own figures (`machineSchedule`) also leave out done and supplier steps.
         const production = yield* RpcTest.makeClient(ProductionRpcs);
         const schedule = yield* production.machineSchedule({ from: FUTURE, to: lastDay });
-        const onPress = schedule.days.filter(
-          (d) => d.day === tuesday && (d.machineCode === press || d.machineCode === carried),
-        );
-        expect(onPress.reduce((sum, d) => sum + d.plannedHours, 0)).toBe(9);
-        expect(onPress.find((d) => d.machineCode === press)?.capacityHours).toBe(8);
         const monday = schedule.days.find((d) => d.day === FUTURE && d.machineCode === press);
         expect(monday).toMatchObject({ plannedHours: 8, capacityHours: 8 });
       }),

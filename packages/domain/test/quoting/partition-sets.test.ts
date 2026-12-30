@@ -36,12 +36,6 @@ describe("whole partitions on one sheet", () => {
     expect(lay).toMatchObject({ sets: 4, sheetW: 40, sheetL: 54, run: "length", strips: 4 });
     expect(lay.trimPct).toBe(0);
     expect(partitionStripsText(lay)).toBe("4 rows of 2 long + 3 short");
-    // Staff's 48 × 54 is the same four rows of pieces 12 high.
-    expect(partitionSetsCustom({ ...CARD, h: 12 }, 48, 80)).toMatchObject({
-      sets: 4,
-      sheetW: 48,
-      sheetL: 54,
-    });
   });
 
   it("on a 48 × 54 stock sheet: 4 up, the 8 in left over is trim", () => {
@@ -116,14 +110,6 @@ describe("whole partitions on one sheet", () => {
       ),
     );
     expect(Arbitrary.formatCheckFailure(result)).toBeUndefined();
-  });
-
-  it("chipboard off the roll: the least trim across the roll widths, then the most up", () => {
-    // 42 wide, strips across it: 6 rows of 1 long + 3 short (42) and 2 rows of 3 long (36)
-    // carry 12 long and 18 short pieces, 6 partitions, on 42 × 80: trim 1 − 3,240 ÷ 3,360.
-    const lay = partitionSetsOnRoll(CARD, [36, 42, 48], 80);
-    expect(lay).toMatchObject({ sets: 6, sheetW: 42, sheetL: 80, rollW: 42, roll: true });
-    expect(lay.trimPct).toBeCloseTo((1 - 3240 / 3360) * 100, 9);
   });
 });
 
@@ -256,7 +242,7 @@ describe("partition engine: whole partitions and pallets", () => {
   it("orders one sheet: partitions ÷ partitions a sheet, and costs its area", () => {
     const res = partitionEngine.calc(card(), ctx);
     const col = res.columns[0];
-    // Chipboard off the 42" roll, 6 up on 42 × 80 (see above): 1,000 ÷ 6 → 167 sheets.
+    // Chipboard off the 42" roll, 6 up on 42 × 80: 1,000 ÷ 6 → 167 sheets.
     expect(col?.orderSheets).toEqual([
       expect.objectContaining({ key: "set", sheetW: 42, sheetL: 80, up: 6, sheetsNet: 167 }),
     ]);

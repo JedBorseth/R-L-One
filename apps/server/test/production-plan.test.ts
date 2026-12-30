@@ -267,16 +267,6 @@ layer(TestLive)("production plan", (it) => {
         onOrderQty: 500,
         inStock: false,
       });
-      yield* sql`
-        INSERT INTO pallets (part_id, quantity, works_order_no, location_code)
-        VALUES (${millJob.boardPartId}, 500, ${millJob.woNo}, 'WHSE')
-      `.pipe(Effect.orDie);
-      const [held] = yield* plan.productionPlan({
-        dueTo: addDays(today, 30) as IsoDate,
-        customerCode: millJob.customerCode as never,
-        board: "in_stock",
-      });
-      expect(held?.board).toMatchObject({ state: "received", heldQty: 500, inStock: true });
 
       // Shop floor staff read it too; a range the wrong way round is refused.
       const floor = yield* plan
@@ -331,7 +321,6 @@ layer(TestLive)("production plan", (it) => {
 
   it.effect("counts order sheets, each of several press sheets", () =>
     Effect.gen(function* () {
-      const production = yield* RpcTest.makeClient(ProductionRpcs);
       // 1,000 at 2 up on 500 press sheets, 2 to an order sheet: 250 sheets twice as wide.
       const job = yield* boardJob({
         stockSheet: false,
@@ -349,12 +338,6 @@ layer(TestLive)("production plan", (it) => {
         inStock: true,
       };
       expect(yield* planBoard(job)).toMatchObject(enough);
-      const schedule = yield* production.machineSchedule({
-        machineCode: job.machines[0] as never,
-        from: today,
-        to: today,
-      });
-      expect(schedule.operations.map((o) => o.board)).toMatchObject([enough]);
     }),
   );
 

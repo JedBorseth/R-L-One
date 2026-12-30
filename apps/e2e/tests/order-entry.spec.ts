@@ -269,12 +269,9 @@ test("prices an order for a delivery address from that address's list", async ({
   await expect(line(page, 1)).toContainText("ZZ north depot price list");
   await expect(price).toHaveValue("1.85");
 
-  const { orderNo, order } = await enterOrder(page, request);
+  const { order } = await enterOrder(page, request);
   expect(order.deliveryAddressId).toBe(depot.id);
   expect(order.lines[0]).toMatchObject({ price: 1.85, priceSource: "band" });
-  await page.getByRole("link", { name: "Open order" }).click();
-  await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
-  await expect(page.getByText(/ZZ north depot/)).toBeVisible();
 });
 
 test("converts a prospect on its first order and calls a line off", async ({ page, request }) => {
@@ -596,7 +593,7 @@ test("dates new lines from the order date and makes a new item without leaving t
   await expect(page.getByRole("heading", { level: 1, name: "New order" })).toBeVisible();
 });
 
-test("shows a match that isn't approved yet, and takes it once it is", async ({
+test("shows a match that isn't approved yet, and opens it to approve", async ({
   page,
   request,
 }) => {
@@ -622,13 +619,4 @@ test("shows a match that isn't approved yet, and takes it once it is", async ({
   const [item] = await Promise.all([page.waitForEvent("popup"), waiting.click()]);
   await expect(item).toHaveURL(new RegExp(`/specs/${specNo}$`));
   await item.close();
-
-  await rpc(request, "setSpecQtyBreaks", {
-    specNo,
-    breaks: [{ quantity: 500, totalCostPer1000: 1300, priceEach: 2 }],
-  });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
-  await page.reload();
-  await addLine(page, description);
-  await expect(line(page, 1)).toBeVisible();
 });

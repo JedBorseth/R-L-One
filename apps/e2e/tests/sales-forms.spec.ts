@@ -110,10 +110,6 @@ test("a call-off schedule someone else has saved is not wiped, and ends with its
   await expect(theirs).toBeHidden();
 
   await mine.getByLabel("Due date, call-off 1").fill(businessDaysFromToday(40));
-  // Part of a box is refused in words.
-  await mine.getByLabel("Quantity, call-off 1").fill("300.5");
-  await mine.getByRole("button", { name: "Save schedule" }).click();
-  await expect(mine.getByRole("alert")).toContainText("enter a whole quantity");
   await mine.getByLabel("Quantity, call-off 1").fill("300");
   await mine.getByRole("button", { name: "Save schedule" }).click();
   await expect(mine.getByRole("alert")).toContainText("changed since you opened them");

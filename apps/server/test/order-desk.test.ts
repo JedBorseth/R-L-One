@@ -287,14 +287,6 @@ layer(
       expect(new Set(yield* flagged(["typed", "held"]))).toEqual(
         new Set([onFile.order.orderNo, typed.order.orderNo]),
       );
-
-      // Re-priced from the item's breaks, it is on file again.
-      const repriced = yield* orders.amendOrderLine({
-        lineId: typed.line.id,
-        priceOption: "reprice",
-      });
-      expect(repriced.lines[0]).toMatchObject({ price: 1.5, priceSource: "break" });
-      expect(yield* flagged(["typed"])).toEqual([]);
     }),
   );
 

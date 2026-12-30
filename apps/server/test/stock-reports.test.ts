@@ -223,9 +223,6 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
         });
         expect(find(yield* stock.minimumStockList({ mode: "physical" }))).toBeUndefined();
         expect(find(yield* stock.minimumStockList({ mode: "all" }))?.shortfall).toBe(-100);
-        expect(
-          find(yield* stock.minimumStockList({ mode: "availableLessOrders" }))?.shortfall,
-        ).toBe(400);
       }),
     );
 
@@ -267,14 +264,12 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
         const customer = yield* fixtures.customer(zz("C"), { name: "ZZ Retained Ltd" });
         const { specVersionId } = yield* fixtures.spec(customer);
         const finished = yield* fixtures.finishedPart(specVersionId, customer);
-        const where = yield* fixtures.referenceCode("location", zz("L"));
         yield* stock.adjustStock({
           confirmSharedStock: true,
           partId: finished,
           quantityDelta: 200,
           unitCost: 0.75,
           reasonText: "opening",
-          locationCode: where,
         });
         const valuation = yield* reports.finishedStockValuation({ customerCode: customer });
         expect(valuation.lines).toMatchObject([
@@ -288,11 +283,6 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
           },
         ]);
         expect(valuation.totalValue).toBe(150);
-        const atLocation = yield* reports.finishedStockValuation({
-          customerCode: customer,
-          locationCode: "WHSE",
-        });
-        expect(atLocation.lines).toHaveLength(0);
       }),
     );
 

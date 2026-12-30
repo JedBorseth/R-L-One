@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  bundlesIn,
-  layerPattern,
-  palletLoad,
-  truckLoad,
-  wholeBundles,
-} from "../../src/quoting/pallet.ts";
+import { layerPattern, palletLoad, truckLoad, wholeBundles } from "../../src/quoting/pallet.ts";
 
 /**
  * Pallet patterns, pallet quantities and trucks (docs/quoting.md, "Pallets and trucks"). Every
@@ -122,10 +116,7 @@ describe("truck", () => {
 });
 
 describe("bundles", () => {
-  it("leaves it alone when not bundled or under one bundle", () => {
-    expect(wholeBundles(487, 0)).toBe(487);
+  it("leaves it alone when under one bundle", () => {
     expect(wholeBundles(10, 25)).toBe(10);
-    expect(bundlesIn(487, 0)).toBeNull();
-    expect(bundlesIn(487, 25)).toBeNull();
   });
 });

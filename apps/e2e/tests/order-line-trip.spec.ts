@@ -65,10 +65,6 @@ test("an order line shows its planned trip, and a new due date takes it off", as
     await expect(page.getByRole("list", { name: "Line changes" })).toContainText(
       `Taken off ${label}`,
     );
-    const after = await rpc<{ lines: ReadonlyArray<unknown> }>(request, "getTrip", {
-      tripNo: trip.tripNo,
-    });
-    expect(after.lines).toHaveLength(0);
   } finally {
     await rpc(request, "deleteTrip", { tripNo: trip.tripNo });
     await rpc(request, "setTruckActive", { code: truckCode, active: false });

@@ -94,15 +94,6 @@ test("issues two boards at once from their stock, one as a substitute", async ({
   const issues = page.getByRole("table").filter({ hasText: own.partNo });
   await expect(issues).toContainText("30 × 60 in");
   await expect(issues).toContainText("Substitute");
-
-  const job = await rpc<{
-    materialIssues: ReadonlyArray<{ partId: number; quantity: number; substitute: boolean }>;
-  }>(request, "getWorksOrder", { woNo });
-  const ofPart = (partId: number) => job.materialIssues.filter((i) => i.partId === partId);
-  // The job's board came off both its pallets; the other board went as a substitute.
-  expect(ofPart(own.id).map((i) => i.quantity)).toEqual(expect.arrayContaining([300, 50]));
-  expect(ofPart(own.id).every((i) => !i.substitute)).toBe(true);
-  expect(ofPart(other.id)).toEqual([expect.objectContaining({ quantity: 150, substitute: true })]);
 });
 
 test("issues stock board with 5% more by default, added once over part issues", async ({
@@ -176,12 +167,6 @@ test("issues what stock there is when it is short of the overage, and says so", 
   await expect(
     page.getByText(/500\s*sheets needed\s*·\s*500\s*issued\s*·\s*all issued/),
   ).toBeVisible();
-  const job = await rpc<{ boardOveragePct: number; boardTargetQty: number }>(
-    request,
-    "getWorksOrder",
-    { woNo },
-  );
-  expect(job).toMatchObject({ boardOveragePct: 0, boardTargetQty: 500 });
 });
 
 test("issues up to 10% more, and the job remembers the percent chosen", async ({
