@@ -9,6 +9,7 @@ roles: [production, shopfloor, manager, admin]
 
 Each pallet of finished goods gets a label: customer, customer PO, job, order, item, size,
 quantity on the pallet and the date made. They print one to a letter page on an office printer.
+The page shows the labels as a PDF, made in the browser.
 
 ## Where
 
@@ -26,7 +27,8 @@ quantity on the pallet and the date made. They print one to a letter page on an 
 5. **Supplier label** (only when a supplier is on the job): for a supplier making or shipping the goods; names the supplier and RL
    Packaging's PO.
 6. **Copies of each**.
-7. Press **Print 4 labels** (the button counts them).
+7. Press **Print 4 labels** (the button counts them), or **Download PDF** to save the labels.
+   Changing a choice above makes the PDF again; **Print** is greyed out until it is ready.
 
 ## Labels ahead of production
 
@@ -42,7 +44,10 @@ write in. Press **Label booked pallets instead** to go back.
   down the side of the pallet.
 - There is no barcode on the label.
 - A pallet's quantity is what is on it now (less anything shipped or used).
-- Label text is big and bold to read from a forklift and through shrink wrap.
+- Label text is big and bold to read from a forklift and through shrink wrap. The customer PO
+  prints in the centred box as big as the quantity, on up to four lines (a long PO breaks at its
+  dashes). The smaller details shrink to make room; the quantity never does.
+- Each label always fits its one page.
 
 ## Coming from the old system
 

@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf, squashed } from "./pdf-text.ts";
 import { newCustomer, newQuote, openQuote, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -144,10 +145,7 @@ test("a grade's combination prints on the item, its Board to order PO and the jo
 
   // The job sheet prints it in the Board box.
   await page.goto(`/production/${woNo}/print`);
-  const sheet = page.getByRole("article", { name: `Job sheet ${woNo}` });
-  await expect(sheet.getByTestId("job-sheet-combination")).toHaveText(GRADE_LINE, {
-    timeout: 30_000,
-  });
+  expect(squashed((await downloadPdf(page)).text)).toContain(squashed(GRADE_LINE));
 });
 
 test("an item's own combination wins on its board decision PO", async ({ page, request }) => {

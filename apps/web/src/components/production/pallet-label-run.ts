@@ -1,0 +1,61 @@
+/**
+ * What a pallet label run is, without React or react-pdf: the options a run prints with (kept
+ * in the print page's link), the pallets it labels, and the run printed ahead of production
+ * (OrderlineBOX's `nolabels`, `palletqty`). The labels themselves are pdf/pallet-labels-pdf.tsx.
+ */
+
+/** The address a label prints, besides the logo: RL Packaging's or the customer's. */
+export type LabelAddress = "company" | "customer";
+
+/** What a label is for: a pallet booked to stock, or one labelled ahead of production. */
+export interface LabelPallet {
+  /** The booked pallet; null on a label printed ahead of production. */
+  readonly palletId: number | null;
+  readonly partNo: string;
+  readonly quantity: number;
+  /** When the pallet was made; null ahead of production (the floor writes it in). */
+  readonly createdAt: Date | null;
+}
+
+/** Copies of each label, at most. */
+export const MAX_COPIES = 4;
+
+/** Labels printed ahead of production in one run, at most (OrderlineBOX crashed at 100). */
+export const MAX_AHEAD_LABELS = 99;
+
+/** The options a label run is printed with (kept in the page's link). */
+export interface LabelOptions {
+  readonly blind: boolean;
+  /** Print ahead of production, from a number of labels and a pallet quantity. */
+  readonly ahead: boolean;
+  readonly address: LabelAddress | null;
+  /** A ruled line for the delivery address, written in by hand (OrderlineBOX's `blankadd`). */
+  readonly blankAddress: boolean;
+  /** A supplier label for this purchase order (OrderlineBOX's `supplierlabel`); null for none. */
+  readonly supplierPo: number | null;
+}
+
+/**
+ * Labels ahead of production: `count` pallets of `perPallet`, the last carrying `last`
+ * (what is left of the job when it is less than a full pallet).
+ */
+export const aheadPallets = (
+  partNo: string,
+  count: number,
+  perPallet: number,
+  last: number,
+): ReadonlyArray<LabelPallet> =>
+  Array.from({ length: count }, (_, i) => ({
+    palletId: null,
+    partNo,
+    quantity: i === count - 1 ? last : perPallet,
+    createdAt: null,
+  }));
+
+/** The default run ahead of production: full pallets of the spec's quantity and the rest. */
+export const aheadDefaults = (quantity: number, palletQty: number) => {
+  const perPallet = palletQty > 0 ? Math.min(palletQty, quantity) : quantity;
+  const count = Math.min(MAX_AHEAD_LABELS, Math.max(1, Math.ceil(quantity / perPallet)));
+  const rest = quantity - (count - 1) * perPallet;
+  return { count, perPallet, last: rest > 0 && rest <= perPallet ? rest : perPallet };
+};

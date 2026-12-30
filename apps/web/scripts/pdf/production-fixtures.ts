@@ -1,0 +1,506 @@
+/**
+ * Made-up jobs for the production paperwork PDFs (render-production.tsx): a plain RSC, a
+ * printed box, a laminated box, a die-cut mailer, a pad, a partition, and jobs for pallet
+ * labels and production tags. ZZ customers and codes only, never live data: the repository is
+ * public. Sizes are in sixteenths of an inch, as the job sheet carries them.
+ */
+import {
+  type IsoDate,
+  type ItemFlag,
+  JobSheet,
+  JobSheetBoard,
+  JobSheetBoardOrder,
+  JobSheetDocument,
+  JobSheetOperation,
+  JobSheetSupplierOrder,
+  PrintedAddress,
+} from "@rl-one/domain";
+import type { LabelPallet } from "../../src/components/production/pallet-label-run";
+
+const d = (iso: string) => new Date(`${iso}T17:00:00Z`);
+const day = (iso: string) => iso as IsoDate;
+
+type OpFields = ConstructorParameters<typeof JobSheetOperation>[0];
+const op = (
+  seq: number,
+  machineCode: string,
+  machineDescription: string,
+  operationDescription: string,
+  plannedQty: number,
+  extra: Partial<OpFields> = {},
+) =>
+  new JobSheetOperation({
+    seq,
+    machineCode,
+    machineDescription,
+    operationCode: null,
+    operationDescription,
+    plannedOn: day("2027-01-06"),
+    plannedQty,
+    bookedQty: 0,
+    setupMinutes: 30,
+    runSpeed: 2000,
+    operators: 2,
+    estimatedHours: 1,
+    completedAt: null,
+    outsideProcess: null,
+    piece: "outer",
+    ...extra,
+  });
+
+type BoardFields = ConstructorParameters<typeof JobSheetBoard>[0];
+const board = (extra: Partial<BoardFields> = {}) =>
+  new JobSheetBoard({
+    source: "mill",
+    grade: "32 ECT C Kraft",
+    fluteCode: "C",
+    partNo: null,
+    supplierCode: "ZZMILL",
+    supplierName: "ZZ Corrugated Mill",
+    sheetDeckle16ths: 368,
+    sheetChop16ths: 702,
+    numberUp: 1,
+    sheetsRequired: 1500,
+    sheetFt2: 12.47,
+    totalFt2: 18705,
+    msf: 18.705,
+    boardCombination: null,
+    ...extra,
+  });
+
+const address = (name: string, line: string, city: string) =>
+  new PrintedAddress({
+    name,
+    lines: [line],
+    city,
+    region: "BC",
+    postcode: "V0V 0Z0",
+    country: "CA",
+    phone: "",
+  });
+
+type SheetFields = ConstructorParameters<typeof JobSheet>[0];
+
+const base: SheetFields = {
+  woNo: 990101,
+  status: "open",
+  docketType: "box",
+  piecesPerBox: 1,
+  secondComponent: null,
+  partition: null,
+  quantity: 1500,
+  dueOn: day("2027-01-12"),
+  jobSheetPrintedAt: null,
+  jobSheetVoidNote: "",
+  createdAt: d("2026-12-21"),
+  orderNo: 880044,
+  lineNo: 1,
+  orderDate: day("2026-12-20"),
+  customerPo: "ZZ-PO-44721",
+  deliveryRef: "",
+  orderInstructions: "",
+  exactQty: false,
+  disposablePallets: false,
+  vOnFlats: false,
+  customerCode: "ZZACME",
+  customerName: "ZZ Acme Produce Ltd.",
+  invoiceAddress: address("ZZ Acme Produce Ltd.", "100 Example Road", "Abbotsford"),
+  deliveryAddress: null,
+  partNo: "ZZACME-RSC12",
+  specNo: "ZZ9101",
+  versionNo: 2,
+  description: "12 x 9 x 13 RSC 32C Kraft",
+  customerRef: "ZZ-SHIPPER-12",
+  styleNo: "0201",
+  styleDescription: "RSC",
+  fluteCode: "C",
+  length16ths: 192,
+  width16ths: 144,
+  depth16ths: 208,
+  joint: "internal",
+  closure: "glue",
+  glueFlap16ths: 24,
+  blankWidth16ths: 368,
+  blankLength16ths: 702,
+  numberOutDeckle: 1,
+  numberOutChop: 1,
+  millScores16ths: [78, 212, 78],
+  crossScores16ths: [24, 146, 194, 146, 192],
+  dieCut: false,
+  dieRef: "",
+  dieLocation: null,
+  printed: false,
+  printMethod: null,
+  printRef: "",
+  plateLocation: null,
+  flagIds: [1],
+  colours: [],
+  palletTypeCode: "ZZ48",
+  palletTypeDescription: "48 × 40 standard",
+  palletQty: 250,
+  bundled: true,
+  bundleQty: 25,
+  packing: {
+    palletQtyFixed: false,
+    labelsPerPallet: 2,
+    straps: 2,
+    maxPalletHeight16ths: 0,
+    overhang: false,
+    shrinkWrap: true,
+    shroud: "none",
+  },
+  handHoles: "none",
+  board: board(),
+  boardOveragePct: 0,
+  boardOrders: [
+    new JobSheetBoardOrder({
+      poNo: 770012,
+      lineNo: 1,
+      supplierCode: "ZZMILL",
+      supplierName: "ZZ Corrugated Mill",
+      partNo: null,
+      description: "32 ECT C Kraft 23 x 43.875",
+      sheetDeckle16ths: 368,
+      sheetChop16ths: 702,
+      quantity: 1500,
+      receivedQty: 0,
+      dueOn: day("2027-01-05"),
+      status: "open",
+    }),
+  ],
+  supplierOrders: [],
+  innerSleeve: null,
+  issuedQty: 0,
+  operations: [
+    op(10, "ZZFFG", "Flexo folder-gluer", "Slot, score and glue", 1500),
+    op(20, "ZZBUN", "Bundler", "Bundle and strap", 1500),
+  ],
+  jobNotes: "",
+  specialRequirements: "",
+  sample: null,
+  sampleNotes: "",
+  pallets: [],
+  documents: [],
+};
+
+const sheet = (extra: Partial<SheetFields>) => new JobSheet({ ...base, ...extra });
+
+export const FLAGS: ReadonlyArray<ItemFlag> = [
+  { id: 1, name: "Box", colour: "blue" },
+  { id: 2, name: "Printed", colour: "red" },
+  { id: 3, name: "Die cut", colour: "purple" },
+  { id: 4, name: "Laminated", colour: "teal" },
+  { id: 5, name: "Pad", colour: "yellow" },
+];
+
+/** The flags `sheet.flagIds` names, as the page resolves them. */
+export const flagsOf = (s: JobSheet): ReadonlyArray<ItemFlag> =>
+  FLAGS.filter((f) => (s.flagIds ?? []).includes(f.id));
+
+/** A plain RSC, kraft, nothing printed. */
+export const plainRsc = sheet({});
+
+/** A printed RSC on white board, with notes and a document to remember: PRINTED on the blank. */
+export const printedBox = sheet({
+  woNo: 990102,
+  partNo: "ZZBLOOM-MAIL16",
+  specNo: "ZZ9102",
+  versionNo: 1,
+  customerCode: "ZZBLOOM",
+  customerName: "ZZ Bloom Florists",
+  customerPo: "ZZB-2027-0007",
+  customerRef: "ZZ-GIFT-16",
+  description: "16 x 12 x 6 RSC 32B White, 2 colour",
+  fluteCode: "B",
+  length16ths: 256,
+  width16ths: 192,
+  depth16ths: 96,
+  millScores16ths: [98, 100, 98],
+  blankWidth16ths: 296,
+  crossScores16ths: [22, 194, 258, 194, 256],
+  blankLength16ths: 924,
+  quantity: 3000,
+  printed: true,
+  printMethod: "flexo",
+  printRef: "ZZP-104",
+  plateLocation: "Plate rack A3",
+  colours: ["Black", "PMS 186 Red"],
+  flagIds: [1, 2],
+  board: board({
+    grade: "32 ECT B White",
+    fluteCode: "B",
+    sheetDeckle16ths: 300,
+    sheetChop16ths: 924,
+    sheetsRequired: 3000,
+    msf: 57.75,
+  }),
+  specialRequirements: "Print registration checked by the supervisor before the run.",
+  jobNotes: "Customer collects; keep the first good box as a retained sample.",
+  documents: [
+    new JobSheetDocument({ reference: "ZZ-ART-104", url: "", notes: "artwork proof v3" }),
+  ],
+  operations: [
+    op(10, "ZZFFG", "Flexo folder-gluer", "Print 2 colours, slot, score and glue", 3000),
+    op(20, "ZZBUN", "Bundler", "Bundle and strap", 3000),
+  ],
+});
+
+/** A laminated box: the outer printed, the inner sleeve worked out from the outer's scores. */
+export const laminatedBox = sheet({
+  woNo: 990103,
+  docketType: "laminated",
+  partNo: "ZZHEAVY-LAM20",
+  specNo: "ZZ9103",
+  versionNo: 1,
+  customerCode: "ZZHEAVY",
+  customerName: "ZZ Heavy Parts Inc.",
+  customerPo: "ZZH-88120",
+  customerRef: "ZZ-CRATE-20",
+  description: "20 x 14 x 12 Laminated RSC",
+  length16ths: 320,
+  width16ths: 224,
+  depth16ths: 192,
+  millScores16ths: [114, 196, 114],
+  blankWidth16ths: 424,
+  crossScores16ths: [28, 226, 322, 226, 320],
+  blankLength16ths: 1122,
+  quantity: 400,
+  printed: true,
+  printMethod: "flexo",
+  printRef: "ZZP-311",
+  plateLocation: "Plate rack C1",
+  colours: ["Black"],
+  flagIds: [1, 4],
+  palletQty: 50,
+  board: board({ sheetDeckle16ths: 428, sheetChop16ths: 1122, sheetsRequired: 400, msf: 13.33 }),
+  innerSleeve: {
+    board: board({
+      source: "stock",
+      grade: "44 ECT C Kraft",
+      partNo: "ECT44 C-0196x1122",
+      sheetDeckle16ths: 196,
+      sheetChop16ths: 1122,
+      sheetsRequired: 400,
+      msf: 6.11,
+    }),
+    blankWidth16ths: 0,
+    blankLength16ths: 0,
+    crossScores16ths: [],
+  },
+  operations: [
+    op(5, "ZZSAW", "Sheet cutter", "Cut sleeves from stock sheets", 400, { piece: "inner" }),
+    op(6, "ZZSCR", "Scorer", "Cross score to match the outer", 400, { piece: "inner" }),
+    op(10, "ZZFFG", "Flexo folder-gluer", "Print 1 colour, slot and score", 400),
+    op(20, "ZZLAM", "Laminator", "Laminate the sleeve onto the outer", 400),
+    op(30, "ZZGLU", "Folder-gluer", "Fold and glue", 400),
+  ],
+});
+
+/** A die-cut mailer, two out of the sheet. */
+export const dieCutMailer = sheet({
+  woNo: 990104,
+  partNo: "ZZBOOK-MLR9",
+  specNo: "ZZ9104",
+  versionNo: 3,
+  customerCode: "ZZBOOK",
+  customerName: "ZZ Bookbinders Co-op",
+  customerPo: "ZZBK-1193",
+  customerRef: "ZZ-MAILER-9",
+  description: "9 x 6 x 2 Die cut mailer 32E",
+  styleNo: "0427",
+  styleDescription: "Die cut mailer",
+  fluteCode: "E",
+  length16ths: 144,
+  width16ths: 96,
+  depth16ths: 32,
+  millScores16ths: [],
+  crossScores16ths: [],
+  blankWidth16ths: 312,
+  blankLength16ths: 400,
+  numberOutDeckle: 2,
+  numberOutChop: 1,
+  dieCut: true,
+  dieRef: "ZZD-221",
+  dieLocation: "Die rack 4, shelf 2",
+  quantity: 6000,
+  closure: "none",
+  flagIds: [3],
+  palletQty: 1500,
+  bundleQty: 50,
+  board: board({
+    grade: "32 ECT E Kraft",
+    fluteCode: "E",
+    source: "stock",
+    partNo: "ECT32 E-0640x0400",
+    sheetDeckle16ths: 640,
+    sheetChop16ths: 400,
+    numberUp: 2,
+    sheetsRequired: 3000,
+    msf: 53.33,
+  }),
+  boardOveragePct: 3,
+  boardOrders: [],
+  operations: [
+    op(10, "ZZDC1", "Rotary die cutter", "Die cut, 2 out", 3000),
+    op(20, "ZZSTR", "Stripping table", "Strip waste", 6000),
+    op(30, "ZZBUN", "Bundler", "Bundle 50s", 6000, {
+      completedAt: null,
+    }),
+  ],
+});
+
+/** A pad (layer sheet), scored once. */
+export const padSheet = sheet({
+  woNo: 990105,
+  docketType: "pad_die_cut",
+  partNo: "ZZACME-PAD40",
+  specNo: "ZZ9105",
+  versionNo: 1,
+  description: "47.75 x 39.75 Layer pad 32C",
+  styleNo: null,
+  styleDescription: "Pad",
+  length16ths: 764,
+  width16ths: 636,
+  depth16ths: 0,
+  millScores16ths: [],
+  crossScores16ths: [],
+  blankWidth16ths: 636,
+  blankLength16ths: 764,
+  quantity: 800,
+  closure: "none",
+  joint: "none",
+  flagIds: [5],
+  palletQty: 400,
+  bundled: false,
+  board: board({ sheetDeckle16ths: 636, sheetChop16ths: 764, sheetsRequired: 800, msf: 26.97 }),
+  boardOrders: [],
+  operations: [op(10, "ZZSAW", "Sheet cutter", "Trim to size", 800)],
+});
+
+/** A 4 × 3 partition, slotted, pieces together. */
+export const partition = sheet({
+  woNo: 990106,
+  docketType: "partition",
+  partNo: "ZZACME-PART43",
+  specNo: "ZZ9106",
+  versionNo: 1,
+  description: "Partition 4 x 3 cells for 12 x 9 x 13",
+  styleNo: null,
+  styleDescription: "Partition 4 x 3",
+  length16ths: 188,
+  width16ths: 140,
+  depth16ths: 200,
+  millScores16ths: [],
+  crossScores16ths: [],
+  blankWidth16ths: 200,
+  blankLength16ths: 188,
+  quantity: 1500,
+  closure: "none",
+  flagIds: [],
+  bundled: true,
+  bundleQty: 100,
+  partition: {
+    cells: "12 cell - 4 x 3",
+    method: "slotted",
+    together: false,
+    dieTrimIn: 0,
+    pieces: [
+      { key: "long", label: "Long", perUnit: 2, heightIn: 12.5, lengthIn: 11.75, slots: 3 },
+      { key: "short", label: "Short", perUnit: 3, heightIn: 12.5, lengthIn: 8.75, slots: 2 },
+    ],
+    sheets: [
+      {
+        key: "long",
+        label: "Long",
+        widthIn: 25,
+        lengthIn: 47,
+        up: 8,
+        stock: false,
+        rollWidthIn: null,
+        dieWidthIn: null,
+        dieLengthIn: null,
+      },
+      {
+        key: "short",
+        label: "Short",
+        widthIn: 25,
+        lengthIn: 44,
+        up: 10,
+        stock: false,
+        rollWidthIn: null,
+        dieWidthIn: null,
+        dieLengthIn: null,
+      },
+    ],
+  },
+  board: board({ sheetDeckle16ths: 400, sheetChop16ths: 752, sheetsRequired: 375, msf: 7.83 }),
+  boardOrders: [],
+  operations: [
+    op(10, "ZZSLT", "Partition slotter", "Slot long and short pieces", 1500),
+    op(20, "ZZASM", "Hand bench", "Assemble partitions", 1500),
+  ],
+});
+
+/** Every docket kind, printed together: the batch print page. */
+export const batch: ReadonlyArray<JobSheet> = [
+  plainRsc,
+  printedBox,
+  dieCutMailer,
+  padSheet,
+  partition,
+];
+
+// ---------------------------------------------------------------------------------------
+// Pallet labels and production tags
+
+/** Pallets booked to stock, for labels with long POs and names. */
+export const labelSheet = sheet({
+  woNo: 990107,
+  partNo: "ZZNORTH-RSC24",
+  customerCode: "ZZNORTH",
+  customerName: "ZZ Northern Cold Storage & Logistics Partnership",
+  customerPo: "ZZ-PO-2027-000418-REV-B/BC",
+  customerRef: "ZZ-COLD-24",
+  description: "24 x 16 x 12 RSC 44C double-wall freezer",
+  length16ths: 384,
+  width16ths: 256,
+  depth16ths: 192,
+  quantity: 1240,
+  palletQty: 400,
+  bundled: true,
+  bundleQty: 20,
+  deliveryAddress: address(
+    "ZZ Northern Cold Storage, Dock 7",
+    "4400 Example Industrial Way",
+    "Langley",
+  ),
+  supplierOrders: [
+    new JobSheetSupplierOrder({
+      poNo: 770455,
+      kind: "outwork",
+      supplierCode: "ZZPRINT",
+      supplierName: "ZZ Outside Print Shop",
+      description: "Print 4 colours",
+    }),
+  ],
+});
+
+export const labelPallets: ReadonlyArray<LabelPallet> = [
+  { palletId: 55001, partNo: "ZZNORTH-RSC24", quantity: 400, createdAt: d("2026-12-28") },
+  { palletId: 55002, partNo: "ZZNORTH-RSC24", quantity: 400, createdAt: d("2026-12-28") },
+  { palletId: 55003, partNo: "ZZNORTH-RSC24", quantity: 440, createdAt: d("2026-12-29") },
+];
+
+/** A job for production tags: the step it comes off, the next machine, a part pallet last. */
+export const tagSheet = new JobSheet({
+  ...printedBox,
+  woNo: 990108,
+  operations: [
+    op(10, "ZZFFG", "Flexo folder-gluer", "Print, slot and score", 3000, {
+      completedAt: d("2026-12-28"),
+      bookedQty: 2980,
+    }),
+    op(20, "ZZGLU", "Folder-gluer", "Fold and glue", 3000),
+    op(30, "ZZBUN", "Bundler", "Bundle and strap", 3000),
+  ],
+});

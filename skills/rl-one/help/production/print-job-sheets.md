@@ -45,7 +45,8 @@ straight to the tablet's default printer.
    switch to Box docket, Laminated docket, Labour docket, Pad / die cut docket or Partition
    docket.
 2. Tick **SEE CAD instead of the box drawing** when the CAD is the drawing to work from.
-3. Press **Print**. Each job prints on one letter page.
+3. The page shows the job sheet as a PDF, made in the browser. Press **Print**, or **Download
+   PDF** to save or email it. Each job prints on one letter page.
 
 ## What the docket shows
 
@@ -79,7 +80,10 @@ straight to the tablet's default printer.
 ## Good to know
 
 - A laminated box prints two pages: the outer box, then the inner sleeve.
-- A long docket prints scaled down to fit one page.
+- A long docket prints scaled down to fit one page. A batch puts each job on its own page,
+  all in one PDF.
+- **Print** stays greyed out until the PDF is made (a moment, longer for a big batch). Changing
+  the docket layout or the CAD tick makes it again.
 - The MSF counts the sheets needed with no overs, worked out as Board to order works it out,
   so it matches what a board PO for those sheets would order. Once a job is decided onto stock
   sheets, the sheets and MSF are the stock sheets chosen.
