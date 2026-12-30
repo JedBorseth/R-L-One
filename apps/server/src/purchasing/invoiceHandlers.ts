@@ -13,7 +13,12 @@ import { eachOf, withCosts } from "../stock/redact.ts";
 import { PurchaseInvoices } from "./PurchaseInvoices.ts";
 import { SupplierReturns } from "./SupplierReturns.ts";
 
-const blankReturn = (r: SupplierReturn) => new SupplierReturn({ ...r, value: null });
+const blankReturn = (r: SupplierReturn) =>
+  new SupplierReturn({
+    ...r,
+    value: null,
+    billedOn: r.billedOn.map((invoice) => ({ ...invoice, value: null })),
+  });
 
 export const SupplierReturnHandlers = SupplierReturnRpcs.toLayer(
   Effect.gen(function* () {
@@ -56,6 +61,8 @@ export const PurchaseInvoiceHandlers = PurchaseInvoiceRpcs.toLayer(
       getPurchaseInvoice: ({ id }) => withCostAccess(invoices.get(id)),
       markPurchaseInvoicesPosted: ({ ids, postingRef }) =>
         withCostAccess(invoices.markPosted(ids, postingRef)),
+      markPurchaseInvoicesExported: ({ ids, corrected }) =>
+        withCostAccess(invoices.markExported(ids, corrected ?? false)),
       undoPurchaseInvoicesPosted: ({ ids, reason }) =>
         withCostAccess(invoices.undoPosted(ids, reason)),
     };

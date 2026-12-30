@@ -52,6 +52,9 @@ const ReceiptLineRow = Schema.Struct({
   returnedOut: Schema.Number,
   returnedAll: Schema.Number,
   invoiced: Schema.Number,
+  /** Of what went back or was kept for a credit, what was on supplier invoices. */
+  billedOut: Schema.Number,
+  billedAll: Schema.Number,
 });
 const CancelRow = Schema.Struct({
   id: Schema.Int,
@@ -98,6 +101,9 @@ const qty = (value: number) => Math.round(value * 100) / 100;
  * transaction the return is recorded, the goods come off the receipt's pallets and the PO
  * line's received quantity (unless they are kept, "Retain Stock"), the line reopens when the
  * supplier is to send them again, and otherwise a follow-up asks the supplier for credit.
+ * Goods the supplier has billed always need one: what of them went back is kept on the return,
+ * and the follow-up is raised even when they are to be sent again, since the replacement is
+ * billed on its own (docs/departures.md, "Returning goods a supplier has billed").
  * One recorded by mistake is cancelled, which reverses all of that.
  */
 export class SupplierReturns extends Context.Service<
@@ -131,6 +137,16 @@ export class SupplierReturns extends Context.Service<
                r.reason, r.returned_on::text AS "returnedOn",
                g.supplier_advice_no AS "supplierAdviceNo", g.received_on::text AS "receivedOn",
                ${worthOf(sql`r.quantity`)}::float8 AS value, po.currency_code AS "currencyCode",
+               r.billed_quantity::float8 AS "billedQuantity",
+               coalesce((SELECT json_agg(json_build_object(
+                                  'invoiceId', b.invoice_id, 'invoiceNo', b.invoice_no,
+                                  'quantity', b.quantity::float8, 'value', b.value::float8,
+                                  'nominal', b.nominal) ORDER BY b.invoice_id DESC)
+                         FROM supplier_return_billing b WHERE b.return_id = r.id), '[]'::json)
+                 AS "billedOn",
+               (SELECT f.id FROM purchase_follow_ups f
+                WHERE f.supplier_return_id = r.id AND f.cleared_at IS NULL
+                ORDER BY f.id LIMIT 1) AS "creditFollowUpId",
                r.cancelled_at AS "cancelledAt",
                (SELECT u.name FROM auth_user u WHERE u.id = r.cancelled_by) AS "cancelledByName",
                r.cancel_reason AS "cancelReason", r.created_at AS "createdAt",
@@ -201,7 +217,7 @@ export class SupplierReturns extends Context.Service<
             Effect.orDie,
           );
           // Locked, then read in a later statement: summed in the locking statement, an invoice
-          // matched while this waited would be missed and invoiced goods could go back.
+          // matched while this waited would be missed and no credit asked for its goods.
           yield* sql`
             SELECT gl.id FROM goods_receipt_lines gl
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
@@ -221,7 +237,12 @@ export class SupplierReturns extends Context.Service<
                    (SELECT coalesce(sum(r.quantity), 0) FROM supplier_returns r
                     WHERE r.grn_line_id = gl.id AND r.cancelled_at IS NULL)::float8 AS "returnedAll",
                    (SELECT coalesce(sum(il.quantity), 0) FROM purchase_invoice_lines il
-                    WHERE il.grn_line_id = gl.id)::float8 AS invoiced
+                    WHERE il.grn_line_id = gl.id)::float8 AS invoiced,
+                   (SELECT coalesce(sum(r.billed_quantity), 0) FROM supplier_returns r
+                    WHERE r.grn_line_id = gl.id AND NOT r.retain_stock
+                      AND r.cancelled_at IS NULL)::float8 AS "billedOut",
+                   (SELECT coalesce(sum(r.billed_quantity), 0) FROM supplier_returns r
+                    WHERE r.grn_line_id = gl.id AND r.cancelled_at IS NULL)::float8 AS "billedAll"
             FROM goods_receipt_lines gl
             JOIN goods_receipts g ON g.grn_no = gl.grn_no
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
@@ -246,22 +267,22 @@ export class SupplierReturns extends Context.Service<
                 : `Everything ${grn} booked on line ${line.lineNo} has been returned`,
             );
           }
-          if (!retain) {
-            const free = qty(line.quantity - line.returnedOut - line.invoiced);
-            if (quantity > free) {
-              return yield* refuse(
-                `${qty(line.invoiced)} of ${grn} line ${line.lineNo} is on a supplier invoice: ` +
-                  `at most ${Math.max(free, 0)} can go back; take it off the invoice first, or keep the goods and claim a credit`,
-              );
-            }
-          }
+          // Goods not billed yet go back first; the rest are on a supplier invoice, whose value
+          // the supplier owes back. Goods kept for a credit are claimed off what was billed.
+          const unbilled = retain
+            ? 0
+            : Math.max(qty(line.quantity - line.invoiced - (line.returnedOut - line.billedOut)), 0);
+          const billed = Math.min(
+            Math.max(qty(quantity - unbilled), 0),
+            Math.max(qty(line.invoiced - line.billedAll), 0),
+          );
 
           const returnedOn = input.returnedOn ?? businessDate();
           const [made] = yield* sql`
             INSERT INTO supplier_returns (grn_line_id, quantity, retain_stock, expect_replacement,
-                                          reason, returned_on, created_by)
+                                          reason, returned_on, created_by, billed_quantity)
             VALUES (${input.grnLineId}, ${quantity}, ${retain}, ${replace}, ${reason},
-                    ${returnedOn}::date, ${yield* actorId})
+                    ${returnedOn}::date, ${yield* actorId}, ${billed})
             RETURNING id
           `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
           const returnId = made!.id;
@@ -320,11 +341,13 @@ export class SupplierReturns extends Context.Service<
             `.pipe(Effect.orDie);
             yield* refreshPoStatus(line.poNo);
           }
-          if (!replace) {
+          // A replacement is billed again when it comes, so what was billed is credited all the same.
+          const toCredit = replace ? billed : quantity;
+          if (toCredit > 0) {
             yield* sql`
               INSERT INTO purchase_follow_ups (po_line_id, grn_line_id, reason, quantity, note,
                                                raised_by, supplier_return_id)
-              VALUES (${line.poLineId}, ${input.grnLineId}, 'returned', ${quantity},
+              VALUES (${line.poLineId}, ${input.grnLineId}, 'returned', ${toCredit},
                       ${`Return ${returnId}: ${reason}`}, ${yield* actorId}, ${returnId})
             `.pipe(Effect.orDie);
           }

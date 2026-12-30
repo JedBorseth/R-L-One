@@ -62,10 +62,12 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   await page.getByRole("combobox", { name: "Income account" }).click();
   await page.getByRole("option", { name: `${accountCode} · ZZ tariff income` }).click();
   await page.getByLabel("Usual price").fill("12.50");
+  await page.getByRole("checkbox", { name: "Earns no commission" }).click();
   await page.getByRole("button", { name: "Save" }).click();
   const chargeRow = page.getByRole("row").filter({ hasText: chargeCode });
   await expect(chargeRow).toContainText("$12.50");
   await expect(chargeRow).toContainText(`Account ${accountCode}`);
+  await expect(chargeRow).toContainText("No commission");
 
   // Picking it on a manual invoice line fills the line and its account.
   const customer = testCode();

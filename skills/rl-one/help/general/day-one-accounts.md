@@ -30,7 +30,7 @@ The **Accounts** dashboard: "Invoices to issue and post, the period you're in an
 2. **Mark invoices sent** when they go to the customer
    ([Mark sent](../despatch-finance/issue-and-post-invoices.md#mark-sent)).
 3. **Print or save invoices as PDF** ([Print invoices](../despatch-finance/print-invoices.md)).
-4. **Export invoice details** for accounting, and see what was corrected since
+4. **Export invoice details** for accounting, and see which files were given and what changed since
    ([Invoice export](../despatch-finance/invoice-export.md)).
 5. **Credit notes and voids**, including for customer returns
    ([Credit a return](../despatch-finance/credit-a-return.md)).
@@ -42,7 +42,9 @@ The **Accounts** dashboard: "Invoices to issue and post, the period you're in an
    ([Put an account on stop](../sales/put-an-account-on-stop.md)); **credit overrides** for
    customers on stop ([Credit overrides](../despatch-finance/credit-overrides.md)).
 8. **GST and PST for the return**, charged and paid ([Sales tax](../despatch-finance/sales-tax.md)).
-9. **Close the period** ([Close a period](../despatch-finance/close-a-period.md)).
+9. **Total the stock adjustments** by asset account for the period-end journal
+   ([Valuation and minimums](../purchasing-stock/valuation-and-minimums.md#stock-adjustments-by-asset-account)).
+10. **Close the period** ([Close a period](../despatch-finance/close-a-period.md)).
 
 ## Good to know
 

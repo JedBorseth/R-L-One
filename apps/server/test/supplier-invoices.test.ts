@@ -2,6 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import {
   businessDate,
+  FinanceRpcs,
   PurchaseInvoiceRpcs,
   PurchasingRpcs,
   SupplierReturnRpcs,
@@ -14,6 +15,7 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { FinanceHandlers } from "../src/finance/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import {
   PurchaseInvoiceHandlers,
@@ -27,7 +29,12 @@ import { asRoles, fixtures, testLayer, zz } from "./support.ts";
  */
 
 const TestLive = testLayer(
-  Layer.mergeAll(PurchasingHandlers, SupplierReturnHandlers, PurchaseInvoiceHandlers),
+  Layer.mergeAll(
+    PurchasingHandlers,
+    SupplierReturnHandlers,
+    PurchaseInvoiceHandlers,
+    FinanceHandlers,
+  ),
 );
 
 const decodeNumbers = Schema.decodeUnknownEffect(
@@ -316,7 +323,6 @@ layer(TestLive)("supplier returns and invoices", (it) => {
     Effect.gen(function* () {
       const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
       const invoices = yield* RpcTest.makeClient(PurchaseInvoiceRpcs);
-      const returns = yield* RpcTest.makeClient(SupplierReturnRpcs);
       const r = yield* receivedPo;
 
       const [open] = yield* invoices.listUnallocatedReceipts({ supplierCode: r.supplierCode });
@@ -418,12 +424,6 @@ layer(TestLive)("supplier returns and invoices", (it) => {
         invoicedValue: 10.4,
         invoiceComplete: false,
       });
-
-      // Only the unmatched part can be returned out of stock.
-      const tooMuch = yield* returns
-        .returnToSupplier({ grnLineId: r.grnLineId, quantity: 7, reason: "ZZ" })
-        .pipe(Effect.exit);
-      expect(JSON.stringify(tooMuch)).toContain("on a supplier invoice");
 
       // The rest goes on the same invoice number: added to it.
       const second = yield* invoices.allocatePurchaseInvoice({
@@ -561,7 +561,7 @@ layer(TestLive)("supplier returns and invoices", (it) => {
     }),
   );
 
-  it.effect("sends back no invoiced goods when a return and an invoice cross", () =>
+  it.effect("asks for the credit of goods invoiced while their return was being saved", () =>
     Effect.gen(function* () {
       const returns = yield* RpcTest.makeClient(SupplierReturnRpcs);
       const r = yield* receivedPo;
@@ -569,9 +569,138 @@ layer(TestLive)("supplier returns and invoices", (it) => {
         otherInvoiceTakes(r),
         returns.returnToSupplier({ grnLineId: r.grnLineId, quantity: 5, reason: "ZZ crossed" }),
       );
-      expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "InvalidState" } });
-      expect(JSON.stringify(result)).toContain("on a supplier invoice");
-      expect(yield* stockOf(r.partId)).toBe(10);
+      expect(result).toMatchObject({ _tag: "Success", success: { billedQuantity: 5 } });
+      expect(yield* stockOf(r.partId)).toBe(5);
+    }),
+  );
+
+  it.effect("returns goods the supplier billed, and credits them at what it billed", () =>
+    Effect.gen(function* () {
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const returns = yield* RpcTest.makeClient(SupplierReturnRpcs);
+      const invoices = yield* RpcTest.makeClient(PurchaseInvoiceRpcs);
+      const r = yield* receivedPo;
+      // 7 of the 10 are billed, on two invoices at two prices; 3 are not billed.
+      const bill = (quantity: number, value: number) =>
+        invoices.allocatePurchaseInvoice({
+          supplierCode: r.supplierCode,
+          invoiceNo: `ZZINV-${zz().slice(2)}`,
+          invoiceDate: TODAY,
+          receipts: [{ grnLineId: r.grnLineId, quantity, value, nominal: "ZZ-5000" }],
+          acceptVariance: true,
+        });
+      const first = yield* bill(4, 12);
+      const second = yield* bill(3, 6);
+
+      // Goods not billed go first: 3 of these 5, so 2 of the last invoice's 3 are credited.
+      const ret = yield* returns.returnToSupplier({
+        grnLineId: r.grnLineId,
+        quantity: 5,
+        expectReplacement: true,
+        reason: "ZZ wet",
+      });
+      expect(ret).toMatchObject({
+        billedQuantity: 2,
+        billedOn: [{ invoiceId: second.id, quantity: 2, value: 4, nominal: "ZZ-5000" }],
+      });
+      // Asked for although a replacement comes: that is billed on its own.
+      const open = (yield* purchasing.listPurchaseFollowUps({ poNo: r.poNo, openOnly: true })).find(
+        (f) => f.id === ret.creditFollowUpId,
+      );
+      expect(open).toMatchObject({ reason: "returned", quantity: 2, creditValue: 4 });
+      // The next return goes on from there, over both invoices.
+      const next = yield* returns.returnToSupplier({
+        grnLineId: r.grnLineId,
+        quantity: 3,
+        reason: "ZZ wet too",
+      });
+      expect(next.billedOn.map((b) => [b.invoiceId, b.quantity, b.value])).toEqual([
+        [second.id, 1, 2],
+        [first.id, 2, 6],
+      ]);
+      const hidden = yield* returns
+        .listSupplierReturns({ grnNo: r.grn.grnNo })
+        .pipe(asRoles(["production"]));
+      expect(hidden.flatMap((x) => x.billedOn.map((b) => b.value))).toEqual([null, null, null]);
+
+      const credit = yield* invoices.recordSupplierCredit({
+        supplierCode: r.supplierCode,
+        creditNo: `ZZCN-${zz().slice(2)}`,
+        creditDate: TODAY,
+        creditedInvoiceId: second.id,
+        lines: [{ description: "ZZ wet", value: 4, followUpId: ret.creditFollowUpId! }],
+      });
+      expect(credit.total).toBe(-4);
+      const [credited] = yield* returns.listSupplierReturns({ id: ret.id });
+      expect(credited).toMatchObject({ billedQuantity: 2, creditFollowUpId: null });
+      // The credit is on the books, so the return stands.
+      const undone = yield* returns
+        .cancelSupplierReturn({ id: ret.id, reason: "ZZ" })
+        .pipe(Effect.flip);
+      expect(undone._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("says which supplier invoices changed after accounting had them", () =>
+    Effect.gen(function* () {
+      const invoices = yield* RpcTest.makeClient(PurchaseInvoiceRpcs);
+      const finance = yield* RpcTest.makeClient(FinanceRpcs);
+      const r = yield* receivedPo;
+      const bill = yield* invoices.allocatePurchaseInvoice({
+        supplierCode: r.supplierCode,
+        invoiceNo: `ZZINV-${zz().slice(2)}`,
+        invoiceDate: TODAY,
+        receipts: [{ grnLineId: r.grnLineId, quantity: 4 }],
+        charges: [{ description: "ZZ freight", value: 15 }],
+      });
+      const { supplierCode } = r;
+      const state = Effect.gen(function* () {
+        const [found] = yield* invoices.listPurchaseInvoices({ supplierCode });
+        const totals = yield* invoices.getSupplierPostingTotals({ supplierCode });
+        const listed = yield* invoices.listPurchaseInvoices({
+          supplierCode,
+          changedSinceExport: true,
+        });
+        const [file] = (yield* finance.listAccountingExports({ limit: 200 })).filter(
+          (f) =>
+            f.changed.some((d) => d.id === bill.id && f.kind === "supplier_invoices") ||
+            f.removed.some((d) => d.includes(supplierCode)),
+        );
+        return {
+          changed: found?.changedSinceExport,
+          exception: totals.exceptions.some((e) => e.problem === "changed_since_export"),
+          listed: listed.length,
+          file: file && [file.changed.length, file.removed],
+        };
+      });
+      const unchanged = { changed: false, exception: false, listed: 0, file: undefined };
+      yield* invoices.updatePurchaseInvoice({ id: bill.id, internalRef: "ZZ-1" });
+      expect(yield* state).toEqual(unchanged);
+      yield* invoices.markPurchaseInvoicesExported({ ids: [bill.id] });
+      // Saved with nothing accounting keys changed.
+      yield* invoices.updatePurchaseInvoice({ id: bill.id, notes: "ZZ called them" });
+      expect(yield* state).toEqual(unchanged);
+
+      const changed = { changed: true, exception: true, listed: 1, file: [1, []] };
+      yield* invoices.updatePurchaseInvoice({
+        id: bill.id,
+        lines: [{ id: bill.lines[0]!.id, nominal: "ZZ-5999" }],
+      });
+      expect(yield* state).toEqual(changed);
+      // Another file doesn't correct QuickBooks.
+      yield* invoices.markPurchaseInvoicesExported({ ids: [bill.id] });
+      expect(yield* state).toEqual(changed);
+      yield* invoices.markPurchaseInvoicesExported({ ids: [bill.id], corrected: true });
+      expect(yield* state).toEqual(unchanged);
+
+      // Taken off RL One altogether, the files still name it.
+      for (const line of bill.lines) yield* invoices.removePurchaseInvoiceLine({ id: line.id });
+      expect(yield* state).toEqual({
+        changed: undefined,
+        exception: false,
+        listed: 0,
+        file: [0, [`${bill.invoiceNo} (${supplierCode})`]],
+      });
     }),
   );
 

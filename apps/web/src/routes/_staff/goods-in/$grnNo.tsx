@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { canUploadAttachments, type GoodsReceipt, type GoodsReceiptLine } from "@rl-one/domain";
+import {
+  canUploadAttachments,
+  type GoodsReceipt,
+  type GoodsReceiptLine,
+  type SupplierReturn,
+} from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CameraIcon, TagsIcon, Undo2Icon, UndoDotIcon } from "lucide-react";
@@ -13,6 +18,11 @@ import { Page, Section } from "@/components/page";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
 import { CancelReceiptDialog } from "@/components/purchasing/po-actions";
+import {
+  owesCredit,
+  ReturnCreditAction,
+  ReturnCreditDialog,
+} from "@/components/purchasing/supplier-credit";
 import {
   ReturnToSupplierDialog,
   SupplierReturnList,
@@ -76,6 +86,9 @@ function ReturnLineAction({
   readonly line: GoodsReceiptLine;
 }) {
   const [open, setOpen] = useState(false);
+  /** The return just made, while it asks for the credit note it is owed. */
+  const [toCredit, setToCredit] = useState<SupplierReturn | null>(null);
+  const canCredit = useAccess().canCall("recordSupplierCredit");
   return (
     <>
       <Button
@@ -87,7 +100,24 @@ function ReturnLineAction({
         <UndoDotIcon />
         Return
       </Button>
-      <ReturnToSupplierDialog grnNo={grn.grnNo} line={line} open={open} onOpenChange={setOpen} />
+      <ReturnToSupplierDialog
+        grnNo={grn.grnNo}
+        line={line}
+        open={open}
+        onOpenChange={setOpen}
+        onReturned={(ret) => {
+          if (canCredit && owesCredit(ret)) setToCredit(ret);
+        }}
+      />
+      {toCredit && (
+        <ReturnCreditDialog
+          ret={toCredit}
+          open
+          onOpenChange={(next) => {
+            if (!next) setToCredit(null);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -238,6 +268,7 @@ function GoodsReceiptPage() {
                             <SupplierReturnList
                               returns={returns}
                               showCosts={showCosts}
+                              creditAction={(ret) => <ReturnCreditAction ret={ret} />}
                               empty="Nothing from this receipt has gone back to the supplier."
                             />
                           )}

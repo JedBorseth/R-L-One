@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { dueDate } from "../invoicing/dueDate.ts";
+import { CHANGED_SINCE_EXPORT } from "../invoicing/InvoiceStore.ts";
 import { type TaxCodeInfo, taxBreakdown } from "../invoicing/taxBreakdown.ts";
 import { HOME_CURRENCY } from "../sales/currency.ts";
 import { postingTotals } from "./postingTotals.ts";
@@ -188,20 +189,22 @@ export class InvoiceExportRepo extends Context.Service<
       const totals = Effect.fn("InvoiceExportRepo.totals")(function* (input: InvoiceExportPayload) {
         const found = yield* rows(input);
         const numbers = [...new Set(found.map((row) => row.invoiceNo))];
-        // A file need not be noted as given to accounting, so every one amended is named. Undoing a
-        // posting changes nothing in it.
-        const amended =
+        // One amended before accounting had it is in the file as it is now: only a change after
+        // they were given it leaves QuickBooks with old values.
+        const changed =
           numbers.length === 0
             ? []
             : yield* sql`
                 SELECT i.invoice_no AS id, i.invoice_no::text AS "documentNo", c.name,
-                       i.invoice_date::text AS date, 'amended' AS problem,
-                       to_char(max(a.amended_at) AT TIME ZONE ${BUSINESS_TIME_ZONE}, 'YYYY-MM-DD')
+                       i.invoice_date::text AS date, 'changed_since_export' AS problem,
+                       (i.exported_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date::text || ' / '
+                         || (max(a.amended_at) AT TIME ZONE ${BUSINESS_TIME_ZONE})::date::text
                          AS detail
                 FROM invoice_amendments a
                 JOIN invoices i ON i.id = a.invoice_id
                 JOIN customers c ON c.code = i.customer_code
                 WHERE i.invoice_no IN ${sql.in(numbers)} AND a.field <> 'status'
+                  AND ${sql.literal(CHANGED_SINCE_EXPORT)}
                 GROUP BY i.id, c.name
               `.pipe(Effect.flatMap(decodeExceptions), Effect.orDie);
         const cents = (value: number) => Math.round(value * 100);
@@ -245,7 +248,7 @@ export class InvoiceExportRepo extends Context.Service<
             tax: row.taxValue,
           })),
           { taxOf: (line) => ({ taxCode: line.taxCode, taxCodeName: "", tax: line.tax }) },
-          [...amended, ...unbalanced],
+          [...changed, ...unbalanced],
         );
       });
 

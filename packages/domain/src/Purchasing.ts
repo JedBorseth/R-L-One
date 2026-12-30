@@ -182,6 +182,11 @@ export class PurchaseFollowUp extends Schema.Class<PurchaseFollowUp>("PurchaseFo
   action: PurchaseFollowUpAction,
   /** Damaged, over the ordered quantity, or still to come. */
   quantity: Schema.Number,
+  /**
+   * What the supplier billed for goods returned (`SupplierReturn.billedOn`), to credit; `null`
+   * for any other follow-up, one for goods not billed, and without `costs.view`.
+   */
+  creditValue: Schema.NullOr(Schema.Number),
   note: Schema.String,
   raisedAt: Schema.Date,
   raisedBy: Schema.NullOr(Schema.String),

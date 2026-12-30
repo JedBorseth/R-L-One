@@ -144,6 +144,34 @@ layer(
     ),
   );
 
+  it.effect("keeps one charge item for each kind of one-time charge on a quote", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const codes = yield* RpcTest.makeClient(ReferenceRpcs);
+        const save = (code: string, quoteCharges: ReadonlyArray<"die" | "plates">) =>
+          codes.upsertReferenceCode({
+            kind: "charge_type",
+            code,
+            description: "ZZ",
+            attributes: { quoteCharges, noCommission: true },
+          });
+        const [first, second] = [zz("CH"), zz("CH")];
+        yield* save(first, ["die", "plates"]);
+        yield* save(second, ["die"]);
+        const items = yield* codes.listReferenceCodes({ kind: "charge_type", limit: 500 });
+        const kindsOf = (code: string) =>
+          items.find((i) => i.code === code)?.attributes.quoteCharges;
+        expect([kindsOf(first), kindsOf(second)]).toEqual([["plates"], ["die"]]);
+        for (const kind of ["die", "plates", "tooling", "setup", "freight"])
+          expect(
+            items.filter((i) =>
+              (i.attributes.quoteCharges as string[] | undefined)?.includes(kind),
+            ),
+          ).toHaveLength(1);
+      }),
+    ),
+  );
+
   it.effect("lets accounting keep accounts and charge items, and no other codes", () =>
     rolledBack(
       Effect.gen(function* () {

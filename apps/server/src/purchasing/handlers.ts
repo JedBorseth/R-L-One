@@ -23,6 +23,7 @@ import { ReceiptTags } from "./ReceiptTags.ts";
 import { RollPurchasing } from "./RollPurchasing.ts";
 import {
   blankBookLine,
+  blankFollowUp,
   blankLine,
   blankPurchasablePart,
   blankSummary,
@@ -164,9 +165,12 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       getGoodsReceipt: ({ grnNo }) => repo.getGoodsReceipt(grnNo),
       goodsReceiptTags: ({ grnNo }) => receiptTags.tags(grnNo),
       cancelGoodsReceipt: (input) => repo.cancelGoodsReceipt(input),
-      listPurchaseFollowUps: (input) => repo.listPurchaseFollowUps(input),
-      pagePurchaseFollowUps: (input) => offsetPage(repo.listPurchaseFollowUps, input),
-      clearPurchaseFollowUp: (input) => repo.clearPurchaseFollowUp(input),
+      listPurchaseFollowUps: (input) =>
+        repo.listPurchaseFollowUps(input).pipe(withCosts(eachOf(blankFollowUp))),
+      pagePurchaseFollowUps: (input) =>
+        offsetPage(repo.listPurchaseFollowUps, input).pipe(withCosts(eachRowOf(blankFollowUp))),
+      clearPurchaseFollowUp: (input) =>
+        repo.clearPurchaseFollowUp(input).pipe(withCosts(blankFollowUp)),
       rollNeeds: (input) => rolls.needs(input),
       raiseRollPurchaseOrder: (input) => rolls.raise(input),
       listJobBoardProposals: (input) => board.proposals(input),

@@ -3,9 +3,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { QueryView } from "@/components/query-view";
 import { CodeFilter, codeOf, OrderReportPage } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
-import { addDays, date, formatMoney, todayIso } from "@/lib/format";
+import { ReportWarning } from "@/components/report/valuation-notes";
+import { addDays, date, formatMoney, formatNumber, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { landedCostsAtom } from "@/rpc/supplier-invoices";
 
@@ -20,9 +22,14 @@ const bySupplier: ReportGrouping<LandedCost> = {
 };
 
 const money = { numeric: true, format: formatMoney } as const;
-/** Charges as a share of the goods; null while nothing has come in. */
+/** Charges as a share of the goods; null while nothing has come in, or with no rate. */
 const addedPct = (r: LandedCost) =>
-  r.goods > 0 ? Math.round(((r.expected + r.billed) / r.goods) * 1000) / 10 : null;
+  r.goods !== null && r.goods > 0 && r.landed !== null
+    ? Math.round(((r.landed - r.goods) / r.goods) * 1000) / 10
+    : null;
+
+/** On a US$ PO, say, saved without an exchange rate: what it cost in C$ is not known. */
+const NO_RATE = "No rate";
 
 /** "ZZ duty (ZZBROKER 1001); ZZ tariff (to be billed)". */
 const chargesText = (r: LandedCost) =>
@@ -52,12 +59,25 @@ const columns: ReadonlyArray<ReportColumn<LandedCost>> = [
     ),
     className: fillColumn,
   },
-  { header: "Goods received", value: (r) => r.goods, ...money, total: "sum" },
-  { header: "To be billed", value: (r) => r.expected, ...money, total: "sum" },
+  { header: "Goods received", value: (r) => r.goods ?? NO_RATE, ...money, total: "sum" },
+  { header: "To be billed", value: (r) => r.expected ?? NO_RATE, ...money, total: "sum" },
   { header: "Billed", value: (r) => r.billed, ...money, total: "sum" },
-  { header: "Landed", value: (r) => r.landed, ...money, total: "sum" },
+  { header: "Landed", value: (r) => r.landed ?? NO_RATE, ...money, total: "sum" },
   { header: "Added", value: addedPct, numeric: true, format: (v) => `${v.toFixed(1)}%` },
 ];
+
+/** What the C$ totals leave out, and how to put it right. */
+function NoRateNote({ rows }: { readonly rows: ReadonlyArray<LandedCost> }) {
+  const without = rows.filter((r) => r.noRate).length;
+  if (without === 0) return null;
+  return (
+    <ReportWarning>
+      {without === 1 ? "One purchase order is" : `${formatNumber(without)} purchase orders are`} in
+      another currency, or {without === 1 ? "has" : "have"} a charge that is, with no exchange rate:
+      not in the landed total. Enter the rate on the purchase order.
+    </ReportWarning>
+  );
+}
 
 /** Purchase orders with freight, duty, a tariff or another charge, and what their goods landed at. */
 function LandedCostsPage() {
@@ -68,12 +88,18 @@ function LandedCostsPage() {
   const from = (search.from ?? addDays(todayIso(), -90)) as IsoDate;
   const to = search.to as IsoDate | undefined;
   const supplierCode = codeOf(search.supplier);
+  const atom = landedCostsAtom({ supplierCode, orderedFrom: from, orderedTo: to });
   return (
     <OrderReportPage
       title="Landed costs"
       description="Purchase orders with charges beside the goods: on the PO itself, and freight, duty and brokerage on any supplier's invoice that names it. In Canadian dollars, before tax."
       filename="landed-costs"
-      atom={landedCostsAtom({ supplierCode, orderedFrom: from, orderedTo: to })}
+      atom={atom}
+      summary={
+        <QueryView atom={atom} loading={null}>
+          {(rows) => <NoRateNote rows={rows} />}
+        </QueryView>
+      }
       columns={columns}
       rowKey={(r) => String(r.poNo)}
       groupBy={bySupplier}

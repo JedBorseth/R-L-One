@@ -52,8 +52,8 @@ under it ([Enter a sales order](enter-a-sales-order.md)). Both need `orders.edit
 - The charge item decides which income account the charge's invoice line goes to
   ([income accounts and charge items](../despatch-finance/income-accounts-and-charge-items.md)). It
   isn't printed; the description is.
-- An item's **first order** fills in the one-time charges from its quote (plates, dies,
-  tooling). A charge priced per quantity break is offered at the amount for the line's quantity,
+- An item's **first order** fills in the one-time charges from its quote (plates, dies, tooling), each as
+  its charge item ([which one](../despatch-finance/income-accounts-and-charge-items.md)). A charge priced per quantity break is offered at the amount for the line's quantity,
   and follows the quantity until you type over it; one that charges nothing at that quantity is
   left off.
 - Charges already invoiced are listed as "Already invoiced" and can't be changed here: correct

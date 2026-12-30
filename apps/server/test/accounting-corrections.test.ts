@@ -245,12 +245,30 @@ layer(testLayer(Layer.mergeAll(FinanceHandlers, InvoiceHandlers)))(
         );
         const amend = (customerPo: string) =>
           finance.amendIssuedInvoice({ invoiceNo, reason: "ZZ PO", customerPo });
+        /** This invoice in the control totals and in each file it was in, newest first. */
+        const flagged = Effect.gen(function* () {
+          const totals = yield* finance.getPostingTotals({ invoiceNos: [invoiceNo] });
+          const files = yield* finance.listAccountingExports({ limit: 200 });
+          return {
+            totals: totals.exceptions
+              .filter((e) => e.problem === "changed_since_export")
+              .map((e) => e.id),
+            files: files.map((f) =>
+              f.changed.some((d) => d.id === invoiceNo && f.kind === "invoices"),
+            ),
+          };
+        });
+        // Changed before any file had it: every file has it as it is.
         yield* amend("ZZ-A");
         expect(yield* changed).toBe(false);
         yield* invoices.markInvoicesExported({ invoiceNos: [invoiceNo] });
         expect(yield* changed).toBe(false);
+        expect((yield* flagged).totals).toEqual([]);
         yield* amend("ZZ-B");
         expect(yield* changed).toBe(true);
+        const after = yield* flagged;
+        expect(after.totals).toEqual([invoiceNo]);
+        expect(after.files.filter(Boolean)).toHaveLength(1);
         // Another file of the same month doesn't correct QuickBooks.
         yield* invoices.markInvoicesExported({ invoiceNos: [invoiceNo] });
         expect(yield* changed).toBe(true);

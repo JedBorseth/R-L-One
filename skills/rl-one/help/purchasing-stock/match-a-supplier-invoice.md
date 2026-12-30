@@ -55,8 +55,9 @@ on. The jobs that PO bought for share it by value, and
    there.
 2. Enter the **Credit note no.** and date as the supplier printed them.
 3. **Waiting for credit from …** lists goods sent back, damaged or over-delivered that the supplier
-   owes a credit for: press **Credited** on each one this note covers. Saving clears it from
-   [Supplier follow-ups](supplier-follow-ups.md).
+   owes a credit for: press **Credited** on each one this note covers. For goods
+   [returned after they were billed](return-goods-to-supplier.md) the amount fills in with what they were
+   billed at. Saving clears it from [Supplier follow-ups](supplier-follow-ups.md).
 4. Under **What is credited** give each line a description and an amount **above 0**, and its expense
    account. **For PO** or **For job** says what it was for.
 5. Check **Tax credited** and the total, then **Record credit note**.
@@ -102,7 +103,7 @@ download the CSV of just those. If one of them can't be posted, none is.
 **Control totals** says what the invoices the filters match come to: how many, before tax, tax and total
 for each currency, then by day, expense account and tax code. Check them against QuickBooks after
 keying. **Look at these before keying** lists invoices with a line on no account, no tax recorded, no
-exchange rate, or that don't add up.
+exchange rate, that don't add up, or **Changed since export**.
 
 **Export CSV** downloads every line of the invoices the filters match, for accounting to key or
 import into QuickBooks: invoice number and dates, supplier, currency and exchange rate, GRN, PO
@@ -110,6 +111,14 @@ and line, job, product, expense account, quantity, PO value, invoiced value, and
 total to pay. Delivery and other charges are rows with **Charge** Y; a credit note's amounts are below
 zero. To hand over only what is new, filter **Status** to entered,
 export, then tick them and **Mark posted** once they are keyed.
+
+**Note these as given to accounting** shows when you click **Export CSV** if you have `invoices.issue`.
+Leave it ticked when the file is for QuickBooks, and untick it for a file only you will read.
+
+**Changed since export:** tick it in the filters to list invoices whose number, date, tax, accounts or
+values changed after accounting was given them, by a file or by being marked posted. Correct each one in
+QuickBooks, then click **Corrected in QuickBooks** on its page. Exporting it again doesn't take it off.
+[Files given to accounting](../despatch-finance/invoice-export.md) lists every file and what changed since.
 
 ## Good to know
 

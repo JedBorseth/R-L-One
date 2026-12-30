@@ -1,4 +1,5 @@
 import {
+  type ChargeTypeAttributes,
   NotFound,
   NumberSequence,
   ReferenceCode,
@@ -236,6 +237,25 @@ export class ReferenceRepo extends Context.Service<
                 SET attributes = attributes - 'defaultTask', updated_at = now()
                 WHERE kind = 'crm_task_type' AND code <> ${input.code}
                   AND attributes ? 'defaultTask'
+              `.pipe(Effect.orDie);
+            }
+          }
+          // One charge item has each kind of quote charge: it moves here from the one that had it.
+          if (input.kind === "charge_type") {
+            if (values.noCommission !== true) delete values.noCommission;
+            const kinds = (checked as ChargeTypeAttributes).quoteCharges ?? [];
+            if (kinds.length === 0) delete values.quoteCharges;
+            for (const kind of new Set(kinds)) {
+              yield* sql`
+                UPDATE reference_codes
+                SET attributes = CASE WHEN attributes -> 'quoteCharges' = ${JSON.stringify([kind])}::jsonb
+                                      THEN attributes - 'quoteCharges'
+                                      ELSE jsonb_set(attributes, '{quoteCharges}',
+                                                     (attributes -> 'quoteCharges') - ${kind}::text)
+                                 END,
+                    updated_at = now()
+                WHERE kind = 'charge_type' AND code <> ${input.code}
+                  AND attributes -> 'quoteCharges' ? ${kind}
               `.pipe(Effect.orDie);
             }
           }

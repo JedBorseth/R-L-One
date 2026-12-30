@@ -1,6 +1,6 @@
 ---
 title: Valuation and minimums
-summary: Stock value as at any date, with raw material, work in progress and finished goods figures and totals by asset account, and the parts below their minimum.
+summary: Stock value as at any date, with raw material, work in progress and finished goods figures and totals by asset account, stock adjustments by asset account for the period-end journal, and the parts below their minimum.
 screens: ["/stock/valuation"]
 roles: [purchasing, accounts, manager, admin, production, estimating, sales, shopfloor, readonly]
 ---
@@ -35,6 +35,20 @@ its receipt, BOL, issue or adjustment, not the day it was keyed.
 **Work in progress** is the material issued to jobs still open at the end of that day, less the share of
 each job already made. Labour and overheads aren't in it. It shows only with every **Kind** picked, and
 isn't in the list's total: that is what is on pallets.
+
+## Stock adjustments by asset account
+
+What was adjusted between two dates, for the period-end journal. Needs `costs.view`.
+
+1. Set **Adjusted from** and **Adjusted to**. They start at the first of this month to today.
+2. Read a row for each **Asset account** and **Cause** (a stock adjustment, a stocktake, warehouse use or
+   trim): **Movements**, **Added**, **Taken off** and **Net change**, in Canadian dollars. The net change of
+   all of them is below the table.
+3. **Download CSV** saves it.
+
+It counts by the date each adjustment is for, at the cost kept with it. **At no cost** counts the
+movements of stock with no cost, which add nothing to the figures. **None set** is stock whose style has no
+stock account. Receipts, issues to jobs, BOLs and returns aren't in it.
 
 ## Below minimum
 

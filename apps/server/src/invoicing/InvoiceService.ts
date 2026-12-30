@@ -28,6 +28,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { recordAccountingExport } from "../finance/AccountingExports.ts";
 import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverrides.ts";
 import { assignPeriods, periodLabel } from "../finance/periods.ts";
 import { accountCurrency, amountIn, orderCurrency, type SaleCurrency } from "../sales/currency.ts";
@@ -298,7 +299,7 @@ export class InvoiceService extends Context.Service<
       invoiceNos: ReadonlyArray<number>,
       postingRef: string,
       currentPeriodOnly?: boolean,
-    ) => Effect.Effect<ReadonlyArray<InvoiceSummary>, NotFound | InvalidState>;
+    ) => Effect.Effect<ReadonlyArray<InvoiceSummary>, NotFound | InvalidState, CurrentUser>;
     /** Posted ones wait for posting again; why is kept with their amendments. */
     readonly undoPosted: (
       invoiceNos: ReadonlyArray<number>,
@@ -308,7 +309,7 @@ export class InvoiceService extends Context.Service<
     readonly markExported: (
       invoiceNos: ReadonlyArray<number>,
       corrected: boolean,
-    ) => Effect.Effect<ReadonlyArray<InvoiceSummary>, NotFound | InvalidState>;
+    ) => Effect.Effect<ReadonlyArray<InvoiceSummary>, NotFound | InvalidState, CurrentUser>;
     readonly voidInvoice: (
       invoiceNo: number,
       reason: string,
@@ -970,6 +971,7 @@ export class InvoiceService extends Context.Service<
               ...slip,
               partId: line.partId ?? null,
               ...(incomeAccount !== undefined ? { incomeAccount } : {}),
+              ...(line.chargeType !== undefined ? { chargeType: line.chargeType } : {}),
               quantity: line.quantity,
               price,
               priceUnitCode,
@@ -1631,6 +1633,11 @@ export class InvoiceService extends Context.Service<
                   posting_ref = ${postingRef}
               WHERE id IN ${sql.in(ids)}
             `.pipe(Effect.asVoid, Effect.orDie);
+            yield* recordAccountingExport(
+              sql,
+              { kind: "invoices", reason: "posted", reference: postingRef },
+              ids,
+            );
           }),
         ).pipe(Effect.withSpan("InvoiceService.markPosted"));
 
@@ -1677,6 +1684,13 @@ export class InvoiceService extends Context.Service<
                 WHERE id IN ${sql.in(locked.map((row) => row.id))}
                   AND ${corrected ? sql`(status <> 'void' OR exported_at IS NOT NULL)` : sql`(status <> 'void' AND exported_at IS NULL)`}
               `.pipe(Effect.asVoid, Effect.orDie);
+              if (!corrected) {
+                yield* recordAccountingExport(
+                  sql,
+                  { kind: "invoices", reason: "file" },
+                  locked.map((row) => row.id),
+                );
+              }
             }),
           );
           return yield* store.summaries(unique);
@@ -1926,6 +1940,7 @@ export class InvoiceService extends Context.Service<
             isCharge: true,
             addedByHand: true,
             ...(incomeAccount !== undefined ? { incomeAccount } : {}),
+            ...(line.chargeType !== undefined ? { chargeType: line.chargeType } : {}),
           });
         }
       });

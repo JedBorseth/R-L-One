@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
+import { SupplierInvoiceChangedNote } from "@/components/finance/supplier-invoice-export";
 import { UndoPostedButton } from "@/components/invoices/undo-posted";
 import {
   GoodsReceiptLink,
@@ -326,6 +327,7 @@ function SupplierInvoicePage() {
               </>
             }
           >
+            <SupplierInvoiceChangedNote invoice={invoice} />
             <RecordTabs
               kind="supplierInvoice"
               recordKey={invoice.id}

@@ -794,7 +794,10 @@ export class PurchasingRepo extends Context.Service<
                l.price_basis AS "priceBasis", gl.grn_no AS "grnNo", f.reason,
                (CASE WHEN f.reason = 'short' THEN 'ask_to_send_rest'
                      ELSE 'ask_for_credit' END) AS action,
-               f.quantity::float8 AS quantity, f.note, f.raised_at AS "raisedAt",
+               f.quantity::float8 AS quantity,
+               (SELECT sum(b.value)::float8 FROM supplier_return_billing b
+                WHERE b.return_id = f.supplier_return_id) AS "creditValue",
+               f.note, f.raised_at AS "raisedAt",
                (SELECT u.name FROM auth_user u WHERE u.id = f.raised_by) AS "raisedBy",
                f.cleared_at AS "clearedAt",
                (SELECT u.name FROM auth_user u WHERE u.id = f.cleared_by) AS "clearedBy",

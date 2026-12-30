@@ -40,7 +40,10 @@ export const RepInvoice = Schema.Struct({
   customerCode: AccountCode,
   customerName: Schema.String,
   ...Figures,
-  /** What the lines left out are, as the invoice words them; "" for none. */
+  /**
+   * The lines left out, as the invoice words them, each with the rule that left it out: its
+   * charge item, a BOL's freight or pallets, or the word in it. "" for none.
+   */
   leftOutLines: Schema.String,
 });
 export type RepInvoice = typeof RepInvoice.Type;
@@ -48,15 +51,19 @@ export type RepInvoice = typeof RepInvoice.Type;
 export const SalesByRep = Schema.Struct({
   reps: Schema.Array(RepSales),
   invoices: Schema.Array(RepInvoice),
-  /** The words that left a charge out (`CommissionSettings`). */
+  /** The charge items that earn no commission, by code. */
+  excludedItems: Schema.Array(Schema.String),
+  /** The words that leave out a charge with no charge item (`CommissionSettings`). */
   excludedWords: Schema.Array(Schema.String),
 });
 export type SalesByRep = typeof SalesByRep.Type;
 
 /**
- * The words that mark a charge as earning no commission: tooling, plates, freight and pallets
- * by default. A charge is left out when its description has one as a whole word, or its plural.
- * They never leave out an item. None: only a BOL's own freight line is left out.
+ * The words that mark a charge with no charge item as earning no commission: tooling, plates,
+ * freight and pallets by default. It is left out when its description has one as a whole word, or
+ * its plural. They never leave out an item, and a charge item says for itself
+ * (`ChargeTypeAttributes.noCommission`). None: only those charge items, and a BOL's own freight
+ * and pallets, are left out.
  */
 export const CommissionSettings = Schema.Struct({
   excludedWords: Schema.Array(

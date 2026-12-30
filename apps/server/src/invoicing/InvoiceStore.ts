@@ -119,7 +119,15 @@ export interface InvoiceLineInput {
    * default income account (none while there are no accounts).
    */
   readonly incomeAccount?: string;
-  /** What a charge line is, for `income_account_rules`; an order's charge says so itself. */
+  /**
+   * The charge item (a `charge_type` code) the line was raised from. Omitted: the order charge's
+   * own, or that of the line a credit note credits.
+   */
+  readonly chargeType?: string;
+  /**
+   * What a charge line RL One adds itself is for, for `income_account_rules` and the commission
+   * base; an order's charge says so itself.
+   */
   readonly chargeFor?: "pallets" | "freight" | "deposits";
 }
 
@@ -522,7 +530,8 @@ export class InvoiceStore extends Context.Service<
                                      plussage_pct, discount_pct, price_credit, sales_order_no,
                                      customer_po, space_before, income_account, bills_ahead,
                                      prebill_released_qty, added_by_hand, delivery_ref,
-                                     tax_credit, tax_split, deposit_invoice_id)
+                                     tax_credit, tax_split, deposit_invoice_id, charge_type,
+                                     charge_for)
           SELECT ${input.invoiceId}, ${input.lineNo}, ${input.salesOrderLineId ?? null},
                  ${input.despatchLineId ?? null}, ${input.creditedLineId ?? null},
                  ${input.salesOrderChargeId ?? null}, ${input.partId ?? null},
@@ -583,7 +592,15 @@ export class InvoiceStore extends Context.Service<
                            WHERE ol.id = ${input.salesOrderLineId ?? null}::integer), ''),
                  ${input.taxCredit ?? false},
                  ${input.taxSplit ? JSON.stringify(input.taxSplit) : null}::jsonb,
-                 ${input.depositInvoiceId ?? null}::integer
+                 ${input.depositInvoiceId ?? null}::integer,
+                 coalesce(${input.chargeType ?? null}::text,
+                          (SELECT ch.charge_type FROM sales_order_charges ch
+                           WHERE ch.id = ${input.salesOrderChargeId ?? null}::integer),
+                          (SELECT cl.charge_type FROM invoice_lines cl
+                           WHERE cl.id = ${input.creditedLineId ?? null}::integer)),
+                 coalesce(${input.chargeFor ?? null}::text,
+                          (SELECT cl.charge_for FROM invoice_lines cl
+                           WHERE cl.id = ${input.creditedLineId ?? null}::integer))
           FROM (
             -- The quantity and price as stored (2 and 4 decimals), so the printed price times
             -- the printed quantity comes to the goods value.

@@ -93,11 +93,18 @@ const star = (
   watching = true,
 ) => client.setRecordWatch({ kind, key: String(key), watching }).pipe(as(user));
 
+/**
+ * What someone was told, oldest first. A customer's request goes to all staff when nobody minds the
+ * account, so those other test files make at the same moment are left out.
+ */
 const bell = (client: Client, user: StaffUser) =>
   client.listNotifications({}).pipe(
     as(user),
     Effect.map((page) =>
-      page.notifications.map((n) => `${n.kind} ${n.recordLabel}: ${n.excerpt}`).reverse(),
+      page.notifications
+        .filter((n) => n.kind !== "request")
+        .map((n) => `${n.kind} ${n.recordLabel}: ${n.excerpt}`)
+        .reverse(),
     ),
   );
 

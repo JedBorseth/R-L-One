@@ -68,7 +68,8 @@ keep (`rates.edit`).
 - **Income accounts**: which is the **Default income account** (exactly one), and below the
   list, **What goes to each account**: the income, stock and cost accounts of each style and of bought-in
   goods, pallets, order charges, freight, board, rolls and supplies; then the items with their own.
-- **Charge items**: an **Income account**, **Usual price** and **Per**, and **Tax code**, which
+- **Charge items**: whether each **Earns no commission** and which **One-time charges of a quote** are
+  billed as it, with an **Income account**, **Usual price** and **Per**, and **Tax code**, which
   fill a manual invoice line or a [charge on an order](../sales/order-charges.md) ([income accounts and charge items](../despatch-finance/income-accounts-and-charge-items.md)).
 - **Supplier charges**: what suppliers bill besides goods (freight, a tariff, a setup), each with its
   **Expense account**. Picking one on a

@@ -7,9 +7,15 @@ import { date, formatInteger, formatMoneyIn } from "@/lib/format";
 const problems: Record<PostingProblem, string> = {
   no_account: "No account",
   no_tax_code: "No tax code",
-  amended: "Amended since it was issued",
+  changed_since_export: "Changed since export",
   no_rate: "No exchange rate",
   out_of_balance: "Lines and tax don't add up to its total",
+};
+
+/** "Given to accounting 3 Feb 2027, changed 5 Feb 2027", from the two days. */
+const changedText = (detail: string) => {
+  const [given = "", changed = ""] = detail.split(" / ");
+  return `Given to accounting ${date(given)}, changed ${date(changed)}`;
 };
 
 const totalColumns = (
@@ -113,7 +119,11 @@ export function PostingTotalsView({
             { header: "Problem", cell: (e) => problems[e.problem] },
             {
               header: "Detail",
-              cell: (e) => <OneLine>{e.problem === "amended" ? date(e.detail) : e.detail}</OneLine>,
+              cell: (e) => (
+                <OneLine>
+                  {e.problem === "changed_since_export" ? changedText(e.detail) : e.detail}
+                </OneLine>
+              ),
             },
           ]}
         />

@@ -15,7 +15,7 @@ import {
   ValidationFailed,
   WholeNumber,
 } from "./Common.ts";
-import { referenceCodeKinds } from "./literals.ts";
+import { quoteChargeKinds, referenceCodeKinds } from "./literals.ts";
 import { taxPlaces } from "./Province.ts";
 
 /**
@@ -181,6 +181,13 @@ export const ChargeTypeAttributes = Schema.Struct({
   priceUnit: Schema.optionalKey(Code),
   /** An active tax code; omitted = the customer's (or the delivery address's). */
   taxCode: Schema.optionalKey(Code),
+  /** Its lines are left out of a rep's commission base (docs/finance.md, "Sales by rep"). */
+  noCommission: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The one-time charges of a quote that become this item when the quote is made an order. One
+   * item has each kind: saving a kind here takes it off the item that had it.
+   */
+  quoteCharges: Schema.optionalKey(Schema.Array(Schema.Literals(quoteChargeKinds))),
 });
 export type ChargeTypeAttributes = typeof ChargeTypeAttributes.Type;
 

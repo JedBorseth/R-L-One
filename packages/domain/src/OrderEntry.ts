@@ -59,6 +59,8 @@ export class OrderItemBreak extends Schema.Class<OrderItemBreak>("OrderItemBreak
  */
 export class OrderItemCharge extends Schema.Class<OrderItemCharge>("OrderItemCharge")({
   description: Schema.String,
+  /** The charge item for a quote's charge of this kind, whose income account it is billed to. */
+  chargeType: Schema.NullOr(Schema.String),
   value: NonNegative,
   amounts: Schema.Array(Schema.Struct({ quantity: PositiveInt, amount: NonNegative })),
 }) {}

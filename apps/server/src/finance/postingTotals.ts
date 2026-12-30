@@ -54,7 +54,7 @@ export const postingTotals = <Line extends PostingLine>(
   tax:
     | { readonly documentTaxes: ReadonlyArray<DocumentTax> }
     | { readonly taxOf: (line: Line) => LineTax },
-  /** Exceptions the lines cannot show (an invoice amended since it was issued). */
+  /** Exceptions the lines cannot show (an invoice changed since accounting had it). */
   others: ReadonlyArray<PostingException> = [],
 ): PostingTotals => {
   const days = new Map<string, Sum>();

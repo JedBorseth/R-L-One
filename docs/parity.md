@@ -184,11 +184,11 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `SOPp016` | Print Invoice Batch / Print Invoices | `phase-1` | `done` | 9 |  |
 | `PCKm012` | Print Invoices | `phase-1` | `done` | 8 |  |
 | `PCKt007` | Create Manual Invoice | `phase-1` | `e2e` | 7 | Staff on the Accounts role alone cannot add a delivery address from the manual invoice: New address needs sales.edit, which Accounts does not hold (whether to let invoicing staff add addresses is the owner's decision). |
-| `SAGESOPs001` | Update Invoices | `later` | `e2e` | 4 | Posting does not send invoices to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks the batch posted and downloads its export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
+| `SAGESOPs001` | Update Invoices | `later` | `e2e` | 5 | Posting does not send invoices to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks the batch posted and downloads its export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
 | `PCKt013` | Create Manual Credit | `phase-1` | `done` | 21 |  |
 | `SAGESOPs008` | Update Credit Notes | `later` | `ui` | 4 | Posting does not send credit notes to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks them posted and downloads their export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
-| `PCKt017` | Allocate PO Invoice | `phase-1` | `done` | 17 |  |
-| `SAGEpops001` | Update PO Invoice to Sage | `later` | `e2e` | 3 | Supplier invoices are not sent to the accounting system: Export CSV on Supplier invoices downloads their lines for accounting to key or import, but the old system's Update can write them to it (PO invoices are N/A at RL), and RL One only marks one posted once accounting has keyed it (what goes to QuickBooks Online is open, A3). |
+| `PCKt017` | Allocate PO Invoice | `phase-1` | `done` | 18 |  |
+| `SAGEpops001` | Update PO Invoice to Sage | `later` | `e2e` | 5 | Supplier invoices are not sent to the accounting system: Export CSV on Supplier invoices downloads their lines for accounting to key or import, but the old system's Update can write them to it (PO invoices are N/A at RL), and RL One only marks one posted once accounting has keyed it (what goes to QuickBooks Online is open, A3). |
 | `SOPp043` | Reprint Invoices | `phase-1` | `done` | 3 |  |
 | `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 3 |  |
 | `PCKs013` | Export Invoice Details | `phase-1` | `done` | 7 |  |
@@ -226,7 +226,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKp052` | Customer Stock Status | `phase-1` | `done` | 1 |  |
 | `PCKp044` | Material Conversion Efficiency | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp015` | Material Stock List | `phase-1` | `done` | 1 |  |
-| `PCKp016` | Finished Parts Stock Valuation | `phase-1` | `e2e` | 2 | Finished stock can only be valued at pallet cost, not at selling price, board cost or total spec cost (`value_using`); which to offer waits on the month-end valuation method (go-live questionnaire A17). |
+| `PCKp016` | Finished Parts Stock Valuation | `phase-1` | `e2e` | 3 | Finished stock can only be valued at pallet cost, not at selling price, board cost or total spec cost (`value_using`); which to offer waits on the month-end valuation method (go-live questionnaire A17). |
 | `PCKp017` | Material Stock Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp022` | Material WIP Stock Valuation | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp024` | Sales/Cost Valuation | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |

@@ -691,8 +691,18 @@ layer(
           { quantity: 1000, price: 1.5, minOrderValue: null },
         ],
         quoteCharges: [
-          { description: "ZZ die", value: 350, amounts: [{ quantity: 1000, amount: 300 }] },
-          { description: "ZZ plate", value: 0, amounts: [{ quantity: 5000, amount: 80 }] },
+          {
+            description: "ZZ die",
+            chargeType: "DIE",
+            value: 350,
+            amounts: [{ quantity: 1000, amount: 300 }],
+          },
+          {
+            description: "ZZ plate",
+            chargeType: "PLATE",
+            value: 0,
+            amounts: [{ quantity: 5000, amount: 80 }],
+          },
         ],
       });
       expect((yield* list("zzref")).map((i) => i.specNo)).toEqual([b.specNo]);

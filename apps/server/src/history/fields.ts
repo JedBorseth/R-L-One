@@ -393,7 +393,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       sales_order_line_id despatch_line_id credited_line_id part_id description quantity
       tax_code tax_rate_pct is_charge sales_order_charge_id sales_order_no customer_po
       space_before income_account bills_ahead prebill_released_qty delivery_ref added_by_hand
-      tax_credit deposit_invoice_id
+      tax_credit deposit_invoice_id charge_type charge_for
     `),
     price: fields("price goods_value tax_value tax_split"),
     cost: fields("cost_price"),
@@ -411,8 +411,9 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     open: fields(`
       id type supplier_code invoice_no internal_ref invoice_date due_date currency_code notes
       status posted_at posted_by posting_ref created_by credited_invoice_id unposted_at
-      unposted_by unposted_reason
+      unposted_by unposted_reason exported_at
     `),
+    never: fields("exported_fingerprint"),
   },
   purchase_invoice_lines: {
     open: fields(`
@@ -441,7 +442,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   supplier_returns: {
     open: fields(`
       id grn_line_id quantity retain_stock expect_replacement reason returned_on created_by
-      cancelled_at cancelled_by cancel_reason
+      cancelled_at cancelled_by cancel_reason billed_quantity
     `),
   },
   pallet_credits: {

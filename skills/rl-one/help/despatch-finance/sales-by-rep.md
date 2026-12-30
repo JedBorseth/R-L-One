@@ -21,7 +21,8 @@ desk and other staff can't open it or see the percentages.
 2. Read each rep's row in the first table.
 3. Click a rep's name to see only their invoices in the second table. **Show every rep's invoices**
    goes back.
-4. Check **What was left out** on the invoices.
+4. Check **What was left out** on the invoices. Each line says which rule left it out, in brackets:
+   `charge item DIE`, `word "die"`, `BOL freight` or `BOL pallets`.
 5. Each table has its own **Download CSV** and **Print**.
 
 ## The columns
@@ -39,11 +40,14 @@ commission figure. Admin and Manager can change it.
 
 ## Choose which charges earn no commission
 
-Setup → **Document numbers**, the **Commission** section. A charge is left out when its description has
-one of the words in **Charges that earn no commission**, or its plural. Separate the words with commas
-and click **Save words**. Admin and Manager can change it.
+- **A charge that is a charge item**: Setup → Codes → **Charge items**, edit it and tick **Earns no
+  commission**. The item decides, whatever the line's description says.
+- **A charge with no charge item**: Setup → **Document numbers**, the **Commission** section. It is left
+  out when its description has one of the words in **Charges that earn no commission**, or its plural.
+  Separate the words with commas and click **Save words**. Admin and Manager can change it.
 
-- A BOL's own freight line is always left out.
+
+- A BOL's own freight and pallets are always left out.
 - An item is never left out, whatever it is called.
 - Any other charge, such as a rush charge, counts.
 
@@ -56,8 +60,10 @@ and click **Save words**. Admin and Manager can change it.
 - A credit note comes off the rep of the invoice it credits, on the credit note's date.
 - **No rep** is the invoices of customers with no rep.
 - Everything is in Canadian dollars, a US$ invoice at its own rate.
-- A new percentage, or a change to the words, changes past dates too. Download the CSV if you need to
+- A new percentage, or a change to the words or to a charge item's tick, changes past dates too. Download the CSV if you need to
   keep what was paid.
+- Manual invoices raised before 30 December 2026 didn't keep which charge item a line was, so those
+  lines go by their words.
 - Pending and void invoices are not counted.
 
 ## Coming from the old system

@@ -613,6 +613,7 @@ export const RPC_PERMISSIONS = {
   getSupplierPostingTotals: "purchasing.view",
   getPurchaseInvoice: "purchasing.view",
   markPurchaseInvoicesPosted: "invoices.issue",
+  markPurchaseInvoicesExported: "invoices.issue",
   undoPurchaseInvoicesPosted: "invoices.issue",
   // Roll needs carry the quoted $ per ton, a cost.
   rollNeeds: "costs.view",
@@ -681,6 +682,7 @@ export const RPC_PERMISSIONS = {
   listStockMovements: "stock.view",
   pageStockMovements: "stock.view",
   stockValuation: "costs.view",
+  stockAdjustmentTotals: "costs.view",
   // Stocktakes: counting is stock work; posting moves the book like an adjustment.
   listStocktakes: "stock.view",
   getStocktake: "stock.view",
@@ -951,6 +953,7 @@ export const RPC_PERMISSIONS = {
   exportInvoiceLines: "invoicing.view",
   // Selling values through and through (the tax paid to suppliers also needs `costs.view`).
   getPostingTotals: "prices.view",
+  listAccountingExports: "invoices.issue",
   getSalesTaxSummary: "prices.view",
   listIncomeAccountRules: "invoicing.view",
   setIncomeAccountRule: ["setup.edit", "invoicing.edit"],
@@ -1204,6 +1207,7 @@ export const READS_ON_WRITE_PERMISSION = [
   "getStaffPreferences",
   "invoiceableOrders",
   "listAccessAudit",
+  "listAccountingExports",
   "listExpectedStaff",
   "listOrderItems",
   "listStaffAlerts",

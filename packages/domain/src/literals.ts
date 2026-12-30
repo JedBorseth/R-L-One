@@ -233,6 +233,12 @@ export const portalRequestStatuses = ["new", "accepted", "declined"] as const;
 
 export const statusLinkStates = ["active", "revoked", "expired"] as const;
 
+/** What a quote's one-time charge is for (`OneTimeCharge.kind`). */
+export const quoteChargeKinds = ["plates", "die", "tooling", "setup", "freight", "other"] as const;
+
+/** The movement types that adjust stock: no receipt, job, BOL or return accounts for them. */
+export const stockAdjustmentTypes = ["adjustment", "stocktake", "warehouse_use", "trim"] as const;
+
 export const stockMovementTypes = [
   "goods_receipt",
   "production_receipt",

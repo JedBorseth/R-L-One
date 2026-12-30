@@ -254,7 +254,7 @@ README: what the area is for, its screens and its words.
 - [Read stock valuations](purchasing-stock/stock-valuation-reports.md): Material and finished stock valued as at any day, at pallet cost, rebuilt from the stock audit.
 - [Receive a delivery by supplier](purchasing-stock/receive-by-supplier.md): Book one supplier delivery note against lines of several POs at once.
 - [Receive goods against a purchase order](purchasing-stock/receive-goods.md): Book what arrived on a PO, including part deliveries, closing a line short, over-deliveries, damage, splitting a line over pallets, and rolls.
-- [Return goods to a supplier](purchasing-stock/return-goods-to-supplier.md): Send goods from a receipt back to the supplier for credit or replacement, and print the returns note.
+- [Return goods to a supplier](purchasing-stock/return-goods-to-supplier.md): Send goods from a receipt back to the supplier for credit or replacement, billed already or not, record the credit note owed, and print the returns note.
 - [Roll grades](purchasing-stock/roll-grades.md): Set up each roll grade's basis weight, caliper and widths stocked, and each roll supplier's truck.
 - [Roll stock](purchasing-stock/roll-stock.md): Masonite and chipboard rolls in stock, by roll and by width, in tons, linear feet and square feet, with job demand.
 - [Roll stock to order](purchasing-stock/roll-stock-to-order.md): A full truck of rolls proposed for each roll supplier, edited and raised as one roll PO.
@@ -271,7 +271,7 @@ README: what the area is for, its screens and its words.
 - [Transfer and allocate stock](purchasing-stock/transfer-and-allocate-stock.md): Move free stock to another part, or hold a pallet for a job and free it again.
 - [Trim](purchasing-stock/trim.md): Keep usable offcuts as trim at $0, by size, grade and PO; move a job's leftovers or stock board to trim, set the trim cut-off, and mark rack trim a job used.
 - [Used in warehouse](purchasing-stock/used-in-warehouse.md): Take stock boxes our own warehouse team used out of stock, recorded as warehouse use, and list the parts the warehouse uses together.
-- [Valuation and minimums](purchasing-stock/valuation-and-minimums.md): Stock value as at any date, with raw material, work in progress and finished goods figures and totals by asset account, and the parts below their minimum.
+- [Valuation and minimums](purchasing-stock/valuation-and-minimums.md): Stock value as at any date, with raw material, work in progress and finished goods figures and totals by asset account, stock adjustments by asset account for the period-end journal, and the parts below their minimum.
 
 ## Delivery, invoicing and finance
 
@@ -308,7 +308,7 @@ README: what the area is for, its screens and its words.
 - [Driver mode](despatch-finance/driver-mode.md): The driver's phone screen: today's trips and stops in order, with navigation, calling and recording each delivery.
 - [Driver mode with no signal](despatch-finance/driver-mode-offline.md): How deliveries recorded without signal wait on the phone and send themselves, and what to do when one is refused.
 - [Email proof of delivery to the customer](despatch-finance/email-proof-of-delivery.md): Which customers are emailed the signed proof when our driver delivers, who it goes to, and how to send one by hand from the BOL.
-- [Export invoices for accounting](despatch-finance/invoice-export.md): Download issued and posted invoices and credit notes as a CSV file, check its control totals against QuickBooks, see what was corrected since, and list void numbers for the auditor.
+- [Export invoices for accounting](despatch-finance/invoice-export.md): Download issued and posted invoices and credit notes as a CSV file, check its control totals against QuickBooks, see which files accounting was given and what changed since, and list void numbers for the auditor.
 - [Fix a wrong shipment or invoice (which correction?)](despatch-finance/which-correction.md): Pick the right fix for a wrong BOL or invoice: cancel, edit, amend, credit or void, depending on its status.
 - [Freight setup (delivery charges and post codes)](despatch-finance/freight-setup.md): Choose how freight is added to shipment invoices, keep the default pallet delivery costs, and map post codes to zones.
 - [Income accounts and charge items](despatch-finance/income-accounts-and-charge-items.md): Set up the accounts invoice lines are charged to, which income, stock and cost accounts each style or item goes to, and the charge items (admin fee, tariff charge) an invoice or order can bill.

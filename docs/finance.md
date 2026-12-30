@@ -61,7 +61,9 @@ invoice from another period, naming it, and posts nothing.
 
 **Purchasing > Supplier invoices > Export CSV** downloads the lines of the supplier invoices the
 filters match (`exportPurchaseInvoiceLines`), for accounting to key or import, with the job or PO a
-charge is for, and the invoice's tax and total. Credit notes count below zero. It marks nothing posted.
+charge is for, and the invoice's tax and total. Credit notes count below zero. It marks nothing posted, and
+notes the invoices as given to accounting when that is ticked ([Corrected since
+export](#corrected-since-export)).
 
 **Finance > Invoice export** downloads a CSV file of issued and posted invoices and credit
 notes, one row per invoice line with the invoice's values, by invoice date or posting date
@@ -95,9 +97,10 @@ Invoice export (`getPostingTotals`, the same dates; needs `prices.view`) and on 
 - The same by day, by account and by tax code. A document counts once in each, however many lines it
   has there. A supplier invoice's tax is on the invoice, not its lines, so by account shows none.
 - **Look at these before keying**: documents with a line on no account, a line or a supplier invoice
-  with no tax code, no exchange rate, a total its lines don't add up to, or an amendment since it was
-  issued (a file made before then has its old values). [Corrected since export](#corrected-since-export)
-  has only those changed after a file noted as given to accounting.
+  with no tax code, no exchange rate, a total its
+  lines don't add up to, or **Changed since export**: changed after accounting was given it, with both
+  dates ([Corrected since export](#corrected-since-export)). One amended before any file had it isn't
+  listed, as every file has it as it is.
 
 ## Sales tax
 
@@ -124,7 +127,18 @@ export** (the tick **Note these as given to accounting**, for staff with `invoic
 being posted. An issued document amended after that, or one voided after it, is
 `changedSinceExport`: the register lists them under **Corrected since export**, the invoice says so,
 and posting one warns. Another export leaves it on the list; it comes off with **Corrected in
-QuickBooks** or by being posted. Supplier invoices have no such mark.
+QuickBooks** or by being posted.
+
+Supplier invoices work the same way (`purchase_invoices.exported_at`), except that an entered one may
+still change freely: what accounting keys (number, date, currency, tax, and each line's account and value)
+is kept as a fingerprint when it is given (`supplier_invoice_fingerprint`), and an invoice whose own
+no longer matches has **changed since export**. A note or an internal ref doesn't count. Their list
+filters by it, and **Corrected in QuickBooks** clears it.
+
+**Files given to accounting** on the same page (`listAccountingExports`, needs `invoices.issue`) keeps
+every such file and every batch marked posted, sales and supplier invoices, with who made it, how many
+documents it had, and which have changed or been removed since. `accounting_exports` and
+`accounting_export_documents` hold them, from the day they were built.
 
 The export notes the documents first and reads their lines after, so a change made in between is in
 the file or on the list. Documents posted before this was built count as given on the day they were
@@ -250,7 +264,9 @@ the second is for accounting to read. An item whose own account is not its style
 
 An order's charges (plates, dies, freight on a sales order) can each be a charge item, which fills
 its description and price; the description stays free text. The one-time charges a quote puts on an
-order name no charge item, so they go to the account set for an order's charges.
+order are the charge items that say so: **One-time charges of a quote** on a charge item takes the plates,
+die, tooling, set-up, freight or anything else (`quoteCharges`; one item for each kind). A kind no item
+takes, or whose item names no account, goes to the account set for an order's charges.
 
 ## Supplier invoices
 
@@ -277,6 +293,16 @@ order name no charge item, so they go to the account set for an order's charges.
 - **Charges**: those on the supplier's purchase orders wait to be billed and are added with one press.
   Any other can name a PO (duty, a broker's fee) or a job, whose cost it goes on
   ([departures.md](departures.md), "Landed cost").
+- **Goods returned after they were billed** ask for a credit note at what they were billed
+  ([departures.md](departures.md), "Returning goods a supplier has billed").
+
+## Stock adjustments
+
+**Stock adjustments by asset account** on Stock > Inventory value (`stockAdjustmentTotals`, needs
+`costs.view`) adds up what adjustments, stocktakes, warehouse use and trim put on and took off stock
+between two dates, by each part's stock account and by cause, at the unit cost the movement was kept
+at: the figures for the period-end journal. It goes by the date an adjustment is for, not the day it was
+keyed. Movements of stock at no cost are counted beside it, as they add nothing.
 
 ## Sales by rep
 
@@ -284,9 +310,11 @@ order name no charge item, so they go to the account set for an order's charges.
 a range, issued or posted, by `invoices.rep_code`: the customer's rep when the invoice was issued, or
 the credited invoice's rep on a credit note. Goods before tax, less the charges that earn no
 commission, is the commission base; a rep with a `commissionPct` on their code gets a commission
-figure. A line is left out when it is a BOL's freight line, or is not an item and its description has
-one of the words in `system_parameters.commission_excluded_words` (Setup > Document numbers,
-`setCommissionSettings`). [departures.md](departures.md), "Sales by rep and the commission base", says
+figure. An item is never left out, and a BOL's freight and pallets always are. A charge that is a charge
+item goes by the item's **Earns no commission** (`invoice_lines.charge_type`), whatever its words say;
+one with no item is left out when its description has one of the words in
+`system_parameters.commission_excluded_words` (Setup > Document numbers, `setCommissionSettings`). Each
+line left out names its rule. [departures.md](departures.md), "Sales by rep and the commission base", says
 why.
 
 ## Amending issued invoices (PCKs025, SOPe002)

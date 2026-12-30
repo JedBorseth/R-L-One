@@ -164,6 +164,16 @@ const invoiceFields = {
   unpostedAt: Schema.NullOr(Schema.Date),
   unpostedByName: Schema.NullOr(Schema.String),
   unpostedReason: Schema.String,
+  /**
+   * When accounting was given it: in a file noted as given (`markPurchaseInvoicesExported`), by
+   * posting it, or corrected there since. Null when never.
+   */
+  exportedAt: Schema.NullOr(Schema.Date),
+  /**
+   * What accounting keys of it (number, dates, lines, accounts, tax) is not as it was then, so
+   * QuickBooks has the old values until someone corrects them there.
+   */
+  changedSinceExport: Schema.Boolean,
   createdAt: Schema.Date,
   createdByName: Schema.NullOr(Schema.String),
   /** Every line's invoiced value, before tax. */
@@ -363,10 +373,10 @@ export const LandedCost = Schema.Struct({
   orderDate: IsoDate,
   /** The jobs its lines buy for, which share the charges by value. */
   jobNos: Schema.Array(PositiveInt),
-  /** Goods received at the PO price. */
-  goods: Schema.Number,
-  /** Charges on the PO no supplier invoice bills yet. */
-  expected: Schema.Number,
+  /** Goods received at the PO price; null when the PO has no exchange rate. */
+  goods: Schema.NullOr(Schema.Number),
+  /** Charges on the PO no supplier invoice bills yet; null when the PO has no exchange rate. */
+  expected: Schema.NullOr(Schema.Number),
   /** Charges billed, less credits, before tax. */
   billed: Schema.Number,
   /** Who billed what: "ZZBROKER 1001: Duty". */
@@ -377,11 +387,17 @@ export const LandedCost = Schema.Struct({
       invoiceId: Schema.NullOr(RowId),
       invoiceNo: Schema.NullOr(Schema.String),
       supplierCode: Schema.String,
-      /** Null when its invoice has no exchange rate: it is in no figure. */
+      /** Null when its invoice or the PO has no exchange rate: it is in no figure. */
       value: Schema.NullOr(Schema.Number),
     }),
   ),
-  landed: Schema.Number,
+  /** `goods + expected + billed`; null when any of it has no exchange rate (`noRate`). */
+  landed: Schema.NullOr(Schema.Number),
+  /**
+   * The PO, or an invoice with a charge on it, is in another currency and has no exchange rate,
+   * so what the goods landed at is not known in home currency.
+   */
+  noRate: Schema.Boolean,
 });
 export type LandedCost = typeof LandedCost.Type;
 
@@ -399,6 +415,8 @@ const listPurchaseInvoicesFilters = {
   poNo: Schema.optionalKey(PositiveInt),
   /** The supplier's invoice number contains this. */
   search: Schema.optionalKey(Schema.String),
+  /** Only those changed since accounting was given them (true), or only the others (false). */
+  changedSinceExport: Schema.optionalKey(Schema.Boolean),
 };
 
 /** What supplier invoices come to with tax, less credit notes, by currency: never added across. */
@@ -601,6 +619,20 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
     success: Schema.Array(PurchaseInvoiceSummary),
     /** InvalidState: one is posted already; none is marked then. */
     error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Record that accounting is given these, in a file about to be downloaded, as
+   * `markInvoicesExported` does for customers' invoices. A change after it sets
+   * `changedSinceExport`, which a later file leaves set: only `corrected` clears it, once someone
+   * has changed these in QuickBooks too.
+   */
+  Rpc.make("markPurchaseInvoicesExported", {
+    payload: {
+      ids: Schema.Array(RowId).check(Schema.isMinLength(1)),
+      corrected: Schema.optionalKey(Schema.Boolean),
+    },
+    success: Schema.Array(PurchaseInvoiceSummary),
+    error: NotFound,
   }),
   /** Undo it: the invoices wait for posting again and can change. The reason is kept. */
   Rpc.make("undoPurchaseInvoicesPosted", {

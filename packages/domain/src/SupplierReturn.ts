@@ -49,6 +49,22 @@ export class SupplierReturn extends Schema.Class<SupplierReturn>("SupplierReturn
   /** The quantity at the PO price, in the PO's currency; `null` without `costs.view`. */
   value: Schema.NullOr(Schema.Number),
   currencyCode: Schema.String,
+  /** How much of `quantity` the supplier had billed: a credit note is due for it. */
+  billedQuantity: Schema.Number,
+  /** The supplier invoices that billed it, the last matched first; `value` as they billed it. */
+  billedOn: Schema.Array(
+    Schema.Struct({
+      invoiceId: RowId,
+      invoiceNo: Schema.String,
+      quantity: Schema.Number,
+      /** `null` without `costs.view`. */
+      value: Schema.NullOr(Schema.Number),
+      /** The expense account it was charged to. */
+      nominal: Schema.String,
+    }),
+  ),
+  /** The follow-up still asking the supplier for credit; `null` when none is open. */
+  creditFollowUpId: Schema.NullOr(RowId),
   /** Set when it was cancelled as recorded by mistake: it counts for nothing. */
   cancelledAt: Schema.NullOr(Schema.Date),
   cancelledByName: Schema.NullOr(Schema.String),
@@ -69,7 +85,8 @@ export class SupplierReturnRpcs extends RpcGroup.make(
       retainStock: Schema.optionalKey(Schema.Boolean),
       /**
        * Reopen the PO line for the supplier to send the goods again. Otherwise the line keeps
-       * its state and a follow-up asks the supplier for credit. Not with `retainStock`.
+       * its state and a follow-up asks the supplier for credit; goods already on a supplier
+       * invoice get one either way. Not with `retainStock`.
        */
       expectReplacement: Schema.optionalKey(Schema.Boolean),
       reason: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
@@ -79,8 +96,7 @@ export class SupplierReturnRpcs extends RpcGroup.make(
     success: SupplierReturn,
     /**
      * InvalidState: the receipt is cancelled, its stock is no longer on its pallets, the
-     * quantity is more than is left of the receipt line or than is not yet on a supplier
-     * invoice, or the line pays for outwork or a back-to-back job (cancel the receipt instead).
+     * quantity is more than is left of the receipt line, or the line pays for outwork or a back-to-back job (cancel the receipt instead).
      */
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),

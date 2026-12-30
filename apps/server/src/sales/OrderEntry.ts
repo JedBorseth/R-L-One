@@ -19,6 +19,7 @@ import {
   type SalesOrderChargeInput,
   ValidationFailed,
 } from "@rl-one/domain";
+import { oneTimeKind } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -29,6 +30,7 @@ import { BoardDecisions } from "../purchasing/BoardDecisions.ts";
 import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
 import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
 import { QueueRepo } from "../queues/QueueRepo.ts";
+import { quoteChargeItems } from "../quoting/quoteChargeItems.ts";
 import { HOUSE_SPEC } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
@@ -230,7 +232,7 @@ export class OrderEntry extends Context.Service<
                       ${jsonRows(
                         // A won quote's one-time charges, until an order has been raised.
                         // Never a stock item's: its quote was the house account's.
-                        `SELECT ch.id, ch.description, ch.price::float8 AS value, ch.amounts
+                        `SELECT ch.id, ch.description, NULL AS "chargeType", ch.price::float8 AS value, ch.amounts
                          FROM spec_charges ch
                          WHERE ch.spec_version_id = i.version_id AND ch.unit_code = 'LOT'
                            AND NOT i.house
@@ -257,6 +259,8 @@ export class OrderEntry extends Context.Service<
           SELECT currency_code AS "currencyCode" FROM customers WHERE code = ${input.customerCode}
         `.pipe(Effect.orDie);
         const currency = yield* entryCurrency(input.orderNo, account?.currencyCode ?? HOME.code);
+        // The spec keeps a charge's words, not what kind it was on the quote.
+        const chargeItemFor = yield* quoteChargeItems(sql);
         return found.map(
           (item) =>
             new OrderItem({
@@ -265,6 +269,7 @@ export class OrderEntry extends Context.Service<
                 (charge) =>
                   new OrderItemCharge({
                     ...charge,
+                    chargeType: chargeItemFor(oneTimeKind(charge.description)),
                     value: amountIn(charge.value, currency),
                     amounts: charge.amounts.map((a) => ({
                       ...a,

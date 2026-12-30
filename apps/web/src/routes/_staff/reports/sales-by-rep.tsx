@@ -128,7 +128,7 @@ function SalesByRepPage() {
 }
 
 function Report({
-  report: { reps, invoices, excludedWords },
+  report: { reps, invoices, excludedItems, excludedWords },
   rep,
   dates,
 }: {
@@ -178,14 +178,18 @@ function Report({
         empty="No invoices issued in those dates."
       />
       <p className="text-muted-foreground text-sm">
-        A charge is left out when its description has one of these words:{" "}
-        {excludedWords.length === 0 ? "none set" : excludedWords.join(", ")}. A BOL's freight line
-        is always left out. Items never are, whatever they are called. The words are on Setup →{" "}
+        A charge that is a charge item is left out when the item is ticked Earns no commission on
+        Setup → Codes → Charge items:{" "}
+        {excludedItems.length === 0 ? "none ticked" : excludedItems.join(", ")}. A charge with no
+        item is left out when its description has one of these words:{" "}
+        {excludedWords.length === 0 ? "none set" : excludedWords.join(", ")}. A BOL's freight and
+        pallets are always left out. Items sold never are, whatever they are called. What was left
+        out says which of these left it out. The words are on Setup →{" "}
         <Link to="/setup/sequences" className="text-primary underline-offset-4 hover:underline">
           Document numbers
         </Link>
-        , each rep's percentage on Setup → Codes → Reps. A change to either applies to past dates
-        too.
+        , each rep's percentage on Setup → Codes → Reps. A change to any of them applies to past
+        dates too.
       </p>
     </>
   );

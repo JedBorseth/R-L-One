@@ -137,6 +137,8 @@ const calls: {
       .pipe(Effect.map((orders) => orders.length)),
   listAccessAudit: (client) =>
     client.listAccessAudit({ userId: testUser.id }).pipe(Effect.map((rows) => rows.length)),
+  listAccountingExports: (client) =>
+    client.listAccountingExports({}).pipe(Effect.map((exports) => exports.length)),
   listExpectedStaff: (client) =>
     client.listExpectedStaff().pipe(Effect.map((people) => people.length)),
   listOrderItems: (client, s) =>

@@ -70,11 +70,19 @@ export const oneTimeAmountText = (
 };
 
 /**
- * What a one-time charge is, from its own words: "Print plates", "Cutting die", anything else
- * tooling.
+ * What a one-time charge is, from its own words: "Print plates", "Cutting die", "Freight",
+ * "Set-up", anything else tooling. Converting bills it as the charge item for that kind.
  */
 export const oneTimeKind = (label: string): OneTimeCharge["kind"] =>
-  /plate/i.test(label) ? "plates" : /\bdie\b/i.test(label) ? "die" : "tooling";
+  /\b(freight|delivery|shipping)\b/i.test(label)
+    ? "freight"
+    : /plate/i.test(label)
+      ? "plates"
+      : /\bdie\b/i.test(label)
+        ? "die"
+        : /\bset[- ]?up\b/i.test(label)
+          ? "setup"
+          : "tooling";
 
 /**
  * A field's one-time charge: its amount, "to be confirmed" when that is ticked, or $0 for

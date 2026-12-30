@@ -17,6 +17,7 @@ supplier. They stay open until someone clears them.
 | Damaged goods recorded at goods in | **Ask supplier for credit** |
 | Received over the ordered quantity | **Ask supplier for credit** |
 | Goods returned to the supplier for credit | **Ask supplier for credit** |
+| Goods returned that the supplier had billed, even when it sends them again | **Ask supplier for credit** |
 | Line closed short by more than the tolerance | **Ask supplier to send the rest** |
 
 ## Where they show

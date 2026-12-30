@@ -92,6 +92,7 @@ const ON_SCREEN_ONLY: { readonly [Name in RpcName]?: string } = {
   undoInvoicesPosted: LEDGER,
   undoPurchaseInvoicesPosted: LEDGER,
   markInvoicesExported: LEDGER,
+  markPurchaseInvoicesExported: LEDGER,
   voidInvoice: LEDGER,
   amendIssuedInvoice: LEDGER,
   createCreditNote: LEDGER,
