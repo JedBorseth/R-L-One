@@ -31,10 +31,8 @@ import {
   SaveIcon,
   SendIcon,
   Trash2Icon,
-  TrophyIcon,
   TruckIcon,
   UndoIcon,
-  XIcon,
 } from "lucide-react";
 import {
   type CSSProperties,
@@ -87,12 +85,18 @@ import {
   quotesKey,
   saveQuoteMutation,
 } from "@/rpc/quotes";
-import { ApprovalBar, lastSubmission, SubmitDialog, waitsForApprover } from "./approval-bar";
+import {
+  ApprovalBar,
+  lastSubmission,
+  SubmitDialog,
+  TakeBackDialog,
+  waitsForApprover,
+} from "./approval-bar";
 import { useQuoteApprovers } from "./approvers";
 import { BoardCompareOff } from "./board-picker";
 import { ConvertQuoteDialog } from "./convert-dialog";
 import { CustomerCopyFields } from "./copy-fields";
-import { ApprovalBadge, isExpired, QuoteStatusBadge } from "./editor/badges";
+import { ApprovalBadge, approvalBesideStatus, isExpired } from "./editor/badges";
 import {
   type Breaks,
   hiddenQuantitiesOf,
@@ -132,6 +136,12 @@ import { printedText } from "./quote-copy";
 import { JobSection, type QuoteHeaderValue } from "./quote-header";
 import { QuoteSamples } from "./quote-samples";
 import { QuoteSetPanel } from "./quote-set";
+import {
+  mayConvert,
+  type QuoteStatusAction,
+  QuoteStatusMenu,
+  useUndoDecision,
+} from "./quote-status-menu";
 import { QuoteTimeline } from "./quote-timeline";
 import { forgetQuote, RecentQuotes } from "./recent-quotes";
 import { RequoteDialog } from "./requote-dialog";
@@ -139,13 +149,6 @@ import { SendQuoteDialog } from "./send-dialog";
 import { QUOTE_TYPE_UI } from "./types";
 import { FollowUpNote, WinRatingSelect } from "./win-rating";
 import { AwaitingConversion, WonQuoteDialog } from "./won-dialog";
-
-/** Whether a quote can become an item and order, by this user. */
-const mayConvert = (access: ReturnType<typeof useAccess>, quote: Quote) =>
-  access.canCall("convertQuote") &&
-  quote.specNo === null &&
-  quote.status !== "lost" &&
-  quote.replacedBy === null;
 
 /**
  * The quote editor (docs/quoting.md, "Web"; rl-erp quotes.js `renderTplDetail`). It keeps a
@@ -196,7 +199,7 @@ export function QuoteEditor({
   const [conflict, setConflict] = useState<Quote | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [dialog, setDialog] = useState<
-    "won" | "lost" | "convert" | "delete" | "send" | "requote" | "submit" | null
+    "won" | "lost" | "convert" | "delete" | "send" | "requote" | "submit" | "takeBack" | null
   >(() => {
     if (opens === "requote") {
       return access.canCall("requoteQuote") && quote.status !== "draft" && !quote.replacedBy
@@ -407,11 +410,18 @@ export function QuoteEditor({
 
   const [requoteWithIncrease, setRequoteWithIncrease] = useState(false);
   const openDialog = async (
-    which: "won" | "lost" | "convert" | "send" | "requote" | "submit",
+    which: "won" | "lost" | "convert" | "send" | "requote" | "submit" | "takeBack",
     withIncrease = false,
   ) => {
     setRequoteWithIncrease(withIncrease);
     if (await ensureSaved()) setDialog(which);
+  };
+
+  const { undo, pending: undoing } = useUndoDecision((q) => accept(q));
+  /** A change picked from the status in the header. Approving has its own panel under it. */
+  const onStatus = (action: QuoteStatusAction, q: Quote) => {
+    if (action === "undo") void undo(q);
+    else if (action !== "approve") void openDialog(action);
   };
 
   const duplicate = async (keepRates: boolean, requestNo?: number) => {
@@ -885,8 +895,13 @@ export function QuoteEditor({
               </h1>
               <RecordNav list="pageQuotes" current={String(quoteNo)} />
               {viewer && <RecentQuotes quote={saved} userId={viewer.id} iconOnly />}
-              <QuoteStatusBadge status={saved.status} toConvert={awaitsConversion(saved)} />
-              {(saved.needsApproval || saved.approvalStatus !== "none") && (
+              <QuoteStatusMenu
+                quote={saved}
+                full={saved}
+                disabled={busy !== null || undoing}
+                onPick={onStatus}
+              />
+              {approvalBesideStatus(saved) && (
                 <ApprovalBadge
                   approvalStatus={saved.approvalStatus}
                   needsApproval={saved.needsApproval}
@@ -949,8 +964,6 @@ export function QuoteEditor({
               onDiscard={discard}
               onSend={() => openDialog("send")}
               onRequote={() => openDialog("requote")}
-              onWon={() => openDialog("won")}
-              onLost={() => openDialog("lost")}
               onConvert={() => openDialog("convert")}
               onSubmit={maySubmitAnyway ? () => void openDialog("submit") : undefined}
               onPrint={print}
@@ -1083,7 +1096,8 @@ export function QuoteEditor({
             {saved.status === "lost" && (saved.lostReason || saved.lostNote)
               ? ` (${[saved.lostReason, saved.lostNote].filter(Boolean).join(": ")})`
               : ""}
-            . Requote it to quote the customer again.
+            . Requote it to quote the customer again
+            {saved.status === "lost" ? ", or undo it from its status above" : ""}.
           </Banner>
         )}
       {saved.approvalStatus === "approved" && !viewerIsApprover && changesPricing(changes) && (
@@ -1238,6 +1252,12 @@ export function QuoteEditor({
         onOpenChange={(o) => setDialog(o ? "requote" : null)}
         onDone={(q) => void onRequoted(q)}
       />
+      <TakeBackDialog
+        quote={saved}
+        open={dialog === "takeBack"}
+        onOpenChange={(o) => setDialog(o ? "takeBack" : null)}
+        onChanged={(q) => accept(q)}
+      />
       <ConvertQuoteDialog
         quote={saved}
         open={dialog === "convert"}
@@ -1276,8 +1296,8 @@ export function QuoteEditor({
  * Save (and Discard while there are changes), the steps the quote can take next, print, and
  * the rarer actions in a menu; each only when the user may call its RPC, and printing the
  * customer's copy needs `prices.view`. Converting the quote to a spec (and order) is what
- * finishes it; Won marks one the customer said yes to for whoever converts it. A sent quote is never edited back: Requote
- * makes the next version.
+ * finishes it. Won, lost and the rest are picked from the quote's status (`QuoteStatusMenu`). A
+ * sent quote is never edited back: Requote makes the next version.
  */
 function EditorActions({
   quote,
@@ -1290,8 +1310,6 @@ function EditorActions({
   onDiscard,
   onSend,
   onRequote,
-  onWon,
-  onLost,
   onConvert,
   onSubmit,
   onPrint,
@@ -1311,8 +1329,6 @@ function EditorActions({
   readonly onDiscard: () => void;
   readonly onSend: () => void;
   readonly onRequote: () => void;
-  readonly onWon: () => void;
-  readonly onLost: () => void;
   readonly onConvert: () => void;
   /** Submits for approval a quote that needs none; undefined when that is not offered. */
   readonly onSubmit: (() => void) | undefined;
@@ -1330,7 +1346,6 @@ function EditorActions({
   const s = quote.status;
   const gated = gateTitle !== undefined;
   const locked = waitsForApprover(quote);
-  const canStatus = access.canCall("setQuoteStatus");
   const canSend = access.canCall("sendQuote");
   const canRequote = access.canCall("requoteQuote");
   const canConvert = mayConvert(access, quote);
@@ -1381,26 +1396,13 @@ function EditorActions({
       {canConvert && (
         <ActionButton
           icon={<FileOutputIcon />}
+          // The next step for a quote with nothing left to save or approve.
+          primary={!dirty && !gated && !locked}
           disabled={working || gated || locked}
           title={gateTitle}
           onClick={onConvert}
         >
           Convert to order
-        </ActionButton>
-      )}
-      {canStatus && (s === "draft" || s === "sent") && quote.replacedBy === null && (
-        <ActionButton
-          icon={<TrophyIcon />}
-          disabled={working || gated || locked}
-          title={gateTitle ?? "The customer said yes: leave it for whoever converts it"}
-          onClick={onWon}
-        >
-          Won
-        </ActionButton>
-      )}
-      {canStatus && (s === "draft" || s === "sent" || awaitsConversion(quote)) && (
-        <ActionButton icon={<XIcon />} disabled={working || locked} onClick={onLost}>
-          Lost
         </ActionButton>
       )}
       {canRequote && s !== "draft" && quote.replacedBy === null && (
@@ -1487,18 +1489,25 @@ function ActionButton({
   children,
   disabled,
   title,
+  primary = false,
   onClick,
 }: {
   readonly icon: ReactNode;
   readonly children: ReactNode;
   readonly disabled?: boolean | undefined;
   readonly title?: string | undefined;
+  readonly primary?: boolean;
   readonly onClick: () => void;
 }) {
   return (
     // A wrapper keeps the tooltip title on a disabled button.
     <span title={title} className="inline-flex">
-      <Button size="sm" variant="outline" disabled={disabled} onClick={onClick}>
+      <Button
+        size="sm"
+        variant={primary ? "default" : "outline"}
+        disabled={disabled}
+        onClick={onClick}
+      >
         {icon}
         {children}
       </Button>

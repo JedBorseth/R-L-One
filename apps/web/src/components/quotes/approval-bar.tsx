@@ -575,8 +575,31 @@ function TakeBackButton({
   readonly quote: Quote;
   readonly onChanged: (quote: Quote) => void;
 }) {
-  const takeBack = useAtomSet(takeBackQuoteApprovalAtom, { mode: "promiseExit" });
   const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" className="shrink-0" onClick={() => setOpen(true)}>
+        <Undo2Icon />
+        Take back approval
+      </Button>
+      <TakeBackDialog quote={quote} open={open} onOpenChange={setOpen} onChanged={onChanged} />
+    </>
+  );
+}
+
+/** Takes an approval back, with why; the quote waits for approval again. */
+export function TakeBackDialog({
+  quote,
+  open,
+  onOpenChange,
+  onChanged,
+}: {
+  readonly quote: Quote;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onChanged: (quote: Quote) => void;
+}) {
+  const takeBack = useAtomSet(takeBackQuoteApprovalAtom, { mode: "promiseExit" });
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
   const noteId = useId();
@@ -589,7 +612,7 @@ function TakeBackButton({
     setPending(false);
     if (Exit.isSuccess(exit)) {
       toast.success(`Quote ${quote.reference} is waiting for approval again`);
-      setOpen(false);
+      onOpenChange(false);
       setNote("");
       onChanged(exit.value);
       return;
@@ -599,51 +622,40 @@ function TakeBackButton({
     });
   };
   return (
-    <>
-      <Button variant="outline" className="shrink-0" onClick={() => setOpen(true)}>
-        <Undo2Icon />
-        Take back approval
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Take back approval of quote {quote.reference}</DialogTitle>
-            <DialogDescription>
-              It waits for approval again, and can't go to the customer until then.
-              {quote.status === "sent" && " The customer already has the prices sent."} Its author
-              is told.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            className="grid gap-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void go();
-            }}
-          >
-            <div className="grid gap-2">
-              <Label htmlFor={noteId}>
-                Why <span className="text-muted-foreground font-normal">(optional)</span>
-              </Label>
-              <Textarea
-                id={noteId}
-                rows={2}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-              />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={pending}>
-                {pending ? "Saving…" : "Take back approval"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Take back approval of quote {quote.reference}</DialogTitle>
+          <DialogDescription>
+            It waits for approval again, and can't go to the customer until then.
+            {quote.status === "sent" && " The customer already has the prices sent."} Its author is
+            told.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void go();
+          }}
+        >
+          <div className="grid gap-2">
+            <Label htmlFor={noteId}>
+              Why <span className="text-muted-foreground font-normal">(optional)</span>
+            </Label>
+            <Textarea id={noteId} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={pending}>
+              {pending ? "Saving…" : "Take back approval"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

@@ -245,7 +245,7 @@ test("converting a quote on a typed board puts it on the board list to buy", asy
 
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
   await expect(dialog.getByText(/No RL One board matches it/)).toBeVisible();
   await expect(dialog).toContainText(`It was typed on the quote: ${mill.name} at $238.00/MSF.`);
   await dialog.getByRole("button", { name: "Add it to the board list" }).click();
@@ -265,6 +265,7 @@ test("converting a quote on a typed board puts it on the board list to buy", asy
     `ECT ${ect} BC White · ${mill.name}`,
   );
   await expect(dialog.getByText(/Bought for the job on Board to order/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Change", exact: true }).click();
   await dialog.getByRole("checkbox", { name: "Also raise a sales order" }).uncheck();
   await dialog.getByRole("button", { name: "Create item" }).click();
   await expect(dialog).toHaveCount(0);

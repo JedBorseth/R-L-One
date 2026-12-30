@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  awaitsConversion,
   type QuoteApprovalState,
   type QuoteFilter,
   type QuoteSort,
@@ -54,10 +53,10 @@ import { cn } from "@/lib/utils";
 import { quoteFilterOptionsAtom, quoteListPaging, quoteSummaryQuery } from "@/rpc/quotes";
 import {
   ApprovalBadge,
+  approvalBesideStatus,
   approvalKey,
   approvalOptions,
   isExpired,
-  QuoteStatusBadge,
   quoteStatusOptions,
   quoteTypeOptions,
   quoteTypeTitle,
@@ -74,6 +73,7 @@ import {
 } from "./list-cells";
 import { LowMarginFlag, minBreak, PriceCount, priceCells, useMinMarginPct } from "./list-prices";
 import { LostQuotesDialog } from "./lost-dialog";
+import { QuoteStatusCell, QuoteStatusHost } from "./quote-status-dialogs";
 import { type QuoteTab, quoteTabs } from "./quote-tabs";
 import { printBlockers, useCanPrintQuotes } from "./workflow/print-page";
 
@@ -275,15 +275,12 @@ const columns = columnHelper.columns([
       const q = info.row.original;
       return (
         <div className="grid justify-items-start gap-0.5 compact:flex compact:items-center compact:gap-1.5">
-          <QuoteStatusBadge status={info.getValue()} toConvert={awaitsConversion(q)} />
-          {/* Where it stands with the approvers, while that decides whether it can go out. */}
-          {(q.status === "draft" || q.status === "sent") &&
-            approvalKey(q) !== null &&
-            !info.table.getColumn("approval")?.getIsVisible() && (
-              <span className={besideStatus}>
-                <ApprovalBadge approvalStatus={q.approvalStatus} needsApproval={q.needsApproval} />
-              </span>
-            )}
+          <QuoteStatusCell quote={q} />
+          {approvalBesideStatus(q) && !info.table.getColumn("approval")?.getIsVisible() && (
+            <span className={besideStatus}>
+              <ApprovalBadge approvalStatus={q.approvalStatus} needsApproval={q.needsApproval} />
+            </span>
+          )}
           {q.aiUnreviewed && (
             <span className={besideStatus}>
               <AiUncheckedBadge />
@@ -398,6 +395,7 @@ export function QuoteList({
   onShowAllPricesChange,
   newQuoteAction,
   rowLink,
+  onReview,
 }: {
   readonly tab: QuoteTab;
   readonly onTabChange: (tab: QuoteTab) => void;
@@ -417,6 +415,8 @@ export function QuoteList({
   readonly newQuoteAction?: ReactNode;
   /** Where a row goes, when not to the quote's page (the quick look, on the approval queue). */
   readonly rowLink?: ((quote: QuoteSummary) => LinkProps) | undefined;
+  /** Opens a quote for an approver to look over, from its status. */
+  readonly onReview?: (quoteNo: number) => void;
 }) {
   const access = useAccess();
   const seePrices = access.can("prices.view");
@@ -532,116 +532,121 @@ export function QuoteList({
   });
 
   return (
-    <Panel contentClassName="space-y-4">
-      <ListHead className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Tabs className="min-w-0" value={tab} onValueChange={(v) => onTabChange(v as QuoteTab)}>
-            <div className="-mx-1 overflow-x-auto px-1">
-              <TabsList className="h-8">
-                {tabs.map((t) => (
-                  <TabsTrigger key={t} value={t} className="px-3 text-[13px]">
-                    {tabLabel[t]}
-                    {t === "ai" && uncheckedCount > 0 && (
-                      <span className="bg-warning-soft text-warning-ink ml-1 rounded-full px-1.5 text-[11px] tabular">
-                        {uncheckedCount}
-                      </span>
-                    )}
-                    {t === "approval" && awaitingCount !== undefined && (
-                      <span
-                        className={cn(
-                          "ml-1 rounded-full px-1.5 text-[11px] tabular",
-                          awaitingCount > 0
-                            ? "bg-warning-soft text-warning-ink"
-                            : "text-muted-foreground",
-                        )}
-                      >
-                        {awaitingCount}
-                      </span>
-                    )}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
+    <QuoteStatusHost {...(onReview ? { onReview } : {})}>
+      <Panel contentClassName="space-y-4">
+        <ListHead className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Tabs className="min-w-0" value={tab} onValueChange={(v) => onTabChange(v as QuoteTab)}>
+              <div className="-mx-1 overflow-x-auto px-1">
+                <TabsList className="h-8">
+                  {tabs.map((t) => (
+                    <TabsTrigger key={t} value={t} className="px-3 text-[13px]">
+                      {tabLabel[t]}
+                      {t === "ai" && uncheckedCount > 0 && (
+                        <span className="bg-warning-soft text-warning-ink ml-1 rounded-full px-1.5 text-[11px] tabular">
+                          {uncheckedCount}
+                        </span>
+                      )}
+                      {t === "approval" && awaitingCount !== undefined && (
+                        <span
+                          className={cn(
+                            "ml-1 rounded-full px-1.5 text-[11px] tabular",
+                            awaitingCount > 0
+                              ? "bg-warning-soft text-warning-ink"
+                              : "text-muted-foreground",
+                          )}
+                        >
+                          {awaitingCount}
+                        </span>
+                      )}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </div>
+            </Tabs>
+            <div className="flex flex-wrap items-center gap-2">
+              <Narrow on={mine} onChange={onMineChange}>
+                Mine
+              </Narrow>
+              <Narrow on={expired} onChange={onExpiredChange}>
+                Expired
+              </Narrow>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8"
+                onClick={() => {
+                  setSwitched(new Set());
+                  onShowAllPricesChange?.(!showAllPrices);
+                }}
+              >
+                {showAllPrices ? "Hide" : "Show"} all {openPrices.noun}
+              </Button>
             </div>
-          </Tabs>
-          <div className="flex flex-wrap items-center gap-2">
-            <Narrow on={mine} onChange={onMineChange}>
-              Mine
-            </Narrow>
-            <Narrow on={expired} onChange={onExpiredChange}>
-              Expired
-            </Narrow>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8"
-              onClick={() => {
-                setSwitched(new Set());
-                onShowAllPricesChange?.(!showAllPrices);
-              }}
-            >
-              {showAllPrices ? "Hide" : "Show"} all {openPrices.noun}
-            </Button>
           </div>
-        </div>
-        {tab === "lost" && (
-          <LostReasons selected={lostReason} onSelect={(code) => onLostReasonChange?.(code)} />
-        )}
-        <DataTableToolbar
-          table={table}
-          searchPlaceholder="Search quotes, customers, refs, dies, notes…"
-        >
-          <ExportCsvButton
+          {tab === "lost" && (
+            <LostReasons selected={lostReason} onSelect={(code) => onLostReasonChange?.(code)} />
+          )}
+          <DataTableToolbar
             table={table}
-            columns={quoteCsvColumns}
-            filename="quotes"
-            fetchAll={list.fetchAll}
+            searchPlaceholder="Search quotes, customers, refs, dies, notes…"
+          >
+            <ExportCsvButton
+              table={table}
+              columns={quoteCsvColumns}
+              filename="quotes"
+              fetchAll={list.fetchAll}
+            />
+          </DataTableToolbar>
+        </ListHead>
+        {canPick && (
+          <PickedBar
+            picked={[...picked.values()]}
+            canPrint={canPrint}
+            canLose={canLose}
+            onClear={() => setPicked(new Map())}
           />
-        </DataTableToolbar>
-      </ListHead>
-      {canPick && (
-        <PickedBar
-          picked={[...picked.values()]}
-          canPrint={canPrint}
-          canLose={canLose}
-          onClear={() => setPicked(new Map())}
-        />
-      )}
-      {AsyncResult.builder(result)
-        .onInitial(() => <DataTableSkeleton columns={8} />)
-        .onFailure((cause) => (
-          <EmptyMessage
-            icon={CalculatorIcon}
-            title="Couldn't load the quotes"
-            description={describeCause(cause)}
-          />
-        ))
-        .onSuccess(() => (
-          <PrintPickContext.Provider value={pick}>
-            <OpenPricesContext.Provider value={openPrices}>
-              <DataTable
-                table={table}
-                subRows={otherPrices}
-                getRowLink={
-                  rowLink ??
-                  ((row) => ({ to: "/quotes/$quoteNo", params: { quoteNo: String(row.quoteNo) } }))
-                }
-                emptyState={
-                  <EmptyMessage
-                    icon={CalculatorIcon}
-                    title={filtered ? "No quotes match" : "No quotes here"}
-                    description={
-                      filtered ? "Try another search or clear the filters." : tabEmpty[tab]
-                    }
-                    action={!filtered && tab === "all" ? newQuoteAction : undefined}
-                  />
-                }
-              />
-            </OpenPricesContext.Provider>
-            <DataTableLoadMore list={list} noun="quotes" />
-          </PrintPickContext.Provider>
-        ))
-        .render()}
-    </Panel>
+        )}
+        {AsyncResult.builder(result)
+          .onInitial(() => <DataTableSkeleton columns={8} />)
+          .onFailure((cause) => (
+            <EmptyMessage
+              icon={CalculatorIcon}
+              title="Couldn't load the quotes"
+              description={describeCause(cause)}
+            />
+          ))
+          .onSuccess(() => (
+            <PrintPickContext.Provider value={pick}>
+              <OpenPricesContext.Provider value={openPrices}>
+                <DataTable
+                  table={table}
+                  subRows={otherPrices}
+                  getRowLink={
+                    rowLink ??
+                    ((row) => ({
+                      to: "/quotes/$quoteNo",
+                      params: { quoteNo: String(row.quoteNo) },
+                    }))
+                  }
+                  emptyState={
+                    <EmptyMessage
+                      icon={CalculatorIcon}
+                      title={filtered ? "No quotes match" : "No quotes here"}
+                      description={
+                        filtered ? "Try another search or clear the filters." : tabEmpty[tab]
+                      }
+                      action={!filtered && tab === "all" ? newQuoteAction : undefined}
+                    />
+                  }
+                />
+              </OpenPricesContext.Provider>
+              <DataTableLoadMore list={list} noun="quotes" />
+            </PrintPickContext.Provider>
+          ))
+          .render()}
+      </Panel>
+    </QuoteStatusHost>
   );
 }
 

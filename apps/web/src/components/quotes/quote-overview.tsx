@@ -1,4 +1,4 @@
-import { awaitsConversion, type Quote } from "@rl-one/domain";
+import type { Quote } from "@rl-one/domain";
 import { unitPriceText } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
@@ -15,7 +15,13 @@ import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ApprovalBar } from "./approval-bar";
-import { ApprovalBadge, isExpired, QuoteStatusBadge, quoteTypeTitle } from "./editor/badges";
+import {
+  ApprovalBadge,
+  approvalBesideStatus,
+  isExpired,
+  QuoteStandingBadge,
+  quoteTypeTitle,
+} from "./editor/badges";
 import { NotesEditor } from "./notes-editor";
 import { QuoteAiConversion } from "./quote-ai-conversion";
 import { QuoteTimeline } from "./quote-timeline";
@@ -53,8 +59,8 @@ export function QuoteOverview({
         }
         description={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <QuoteStatusBadge status={quote.status} toConvert={awaitsConversion(quote)} />
-            {(quote.needsApproval || quote.approvalStatus !== "none") && (
+            <QuoteStandingBadge quote={quote} />
+            {approvalBesideStatus(quote) && (
               <ApprovalBadge
                 approvalStatus={quote.approvalStatus}
                 needsApproval={quote.needsApproval}

@@ -2380,7 +2380,7 @@ export class QuoteRpcs extends RpcGroup.make(
   /**
    * Moves a quote on. `won` before it is converted is "won, waiting for conversion": whoever
    * converts finds it in To convert, and until then it can go back to `sent` (or `draft`, when it
-   * was never sent) or be lost after all.
+   * was never sent) or be lost after all. A lost quote goes back the same way.
    */
   Rpc.make("setQuoteStatus", {
     payload: {

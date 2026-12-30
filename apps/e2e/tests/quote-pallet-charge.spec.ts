@@ -332,13 +332,16 @@ test("plates and a die can be quoted to be confirmed, and converting asks for th
 
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
-  const convert = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
+  const convert = page.getByRole("dialog", {
+    name: `Convert quote ${quote.reference} to an order`,
+  });
   const charges = convert.getByRole("group", { name: "Charges to be confirmed" });
   await expect(charges.getByRole("textbox")).toHaveCount(1);
   await charges.getByRole("textbox", { name: "Printing plates ($)" }).fill("410");
+  await convert.getByRole("button", { name: "Change", exact: true }).click();
   await convert.getByRole("combobox", { name: "Supply" }).click();
   await page.getByRole("option", { name: "Buy it in, receive into stock" }).click();
-  await convert.getByRole("button", { name: "Create item and order" }).click();
+  await convert.getByRole("button", { name: "Create order" }).click();
   await expect(convert).toBeHidden({ timeout: 30_000 });
   const won = await rpc<{ salesOrderNo: number }>(request, "getQuote", { quoteNo: quote.quoteNo });
   const order = await rpc<{ charges: ReadonlyArray<{ description: string; value: number }> }>(
