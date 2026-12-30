@@ -204,10 +204,11 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("quote approvals", (it) => {
         .pipe(as(t.mike));
       const q = { quoteNo };
       const submit = t.client.submitQuote(q).pipe(as(t.mike));
+      /** Whether it is on `user`'s Needs my approval (other tests' quotes may be too). */
       const waitingFor = (user: StaffUser) =>
         t.client.pageQuotes({ awaitingMyApproval: true }).pipe(
           as(user),
-          Effect.map((page) => page.rows.map((row) => row.quoteNo)),
+          Effect.map((page) => page.rows.some((row) => row.quoteNo === quoteNo)),
         );
       const send = t.client.setQuoteStatus({ ...q, status: "sent" }).pipe(as(t.mike));
       expect(yield* t.client.getQuote(q)).toMatchObject({ needsApproval: false });
@@ -218,13 +219,13 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("quote approvals", (it) => {
         needsApproval: true,
         canApprove: true,
       });
-      expect(yield* waitingFor(t.mike)).toEqual([quoteNo]);
-      expect(yield* waitingFor(t.dana)).toEqual([quoteNo]);
+      expect(yield* waitingFor(t.mike)).toBe(true);
+      expect(yield* waitingFor(t.dana)).toBe(true);
       expect((yield* Effect.flip(send))._tag).toBe("InvalidState");
       // An approver's edit, or the settings saved again, doesn't let it go.
       yield* t.client.saveQuote({ ...q, title: "ZZ tidied" }).pipe(as(t.mike));
       yield* t.name([t.mike, t.dana]);
-      expect(yield* waitingFor(t.mike)).toEqual([quoteNo]);
+      expect(yield* waitingFor(t.mike)).toBe(true);
 
       // Sent back, it is still held, and can be submitted again.
       const back = yield* t.client
