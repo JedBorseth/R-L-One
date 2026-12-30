@@ -63,9 +63,7 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
 
   // What the quote holds comes across, on one line that opens to be changed; the board is the
   // grade on file that matches it.
-  await expect(dialog.getByRole("paragraph").filter({ hasText: /^From the quote:/ })).toContainText(
-    "250 a pallet",
-  );
+  await expect(dialog.getByText(/^From the quote:.* 250 a pallet/)).toBeVisible();
   await expect(dialog.getByRole("combobox", { name: "Board" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Change", exact: true }).click();
   await expect(dialog.getByRole("combobox", { name: "Board" })).toContainText(`${grade} C`);
