@@ -1,4 +1,5 @@
 import { BOARD_FIGURES, boardState, OPEN_BOARD_LINES } from "../queues/boardSql.ts";
+import { PROMISED_AHEAD } from "./boardPromises.ts";
 import { placeOf } from "./outworkSql.ts";
 import { PIECES_PER_BOX, SECOND_COMPONENT_SHEETS } from "./pieces.ts";
 import {
@@ -13,7 +14,8 @@ import {
 /**
  * A job's board and where it is (domain `JobBoard`), as one JSON column, for job `w` joined to
  * its part `p` and spec version `v` (`WORKS_ORDER_JOINS`). Null when the spec names no board.
- * A board decision's stock sheet counts as the job's stock sheet.
+ * A board decision's stock sheet counts as the job's stock sheet. Free stock counts for the job
+ * only past what jobs promised the same sheet before it still need (`boardPromises.ts`).
  * Shared by the Production Plan, the machine schedule and the machines' tablets, so all three
  * agree with each other and with the board status (`boardSql.ts`).
  */
@@ -45,10 +47,11 @@ export const JOB_BOARD_JSON = `(
     'sheetWidth16ths', coalesce(jsb.sheet_width, ${ORDER_SHEET_WIDTH}),
     'sheetLength16ths', coalesce(jsb.sheet_length, ${ORDER_SHEET_LENGTH}),
     'onOrderQty', b.on_order, 'heldQty', b.held, 'issuedQty', b.issued,
-    'stockQty', jfs.qty,
+    'stockQty', greatest(jfs.qty - jpa.sheets, 0),
+    'promisedQty', least(jfs.qty, jpa.sheets),
     'locations', coalesce(CASE WHEN b.held > 0 THEN jhl.locs ELSE jfs.locs END, '{}'),
     'inStock', NOT ${NEEDS_BOARD} OR b.issued > 0
-               OR b.held + jfs.qty >= greatest(jr.sheets, 1))
+               OR b.held + greatest(jfs.qty - jpa.sheets, 0) >= greatest(jr.sheets, 1))
   -- The item's stock sheet, else one a board decision chose (with its size and sheets).
   FROM (
     SELECT coalesce(v.stock_board_part_id, jbd.stock_part_id) AS part_id,
@@ -88,6 +91,9 @@ export const JOB_BOARD_JSON = `(
             AND fp.quantity > 0
           GROUP BY fp.location_code) g
   ) jfs
+  CROSS JOIN LATERAL (
+    SELECT CASE WHEN jfs.qty > 0 THEN ${PROMISED_AHEAD("jsb.part_id")} ELSE 0 END AS sheets
+  ) jpa
   CROSS JOIN LATERAL (
     SELECT array_agg(g.loc ORDER BY g.q DESC, g.loc) AS locs
     FROM (SELECT hp.location_code AS loc, sum(hp.quantity) AS q

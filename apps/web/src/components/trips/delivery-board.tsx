@@ -4,16 +4,12 @@ import {
   DndContext,
   type DragEndEvent,
   DragOverlay,
-  KeyboardSensor,
   MeasuringStrategy,
-  PointerSensor,
   pointerWithin,
   rectIntersection,
   useDndContext,
   useDraggable,
   useDroppable,
-  useSensor,
-  useSensors,
 } from "@dnd-kit/core";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
@@ -56,7 +52,8 @@ import {
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DespatchLink } from "@/components/links";
-import { planningKeyboardCoordinates, shownRects } from "@/components/planning/dnd";
+import { shownRects } from "@/components/planning/dnd";
+import { grabCard, useCardSensors } from "@/components/planning/sensors";
 import {
   AddStopButton,
   PoPickupDialog,
@@ -472,10 +469,7 @@ export function DeliveryBoardView({
 
   const days = board.days;
   const daySet = useMemo(() => new Set<string>(days), [days]);
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: planningKeyboardCoordinates }),
-  );
+  const sensors = useCardSensors();
 
   const shownPlace = (c: DeliveryCard) => pendingPlaces.get(cardKey(c)) ?? placeOf(c, daySet);
   /** Where a stop shows, counting a move the board has not caught up with. */
@@ -1876,7 +1870,7 @@ export function DeliveryCardView({
         aria-label={`Order ${orderText(card)} for ${card.customerName}, due ${formatDate(card.dueOn)}`}
         className={cn(
           "focus-visible:ring-ring/50 block w-full rounded-lg text-left outline-none focus-visible:ring-[3px]",
-          board.canEdit && !fixed && "cursor-grab touch-none active:cursor-grabbing",
+          board.canEdit && !fixed && grabCard,
           drag.isDragging && "opacity-35",
         )}
       >
@@ -1985,6 +1979,11 @@ function CardBody({
         <span className="font-mono font-semibold">{orderText(card)}</span>
         <span className="text-muted-foreground"> · {card.partNo}</span>
       </span>
+      {card.orderLineCount > 1 && (
+        <span className="text-info-ink block text-[11px] font-medium">
+          Line {card.orderLineIndex} of {card.orderLineCount} on the order
+        </span>
+      )}
       <span className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] tabular">
         <span>
           {formatInteger(card.quantity)} · {card.pallets} plt
@@ -2001,6 +2000,14 @@ function CardBody({
       {(card.deliverToName !== card.customerName || card.city) && (
         <span className="text-muted-foreground block truncate text-[11px]">
           To {[card.deliverToName, card.city].filter(Boolean).join(", ")}
+        </span>
+      )}
+      {card.specialInstructions.trim() !== "" && (
+        <span
+          className="bg-info-soft text-info-ink mt-1 line-clamp-2 rounded px-1 text-[11px]"
+          title={card.specialInstructions}
+        >
+          {card.specialInstructions}
         </span>
       )}
       {offBoard && (
@@ -2122,7 +2129,7 @@ export function NoteCard({
         aria-label={`Note: ${note.body}`}
         className={cn(
           "focus-visible:ring-ring/50 block w-full rounded-lg text-left outline-none focus-visible:ring-[3px]",
-          board.canEdit && "cursor-grab touch-none active:cursor-grabbing",
+          board.canEdit && grabCard,
           drag.isDragging && "opacity-35",
         )}
       >

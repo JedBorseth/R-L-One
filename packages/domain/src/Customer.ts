@@ -473,6 +473,8 @@ export class DeliveryAddress extends Schema.Class<DeliveryAddress>("DeliveryAddr
   contactEmail: Schema.String,
   isDefault: Schema.Boolean,
   tradeDelivery: Schema.Boolean,
+  /** Goods shipped here always go blind: a new BOL starts blind (docs/transport.md). */
+  alwaysBlind: Schema.Boolean,
   deliveryRestrictions: DeliveryRestrictions,
   deliveryCode: Schema.NullOr(Code),
   zoneCode: Schema.NullOr(Code),
@@ -495,6 +497,8 @@ const DeliveryAddressFields = {
   /** Setting one address as default clears the flag on the customer's others. */
   isDefault: Schema.optionalKey(Schema.Boolean),
   tradeDelivery: Schema.optionalKey(Schema.Boolean),
+  /** Refused on an address with no name: a blind BOL prints only that. */
+  alwaysBlind: Schema.optionalKey(Schema.Boolean),
   deliveryRestrictions: Schema.optionalKey(DeliveryRestrictions),
   deliveryCode: Schema.optionalKey(Schema.NullOr(Code)),
   zoneCode: Schema.optionalKey(Schema.NullOr(Code)),

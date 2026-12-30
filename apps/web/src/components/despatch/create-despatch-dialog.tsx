@@ -25,6 +25,12 @@ import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { creditStatusMeta } from "@/components/customers/customer-meta";
 import { condensedTable } from "@/components/data-table/condensed";
 import {
+  CarrierDetailsField,
+  CarrierDraftSchema,
+  carrierDetailsOf,
+  NO_CARRIER_DETAILS,
+} from "@/components/delivery/carrier-details";
+import {
   type DeliveryTermsDraft,
   DeliveryTermsDraftSchema,
   DeliveryTermsField,
@@ -32,6 +38,7 @@ import {
   draftOf,
   termsOf,
 } from "@/components/delivery/delivery-terms";
+import { instructionsOf, OrderInstructionsText } from "@/components/delivery/order-instructions";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { useAppForm, useFormDirty } from "@/components/form";
 import {
@@ -74,7 +81,7 @@ import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
 import { canShipBlind, deliverToLabel, draftLabel, type ReadyRow } from "./model";
-import { despatchPalletCount, palletWeightHint } from "./pallet-weight";
+import { despatchPalletCount, grossWeightEstimate, palletWeightHint } from "./pallet-weight";
 import { useDespatchCustomer } from "./use-despatch-customer";
 
 /** Pallet types and what each weighs empty, for the gross weight hint. */
@@ -214,7 +221,6 @@ export function CreateDespatchBody({
   // A credit override (PCKs017) lets one despatch through; the server uses it up.
   const override = useOpenCreditOverride(first?.customerCode, "despatch", stopped);
   const onStop = stopped && override === null;
-  const [blind, setBlind] = useState(false);
   // Freight: what the freight settings propose unless the shipper changes or removes it.
   const [freight, setFreight] = useState<FreightChoice>({ kind: "proposed" });
   const { can: canDo, canCall } = useAccess();
@@ -229,6 +235,10 @@ export function CreateDespatchBody({
   const [moveOrders, setMoveOrders] = useState(false);
   const shipToAddress = addresses.find((a) => a.id === shipTo) ?? null;
   const elsewhere = shipTo !== null && shipTo !== deliveryAddressId;
+  // What the shipper ticked; until then, the address's "Always ship blind".
+  const [blindTicked, setBlindTicked] = useState<boolean | null>(null);
+  const blind = blindTicked ?? shipToAddress?.alwaysBlind ?? false;
+  const instructions = instructionsOf(rows.filter((r) => !gone.has(r.id)).map((r) => r.line));
   // A blind note names only the consignee, so it needs a delivery address with a name.
   const blindAllowed = elsewhere
     ? (shipToAddress?.name.trim() ?? "") !== ""
@@ -238,6 +248,8 @@ export function CreateDespatchBody({
   >([]);
   const today = todayIso();
   const palletTypes = AsyncResult.getOrElse(useAtomValue(palletTypeCodesAtom), () => []);
+  // The gross weight box follows the estimate until someone types in it, or clears it.
+  const [grossTyped, setGrossTyped] = useState(false);
 
   const missesQuantity = (quantities: ReadonlyArray<number | undefined>) =>
     rows.some((r, i) => !gone.has(r.id) && !((quantities[i] ?? 0) > 0));
@@ -258,6 +270,7 @@ export function CreateDespatchBody({
       quantities: rows.map((r) => r.shipQty) as Array<number | undefined>,
       /** Null keeps the customer's delivery terms; "Change" fills it in to edit them. */
       delivery: null as DeliveryTermsDraft | null,
+      carrier: NO_CARRIER_DETAILS,
     },
     validators: {
       onChange: ({ value }) =>
@@ -272,7 +285,9 @@ export function CreateDespatchBody({
                 Schema.decodeUnknownExit(DeliveryTermsDraftSchema)(value.delivery)._tag ===
                   "Failure"
                   ? "Give the delivery window's start and end, the end after the start"
-                  : undefined)),
+                  : Schema.decodeUnknownExit(CarrierDraftSchema)(value.carrier)._tag === "Failure"
+                    ? "Give a declared value from 0 to 9,999,999"
+                    : undefined)),
     },
     onSubmit: async ({ value }) => {
       setServerError(null);
@@ -312,6 +327,34 @@ export function CreateDespatchBody({
   });
 
   type FormValues = typeof form.state.values;
+
+  /** What the shipment should weigh, from the items' boards; null when one has no weight. */
+  const estimatedGross = (
+    value: Pick<FormValues, "quantities" | "linePallets" | "palletCount">,
+  ): number | null =>
+    grossWeightEstimate(
+      rows.flatMap((r, i) =>
+        gone.has(r.id)
+          ? []
+          : [
+              {
+                quantity: value.quantities[i] ?? 0,
+                unitWeightLb: r.line.unitWeightLb,
+                piecesPerPallet: r.line.piecesPerPallet,
+                palletTypeCode: r.line.palletTypeCode,
+              },
+            ],
+      ),
+      despatchPalletCount(
+        value.palletCount,
+        palletGroups,
+        value.linePallets.filter((_, i) => !gone.has(rows[i]!.id)),
+      ),
+      palletTypes,
+    );
+  /** The gross weight the BOL gets: what was typed, else the estimate the box shows. */
+  const grossOf = (value: FormValues): number | undefined =>
+    grossTyped ? value.grossWeight : (estimatedGross(value) ?? undefined);
 
   useDirtyDialog(useFormDirty(form));
   useSavingDialog(busy);
@@ -358,15 +401,23 @@ export function CreateDespatchBody({
     return customerPo === "" ? {} : { customerPo };
   };
 
+  /** As changed on this shipment, else the customer's usual way. */
+  const goesByCarrier = (delivery: DeliveryTermsDraft | null) =>
+    (delivery ?? customer)?.deliveryMethod === "carrier";
+
   /** The despatch as entered, for `createDespatch` or `createDraftDespatch`. */
   const payloadOf = (value: FormValues, customerCode: ReadyRow["line"]["customerCode"]) => {
+    const grossWeight = grossOf(value);
     const groups = palletGroups.filter(
       (g): g is PalletGroup => (g.pallets ?? 0) > 0 && (g.quantity ?? 0) > 0,
     );
     return {
       customerCode: customerCode as Customer["code"],
       despatchDate: value.despatchDate as IsoDate,
-      ...(blind && blindAllowed ? { blind: true } : {}),
+      // Left to the server only while the address, and so its default, has not loaded.
+      ...(blindTicked === null && shipTo !== null && shipToAddress === null
+        ? {}
+        : { blind: blind && blindAllowed }),
       lines: rows.flatMap((r, i) =>
         gone.has(r.id)
           ? []
@@ -394,8 +445,9 @@ export function CreateDespatchBody({
       ...(groups.length > 0 ? { palletGroups: groups } : {}),
       ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
       ...(value.delivery !== null ? termsOf(value.delivery) : {}),
+      ...(goesByCarrier(value.delivery) ? carrierDetailsOf(value.carrier) : {}),
       ...(value.narrative.trim() ? { narrative: value.narrative.trim() } : {}),
-      ...(value.grossWeight !== undefined ? { grossWeight: value.grossWeight } : {}),
+      ...(grossWeight !== undefined ? { grossWeight } : {}),
       ...(value.netWeight !== undefined ? { netWeight: value.netWeight } : {}),
       ...(value.volume !== undefined ? { volume: value.volume } : {}),
       ...(tripNo === undefined ? {} : { tripNo }),
@@ -799,32 +851,63 @@ export function CreateDespatchBody({
             )
           }
         </form.AppField>
+        <form.Subscribe selector={(s) => goesByCarrier(s.values.delivery)}>
+          {(byCarrier) =>
+            byCarrier && (
+              <form.AppField name="carrier">{() => <CarrierDetailsField />}</form.AppField>
+            )
+          }
+        </form.Subscribe>
         <div className="grid gap-5 sm:grid-cols-3">
           <form.Subscribe
-            selector={(state) => [state.values.palletCount, state.values.linePallets] as const}
+            selector={(state) =>
+              [state.values.palletCount, state.values.linePallets, state.values.quantities] as const
+            }
           >
-            {([palletCount, linePallets]) => {
-              // Gross weight is typed in: say what the empty pallets weigh, never add it.
+            {([palletCount, linePallets, quantities]) => {
+              const estimate = estimatedGross({ palletCount, linePallets, quantities });
+              // With no estimate, say what the empty pallets weigh; never add it.
               const hint = palletWeightHint(
                 despatchPalletCount(palletCount, palletGroups, linePallets),
                 rows.map((r) => r.line.palletTypeCode),
                 palletTypes,
               );
               return (
-                <form.AppField name="grossWeight">
-                  {(f) => (
-                    <f.NumberField
-                      label="Gross weight (lb)"
-                      placeholder="Optional"
-                      min={0}
-                      description={
-                        hint
-                          ? `${formatNumber(hint.pallets)} ${hint.palletType} ${hint.pallets === 1 ? "pallet weighs" : "pallets weigh"} ${formatNumber(hint.weightLb)} lb empty.`
-                          : undefined
-                      }
-                    />
+                <form.Field name="grossWeight">
+                  {(field) => (
+                    <div className="grid content-start gap-2">
+                      <Label htmlFor={field.name}>Gross weight (lb)</Label>
+                      <Input
+                        id={field.name}
+                        name={field.name}
+                        type="number"
+                        inputMode="decimal"
+                        className="tabular"
+                        placeholder="Optional"
+                        min={0}
+                        step="any"
+                        aria-describedby="gross-weight-note"
+                        value={(grossTyped ? field.state.value : estimate) ?? ""}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => {
+                          setGrossTyped(true);
+                          field.handleChange(
+                            e.target.value === "" ? undefined : e.target.valueAsNumber,
+                          );
+                        }}
+                      />
+                      <p id="gross-weight-note" className="text-muted-foreground text-xs">
+                        {estimate !== null
+                          ? grossTyped
+                            ? `Estimated: ${formatNumber(estimate)} lb.`
+                            : "Estimated from the board. Type the real weight if you have it."
+                          : hint
+                            ? `${formatNumber(hint.pallets)} ${hint.palletType} ${hint.pallets === 1 ? "pallet weighs" : "pallets weigh"} ${formatNumber(hint.weightLb)} lb empty.`
+                            : null}
+                      </p>
+                    </div>
                   )}
-                </form.AppField>
+                </form.Field>
               );
             }}
           </form.Subscribe>
@@ -928,35 +1011,40 @@ export function CreateDespatchBody({
               ] as const
             }
           >
-            {([quantities, linePallets, palletCount, grossWeight, volume]) => (
-              <DespatchFreightField
-                prices={canDo("prices.view")}
-                value={freight}
-                onChange={setFreight}
-                request={{
-                  customerCode: first.customerCode,
-                  deliveryAddressId: shipTo,
-                  lines: rows.flatMap((r, i) =>
-                    gone.has(r.id)
-                      ? []
-                      : [
-                          {
-                            salesOrderLineId: r.line.salesOrderLineId,
-                            quantity: Math.max(quantities[i] ?? 0, 0.01),
-                            ...(linePallets[i] !== undefined && linePallets[i]! >= 0
-                              ? { palletCount: Math.round(linePallets[i]!) }
-                              : {}),
-                          },
-                        ],
-                  ),
-                  ...(palletCount !== undefined && palletCount >= 0
-                    ? { palletCount: Math.round(palletCount) }
-                    : {}),
-                  ...(grossWeight !== undefined && grossWeight >= 0 ? { grossWeight } : {}),
-                  ...(volume !== undefined && volume >= 0 ? { volume } : {}),
-                }}
-              />
-            )}
+            {([quantities, linePallets, palletCount, typedWeight, volume]) => {
+              const grossWeight = grossTyped
+                ? typedWeight
+                : (estimatedGross({ quantities, linePallets, palletCount }) ?? undefined);
+              return (
+                <DespatchFreightField
+                  prices={canDo("prices.view")}
+                  value={freight}
+                  onChange={setFreight}
+                  request={{
+                    customerCode: first.customerCode,
+                    deliveryAddressId: shipTo,
+                    lines: rows.flatMap((r, i) =>
+                      gone.has(r.id)
+                        ? []
+                        : [
+                            {
+                              salesOrderLineId: r.line.salesOrderLineId,
+                              quantity: Math.max(quantities[i] ?? 0, 0.01),
+                              ...(linePallets[i] !== undefined && linePallets[i]! >= 0
+                                ? { palletCount: Math.round(linePallets[i]!) }
+                                : {}),
+                            },
+                          ],
+                    ),
+                    ...(palletCount !== undefined && palletCount >= 0
+                      ? { palletCount: Math.round(palletCount) }
+                      : {}),
+                    ...(grossWeight !== undefined && grossWeight >= 0 ? { grossWeight } : {}),
+                    ...(volume !== undefined && volume >= 0 ? { volume } : {}),
+                  }}
+                />
+              );
+            }}
           </form.Subscribe>
         )}
         {customer?.deliveryInstructions && (
@@ -967,6 +1055,18 @@ export function CreateDespatchBody({
             <p className="whitespace-pre-line">{customer.deliveryInstructions}</p>
           </div>
         )}
+        {instructions.length > 0 && (
+          <div
+            className="bg-info-soft text-info-ink rounded-lg px-3.5 py-3 text-sm"
+            data-testid="order-instructions"
+          >
+            <p className="text-xs">
+              {instructions.length === 1 ? "The order's" : "The orders'"} special instructions
+              (printed on this BOL)
+            </p>
+            <OrderInstructionsText instructions={instructions} />
+          </div>
+        )}
         <form.AppField name="narrative">
           {(f) => <f.TextareaField label="Notes" placeholder="Optional" rows={2} />}
         </form.AppField>
@@ -975,10 +1075,13 @@ export function CreateDespatchBody({
             <Checkbox
               checked={blind && blindAllowed}
               disabled={!blindAllowed}
-              onCheckedChange={(v) => setBlind(v === true)}
+              onCheckedChange={(v) => setBlindTicked(v === true)}
             />
             Blind BOL (no RL Packaging name, logo or address)
           </Label>
+          {blindAllowed && blindTicked === null && blind && (
+            <p className="text-muted-foreground text-xs">This address always ships blind.</p>
+          )}
           {!blindAllowed && (
             <p className="text-muted-foreground text-xs">
               Only for an order delivered to a named delivery address: a blind note never shows the

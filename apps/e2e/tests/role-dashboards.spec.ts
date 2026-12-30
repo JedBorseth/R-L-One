@@ -85,7 +85,13 @@ test("production open on the plan's arrears, late jobs, load and low stock", asy
     await expect(queues(page).getByRole("link", { name: /^Jobs with no route: / })).toBeVisible();
     // Raising board POs is purchasing's: not their queue.
     await expect(queues(page).getByRole("link", { name: /^Jobs needing board: / })).toHaveCount(0);
-    for (const panel of ["Late", "Production load", "Below minimum stock", "Needs attention"]) {
+    for (const panel of [
+      "Late",
+      "At risk",
+      "Production load",
+      "Below minimum stock",
+      "Needs attention",
+    ]) {
       await expect(page.getByRole("heading", { level: 2, name: panel })).toBeVisible();
     }
     await expect(page.getByRole("region", { name: "Morning numbers" })).toBeVisible();
@@ -139,6 +145,15 @@ test("someone in sales and production switches between their two dashboards", as
     }).toPass();
     await expect(queues(page).getByRole("link", { name: /^Overdue steps: / })).toBeVisible();
     await expect(queues(page).getByRole("link", { name: /^My follow-ups due: / })).toHaveCount(0);
+
+    // The tab they picked is the one RL One opens on next time.
+    await page.goto("/");
+    await expect(tabs.getByRole("tab", { name: "Production" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await tabs.getByRole("tab", { name: "Sales" }).click();
+    await expect(tabs.getByRole("tab", { name: "Sales" })).toHaveAttribute("aria-selected", "true");
 
     // A dashboard the user doesn't have falls back to their first.
     await page.goto("/?dashboard=accounts");

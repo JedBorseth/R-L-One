@@ -41,12 +41,22 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  countLines,
+  EmptyPalletFields,
+  type PalletSizeChoice,
+  readCounts,
+  ShortLineFields,
+  useDeliveryCounts,
+} from "@/components/delivery/delivery-counts";
+import {
   ChangeDeliveryDialog,
   NotDeliveredDialog,
 } from "@/components/delivery/delivery-record-dialogs";
+import { OrderInstructionsText } from "@/components/delivery/order-instructions";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { mapPickup, PickupBadge, tripRows } from "@/components/trips/collection-stop";
 import { mapStop } from "@/components/trips/trip-card";
+import { weightText } from "@/components/trips/trip-rows";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -292,6 +302,7 @@ export function DriverScreen({
             trip={screen.trip}
             stop={screen.stop}
             driverName={day?.driver?.name ?? ""}
+            palletSizes={day?.palletSizes ?? []}
             onInk={(inked) => {
               hasInk.current = inked;
             }}
@@ -393,6 +404,7 @@ export function DriverScreen({
                   onDeliver={(stop) => openStop(trip, stop)}
                   onNotDelivered={(stop, reason) => notDelivered(trip, stop, reason)}
                   mayChange={mayChange}
+                  palletSizes={day.palletSizes ?? []}
                 />
               )),
               ...day.collectionTrips.map((trip) => (
@@ -440,6 +452,7 @@ function TripStops({
   onDeliver,
   onNotDelivered,
   mayChange,
+  palletSizes,
 }: {
   readonly trip: Trip;
   readonly offline: boolean;
@@ -450,6 +463,7 @@ function TripStops({
   readonly onNotDelivered: (stop: TripStopOnTrip, reason: string) => Promise<void>;
   /** Whether this user may still change what was recorded for the stop. */
   readonly mayChange: (stop: TripStopOnTrip) => boolean;
+  readonly palletSizes: ReadonlyArray<PalletSizeChoice>;
 }) {
   const markCalled = useAtomSet(markStopCalledMutation, { mode: "promiseExit" });
   // The tick shows at once; the server catches up.
@@ -576,6 +590,11 @@ function TripStops({
                   {stop.cameBack.tripNo !== null && ` from ${tripLabel(stop.cameBack.tripNo)}`}:{" "}
                   {stop.cameBack.note}
                 </p>
+              )}
+              {stop.orderInstructions.length > 0 && (
+                <div className="bg-info-soft text-info-ink rounded-md p-2 text-sm">
+                  <OrderInstructionsText instructions={stop.orderInstructions} />
+                </div>
               )}
               {stop.deliveryInstructions && (
                 <p className="bg-muted rounded-md p-2 text-sm">{stop.deliveryInstructions}</p>
@@ -705,6 +724,8 @@ function TripStops({
         <ChangeDeliveryDialog
           despatchNo={changing.despatchNo}
           delivery={changing.delivery}
+          lines={changing.lines}
+          sizes={palletSizes}
           open
           onOpenChange={(open) => !open && setChanging(null)}
         />
@@ -1184,6 +1205,7 @@ function DeliveryForm({
   trip,
   stop,
   driverName,
+  palletSizes,
   onInk,
   onCancel,
   onSigned,
@@ -1191,6 +1213,7 @@ function DeliveryForm({
   readonly trip: Trip;
   readonly stop: TripStopOnTrip;
   readonly driverName: string;
+  readonly palletSizes: ReadonlyArray<PalletSizeChoice>;
   /** Whether it holds a signature, which leaving would lose. */
   readonly onInk: (inked: boolean) => void;
   readonly onCancel: () => void;
@@ -1206,6 +1229,8 @@ function DeliveryForm({
   const pad = useRef<SignaturePadHandle>(null);
   const location = useLocation();
   const exception = outcome !== "delivered";
+  const counting = useDeliveryCounts();
+  const lines = stop.lines ?? [];
 
   const confirm = async () => {
     setError(null);
@@ -1215,6 +1240,8 @@ function DeliveryForm({
       return setError(
         `Add a short note about what was ${DELIVERY_OUTCOME_LABELS[outcome].toLowerCase()}.`,
       );
+    const counts = readCounts(counting, lines, outcome === "short");
+    if (typeof counts === "string") return setError(counts);
     const signature = pad.current?.canvas() ?? null;
     if (!signature) return setError("Get a signature first: the pad is empty.");
     setSaving(true);
@@ -1228,6 +1255,7 @@ function DeliveryForm({
           stop.customerPos.length > 0 ? `PO ${stop.customerPos.join(", ")}` : "",
           `Received by: ${name}`,
           `Outcome: ${DELIVERY_OUTCOME_LABELS[outcome]}${note.trim() ? ` · ${note.trim()}` : ""}`,
+          ...countLines(counts, lines, palletSizes),
           `Signed: ${dateTime(capturedAt)}`,
           `Location: ${location ? `${location.lat}, ${location.lng}` : "not available"}`,
           `${tripLabel(trip.tripNo)} · ${trip.truckName}${driverName ? ` · ${driverName}` : ""}`,
@@ -1255,6 +1283,7 @@ function DeliveryForm({
         outcome,
         receiverName: name,
         note: note.trim(),
+        ...counts,
         location,
         capturedAt: capturedAt.toISOString(),
         receipt: toBase64(receipt),
@@ -1279,7 +1308,8 @@ function DeliveryForm({
         <p className="text-muted-foreground text-sm">
           {stop.customerPos.length > 0 && `PO ${stop.customerPos.join(", ")} · `}
           BOL {stop.despatchNo} · {stop.pallets} pallet{stop.pallets === 1 ? "" : "s"}
-          {stop.weightLb !== null && ` · ${Math.round(stop.weightLb)} lb`}
+          {stop.weightLb !== null &&
+            ` · ${weightText(Math.round(stop.weightLb), stop.weightEstimated)}`}
         </p>
       </div>
       <div className="bg-card shadow-card grid gap-4 rounded-xl p-4">
@@ -1330,6 +1360,8 @@ function DeliveryForm({
             onChange={(e) => setNote(e.currentTarget.value)}
           />
         </div>
+        {outcome === "short" && <ShortLineFields lines={lines} state={counting} />}
+        <EmptyPalletFields sizes={palletSizes} state={counting} />
         <div className="grid gap-2">
           <span className="text-sm font-medium">Signature</span>
           <SignaturePad
@@ -1458,6 +1490,8 @@ function useDeliveryQueue(account: string): DeliveryQueue {
                 outcome: item.outcome,
                 receiverName: item.receiverName.slice(0, RECEIVER_NAME_MAX),
                 note,
+                ...(item.shortLines ? { shortLines: item.shortLines } : {}),
+                ...(item.emptyPallets ? { emptyPallets: item.emptyPallets } : {}),
                 receipt: fromBase64(item.receipt),
                 // One queued by an older version has none, and is never emailed to the customer.
                 ...(item.customerCopy ? { customerCopy: fromBase64(item.customerCopy) } : {}),

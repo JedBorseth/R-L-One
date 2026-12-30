@@ -1,6 +1,6 @@
 ---
 title: Set minimum stock and re-order levels
-summary: Give a part or board size a minimum and re-order level, and see what has dropped below it.
+summary: Give a part or board size a minimum and re-order level, and a finished item a maximum, and see what has dropped below it.
 screens: ["/stock/$partId", "/stock/board", "/stock/valuation", "/reports/minimum-stock"]
 roles: [purchasing, production, manager, admin]
 ---
@@ -17,7 +17,8 @@ On the part: **Edit part** (Inventory, a part's page, or Board inventory). Needs
 ## Steps
 
 1. Open the part and click **Edit part**.
-2. Type **Minimum stock** and **Re-order level**.
+2. Type **Minimum stock** and **Re-order level**. A finished item also has **Maximum stock**: the
+   most to keep, blank for none. It can't be under the other two.
 3. Click **Save part**.
 
 ## Where it shows
@@ -29,6 +30,8 @@ On the part: **Edit part** (Inventory, a part's page, or Board inventory). Needs
   to [raise the board POs](reorder-stock-sheets.md).
 - **Valuation and minimums**: the **Below minimum** list with **Minimum**, **Re-order**,
   **Physical**, **Free**, **On order** and **Shortfall** ([Valuation and minimums](valuation-and-minimums.md)).
+- **Finished stock cover** report: finished items below their minimum, due to re-order or over
+  their maximum, with weekly usage and weeks of cover ([Stock lists](stock-reports.md)).
 - **Minimum stock list** report: the printable re-order list ([Stock lists](stock-reports.md)).
 
 ## Good to know

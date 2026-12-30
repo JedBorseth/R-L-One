@@ -32,6 +32,8 @@ Needs `invoicing.view`.
 - The print page shows the PDF itself, made in your browser, with **Print** and **Download PDF**.
   **Mark as copy** at the top switches the "Copy" mark on or off and makes the PDF again; it
   waits until the documents have loaded.
+- An invoice amended after it was issued prints marked **Amended**, with the date ("Amended copy"
+  when it is marked as a copy), so the customer can tell it from the one they have.
 - Each document fits one page when it can: the spacing tightens first, then it shrinks a little,
   never below readable type. One with more than ten lines that still doesn't fit runs over
   several pages: the column headings repeat, a line never splits, the last lines go over with

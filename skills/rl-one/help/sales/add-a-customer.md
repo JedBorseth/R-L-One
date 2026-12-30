@@ -19,8 +19,10 @@ Sales → Customers → **New customer**. Needs `sales.edit` (Sales / CSR, Manag
 1. **Code**: 1 to 10 letters or digits, such as `ZZACME`. It is typed in capitals; spaces and
    other characters are dropped. Pick it carefully: it is how the account is known everywhere.
 2. **Name**: the company's name.
-3. **Type**: Customer or Prospect.
-4. **Rep**: the salesperson who looks after it, or "No rep".
+3. **Type**: Customer or Prospect. A prospect also asks for its **Stage** in the sales pipeline,
+   which starts as Lead.
+4. **Rep**: the salesperson who looks after it, or "No rep". If you are a rep yourself (Setup →
+   Users and roles → **Preferences**), it starts as you.
 5. **Company phone** and **Company email**: the company's own, such as its switchboard and
    office address. Optional.
 6. **Tax code**: required for a customer, optional for a prospect. Pick a zero-rated code for an

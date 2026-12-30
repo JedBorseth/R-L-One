@@ -1,4 +1,5 @@
 import {
+  BUSINESS_TIME_ZONE,
   JobOperation,
   JobReceipt,
   MaterialIssue,
@@ -154,7 +155,7 @@ export const ISSUE_COLUMNS = `
   i.damaged_qty::float8 AS "damagedQty", i.short_qty::float8 AS "shortQty", i.notes,
   i.substitute,
   (SELECT pa.po_ref FROM pallets pa WHERE pa.id = i.pallet_id) AS "poRef",
-  ip.is_trim AS "trim", ip.kind = 'board' AS "isBoard"`;
+  ip.is_trim AS "trim", ip.kind = 'board' AS "isBoard", ip.unit_code AS "unitCode"`;
 
 /** Select list for `job_leftovers jl JOIN parts lp ON lp.id = jl.part_id`. */
 export const LEFTOVER_COLUMNS = `
@@ -201,6 +202,9 @@ export const DECIDED_STOCK_PART = DECIDED_STOCK("stock_part_id");
 
 /** The sheets of it decided for job `w`'s first component, else null. */
 export const DECIDED_STOCK_SHEETS = DECIDED_STOCK("sheets");
+
+/** When that decision was made, else null. */
+export const DECIDED_STOCK_AT = DECIDED_STOCK("decided_at");
 
 /**
  * The job's own board part: the stock sheet its spec names, else the one a board decision
@@ -310,6 +314,12 @@ export const JOB_SAMPLE_JSON = `(
   SELECT json_build_object('id', jsa.id, 'sampleNo', jsa.sample_no)
   FROM spec_samples jsa WHERE jsa.id = w.spec_sample_id)`;
 
+/** Why job `w` is on hold, as JSON (domain `JobHold`); null when it is not, or is finished. */
+export const JOB_HOLD_JSON = `(CASE WHEN w.held_at IS NOT NULL AND w.status IN ('open', 'in_progress')
+  THEN json_build_object('reason', w.hold_reason,
+    'heldBy', (SELECT hu.name FROM auth_user hu WHERE hu.id = w.held_by),
+    'heldOn', (w.held_at AT TIME ZONE '${BUSINESS_TIME_ZONE}')::date::text) END)`;
+
 /** The notes of the sample job `w` makes, as they are now; empty for every other job. */
 export const JOB_SAMPLE_NOTES = `coalesce((
   SELECT jsa.notes FROM spec_samples jsa WHERE jsa.id = w.spec_sample_id), '')`;
@@ -335,6 +345,7 @@ export const WORKS_ORDER_COLUMNS = `
             AND NOT EXISTS (SELECT 1 FROM ink_parts ik WHERE ik.part_id = i.part_id)), 0)::float8
     AS "issuedQty",
   w.kit_wo_no AS "kitWoNo", ${JOB_SAMPLE_JSON} AS sample,
+  ${JOB_HOLD_JSON} AS hold,
   ${KIT_ORDER_NO} AS "kitOrderNo", w.created_at AS "createdAt", w.job_notes AS "jobNotes",
   w.special_requirements AS "specialRequirements", item_flag_ids(s.id) AS "flagIds"`;
 
@@ -431,6 +442,7 @@ export const BOARD_JOB_COLUMNS = `
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
     AS description,
   ${PREVIOUS_OPERATION_COLUMNS}, ${JOB_STEP_JSON} AS step, ${JOB_SAMPLE_JSON} AS sample,
+  ${JOB_HOLD_JSON} AS hold,
   ${SHEET_COLUMNS}, item_flag_ids(s.id) AS "flagIds"`;
 
 export const PALLET_COLUMNS = `

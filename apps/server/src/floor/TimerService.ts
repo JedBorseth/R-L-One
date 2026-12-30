@@ -242,6 +242,23 @@ export class TimerService extends Context.Service<
         `;
       });
 
+      /** A job on hold is not started, or taken up again, until the office releases it. */
+      const requireNotHeld = Effect.fn("TimerService.requireNotHeld")(function* (
+        operationId: number,
+      ) {
+        const [held] = yield* sql<{ woNo: number; reason: string }>`
+          SELECT w.wo_no AS "woNo", w.hold_reason AS reason
+          FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
+          WHERE o.id = ${operationId} AND w.held_at IS NOT NULL
+        `;
+        if (held === undefined) return;
+        return yield* new InvalidState({
+          entity: "WorksOrder",
+          key: String(held.woNo),
+          message: `job is on hold: ${held.reason}`,
+        });
+      });
+
       const start = Effect.fn("TimerService.start")(function* (input: StartTimerInput) {
         yield* requireDowntime(input.kind, input.downtimeReasonCode);
         const operatorCode = yield* resolveOperator(input.operatorCode);
@@ -252,6 +269,7 @@ export class TimerService extends Context.Service<
           const line = yield* floor.line(input.machineCode);
           yield* sql`SELECT code FROM machines WHERE code = ${line.code} FOR NO KEY UPDATE`;
           yield* bookings.requireBookable(input.operationId);
+          yield* requireNotHeld(input.operationId);
           const [step] = yield* sql`
             SELECT o.wo_no AS "woNo", o.machine_code AS "machineCode",
                    EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = o.wo_no)
@@ -440,6 +458,11 @@ export class TimerService extends Context.Service<
           }
           if (!input.next) return { booking, nextId: null };
           yield* bookings.requireBookable(timer.operationId);
+          // A count added to a run, or downtime, carries on what was running before the hold; a
+          // setup does not go on to a run.
+          if (input.next.kind !== "down" && input.next.kind !== timer.kind) {
+            yield* requireNotHeld(timer.operationId);
+          }
           const nextId = yield* insertTimer({
             machineCode: timer.machineCode,
             operationId: timer.operationId,
@@ -536,6 +559,7 @@ export class TimerService extends Context.Service<
         yield* Effect.gen(function* () {
           const timer = yield* lockRunning(id);
           if (timer.pausedAt === null) return yield* timerState(id, "the timer is not paused");
+          yield* requireNotHeld(timer.operationId);
           yield* sql`
             UPDATE production_timer_pauses
             SET ended_at = greatest(${timer.now}, started_at), resumed_by = ${yield* actorId}

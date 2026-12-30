@@ -1,10 +1,11 @@
 import { useAtomSet } from "@effect/atom-react";
-import type {
-  CustomerCode,
-  DeliveryCard,
-  DeliveryTag,
-  DraftDespatchLineInput,
-  IsoDate,
+import {
+  type CustomerCode,
+  type DeliveryCard,
+  type DeliveryTag,
+  type DraftDespatchLineInput,
+  type IsoDate,
+  MAX_SHIPMENT_MEASURE,
 } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -23,6 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -233,9 +235,17 @@ function MakeBolForm({
   const blindTags = new Set(tags.filter((t) => t.blind).map((t) => t.tagId));
   const canBlind = card.deliveryAddressId !== null;
   const [blind, setBlind] = useState(
-    canBlind && chosen.some((c) => c.tagIds.some((id) => blindTags.has(id))),
+    canBlind && (card.alwaysBlind || chosen.some((c) => c.tagIds.some((id) => blindTags.has(id)))),
   );
   const [saving, setSaving] = useState(false);
+  // What they should weigh together, for the gross weight box until someone types in it.
+  const estimate = chosen.reduce<number | null>(
+    (n, c) => (n === null || c.weightLb === null ? null : n + c.weightLb),
+    0,
+  );
+  const [typedWeight, setTypedWeight] = useState<string | null>(null);
+  const weightShown = typedWeight ?? (estimate === null ? "" : String(estimate));
+  const grossWeight = weightShown === "" ? null : Number(weightShown);
   const shipOn = card.plannedOn ?? today;
   const onTrip = card.tripNo !== null && card.tripStatus === "planned" ? card.tripNo : null;
 
@@ -248,6 +258,7 @@ function MakeBolForm({
         despatchDate: shipOn as IsoDate,
         blind,
         ...(onTrip !== null ? { tripNo: onTrip } : {}),
+        ...(grossWeight === null ? {} : { grossWeight }),
         lines: chosen.map(lineFor),
       },
       reactivityKeys: [tripsKey, despatchKey],
@@ -298,6 +309,26 @@ function MakeBolForm({
           );
         })}
       </fieldset>
+      <div className="grid gap-2">
+        <Label htmlFor="bol-gross-weight">Gross weight (lb)</Label>
+        <Input
+          id="bol-gross-weight"
+          type="number"
+          inputMode="decimal"
+          className="tabular max-w-40"
+          placeholder="Optional"
+          min={0}
+          max={MAX_SHIPMENT_MEASURE}
+          step="any"
+          value={weightShown}
+          onChange={(e) => setTypedWeight(e.target.value)}
+        />
+        {estimate !== null && typedWeight === null && (
+          <p className="text-muted-foreground text-xs">
+            Estimated from the board. Type the real weight if you have it.
+          </p>
+        )}
+      </div>
       <div className="flex items-center gap-2 text-sm">
         <Checkbox
           id="bol-blind"

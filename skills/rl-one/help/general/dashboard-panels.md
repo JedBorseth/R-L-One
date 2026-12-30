@@ -1,6 +1,6 @@
 ---
 title: Dashboard panels and morning numbers
-summary: What each panel and figure on the dashboards shows (board decisions sent back, late, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, my orders this week, orders I'm following, quote figures, quote follow-ups, ready to send, lead times).
+summary: What each panel and figure on the dashboards shows (board decisions sent back, late, at risk, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, my orders this week, orders I'm following, quote figures, quote follow-ups, ready to send, lead times).
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly]
 ---
@@ -22,6 +22,7 @@ or remove panels with **Customize** ([Your dashboard](dashboard.md)).
 | Print board orders | How many board POs wait to be printed or sent on each tab of [Print board orders](../purchasing-stock/print-board-orders.md), Stock board and Job orders; click one to open that tab. Needs `purchasing.edit` | Overview, Purchasing |
 | Supplier on-time | Which suppliers deliver by the due date, worst first, and how long each takes (below) | Overview, Purchasing |
 | Late | Open jobs and order lines past their due date, most overdue first (jobs only on Shop floor) | Overview, Sales, Production, Shop floor, Purchasing |
+| At risk | Jobs that **will be late** (the last step is planned after the due date), so there is time to act, and jobs **already late** with the machine each is at. The same list is under the planning board, and is what Claude gives when asked what needs attention. Needs `production.view` | Overview, Production |
 | Orders taken | Orders received today, this week and this month (cancelled left out) and the open order book | Overview, Sales, Quoting |
 | Sales this month, Jobs in production, To issue | Headline figures | Overview (Accounts: sales and to issue) |
 | Net sales | Invoiced goods less credit notes, by month, last 12 months | Overview, Accounts |

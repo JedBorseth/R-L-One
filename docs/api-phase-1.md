@@ -296,6 +296,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `pageBookings` | `listBookings` a page at a time with no cap ([paging](#paged-lists)). |
 | `issueMaterial`, `reverseMaterialIssue` | Issue board to a job from its stock as a whole (the job's own sheets first, then free ones oldest PO first; one issue row per lot it came off, each with its PO), from one PO lot (`fromPoRef`, as on the load tag) or from one named pallet; or return an issue to the lot (and PO) it came from. |
 | `completeOperation`, `completeWorksOrder`, `reopenWorksOrder`, `cancelWorksOrder` | Close out operations and jobs, and reopen a complete job. |
+| `holdWorksOrder`, `releaseWorksOrder` | Put an open job on hold with a reason, so no timer is started or resumed on it, and take it off again. Its plan stays, and the office can still book it. |
 
 ### Production plan: `ProductionPlanRpcs`
 
@@ -342,9 +343,10 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `pagePurchaseFollowUps` | `listPurchaseFollowUps` a page at a time with no cap ([paging](#paged-lists)). |
 | `rollNeeds` | The rolls a won chipboard partition or sheeter quote (or the spec made from it) needs, by grade and roll width, in MSF, linear feet, pounds and tons, with the roll part's free stock and stock on order. |
 | `raiseRollPurchaseOrder` | A board PO for those rolls in one action: MSF converted to pounds at each roll part's basis weight (adding missing roll parts), priced per ton, for general stock. |
-| `listJobBoardProposals` | Jobs on mill board short of board, each with a proposed board PO line (the spec's sheet size, the sheets needed less those still on order, held or issued, the spec's supplier at its band price; a job with some board is proposed as a top-up once short by more than the supplier's tolerance) and hints: the supplier's minimum, a price break, a cheaper supplier, a cheaper stock sheet, the shipping tolerance (go-live questionnaire U1, U2). A spec with a second component's blank gets a second line (`component` 2) for that component's sheet, covered only by board of that size. |
+| `listJobBoardProposals` | Jobs on mill board short of board, each with a proposed board PO line (the spec's sheet size, the sheets needed less those still on order, held or issued, the spec's supplier at its band price; a job with some board is proposed as a top-up once short by more than the supplier's tolerance) and hints: the supplier's minimum, a price break, a cheaper supplier, a cheaper stock sheet, the shipping tolerance (go-live questionnaire U1, U2). A spec with a second component's blank gets a second line (`component` 2) for that component's sheet, covered only by board of that size. Free sheets of exactly the line's grade and size, left over from other jobs, come off what it orders (`freeSheets`), each counted for one job; a job they cover is listed with 0 to order until they are held for it. |
 | `listJobsWithoutBoard` | Open jobs on mill board whose spec names no board, and nothing ordered, held or issued for them: Board to order cannot propose them. Both lists take a job due-date range. |
-| `raiseJobBoardPurchaseOrders` | The lines a buyer confirmed, as one board PO per supplier with each line for its job and component, at that component's sheet size (adding the board part of the grade and size when missing). |
+| `raiseJobBoardPurchaseOrders` | The lines a buyer confirmed, as one board PO per supplier with each line for its job and component, at that component's sheet size (adding the board part of the grade and size when missing). Free sheets of the job's own size that make up what is not ordered are held for it. |
+| `holdFreeBoardForJob` | Holds the free sheets of a job component's own grade and size (`freeSheets` on its Board to order line) for the job, so fewer are bought, or none (`purchasing.edit`). Refused when there are none left for it. |
 | `listKitPartProposals` | Bought-in components open kit jobs are short of, less what is used, held or on order for the kit, each with a proposed PO line (the kit spec's supplier, at that supplier's price on file, else the kit spec's cost). |
 | `raiseKitPartPurchaseOrders` | The kit part lines a buyer confirmed, as one bought-in PO per supplier (bought-in specs apart from other parts) with each line for its kit job, so goods-in holds the parts for the kit. |
 
@@ -371,12 +373,12 @@ processes it ([departures](departures.md#board-sourcing-is-decided-then-processe
 | --- | --- |
 | `listBoardDecisions` | Decisions by status or job (open ones by default), each with its job, its customer's due date and when its board is needed (as Board to order works it out), the board it needs and has on order, held or issued, the decision and its history. Prices need `costs.view`. |
 | `sendForBoardDecision` | Sends an open job on mill board for a decision, with a note; one sent back goes again on the same decision. Needs `orders.edit` or `purchasing.edit`. Order entry offers it per line. |
-| `getBoardDecisionOptions` | What the decider chooses from: the job's proposed board order (sheet size, sheets still short, suppliers with their price bands) and the free stock sheets of its grade. |
-| `decideBoardSourcing` | Stock sheets (any stock sheet, of any grade, sheets no more than are free; the blank must fit) or an order (a supplier of the grade, sheets, price, due date), with a note; changeable until processed. |
-| `listStockBoardSheets` | Every stock board sheet with free stock, of any grade, with its grade, flute and liner read from the grade's text, size, free sheets and cost (blanked without `costs.view`): the stock board picker's list, on Board decisions, Board to order and issuing a sample's board. Needs `stock.view`, so the shop floor can pick a sample's sheet. |
+| `getBoardDecisionOptions` | What the decider chooses from: the job's proposed board order (sheet size, sheets still short, suppliers with their price bands) and the free stock sheets of its grade; and what each of its other components (a second component, an inner sleeve) is short of. |
+| `decideBoardSourcing` | Stock sheets (any stock sheet, of any grade, sheets no more than are free and not promised to another open job; the blank must fit) or an order (a supplier of the grade, sheets, price, due date), with a note; changeable until processed. `withOtherComponents` has processing order the job's other components too. |
+| `listStockBoardSheets` | Every stock board sheet with free stock, of any grade, with its grade, flute and liner read from the grade's text, size, free sheets (less those promised to open jobs, which `promised` gives; job `woNo`'s own count as free) and cost (blanked without `costs.view`): the stock board picker's list, on Board decisions, Board to order and issuing a sample's board. Needs `stock.view`, so the shop floor can pick a sample's sheet. |
 | `useStockBoardForJob` | Board to order's "Use stock board": sends the job for a decision (or takes its open one) and decides stock sheets on it in one step (`purchasing.decide`). |
 | `returnBoardDecision` | Sends a decision back to the office with a question, which is required; whoever sent the job for the decision is told on the bell. Sending it again (`sendForBoardDecision`) carries the office's answer, and tells whoever sent it back. |
-| `processBoardDecision` | Raises the board PO for an order decision, for the job, refused once its board is covered; marks a stock decision processed, its job sheet printing the stock sheet. |
+| `processBoardDecision` | Raises the board PO for an order decision, for the job, refused once its board is covered; marks a stock decision processed, its job sheet printing the stock sheet. With `withOtherComponents` it also orders the job's other components as Board to order proposes them, on the same PO when it is the same supplier (`otherOrders` lists any other PO), or holds free sheets that cover them. |
 | `cancelBoardDecision` | Cancels an open decision with a reason; cancelling or completing the job cancels it too. Needs `orders.edit` or `purchasing.edit`. |
 
 ### Supplier returns and invoices: `SupplierReturnRpcs`, `PurchaseInvoiceRpcs`
@@ -395,6 +397,7 @@ does for sales invoices. Every invoice RPC needs `costs.view` too.
 | `cancelSupplierReturn` | Undo a return recorded by mistake, with a reason, in one transaction: the goods go back on the pallets they came off and onto the PO line, and its open credit follow-up is cleared. It stays listed, cancelled. Refused once the follow-up has been cleared (the credit was dealt with) or the replacement has been received. |
 | `listSupplierReturns` | Returns by supplier, receipt, PO, date and cancelled or not (`PCKp062`), with their value at the PO price (blanked without `costs.view`). |
 | `listUnallocatedReceipts` | Receipt lines with a quantity no supplier invoice covers (received less returned out of stock, less matched), with its value at the PO price in the PO's and the home currency, optionally as at a day (`PCKp066`, the goods-received-not-invoiced accrual). |
+| `listPurchaseVariances` | Invoice lines billed off the PO price and charges with no receipt, by supplier and invoice date, with the PO, the job it was bought for and the difference in the invoice's and the home currency. |
 | `allocatePurchaseInvoice` | Match a supplier's invoice (number, internal ref, dates) to receipt lines of that supplier and currency: all that is unmatched or part of it (a split), at the PO price or the invoiced value, which needs `acceptVariance` when it differs; charges with no receipt (delivery). The same invoice number again adds to the entered invoice. |
 | `removePurchaseInvoiceLine` | Clear a receipt or charge from an entered invoice; the last line takes the invoice with it. |
 | `listPurchaseInvoices`, `getPurchaseInvoice` | Invoices by supplier, status, date, number and the PO or PO line they bill (`PCKt008a`); one with its lines and each line's variance from the PO price. |
@@ -468,7 +471,7 @@ Beyond the old system (Trello card 118; [floor-problems.md](floor-problems.md)).
 | `listFloorProblems` | The office list: problems not fixed yet (stopped machines first, then the longest waiting), those fixed in the last 30 days, or one job's. |
 | `answerFloorProblem` | Seen or Fixed, with a short reply the tablet shows. Anyone who sees jobs may answer. |
 | `floorProblemSettings`, `setFloorProblemsOn` | Which planning lines take problem reports, and turning one on or off (Setup › Machines). |
-| `setFloorProblemRecipients` | Who each kind of problem alerts: people and roles. With nobody set, the managers. |
+| `setFloorProblemRecipients` | Who each kind of problem alerts: people and roles. With nobody set, everyone with the Admin, Manager or Production role. |
 
 ### Stock: `StockRpcs`
 
@@ -546,13 +549,24 @@ supplier's load tag) behind each size's total; trim is reused at $0 (docs/depart
 | RPC | What |
 | --- | --- |
 | `listBoardLots` | Board sheets per PO lot (free, or held per job), oldest first: one part's, what a job can be issued, or trim only. Cost a sheet blank without `costs.view`. |
-| `traceBoardPo` | Recall tracing from a board PO number: every job and customer order that used its sheets as sheets, tracked trim or rack trim, what is still in stock, and what was moved to trim. |
+| `traceBoardPo` | Recall tracing from a board or roll PO number: every job and customer order that used it, as sheets, rolls (in pounds), tracked trim or rack trim, what is still in stock, and what was moved to trim. |
 | `getTrimSettings`, `setTrimSettings` | The trim cut-off: the sheets of one size and grade from which a lot is tracked (50 to start) and the smallest sheet worth tracking (blank = none). |
 | `moveToTrim` | Move to trim: sheets into trim stock at $0 by size and grade with their original PO. A job's leftovers keep their cost on the job (not a return); stock board is taken out and written off with a reason (`stock.adjust`). Under the cut-off it needs `acceptBelowCutOff`. |
 | `moveTrimToRack` | A trim lot run down below the cut-off: what is left goes to the trim rack and the count is cleared. |
 | `listTrimMoves` | Moves to trim, newest first, with the write-off value of stock board (blank without `costs.view`). |
 | `getJobTrim` | A job's rack trim and leftovers moved to trim. |
 | `markRackTrim`, `unmarkRackTrim` | Used rack trim: the job ran on uncounted rack trim from a PO (or unknown); no stock moves, and the job no longer waits for board. |
+
+### A customer's own sheets: `CustomerSheetRpcs`
+
+Labour-only jobs: the customer sends the sheets. A receipt is against the job, with no PO, stock or
+cost ([departures.md](departures.md#a-customers-own-sheets-are-received-against-the-job)).
+
+| RPC | What |
+| --- | --- |
+| `jobCustomerSheets` | A job's receipts of the customer's sheets, how many are in, and whether the job runs on them (its item names no board of ours). |
+| `receiveCustomerSheets` | Sheets in for an open labour-only job: how many, what they are, the customer's slip, where they were put and the day. |
+| `removeCustomerSheets` | Takes off a receipt entered by mistake. |
 
 ### Stocktakes: `StocktakeRpcs`
 
@@ -578,10 +592,11 @@ screen prints and exports CSV.
 
 | RPC | What |
 | --- | --- |
-| `materialStockList` | Material parts: stock, allocated, free, on order, sheets open jobs still need, available; by part range. |
+| `materialStockList` | Material parts: stock, allocated, free, on order, sheets open jobs still need, available; by part range. Rolls count in pounds, and other parts what open kits still need. |
 | `materialStockValuation` | Material quantity and value as at a date at pallet cost; stock board or bespoke; by part range; per pallet when detailed. |
 | `finishedStockValuation` | Finished stock quantity and value as at a date at pallet cost, by customer, location, part range and style, with the last movement date. |
 | `customerStockStatus` | Customer finished stock against open order lines and work in production. |
+| `finishedStockCover` | Finished items kept in stock, all versions together: used a week over 4, 13 and 52 weeks, weeks of cover, minimum, re-order level and maximum, and how many to make; by default only those outside their levels. |
 | `customerStockRetention` | Customer pallets held since on or before a date, with their age and value; by part range and style. |
 
 ### Complaints: `ComplaintRpcs`
@@ -612,12 +627,14 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `creditCustomerReturn` | Raise a credit note for a return against its BOL's issued invoice, each returned line at the invoiced price, without restocking the goods again; the return records it. Once per return (unless that credit note is voided). |
 | `linkCustomerReturnCredit` | Link a credit note raised by hand for the same customer to a return, or unlink it (null). Refused for a void credit note or one that took the goods back itself. |
 | `listDespatches`, `getDespatch` | Despatch history and one note: what the bill of lading prints (sold-to and ship-to addresses, delivery instructions, lines with ordered and shipped quantities and pallets). `missingProof` lists confirmed notes still without a proof of delivery. |
-| `pageDespatches` | Despatch history a page at a time with no cap: search (BOL, invoice, customer), statuses, order, dates and missing proof of delivery, sorted by BOL, date or customer ([paging](#paged-lists)). |
-| `setDespatchBlind` | Print the note blind (no RL Packaging name, logo or address) or not; also settable on `createDespatch`. |
-| `setDespatchDelivery` | Change a confirmed despatch's delivery method, window, freight terms, call-ahead and carrier; `createDespatch` copies them from the customer ([transport.md](transport.md)). |
+| `pageDespatches` | Despatch history a page at a time with no cap: search (BOL, invoice, customer), statuses, order, dates, missing proof of delivery and deliveries with a problem not dealt with (`openProblem`), sorted by BOL, date or customer ([paging](#paged-lists)). |
+| `setDespatchBlind` | Print the note blind (no RL Packaging name, logo or address) or not; also settable on `createDespatch`, which defaults to the delivery address's Always ship blind. |
+| `setDespatchDelivery` | Change a confirmed despatch's delivery method, window, freight terms, call-ahead, carrier and the carrier's PRO number, bill-to, freight class and declared value; `createDespatch` copies them from the customer ([transport.md](transport.md)). |
 | `setDespatchFreight` | Change or remove the freight line on a despatch whose invoice is still pending, or work it out again from the freight settings. `createDespatch` adds the freight the settings give unless it is given one (`freight`) or told none (null) ([transport.md](transport.md), "Freight"). |
 | `uploadProofOfDelivery`, `getProofOfDelivery` | Store the signed proof of delivery (PDF or photo, up to 5 MB, replacing any earlier one) and fetch it to view or download. |
 | `getPastReceipt` | The signed receipt of a delivery record changed since (`DespatchDetail.pastDeliveries`). |
+| `resolveDeliveryProblem` | A delivery that went wrong needs no return or credit, with why; null opens it again ([transport.md](transport.md), "Deliveries with a problem"). `despatch.edit`, `orders.edit` or `invoices.issue`. |
+| `setReadyForPickup` | A BOL the customer picks up is packed and waiting, or not after all. The first tells the customer's rep, whoever entered its orders and its watchers; the customer is emailed nothing. |
 | `emailProofOfDelivery` | Email the customer's copy of a driver-mode delivery (the signature, never the photo) from orders@rlpackaging.ca now, to the delivery address's contact email, else the order's contact: for a delivery that was short, damaged or refused once the office has spoken to the customer, or to send one again. Only a delivery our driver confirmed, to a customer switched on to Email proof of delivery; never a carrier's scan. Every attempt is kept with its outcome ([email](email.md)). |
 | `listDespatchHistory` | Despatched lines across despatches (SOPe018): order, customer PO, item, customer reference, due date, quantity, value or weight, and early, on time or late; filters by dates, customer, order, BOL, box style, bought-in only and late only. |
 | `despatchTimingCounts` | How many of the shipped lines `listDespatchHistory` finds went early, on time and late, every one counted. |
@@ -703,7 +720,7 @@ List rows carry `flagIds`, read with the SQL function `item_flag_ids(spec_id, it
 | `setTripStatus` | Planned, out (dispatched) or done; out goes back to planned to change it. |
 | `setStopCalled` | The call-ahead tick on a stop. |
 | `deleteTrip` | Delete a planned trip; its despatches wait for another. |
-| `planTrips` | The day packed into the fewest trips by floor spots and weight, morning stops first; applied, it replaces the day's planned trips. |
+| `planTrips` | The day packed into the fewest trips by floor spots and weight, morning stops first; applied, it replaces the day's planned trips, except those with order lines or a pick-up on them, and says which it replaces. |
 | `listTrips` | Trips across days, by status (outstanding, planned, out, done), truck and driver. |
 | `pageTrips` | `listTrips` a page at a time with no cap ([paging](#paged-lists)). |
 | `planOrderLines` | Plan open order lines onto a planned trip before they ship, or take them off. |
@@ -765,9 +782,10 @@ reaches any driver's.
 | RPC | What it does |
 | --- | --- |
 | `getDriverDay` | A driver's trips for a day with their stops, and their collection trips with what to pick up; the signed-in driver's own unless despatch staff name another. |
-| `recordDelivery` | Who signed, how it went (all good, short, damaged, refused), a note, where the phone was, and the receipt image, which becomes the proof of delivery unless one was uploaded by hand, plus the customer's copy (the signature without the photo, the location or the note). Once saved, an all-good delivery to a customer switched on to Email proof of delivery emails them that copy. Retries with the same key record it once, and email nothing more. |
+| `recordDelivery` | Who signed, how it went (all good, short, damaged, refused), a note, how many of each line arrived when short, the empty pallets collected (which go into stock), where the phone was, and the receipt image, which becomes the proof of delivery unless one was uploaded by hand, plus the customer's copy (the signature without the photo, the location or the note). Once saved, an all-good delivery to a customer switched on to Email proof of delivery emails them that copy. Retries with the same key record it once, and email nothing more. |
 | `recordNotDelivered` | A stop's load came back, with the reason: the stop counts as done on its trip and the BOL may go on another. For the trip's driver, or `despatch.edit`. Retries with the same key record it once. |
-| `changeDelivery` | Change what was recorded for a BOL (outcome, who received it, note), keeping the record as it was. The driver who recorded it for 30 minutes; `despatch.edit` at any time. Emails nobody. |
+| `changeDelivery` | Change what was recorded for a BOL (outcome, who received it, note, counts), keeping the record as it was. The driver who recorded it for 30 minutes; `despatch.edit` at any time. Emails nobody. |
+| `recordDeliveryWithoutTrip` | The delivery of a BOL on no trip, by a carrier or picked up by the customer, recorded by the office (`despatch.edit`) with the same outcomes and counts; a pickup can carry the signature drawn on screen. Refused for our own truck. Emails nobody. Retries with the same key record it once. |
 | `markStopCalled` | The call-ahead tick, from the driver's phone. |
 | `markQuickStopDone` | A quick stop on the driver's trip done (or not), from the driver's phone; the first puts a planned trip on the road and the last of its stops makes it done. |
 | `confirmCollection` | A collection picked up at the supplier (all of it, or the quantity given), or not after all, from the driver's phone: the trip records what it collected, and the PO line is collected once nothing is left; the first puts a planned collection trip on the road and the last makes it done. |
@@ -833,7 +851,7 @@ listed on Tooling to order until a tooling PO is raised for it.
 
 | RPC | Purpose |
 | --- | --- |
-| `listTooling`, `getTooling` | Dies and plates by kind, search, condition; retired ones on request. |
+| `listTooling`, `getTooling` | Dies and plates by kind, search, condition, size (their own or that of an item that uses them) and how long no job has run with them; retired ones on request. Each has when it was last used and how many jobs ran with it. |
 | `createTooling`, `updateTooling` | Add a die or plate; change its details, location or condition (puts a retired tool back in use). |
 | `retireTooling` | Retire a tool, with the reason. Its number can then be used again. |
 | `linkToolingSpec` | Name a tool on an item (sets the current version's die or print reference) or take it off. |
@@ -978,7 +996,7 @@ the bought-in order lines still to order.
 
 | RPC | What |
 | --- | --- |
-| `workQueues` | The dashboard's queues as counts: quotes to approve, specs to approve, orders to acknowledge, jobs needing board, bought-in lines to order, overdue PO lines, board in but not issued, finished jobs not booked to stock, lines ready to ship, despatches without their proof of delivery. Each is null for staff without the permission of the action that clears it (`QUEUE_PERMISSIONS`). |
+| `workQueues` | The dashboard's queues as counts: quotes to approve, specs to approve, orders to acknowledge, jobs needing board, bought-in lines to order, overdue PO lines, board in but not issued, finished jobs not booked to stock, lines ready to ship, despatches without their proof of delivery, deliveries with a problem not dealt with. Each is null for staff without the permission of the action that clears it (`QUEUE_PERMISSIONS`). |
 | `toOrderCounts` | The "To order" page's tab counts, worked out as the dashboard's queues are: jobs needing board, stock sheet sizes to re-order, roll widths to order, inks short for jobs or below minimum (each once), dies and plates to order or repair, pallet sizes to order (as Pallets to order suggests them), POs not sent. Each is null for a tab the user cannot open (`TO_ORDER_TAB_PERMISSIONS`). |
 | `listPurchaseOrdersNotSent` | Open POs of every type not yet printed or marked as sent, oldest first: number, what they buy (board, stock sheets, rolls, ink, tooling, sundry, bought-in), supplier, date raised, who raised it, lines and earliest due date. Leaves out POs brought over from the old system. No prices. |
 | `jobBoardStatus` | Where the board is for one job, or every outstanding job: not needed, to order, from stock, ordered (and when due), late, in but not issued, issued; from the job's POs, pallets and issues. |
@@ -996,6 +1014,7 @@ the same answer. No money and no contact details. Claude's connector offers it
 | RPC | What |
 | --- | --- |
 | `operationsBrief` | The plant's next working day; the caller's CRM tasks (overdue, due today, completed in the last 7 days); overdue jobs; plan flags (jobs planned to finish after they are due, machines past their hours or closed on a day with work in the next 14 days); jobs planned by the next working day whose board isn't here; deliveries due in the next 7 days short of stock or on no trip; overdue PO lines; job sheets to print by the next working day. Each list counts everything and holds the first 50 rows (`limit` for fewer). A section is null for staff without its `view` permission (`BRIEF_PERMISSIONS`). |
+| `jobsAtRisk` | The brief's late jobs on their own, for the At risk panel (Dashboard and Planning): outstanding jobs not late yet with a step planned after their due date, most days late first, and those already overdue. Each list counts everything and holds the first 50 rows. |
 
 ### Production reports: `ProductionReportRpcs`
 
@@ -1152,7 +1171,7 @@ the functional specs, or depends on something Phase 1 lays down.
 - **Quality / NCR reports** (`PCKt035`) and quality checkpoints: not wanted (go-live questionnaire
   P6). Pallet labels and production tags print from the job.
 - **Board requirements and shortages** (`PCKe009`) has since been built: Board to order nets each
-  job's need against its own board on order, held and issued (`listJobBoardProposals`), and stock
+  job's need against its own board on order, held and issued, and free sheets of its size (`listJobBoardProposals`), and stock
   sheets are re-ordered against their minimums (`listStockBoard`).
 
 **Purchasing and stock**

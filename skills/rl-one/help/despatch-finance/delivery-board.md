@@ -52,7 +52,9 @@ and their phone. A PO pickup lists its PO lines (PO number/line, Sundry or Board
 
 A **card** shows the customer, the order/line (with `#n` for a call-off instalment), the item,
 quantity and pallets, the due date (red once overdue), where it goes, and flags: Late, Stock
-short, Board to order / on order / late. Along the top: its **tags** (such as **Rush**,
+short, Board to order / on order / late. When its order has other lines still to ship, it says
+which one it is ("Line 1 of 3 on the order"), and it shows the order's **special instructions**.
+Along the top: its **tags** (such as **Rush**,
 **Morning** or **Blind ship**), its **appointment** ("Appt 10:30", "Appt 8:00–12:00" or
 "Appointment (time not set)", with its note), and **Carrier** or **Picks up** when the customer
 doesn't usually take our truck. A lock means it is on a trip that has left. A card planned for a
@@ -75,7 +77,8 @@ between Table, Board and Trips keeps it.
 The lanes run on past the right of the screen. Their scroll bar is at the top of the board,
 under the filters, and at the bottom of the screen, and both stay in view however far down
 the lanes go: drag either one to slide the board sideways. Shift with the mouse wheel, or a
-sideways swipe on a trackpad, also slides it.
+sideways swipe on a trackpad, also slides it. **On a tablet**, swipe over the cards to scroll;
+to drag a card, hold your finger on it for a moment, then move it.
 
 ## Steps
 
@@ -131,7 +134,9 @@ the dialog says so and a new window starts from it.
    other deliveries to the same customer and address on the same trip (ours or a courier's), or
    on the same day with no trip, ticked.
    Untick any that aren't going. **Blind (no RL Packaging)** is ticked when a delivery has a
-   blind tag; it needs a named delivery address. Click **Make BOL and print**.
+   blind tag or its address is marked **Always ship blind**; it needs a named delivery address.
+   **Gross weight (lb)** starts as an estimate from the board when its grade has a weight; type
+   over it if you know better. Click **Make BOL and print**.
 3. The BOL's print page opens. Click **Print** and print it. You come straight back to the
    board, on the same week and scrolled to the same place; the card now says **Reprint BOL**
    and when it was printed.

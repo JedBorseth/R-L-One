@@ -16,12 +16,13 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { postCodeEntry } from "../freight/postCodeSql.ts";
+import { pieceMeasures } from "../production/pieceMeasures.ts";
 import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
 import { outstandingDeliveries } from "../sales/deliveries.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import type { PageBounds } from "../shared/Paging.ts";
-import { estimatedPallets } from "./planningSql.ts";
+import { estimatedPallets, estimatedWeight } from "./planningSql.ts";
 
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(ScheduleRow));
 
@@ -71,6 +72,7 @@ export const SCHEDULE_SELECT = (today: string) => `
            coalesce(nullif(sol.description, ''), p.description) AS description,
            d.quantity::float8 AS quantity,
            ${estimatedPallets("d.quantity")} AS pallets,
+           ${estimatedWeight("d.quantity", `${estimatedPallets("d.quantity")} * pm.pallet_lb`)} AS "weightLb",
            (sol.quantity - sol.despatched_qty)::float8 AS "lineOutstandingQty",
            c.delivery_method = 'own_truck'
              AND v.bought_in_type IS DISTINCT FROM 'supplier_despatch' AS "onOurTrips",
@@ -92,6 +94,7 @@ export const SCHEDULE_SELECT = (today: string) => `
     JOIN customers c ON c.code = so.customer_code
     JOIN parts p ON p.id = sol.part_id
     LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+    LEFT JOIN LATERAL (${pieceMeasures("sol.part_id")}) pm ON true
     LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
     LEFT JOIN LATERAL (
       ${postCodeEntry("CASE WHEN da.id IS NULL THEN c.postcode ELSE da.postcode END")}

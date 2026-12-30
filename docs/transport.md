@@ -46,6 +46,32 @@ haulier (or one naming RL Packaging) is our truck.
 Code: `packages/domain/src/Delivery.ts` (schemas, labels, `deliveryWindowRange`, which the trip
 planner uses), `apps/web/src/components/delivery/delivery-terms.tsx` (the editor).
 
+### Carrier BOLs
+
+A BOL that goes by carrier can also carry what the carrier's own paperwork asks for
+(`CarrierDetails`): the carrier's **PRO number**, **Bill freight to** (the third party the
+carrier invoices), the **freight class** and a **declared value** in dollars. All four are
+optional and typed in the Create BOL dialog, on a draft, or later with **Change delivery** (the
+PRO number usually comes at pickup). They print on the BOL when the method is Carrier; a blind
+BOL leaves out who pays and what the goods are worth. The BOLs list's search finds a PRO number.
+
+### What the order and the address say
+
+- **Special instructions** of the orders shipped (`sales_orders.special_instructions`) show in
+  the Create BOL dialog, on delivery board cards, on the trip's stops and planned lines and in
+  driver mode, and print on the BOL, the draft note and the drop list. Contact details in them
+  are hidden without `contacts.view`, as in the delivery instructions.
+- **Always ship blind** on a delivery address (`delivery_addresses.always_blind`; the address
+  needs a name): a BOL or draft to it starts blind unless staff say otherwise (`blind` left out
+  of `createDespatch` or `createDraftDespatch`).
+- The line's **Delivery reference** prints under its item.
+- What earlier BOLs shipped of the line and what is still to follow (`shippedBefore`,
+  `toFollow`) show on the BOL's page and print on the BOL. Cancelled BOLs don't count, and a line
+  this BOL closed has nothing to follow.
+
+Migration of the carrier details, always blind and the order's contact:
+`20270210072033_bol_paperwork.sql`.
+
 ## Trucks, drivers and trip settings
 
 Setup > Transport (`/setup/transport`, `setup.view` to see, `setup.edit` to change) keeps:
@@ -88,12 +114,12 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   stops are despatches, in driving order. A despatch is on one trip at most,
   not counting trips it [came back from](#not-delivered); a cancelled
   despatch, or one moved to a carrier or pickup while its trip is planned, comes off it.
-- **The load check** adds up the stops' floor spots and gross weight against the truck's,
-  and shows the trip red when it is over. A stop takes one floor spot per pallet on the
+- **The load check** adds up the floor spots and weight of the stops, planned lines and pick-ups
+  where the truck is fullest, against the truck's, and shows the trip red when it is over. A stop takes one floor spot per pallet on the
   despatch (at least one): the pallet count recorded on the BOL (Create BOL's Pallets, its
   pallet breakdown or its lines' pallets), else the stock pallets the goods were taken from.
-  The spots can be set by hand on the trip, for a 48×96 sheet pallet that takes two. A despatch with no gross weight counts as none, and the trip says how many
-  stops have no weight.
+  The spots can be set by hand on the trip, for a 48×96 sheet pallet that takes two. What has no weight counts as none, and the trip says how many stops and lines that is
+  (see [Estimated weights](#estimated-weights)).
 - **Estimates.** With the plant on the map, each stop gets an estimated arrival from the trip
   settings, the trip its return time and kilometres, and a stop that will miss its delivery
   window shows how late. A stop whose ship-to is not on the map is off the clock.
@@ -150,6 +176,29 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
 summary does: outstanding (planned or out) by default, or any status, by truck and driver,
 with each trip's pallets against the truck's, drops and weight.
 
+### Estimated weights
+
+A stop weighs the gross weight on its BOL. Where there is none, RL One estimates it, and says
+"estimated" beside it on the trip, its lists and driver mode:
+
+- **What one piece weighs**: the item's blanks (every piece and both components of a box) times
+  its board grade's weight in lb per 1,000 ft² (Setup > Board grades, `materials.lbs_per_msf`), as
+  a price per pound works it out (`pieceMeasures`). A grade with no weight, and a laminated item
+  (its inner board is another grade), give no estimate. An item keeps no weight of its own.
+- **A planned order line**: that times what it still owes, plus its pallets at the empty weight of
+  the item's pallet type (Setup > Codes), when that has one.
+- **A BOL with no gross weight**: its lines the same way, plus its pallets when its items all go on
+  one pallet type. One line with no estimate leaves the BOL with none.
+- **A PO line to collect**: rolls are ordered in pounds, sheets go by their size, bought-in items
+  by their blanks. A quick stop has no weight and is not counted as missing one.
+
+A trip's weight is the most it carries at once, counted along the way like its pallets.
+
+**Create BOL** and the delivery board's **Print BOL** start the gross weight with the estimate for
+what is ticked (`grossWeightEstimate`), and it follows the quantities until someone types in the
+box. What the box holds is saved as the BOL's gross weight, so from then on it counts as recorded:
+it prints on the BOL, and freight by weight charges on it.
+
 **Plan the day** packs the day's waiting despatches and those on planned trips into the
 fewest trips, the way rl-erp's planner does (`packages/domain/src/TripPlanner.ts`):
 
@@ -170,7 +219,15 @@ fewest trips, the way rl-erp's planner does (`packages/domain/src/TripPlanner.ts
    out that day starts when that trip is back.
 
 The dialog shows the plan first, and which trucks run (all active ones unless some are left
-out). Using it replaces the day's planned trips; trips already out or done stay.
+out). Using it deletes the day's planned trips and makes new ones; trips already out or done stay.
+So does a planned trip with order lines planned on it, or a stop that is not a drop
+(`TripPlanResult.kept`): the planner packs BOLs only, and deleting the trip would put its lines
+back to unplanned. Its truck starts its next trip when it is back, its lines' drops included.
+
+The dialog lists each trip it deletes (`replaced`) with its driver, leaving time and notes, which
+the new trips don't take over, and any BOL on it that the plan leaves out. **Use this plan** sends
+those trips back (`replaces`), and is refused, with the new plan shown, when the day has changed
+so that it would delete others. A plan with no trips deletes nothing.
 
 Code: `packages/domain/src/Trip.ts` (contract), `TripPlanner.ts` (clock and planner),
 `apps/server/src/transport/TripService.ts`, `apps/web/src/routes/_staff/trips/index.tsx`,
@@ -221,6 +278,10 @@ whatever its place says. `moveDeliveryCard` moves one: onto a trip it plans the 
 line off its trip. A line on a trip that has left can't move. The browser asks which trip when a
 card is dropped on a day that has planned trips (or makes a new one with `createTrip`); a drop
 on a trip or on "No trip yet" says which already. Each card also has **Move to…**.
+
+A card whose order has other lines still to ship says "Line 1 of 3 on the order"
+(`orderLineIndex`, `orderLineCount`: open lines with something left to ship, by line number,
+wherever their cards are), and shows the order's special instructions.
 
 Trips are named as staff say them (Trello card 76): `dayNo` numbers a day's delivery trips by
 departure (no time first, then by trip number), "Trip 1", "Trip 2", with RT-… beside.
@@ -308,7 +369,8 @@ editor shows the customer's usual delivery window as a hint and starts a window 
 last printed. A card on no draft has **Print BOL**: a short dialog makes the draft with
 `createDraftDespatch` (the card's quantity and pallets, its day or today, its trip if planned,
 and the other deliveries to the same customer and address on the same trip or day ticked to go
-too; blind when a ticked card has a blind tag and the address is named), then opens the draft
+too; blind when a ticked card has a blind tag or the address always ships blind, and the address
+is named), then opens the draft
 note's print page. A card on a draft has **Print BOL**, or **Reprint BOL** once printed. The
 print page's `back` search param holds the board's address: **Print** records the print
 (`markDraftDespatchPrinted`, `draft_despatches.printed_at` / `printed_by`; needs
@@ -344,6 +406,8 @@ phone (375 px wide) first.
   JPEG receipt, and a second, smaller one for the customer: the BOL number, the customer's
   PO, when it was delivered, who received it and the signature, without the photo, the
   location, the note or who drove.
+- **Counts.** On a short load the driver can say how many of each line arrived, and on any
+  delivery how many empty pallets came back ("Quantities and empty pallets").
 - **Proof of delivery.** The receipt becomes the BOL's proof of delivery
   (`delivery-<despatch>.jpg`), unless someone has already uploaded a signed scan by hand,
   which is kept. The BOL shows who received it, the outcome and the note. The trip
@@ -397,13 +461,77 @@ received it and the note change; the signature, the times and the place stay as 
 - **No email goes out on a change.** The BOL says so when the customer was already emailed.
 
 The delivery that stands is the BOL's row in `stop_deliveries`; attempts and earlier records are
-rows in `delivery_history`. Neither needs a trip, so a delivery by a carrier or a pickup can be
-recorded the same way later (`DeliveryRecords.sign` and `fail` take a null trip). A failed stop
+rows in `delivery_history`. Neither needs a trip, so a delivery by a carrier or a pickup is
+recorded the same way (below; `DeliveryRecords.sign` and `fail` take a null trip). A failed stop
 points at its attempt (`trip_stops.not_delivered_id`), and only the others must be unique per BOL.
 
 Code: `apps/server/src/transport/DeliveryRecords.ts`,
 `apps/web/src/components/delivery/delivery-record-dialogs.tsx`, migration
 `20270210033104_not_delivered_and_changed_deliveries.sql`.
+
+### Recording a delivery from the office
+
+A BOL that goes by carrier, or that the customer picks up, is on no trip, so no driver records it.
+**Record delivery** under Proof of delivery on the BOL does (`recordDeliveryWithoutTrip`,
+`despatch.edit`), with the same outcomes: all good, short, damaged, refused or not delivered. It
+takes when it happened, who received it, a note (needed for anything but all good), the counts
+below, and a scan or photo of the signed BOL if there is one.
+
+- **A pickup is signed on screen.** The customer signs with a mouse, finger or pen; the receipt
+  drawn from it becomes the proof of delivery, unless a scan is there or is added.
+- **Nobody is emailed.** The owner's rule emails our own trucks' deliveries only.
+- **Not for our own truck.** A BOL that goes on our truck is recorded on its trip, by its driver or
+  by the office in the driver's place. With no trip it is refused: put it on one, or change how it
+  goes.
+- **Correct delivery record** changes it afterwards, as any other.
+
+### Quantities and empty pallets
+
+Both are optional, in driver mode, in Record delivery and when a record is corrected.
+
+- **How many arrived.** On a short delivery, each line of the BOL has a box for how many came. A
+  line left blank came in full, or nobody counted. They are kept with the record
+  (`stop_deliveries.short_lines`) and shown on the BOL; stock, the order and the invoice don't
+  change, since a return or credit note does that.
+- **Empty pallets collected.** Counted by size, for the sizes RL stocks
+  ([empty-pallets.md](empty-pallets.md)). They go into stock when the delivery is saved, at $0 like
+  pallets added by hand, with the reference "Collected on BOL …". Correcting the count moves stock
+  by the difference; changing the record to Not delivered takes them off again.
+
+### Deliveries with a problem
+
+A delivery that was short, damaged or refused, or a carrier or pickup load that was not delivered,
+stays open until someone deals with it. One definition (`DELIVERY_PROBLEM` in
+`apps/server/src/transport/deliveryProblems.ts`) feeds everything here. A load that came back on
+our own truck is not one: it waits on the delivery board for another trip.
+
+- **Dealt with** by a customer return on the BOL, by a credit note on its invoice raised after the
+  delivery, or by **Nothing more needed** on the BOL with a reason (`resolveDeliveryProblem`,
+  `delivery_problem_resolutions`), which can be opened again. Voiding the credit note or
+  cancelling the return opens it again too, and so does correcting the outcome or the quantities
+  after someone closed it.
+- **A complaint** can be raised from the BOL's note about it, with what went wrong as its notes. It
+  records what the customer said and doesn't close the problem.
+- **The queue.** "Deliveries with a problem" under Waiting on you counts the open ones for staff
+  with `despatch.edit`, `orders.edit` or `invoices.issue`, and opens BOLs filtered to them.
+- **Who is told.** The customer's rep and whoever entered the order, as a **Problems** notice.
+  Whoever watches the BOL or its order hears of it as a change to a record they watch. With none of
+  them, everyone with the Sales role is told ([notifications.md](notifications.md)).
+- **The invoice warns.** While it is open, the invoice's page and panel and the Issue and Post
+  dialogs say what went wrong. Nothing is blocked: accounts decide.
+
+### Ready for pickup
+
+A BOL the customer picks up has **Ready for pickup** (`setReadyForPickup`, `despatch.edit`) until
+its delivery is recorded. It records who marked it and when, and tells the same people as above and
+the watchers. RL One then shows a message to copy: the PO, the lines, the pallets and weight, the
+BOL number and RL's address. **RL One emails the customer nothing**: whether it should is the
+owner's to decide ([departures.md](departures.md), "Waiting on a decision"). Changing the BOL to
+another delivery method clears the mark.
+
+Code: `DriverService.recordWithoutTrip`, `apps/server/src/transport/DeliveryFollowUps.ts`,
+`apps/web/src/components/delivery/`, `apps/web/src/components/despatch/delivery-problem.tsx` and
+`ready-for-pickup.tsx`, migration `20270210072112_delivery_problems_and_pickup.sql`.
 
 ### Emailing the proof of delivery
 
@@ -427,9 +555,8 @@ the proof of delivery, from our trucks only"):
   out. A short, damaged or refused delivery is not emailed by itself: the BOL's **Email proof
   of delivery** (`despatch.edit`) sends it once the office has spoken to the customer, and
   sends an all-good one again. The button is not offered for a carrier's scan.
-- **Who it goes to.** The delivery address's contact email, else the order's contact: a sales
-  order has no contact of its own, so this is the contact on the item ordered (the spec's
-  contact). With neither, nothing is sent and the BOL says "Proof of delivery not emailed: no
+- **Who it goes to.** The delivery address's contact email, else the order's contact: who placed
+  it (**Ordered by**), else the contact on the item ordered (the spec's contact). With none, nothing is sent and the BOL says "Proof of delivery not emailed: no
   email address".
 - **What it says.** Subject "Delivered: your PO <PO> (BOL <no>)", or "Delivered: BOL <no>"
   with no PO. Plain text: delivered on MM/DD/YY at the time, received by whom, the lines and

@@ -50,6 +50,7 @@ export const PANEL_IDS = [
   "supplierOnTime",
   "printBoardOrders",
   "boardDecisionsSentBack",
+  "atRisk",
 ] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
@@ -85,6 +86,7 @@ const HAND_OFFS: ReadonlyArray<keyof WorkQueues> = [
   "jobsToBookToStock",
   "linesReadyToShip",
   "despatchesMissingProof",
+  "deliveriesWithProblem",
 ];
 
 export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
@@ -100,6 +102,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "orderStages",
       "supplierOnTime",
       "late",
+      "atRisk",
       "ordersTaken",
       "headline",
       "netSales",
@@ -121,6 +124,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "specsToApprove",
       "ordersToAcknowledge",
       "boardDecisionsReturned",
+      "deliveriesWithProblem",
     ],
     panels: [
       "queues",
@@ -164,7 +168,16 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "jobsToBookToStock",
       "linesReadyToShip",
     ],
-    panels: ["queues", "morning", "orderStages", "late", "productionLoad", "lowStock", "attention"],
+    panels: [
+      "queues",
+      "atRisk",
+      "morning",
+      "orderStages",
+      "late",
+      "productionLoad",
+      "lowStock",
+      "attention",
+    ],
   },
   shopfloor: {
     label: "Shop floor",
@@ -198,6 +211,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "linesReadyToShip",
       "tripsToday",
       "despatchesMissingProof",
+      "deliveriesWithProblem",
     ],
     panels: [
       "queues",
@@ -213,7 +227,12 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
   accounts: {
     label: "Accounts",
     description: "Invoices to issue and post, the period you're in and who's on stop.",
-    queues: ["invoicesToIssue", "invoicesToPost", "supplierInvoicesToPost"],
+    queues: [
+      "invoicesToIssue",
+      "deliveriesWithProblem",
+      "invoicesToPost",
+      "supplierInvoicesToPost",
+    ],
     panels: ["queues", "headline", "accountingPeriod", "onStop", "netSales", "topCustomers"],
   },
 };

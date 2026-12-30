@@ -9,6 +9,7 @@ import { DetailList } from "@/components/detail-list";
 import { IncomeAccount } from "@/components/invoices/income-account";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
 import { InvoiceChecks } from "@/components/invoices/invoice-checks";
+import { InvoiceDeliveryWarning } from "@/components/invoices/invoice-delivery-warning";
 import {
   invoiceTaxLabel,
   lineAdjustments,
@@ -240,6 +241,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
         >
           <InvoiceChecks invoice={inv} />
           <InvoiceTaxWarning invoice={inv} />
+          <InvoiceDeliveryWarning invoice={inv} />
           <RecordTabs
             kind="invoice"
             recordKey={inv.invoiceNo}

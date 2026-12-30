@@ -60,6 +60,8 @@ export const ScheduleRow = Schema.Struct({
   quantity: Schema.Number,
   /** Pallets it should take: the quantity over the spec's pallet quantity, at least one. */
   pallets: Schema.Int,
+  /** Estimated gross weight in lb, pallets included; null when the item's board has no weight. */
+  weightLb: Schema.NullOr(Schema.Number),
   /** On open pallets of the line's job. */
   allocatedStock: Schema.Number,
   /** On open pallets of the part held for no job. */

@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { RowId } from "./Common.ts";
+import { NonNegative, PositiveInt, RowId } from "./Common.ts";
 import { GeoPoint } from "./Geo.ts";
 
 /**
@@ -89,6 +89,41 @@ export const DeliveryTermsInput = {
   callAheadNote: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
 };
 
+/**
+ * What a carrier's bill of lading asks for beside the terms (docs/transport.md, "Carrier
+ * BOLs"). All optional: "" or null prints nothing.
+ */
+export const CarrierDetails = Schema.Struct({
+  /** The carrier's own tracking number for the shipment. */
+  proNumber: Schema.String,
+  /** Who the carrier bills when it is not the shipper or the consignee, as it prints. */
+  freightBillTo: Schema.String,
+  /** The goods' freight class ("70"). */
+  freightClass: Schema.String,
+  /** What the shipment is declared to be worth, in dollars. */
+  declaredValue: Schema.NullOr(Schema.Number),
+});
+export type CarrierDetails = typeof CarrierDetails.Type;
+
+/** The same fields, each optional, to set some of them. */
+export const CarrierDetailsInput = {
+  proNumber: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(50))),
+  freightBillTo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+  freightClass: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(50))),
+  declaredValue: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Number.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(9_999_999)),
+    ),
+  ),
+};
+
+/** An order's special instructions ("before 10, tail lift"), for whoever ships or drives it. */
+export const OrderInstructions = Schema.Struct({
+  orderNo: Schema.Int,
+  text: Schema.String,
+});
+export type OrderInstructions = typeof OrderInstructions.Type;
+
 /** What a new customer starts with. */
 export const DEFAULT_DELIVERY_TERMS: DeliveryTerms = {
   deliveryMethod: "own_truck",
@@ -140,6 +175,29 @@ export const DRIVER_CHANGE_MINUTES = 30;
 export const RECEIVER_NAME_MAX = 100;
 export const RECEIPT_NOTE_MAX = 500;
 
+/** What arrived of a BOL line that came up short: less than was shipped, 0 for none of it. */
+export const ShortLine = Schema.Struct({
+  despatchLineId: RowId,
+  delivered: NonNegative,
+});
+export type ShortLine = typeof ShortLine.Type;
+
+/** Empty pallets of one size the customer handed back at the door (docs/empty-pallets.md). */
+export const CollectedPallets = Schema.Struct({
+  /** The pallet size's code. */
+  code: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(50)),
+  quantity: PositiveInt.check(Schema.isLessThanOrEqualTo(999)),
+});
+export type CollectedPallets = typeof CollectedPallets.Type;
+
+/** What can be counted at the door, on every payload that records or changes a delivery. */
+export const DeliveryCounts = {
+  /** The lines that came up short; only with the outcome `short`. */
+  shortLines: Schema.optionalKey(Schema.Array(ShortLine).check(Schema.isMaxLength(500))),
+  /** Empty pallets collected, one entry a size. They go into empty pallet stock. */
+  emptyPallets: Schema.optionalKey(Schema.Array(CollectedPallets).check(Schema.isMaxLength(50))),
+};
+
 /**
  * A despatch's delivery as the driver recorded it (driver mode, docs/transport.md). The
  * signature and photo go into the despatch's proof of delivery. `tripNo` is null for one that
@@ -162,6 +220,8 @@ export const StopDelivery = Schema.Struct({
   recordedBy: Schema.NullOr(Schema.String),
   /** Their staff account, so the driver who sent it in can be offered a change. */
   recordedById: Schema.NullOr(Schema.String),
+  /** What was counted; missing when nothing was. */
+  ...DeliveryCounts,
 });
 export type StopDelivery = typeof StopDelivery.Type;
 
@@ -194,3 +254,54 @@ export const cameBack = (d: {
     ? (d.pastDeliveries.findLast((p) => p.replacedAt === null && p.outcome === "not_delivered") ??
       null)
     : null;
+
+/** How a delivery problem was dealt with: goods came back, a credit was raised, or neither. */
+export const ProblemHandled = Schema.Literals(["return", "credit", "no_action"]);
+export type ProblemHandled = typeof ProblemHandled.Type;
+
+/**
+ * A delivery that was short, damaged or refused, or a carrier or pickup load that was not
+ * delivered (docs/transport.md, "Deliveries with a problem"). It stays open until a customer
+ * return or a credit note deals with it, or someone says nothing more is needed. A load that
+ * came back on our own truck is not one: it waits on the delivery board for another trip.
+ */
+export const DeliveryProblem = Schema.Struct({
+  outcome: DeliveryOutcome,
+  /** What was wrong, as written down at the door. */
+  note: Schema.String,
+  capturedAt: Schema.Date,
+  /** Null while it is open. */
+  handled: Schema.NullOr(ProblemHandled),
+  /** With `no_action`: why nothing more is needed, who said so and when. */
+  resolution: Schema.NullOr(
+    Schema.Struct({
+      note: Schema.String,
+      by: Schema.NullOr(Schema.String),
+      at: Schema.Date,
+    }),
+  ),
+});
+export type DeliveryProblem = typeof DeliveryProblem.Type;
+
+/** "Short", in the middle of a sentence. */
+const PROBLEM_WORDS: Record<DeliveryOutcome, string> = {
+  delivered: "delivered",
+  short: "delivered short",
+  damaged: "delivered damaged",
+  refused: "refused at the door",
+  not_delivered: "not delivered",
+};
+
+/** What the invoice for a BOL says while its delivery problem is open; null when it has none. */
+export const invoiceDeliveryWarning = (invoice: {
+  readonly deliveryProblem: {
+    readonly despatchNo: number;
+    readonly outcome: DeliveryOutcome;
+    readonly note: string;
+  } | null;
+}): string | null => {
+  const p = invoice.deliveryProblem;
+  return p === null
+    ? null
+    : `BOL ${p.despatchNo} was ${PROBLEM_WORDS[p.outcome]}${p.note === "" ? "" : `: ${p.note}`}`;
+};

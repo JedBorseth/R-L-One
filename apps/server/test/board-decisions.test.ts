@@ -2,6 +2,8 @@ import { expect, layer } from "@effect/vitest";
 import {
   BoardDecisionRpcs,
   businessDate,
+  type IsoDate,
+  ProductionPlanRpcs,
   ProductionRpcs,
   PurchasingRpcs,
   QueueRpcs,
@@ -13,7 +15,9 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { addDays } from "../src/production/Calendar.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
+import { ProductionPlanHandlers } from "../src/production/ProductionPlanRepo.ts";
 import { BoardDecisionHandlers } from "../src/purchasing/boardDecisionHandlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { QueueHandlers } from "../src/queues/handlers.ts";
@@ -25,7 +29,13 @@ import { as, asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
  */
 
 const TestLive = testLayer(
-  Layer.mergeAll(BoardDecisionHandlers, PurchasingHandlers, ProductionHandlers, QueueHandlers),
+  Layer.mergeAll(
+    BoardDecisionHandlers,
+    PurchasingHandlers,
+    ProductionHandlers,
+    ProductionPlanHandlers,
+    QueueHandlers,
+  ),
 );
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
@@ -81,8 +91,36 @@ const setup = Effect.gen(function* () {
   yield* sql`
     INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${stockPartId}, 500, 0.5)
   `.pipe(Effect.orDie);
-  return { supplier, woNo, stockPartId, stockPartNo };
+  return { supplier, customerCode, woNo, stockPartId, stockPartNo };
 });
+
+/** Another open job of 700 for job `woNo`'s item. */
+const anotherJob = (woNo: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    return yield* firstId(sql`
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+      SELECT next_number('sales_order'), part_id, 700, current_date + 14
+      FROM works_orders WHERE wo_no = ${woNo}
+      RETURNING wo_no AS id
+    `);
+  });
+
+/**
+ * Gives job `woNo`'s item a second component: a 12 1/2" x 18 3/4" blank, one a box, 3 x 2 out of
+ * a 37 1/2" square sheet, so its 700 boxes take 117 sheets.
+ */
+const addSecondComponent = (woNo: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      UPDATE spec_versions v
+      SET blank2_width_16ths = 200, blank2_length_16ths = 300,
+          number_out_deckle2 = 3, number_out_chop2 = 2
+      FROM works_orders w JOIN parts p ON p.id = w.part_id
+      WHERE w.wo_no = ${woNo} AND v.id = p.spec_version_id
+    `.pipe(Effect.orDie);
+  });
 
 /** A member of staff with `roles` and a sign-in row, to send, decide and be told. */
 const staff = (roles: ReadonlyArray<Role>, name: string) =>
@@ -117,6 +155,7 @@ const clients = Effect.gen(function* () {
     decisions: yield* RpcTest.makeClient(BoardDecisionRpcs),
     purchasing: yield* RpcTest.makeClient(PurchasingRpcs),
     production: yield* RpcTest.makeClient(ProductionRpcs),
+    plan: yield* RpcTest.makeClient(ProductionPlanRpcs),
     queues: yield* RpcTest.makeClient(QueueRpcs),
   };
 });
@@ -140,7 +179,7 @@ layer(TestLive)("board sourcing decisions", (it) => {
       expect(options.blanks).toBe(700);
       expect(options.proposal?.stockSheets.map((x) => x.partId)).toEqual([s.stockPartId]);
 
-      // More than is free is refused; nothing is reserved, so free stock is the limit.
+      // More than is free is refused.
       const tooMany = yield* c.decisions
         .decideBoardSourcing({
           id: sent.id,
@@ -200,6 +239,143 @@ layer(TestLive)("board sourcing decisions", (it) => {
       );
       const twice = yield* c.decisions.processBoardDecision({ id: sent.id }).pipe(Effect.flip);
       expect(twice).toMatchObject({ _tag: "InvalidState" });
+    }),
+  );
+
+  it.effect("promises the same free stock sheets to one job at a time", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const c = yield* clients;
+      const s = yield* setup;
+      const second = yield* anotherJob(s.woNo);
+      const decide = (woNo: number, sheets: number) =>
+        c.decisions.useStockBoardForJob({ woNo, stockPartId: s.stockPartId, sheets });
+      const inPicker = (woNo: number) =>
+        c.decisions
+          .listStockBoardSheets({ woNo })
+          .pipe(Effect.map((all) => all.find((x) => x.partId === s.stockPartId)));
+      yield* decide(s.woNo, 300);
+
+      // 200 of the 500 are left for the second job; the first still sees its own as free.
+      expect(yield* inPicker(second)).toMatchObject({ free: 200, promised: 300 });
+      expect(yield* inPicker(s.woNo)).toMatchObject({ free: 500, promised: 0 });
+      const refused = yield* decide(second, 201).pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "ValidationFailed" });
+      expect(refused.message).toContain("Only 200 free sheets");
+      expect(refused.message).toContain(`promised to job ${s.woNo}`);
+      yield* decide(second, 200);
+
+      // 100 sheets turn out to be missing: the job promised first keeps its 300, due later or not.
+      yield* sql`UPDATE pallets SET quantity = 400 WHERE part_id = ${s.stockPartId}`;
+      yield* sql`UPDATE works_orders SET due_on = due_on + 7 WHERE wo_no = ${s.woNo}`;
+      const board = (woNo: number) =>
+        c.plan
+          .productionPlan({
+            dueTo: addDays(businessDate(), 60) as IsoDate,
+            customerCode: s.customerCode as never,
+          })
+          .pipe(Effect.map((rows) => rows.find((r) => r.woNo === woNo)?.board));
+      expect(yield* board(s.woNo)).toMatchObject({ stockQty: 400, promisedQty: 0, inStock: true });
+      expect(yield* board(second)).toMatchObject({
+        stockQty: 100,
+        promisedQty: 300,
+        inStock: false,
+      });
+
+      // What the first job is issued is no longer promised, nor in stock.
+      yield* c.production.issueMaterial({ woNo: s.woNo, partId: s.stockPartId, quantity: 300 });
+      expect(yield* inPicker(second)).toMatchObject({ free: 100, promised: 0 });
+    }),
+  );
+
+  it.effect("counts the stock sheets jobs on a stock sheet item need as promised", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const c = yield* clients;
+      const s = yield* setup;
+      // A job of 1,600 whose item is cut from the sheet, 4 up: 400 sheets, with no decision.
+      const customerCode = yield* fixtures.customer();
+      const { specVersionId } = yield* fixtures.spec(customerCode);
+      yield* sql`
+        UPDATE spec_versions
+        SET stock_board_part_id = ${s.stockPartId}, number_out_deckle = 2, number_out_chop = 2
+        WHERE id = ${specVersionId}
+      `;
+      const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+      yield* sql`
+        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+        VALUES (next_number('sales_order'), ${partId}, 1600, current_date + 14)
+      `;
+      const use = (sheets: number) =>
+        c.decisions.useStockBoardForJob({ woNo: s.woNo, stockPartId: s.stockPartId, sheets });
+      expect(yield* use(101).pipe(Effect.flip)).toMatchObject({ _tag: "ValidationFailed" });
+      expect(yield* use(100)).toMatchObject({ sheets: 100 });
+    }).pipe(Effect.catchTag("SqlError", Effect.die)),
+  );
+
+  it.effect("orders the job's second component with the decision, or leaves it to order", () =>
+    Effect.gen(function* () {
+      const c = yield* clients;
+      const toOrder = (woNo: number) =>
+        c.purchasing
+          .listJobBoardProposals({})
+          .pipe(
+            Effect.map((all) =>
+              all.filter((p) => p.worksOrderNo === woNo).map((p) => [p.component, p.sheets]),
+            ),
+          );
+      const decideStock = (s: { woNo: number; stockPartId: number }, others: boolean) =>
+        Effect.gen(function* () {
+          const sent = yield* c.decisions.sendForBoardDecision({ woNo: s.woNo });
+          const options = yield* c.decisions.getBoardDecisionOptions({ id: sent.id });
+          expect(options.others).toEqual([
+            expect.objectContaining({ component: 2, sheets: 117, problem: null }),
+          ]);
+          yield* c.decisions.decideBoardSourcing({
+            id: sent.id,
+            choice: "stock",
+            stockPartId: s.stockPartId,
+            sheets: 175,
+            withOtherComponents: others,
+          });
+          return sent.id;
+        });
+
+      // Left out: the stock sheets settle the first component, and the second is still to order.
+      const left = yield* setup;
+      yield* addSecondComponent(left.woNo);
+      const leftId = yield* decideStock(left, false);
+      expect(yield* toOrder(left.woNo)).toEqual([[2, 117]]);
+      const alone = yield* c.decisions.processBoardDecision({ id: leftId });
+      expect([alone.purchaseOrder, alone.otherOrders]).toEqual([null, []]);
+      expect(yield* toOrder(left.woNo)).toEqual([[2, 117]]);
+
+      // Covered by the decision: processing it buys the second component's sheets.
+      const both = yield* setup;
+      yield* addSecondComponent(both.woNo);
+      const bothId = yield* decideStock(both, true);
+      const processed = yield* c.decisions.processBoardDecision({ id: bothId });
+      expect(processed.purchaseOrder).toBeNull();
+      expect(processed.otherOrders.map((o) => o.lines.map((l) => l.quantity))).toEqual([[117]]);
+      expect(processed.decision.events.at(-1)?.summary).toContain(
+        `component 2 on board PO ${processed.otherOrders[0]!.poNo}`,
+      );
+      expect(yield* toOrder(both.woNo)).toEqual([]);
+
+      // An order decision puts both on the one supplier's PO.
+      const order = yield* setup;
+      yield* addSecondComponent(order.woNo);
+      const sent = yield* c.decisions.sendForBoardDecision({ woNo: order.woNo });
+      yield* c.decisions.decideBoardSourcing({
+        id: sent.id,
+        choice: "order",
+        supplierCode: order.supplier,
+        sheets: 350,
+        withOtherComponents: true,
+      });
+      const ordered = yield* c.decisions.processBoardDecision({ id: sent.id });
+      expect(ordered.purchaseOrder?.lines.map((l) => l.quantity)).toEqual([350, 117]);
+      expect(ordered.otherOrders).toEqual([]);
     }),
   );
 

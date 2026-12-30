@@ -23,7 +23,9 @@ POs, use [Receive by supplier](receive-by-supplier.md).
 1. Click **Receive goods**.
 2. Type the **Supplier advice note** (the delivery note number) and **Received on** (today by
    default; a date still to come is refused).
-3. For each line that arrived, type the quantity received. Leave lines that didn't come blank.
+3. For each line that arrived, type the quantity received. Every line starts blank; leave the
+   ones that didn't come that way. If the whole order came, press **Receive all**: it fills in
+   what is outstanding on every line, to check and change. Rolls are always typed by weight.
    Under each item the form says what it is for (job, order line, customer, and the item the
    board is for), how much was ordered and when it is due, so two lines for the same board can be told apart.
 4. Tick **Close** on a line that came in short and will get no more. If nothing came on it, close
@@ -83,6 +85,20 @@ supplier's tag gives it ([Item codes on board POs](board-po-item-codes.md)).
 For a roll line, type each roll's weight in pounds, separated by spaces (for example `1480
 1470`). Each roll becomes its own pallet. Whole rolls can go over the tolerance once you
 confirm; the extra weight is flagged to ask for credit.
+
+## A customer's own sheets
+
+Sheets a customer sends in for us to work on have no PO. Receive them on the job:
+
+1. Open the job. **Customer's sheets** shows on a labour-only job: one whose item names no board of
+   ours, isn't bought in and isn't a kit.
+2. Press **Receive sheets** (needs `purchasing.edit`: Purchasing / Stores, Manager, Admin).
+3. Type the **Sheets**, the day **Received** (not after today) and, if you like, what they are, the
+   customer's slip and a location code.
+4. Press **Receive sheets**.
+
+They stay the customer's: nothing goes into stock and the job costs nothing more. Each delivery is
+its own line, with the total above; the × takes off one entered by mistake.
 
 ## Dies and print plates
 

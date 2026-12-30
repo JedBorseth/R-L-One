@@ -50,7 +50,8 @@ import {
 /**
  * Problems from the shop floor (docs/floor-problems.md): which machines' tablets show the
  * Problem button, off everywhere until a manager turns a planning line on, and who each kind of
- * problem alerts: people, roles, or both. With nobody set for a kind, the managers are alerted.
+ * problem alerts: people, roles, or both. With nobody set for a kind, the Admin,
+ * Manager and Production roles are alerted.
  */
 export function FloorProblemSettings() {
   const { canCall } = useAccess();
@@ -245,8 +246,8 @@ function RecipientsForm({
       <DialogHeader>
         <DialogTitle>{label} problems</DialogTitle>
         <DialogDescription>
-          Who is alerted when a tablet reports a {label.toLowerCase()} problem. With nobody set, the
-          managers are.
+          Who is alerted when a tablet reports a {label.toLowerCase()} problem. With nobody set,
+          everyone with the Admin, Manager or Production / Planning role is.
         </DialogDescription>
       </DialogHeader>
       {error && (

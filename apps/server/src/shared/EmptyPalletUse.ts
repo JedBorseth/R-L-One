@@ -1,4 +1,4 @@
-import { type CurrentUser, InsufficientStock } from "@rl-one/domain";
+import { type CollectedPallets, type CurrentUser, InsufficientStock } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -22,6 +22,13 @@ const BackRow = Schema.Struct({
   unitCost: Schema.Number,
 });
 const decodeBacks = Schema.decodeUnknownEffect(Schema.Array(BackRow));
+
+const SizeRow = Schema.Struct({
+  code: Schema.String,
+  partId: Schema.Int,
+  partNo: Schema.String,
+});
+const decodeSizes = Schema.decodeUnknownEffect(Schema.Array(SizeRow));
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -147,5 +154,54 @@ export const returnEmptyPallets = (
         reasonCode: note.reasonCode ?? null,
         reasonText: note.reasonText ?? "",
       });
+    }
+  });
+
+/**
+ * The empty pallets counted at the door of BOL `despatchNo` were `was` and are now `now`: what
+ * was added goes into stock at no cost (`pallet_reuse`), as Add reused does; what was taken back
+ * comes off again, never below 0. Sizes RL does not stock are left alone.
+ */
+export const collectEmptyPallets = (
+  sql: SqlClient.SqlClient,
+  ledger: Ledger,
+  despatchNo: number,
+  was: ReadonlyArray<CollectedPallets>,
+  now: ReadonlyArray<CollectedPallets>,
+): Effect.Effect<void, never, CurrentUser> =>
+  Effect.gen(function* () {
+    const change = new Map<string, number>();
+    for (const { code, quantity } of now) change.set(code, (change.get(code) ?? 0) + quantity);
+    for (const { code, quantity } of was) change.set(code, (change.get(code) ?? 0) - quantity);
+    const codes = [...change].filter(([, by]) => by !== 0).map(([code]) => code);
+    if (codes.length === 0) return;
+    const sizes = yield* sql`
+      SELECT e.pallet_type_code AS code, e.part_id AS "partId", p.part_no AS "partNo"
+      FROM empty_pallet_sizes e JOIN parts p ON p.id = e.part_id AND p.active
+      WHERE e.pallet_type_code IN ${sql.in(codes)}
+      ORDER BY e.part_id
+    `.pipe(Effect.flatMap(decodeSizes), Effect.orDie);
+    const reference = `Collected on BOL ${despatchNo}`;
+    for (const { code, partId, partNo } of sizes) {
+      const by = change.get(code)!;
+      if (by > 0) {
+        yield* ledger.receive({
+          type: "pallet_reuse",
+          partId,
+          quantity: by,
+          unitCost: 0,
+          reference,
+        });
+      } else {
+        yield* takeOldestFirst(sql, ledger, {
+          type: "adjustment",
+          partId,
+          partNo,
+          quantity: -by,
+          short: "cap",
+          reference,
+          reasonText: "Delivery record changed",
+        }).pipe(Effect.catchTag("InsufficientStock", Effect.die));
+      }
     }
   });

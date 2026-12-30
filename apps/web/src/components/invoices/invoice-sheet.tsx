@@ -28,6 +28,7 @@ import { invoiceAtom, invoiceCustomerAtom } from "@/rpc/invoices";
 import { InvoiceActions } from "./invoice-actions";
 import { ConfirmBatchDialog } from "./invoice-batch";
 import { InvoiceChecks } from "./invoice-checks";
+import { InvoiceDeliveryWarning } from "./invoice-delivery-warning";
 import {
   InvoiceStatusBadge,
   InvoiceTypeBadge,
@@ -173,6 +174,7 @@ function InvoiceView({
       <div className="flex flex-1 flex-col gap-7 px-6 py-6">
         <InvoiceChecks invoice={invoice} />
         <InvoiceTaxWarning invoice={invoice} />
+        <InvoiceDeliveryWarning invoice={invoice} />
 
         {/* Facts + bill to */}
         <div className="grid gap-6 sm:grid-cols-[1fr_1fr]">

@@ -21,6 +21,9 @@ Click an invoice number anywhere, or **Open full page** in the register's side s
   [Hold an order or invoice for a price dispute](../sales/hold-for-a-price-dispute.md).
 - **No PO**: the customer wants a PO on every order and this invoice has goods without one. Add it
   with **Edit**, or give a reason when issuing. The reason then shows here.
+- **Delivery warning**: the goods it bills were short, damaged, refused or not delivered, and nothing
+  has been returned or credited yet. Open the BOL it names to
+  [deal with it](deliveries-with-a-problem.md). You can still issue and post the invoice.
 
 Under the header are the invoice's tabs: **Details** (below), **Comments** and **History** (who
 changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:

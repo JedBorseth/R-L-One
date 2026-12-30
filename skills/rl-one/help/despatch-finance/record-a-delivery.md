@@ -20,14 +20,18 @@ Driver mode → the stop → **Deliver**.
 3. **Anything wrong with the load?**: **All good**, **Short**, **Damaged** or **Refused**.
 4. **Note**: optional when all good ("left at dock door 3"); required otherwise ("1 pallet
    short").
-5. **Signature**: the receiver signs on the screen with a finger. If they won't sign, sign
+   **Short** also asks **How many arrived?** for each line. Leave a line blank if all of it came or
+   nobody counted.
+5. **Count empty pallets collected**: tap it if you take empties back, and type how many of each
+   size. They go into RL's stock of [empty pallets](../purchasing-stock/empty-pallets.md).
+6. **Signature**: the receiver signs on the screen with a finger. If they won't sign, sign
    yourself and say so in the note.
-6. **Photo (optional)**: **Take photo** of the load as left. **Remove photo** to retake.
-7. The phone's location is added if it gives one.
-8. Tap **Confirm delivery**. "Delivered: Signed and sent to the office." Or, without signal,
+7. **Photo (optional)**: **Take photo** of the load as left. **Remove photo** to retake.
+8. The phone's location is added if it gives one.
+9. Tap **Confirm delivery**. "Delivered: Signed and sent to the office." Or, without signal,
    "Saved on this phone. It goes to the office by itself when there is signal."
    A load refused at the door says "Refused" instead.
-9. Tap **Next stop: …** or **All stops**.
+10. Tap **Next stop: …** or **All stops**.
 
 ## What happens
 
@@ -52,8 +56,10 @@ Driver mode → the stop → **Deliver**.
   load someone was there to turn away.
 - Got it wrong? **Change delivery** on the stop, for 30 minutes; after that the office does it
   ([Change a delivery record](change-a-delivery-record.md)).
-- Short, damaged or refused goods are only noted here. The office deals with them: a
-  [customer return](record-a-customer-return.md) or a [credit note](raise-a-credit-note.md).
+- Short, damaged or refused goods are only noted here. The office is told, and deals with them
+  ([Deliveries with a problem](deliveries-with-a-problem.md)).
+- Going by carrier, or picked up by the customer? The office records it on the BOL
+  ([Record a delivery from the office](record-delivery-from-the-office.md)).
 
 ## Related
 

@@ -19,7 +19,7 @@ README: what the area is for, its screens and its words.
 - [Comments, @mentions and notifications](general/comments-and-notifications.md): Talk about a quote, order, trip or any record on the record itself, @mention someone to tell them, watch a record to hear of its comments and changes, and choose what the bell and your phone tell you.
 - [Company details](general/company-details.md): RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage, the yield tolerance for finished jobs, how often ink is counted and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
 - [Connect Claude](general/connect-claude.md): Connect RL One to Claude so it can run your daily brief, look things up for you, and make some changes if you allow it, as you, in Claude for Team, Pro or Max, or Claude Code.
-- [Dashboard panels and morning numbers](general/dashboard-panels.md): What each panel and figure on the dashboards shows (board decisions sent back, late, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, my orders this week, orders I'm following, quote figures, quote follow-ups, ready to send, lead times).
+- [Dashboard panels and morning numbers](general/dashboard-panels.md): What each panel and figure on the dashboards shows (board decisions sent back, late, at risk, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, my orders this week, orders I'm following, quote figures, quote follow-ups, ready to send, lead times).
 - [Day one: Accounts](general/day-one-accounts.md): For accounts staff, what your dashboard shows and the things you'll do most (issue and post invoices, credit notes, supplier invoices, periods and credit overrides).
 - [Day one: Admin and managers](general/day-one-admin.md): For admins, managers and read-only users, the Overview dashboard, every role's dashboard, and the admin jobs (users, roles, setup and company details).
 - [Day one: Driver](general/day-one-driver.md): For drivers, signing in on your phone and using driver mode for your own trips and deliveries.
@@ -162,13 +162,14 @@ README: what the area is for, its screens and its words.
 - [Crew the machines for the week](production/crew-the-week.md): Put operators on each machine for the week, see who is short, and copy last week's crew.
 - [Daily tasks](production/morning-plan.md): The day's sheet of who does what, staff and temps, with each line's jobs (job, item, due, routing, qty), jobs due soon to drag in, jobs to keep on track and room to write in.
 - [Die types](production/die-types.md): Keep the list of die types (Flatbed, 66" Rotary, Pioneer) the die form offers: add, rename, reorder and retire them.
-- [Dies and printing plates](production/dies-and-plates.md): Find a cutting die or printing plate set, where it is kept and its condition, add or edit one, keep its CAD and PDF files, and link it to items.
+- [Dies and printing plates](production/dies-and-plates.md): Find a cutting die or printing plate set by number or size, where it is kept, its condition and how many jobs ran with it, list the ones not used for years, add or edit one, keep its CAD and PDF files, and link it to items.
 - [Downtime report](production/report-downtime.md): Down hours booked against jobs, by reason and by machine, biggest first, with what they cost.
 - [Edit, re-plan or cancel a job](production/edit-replan-cancel-a-job.md): Change a job's quantity, due date and notes, move all its remaining steps to a new start day, or cancel a job nobody has started.
 - [Finish a job at the machine](production/floor-finish-a-job.md): On the tablet, issue a job's board, book finished goods to stock and print pallet labels.
 - [Flag a die or plate for repair](production/die-or-plate-repairs.md): Mark a die or plate set Needs repair with what is wrong, so every order and job that uses it warns about it, then clear it with Repaired or a repair PO.
 - [Issue board to a job](production/issue-board.md): Give a job its board from stock (one board or several, by sheets, not by pallet), with each board's number out and % of the sheet used, 5% extra on stock board unless you choose another percent up to 10, record damaged or short sheets, use a substitute, or return board to stock.
 - [Machines](production/machines.md): Set up a machine's speeds, crew, sheet sizes, rates, capabilities, alternates and where it sits on the planning board.
+- [Move many steps at once](production/move-steps.md): Move all of a machine's planned steps, or the ones you tick, to another machine or day, such as when a machine breaks down.
 - [OEE by machine](production/report-oee.md): Overall equipment effectiveness per machine, availability times performance times quality, and how each figure is worked out.
 - [Pause or stop the clock on the tablet](production/floor-pause-and-stop.md): Go from setup to run, book a count, pause for a break, stop for now, or stop and book the run's good and scrap.
 - [Pick the roll a job runs off](production/pick-a-jobs-roll.md): On a job sheeted from a roll, pick the roll in stock with the linear feet filled in from the sheet size and quantity; the feet are held and come off when the run is booked.
@@ -181,6 +182,7 @@ README: what the area is for, its screens and its words.
 - [Production report](production/report-production.md): Quantities and hours booked, by day, operator, machine and job, with good per run hour and square feet.
 - [Production tags](production/production-tags.md): Print a large work-in-process tag for each pallet a step made, saying which job it is, which pallet, and where it goes next.
 - [Production valuation](production/report-production-valuation.md): The standard labour and fixed overhead value of what was made, by machine or by job.
+- [Put a job on hold](production/hold-a-job.md): Stop a job being started on the tablets, with a reason everyone sees, and release it again.
 - [Raise a stock job](production/raise-a-stock-job.md): Make an item for stock, with no sales order, using the item's route.
 - [Reconcile a job](production/reconcile-job.md): Put what a job planned against what really happened (board, number up, sheets, good, scrap, pallets) and, in one step, issue or return board, book a board switch, book scrap and correct the stock count.
 - [Record downtime on the tablet](production/floor-downtime.md): Start the downtime clock when the machine is down, with a reason, and go back to run or setup.
@@ -237,7 +239,7 @@ README: what the area is for, its screens and its words.
 - [Print board orders](purchasing-stock/print-board-orders.md): See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one or a whole tab in one run.
 - [Print or send a purchase order](purchasing-stock/send-a-purchase-order.md): Print a PO or download its PDF for the supplier, and record that it was sent and how.
 - [Purchase orders](purchasing-stock/purchase-orders.md): The purchase order list: what is open, due and overdue, value on order, and where new POs start.
-- [Purchasing reports](purchasing-stock/purchasing-reports.md): Outstanding POs, POs by supplier, unallocated purchase receipts and supplier returns, to filter, print and download.
+- [Purchasing reports](purchasing-stock/purchasing-reports.md): Outstanding POs, POs by supplier, unallocated purchase receipts, supplier price differences and supplier returns, to filter, print and download.
 - [Raise a purchase order](purchasing-stock/raise-a-purchase-order.md): Raise a PO for sundries, bought-in stocked products or stock board sheets, then add its lines.
 - [Read stock valuations](purchasing-stock/stock-valuation-reports.md): Material and finished stock valued as at any day, at pallet cost, rebuilt from the stock audit.
 - [Receive a delivery by supplier](purchasing-stock/receive-by-supplier.md): Book one supplier delivery note against lines of several POs at once.
@@ -247,15 +249,15 @@ README: what the area is for, its screens and its words.
 - [Roll stock](purchasing-stock/roll-stock.md): Masonite and chipboard rolls in stock, by roll and by width, in tons, linear feet and square feet, with job demand.
 - [Roll stock to order](purchasing-stock/roll-stock-to-order.md): A full truck of rolls proposed for each roll supplier, edited and raised as one roll PO.
 - [Run a stocktake](purchasing-stock/run-a-stocktake.md): Freeze a count list, have people count on phones and tablets, watch the variances, and post the adjustments in one step.
-- [Set minimum stock and re-order levels](purchasing-stock/set-minimum-stock.md): Give a part or board size a minimum and re-order level, and see what has dropped below it.
-- [Stock lists (reports)](purchasing-stock/stock-reports.md): Material stock list, minimum stock list, customer stock status and customer stock retention, to filter, print and download.
+- [Set minimum stock and re-order levels](purchasing-stock/set-minimum-stock.md): Give a part or board size a minimum and re-order level, and a finished item a maximum, and see what has dropped below it.
+- [Stock lists (reports)](purchasing-stock/stock-reports.md): Material stock list, minimum stock list, finished stock cover (usage, weeks of cover, maximum), customer stock status and customer stock retention, to filter, print and download.
 - [Supplier contacts and addresses](purchasing-stock/supplier-contacts-and-addresses.md): Add the people you deal with at a supplier, and its order or collection addresses.
 - [Supplier follow-ups](purchasing-stock/supplier-follow-ups.md): Flags raised at goods in to ask a supplier for credit or to send the rest, and how to clear them.
 - [Supplier prices](purchasing-stock/supplier-prices.md): A supplier's board prices by grade and area band, and its prices for bought-in products.
 - [Supplier quote requests](purchasing-stock/supplier-quote-requests.md): Ask a supplier to price an item, or a list of items, at the quantities you need, record how it went, and enter their prices.
 - [Suppliers](purchasing-stock/suppliers.md): The supplier list and a supplier's page: open POs, on-time deliveries, contacts, addresses, board and product prices.
 - [To order (everything to buy, and POs not sent)](purchasing-stock/to-order.md): One page for everything to order, a tab each for board, stock sheets, rolls, ink, tooling and empty pallets with how many wait on it, and one list of every PO raised but not yet printed or sent.
-- [Trace a board PO](purchasing-stock/trace-a-board-po.md): For a recall, find every job and customer order that used sheets from a board PO (as sheets, trim or rack trim), and what is left in stock.
+- [Trace a board PO](purchasing-stock/trace-a-board-po.md): For a recall, find every job and customer order that used board or rolls from a PO (as sheets, rolls, trim or rack trim), and what is left in stock.
 - [Transfer and allocate stock](purchasing-stock/transfer-and-allocate-stock.md): Move free stock to another part, or hold a pallet for a job and free it again.
 - [Trim](purchasing-stock/trim.md): Keep usable offcuts as trim at $0, by size, grade and PO; move a job's leftovers or stock board to trim, set the trim cut-off, and mark rack trim a job used.
 - [Used in warehouse](purchasing-stock/used-in-warehouse.md): Take stock boxes our own warehouse team used out of stock, recorded as warehouse use, and list the parts the warehouse uses together.
@@ -284,7 +286,9 @@ README: what the area is for, its screens and its words.
 - [Cover for a driver in driver mode](despatch-finance/cover-for-a-driver.md): Shipping staff open any driver's day in driver mode and record deliveries for them, for a driver whose phone is flat.
 - [Create a manual invoice](despatch-finance/raise-a-manual-invoice.md): Invoice something no shipment bills, such as tooling or a one-off charge, from free-text lines, charge items or a customer's parts.
 - [Credit a customer return](despatch-finance/credit-a-return.md): Raise a credit note from a return at the invoiced price, or link one already raised by hand.
+- [Customer pickups](despatch-finance/customer-pickup.md): Mark a pickup BOL ready, tell the customer with a message to copy, and have them sign on screen when they collect.
 - [Customer returns](despatch-finance/customer-returns.md): The list of goods customers sent back against a BOL, restocked or scrapped, and whether they are credited yet.
+- [Deliveries with a problem](despatch-finance/deliveries-with-a-problem.md): Find deliveries that were short, damaged or refused, and deal with each: a return, a credit note, or a reason why neither is needed.
 - [Delivery board](despatch-finance/delivery-board.md): Plan deliveries by dragging cards between Unscheduled, Hold, Customer pick-up / courier and a lane per weekday with its trips; add trips and courier trips to a day; drag cards up and down to put a lane or trip in order; show only what is ready to deliver; see the week by trip on the Trips tab; tag cards, set appointment times, print BOLs and keep coloured notes anywhere among the cards, trips included; send a trip to Google Maps; add quick pick-ups, drop-offs and PO pickups as stops.
 - [Delivery requirements](despatch-finance/delivery-requirements.md): Open order lines due to ship between two dates, stock or not; reschedule them, note the order, and print or export the list.
 - [Delivery schedule](despatch-finance/delivery-schedule.md): Open order lines due for delivery between two dates, with stock, where the job is, flags and the trip each is planned on.
@@ -315,6 +319,7 @@ README: what the area is for, its screens and its words.
 - [Raise a credit note](despatch-finance/raise-a-credit-note.md): Credit some or all of an issued or posted invoice, by quantity or as a price credit, never more than was invoiced.
 - [Record a customer return](despatch-finance/record-a-customer-return.md): Take goods back against the BOL they went out on, restock or scrap each line, and reopen the order if they ship again.
 - [Record a delivery (proof of delivery)](despatch-finance/record-a-delivery.md): At the customer's door, record who received the load, whether it was all good, a signature and an optional photo.
+- [Record a delivery from the office](despatch-finance/record-delivery-from-the-office.md): Record how a carrier's delivery or a customer pickup went, on the BOL: who received it, any problem, a signature or the signed BOL.
 - [Send a blind BOL](despatch-finance/blind-bol.md): Ship on a customer's behalf with a packing slip that shows no RL Packaging name, logo or address.
 - [Set up a driver for driver mode](despatch-finance/set-up-a-driver.md): Add a driver with their work email and give their account the Driver role, so their phone shows their own trips.
 - [Ship a back-to-back line direct from the supplier](despatch-finance/ship-direct-from-supplier.md): Ship a line bought on a back-to-back PO that the supplier delivers straight to the customer, taking no stock.

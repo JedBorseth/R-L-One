@@ -982,6 +982,31 @@ crew roster is what the floor plans the week around (it was kept in a separate p
 before). Jobs imported from the old system keep their planned dates. Migration
 `20261217000200_planning_crew.sql`; `JobFactory`, `WorksOrderRepo.move`, `CrewRepo`.
 
+**No speed set.** Machines came over from the old system with no run speed, setup, crew or rates,
+so their runs count no hours in the plan and cost nothing. RL One does not make speeds up: the
+planning board, the job's page and Setup > Machines name the machines and lead to where the
+speed is set.
+
+**Move steps** moves a machine's steps, from a day on, to another machine or day in one save
+(`applyPlanMoves`), as when it breaks down; the old system moves jobs one at a time. **At risk**
+under the board and on the dashboard lists the jobs that will be late as planned and those that
+are (`jobsAtRisk`, the operations brief's own queries).
+
+## A job can be put on hold
+
+**The old system** has no hold on a job.
+
+**RL One** holds a job with a reason (`holdWorksOrder`, `releaseWorksOrder`). While it is held no
+setup or run starts or resumes on the tablets, which show the reason; a timer already running
+carries on until it is stopped, and downtime can be timed. The job keeps its place in the plan, so its
+hours still count and releasing it changes nothing else. The office can still book on it by hand.
+Completing the job ends the hold. **Ready to run only** on the planning board leaves off jobs on hold,
+short of board, or waiting for a die, plates or ink. It says nothing about the CAD: RL One keeps CADs
+as files and records nowhere that a job's is ready.
+
+Why: nothing stopped the floor starting a job the office knew was not ready. Migration
+`20270210072031_job_hold.sql`; `WorksOrderRepo.hold`, `TimerService`.
+
 ## Current and later steps
 
 **The old system** shows an order on its Works Order Plan board once, with its next machine. Its
@@ -1141,6 +1166,9 @@ references, quantities, carrier and the signature boxes. Only a despatch to a de
 with a name can be blind: the server refuses one to the account address or to an unnamed
 delivery address, and the note never falls back to the customer's name or account address for
 the consignee.
+
+A delivery address can be marked **Always ship blind**: its BOLs start blind, and staff can untick
+one. A carrier's blind BOL also leaves out who the freight is billed to and the declared value.
 
 Why: RL Packaging ships goods on customers' behalf (go-live questionnaire D7, 2026-12-14). A
 blind pallet label is chosen at print time because a job's labels are printed before anyone
@@ -1630,6 +1658,11 @@ one board PO per supplier, each line for its job, adding the board part of that 
 when there is none. A spec with a second component's blank has a second line for that
 component's sheet (marked "Component 2"), raised the same way and with the order alike.
 Board POs raised by hand also take the supplier's band price by default.
+Free sheets of exactly a job's grade and size (left over from another job, not a stock sheet nor
+trim) come off what the line orders, each counted for one job, the soonest wanted first. Raising
+the PO holds them for the job. A job they cover stays on the list with nothing to order until
+someone presses "Hold for the job", so another job cannot take them unnoticed; "Order the board
+now" on an order line holds them at once.
 A job's board required date (`works_orders.board_required_on`, set at order entry) is the
 date Board to order asks for, ahead of the first planned operation and the due date.
 
@@ -2422,6 +2455,10 @@ person printing ticks "Reprint" on the range form, or "Mark as copy" on any prin
 (`?copy=1`), and every page then carries **COPY**. Company name, address, phone, email and tax
 registration numbers print from Setup > Company (`company_settings`); a tax code's own
 registration number wins for its tax.
+
+An invoice or credit note amended after it was issued, in something it prints, is the exception,
+since RL One knows that: it always prints **AMENDED** (or **AMENDED COPY**) with the date of the
+last amendment, so the customer can tell it from the one they were sent.
 
 Why: issuing is accounting's step, not the printer's. Migration
 `20261221000000_invoicing_parity.sql`.
@@ -3306,6 +3343,20 @@ outstanding PO quantity is unknown (docs/functional/03-purchasing-inventory.md s
 the buyer says which applies. Migration `20270101030000_supplier_returns_and_invoices.sql`,
 `apps/server/src/purchasing/PurchaseInvoices.ts` and `SupplierReturns.ts`.
 
+## Supplier price differences are a report
+
+**The old system** matches a supplier's invoice to receipts within a tolerance (`PCKt017`) and
+does nothing more with a difference.
+
+**RL One** lists them on Reports › Supplier price differences: each invoice line billed off the PO
+price, and each charge with no receipt behind it (delivery), grouped by supplier, PO or job, with
+the total in CAD. Stock and job costs stay at the PO price.
+
+Why: an invoice usually arrives after the board has been issued, so putting the difference into
+stock would load it on whatever is left, not on the jobs that used it, and a charge often covers
+several POs. Where matching belongs is still open ("Where supplier invoices are matched", below),
+and this report changes nothing about it. `PurchaseInvoices.variances`.
+
 ## Bulk price changes and recosts
 
 **The old system** has a Special Routine per kind of bulk change: Supplier Prices - Global
@@ -3529,11 +3580,19 @@ the sheets the job needs with no overs; any overage is added when the board is i
 costing, a decided sheet of another grade still costs the job as board other than the item's
 (see "Board issued costs the job").
 
-Not done: the stock sheets are not reserved or issued to the job by the decision (what the owner
-asked to reserve is board bought for a job, go-live questionnaire U4; stock sheets stay free
-stock until they are issued), and the order takes the item's grade and sheet size:
-changing either means changing the item. A decision covers the item's first component;
-"Use stock board" is offered only on that line. Who processes a stock decision is
+The choice is for the item's first component. The dialog names each other component still short
+of board (a second component, a laminated item's inner sleeve) with its sheets, and "Order this
+too when the office processes it" is ticked to start with: processing then orders them as Board
+to order proposes them, on the same PO when it is the same supplier, or holds free sheets that
+cover them. Unticked, or when one has no supplier or size, they stay on Board to order, which
+goes on listing them after a stock decision. Decisions made before this existed order only the
+first component. "Use stock board" on Board to order is for the first component's line.
+Migration `20270210083845_board_decision_other_components.sql`.
+
+Not done: the stock sheets are not issued to the job by the decision, nor held on its pallets
+(they are promised to it: see "Stock sheets are promised to one job at a time"), and the order
+takes the item's grade and sheet size:
+changing either means changing the item. Who processes a stock decision is
 `purchasing.edit`, as for a board order.
 
 **Sent back** (Trello card 113): the question is required (refused on the server too, as
@@ -3548,6 +3607,31 @@ print the docket. The decider asked for the % of the sheet used to choose the be
 sheet, for every stock board with flute and ECT filters, and to switch a job to stock board
 from Board to order (Trello cards 16 and 18). Migration `20270104200000_board_decisions.sql`; `BoardDecisionRpcs`
 (packages/domain/src/BoardDecision.ts).
+
+## Stock sheets are promised to one job at a time
+
+**The old system** nets stock board by grade and size on Board Shortages (`PCKe009`), by required
+date as far as the screen shows; nothing found in it stops one order being put on sheets another
+is counting on.
+
+**RL One** promises free stock sheets to a job when a board decision chooses them, or when a job
+is raised for an item cut from that stock sheet. The sheets stay free stock until they are issued
+(what the owner asked to reserve is board bought for a job, go-live questionnaire U4), but they
+count for one job only:
+
+- A decision is refused past what is free less what other open jobs are promised, and the message
+  names the jobs. The stock board picker shows the free sheets left and how many are promised.
+- A job shows its board in stock (production plan, machine schedule, job list, order stage, stock
+  on order) only from what the jobs promised before it leave. The order is when each was promised:
+  the decision's time, or the job's raising for an item on a stock sheet. A due date does not
+  move a job in it, so a rush job does not silently take another's board: change the other job's
+  decision to free its sheets.
+- A promise is what the job still needs of the sheet, less any issued to it, held for it or on
+  order for it. It ends when its board issue is complete, or the job is completed or cancelled.
+
+A job whose item names the stock sheet is never refused for being short of it: the sheet is
+re-ordered against its minimum. Issuing board is not blocked by another job's promise either: the
+floor may have to run what is there. `apps/server/src/production/boardPromises.ts`.
 
 ## Gaps between invoice lines
 
@@ -4017,6 +4101,45 @@ tab on Shipping), each with different filters, so finding one meant knowing whic
 RPCs stay (`listDespatches`, `pageDespatches`, `listDespatchHistory`); `pageDespatches` gained
 the order and missing-proof filters. `apps/web/src/routes/_staff/despatches/index.tsx`.
 
+## Finished stock has a cover review
+
+**The old system** holds a minimum and a re-order level on a finished part and lists those below
+them (`PCKp042`). It shows no usage and has no maximum.
+
+**RL One** adds an optional **Maximum stock** to finished parts and Reports › Finished stock cover:
+what each stocked item used a week over 4, 13 and 52 weeks, how many weeks the stock lasts, and
+which are below their minimum, due to re-order or over their maximum, with a stock job a click
+away. It follows the stock sheets' review ("Stock sheets are re-ordered from usage"): cover is by
+the 13-week average. Usage is what shipped on BOLs not cancelled plus what went into kits, with
+every version of the item counted together. Available is free stock plus stock on order and stock
+jobs still to make. The suggested quantity fills to the maximum, or without one to the higher of
+the minimum and re-order level. Nothing is raised by itself.
+
+Migration `20270210080633_part_max_stock.sql`; `StockReportRepo.finishedStockCover`.
+
+## A customer's own sheets are received against the job
+
+**The old system** has no receipt for sheets a customer sends in to be worked on: goods in needs a
+purchase order.
+
+**RL One** receives them on the job's page when the job's item names no board of ours, is not
+bought in and is not a kit: how many sheets, what they are, the customer's slip, where they were
+put and the day. They stay the customer's, so a receipt makes no stock and no cost and holds
+nothing back: the job can run whether or not one is entered. One entered by mistake is taken off
+and kept on record as removed. `customer_sheet_receipts`, migration
+`20270210090851_customer_sheets.sql`.
+
+## Dies are found by size and listed when unused
+
+**The old system** shows when a forme was last used on each spec's record, and nothing across them.
+
+**RL One** finds a die or plate by size, its own or the inside size of an item that uses it, within
+an inch a side and either way round; counts the jobs run with it; and lists those no job has run
+with for a time staff pick (six months to five years) that no open order or job needs. One never
+used counts from the day it was added. The list only suggests: staff retire each one themselves,
+and how long to keep an unused die is not set by RL One. Jobs run in the old system are not
+counted.
+
 ## Waiting on a decision
 
 - **Partitions outside the four layouts** (Trello card 121). RL One quotes partitions slotted or
@@ -4059,6 +4182,10 @@ the order and missing-proof filters. `apps/web/src/routes/_staff/despatches/inde
   when it is transferred to the site or when the customer reports using it (and then how use is
   recorded) is for the owner; until then a customer location's stock is invoiced only through a
   despatch that picks its pallets by hand.
+- **Telling the customer a pickup is ready.** Ready for pickup on a BOL tells RL's own staff and
+  gives a message to copy. The owner has approved emailing customers their quotes and our trucks'
+  proof of delivery, and nothing else; whether RL One should email the contact that a pickup is
+  ready, and from which address, is theirs to decide.
 
 ## Orders are followed, not looked up
 
@@ -4241,7 +4368,9 @@ a board receipt (`PCKt016`) is broken into pallets, each with a bin and a locati
   job and customer order that used the PO's sheets, as sheets, tracked trim or rack trim, what is
   left in stock and what went to trim: recall tracing from the PO on a load tag.
 - Held for jobs, minimums and re-order levels, the issue overage and Close out job work on the
-  totals as before. Rolls (one pallet record per roll) and finished-goods pallets are unchanged.
+  totals as before. Finished-goods pallets are unchanged. A roll is still one pallet record, but
+  keeps the PO it was received on too, so the trace works on a roll PO: its figures are pounds,
+  not sheets, and a return to stock is in the unit that was issued.
 - A finished pallet can be **split** (Pallets, the part page or the job page): some of its boxes
   go on a new pallet with the same job, location and cost, with `transfer_out`/`transfer_in`
   movements "Split pallet N" in its history, and both load tags print. It is still the stock its
@@ -4452,7 +4581,8 @@ orders@rlpackaging.ca like every email RL One sends.
 Why: the owner wants customers told their goods arrived, with the signature as proof, without
 sending photos of their dock or telling a customer about a problem before the office has
 spoken to them; carriers send their own paperwork. RL One sales orders have no contact of their
-own, so "the order's contact" is the contact on the item ordered (the spec's contact).
+own unless staff pick who placed them (**Ordered by**), so "the order's contact" is that person,
+else the contact on the item ordered (the spec's contact).
 Migration `20270210000556_proof_of_delivery_emails.sql`; `apps/server/src/despatch/ProofEmails.ts`,
 [transport.md](transport.md) ("Emailing the proof of delivery"), [email.md](email.md).
 
@@ -4587,3 +4717,21 @@ Why: the owner's page rule for supplier and customer documents (2026-12-29): "re
 smart". A board order printed at half size is hard to read on the mill's floor; full size over
 two or three pages is not. Code: `apps/web/src/components/purchasing/pdf/` and
 `apps/web/src/components/quotes/increases/pdf/`.
+
+## A delivery that went wrong stays open until it is dealt with
+
+**The old system** moves a trip as a whole from Drops Made to Drops Confirmed in the office. It has
+no place to say that one drop was short, damaged or refused, and the invoice goes out as raised.
+
+**RL One** keeps a delivery that was short, damaged, refused or not taken open until there is a
+customer return, a credit note, or someone says why nothing more is needed. Until then it is
+counted under "Deliveries with a problem", the customer's rep and whoever entered the order are
+told, and its invoice warns when it is looked at, issued or posted. The warning never stops the
+invoice: accounts may have good reason to send it. Carrier and pickup deliveries are recorded on
+the BOL by the office, with the customer signing on screen for a pickup. The empty pallets
+collected at a delivery go straight into stock at $0.
+
+Why: a full invoice for goods that never arrived costs a dispute and a credit later, and nobody in
+the office hears of it from the driver's phone alone. Migration
+`20270210072112_delivery_problems_and_pickup.sql`; [transport.md](transport.md) ("Deliveries with a
+problem").

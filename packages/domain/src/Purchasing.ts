@@ -1073,7 +1073,16 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   orderedSheets: Schema.Number,
   heldSheets: Schema.Number,
   issuedSheets: Schema.Number,
-  /** What to order: the needed sheets less those covered, rounded up. */
+  /**
+   * Free sheets of exactly this grade and size, left over from other jobs, that make up what is
+   * short: not stock sheets or trim, nor sheets a job higher on the list takes. Raising the PO
+   * holds them for the job; `holdFreeBoardForJob` does when nothing is left to order.
+   */
+  freeSheets: Schema.Int,
+  /**
+   * What to order: the needed sheets less those covered and `freeSheets`, rounded up. 0 when the
+   * free sheets cover the rest (within the supplier's tolerance): hold them instead.
+   */
   sheets: Schema.Int,
   /** Blanks those sheets are for (two a box for a two-piece box), for laying out stock sheets. */
   shortBlanks: Schema.Number,
@@ -1796,6 +1805,8 @@ export class PurchasingRpcs extends RpcGroup.make(
   /**
    * Jobs that need corrugated board sheets and are short of them, each with a proposed board
    * PO line (in full, or a top-up) and hints for the buyer (go-live questionnaire U1, U2).
+   * A job whose board is lying free in its own size is listed with 0 sheets to order until they
+   * are held for it.
    */
   Rpc.make("listJobBoardProposals", {
     payload: {
@@ -1816,7 +1827,8 @@ export class PurchasingRpcs extends RpcGroup.make(
   /**
    * Raises the board POs for the lines a buyer confirmed: one PO per supplier from the board
    * series, each line for its job at its component's sheet size (adding the board part of that
-   * grade and size when there is none). Refuses a job (or component) no longer short of board,
+   * grade and size when there is none). Free sheets of the job's own size that make up what is
+   * not ordered are held for it. Refuses a job (or component) no longer short of board,
    * a job and component on two lines, or a supplier that does not sell the grade.
    */
   Rpc.make("raiseJobBoardPurchaseOrders", {
@@ -1826,6 +1838,19 @@ export class PurchasingRpcs extends RpcGroup.make(
     },
     success: Schema.Array(PurchaseOrder),
     error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Holds the free sheets of a job component's own grade and size (`BoardProposal.freeSheets`)
+   * for the job, so it needs fewer bought, or none. Refused when there are none for it.
+   */
+  Rpc.make("holdFreeBoardForJob", {
+    payload: {
+      woNo: PositiveInt,
+      /** The proposal's component; defaults to 1. */
+      component: Schema.optionalKey(BoardComponent),
+    },
+    success: Schema.Struct({ sheets: Schema.Number }),
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   /** Bought-in components open kit jobs are short of, each with a proposed PO line. */
   Rpc.make("listKitPartProposals", {

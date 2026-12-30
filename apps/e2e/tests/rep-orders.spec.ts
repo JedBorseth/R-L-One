@@ -105,6 +105,28 @@ test("a sales rep sees their own orders and where production has got to, and eve
       .getByRole("radio", { name: "Everyone" })
       .click();
     await expect(user.getByRole("heading", { level: 2, name: "Orders this week" })).toBeVisible();
+
+    // A prospect they add is theirs, at the start of the pipeline.
+    const lead = testCode();
+    await user.goto("/customers");
+    await expect(user.getByRole("table")).toBeVisible({ timeout: 30_000 });
+    await user.getByRole("button", { name: "New customer" }).click();
+    const adding = user.getByRole("dialog", { name: "New customer" });
+    await expect(adding.getByRole("combobox", { name: "Rep" })).toContainText(repName);
+    await adding.getByLabel("Code", { exact: true }).fill(lead);
+    await adding.getByLabel("Name", { exact: true }).fill(`ZZ Lead ${lead}`);
+    await expect(adding.getByRole("combobox", { name: "Stage" })).toHaveCount(0);
+    await adding.getByRole("combobox", { name: "Type" }).click();
+    await user.getByRole("option", { name: "Prospect" }).click();
+    await expect(adding.getByRole("combobox", { name: "Stage" })).toHaveText("Lead");
+    await adding.getByRole("button", { name: "Add customer" }).click();
+    await expect(user).toHaveURL(new RegExp(`/customers/${lead}$`));
+    const saved = await rpc<{ repCode: string | null; pipelineStage: string | null }>(
+      user.request,
+      "getCustomer",
+      { code: lead },
+    );
+    expect([saved.repCode, saved.pipelineStage]).toEqual([rep, "lead"]);
   } finally {
     await context.close();
   }

@@ -28,8 +28,8 @@ import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
  * - with the customer's copy the phone drew attached: the signature, never the photo;
  * - by itself only when the outcome is "all good"; otherwise (or to send one again) from the
  *   BOL's "Email proof of delivery";
- * - to the delivery address's contact email, else the order's contact (the contact on the
- *   item ordered; a sales order carries none of its own), else nobody, which is recorded.
+ * - to the delivery address's contact email, else the order's contact (who ordered, else the
+ *   contact on the item ordered), else nobody, which is recorded.
  *
  * Every attempt is an `email_sends` row with `document_type` "despatch".
  */
@@ -39,12 +39,18 @@ export const PROOF_EMAIL_DOCUMENT = "despatch";
 
 /**
  * Where a despatch's proof of delivery is emailed, for a read over `despatch_notes d` joined to
- * `delivery_addresses da` on its delivery address: the address's contact email, else the
- * contact on the item of one of its lines.
+ * `delivery_addresses da` on its delivery address: the address's contact email, else that
+ * of who placed one of its orders, else the contact on the item of one of its lines.
  */
 const RECIPIENT = `
   coalesce(
     nullif(btrim(da.contact_email), ''),
+    (SELECT btrim(oct.email) FROM despatch_lines odl
+     JOIN sales_order_lines osol ON osol.id = odl.sales_order_line_id
+     JOIN sales_orders oso ON oso.order_no = osol.order_no
+     JOIN contacts oct ON oct.id = oso.contact_id
+     WHERE odl.despatch_no = d.despatch_no AND btrim(oct.email) <> ''
+     ORDER BY odl.id LIMIT 1),
     (SELECT btrim(rct.email) FROM despatch_lines rdl
      JOIN parts rp ON rp.id = rdl.part_id
      JOIN spec_versions rv ON rv.id = rp.spec_version_id

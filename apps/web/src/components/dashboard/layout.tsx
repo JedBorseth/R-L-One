@@ -44,6 +44,7 @@ import {
   type PanelId,
 } from "@/components/dashboard/views";
 import { WorkQueuesPanel } from "@/components/dashboard/work-queues";
+import { AtRiskPanel } from "@/components/production/at-risk";
 import { QuoteStats } from "@/components/quotes/quote-list";
 import type { Access } from "@/lib/access";
 import { cn } from "@/lib/utils";
@@ -286,6 +287,13 @@ export const PANELS: Record<PanelId, PanelDefinition> = {
     allowed: ({ user, canCall }) =>
       canSendForBoardDecision(user.permissions) && canCall("listBoardDecisions"),
     render: () => <BoardDecisionsSentBackPanel />,
+  },
+  atRisk: {
+    label: "At risk",
+    description: "Jobs planned to finish after they are due, and jobs already late",
+    size: "half",
+    allowed: ({ canCall }) => canCall("jobsAtRisk"),
+    render: ({ today }) => <AtRiskPanel today={today} />,
   },
 };
 

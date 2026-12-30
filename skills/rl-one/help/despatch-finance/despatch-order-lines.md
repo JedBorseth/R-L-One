@@ -38,15 +38,26 @@ that order alone with its lines ticked, so go straight to step 2.
    deliver somewhere else, tick **Move the order to this address** to ship there.
 7. **Delivery** shows the customer's usual terms. **Change** to set method, window, freight
    terms and call ahead for this BOL only.
+   When it goes by **Carrier**, **For the carrier's BOL** takes what the carrier's paperwork asks
+   for, all optional: **PRO number**, **Freight class**, **Declared value ($)** and **Bill freight
+   to** (a third party's name, address and account). No PRO number yet? Add it later with
+   [Change delivery](change-delivery-or-freight.md).
 8. Optional: **Gross weight (lb)**, **Net weight (lb)**, **Volume (ft³)**, **Pallets**, and a
    **Pallet breakdown** ("2 pallets of 500"); the groups must hold everything shipped, and each
    row needs both numbers.
-   When every item names the same pallet type, the dialog says what the empty pallets weigh.
+   The gross weight starts as an estimate from the items' blanks, their board grade's weight and
+   their pallets, and follows the quantities; type over it if you weighed the load, or clear it.
+   What the box holds goes on the BOL. It starts empty when a board grade has no weight
+   (Setup → Board grades) or an item is laminated; then, when every item names the same pallet
+   type, the dialog says what the empty pallets weigh.
    A line whose pallets are left blank counts the stock pallets it is taken from, on the BOL and
    in the pallet charge.
 9. **Notes**: anything particular to this BOL. The customer's standing instructions are shown
-   above it and print on every BOL anyway.
-10. Tick **Blind BOL** if it ships without our name ([blind BOL](blind-bol.md)).
+   above it and print on every BOL anyway. The order's own **special instructions** are shown too,
+   and print on this BOL.
+10. Tick **Blind BOL** if it ships without our name ([blind BOL](blind-bol.md)). It is ticked
+    already when the address is marked **Always ship blind**; untick it to ship this one with our
+    name.
 11. If freight is set up, check the freight line (**Change freight**, **Remove freight**).
 12. Click **Ship and invoice**. RL One says "BOL 600123 created" and "Invoice 500456 is
     waiting for accounting to issue", and opens the BOL in a side sheet with links to its

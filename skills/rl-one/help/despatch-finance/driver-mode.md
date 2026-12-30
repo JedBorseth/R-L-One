@@ -25,7 +25,7 @@ Manager and Admin but not Purchasing / Stores.
   of up to nine stops).
 - Each **stop**, in order: customer, address, who to ask for there (when the
   [delivery address](../sales/delivery-addresses.md) has a contact), PO, BOL, delivery window, ETA, pallets, the
-  customer's standing (delivery) instructions and, when the customer wants a call, **Call ahead** with
+  customer's standing (delivery) instructions, the order's own special instructions and, when the customer wants a call, **Call ahead** with
   the note and a tick for "called".
 - On each stop: **Navigate** (Google Maps to the stop), **Call** (rings its phone),
   **Deliver** and **Not delivered** ([a load that comes back](not-delivered.md)).
@@ -43,6 +43,7 @@ Manager and Admin but not Purchasing / Stores.
 1. Open RL One on the phone. Today's stops load.
 2. Tap **Navigate** to drive to the first stop. Call ahead if the stop says so and tick it.
 3. At the door, tap **Deliver** and [record the delivery](record-a-delivery.md).
+   Say how many arrived if it's short, and count any empty pallets you take back.
    If you can't drop it, tap **Not delivered** and say why.
 4. Tap **Next stop: …** and carry on. "All of today's stops are done." at the end.
 

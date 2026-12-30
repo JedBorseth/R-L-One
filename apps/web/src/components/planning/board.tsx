@@ -5,6 +5,8 @@ import {
   AlertTriangleIcon,
   CalendarClockIcon,
   CalendarDaysIcon,
+  CirclePauseIcon,
+  CirclePlayIcon,
   ExternalLinkIcon,
   InboxIcon,
   LockIcon,
@@ -14,7 +16,9 @@ import {
 } from "lucide-react";
 import { createContext, useContext } from "react";
 import { EmptyMessage } from "@/components/app/page";
+import { holdText } from "@/components/production/job-hold-text";
 import { stepSentence } from "@/components/production/job-step-text";
+import { NoSpeedFlag } from "@/components/production/no-speed";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,9 +37,11 @@ import {
   type BoardRow,
   checkDrop,
   type DropCheck,
+  machinesWithoutSpeed,
   type PlanItem,
 } from "./model";
 import { BoardCard, CardDetails } from "./op-card";
+import { grabCard } from "./sensors";
 
 /** A job picked out from its page (Open in Planning), and the step's machine and day. */
 export interface PlanningFocus {
@@ -66,15 +72,22 @@ export interface BoardContextValue {
   readonly operators: ReadonlyArray<ReferenceCode>;
   readonly crewBusy: boolean;
   /**
-   * Jobs whose cards are left off the board (they wait for stock on order). Their steps stay in
-   * the plan's hours and run order; each cell says how many it leaves out.
+   * Jobs whose cards are left off the board (they wait for stock on order, or are not ready to
+   * run). Their steps stay in the plan's hours and run order; each cell says how many it leaves out.
    */
   readonly hiddenJobs: ReadonlySet<number>;
+  /** Why they are left off: "waiting for stock on order". */
+  readonly hiddenWhy: string;
+  /** Asks why a job is held, or releases one that is; null when the user may not. */
+  readonly onHold: ((item: PlanItem) => void) | null;
   /** Resolves true once saved. Null when the user can't change a crew (`setMachineCrew`). */
   readonly onCrewChange:
     | ((machineCode: string, operatorCodes: ReadonlyArray<string>) => Promise<boolean>)
     | null;
 }
+
+/** A reason as the start of a tooltip: "Waiting for stock on order". */
+export const hiddenTitle = (why: string) => why.charAt(0).toUpperCase() + why.slice(1);
 
 export const BoardContext = createContext<BoardContextValue | null>(null);
 
@@ -288,6 +301,7 @@ function BoardRowView({
             )}
           </span>
           <LoadBar ratio={util} />
+          <NoSpeedFlag machines={machinesWithoutSpeed(row.machines, rowItems(row))} />
           <CrewSummary
             machineCode={row.code}
             crew={crew}
@@ -312,6 +326,9 @@ function BoardRowView({
     </tr>
   );
 }
+
+/** Every step a row holds, behind and in the days shown. */
+const rowItems = (row: BoardRow) => [...row.behind, ...row.cells.flatMap((c) => c.items)];
 
 function DayCell({
   row,
@@ -382,7 +399,7 @@ function CellCards({
   readonly row: BoardRow;
   readonly day: string | null;
 }) {
-  const { hiddenJobs } = useBoard();
+  const { hiddenJobs, hiddenWhy } = useBoard();
   const hidden = items.filter((i) => hiddenJobs.has(i.woNo));
   return (
     <>
@@ -394,7 +411,7 @@ function CellCards({
       {hidden.length > 0 && (
         <span
           data-hidden-steps={hidden.length}
-          title={`Waiting for stock on order: job ${[...new Set(hidden.map((i) => i.woNo))].join(", ")}`}
+          title={`${hiddenTitle(hiddenWhy)}: job ${[...new Set(hidden.map((i) => i.woNo))].join(", ")}`}
           className="text-muted-foreground rounded-md border border-dashed px-1.5 py-0.5 text-[10.5px] tabular"
         >
           {hidden.length} hidden · {hours(hidden.reduce((sum, i) => sum + i.estimatedHours, 0))}h
@@ -466,12 +483,13 @@ function DraggableCard({
             aria-label={[
               `Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${formatDate(item.plannedOn)}` : ""}`,
               stepSentence(item.step),
+              item.hold ? holdText(item.hold) : "",
             ]
               .filter(Boolean)
               .join(". ")}
             className={cn(
               "focus-visible:ring-ring/50 block w-full rounded-md text-left outline-none focus-visible:ring-[3px]",
-              board.canMove && "cursor-grab touch-none active:cursor-grabbing",
+              board.canMove && grabCard,
               drag.isDragging && "opacity-35",
             )}
           >
@@ -493,7 +511,7 @@ function DraggableCard({
 }
 
 export function CardMenu({ item }: { readonly item: PlanItem }) {
-  const { onToggleLock, onUnplan, onPickDate } = useBoard();
+  const { onToggleLock, onUnplan, onPickDate, onHold } = useBoard();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -522,6 +540,12 @@ export function CardMenu({ item }: { readonly item: PlanItem }) {
           <DropdownMenuItem onSelect={() => onToggleLock(item)}>
             {item.dateLocked ? <LockOpenIcon /> : <LockIcon />}
             {item.dateLocked ? "Unlock date" : "Lock date"}
+          </DropdownMenuItem>
+        )}
+        {onHold && (
+          <DropdownMenuItem onSelect={() => onHold(item)}>
+            {item.hold ? <CirclePlayIcon /> : <CirclePauseIcon />}
+            {item.hold ? "Release job" : "Put job on hold…"}
           </DropdownMenuItem>
         )}
         {onUnplan && (

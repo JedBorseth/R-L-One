@@ -49,6 +49,7 @@ interface StopSpec {
   readonly window?: string;
   readonly callAhead?: string | true;
   readonly instructions?: string;
+  readonly orderInstructions?: TripStopOnTrip["orderInstructions"];
   readonly restrictions?: TripStopOnTrip["restrictions"];
 }
 
@@ -69,10 +70,12 @@ const stops = (specs: ReadonlyArray<StopSpec>): Array<TripStopOnTrip> =>
     spots: x.pallets,
     spotsSet: false,
     weightLb: x.weightLb,
+    weightEstimated: false,
     calledAt: null,
     delivery: null,
     cameBack: null,
     restrictions: [...(x.restrictions ?? [])],
+    orderInstructions: x.orderInstructions ?? [],
     plannedTripNo: null,
     seq: i + 1,
     arriveAt: x.arriveAt,
@@ -96,6 +99,8 @@ const baseTrip = (over: Partial<Trip> & Pick<Trip, "tripNo" | "stops">): Trip =>
   pickups: [],
   spotsUsed: over.stops.reduce((n, x) => n + x.spots, 0),
   weightLb: over.stops.reduce((n, x) => n + (x.weightLb ?? 0), 0),
+  weightEstimated: false,
+  linesWithoutWeight: 0,
   stopsWithoutWeight: over.stops.filter((x) => x.weightLb === null).length,
   restrictionProblems: [],
   estimate: { leavesAt: "07:00", backAt: "11:45", totalKm: 86, lateStops: 0 },
@@ -303,6 +308,7 @@ const collection = (
   palletsSet: false,
   palletTypes: [],
   areaFt2: null,
+  weightLb: null,
   collectionStatus: "ready",
   otherTripNos: [],
   ...over,
@@ -337,6 +343,7 @@ const pickups: Array<TripPickup> = [
       }),
     ],
     pallets: 3,
+    weightLb: null,
     doneAt: null,
     arriveAt: "10:10",
     legKm: 9,
@@ -354,6 +361,7 @@ const pickups: Array<TripPickup> = [
     notes: "",
     collections: [],
     pallets: 6,
+    weightLb: null,
     doneAt: null,
     arriveAt: null,
     legKm: null,
@@ -371,6 +379,7 @@ const pickups: Array<TripPickup> = [
     notes: "Leave with reception; they sign the delivery slip in the envelope.",
     collections: [],
     pallets: 0,
+    weightLb: null,
     doneAt: null,
     arriveAt: "12:55",
     legKm: 4,
@@ -391,7 +400,9 @@ const plannedLines: Array<TripLine> = [
     dueOn: TRIP_DATE,
     quantity: 1000,
     pallets: 1,
+    weightLb: 640,
     worksOrderNo: 61200,
+    specialInstructions: "",
     restrictions: [],
     location: null,
   },
@@ -408,7 +419,9 @@ const plannedLines: Array<TripLine> = [
     dueOn: TRIP_DATE,
     quantity: 4000,
     pallets: 2,
+    weightLb: null,
     worksOrderNo: null,
+    specialInstructions: "",
     restrictions: [],
     location: null,
   },

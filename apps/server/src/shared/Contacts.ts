@@ -1,4 +1,9 @@
-import { PrintedAddress, type StaffUser, type StopDelivery } from "@rl-one/domain";
+import {
+  type OrderInstructions,
+  PrintedAddress,
+  type StaffUser,
+  type StopDelivery,
+} from "@rl-one/domain";
 
 /**
  * Customer contact details as `user` may see them. Staff without `contacts.view` (the shop
@@ -32,6 +37,12 @@ const PHONE = /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]\d{4}\b/g;
  */
 export const withoutContacts = (text: string): string =>
   text.replace(EMAIL, CONTACT_HIDDEN).replace(PHONE, CONTACT_HIDDEN);
+
+/** `withoutContacts`, over each order's special instructions. */
+export const instructionsWithoutContacts = (
+  instructions: ReadonlyArray<OrderInstructions>,
+): ReadonlyArray<OrderInstructions> =>
+  instructions.map((i) => ({ ...i, text: withoutContacts(i.text) }));
 
 /** A delivery record without who signed for it or where. */
 export const deliveryWithoutContacts = <D extends StopDelivery>(delivery: D): D => ({

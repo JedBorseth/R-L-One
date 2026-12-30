@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
@@ -101,4 +102,11 @@ test("asks before Escape or a click outside throws away a half-filled machine", 
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(discard).toHaveCount(0);
+});
+
+test("says which machines have no run speed", async ({ page }) => {
+  const code = await createTestMachine(page.request, { description: "ZZ speedless gluer" });
+  await page.goto("/setup/machines");
+  await expect(page.getByRole("row").filter({ hasText: code })).toContainText("No speed set");
+  await expect(page.getByRole("note", { name: "No speed set" })).toContainText(code);
 });

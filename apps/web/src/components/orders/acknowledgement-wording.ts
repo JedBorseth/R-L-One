@@ -120,6 +120,7 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
     `Order date: ${date(ack.orderDate)}`,
     `Your PO: ${ack.customerPo || `(${NO_PO_TEXT.toLowerCase()})`}` +
       (ack.quoteNos.length > 0 ? `   Our quote: ${ack.quoteNos.join(", ")}` : ""),
+    ...(ack.orderedBy ? [`Ordered by: ${ack.orderedBy}`] : []),
     `Ship date: ${ack.shipBy ? date(ack.shipBy) : "to be confirmed"}   Terms: ${termsText(ack)}`,
     "",
     "Ship to:",

@@ -1,4 +1,4 @@
-import { DeliveryOutcome, DriverDay, GeoPoint } from "@rl-one/domain";
+import { DeliveryCounts, DeliveryOutcome, DriverDay, GeoPoint } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
 
 /**
@@ -48,6 +48,8 @@ export const QueuedDelivery = Schema.Struct({
   outcome: DeliveryOutcome,
   receiverName: Schema.String,
   note: Schema.String,
+  /** What was counted; missing on a delivery queued by an older version. */
+  ...DeliveryCounts,
   location: Schema.NullOr(GeoPoint),
   /** ISO time it was signed. */
   capturedAt: Schema.String,

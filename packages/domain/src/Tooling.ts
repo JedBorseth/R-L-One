@@ -163,6 +163,11 @@ export class Tooling extends Schema.Class<Tooling>("Tooling")({
    * Null when no job has used it.
    */
   lastUsedOn: Schema.NullOr(IsoDate),
+  /**
+   * How many jobs have run with it: jobs (not cancelled) whose spec version names it that have a
+   * production booking or are complete.
+   */
+  jobsRun: NonNegativeInt,
   /** The tooling PO lines for it, newest first. */
   purchases: Schema.Array(ToolingPurchase),
   /**
@@ -331,6 +336,21 @@ export const ListToolingQuery = Schema.Struct({
   specNo: Schema.optionalKey(ItemNo),
   /** Only tools flagged as needing repair. */
   needsRepair: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Only tools of about this size, in sixteenths, the first two either way round: two sizes match
+   * the tool's own size or the inside length × width of an item that uses it; a third is that
+   * item's depth, so three match items only. Each may be `SPEC_SIZE_TOLERANCE_16THS` out.
+   */
+  size16ths: Schema.optionalKey(
+    Schema.Array(Sixteenths).check(Schema.isMinLength(2), Schema.isMaxLength(3)),
+  ),
+  /**
+   * Only tools to consider scrapping: no job has run with them for this many months (a tool never
+   * used counts from the day it was added) and no open order or job needs them.
+   */
+  unusedMonths: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 120 })),
+  ),
 });
 export type ListToolingQuery = typeof ListToolingQuery.Type;
 

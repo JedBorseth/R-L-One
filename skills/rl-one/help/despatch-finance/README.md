@@ -23,8 +23,9 @@ the customer on our own truck or a carrier, invoicing them, and the accounts wor
    the day's trips (by hand or with **Plan the day**), print the pick and drop lists and
    press **Truck has left** when it goes.
 4. **Delivery.** The driver opens **Driver mode** on their phone, and at each stop records who
-   received it, any problem and a signature. That becomes the BOL's proof of delivery. Goods
-   going by carrier get a signed BOL scanned in instead.
+   received it, any problem and a signature. That becomes the BOL's proof of delivery. For goods
+   going by carrier or picked up, the office uses **Record delivery** on the BOL. One that went
+   wrong is listed under **Deliveries with a problem** until it is dealt with.
 5. **Issue.** Accounts check the invoice (correct it with **Edit** while it is pending), print
    it, and **Issue** it. It goes into the current accounting period.
 6. **Post.** Once keyed into QuickBooks, accounts **Mark posted**, optionally downloading the
@@ -58,6 +59,9 @@ Shipping:
 - [Print a BOL](print-a-bol.md) and [send a blind BOL](blind-bol.md).
 - [Change delivery or freight](change-delivery-or-freight.md) and [cancel a BOL](cancel-a-bol.md).
 - [Proof of delivery](proof-of-delivery.md): the signed BOL or driver's receipt.
+- [Record a delivery from the office](record-delivery-from-the-office.md): a carrier's or a pickup.
+- [Customer pickups](customer-pickup.md): ready for pickup, and signing on screen.
+- [Deliveries with a problem](deliveries-with-a-problem.md): short, damaged or refused.
 - [Customer returns](customer-returns.md), [record one](record-a-customer-return.md),
   [credit one](credit-a-return.md).
 - [Delivery requirements](delivery-requirements.md): what's due; reschedule and note.
@@ -124,7 +128,8 @@ Setup and reports:
 - **Driver**: a setup record with the work email the driver signs in with.
 - **Driver mode**: the phone screen drivers use for their day.
 - **Proof of delivery (POD)**: the signed receipt or scan kept on the BOL.
-- **Outcome**: All good, Short, Damaged or Refused, recorded at the door.
+- **Outcome**: All good, Short, Damaged, Refused or Not delivered.
+- **Delivery problem**: a delivery that went wrong with no return, credit note or reason yet.
 - **Customer return**: goods sent back against a BOL, restocked or scrapped.
 - **Invoice statuses**: **To issue** (pending, still correctable), **Issued** (sent to the
   customer, waiting for QuickBooks), **Posted** (keyed into QuickBooks), **Void**.

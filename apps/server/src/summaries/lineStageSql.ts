@@ -1,3 +1,4 @@
+import { PROMISED_AHEAD } from "../production/boardPromises.ts";
 import { WHOLE_ITEM_PO } from "../production/outworkSql.ts";
 import { JOB_BOARD_PART } from "../production/rows.ts";
 import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
@@ -10,13 +11,15 @@ import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 
 /**
  * Job `w` can't start for want of board: none is here or issued to it, or it is cut from a
- * stock sheet there are none free of. (Any board still to come is missing, late or not, so
+ * stock sheet there are none left of for it, once the jobs promised it first have theirs. (Any board still to come is missing, late or not, so
  * `boardState`'s "today" doesn't matter.)
  */
 const BOARD_MISSING = `(CASE ${boardState("current_date")}
   WHEN 'to_order' THEN true WHEN 'ordered' THEN true WHEN 'late' THEN true
-  WHEN 'from_stock' THEN NOT EXISTS (
-    SELECT 1 FROM pallets fb
+  WHEN 'from_stock' THEN (
+    SELECT coalesce(sum(fb.quantity), 0) = 0
+           OR sum(fb.quantity) <= ${PROMISED_AHEAD(JOB_BOARD_PART)}
+    FROM pallets fb
     WHERE fb.part_id = ${JOB_BOARD_PART} AND fb.quantity > 0 AND fb.works_order_no IS NULL)
   ELSE false END)`;
 

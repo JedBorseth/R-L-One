@@ -9,7 +9,7 @@ import {
 } from "@rl-one/domain";
 import { restrictionLabels } from "@/components/customers/delivery-restrictions";
 import { TNUM } from "@/components/pdf/kit/text";
-import { tripRows } from "@/components/trips/trip-rows";
+import { tripRows, weightText } from "@/components/trips/trip-rows";
 import { formatDate, qty } from "@/lib/format";
 import {
   AddressBlock,
@@ -279,7 +279,7 @@ export function PickList({ s, sheet }: { readonly s: SheetStyles; readonly sheet
           {[
             plural(trip.stops.length, "drop"),
             plural(pallets, "pallet"),
-            `${qty(trip.weightLb)} lb`,
+            weightText(trip.weightLb, trip.weightEstimated),
             ...(trip.pickups.length > 0
               ? [`${plural(trip.pickups.length, "pick-up")} on the way`]
               : []),
@@ -401,6 +401,12 @@ export function DropList({ s, sheet }: { readonly s: SheetStyles; readonly sheet
                 {stop.restrictions.length > 0 && (
                   <Text>{stop.restrictions.map((r) => restrictionLabels[r]).join(", ")}</Text>
                 )}
+                {stop.orderInstructions.map((o) => (
+                  <Text key={o.orderNo} style={s.medium}>
+                    {stop.orderInstructions.length > 1 ? `${o.orderNo}: ` : ""}
+                    {o.text}
+                  </Text>
+                ))}
                 {stop.deliveryInstructions && (
                   <Text style={s.muted}>{stop.deliveryInstructions}</Text>
                 )}
@@ -413,7 +419,8 @@ export function DropList({ s, sheet }: { readonly s: SheetStyles; readonly sheet
                 {String(stop.pallets)}
               </Cell>
               <Cell s={s} width={w.lb} right style={TNUM}>
-                {stop.weightLb === null ? "—" : qty(stop.weightLb)}
+                <Text>{stop.weightLb === null ? "—" : qty(stop.weightLb)}</Text>
+                {stop.weightEstimated && <Text style={s.muted}>est.</Text>}
               </Cell>
               <Cell s={s} width={w.received} />
             </Row>
@@ -435,7 +442,7 @@ export function DropList({ s, sheet }: { readonly s: SheetStyles; readonly sheet
           plural(trip.stops.length, "drop"),
           ...(trip.pickups.length > 0 ? [plural(trip.pickups.length, "pick-up")] : []),
           `${trip.spotsUsed} pallet spaces`,
-          `${qty(trip.weightLb)} lb`,
+          weightText(trip.weightLb, trip.weightEstimated),
           ...(trip.notes ? [trip.notes] : []),
         ].join(" · ")}
       </Text>

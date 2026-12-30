@@ -418,6 +418,9 @@ export const RPC_PERMISSIONS = {
   completeWorksOrder: "production.edit",
   reopenWorksOrder: "production.edit",
   cancelWorksOrder: "production.edit",
+  // Holding a job stops the floor starting it: the planner's call.
+  holdWorksOrder: "production.edit",
+  releaseWorksOrder: "production.edit",
   // Close-out checks: what booking to stock is checked against, and reconciling a job in the
   // office (it issues, returns and books, so it is office production work).
   jobCheckFacts: "production.view",
@@ -542,6 +545,7 @@ export const RPC_PERMISSIONS = {
   // handlers also need `costs.view`. Accounting marks an invoice posted once it is keyed, as
   // for sales invoices.
   listUnallocatedReceipts: "purchasing.view",
+  listPurchaseVariances: "purchasing.view",
   allocatePurchaseInvoice: "purchasing.edit",
   removePurchaseInvoiceLine: "purchasing.edit",
   listPurchaseInvoices: "purchasing.view",
@@ -556,6 +560,7 @@ export const RPC_PERMISSIONS = {
   // Names jobs and specs only, no prices: anyone who sees Board to order's page may read it.
   listJobsWithoutBoard: "purchasing.view",
   raiseJobBoardPurchaseOrders: "purchasing.edit",
+  holdFreeBoardForJob: "purchasing.edit",
   // Kit part proposals carry what each part costs.
   listKitPartProposals: "costs.view",
   raiseKitPartPurchaseOrders: "purchasing.edit",
@@ -606,6 +611,10 @@ export const RPC_PERMISSIONS = {
   getJobTrim: "production.view",
   markRackTrim: "production.book",
   unmarkRackTrim: "production.book",
+  // A customer's own sheets for a labour-only job, taken in at goods in.
+  jobCustomerSheets: "production.view",
+  receiveCustomerSheets: "purchasing.edit",
+  removeCustomerSheets: "purchasing.edit",
   listStockMovements: "stock.view",
   pageStockMovements: "stock.view",
   stockValuation: "costs.view",
@@ -622,6 +631,7 @@ export const RPC_PERMISSIONS = {
   postStocktake: "stock.adjust",
   // Stock reports: the valuations are costs; the lists are quantities.
   materialStockList: "stock.view",
+  finishedStockCover: "stock.view",
   materialStockValuation: "costs.view",
   finishedStockValuation: "costs.view",
   customerStockStatus: "stock.view",
@@ -799,6 +809,11 @@ export const RPC_PERMISSIONS = {
   recordDelivery: "signedIn",
   recordNotDelivered: "signedIn",
   changeDelivery: "signedIn",
+  // What a carrier delivered or a customer picked up, entered by the office.
+  recordDeliveryWithoutTrip: "despatch.edit",
+  setReadyForPickup: "despatch.edit",
+  // Whoever deals with a delivery that went wrong: despatch, the order desk or accounts.
+  resolveDeliveryProblem: ["despatch.edit", "orders.edit", "invoices.issue"],
   markStopCalled: "signedIn",
   confirmCollection: "signedIn",
   markQuickStopDone: "signedIn",
@@ -918,6 +933,7 @@ export const RPC_PERMISSIONS = {
   // The operations brief: each section is null for staff without its `view` permission
   // (`BRIEF_PERMISSIONS`). No money or contact details.
   operationsBrief: "signedIn",
+  jobsAtRisk: "production.view",
   jobBoardStatus: "production.view",
   listJobsWithoutRoute: "production.view",
   // Quantities, dates and who supplies: no prices or supplier contacts.

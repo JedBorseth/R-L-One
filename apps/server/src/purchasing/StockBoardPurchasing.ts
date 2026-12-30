@@ -244,7 +244,7 @@ export class StockBoardPurchasing extends Context.Service<
                  p.standard_order_supplier_code AS "standardOrderSupplierCode"
           FROM parts p
           JOIN materials m ON m.id = p.material_id
-          ${partFigures(sql)}
+          ${partFigures(sql, [])}
           -- The newest order's newest line. Aggregated, not ORDER BY … LIMIT 1: for that Postgres
           -- walks every purchase order, newest first, looking for one of this sheet's, and a
           -- sheet never ordered makes it read them all.

@@ -185,6 +185,17 @@ export const reorderJobOperationsAtom = RlOneClient.mutation("reorderJobOperatio
 /** Re-planning a job's dates and cancelling it, from its page. */
 export const replanWorksOrderAtom = RlOneClient.mutation("replanWorksOrder");
 export const cancelWorksOrderAtom = RlOneClient.mutation("cancelWorksOrder");
+/** A job on hold can't be started on the tablets until it is released. */
+export const holdWorksOrderAtom = RlOneClient.mutation("holdWorksOrder");
+export const releaseWorksOrderAtom = RlOneClient.mutation("releaseWorksOrder");
+
+/** Jobs that are late, or will be as planned (the At risk panel). */
+export const jobsAtRiskQuery = (today: string) =>
+  RlOneClient.query(
+    "jobsAtRisk",
+    { asOf: today as IsoDate },
+    { reactivityKeys: [productionKey], staleTime: "15 seconds" },
+  );
 
 /** What the job sheet prints for one job. */
 export const jobSheetQuery = (woNo: number) =>
@@ -211,3 +222,9 @@ export const planSuggestionsQuery = (woNo?: number) =>
     reactivityKeys: [productionKey, calendarKey, machinesKey, planningSettingsKey],
   });
 export const acceptPlanSuggestionsAtom = RlOneClient.mutation("acceptPlanSuggestions");
+
+/** A labour-only job's receipts of the customer's own sheets. */
+export const jobCustomerSheetsAtom = (woNo: number) =>
+  RlOneClient.query("jobCustomerSheets", { woNo }, { reactivityKeys: [productionKey] });
+export const receiveCustomerSheetsAtom = RlOneClient.mutation("receiveCustomerSheets");
+export const removeCustomerSheetsAtom = RlOneClient.mutation("removeCustomerSheets");

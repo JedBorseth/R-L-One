@@ -30,7 +30,8 @@ kind of problem. Press **Change** to pick:
 - **People**: type a name or email and press **Add**. They must have signed in to RL One once.
 - **Everyone with the role**: tick roles, such as Purchasing / Stores for board problems.
 
-With nobody set for a kind, the **managers** are alerted, so nothing goes unheard. Someone whose
+With nobody set for a kind, everyone with the **Admin**, **Manager** or **Production / Planning**
+role is alerted, so nothing goes unheard. Someone whose
 roles can't open jobs is never alerted.
 
 Suggested to start: Board → Purchasing; Die and Print plate → whoever handles tooling; Machine →
@@ -84,7 +85,8 @@ too. A fixed problem can't be answered again.
   (Overview, Production, Shop floor and Purchasing dashboards; not for read-only staff).
 - **The job's page**: "Problems from the shop floor", with each photo. The photo is also in the
   job's **Documents**.
-- **Notification settings**: "Problems on the shop floor" is its own row, to turn the push off.
+- **Notification settings**: the **Problems** row turns the push off (for problems with
+  deliveries too).
 
 ## Good to know
 

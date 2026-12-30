@@ -289,6 +289,11 @@ layer(TestLive)("operations brief", (it) => {
           nextMachineCode: b,
           plannedOn: addDays(PAST, 2),
         });
+        // So does the At risk panel.
+        const risk = yield* RpcTest.makeClient(BriefRpcs).pipe(
+          Effect.flatMap((client) => client.jobsAtRisk({ asOf: PAST })),
+        );
+        expect(risk.overdue).toEqual(overdue);
         // The Production list's "Late" says the same.
         const production = yield* RpcTest.makeClient(ProductionRpcs);
         expect((yield* production.worksOrderCounts({ asOf: PAST })).late).toBe(2);
@@ -347,6 +352,13 @@ layer(TestLive)("operations brief", (it) => {
         expect(ahead[1]).toMatchObject({ lastMachineCode: b, dueOn: due, specNo: late.specNo });
         expect(finishingLate.rows[2]).toMatchObject({ woNo: overdue.woNo, daysAfterDue: 100_001 });
         expect(finishingLate.count).toBeGreaterThanOrEqual(3);
+
+        // The At risk panel has the same rows, with the job already overdue in its own list only.
+        const risk = yield* RpcTest.makeClient(BriefRpcs).pipe(
+          Effect.flatMap((client) => client.jobsAtRisk({ asOf: FUTURE })),
+        );
+        expect(risk.willBeLate).toEqual({ count: ahead.length, rows: ahead });
+        expect(risk.willBeLate.rows.map((r) => r.woNo)).not.toContain(overdue.woNo);
       }),
     ),
   );

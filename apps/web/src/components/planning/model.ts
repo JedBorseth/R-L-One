@@ -1,10 +1,14 @@
 import {
+  type IsoDate,
   type JobBoard,
+  type JobBoardStatus,
+  type JobHold,
   type JobSample,
   type JobStep,
   keptAlternates,
   type Machine,
   type MachineSchedule,
+  type PlanMove,
   type ScheduledOperation,
   type SheetMisfit,
   type SheetSize,
@@ -50,6 +54,10 @@ export interface PlanItem {
   readonly step?: JobStep | undefined;
   /** The sample the job makes; null or absent for every other job. */
   readonly sample?: JobSample | null | undefined;
+  /** Why the job is on hold; null or absent when it is not. */
+  readonly hold?: JobHold | null | undefined;
+  /** Blanks per hour the step is planned at; 0 when none is set. */
+  readonly runSpeed?: number | undefined;
   /** The job's board sheet; null when the spec does not say. */
   readonly sheet: SheetSize | null;
   /** How the sheet is outside its machine's limits; empty when it fits. */
@@ -148,6 +156,8 @@ export const fromScheduled = (op: ScheduledOperation): PlanItem => ({
   previousMachineCode: op.previousMachineCode,
   previousPlannedOn: op.previousPlannedOn,
   sample: op.sample,
+  hold: op.hold,
+  runSpeed: op.runSpeed,
   step: op.step,
   sheet: sheetOf(op),
   misfits: [],
@@ -183,10 +193,13 @@ export const fromUnplanned = (op: UnplannedOperation): PlanItem => ({
   previousMachineCode: op.previousMachineCode,
   previousPlannedOn: op.previousPlannedOn,
   sample: op.sample,
+  hold: op.hold,
+  runSpeed: op.runSpeed,
   step: op.step,
   sheet: sheetOf(op),
   misfits: [],
   fitsOn: [],
+  board: op.board ?? null,
   flagIds: op.flagIds,
 });
 
@@ -709,3 +722,168 @@ export const fitWarning = (item: Pick<PlanItem, "machineCode" | "sheet" | "misfi
           ? `It fits ${item.fitsOn.join(", ")}.`
           : "No other machine for this work takes it."
       }`;
+
+/* ------------------------------------------------------------------------------------------ */
+/* No speed set                                                                                */
+
+/** Work whose run takes no time in the plan, because its step has no run speed. */
+export interface NoSpeedWork {
+  readonly machineCode: string;
+  readonly steps: number;
+}
+
+/**
+ * Whether a step's run counts no hours: machines brought over from the old system have no speed
+ * until someone sets it. A step with nothing left to run is no worse for it.
+ */
+export const hasNoSpeed = (item: Pick<PlanItem, "runSpeed" | "remainingQty">): boolean =>
+  item.runSpeed !== undefined && item.runSpeed <= 0 && item.remainingQty > 0;
+
+/** Of a line's machines, those with no run speed, or with planned work that has none. */
+export const machinesWithoutSpeed = (
+  machines: ReadonlyArray<Machine>,
+  items: ReadonlyArray<PlanItem>,
+): ReadonlyArray<string> => [
+  ...new Set([
+    ...machines.filter((m) => m.active && m.runSpeed <= 0).map((m) => m.code),
+    ...noSpeedWork(items).map((w) => w.machineCode),
+  ]),
+];
+
+/** The machines with such work, most steps first. */
+export function noSpeedWork(
+  items: ReadonlyArray<Pick<PlanItem, "machineCode" | "runSpeed" | "remainingQty">>,
+): ReadonlyArray<NoSpeedWork> {
+  const steps = new Map<string, number>();
+  for (const item of items) {
+    if (hasNoSpeed(item)) steps.set(item.machineCode, (steps.get(item.machineCode) ?? 0) + 1);
+  }
+  return [...steps]
+    .map(([machineCode, n]) => ({ machineCode, steps: n }))
+    .sort((a, b) => b.steps - a.steps || a.machineCode.localeCompare(b.machineCode));
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Ready to run                                                                                */
+
+/**
+ * Whether a job could run now, as far as RL One knows: not on hold, its board issued, held or
+ * free in stock (or it needs none), and no die, plates or ink still to come or to repair.
+ * `status` is absent for a job with nothing to watch.
+ */
+export const readyToRun = (
+  job: Pick<PlanItem, "hold" | "board">,
+  status: Pick<JobBoardStatus, "tooling" | "ink"> | undefined,
+): boolean =>
+  !job.hold &&
+  (job.board == null || job.board.inStock) &&
+  (status === undefined || (status.tooling.length === 0 && status.ink.length === 0));
+
+/* ------------------------------------------------------------------------------------------ */
+/* Moving several steps at once                                                                */
+
+/** The planning lines: machines that carry their own work, with those planned on them. */
+export const planningLines = (
+  machines: ReadonlyArray<Machine>,
+): ReadonlyArray<Pick<BoardRow, "code" | "description" | "machines">> =>
+  machines
+    .filter((m) => m.active && m.planningResourceCode === null)
+    .sort((a, b) => a.planningSeq - b.planningSeq || a.code.localeCompare(b.code))
+    .map((m) => ({
+      code: m.code,
+      description: m.description,
+      machines: machinesOf(m.code, machines),
+    }));
+
+/** Steps still to do on a planning line from a day on, in the order they run. */
+export const stepsOnLine = (
+  schedule: MachineSchedule,
+  line: string,
+  from: string,
+  machines: ReadonlyArray<Machine>,
+): ReadonlyArray<PlanItem> => {
+  const byCode = new Map(machines.map((m) => [m.code, m]));
+  return schedule.operations
+    .filter(
+      (op) =>
+        op.completedAt === null &&
+        op.plannedOn >= from &&
+        resourceOf(op.machineCode, byCode) === line,
+    )
+    .map(fromScheduled)
+    .sort((a, b) => (a.plannedOn ?? "").localeCompare(b.plannedOn ?? "") || runOrder(a, b));
+};
+
+/** Which day each step goes to: as it is, all on one, or each so many working days later. */
+export type BulkDay =
+  | { readonly kind: "keep" }
+  | { readonly kind: "on"; readonly day: string }
+  | { readonly kind: "later"; readonly workingDays: number };
+
+/**
+ * `day` moved on by `count` of the line's normal working days (catch-up days left out). Past the
+ * days the schedule holds, Monday to Friday count.
+ */
+export function workingDaysLater(
+  schedule: Pick<MachineSchedule, "days">,
+  line: string,
+  day: string,
+  count: number,
+): string {
+  const works = new Map(
+    schedule.days
+      .filter((d) => d.machineCode === line)
+      .map((d) => [d.day as string, d.capacityHours > 0 && !d.catchUp]),
+  );
+  let at = day;
+  // A line with no working days at all still ends, a year out.
+  for (let left = count, tries = 0; left > 0 && tries < 366; tries++) {
+    at = addDays(at, 1);
+    if (works.get(at) ?? !isWeekend(at)) left -= 1;
+  }
+  return at;
+}
+
+/**
+ * The moves that put `items` on `line` (null: each stays on its machine) and on their new days,
+ * in the order they run now, so they keep it at the end of each day. A step that would not move
+ * is left out. Every item must pass `checkDrop` for the line.
+ */
+export function bulkMoves(input: {
+  readonly items: ReadonlyArray<PlanItem>;
+  readonly line: Pick<BoardRow, "code" | "machines"> | null;
+  readonly day: BulkDay;
+  readonly schedule: Pick<MachineSchedule, "days">;
+  readonly machines: ReadonlyArray<Machine>;
+}): ReadonlyArray<PlanMove> {
+  const byCode = new Map(input.machines.map((m) => [m.code, m]));
+  return input.items.flatMap((item): ReadonlyArray<PlanMove> => {
+    if (item.plannedOn === null) return [];
+    const check =
+      input.line === null
+        ? ({ ok: true, machineCode: item.machineCode } as const)
+        : checkDrop(item, input.line, byCode);
+    if (!check.ok) return [];
+    const plannedOn =
+      input.day.kind === "keep"
+        ? item.plannedOn
+        : input.day.kind === "on"
+          ? input.day.day
+          : workingDaysLater(
+              input.schedule,
+              resourceOf(check.machineCode, byCode),
+              item.plannedOn,
+              input.day.workingDays,
+            );
+    const newMachine = check.machineCode !== item.machineCode;
+    if (!newMachine && plannedOn === item.plannedOn) return [];
+    return [
+      {
+        operationId: item.operationId,
+        plannedOn: plannedOn as IsoDate,
+        ...(newMachine ? { machineCode: check.machineCode } : {}),
+        was: { plannedOn: item.plannedOn as IsoDate, machineCode: item.machineCode },
+      },
+    ];
+  });
+}

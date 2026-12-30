@@ -67,8 +67,8 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   },
   delivery_addresses: {
     open: fields(`
-      id customer_code number name is_default trade_delivery delivery_restrictions delivery_code
-      zone_code active tax_code short_name
+      id customer_code number name is_default trade_delivery always_blind delivery_restrictions
+      delivery_code zone_code active tax_code short_name
     `),
     contact: fields(`
       address_lines postcode phone city region country latitude longitude contact_name
@@ -200,6 +200,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       price_hold_by
     `),
     price: fields("price_hold_reason"),
+    contact: fields("contact_id"),
     never: fields("ack_sent_digest"),
   },
   order_line_price_changes: {
@@ -234,7 +235,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       wo_no sales_order_line_id part_id quantity due_on status job_notes special_requirements
       job_sheet_printed_at completed_at created_by kit_wo_no completion_reason auto_completed
       board_required_on board_no_overage board_overage_pct spec_sample_id
-      board_issue_completed_at job_sheet_void_note roll_waste_ft
+      board_issue_completed_at job_sheet_void_note roll_waste_ft held_at held_by hold_reason
     `),
     cost: fields("unit_cost"),
   },
@@ -306,9 +307,11 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       despatch_no customer_code delivery_address_id despatch_date narrative haulier status
       created_by blind gross_weight net_weight volume delivery_method delivery_window
       freight_terms call_ahead call_ahead_note pallet_count pallet_groups freight_method
-      freight_description freight_invoice_line_id
+      freight_description freight_invoice_line_id pro_number freight_class declared_value
+      ready_for_pickup_at ready_for_pickup_by
     `),
     price: fields("freight_amount"),
+    contact: fields("freight_bill_to"),
   },
   despatch_lines: {
     open: fields(`

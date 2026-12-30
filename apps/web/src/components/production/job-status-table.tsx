@@ -479,7 +479,13 @@ export function JobStatusTable({
                         {inHouse(op.operationCode ?? dash)}
                       </Cell>
                       <Cell col="speed" className="text-right tabular">
-                        {inHouse(`${formatInteger(op.runSpeed)}/h`)}
+                        {inHouse(
+                          op.runSpeed > 0 || done ? (
+                            `${formatInteger(op.runSpeed)}/h`
+                          ) : (
+                            <span className="text-warning-ink font-medium">No speed set</span>
+                          ),
+                        )}
                       </Cell>
                       <Cell col="setup" className="text-right tabular">
                         {inHouse(`${op.setupMinutes} min`)}

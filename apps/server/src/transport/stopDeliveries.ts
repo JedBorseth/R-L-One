@@ -1,4 +1,10 @@
-import { DeliveryOutcome, PastDelivery, type StopDelivery } from "@rl-one/domain";
+import {
+  CollectedPallets,
+  DeliveryOutcome,
+  PastDelivery,
+  ShortLine,
+  type StopDelivery,
+} from "@rl-one/domain";
 import * as Schema from "effect/Schema";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 
@@ -11,7 +17,8 @@ export const DELIVERY_COLUMNS = `
   sd.receiver_name AS "deliveryReceiver", sd.note AS "deliveryNote",
   sd.latitude::float8 AS "deliveryLat", sd.longitude::float8 AS "deliveryLng",
   sd.captured_at AS "deliveryCapturedAt", sd.recorded_at AS "deliveryRecordedAt",
-  sdu.name AS "deliveryRecordedBy", sd.recorded_by AS "deliveryRecordedById"`;
+  sdu.name AS "deliveryRecordedBy", sd.recorded_by AS "deliveryRecordedById",
+  sd.short_lines AS "deliveryShortLines", sd.empty_pallets AS "deliveryEmptyPallets"`;
 
 export const DELIVERY_JOIN = `
   LEFT JOIN stop_deliveries sd ON sd.despatch_no = d.despatch_no
@@ -24,11 +31,11 @@ export const DELIVERY_JOIN = `
 export const STOP_DELIVERY_JOIN = `
   LEFT JOIN LATERAL (
     SELECT h.trip_no, h.outcome, h.receiver_name, h.note, h.latitude, h.longitude, h.captured_at,
-           h.recorded_at, h.recorded_by
+           h.recorded_at, h.recorded_by, h.short_lines, h.empty_pallets
     FROM delivery_history h WHERE h.id = ts.not_delivered_id
     UNION ALL
     SELECT s.trip_no, s.outcome, s.receiver_name, s.note, s.latitude, s.longitude, s.captured_at,
-           s.recorded_at, s.recorded_by
+           s.recorded_at, s.recorded_by, s.short_lines, s.empty_pallets
     FROM stop_deliveries s
     WHERE s.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL
   ) sd ON true
@@ -63,6 +70,8 @@ export const DeliveryFields = {
   deliveryRecordedAt: Schema.NullOr(Schema.Date),
   deliveryRecordedBy: Schema.NullOr(Schema.String),
   deliveryRecordedById: Schema.NullOr(Schema.String),
+  deliveryShortLines: Schema.NullOr(Schema.Array(ShortLine)),
+  deliveryEmptyPallets: Schema.NullOr(Schema.Array(CollectedPallets)),
 };
 
 type DeliveryRow = {
@@ -85,6 +94,8 @@ export const deliveryOf = (row: DeliveryRow): StopDelivery | null =>
         recordedAt: row.deliveryRecordedAt,
         recordedBy: row.deliveryRecordedBy,
         recordedById: row.deliveryRecordedById,
+        shortLines: row.deliveryShortLines ?? [],
+        emptyPallets: row.deliveryEmptyPallets ?? [],
       };
 
 /** `cameBackSql`'s row `cb` as a `StopDelivery` in JSON, null without one. */
@@ -105,6 +116,7 @@ const PAST = `
          END AS location,
          h.captured_at AS "capturedAt", h.recorded_at AS "recordedAt", hu.name AS "recordedBy",
          h.recorded_by AS "recordedById", h.replaced_at AS "replacedAt", hr.name AS "replacedBy",
+         h.short_lines AS "shortLines", h.empty_pallets AS "emptyPallets",
          h.replaced_reason AS "replacedReason", h.size_bytes IS NOT NULL AS "hasReceipt"
   FROM delivery_history h
   LEFT JOIN auth_user hu ON hu.id = h.recorded_by

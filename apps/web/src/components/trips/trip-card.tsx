@@ -34,6 +34,7 @@ import { RowCommentsButton } from "@/components/comments/comments-button";
 import { ConfirmButton } from "@/components/confirm";
 import { restrictionLabels } from "@/components/customers/delivery-address-dialog";
 import { NotDeliveredButton } from "@/components/delivery/delivery-record-dialogs";
+import { instructionsOf, OrderInstructionsText } from "@/components/delivery/order-instructions";
 import { ShipButton, ShippedMark } from "@/components/despatch/ship-line-dialog";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
@@ -46,6 +47,7 @@ import {
   tripRows,
 } from "@/components/trips/collection-stop";
 import { leaveProblems, TripLeaveCheck } from "@/components/trips/trip-leave-check";
+import { weightText } from "@/components/trips/trip-rows";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -99,7 +101,7 @@ export function StopSummary({
           {stop.spots} spot{stop.spots === 1 ? "" : "s"}
         </span>
         <span className="tabular">
-          {stop.weightLb === null ? "no weight" : `${qty(stop.weightLb)} lb`}
+          {stop.weightLb === null ? "no weight" : weightText(stop.weightLb, stop.weightEstimated)}
         </span>
         {!stop.location && can("contacts.view") && (
           <span className="text-warning-foreground inline-flex items-center gap-1">
@@ -120,6 +122,10 @@ export function StopSummary({
         )}
         {stop.delivery?.outcome === "not_delivered" && <span>{stop.delivery.note}</span>}
       </p>
+      <OrderInstructionsText
+        instructions={stop.orderInstructions}
+        className="text-info-ink text-xs"
+      />
     </div>
   );
 }
@@ -359,12 +365,26 @@ export function TripCard({
           of={truckPallets(trip)}
           unit=""
         />
-        <LoadMeter label="Weight" used={trip.weightLb} of={trip.maxWeightLb} unit="lb" />
+        <LoadMeter
+          label={trip.weightEstimated ? "Weight (estimated)" : "Weight"}
+          used={trip.weightLb}
+          of={trip.maxWeightLb}
+          unit="lb"
+        />
       </div>
-      {trip.stopsWithoutWeight > 0 && (
+      {(trip.stopsWithoutWeight > 0 || trip.linesWithoutWeight > 0) && (
         <p className="text-muted-foreground text-xs">
-          {trip.stopsWithoutWeight} stop{trip.stopsWithoutWeight === 1 ? " has" : "s have"} no
-          weight recorded.
+          {[
+            ...(trip.stopsWithoutWeight > 0
+              ? [`${trip.stopsWithoutWeight} stop${trip.stopsWithoutWeight === 1 ? "" : "s"}`]
+              : []),
+            ...(trip.linesWithoutWeight > 0
+              ? [`${trip.linesWithoutWeight} line${trip.linesWithoutWeight === 1 ? "" : "s"}`]
+              : []),
+          ].join(" and ")}{" "}
+          {trip.stopsWithoutWeight + trip.linesWithoutWeight === 1 ? "has" : "have"} no weight and{" "}
+          {trip.stopsWithoutWeight + trip.linesWithoutWeight === 1 ? "counts" : "count"} as nothing.
+          A board grade's weight is set in Setup &gt; Board grades.
         </p>
       )}
       {trip.restrictionProblems.length > 0 && (
@@ -704,10 +724,17 @@ export function PlannedLineSummary({ line }: { readonly line: TripLine }) {
         <span className="tabular">
           {line.pallets} pallet{line.pallets === 1 ? "" : "s"}
         </span>
+        <span className="tabular">
+          {line.weightLb === null ? "no weight" : weightText(line.weightLb, true)}
+        </span>
         {line.restrictions.map((r) => (
           <span key={r}>{restrictionLabels[r]}</span>
         ))}
       </p>
+      <OrderInstructionsText
+        instructions={instructionsOf([line])}
+        className="text-info-ink text-xs"
+      />
     </div>
   );
 }

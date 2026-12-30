@@ -28,7 +28,7 @@ Value, Last ordered.
    offered: it never orders. Once there are lines, remove them to pick another customer.
 2. **Customer PO**: their purchase order number. If the customer already has an order with it, a
    warning links to that order, so the same PO isn't entered twice. You can still save: one PO is
-   sometimes two orders.
+   sometimes two orders. **Ordered by** (optional) is which of their contacts placed it.
 3. **Order date**: today by default. Prices are as of this date, and new lines are due from it.
 4. **Deliver to**: starts as the customer's default delivery address, else the billing
    (account) address. Each choice shows its street and town; pick another of its delivery addresses if needed (the pin button beside
@@ -81,7 +81,8 @@ price choice to make. It shows:
   reference**, **Description on documents**.
 - For a kit: **Use component stock on hand before making more**.
 - **Board required**: when the board is wanted (empty: the job's first planned step).
-- With `purchasing.edit`: **Order the board now** raises the job's board PO with the order;
+- With `purchasing.edit`: **Order the board now** raises the job's board PO with the order
+  (free sheets of the job's own size are held for it instead of bought);
   **Raise the supplier PO now** for a bought-in item.
 - **Send for a board decision**: lets purchasing choose stock sheets or an order.
 - **Call-offs**: see [Schedule call-offs](call-offs.md).

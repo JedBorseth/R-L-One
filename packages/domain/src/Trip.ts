@@ -15,7 +15,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { DeliveryRestriction } from "./Customer.ts";
-import { DeliveryWindow, StopDelivery } from "./Delivery.ts";
+import { DeliveryWindow, OrderInstructions, StopDelivery } from "./Delivery.ts";
 import { GeoPoint, type MapStop, mapsRouteUrls } from "./Geo.ts";
 import { TimeOfDay, TransportCode } from "./Transport.ts";
 
@@ -43,6 +43,15 @@ export const TRIP_STATUS_LABELS: Record<TripStatus, string> = {
   done: "Done",
 };
 
+/** A BOL line as the driver sees it: what it is and how many were shipped. */
+export const StopLine = Schema.Struct({
+  despatchLineId: RowId,
+  partNo: Schema.String,
+  description: Schema.String,
+  quantity: Schema.Number,
+});
+export type StopLine = typeof StopLine.Type;
+
 /**
  * A despatch as a stop, on a trip or waiting for one. Staff without `contacts.view` get the
  * address with its name only, no location, and the notes without phone numbers or emails.
@@ -61,14 +70,21 @@ export const TripStop = Schema.Struct({
   callAhead: Schema.Boolean,
   callAheadNote: Schema.String,
   deliveryInstructions: Schema.String,
+  /** The special instructions of the orders on the BOL. */
+  orderInstructions: Schema.Array(OrderInstructions),
   /** Pallets on the despatch. */
   pallets: Schema.Int,
   /** Floor spots it takes: set by hand on the trip, or its pallet count. */
   spots: Schema.Int,
   /** The spots were set by hand. */
   spotsSet: Schema.Boolean,
-  /** Gross weight in lb; null when the despatch has none recorded. */
+  /**
+   * Gross weight in lb: what the BOL records, else an estimate from its lines (docs/transport.md,
+   * "Estimated weights"); null when there is neither.
+   */
   weightLb: Schema.NullOr(Schema.Number),
+  /** `weightLb` is the estimate: the BOL records none. */
+  weightEstimated: Schema.Boolean,
   /** When the customer was called ahead; null until then. */
   calledAt: Schema.NullOr(Schema.Date),
   /** The driver's record of the delivery; null until it is delivered. */
@@ -82,6 +98,11 @@ export const TripStop = Schema.Struct({
   restrictions: Schema.Array(DeliveryRestriction),
   /** A planned trip one of its order lines was planned onto; null when none was. */
   plannedTripNo: Schema.NullOr(Schema.Int),
+  /**
+   * What is on the BOL, to say at the door which line came up short. Missing on a day a phone
+   * kept from an older version.
+   */
+  lines: Schema.optionalKey(Schema.Array(StopLine)),
 });
 export type TripStop = typeof TripStop.Type;
 
@@ -107,7 +128,11 @@ export const TripLine = Schema.Struct({
   quantity: Schema.Number,
   /** Pallets it should take: the quantity over the spec's pallet quantity, at least one. */
   pallets: Schema.Int,
+  /** Estimated gross weight in lb, pallets included; null when the item's board has no weight. */
+  weightLb: Schema.NullOr(Schema.Number),
   worksOrderNo: Schema.NullOr(RowId),
+  /** The order's special instructions; "" when it has none. */
+  specialInstructions: Schema.String,
   restrictions: Schema.Array(DeliveryRestriction),
   /** Where it goes on the map, as a stop's `location`; null when the address is not on it. */
   location: Schema.NullOr(GeoPoint),
@@ -195,6 +220,8 @@ export const TripPickup = Schema.Struct({
   collections: Schema.Array(TripCollection),
   /** Pallets it picks up (a quick drop-off: drops off). */
   pallets: Schema.Int,
+  /** Estimated lb of what it collects; null when any of it is unknown, and at a quick stop. */
+  weightLb: Schema.NullOr(Schema.Number),
   /** When a quick stop was ticked done; null until then (and for a collection stop). */
   doneAt: Schema.NullOr(Schema.Date),
   /** Estimated arrival, HH:MM; null without a location or the plant's. */
@@ -229,9 +256,14 @@ export const Trip = Schema.Struct({
    * leaves, less each drop and plus each pick-up along the way.
    */
   spotsUsed: Schema.Int,
+  /** Weight in lb where the truck is heaviest, counted along the way as `spotsUsed` is. */
   weightLb: Schema.Number,
-  /** Stops with no weight recorded, so `weightLb` may be short. */
+  /** Some of `weightLb` is estimated, not a weight recorded on a BOL. */
+  weightEstimated: Schema.Boolean,
+  /** Stops with no weight, recorded or estimated, so `weightLb` may be short. */
   stopsWithoutWeight: Schema.Int,
+  /** Planned order lines and PO lines to collect with no estimate, which count as nothing too. */
+  linesWithoutWeight: Schema.Int,
   /** Stops and planned lines whose site restrictions the truck does not meet. */
   restrictionProblems: Schema.Array(RestrictionProblem),
   /** Estimates from the trip settings; null until the plant is on the map. */
@@ -352,10 +384,16 @@ export const PlanTripsPayload = Schema.Struct({
    */
   truckCodes: Schema.optionalKey(Schema.Array(TransportCode).check(Schema.isMinLength(1))),
   /**
-   * Replace the day's planned trips with the plan. Trips already out or done stay, and their
-   * trucks start again when they are back. Default false: only show the plan.
+   * Replace the day's planned trips with the plan (`TripPlanResult.replaced`; those in `kept`
+   * stay). Trips already out or done stay, and their trucks start again when they are back.
+   * Default false: only show the plan.
    */
   apply: Schema.optionalKey(Schema.Boolean),
+  /**
+   * With `apply`: the trips the plan on screen said it replaces. Given, the plan is refused when
+   * it would now replace others, as staff have not seen what they would lose.
+   */
+  replaces: Schema.optionalKey(Schema.Array(TripNo)),
 });
 export type PlanTripsPayload = typeof PlanTripsPayload.Type;
 
@@ -372,11 +410,15 @@ export const TripPlanResult = Schema.Struct({
     Schema.Struct({
       truckCode: Schema.String,
       truckName: Schema.String,
+      /** The truck's usual driver, who the trip is given. */
+      driverName: Schema.NullOr(Schema.String),
       departAt: TimeOfDay,
       backAt: Schema.String,
       totalKm: Schema.Number,
       spots: Schema.Int,
       weightLb: Schema.Number,
+      /** Some of `weightLb` is estimated. */
+      weightEstimated: Schema.Boolean,
       despatchNos: Schema.Array(RowId),
       /** The trip made from it when the plan was applied. */
       tripNo: Schema.NullOr(TripNo),
@@ -384,10 +426,25 @@ export const TripPlanResult = Schema.Struct({
   ),
   notPlanned: Schema.Array(Schema.Struct({ despatchNo: RowId, reason: NotPlannedReason })),
   /**
-   * Planned trips with a collection stop: the plan leaves them as they are, and their truck
-   * starts its next trip when it is back.
+   * Planned trips with order lines planned on them or a stop that is not a drop: the plan leaves
+   * them as they are, and their truck starts its next trip when it is back.
    */
   kept: Schema.Array(TripNo),
+  /**
+   * The planned trips the plan replaces: they are deleted, with the driver, leaving time and
+   * notes they have. Their BOLs are in `trips`, or in `notPlanned` and come off. Empty when the
+   * plan has no trips.
+   */
+  replaced: Schema.Array(
+    Schema.Struct({
+      tripNo: TripNo,
+      truckName: Schema.String,
+      driverName: Schema.NullOr(Schema.String),
+      departAt: Schema.NullOr(TimeOfDay),
+      notes: Schema.String,
+      despatchNos: Schema.Array(RowId),
+    }),
+  ),
   /**
    * Trucks out on a collection trip that day (PCKm031) not yet back: left out of the plan
    * unless named in `truckCodes`.
@@ -498,7 +555,8 @@ export class TripRpcs extends RpcGroup.make(
   }),
   /**
    * Plan the day: the waiting despatches and those on planned trips, packed into the fewest
-   * trips by floor spots and weight, morning stops first, each trip in driving order.
+   * trips by floor spots and weight, morning stops first, each trip in driving order. A planned
+   * trip with order lines or a pick-up on it stays as it is.
    */
   Rpc.make("planTrips", {
     payload: PlanTripsPayload,

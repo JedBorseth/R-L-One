@@ -139,7 +139,7 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
   await page.getByRole("button", { name: "Receive goods" }).click();
   const receive = page.getByRole("dialog");
   await receive.getByRole("spinbutton").first().fill("1000");
-  await receive.getByRole("button", { name: /^(Book|Receive)/ }).click();
+  await receive.getByRole("button", { name: "Book receipt" }).click();
   await expect(receive).toBeHidden();
   await page.getByRole("link", { name: `${woNo}, step 10` }).click();
   await expect(step).toContainText("Back");

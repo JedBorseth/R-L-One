@@ -12,6 +12,15 @@ export const estimatedPallets = (qty: string) => `
         THEN greatest(ceil((${qty}) / v.pallet_qty), 1)
         ELSE 1 END)::int`;
 
+/**
+ * What `qty` of an item weighs in whole pounds, from its `pieceMeasures` (`pm`): the goods from
+ * their blanks and board grade, and `palletsLb`, what the empty pallets they are on weigh. Null
+ * when the goods' weight is not known (docs/transport.md, "Estimated weights").
+ */
+export const estimatedWeight = (qty: string, palletsLb: string) => `
+  (CASE WHEN pm.weight_lb IS NOT NULL
+        THEN greatest(round((${qty}) * pm.weight_lb + ${palletsLb}), 1) END)::float8`;
+
 /** The ship-to's restrictions: delivery address `da`'s when there is one, else account `c`'s. */
 export const SHIP_TO_RESTRICTIONS = `
   (CASE WHEN da.id IS NULL THEN c.delivery_restrictions ELSE da.delivery_restrictions END)`;

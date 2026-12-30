@@ -32,8 +32,9 @@ Emailed when our driver delivers".
 ## Who it goes to
 
 1. The delivery address's contact email ([Delivery addresses](../sales/delivery-addresses.md)).
-2. If that has none, the contact on the item ordered (the order's contact).
-3. If neither has one, nothing is sent and the BOL says "Proof of delivery not emailed: no
+2. If that has none, who placed the order (**Ordered by** on the order).
+3. If they have none, the contact on the item ordered.
+4. If nobody has one, nothing is sent and the BOL says "Proof of delivery not emailed: no
    email address".
 
 ## What the customer gets

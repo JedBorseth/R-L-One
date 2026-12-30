@@ -152,7 +152,7 @@ Never whoever did it, never a disabled account, and never anyone who can't open 
 Each person sets what they are told about, for themselves: **Notification settings**, from the
 gear on the bell, their name at the bottom of the sidebar, or ⌘K. One row for each kind of
 notification (mentions, replies, comments on records you watch, changes to records you watch,
-follow-ups given, follow-ups due, problems on the shop floor, quote approvals), each with two switches: the **bell**, and **push** to their
+follow-ups given, follow-ups due, problems, quote approvals), each with two switches: the **bell**, and **push** to their
 devices, which needs the bell on. Everything starts on. Mentions always reach the bell and only
 their push turns off, so nobody misses being asked something directly.
 
@@ -195,8 +195,19 @@ When a shop floor tablet reports a problem ([floor-problems.md](floor-problems.m
 set for that kind of problem on Setup › Machines are told ("Problem reported on Job 1234 · AOL"),
 with the kind, whether the machine is stopped, the operator, the board's supplier and PO or the
 die's or plate's number, whether there is a photo, and the note. It opens the problem on Shop
-floor problems, ready to answer. With nobody set for a kind, the managers are told. Someone who
-can't open jobs isn't. **Problems on the shop floor** is its own row in the settings.
+floor problems, ready to answer. With nobody set for a kind, everyone with the Admin,
+Manager or Production role is told. Someone who
+can't open jobs isn't. They are the **Problems** row in the settings.
+
+## Deliveries
+
+When a delivery is recorded as short, damaged or refused, or a carrier's or pickup load as not
+delivered, the customer's rep (the person whose preferences hold the customer's rep code) and
+whoever entered the BOL's orders are told, with what went wrong. It comes under **Problems** too.
+Whoever watches the BOL or one of its orders is told as a watcher instead, once. With nobody of
+either kind, everyone with the Sales role is told. Marking a pickup **Ready for pickup** tells the
+same people, under **Changes to records you watch**
+([transport.md](transport.md), "Deliveries with a problem" and "Ready for pickup").
 
 ## Quote approvals
 
@@ -285,6 +296,7 @@ The service worker caches nothing: RL One always needs the network.
 | Notifications, subscriptions, sending | `apps/server/src/notifications/` |
 | Watching, and telling watchers of changes | `apps/server/src/watching/`; `packages/domain/src/Watch.ts` |
 | Each person's settings | `apps/server/src/notifications/SettingsRepo.ts` |
+| Delivery problems and ready pickups | `apps/server/src/transport/DeliveryFollowUps.ts` |
 | Follow-ups given and due | `apps/server/src/notifications/TaskNotices.ts`; the morning run is a Cron Trigger in `apps/server/src/worker.ts` |
 | Quote approvals | `apps/server/src/quoting/ApprovalNotices.ts`, on the same morning run |
 | Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql`, `20270210033243_quote_approval_notices.sql` |

@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import { ProofEmails } from "../despatch/ProofEmails.ts";
 import { CollectionTripService } from "./CollectionTripService.ts";
 import { collectionTripFor } from "./collectionTripHandlers.ts";
+import { DeliveryFollowUps } from "./DeliveryFollowUps.ts";
 import { DeliveryRecords } from "./DeliveryRecords.ts";
 import { DriverService } from "./DriverService.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
@@ -34,6 +35,7 @@ export const DriverHandlers = DriverRpcs.toLayer(
         }),
       recordDelivery: (input) => visible(drivers.record(input)),
       recordNotDelivered: (input) => visible(drivers.recordNotDelivered(input)),
+      recordDeliveryWithoutTrip: (input) => drivers.recordWithoutTrip(input),
       changeDelivery: (input) => drivers.changeDelivery(input),
       markQuickStopDone: ({ tripNo, pickupId, done }) =>
         visible(drivers.markQuickStopDone(tripNo, pickupId, done)),
@@ -48,7 +50,7 @@ export const DriverHandlers = DriverRpcs.toLayer(
       Layer.provideMerge(CollectionTripService.layer),
       Layer.provideMerge(TransportSetupRepo.layer),
       Layer.provideMerge(ProofEmails.layer),
-      Layer.provideMerge(DeliveryRecords.layer),
+      Layer.provideMerge(DeliveryRecords.layer.pipe(Layer.provide(DeliveryFollowUps.layer))),
     ),
   ),
 );

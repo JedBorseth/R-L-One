@@ -288,7 +288,10 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await expect(
       page.getByRole("heading", { level: 1, name: new RegExp(String(orderNo)) }),
     ).toBeVisible();
-    // The order line leads to the job it raised.
+    // It leads back to its quote (whose number its item also has), and the order line to its job.
+    await expect(
+      page.locator("dl").getByRole("link", { name: reference, exact: true }),
+    ).toBeVisible();
     const jobLink = page.locator('td[data-col="worksOrderNo"]').getByRole("link");
     await expect(jobLink).toBeVisible();
     woNo = Number(((await jobLink.textContent()) ?? "").trim());
@@ -331,6 +334,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await page.goto(`/purchasing/${poNo}`);
     await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
     const receive = page.getByRole("dialog", { name: "Receive goods" });
+    await receive.getByRole("button", { name: "Receive all" }).click();
     await receive.getByLabel("Supplier advice note").fill(`ZZ-ADV-${code}`);
     await receive.getByRole("button", { name: "Book receipt" }).click();
     await expect(receive).toBeHidden();

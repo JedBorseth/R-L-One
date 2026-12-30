@@ -121,6 +121,13 @@ export const DeliveryCard = Schema.Struct({
   callOffId: Schema.NullOr(RowId),
   /** The quantity no instalment of a call-off line calls off. */
   unscheduled: Schema.Boolean,
+  /** The order's special instructions; "" when it has none. */
+  specialInstructions: Schema.String,
+  /** The order's lines still to ship, and which of them this is, from 1 ("Line 1 of 3"). */
+  orderLineIndex: Schema.Int,
+  orderLineCount: Schema.Int,
+  /** The delivery address always ships blind: its BOL starts blind. */
+  alwaysBlind: Schema.Boolean,
   /** The open draft note (the BOL printed before it ships) it is on; null when on none. */
   bolDraftNo: Schema.NullOr(RowId),
   /** When that draft note was last printed, and by whom; null if never. */

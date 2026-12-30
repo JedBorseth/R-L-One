@@ -5,15 +5,16 @@ import {
   type DespatchDetail,
   type PastDelivery,
   PROOF_MAX_BYTES,
-  type ProofContentType,
   type ProofEmail,
   type ProofOfDeliveryFile,
   type StopDelivery,
+  type StopLine,
   tripLabel,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import {
   DownloadIcon,
   EyeIcon,
@@ -28,10 +29,12 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
+import { CountedLines, type PalletSizeChoice } from "@/components/delivery/delivery-counts";
 import {
   ChangeDeliveryDialog,
   NotDeliveredButton,
 } from "@/components/delivery/delivery-record-dialogs";
+import { RecordDeliveryButton } from "@/components/delivery/record-delivery-dialog";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -50,66 +53,17 @@ import {
   emailProofOfDeliveryAtom,
   pastReceiptAtom,
   proofOfDeliveryAtom,
-  uploadProofOfDeliveryAtom,
 } from "@/rpc/despatch";
+import { palletSizesAtom } from "@/rpc/empty-pallets";
+import { ACCEPT_ATTRIBUTE, formatSize, useProofUpload } from "./proof-upload";
 
 /**
  * The signed proof of delivery for a despatch note (go-live questionnaire D6): a scan or a
  * photo of the signed bill of lading, uploaded after delivery, viewed or downloaded later.
  */
 
-const ACCEPTED: ReadonlyArray<ProofContentType> = [
-  "application/pdf",
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-];
-const ACCEPT_ATTRIBUTE = ACCEPTED.join(",");
-
-/** Photos above this size are shrunk in the browser before they are sent. */
-const SHRINK_ABOVE_BYTES = 1.5 * 1024 * 1024;
-/** The longest side of a shrunk photo, in pixels: a signed page stays easy to read. */
-const SHRINK_TO_PX = 2200;
-
-const formatSize = (bytes: number) =>
-  bytes < 1024 * 1024
-    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-
-const isAccepted = (type: string): type is ProofContentType =>
-  (ACCEPTED as ReadonlyArray<string>).includes(type);
-
-/**
- * A phone photo is often several megabytes: re-encode a large one as a JPEG no bigger than
- * `SHRINK_TO_PX` on its longest side. PDFs and small images go as they are, and so does a
- * photo the browser cannot decode.
- */
-async function shrinkPhoto(file: File): Promise<{ blob: Blob; type: ProofContentType }> {
-  const type = file.type as ProofContentType;
-  if (type === "application/pdf" || file.size <= SHRINK_ABOVE_BYTES) return { blob: file, type };
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, SHRINK_TO_PX / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    const context = canvas.getContext("2d");
-    if (!context) return { blob: file, type };
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/jpeg", 0.85),
-    );
-    return blob && blob.size < file.size ? { blob, type: "image/jpeg" } : { blob: file, type };
-  } catch {
-    return { blob: file, type };
-  }
-}
-
-const jpegName = (name: string) => `${name.replace(/\.[^.]+$/, "")}.jpg`;
-
 export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: DespatchDetail }) {
-  const upload = useAtomSet(uploadProofOfDeliveryAtom, { mode: "promiseExit" });
+  const upload = useProofUpload(d.despatchNo);
   const access = useAccess();
   const canUpload = access.canCall("uploadProofOfDelivery");
   // The signed scan shows the consignee's address: the server sends it only with contacts.view.
@@ -125,33 +79,11 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     setError(null);
-    if (!isAccepted(file.type)) {
-      setError("Choose a PDF or a photo (JPEG, PNG or WebP).");
-      return;
-    }
     setBusy(true);
     try {
-      const { blob, type } = await shrinkPhoto(file);
-      if (blob.size > PROOF_MAX_BYTES) {
-        setError(
-          `The file is ${formatSize(blob.size)}; a proof of delivery can be at most ${formatSize(PROOF_MAX_BYTES)}. Scan it at a lower resolution.`,
-        );
-        return;
-      }
-      const exit = await upload({
-        payload: {
-          despatchNo: d.despatchNo,
-          fileName: (type === file.type ? file.name : jpegName(file.name)).slice(0, 200),
-          contentType: type,
-          data: new Uint8Array(await blob.arrayBuffer()),
-        },
-        reactivityKeys: [despatchKey],
-      });
-      if (Exit.isSuccess(exit)) {
-        toast.success(`Proof of delivery saved for BOL ${d.despatchNo}`);
-      } else {
-        setError(mutationErrorMessage(exit.cause));
-      }
+      const problem = await upload(file);
+      if (problem === null) toast.success(`Proof of delivery saved for BOL ${d.despatchNo}`);
+      else setError(problem);
     } finally {
       setBusy(false);
       if (input.current) input.current.value = "";
@@ -351,6 +283,18 @@ function ProofEmailEntry({ email: e }: { readonly email: ProofEmail }) {
   );
 }
 
+/** Stands in for the pallet sizes for staff who can't see stock: no request. */
+const NO_SIZES: ReturnType<typeof palletSizesAtom> = Atom.make(AsyncResult.success([]));
+
+/** The BOL's lines as a delivery counts them. */
+const bolLines = (d: DespatchDetail): ReadonlyArray<StopLine> =>
+  d.lines.map((l) => ({
+    despatchLineId: l.id,
+    partNo: l.partNo,
+    description: l.description,
+    quantity: l.quantity,
+  }));
+
 /**
  * What became of the goods: the delivery that stands, or that they came back and wait for
  * another trip, then the records before it (docs/transport.md, "Changing a delivery").
@@ -362,7 +306,7 @@ function DeliveryRecord({
   readonly despatch: DespatchDetail;
   readonly onView: (past: PastDelivery) => void;
 }) {
-  const { can } = useAccess();
+  const { can, canCall } = useAccess();
   const [changing, setChanging] = useState(false);
   const back = cameBack(d);
   const standing = d.delivery ?? back;
@@ -374,10 +318,24 @@ function DeliveryRecord({
     d.tripNo !== null &&
     d.tripDate !== null &&
     d.tripDate <= todayIso();
-  if (standing === null && earlier.length === 0 && !out) return null;
+  // A carrier's load or a customer pickup has no driver of ours to record it.
+  const mayRecord =
+    d.status === "confirmed" &&
+    d.delivery === null &&
+    d.tripNo === null &&
+    d.deliveryMethod !== "own_truck" &&
+    canCall("recordDeliveryWithoutTrip");
+  const seesSizes = canCall("listPalletSizes");
+  const stocked = AsyncResult.getOrElse(
+    useAtomValue(seesSizes ? palletSizesAtom() : NO_SIZES),
+    () => [],
+  );
+  const sizes: ReadonlyArray<PalletSizeChoice> = stocked.filter((size) => size.stocked);
+  const lines = bolLines(d);
+  if (standing === null && earlier.length === 0 && !out && !mayRecord) return null;
   return (
     <>
-      {d.delivery && <DriverRecord delivery={d.delivery} />}
+      {d.delivery && <DriverRecord delivery={d.delivery} lines={lines} sizes={sizes} />}
       {back && (
         <section
           aria-label="Not delivered"
@@ -404,6 +362,7 @@ function DeliveryRecord({
           <RecordedLine delivery={back} />
         </section>
       )}
+      {mayRecord && <RecordDeliveryButton despatch={d} lines={lines} sizes={sizes} />}
       {out && d.tripNo !== null && can("despatch.edit") && (
         <NotDeliveredButton
           tripNo={d.tripNo}
@@ -423,6 +382,8 @@ function DeliveryRecord({
             <ChangeDeliveryDialog
               despatchNo={d.despatchNo}
               delivery={standing}
+              lines={lines}
+              sizes={sizes}
               emailed={
                 d.delivery !== null && d.proofEmailing.emails.some((e) => e.outcome === "sent")
               }
@@ -442,6 +403,7 @@ function DeliveryRecord({
                   {p.receiverName && <span>Received by {p.receiverName}</span>}
                 </p>
                 {p.note && <p className="whitespace-pre-wrap">{p.note}</p>}
+                <CountedLines delivery={p} lines={lines} sizes={sizes} />
                 <RecordedLine delivery={p} />
                 {p.replacedAt && (
                   <p className="text-muted-foreground text-xs">
@@ -489,8 +451,16 @@ function RecordedLine({ delivery }: { readonly delivery: StopDelivery }) {
   );
 }
 
-/** What the driver recorded at the door in driver mode (docs/transport.md, "Driver mode"). */
-function DriverRecord({ delivery }: { readonly delivery: StopDelivery }) {
+/** What was recorded at the door, by our driver or the office (docs/transport.md). */
+function DriverRecord({
+  delivery,
+  lines,
+  sizes,
+}: {
+  readonly delivery: StopDelivery;
+  readonly lines: ReadonlyArray<StopLine>;
+  readonly sizes: ReadonlyArray<PalletSizeChoice>;
+}) {
   const exception = delivery.outcome !== "delivered";
   return (
     <section aria-label="Delivery" className="bg-muted/50 space-y-1 rounded-md px-3 py-2 text-sm">
@@ -505,6 +475,7 @@ function DriverRecord({ delivery }: { readonly delivery: StopDelivery }) {
         )}
       </p>
       {delivery.note && <p className="whitespace-pre-wrap">{delivery.note}</p>}
+      <CountedLines delivery={delivery} lines={lines} sizes={sizes} />
       <RecordedLine delivery={delivery} />
     </section>
   );

@@ -84,6 +84,9 @@ On **Details**:
 - **Board POs and trim** (a job that needs board): the POs its sheets came from (**PO unknown**
   when not known), trim it used at $0, rack trim it used and leftovers moved to trim from it,
   with **Used rack trim** and **Move leftovers to trim**. See [Trim](../purchasing-stock/trim.md).
+- **Customer's sheets**, on a labour-only job (its item names no board of ours, isn't bought in and
+  isn't a kit): the sheets the customer has sent in for it, with **Receive sheets**. See
+  [A customer's own sheets](../purchasing-stock/receive-goods.md#a-customers-own-sheets).
 - **Cost so far** (only if you can see costs): material, labour, outwork, and board planned
   against issued.
 - **Outwork**: work suppliers do for this job.
@@ -106,6 +109,7 @@ production, book to stock, ship, then complete. Everything else you can do is un
 | Book production | Good, scrap and hours on a step | [Book production](book-production.md) |
 | Book to stock (Assemble kits on a kit); under More while nothing is waiting | Finished goods into stock | [Book to stock](book-to-stock.md) |
 | More → Edit job, Re-plan dates, Cancel job | Change the job | [Edit, re-plan or cancel](edit-replan-cancel-a-job.md) |
+| More → Put job on hold / Change hold reason; **Release job** in the red note | Stops it being started on the tablets | [Put a job on hold](hold-a-job.md) |
 | More → Reconcile job | Planned against actual, and put stock and cost right | [Reconcile a job](reconcile-job.md) |
 | Ship this order, in the "ready to ship" note | Opens Shipping with the order's lines picked | [Ship order lines](../despatch-finance/despatch-order-lines.md) |
 | Send for board decision, in the note about its board | Asks purchasing where the board comes from | [Decide where board comes from](../purchasing-stock/decide-where-board-comes-from.md) |
@@ -116,6 +120,7 @@ production, book to stock, ship, then complete. Everything else you can do is un
 | Add step, a step's … menu, the grip on a step | Change the route, or the order of its steps | [Change a job's route](change-a-job-route.md) |
 | Print labels / Print labels ahead | Pallet labels | [Pallet labels](pallet-labels.md) |
 | Split, on a row of Pallets | Puts some of a pallet's boxes on a new pallet; print both load tags | [Finished stock](../purchasing-stock/finished-stock.md) |
+| Receive sheets, on Customer's sheets | Records the customer's own sheets for a labour-only job | [A customer's own sheets](../purchasing-stock/receive-goods.md#a-customers-own-sheets) |
 | Used rack trim / Move leftovers to trim, on Board POs and trim | Records uncounted rack trim with its PO, or moves leftover sheets to trim at $0 | [Trim](../purchasing-stock/trim.md) |
 
 ## Plan a step's day

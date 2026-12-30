@@ -235,7 +235,12 @@ function LoadedJobBoardBadge({ woNo }: { readonly woNo: number }) {
   );
 }
 
-const BoardStatusContext = createContext<ReadonlyMap<number, JobBoardStatus>>(new Map());
+/** What the provider knows: `off` for staff who can't see it, or with no provider. */
+interface BoardStatuses {
+  readonly state: "off" | "loading" | "failed" | "ready";
+  readonly byJob: ReadonlyMap<number, JobBoardStatus>;
+}
+const BoardStatusContext = createContext<BoardStatuses>({ state: "off", byJob: new Map() });
 
 /**
  * Loads where the board is for every outstanding job once, for the cards below it (the
@@ -251,9 +256,19 @@ function LoadedBoardStatusProvider({ children }: { readonly children: ReactNode 
   const today = todayIso();
   const result = useAtomValue(boardStatusesQuery(today));
   const statuses = AsyncResult.isSuccess(result) ? result.value : undefined;
-  const byJob = useMemo(() => new Map(statuses?.map((s) => [s.woNo, s]) ?? []), [statuses]);
-  return <BoardStatusContext.Provider value={byJob}>{children}</BoardStatusContext.Provider>;
+  const failed = statuses === undefined && AsyncResult.isFailure(result);
+  const value = useMemo(
+    (): BoardStatuses => ({
+      state: statuses !== undefined ? "ready" : failed ? "failed" : "loading",
+      byJob: new Map(statuses?.map((s) => [s.woNo, s]) ?? []),
+    }),
+    [statuses, failed],
+  );
+  return <BoardStatusContext.Provider value={value}>{children}</BoardStatusContext.Provider>;
 }
+
+/** Every outstanding job's status, from the nearest provider, and whether it has loaded. */
+export const useBoardStatuses = (): BoardStatuses => useContext(BoardStatusContext);
 
 /**
  * Where the board is for an outstanding job, from the nearest `BoardStatusProvider`; undefined
@@ -261,7 +276,7 @@ function LoadedBoardStatusProvider({ children }: { readonly children: ReactNode 
  * awaited). A job with no board but a die on order still comes back, state `not_needed`.
  */
 export const useBoardStatus = (woNo: number): JobBoardStatus | undefined => {
-  const status = useContext(BoardStatusContext).get(woNo);
+  const status = useContext(BoardStatusContext).byJob.get(woNo);
   return status?.state === "not_needed" && status.tooling.length === 0 && status.ink.length === 0
     ? undefined
     : status;
@@ -269,7 +284,7 @@ export const useBoardStatus = (woNo: number): JobBoardStatus | undefined => {
 
 /** Whether any of these jobs waits for a die, plates or an ink, from the nearest provider. */
 export const useAnyWaits = (jobs: ReadonlyArray<{ readonly woNo: number }>): boolean => {
-  const statuses = useContext(BoardStatusContext);
+  const statuses = useContext(BoardStatusContext).byJob;
   return jobs.some((job) => {
     const status = statuses.get(job.woNo);
     return status !== undefined && waitsFor(status).length > 0;

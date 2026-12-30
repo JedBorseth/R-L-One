@@ -10,6 +10,7 @@ import {
   lineRefText,
   lineTaxText,
   perText,
+  reprintMark,
   shipmentFacts,
   statusBanner,
   taxRegistrations,
@@ -124,11 +125,13 @@ function InvoicePage({
   const title = documentTitle(inv.type);
   const credit = inv.type === "credit_note";
   const banner = statusBanner(inv);
+  const mark = reprintMark(inv, copy);
   const registrations = taxRegistrations(inv, company);
   const from = companyLetterhead(company);
   const facts: ReadonlyArray<PdfFact> = [
     { label: `${title} no.`, value: String(inv.invoiceNo), mono: true },
     { label: "Date", value: formatDate(inv.invoiceDate) },
+    ...(inv.amendedOn !== null ? [{ label: "Amended", value: formatDate(inv.amendedOn) }] : []),
     { label: "Account", value: inv.customerCode },
     ...(inv.customerPo ? [{ label: "Your PO", value: inv.customerPo }] : []),
     ...(inv.salesOrderNo !== null ? [{ label: "Our order", value: String(inv.salesOrderNo) }] : []),
@@ -230,7 +233,7 @@ function InvoicePage({
         ) : null}
         <Text style={{ marginTop: registrations.length > 0 ? u(2) : 0 }}>
           {from.name} · {title} {inv.invoiceNo} · {formatDate(inv.invoiceDate)}
-          {copy ? " · Copy" : ""}
+          {mark ? ` · ${mark}` : ""}
         </Text>
       </View>
     </View>
@@ -244,7 +247,7 @@ function InvoicePage({
       <View {...documentStart(index)}>
         <PdfLetterhead
           u={u}
-          title={copy ? `${title} (copy)` : title}
+          title={mark ? `${title} (${mark.toLowerCase()})` : title}
           subtitle={
             credit && inv.creditedInvoiceNo !== null
               ? `Against invoice ${inv.creditedInvoiceNo}`
@@ -258,7 +261,7 @@ function InvoicePage({
         >
           <PdfFactList u={u} facts={facts} />
         </PdfLetterhead>
-        {copy ? (
+        {mark ? (
           // Over the top of the sheet, centred, as the HTML placed it.
           <View style={{ position: "absolute", top: 0, left: 0, right: 0, alignItems: "center" }}>
             <Text
@@ -274,7 +277,7 @@ function InvoicePage({
                 textTransform: "uppercase",
               }}
             >
-              Copy
+              {mark}
             </Text>
           </View>
         ) : null}

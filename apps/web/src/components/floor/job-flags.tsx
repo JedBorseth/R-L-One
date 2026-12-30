@@ -14,6 +14,7 @@ import {
   bookingWarningShort,
   bookingWarningText,
 } from "@/components/production/booking-warning";
+import { holdText } from "@/components/production/job-hold-text";
 import { sampleText } from "@/components/production/job-sample";
 import { StepIcon, stepChip } from "@/components/production/job-step";
 import { shownStep, stepSentence } from "@/components/production/job-step-text";
@@ -50,6 +51,7 @@ export function JobFlags({ job, today }: { readonly job: FloorJob; readonly toda
   const warning = floorBookingWarning(job);
   return (
     <span className="flex flex-wrap items-center gap-2 empty:hidden">
+      {job.hold && <Flag tone="critical">{holdText(job.hold)}</Flag>}
       {job.sample && <Flag tone="info">{sampleText(job.sample)}</Flag>}
       <StepBadge job={job} />
       {job.jobSheetVoidNote !== "" && (

@@ -9,11 +9,12 @@ const MIN_LENGTH = 4;
 /**
  * Collects key presses and gives the scanned text when Enter ends a burst. Feed it every key
  * pressed outside a text field; a pause starts over, so stray keys never build up into a scan.
+ * Autofill fires key presses that have no key: those count as nothing typed.
  */
 export const scanBuffer = () => {
   let text = "";
   let last = 0;
-  return (key: string, at: number): string | null => {
+  return (key: string | undefined, at: number): string | null => {
     const paused = at - last > MAX_GAP_MS;
     last = at;
     if (paused) text = "";
@@ -22,7 +23,7 @@ export const scanBuffer = () => {
       text = "";
       return scanned.length >= MIN_LENGTH ? scanned : null;
     }
-    if (key.length === 1) text += key;
+    if (key?.length === 1) text += key;
     return null;
   };
 };

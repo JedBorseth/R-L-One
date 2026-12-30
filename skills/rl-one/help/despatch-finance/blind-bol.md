@@ -22,12 +22,20 @@ Tick **Blind BOL (no RL Packaging name, logo or address)** in the Create BOL dia
 3. Print, or **Download PDF** to email it. Every reprint stays blind, because the choice is
    saved on the BOL.
 
+## An address that always ships blind
+
+Edit the [delivery address](../sales/delivery-addresses.md) and tick **Always ship blind**. Every
+BOL and draft to it then starts with the blind box ticked, and the Create BOL dialog says "This
+address always ships blind." Untick the box for a shipment that should show our name. BOLs
+already made stay as they are.
+
 ## What a blind slip leaves off
 
 Our logo and name, the customer's own name and account address, our invoice, account, order,
-job and part numbers, pallet ids and the barcode. It keeps the note number and date, the ship-to
+job and part numbers, pallet ids and the barcode, and on a carrier's BOL who the freight is billed to and the declared
+value. It keeps the note number and date, the ship-to
 address (with its own contact name and phone, if it has them), the customer's PO and references,
-quantities, carrier and the signature boxes.
+delivery references, quantities, carrier, PRO number, special instructions and the signature boxes.
 
 ## Good to know
 

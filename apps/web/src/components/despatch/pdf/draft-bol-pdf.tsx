@@ -76,6 +76,15 @@ export function DraftBolPdf({
             <View style={{ flexGrow: 1, flexBasis: 0 }}>
               <SectionHeading k={k}>Customer</SectionHeading>
               <Text style={{ fontWeight: 500 }}>{draft.customerName}</Text>
+              {draft.orderInstructions.map((o) => (
+                <Text
+                  key={o.orderNo}
+                  style={{ marginTop: z(8, k), fontSize: z(12, k), lineHeight: 16 / 12 }}
+                >
+                  <Text style={{ fontWeight: 600 }}>Order {o.orderNo}: </Text>
+                  {o.text}
+                </Text>
+              ))}
               {draft.deliveryInstructions && (
                 <Text style={{ marginTop: z(8, k), fontSize: z(12, k), lineHeight: 16 / 12 }}>
                   {draft.deliveryInstructions}
@@ -175,6 +184,7 @@ function DraftLines({
       cell: (l) => [
         { text: l.partNo, mono: true },
         ...(l.customerRef ? [{ text: l.customerRef, muted: true }] : []),
+        ...(l.deliveryRef ? [{ text: `Delivery ref. ${l.deliveryRef}`, muted: true }] : []),
       ],
     },
     {

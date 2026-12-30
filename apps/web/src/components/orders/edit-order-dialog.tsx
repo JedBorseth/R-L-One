@@ -1,8 +1,9 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { SalesOrder } from "@rl-one/domain";
+import type { CustomerCode, SalesOrder } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { CustomerContactSelect } from "@/components/customers/contact-select";
 import { DeliveryAddressSelect } from "@/components/orders/delivery-address-select";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,11 +16,12 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey, updateSalesOrderAtom } from "@/rpc/orders";
 
-/** Change where an order is delivered and its special instructions. Prices stay as they are. */
+/** Change where an order goes, who ordered it and its special instructions. Prices stay as they are. */
 export function EditOrderDialog({
   order,
   open,
@@ -50,7 +52,9 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
   const update = useAtomSet(updateSalesOrderAtom, { mode: "promiseExit" });
   const [addressId, setAddressId] = useState(order.deliveryAddressId);
   const [instructions, setInstructions] = useState(order.specialInstructions);
+  const [contactId, setContactId] = useState(order.contactId);
   const [pending, setPending] = useState(false);
+  const seesContacts = useAccess().canCall("listContacts");
 
   const save = async () => {
     setPending(true);
@@ -59,6 +63,7 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
         orderNo: order.orderNo,
         deliveryAddressId: addressId,
         specialInstructions: instructions.trim(),
+        ...(contactId === order.contactId ? {} : { contactId }),
       },
       reactivityKeys: [salesOrdersKey, despatchKey],
     });
@@ -89,6 +94,18 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
           onChange={setAddressId}
         />
       </div>
+      {seesContacts && (
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-contact`}>Ordered by</Label>
+          <CustomerContactSelect
+            id={`${id}-contact`}
+            label="Ordered by"
+            customerCode={order.customerCode as CustomerCode}
+            value={contactId}
+            onChange={setContactId}
+          />
+        </div>
+      )}
       <div className="grid gap-2">
         <Label htmlFor={`${id}-instructions`}>Special instructions</Label>
         <Textarea

@@ -376,10 +376,14 @@ layer(
           INSERT INTO status_links (token_hash, token_hint, customer_code, order_no)
           VALUES (encode(sha256(${wrong}::bytea), 'hex'), 'ZZZZ', ${wrong}, ${orderNo})
         `;
+        const [theirs] = yield* sql<{ id: number }>`
+          INSERT INTO contacts (customer_code, surname) VALUES (${wrong}, 'ZZ Buyer') RETURNING id
+        `;
+        yield* orders.updateSalesOrder({ orderNo, contactId: theirs!.id });
         yield* orders.markOrderAcknowledgementSent({ orderNo });
 
         const moved = yield* orders.changeOrderCustomer({ orderNo, customerCode: right });
-        expect(moved).toMatchObject({ customerCode: right, ackSentAt: null });
+        expect(moved).toMatchObject({ customerCode: right, ackSentAt: null, contactId: null });
         // The price on file follows the customer; the typed one was agreed for this order.
         expect(moved.lines.map((l) => [l.price, l.priceSource])).toEqual([
           [1.2, "band"],

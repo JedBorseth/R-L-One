@@ -25,7 +25,7 @@ import { TNUM, timesSigns } from "@/components/pdf/kit/text";
 import { COLORS, FONT, type FontWeight, LEADING, LETTER } from "@/components/pdf/kit/theme";
 import { UnbrandedPdfDocument } from "@/components/pdf/kit/unbranded";
 import { companyAddressLines } from "@/lib/company-address";
-import { formatDate, formatInteger, formatNumber } from "@/lib/format";
+import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import {
   AddressBlock,
   DocTitle,
@@ -230,6 +230,7 @@ function StandardBol({
               const sub = [
                 l.partNo,
                 l.customerRef && `Your ref. ${l.customerRef}`,
+                l.deliveryRef && `Delivery ref. ${l.deliveryRef}`,
                 l.callOff &&
                   `Call-off ${l.callOff.seq}${l.callOff.reference ? ` (${l.callOff.reference})` : ""}`,
               ]
@@ -249,7 +250,7 @@ function StandardBol({
           {
             header: "Ordered",
             align: "right",
-            cells: d.lines.map((l) => [piece(sc, formatNumber(l.orderedQty), TABULAR)]),
+            cells: d.lines.map((l) => orderedCell(sc, l)),
           },
           {
             header: "Shipped",
@@ -257,6 +258,7 @@ function StandardBol({
             cells: d.lines.map((l) => [
               piece(sc, formatNumber(l.quantity), { weight: 600, tnum: true }),
               piece(sc, l.completeLine ? "Complete" : "Part", { size: s(10), color: COLORS.muted }),
+              toFollow(sc, l),
             ]),
             footer: piece(sc, formatNumber(d.totalQuantity), { weight: 600, tnum: true }),
           },
@@ -329,22 +331,29 @@ function BlindBol({
             header: "Item",
             cells: d.lines.map((l) => [
               piece(sc, timesSigns(l.description), { weight: 500 }),
-              piece(sc, l.customerRef ? `Ref. ${l.customerRef}` : "", {
-                size: s(11),
-                color: COLORS.muted,
-              }),
+              piece(
+                sc,
+                [
+                  l.customerRef && `Ref. ${l.customerRef}`,
+                  l.deliveryRef && `Delivery ref. ${l.deliveryRef}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+                { size: s(11), color: COLORS.muted },
+              ),
             ]),
           },
           {
             header: "Ordered",
             align: "right",
-            cells: d.lines.map((l) => [piece(sc, formatNumber(l.orderedQty), TABULAR)]),
+            cells: d.lines.map((l) => orderedCell(sc, l)),
           },
           {
             header: "Shipped",
             align: "right",
             cells: d.lines.map((l) => [
               piece(sc, formatNumber(l.quantity), { weight: 600, tnum: true }),
+              toFollow(sc, l),
             ]),
             footer: piece(sc, formatNumber(d.totalQuantity), { weight: 600, tnum: true }),
           },
@@ -359,6 +368,42 @@ function BlindBol({
     </>
   );
 }
+
+type Line = DespatchDetail["lines"][number];
+
+/** The order line's quantity, and what earlier BOLs shipped of it. */
+const orderedCell = (sc: Scaled, l: Line) => [
+  piece(sc, formatNumber(l.orderedQty), TABULAR),
+  piece(sc, l.shippedBefore > 0 ? `${formatNumber(l.shippedBefore)} before` : "", {
+    size: sc.s(10),
+    color: COLORS.muted,
+  }),
+];
+
+/** What is still to come of the order line after this BOL; nothing once it is complete. */
+const toFollow = (sc: Scaled, l: Line) =>
+  piece(sc, l.toFollow > 0 ? `${formatNumber(l.toFollow)} to follow` : "", {
+    size: sc.s(10),
+    color: COLORS.muted,
+  });
+
+/**
+ * What a carrier's BOL asks for (docs/transport.md, "Carrier BOLs"). A blind one leaves out who
+ * pays the freight and what the goods are worth: neither is the consignee's business.
+ */
+const carrierFacts = (d: DespatchDetail): ReadonlyArray<Fact> =>
+  d.deliveryMethod !== "carrier"
+    ? []
+    : [
+        ...(d.freightBillTo && !d.blind
+          ? [["Bill freight to", oneLine(d.freightBillTo)] as const]
+          : []),
+        ...(d.proNumber ? [["PRO no.", d.proNumber] as const] : []),
+        ...(d.freightClass ? [["Freight class", d.freightClass] as const] : []),
+        ...(d.declaredValue !== null && !d.blind
+          ? [["Declared value", formatMoney(d.declaredValue)] as const]
+          : []),
+      ];
 
 /** A <p> shows a run of spaces and line breaks as one space; react-pdf keeps them. */
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -378,6 +423,7 @@ function ShippingFacts({
     ["Delivery", DELIVERY_METHOD_LABELS[d.deliveryMethod]],
     ...(d.haulier ? [["Carrier", d.haulier] as const] : []),
     ["Freight", FREIGHT_TERMS_LABELS[d.freightTerms]],
+    ...carrierFacts(d),
     ...(d.deliveryWindow !== "any"
       ? [["Window", deliveryWindowLabel(d.deliveryWindow)] as const]
       : []),
@@ -389,7 +435,16 @@ function ShippingFacts({
     ...(d.netWeight !== null ? [["Net weight", `${formatNumber(d.netWeight)} lb`] as const] : []),
     ...(d.volume !== null ? [["Volume", `${formatNumber(d.volume)} ft³`] as const] : []),
   ];
+  // A blind BOL leaves off our order numbers, so there two orders' instructions just follow on.
+  const instructions = d.orderInstructions
+    .map((o) =>
+      d.orderInstructions.length > 1 && !d.blind
+        ? `${o.orderNo}: ${oneLine(o.text)}`
+        : oneLine(o.text),
+    )
+    .join(" · ");
   const notes: Array<readonly [string, string]> = [
+    ...(instructions ? [["Special instructions: ", instructions] as const] : []),
     ...(d.deliveryInstructions
       ? [["Delivery instructions: ", oneLine(d.deliveryInstructions)] as const]
       : []),

@@ -101,15 +101,24 @@ export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
       "for whether we can ship what a customer wants from stock. Always pass customerCode: " +
       "every customer at once is too large. orderedOnly leaves out parts with no open order.",
   }),
+  readTool("finishedStockCover", {
+    title: "Finished stock cover",
+    description:
+      "Finished items kept in stock: free, on order and still to make for stock, used a week " +
+      "over 4, 13 and 52 weeks, weeks of cover, minimum, re-order level and maximum, and how " +
+      "many to make (suggestedQty). By default only items below minimum, due to re-order or " +
+      "over their maximum; show all lists every stocked item.",
+  }),
   writeTool("updatePart", {
     name: "setPartMinimums",
     title: "Set a part's minimum stock",
     description:
       "Sets a stock part's minimum stock and re-order level: send id (from pageParts), minStock " +
       "and reorderLevel, in the part's own unit; one left out stays as it is, and 0 turns it off. " +
+      "A finished part can also have a maximum, maxStock (null turns it off). " +
       "It does not change how much is in stock, and orders nothing." +
       CONFIRM,
-    only: ["id", "minStock", "reorderLevel"],
+    only: ["id", "minStock", "reorderLevel", "maxStock"],
     destructive: true,
     idempotent: true,
   }),

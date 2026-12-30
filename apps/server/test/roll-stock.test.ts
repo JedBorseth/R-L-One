@@ -1,5 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import {
+  BoardLotRpcs,
   bestRollFit,
   type IsoDate,
   linFtToLbs,
@@ -21,14 +22,17 @@ import * as Tracer from "effect/Tracer";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { QueueHandlers } from "../src/queues/handlers.ts";
+import { BoardLotHandlers } from "../src/stock/boardLotHandlers.ts";
 import { StockHandlers } from "../src/stock/handlers.ts";
-import { jobDemandOf, RollStockRepo } from "../src/stock/RollStockRepo.ts";
+import { RollStockRepo } from "../src/stock/RollStockRepo.ts";
+import { jobDemandOf } from "../src/stock/rollDemand.ts";
 import { RollStockHandlers, RollStockLive } from "../src/stock/rollStockHandlers.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
 
 const TestLive = testLayer(
   Layer.mergeAll(
     RollStockHandlers,
+    BoardLotHandlers,
     PurchasingHandlers,
     StockHandlers,
     QueueHandlers,
@@ -378,6 +382,19 @@ layer(TestLive)("roll stock", (it) => {
         quantity: Math.round(used * 100) / 100,
       });
       expect(issue!.unitCost).toBe(0.4);
+      // Issued (so returned) by the pound, not the sheet.
+      expect(issue!.unitCode).toBe("LB");
+
+      // The roll traces from its PO to the job that used it, in pounds, and to what is left.
+      expect(roll.poRef).toBe(String(first.poNo));
+      const lots = yield* RpcTest.makeClient(BoardLotRpcs);
+      const trace = yield* lots.traceBoardPo({ poRef: String(first.poNo) });
+      expect(trace.jobs.map((j) => [j.woNo, j.use, j.sheets])).toEqual([
+        [woNo, "rolls", issue!.quantity],
+      ]);
+      expect(trace.inStock.map((l) => [l.isRoll, l.sheets])).toEqual([
+        [true, 2350 - issue!.quantity],
+      ]);
       const after = (yield* rolls.rollJobDemand()).find((d) => d.woNo === woNo)!;
       expect(after.remainingLinFt).toBeCloseTo(75, 0);
 

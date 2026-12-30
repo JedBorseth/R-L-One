@@ -153,6 +153,7 @@ const base = (
     poWaived: null,
     priceHold: null,
     heldOrderNos: [],
+    deliveryProblem: null,
     invoiceAddress: new PrintedAddress({
       name: "ZZ Acme Produce Ltd.",
       lines: ["Accounts Payable", "4455 ZZ Farm Road"],
@@ -188,6 +189,7 @@ const base = (
     volume: null,
     stillages: 4,
     creditNotes: [],
+    amendedOn: null,
     ...over,
   } as InvoiceDetail;
 };

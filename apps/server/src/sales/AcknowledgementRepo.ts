@@ -20,7 +20,9 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { CONTACT_NAME } from "../shared/contactName.ts";
 import { ACK_CHANGED } from "./ackChanged.ts";
+import { ORDER_QUOTES } from "./orderQuotes.ts";
 
 /** An address row as a `PrintedAddress` JSON object (null when the join found no row). */
 const addressJson = (alias: string, key: string, name: string) => `
@@ -38,6 +40,7 @@ const Header = Schema.Struct({
   invoiceAddress: PrintedAddress,
   deliveryAddress: Schema.NullOr(PrintedAddress),
   customerPo: Schema.String,
+  orderedBy: Schema.String,
   paymentTerms: Schema.String,
   currencyCode: Schema.String,
   specialInstructions: Schema.String,
@@ -50,7 +53,7 @@ const decodeLines = Schema.decodeUnknownEffect(Schema.Array(AcknowledgementLine)
 const decodeDocuments = Schema.decodeUnknownEffect(Schema.Array(AcknowledgementSpecDocument));
 const decodeCharges = Schema.decodeUnknownEffect(Schema.Array(SalesOrderCharge));
 const decodeQuoteNos = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ quoteNo: Schema.String })),
+  Schema.Array(Schema.Struct({ reference: Schema.String })),
 );
 const decodeSettings = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ value: Schema.Unknown })),
@@ -96,7 +99,9 @@ export class AcknowledgementRepo extends Context.Service<
                  ${sql.literal(addressJson("c", "code", "c.name"))} AS "invoiceAddress",
                  ${sql.literal(addressJson("da", "id", "coalesce(nullif(da.name, ''), c.name)"))}
                    AS "deliveryAddress",
-                 so.customer_po AS "customerPo", c.payment_terms AS "paymentTerms",
+                 so.customer_po AS "customerPo",
+                 coalesce(${sql.literal(CONTACT_NAME("ct"))}, '') AS "orderedBy",
+                 c.payment_terms AS "paymentTerms",
                  so.currency_code AS "currencyCode",
                  so.special_instructions AS "specialInstructions",
                  so.ack_sent_at AS "ackSentAt",
@@ -106,6 +111,7 @@ export class AcknowledgementRepo extends Context.Service<
           JOIN customers c ON c.code = so.customer_code
           LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
           LEFT JOIN auth_user u ON u.id = so.ack_sent_by
+          LEFT JOIN contacts ct ON ct.id = so.contact_id
           WHERE so.order_no = ${orderNo}
         `.pipe(Effect.flatMap(decodeHeaders), Effect.orDie);
 
@@ -170,16 +176,7 @@ export class AcknowledgementRepo extends Context.Service<
 
         // The quote that raised the order, and the one each item version was last quoted on.
         const quotesQuery = sql`
-          SELECT q.reference AS "quoteNo"
-          FROM quotes q
-          WHERE q.sales_order_no = ${orderNo}
-             OR q.id IN (SELECT (SELECT i.id FROM quotes i
-                                 WHERE i.spec_id = v.spec_id AND i.item_version <= v.version_no
-                                 ORDER BY i.item_version DESC, i.quote_no DESC LIMIT 1)
-                         FROM sales_order_lines l
-                         JOIN parts p ON p.id = l.part_id
-                         JOIN spec_versions v ON v.id = p.spec_version_id
-                         WHERE l.order_no = ${orderNo} AND l.status <> 'cancelled')
+          ${sql.literal(ORDER_QUOTES(String(Number(orderNo))))}
           ORDER BY q.quote_no
         `.pipe(Effect.flatMap(decodeQuoteNos), Effect.orDie);
 
@@ -207,7 +204,7 @@ export class AcknowledgementRepo extends Context.Service<
           ...header,
           customerCode: header.customerCode as OrderAcknowledgement["customerCode"],
           currencyCode: header.currencyCode as OrderAcknowledgement["currencyCode"],
-          quoteNos: quotes.map((q) => q.quoteNo),
+          quoteNos: quotes.map((q) => q.reference),
           shipBy,
           lines,
           documents,

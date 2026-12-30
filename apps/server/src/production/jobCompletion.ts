@@ -31,7 +31,8 @@ export const completeJob = (
  * Puts a complete job back to work: in progress, or open when nothing was ever done on it.
  * The operations its completion ticked are unticked, and always its last one, so more can be
  * booked; steps finished before the job was completed stay ticked. Its completion reason is
- * cleared. Joins the caller's transaction, which must hold the job's lock.
+ * cleared, and so is a hold it was completed under. Joins the caller's transaction, which must
+ * hold the job's lock.
  */
 export const reopenJob = (sql: SqlClient.SqlClient, woNo: number) =>
   Effect.all([
@@ -53,7 +54,8 @@ export const reopenJob = (sql: SqlClient.SqlClient, woNo: number) =>
                           OR EXISTS (SELECT 1 FROM material_issues i WHERE i.wo_no = w.wo_no)
                           OR EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = w.wo_no)
                         THEN 'in_progress' ELSE 'open' END,
-          completed_at = NULL, completion_reason = '', auto_completed = false
+          completed_at = NULL, completion_reason = '', auto_completed = false,
+          held_at = NULL, held_by = NULL, hold_reason = NULL
       WHERE w.wo_no = ${woNo} AND w.status = 'complete'
     `,
   ]);

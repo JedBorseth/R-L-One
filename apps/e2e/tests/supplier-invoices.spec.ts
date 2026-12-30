@@ -167,6 +167,12 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await expect(waiting).toBeVisible({ timeout: 30_000 });
   await expect(waiting).toContainText("$15.00");
 
+  // The 40 cents over the PO price and the delivery charge, with the supplier's total.
+  await page.goto(`/reports/supplier-price-differences?supplier=${r.supplierCode}`);
+  const over = page.getByRole("row").filter({ hasText: `${r.poNo}/1` });
+  await expect(over).toContainText("$0.40", { timeout: 30_000 });
+  await expect(page.getByRole("row").filter({ hasText: "ZZ delivery" })).toContainText("$15.00");
+
   // The order book shows the invoice on the line, not yet complete.
   // Wide enough for the invoice column, which a narrower screen leaves out to fit.
   await page.setViewportSize({ width: 1920, height: 1080 });

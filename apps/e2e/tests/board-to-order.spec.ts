@@ -76,7 +76,7 @@ async function jobNeedingBoard(
   );
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  return { woNo, millA, millB };
+  return { woNo, millA, millB, gradeId: grade.id };
 }
 
 /**
@@ -146,6 +146,40 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
   await page.getByRole("tab", { name: "Notes, 1" }).click({ timeout: 30_000 });
   await expect(page.getByText(`Board for job ${woNo}.`)).toBeVisible();
   await expect(page.getByText(/the supplier may ship ±10%/)).toBeVisible();
+});
+
+test("holds free sheets of a job's own size for it instead of buying them again", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const { woNo, gradeId } = await jobNeedingBoard(request);
+  const leftover = await rpc<{ id: number }>(request, "createPart", {
+    kind: "board",
+    partNo: `ZZE2E-${testCode(8)}`,
+    description: "ZZ e2e leftover sheets",
+    materialId: gradeId,
+    deckle16ths: 602,
+    chop16ths: 736,
+    // As board bought for a job is: left out, the part would be a stock sheet.
+    isStockBoard: false,
+  });
+  await rpc(request, "adjustStock", {
+    confirmSharedStock: true,
+    partId: leftover.id,
+    quantityDelta: 400,
+    reasonText: "ZZ e2e leftover board",
+  });
+
+  await page.goto("/board-to-order");
+  const line = card(page, woNo);
+  await expect(line).toContainText("350 free sheets of this size are in stock", {
+    timeout: 30_000,
+  });
+  await expect(line.getByRole("checkbox", { name: `Order board for job ${woNo}` })).toBeDisabled();
+  await line.getByRole("button", { name: `Hold free sheets for job ${woNo}` }).click();
+  await expect(page.getByText(`350 sheets held for job ${woNo}`)).toBeVisible({ timeout: 30_000 });
+  await expect(card(page, woNo)).toHaveCount(0);
 });
 
 test("orders a job's sheets with the item's mill scores or plain, and the PO prints which", async ({

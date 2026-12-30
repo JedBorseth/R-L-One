@@ -13,19 +13,30 @@ import { cn } from "@/lib/utils";
 export const boardGradeText = (board: JobBoard): string =>
   [board.grade, board.fluteCode].filter(Boolean).join(" ") || board.partNo || "Board";
 
-/** "In: WHSE, BAY2" / "550 in stock: WHSE" / "PO 4211 due 12/18/26" / "To order". */
+/**
+ * "In: WHSE, BAY2" / "550 in stock: WHSE" / "550 in stock, promised to other jobs" /
+ * "PO 4211 due 12/18/26" / "To order".
+ */
 export const boardWhereText = (board: JobBoard): string => {
   const where = board.locations.length > 0 ? `: ${board.locations.join(", ")}` : "";
   if (board.state === "issued") return "Issued";
   if (board.heldQty > 0) return `${formatInteger(board.heldQty)} held${where}`;
   if (board.source === "stock" && board.stockQty > 0) {
-    return `${formatInteger(board.stockQty)} in stock${where}`;
+    const promised =
+      !board.inStock && board.promisedQty > 0
+        ? `, ${formatInteger(board.promisedQty)} more promised to other jobs`
+        : "";
+    return `${formatInteger(board.stockQty)} in stock${where}${promised}`;
   }
   if (board.onOrderQty > 0) {
     const po = board.poNo === null ? "On order" : `PO ${board.poNo}`;
     return board.dueOn ? `${po} due ${formatDate(board.dueOn)}` : po;
   }
-  if (board.source === "stock") return "None in stock";
+  if (board.source === "stock") {
+    return board.promisedQty > 0
+      ? `${formatInteger(board.promisedQty)} in stock, promised to other jobs`
+      : "None in stock";
+  }
   return "To order";
 };
 

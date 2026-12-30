@@ -76,7 +76,7 @@ test("prints a BOL with both addresses, the pallets and signatures", async ({ pa
   expect(text).toContain("JOB #");
   const row = between(text, `PO-${code}`, "Total");
   expect(row).toContain(String(woNo));
-  expect(row.trim()).toMatch(/ 1,000 400 Part 2$/);
+  expect(row.trim()).toMatch(/ 1,000 400 Part 600 to follow 2$/);
   expect(text).toContain("RECEIVED BY");
   expect(text).toContain("CARRIER");
   // A despatch note carries no prices.

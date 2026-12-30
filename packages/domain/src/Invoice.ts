@@ -19,6 +19,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { DeliveryOutcome } from "./Delivery.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { PriceHold, PriceHoldReason } from "./PriceHold.ts";
 import { PieceMeasures } from "./PriceUnit.ts";
@@ -236,6 +237,18 @@ export const InvoiceSummary = Schema.Struct({
   priceHold: Schema.NullOr(PriceHold),
   /** Orders a pending invoice bills that are on hold for a price dispute, which hold it too. */
   heldOrderNos: Schema.Array(RowId),
+  /**
+   * The BOL it bills was short, damaged, refused or not delivered, and no return, credit or
+   * decision deals with it yet (`invoiceDeliveryWarning`); null on every other. Void invoices and
+   * credit notes have none.
+   */
+  deliveryProblem: Schema.NullOr(
+    Schema.Struct({
+      despatchNo: RowId,
+      outcome: DeliveryOutcome,
+      note: Schema.String,
+    }),
+  ),
 });
 export type InvoiceSummary = typeof InvoiceSummary.Type;
 
@@ -286,6 +299,8 @@ export const InvoiceDetail = Schema.Struct({
   priceUnits: Schema.Array(InvoicePriceUnit),
   deliveryAddressId: Schema.NullOr(RowId),
   narrative: Schema.String,
+  /** When something it prints was last amended after issue; null if never. Its reprint says so. */
+  amendedOn: Schema.NullOr(IsoDate),
   /**
    * Credit notes: whether the goods come back. They go back on a new pallet per part line
    * (PCKt013 'Return Goods'); the lines' `pallets` name them.

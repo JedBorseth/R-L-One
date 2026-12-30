@@ -1,4 +1,5 @@
 import type {
+  JobBoardStatus,
   Machine,
   MachineSchedule,
   ScheduledOperation,
@@ -8,14 +9,21 @@ import { describe, expect, it } from "vitest";
 import {
   buildBoard,
   buildLanes,
+  bulkMoves,
   checkDrop,
   flagsOf,
+  fromScheduled,
   fromUnplanned,
   isMonday,
   laneDropDay,
   lanePosition,
   mondayOf,
+  noSpeedWork,
   type PendingMove,
+  planningLines,
+  readyToRun,
+  stepsOnLine,
+  workingDaysLater,
 } from "../src/components/planning/model";
 
 const machine = (code: string, patch: Partial<Machine> = {}): Machine =>
@@ -333,5 +341,94 @@ describe("dropping in a lane", () => {
     expect(lanePosition(lane, 9, 2, "2033-03-09")).toBeUndefined();
     // Job 1 moved in front of job 2 on its own day stays first.
     expect(lanePosition(lane, 1, 2, "2033-03-08")).toBe(0);
+  });
+});
+
+describe("moving several steps", () => {
+  const line = (code: string) => planningLines(machines).find((l) => l.code === code)!;
+  const plan = schedule([
+    planned(1, "ROT", "2033-03-10", { operationCode: "DIE", sequenceOnDay: 2 }),
+    planned(2, "ROT", "2033-03-10", { operationCode: "DIE", sequenceOnDay: 1 }),
+    planned(3, "ROT", "2033-03-08", { operationCode: "DIE" }),
+    planned(4, "ROT", "2033-03-11", { operationCode: "DIE", bookedQty: 5 }),
+    planned(5, "ROT", "2033-03-11", { operationCode: "DIE", completedAt: new Date() }),
+    planned(6, "JMP", "2033-03-09"),
+  ]);
+  const steps = stepsOnLine(plan, "ROT", "2033-03-09", machines);
+
+  it("lists what is still to do on the line from the day, in run order", () => {
+    expect(steps.map((i) => i.operationId)).toEqual([2, 1, 4]);
+    // A machine planned on another line is on that one.
+    expect(stepsOnLine(plan, "JSP", "2033-03-07", machines).map((i) => i.machineCode)).toEqual([
+      "JMP",
+    ]);
+  });
+
+  it("moves them to another machine on their own days, leaving out what can't go", () => {
+    const moves = bulkMoves({
+      items: steps,
+      line: line("PFB"),
+      day: { kind: "keep" },
+      schedule: plan,
+      machines,
+    });
+    // Step 4 has bookings on ROT, so it stays there.
+    expect(moves).toEqual(
+      [2, 1].map((operationId) => ({
+        operationId,
+        plannedOn: "2033-03-10",
+        machineCode: "PFB",
+        was: { plannedOn: "2033-03-10", machineCode: "ROT" },
+      })),
+    );
+  });
+
+  it("moves them to one day, and leaves out those already there", () => {
+    const moves = bulkMoves({
+      items: steps,
+      line: null,
+      day: { kind: "on", day: "2033-03-11" },
+      schedule: plan,
+      machines,
+    });
+    expect(moves.map((m) => [m.operationId, m.plannedOn, m.machineCode])).toEqual([
+      [2, "2033-03-11", undefined],
+      [1, "2033-03-11", undefined],
+    ]);
+  });
+
+  it("counts working days over closed ones", () => {
+    // Friday the 11th, then a closed weekend and Monday: past the schedule, Mon to Fri count.
+    expect(workingDaysLater(plan, "ROT", "2033-03-10", 1)).toBe("2033-03-11");
+    expect(workingDaysLater(plan, "ROT", "2033-03-10", 2)).toBe("2033-03-14");
+  });
+});
+
+describe("readiness and speeds", () => {
+  const nothing = { tooling: [], ink: [] };
+  const item = (patch: Partial<Record<keyof ScheduledOperation, unknown>> = {}) =>
+    fromScheduled(planned(1, "GL1", "2033-03-10", patch));
+
+  it("is ready when not held, its board is in and nothing is awaited", () => {
+    expect(readyToRun(item(), undefined)).toBe(true);
+    expect(readyToRun(item({ board: { inStock: true } }), nothing)).toBe(true);
+    expect(readyToRun(item({ board: { inStock: false } }), nothing)).toBe(false);
+    expect(readyToRun(item({ hold: { reason: "ZZ" } }), nothing)).toBe(false);
+    const die = { ...nothing, tooling: [{ kind: "die", state: "on_order" }] };
+    expect(readyToRun(item(), die as unknown as JobBoardStatus)).toBe(false);
+  });
+
+  it("counts steps left to run with no speed, by machine", () => {
+    const work = noSpeedWork([
+      item({ runSpeed: 0 }),
+      item({ runSpeed: 0, machineCode: "ROT" }),
+      item({ runSpeed: 0, machineCode: "ROT" }),
+      item({ runSpeed: 0, remainingQty: 0 }),
+      item({ runSpeed: 1200 }),
+    ]);
+    expect(work).toEqual([
+      { machineCode: "ROT", steps: 2 },
+      { machineCode: "GL1", steps: 1 },
+    ]);
   });
 });

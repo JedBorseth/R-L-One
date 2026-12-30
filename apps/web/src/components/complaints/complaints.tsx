@@ -126,6 +126,8 @@ export interface ComplaintAbout {
   readonly orderNo?: number;
   readonly despatchNo?: number;
   readonly returnNo?: number;
+  /** What is known already, to start the notes with. */
+  readonly notes?: string;
 }
 
 /** Opens a new complaint about the record the page shows; nothing for staff who can't. */

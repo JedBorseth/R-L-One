@@ -23,7 +23,7 @@ Inventory → **Roll stock**. Needs `stock.view`.
   stock** when open jobs need more than on hand plus on order. "In all" under the table totals
   every width.
 - **Rolls on hand**: one row per roll as weighed at goods in, with its weight in every unit,
-  location, the day it came in (MM/DD/YY), the job it is allocated to, if any, and the feet
+  location, the **PO** it came in on (click it to open the PO), the day it came in (MM/DD/YY), the job it is allocated to, if any, and the feet
   **Held** on it by jobs that planned it, with their job numbers.
 - **Job demand**: each open job on a roll grade, its sheet (width × length) and sheets, the
   stocked width that wastes least, how many sheets go across it, the linear feet the job takes
@@ -65,4 +65,5 @@ New in RL One: the old system had no roll stock.
 - [Roll stock to order](roll-stock-to-order.md)
 - [Pick the roll a job runs off](../production/pick-a-jobs-roll.md)
 - [Roll grades](roll-grades.md)
+- [Trace a board PO](trace-a-board-po.md)
 - [Order chipboard rolls](order-chipboard-rolls.md)

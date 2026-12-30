@@ -45,11 +45,14 @@ The BOL fits its own pages, so there is nothing to set in the print dialog:
 - **Shipped from** (RL Packaging, from Setup → Company), **Sold to** and **Ship to** (with the
   delivery address's contact name and phone, when it has them).
 - Lines: Customer PO, Our order, Job # (the job the line was made on, or "—" for bought-in
-  and stock lines), Item (with the customer's ref. and the call-off), Ordered, Shipped (marked
-  Part or Complete) and Pallets.
+  and stock lines), Item (with the customer's ref., the line's delivery ref. and the call-off),
+  Ordered (with "500 before" when earlier BOLs shipped some), Shipped (marked Part or Complete,
+  with "600 to follow" when more is still to ship) and Pallets.
 - Delivery: method, Carrier, Freight terms, Window (unless any time), Pallets, Pallet sizes,
   Gross and Net weight (lb), Volume (ft³), Lines, Total quantity, the customer's delivery
-  instructions, Call ahead and the BOL's note.
+  instructions, the orders' **Special instructions**, Call ahead and the BOL's note.
+- On a carrier's BOL, what was filled in of **Bill freight to**, **PRO no.**, **Freight class**
+  and **Declared value** ([change them](change-delivery-or-freight.md)).
 - A box for **Exceptions (shortages, damage)** and signature boxes: **Shipped by**,
   **Carrier** (driver, signature, trailer no.) and **Received by**.
 

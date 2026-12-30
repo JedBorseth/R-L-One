@@ -1,5 +1,6 @@
 import type { CurrentUser } from "@rl-one/domain";
 import {
+  BUSINESS_TIME_ZONE,
   InvalidState,
   type InvoiceDetail,
   InvoiceLine,
@@ -19,6 +20,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { INVOICE_PROBLEM_JSON } from "../transport/deliveryProblems.ts";
 import { dueDate } from "./dueDate.ts";
 import { type TaxCodeInfo, taxBreakdown } from "./taxBreakdown.ts";
 
@@ -218,7 +220,8 @@ export const SUMMARY_COLUMNS = `
       AND (ho.order_no = i.sales_order_no
            OR ho.order_no IN (SELECT hl.sales_order_no FROM invoice_lines hl
                               WHERE hl.invoice_id = i.id))
-  ) ELSE '[]'::json END AS "heldOrderNos"`;
+  ) ELSE '[]'::json END AS "heldOrderNos",
+  ${INVOICE_PROBLEM_JSON} AS "deliveryProblem"`;
 
 export const SUMMARY_FROM = `
   invoices i
@@ -281,6 +284,7 @@ const DetailExtra = Schema.Struct({
   id: Schema.Int,
   deliveryAddressId: Schema.NullOr(Schema.Int),
   narrative: Schema.String,
+  amendedOn: Schema.NullOr(Schema.String),
   returnGoods: Schema.Boolean,
   invoiceOnly: Schema.Boolean,
   haulier: Schema.String,
@@ -568,6 +572,12 @@ export class InvoiceStore extends Context.Service<
           WITH h AS (SELECT id FROM invoices WHERE invoice_no = ${invoiceNo})
           SELECT ${sql.literal(SUMMARY_COLUMNS)},
                  i.id, i.delivery_address_id AS "deliveryAddressId", i.narrative,
+                 (SELECT to_char(max(ia.amended_at) AT TIME ZONE ${BUSINESS_TIME_ZONE},
+                                 'YYYY-MM-DD')
+                  FROM invoice_amendments ia
+                  -- What it doesn't print, and its voiding, make it no newer a copy.
+                  WHERE ia.invoice_id = i.id
+                    AND ia.field NOT IN ('status', 'costPrice', 'incomeAccount')) AS "amendedOn",
                  i.return_goods AS "returnGoods", i.invoice_only AS "invoiceOnly",
                  coalesce(nullif(i.haulier, ''), d.haulier, '') AS haulier,
                  i.note_no AS "noteNo", i.credit_ref AS "creditRef",
@@ -630,6 +640,7 @@ export class InvoiceStore extends Context.Service<
           priceUnits,
           deliveryAddressId: extra!.deliveryAddressId,
           narrative: extra!.narrative,
+          amendedOn: extra!.amendedOn as InvoiceDetail["amendedOn"],
           returnGoods: extra!.returnGoods,
           invoiceOnly: extra!.invoiceOnly,
           haulier: extra!.haulier,
