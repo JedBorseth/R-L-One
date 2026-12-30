@@ -6,6 +6,7 @@ import {
   GeoPoint,
   InvalidState,
   IsoDate,
+  LB_PER_KG,
   type ListCollectionTripsPayload,
   NotFound,
   type PlanCollectionsPayload,
@@ -26,10 +27,12 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { pieceMeasures } from "../production/pieceMeasures.ts";
 import { actorId } from "../shared/Actor.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { toCollectSql } from "./collectionSql.ts";
+import { estimatedWeight } from "./planningSql.ts";
 import { STOP_DONE } from "./stopDeliveries.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { arrange, readOrder, writeOrder } from "./tripOrder.ts";
@@ -127,7 +130,8 @@ const TRIP_QTY = `coalesce(tc.collected_qty, tc.quantity,
  * A PO line on a trip. It is collected from the PO's supplier address, else the supplier's
  * own. Its pallets are its pallet types' total, else set by hand, else the trip's quantity
  * over the bought item's pallet quantity, at least one; its area the same quantity times the
- * sheet area (board) or the item's blank area.
+ * sheet area (board) or the item's blank area; its weight a roll's pounds as ordered, else
+ * estimated from the sheet or blank (docs/transport.md, "Estimated weights").
  */
 const COLLECTION_SELECT = `
   SELECT tc.trip_no AS "tripNo", tc.pickup_id AS "pickupId", tc.seq, l.id AS "poLineId",
@@ -140,9 +144,7 @@ const COLLECTION_SELECT = `
          l.unit_code AS "unitCode", l.due_on::text AS "dueOn",
          coalesce(sol.order_no, wsol.order_no, po.sales_order_no) AS "linkedOrderNo",
          lc.code AS "customerCode", lc.name AS "customerName",
-         coalesce(ptp.total, tc.pallets,
-                  greatest(CASE WHEN pv.pallet_qty > 0
-                                THEN ceil(q.qty / pv.pallet_qty) END, 1))::int AS pallets,
+         pl.pallets,
          (ptp.total IS NOT NULL OR tc.pallets IS NOT NULL) AS "palletsSet",
          coalesce(ptp.types, '[]'::json) AS "palletTypes",
          (CASE WHEN l.price_basis = 'per_msf' AND l.sheet_ft2 IS NOT NULL
@@ -150,6 +152,9 @@ const COLLECTION_SELECT = `
                WHEN pv.blank_width_16ths > 0 AND pv.blank_length_16ths > 0
                  THEN round(q.qty * pv.blank_width_16ths * pv.blank_length_16ths / 256.0 / 144, 2)
           END)::float8 AS "areaFt2",
+         (CASE WHEN pt.kind = 'roll' THEN round(q.qty)::float8
+               ELSE ${estimatedWeight("q.qty", "coalesce(ptp.total_lb, pl.pallets * pm.pallet_lb)")}
+          END) AS "weightLb",
          l.collection_status AS "collectionStatus",
          ARRAY(SELECT oc.trip_no FROM trip_collections oc JOIN trips otr ON otr.trip_no = oc.trip_no
                WHERE oc.purchase_order_line_id = l.id AND oc.trip_no <> tc.trip_no
@@ -169,6 +174,9 @@ const COLLECTION_SELECT = `
   CROSS JOIN LATERAL (SELECT ${TRIP_QTY} AS qty) q
   LEFT JOIN LATERAL (
     SELECT sum(tp.pallets) AS total,
+           sum(tp.pallets * CASE WHEN jsonb_typeof(rc.attributes -> 'weightKg') = 'number'
+                                 THEN (rc.attributes ->> 'weightKg')::numeric * ${LB_PER_KG}
+                                 ELSE 0 END) AS total_lb,
            json_agg(json_build_object('palletTypeCode', tp.pallet_type_code,
                                       'description', coalesce(rc.description, ''),
                                       'pallets', tp.pallets)
@@ -177,7 +185,13 @@ const COLLECTION_SELECT = `
     LEFT JOIN reference_codes rc ON rc.kind = 'pallet_type' AND rc.code = tp.pallet_type_code
     WHERE tp.trip_no = tc.trip_no AND tp.purchase_order_line_id = tc.purchase_order_line_id
     HAVING count(*) > 0
-  ) ptp ON true`;
+  ) ptp ON true
+  CROSS JOIN LATERAL (
+    SELECT coalesce(ptp.total, tc.pallets,
+                    greatest(CASE WHEN pv.pallet_qty > 0
+                                  THEN ceil(q.qty / pv.pallet_qty) END, 1))::int AS pallets
+  ) pl
+  LEFT JOIN LATERAL (${pieceMeasures("l.part_id")}) pm ON true`;
 
 /**
  * A stop of a delivery trip that is not a drop: a collection stop, or a quick stop

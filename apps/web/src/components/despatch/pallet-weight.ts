@@ -1,5 +1,15 @@
-/** Pounds in a kilogram: a pallet type's weight is kept in kg, a BOL's weights in lb. */
-export const LB_PER_KG = 2.204_622_6;
+import { LB_PER_KG } from "@rl-one/domain";
+
+type PalletTypes = ReadonlyArray<{
+  readonly code: string;
+  readonly attributes: { readonly [k: string]: unknown };
+}>;
+
+/** What one empty pallet of a type weighs, lb; null when it is not on file. */
+const emptyPalletLb = (types: PalletTypes, code: string | null): number | null => {
+  const kg = types.find((t) => t.code === code)?.attributes.weightKg;
+  return typeof kg === "number" && kg > 0 ? kg * LB_PER_KG : null;
+};
 
 /**
  * How many pallets a BOL goes on, as far as the dialog knows: the count typed, else the pallet
@@ -27,15 +37,44 @@ export const despatchPalletCount = (
 export const palletWeightHint = (
   pallets: number | undefined,
   palletTypeCodes: ReadonlyArray<string | null>,
-  types: ReadonlyArray<{
-    readonly code: string;
-    readonly attributes: { readonly [k: string]: unknown };
-  }>,
+  types: PalletTypes,
 ): { readonly pallets: number; readonly palletType: string; readonly weightLb: number } | null => {
   if (pallets === undefined || pallets <= 0) return null;
   const [code, ...rest] = new Set(palletTypeCodes);
   if (code === undefined || code === null || rest.length > 0) return null;
-  const kg = types.find((t) => t.code === code)?.attributes.weightKg;
-  if (typeof kg !== "number" || kg <= 0) return null;
-  return { pallets, palletType: code, weightLb: Math.round(pallets * kg * LB_PER_KG) };
+  const each = emptyPalletLb(types, code);
+  return each === null ? null : { pallets, palletType: code, weightLb: Math.round(pallets * each) };
+};
+
+/**
+ * What a BOL should weigh, lb, to start its gross weight with: each line's quantity at its item's
+ * weight, and the empty pallets whose type has one. With the pallet count known they count when
+ * every line is on one type; without it, each line takes its quantity over its item's pallet
+ * quantity, at least one. Null when a line's weight is not known: part of a load is worse than none.
+ */
+export const grossWeightEstimate = (
+  lines: ReadonlyArray<{
+    readonly quantity: number;
+    readonly unitWeightLb: number | null;
+    readonly piecesPerPallet: number | null;
+    readonly palletTypeCode: string | null;
+  }>,
+  pallets: number | undefined,
+  types: PalletTypes,
+): number | null => {
+  let goods = 0;
+  let empties = 0;
+  for (const line of lines) {
+    if (line.unitWeightLb === null || !(line.quantity > 0)) return null;
+    goods += line.quantity * line.unitWeightLb;
+    empties +=
+      Math.max(line.piecesPerPallet ? Math.ceil(line.quantity / line.piecesPerPallet) : 1, 1) *
+      (emptyPalletLb(types, line.palletTypeCode) ?? 0);
+  }
+  if (pallets !== undefined)
+    empties =
+      new Set(lines.map((l) => l.palletTypeCode)).size === 1
+        ? pallets * (emptyPalletLb(types, lines[0]!.palletTypeCode) ?? 0)
+        : 0;
+  return lines.length === 0 ? null : Math.max(Math.round(goods + empties), 1);
 };

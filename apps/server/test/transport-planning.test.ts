@@ -299,6 +299,65 @@ layer(
     ),
   );
 
+  it.effect("estimates what planned lines and unweighed BOLs weigh from their board", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const despatches = yield* RpcTest.makeClient(DespatchRpcs);
+        const date = testWednesday();
+        const lorry = yield* truck(10);
+        const c = yield* customer();
+        const unknown = yield* customer();
+        // Boxes of 293 x 736 sixteenths (5.8498 ft2) on board of 200 lb per 1,000 ft2, 10 to a
+        // pallet of 20 kg (44.09 lb).
+        const sheet = yield* fixtures.boardPart();
+        yield* sql`UPDATE materials SET lbs_per_msf = 200 WHERE id = ${sheet.materialId}`;
+        const pallet = yield* fixtures.referenceCode("pallet_type", zz("P"), { weightKg: 20 });
+        yield* sql`
+          UPDATE spec_versions SET stock_board_part_id = ${sheet.partId}, pallet_type_code = ${pallet}
+          WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${c.partId})
+        `;
+        const planned = yield* orderLine(c, date, 100);
+        const weightless = yield* orderLine(unknown, date, 10);
+        const shipped = yield* orderLine(c, date, 30);
+
+        const [ready] = yield* despatches.listDespatchableLines({
+          orderNo: planned.orderNo,
+          includeWithoutStock: true,
+        });
+        expect(ready!.unitWeightLb).toBeCloseTo(1.17, 3);
+        expect(ready!.piecesPerPallet).toBe(10);
+
+        const trip = yield* rpc.createTrip({ tripDate: date, truckCode: lorry.code });
+        yield* rpc.planOrderLines({
+          tripNo: trip.tripNo,
+          salesOrderLineIds: [planned.lineId, weightless.lineId],
+        });
+        // 100 boxes (117 lb) on 10 pallets (440.9 lb).
+        const loaded = yield* rpc.getTrip({ tripNo: trip.tripNo });
+        expect(loaded.lines.map((l) => l.weightLb)).toEqual([558, null]);
+        expect(loaded).toMatchObject({
+          weightLb: 558,
+          weightEstimated: true,
+          linesWithoutWeight: 1,
+          stopsWithoutWeight: 0,
+        });
+
+        // A BOL with no gross weight is weighed from its lines; one with a weight keeps it.
+        const despatchNo = yield* shipLine(c, shipped.lineId, date, 30);
+        yield* sql`UPDATE despatch_notes SET gross_weight = NULL WHERE despatch_no = ${despatchNo}`;
+        const withStop = yield* rpc.setTripStops({ tripNo: trip.tripNo, stops: [{ despatchNo }] });
+        // 30 boxes (35.1 lb) on the 3 pallets they were taken from (132.3 lb).
+        expect(withStop.stops[0]).toMatchObject({ weightLb: 167, weightEstimated: true });
+        expect(withStop.weightLb).toBe(725);
+        yield* sql`UPDATE despatch_notes SET gross_weight = 150 WHERE despatch_no = ${despatchNo}`;
+        const weighed = yield* rpc.getTrip({ tripNo: trip.tripNo });
+        expect(weighed.stops[0]).toMatchObject({ weightLb: 150, weightEstimated: false });
+      }),
+    ),
+  );
+
   it.effect("lists each pallet of the goods once on the pick list, and no board", () =>
     rolledBack(
       Effect.gen(function* () {

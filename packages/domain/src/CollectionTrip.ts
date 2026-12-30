@@ -85,6 +85,8 @@ export const TripCollection = Schema.Struct({
   palletTypes: Schema.Array(TripCollectionPallets),
   /** Area, ft²: the trip's quantity times its sheet or blank area; null when unknown. */
   areaFt2: Schema.NullOr(Schema.Number),
+  /** Estimated weight of the trip's quantity, lb, pallets included; null when unknown. */
+  weightLb: Schema.NullOr(Schema.Number),
   collectionStatus: CollectionStatus,
   /** Other trips this line is on, as RT numbers: those that collected part of it, or the next. */
   otherTripNos: Schema.Array(RowId),

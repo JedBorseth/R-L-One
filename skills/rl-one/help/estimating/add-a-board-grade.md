@@ -30,6 +30,7 @@ Setup → Board and styles → **Board grades**. Needs `setup.edit` (Manager, Ad
 3. Fill in the test: **ECT (lb/in)** (edge crush, e.g. 32) or **Mullen burst (lb/in²)** (for #
    grades, e.g. 200).
 4. Add a **Description**, the **Board type** and the **Weight (lbs per 1000 ft²)**.
+   The weight is what trips and new BOLs estimate their weights from; without it they show none.
 5. Fill in the **Linerboard combination** if you know it: each liner and medium with its weight
    and paper, the flutes, and any free text. Every board PO for the grade prints it
    ([Linerboard combination](linerboard-combination.md)).

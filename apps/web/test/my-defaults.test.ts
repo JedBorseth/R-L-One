@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { despatchPalletCount, palletWeightHint } from "../src/components/despatch/pallet-weight.ts";
+import {
+  despatchPalletCount,
+  grossWeightEstimate,
+  palletWeightHint,
+} from "../src/components/despatch/pallet-weight.ts";
 import { defaultLocationFor } from "../src/lib/my-defaults.ts";
 
 const code = (c: string, attributes: Record<string, unknown> = {}, active = true) => ({
@@ -51,5 +55,17 @@ describe("pallet weight on a BOL", () => {
     expect(palletWeightHint(4, [null], types)).toBe(null);
     expect(palletWeightHint(4, ["ZZN"], types)).toBe(null);
     expect(palletWeightHint(undefined, ["ZZP"], types)).toBe(null);
+  });
+
+  it("estimates the gross weight from the items and their pallets", () => {
+    const types = [code("ZZP", { weightKg: 20 }), code("ZZN")];
+    const line = { quantity: 250, unitWeightLb: 2, piecesPerPallet: 100, palletTypeCode: "ZZP" };
+    // 250 at 2 lb, on 3 pallets of 44.09 lb worked out from the item, or on the 5 given.
+    expect(grossWeightEstimate([line], undefined, types)).toBe(632);
+    expect(grossWeightEstimate([line], 5, types)).toBe(720);
+    // Which type a mixed BOL's pallets are is not known: the goods only.
+    expect(grossWeightEstimate([line, { ...line, palletTypeCode: "ZZN" }], 5, types)).toBe(1000);
+    // One line of unknown weight makes the whole unknown.
+    expect(grossWeightEstimate([line, { ...line, unitWeightLb: null }], 5, types)).toBe(null);
   });
 });

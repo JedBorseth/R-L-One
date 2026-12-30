@@ -41,7 +41,11 @@ that order alone with its lines ticked, so go straight to step 2.
 8. Optional: **Gross weight (lb)**, **Net weight (lb)**, **Volume (ft³)**, **Pallets**, and a
    **Pallet breakdown** ("2 pallets of 500"); the groups must hold everything shipped, and each
    row needs both numbers.
-   When every item names the same pallet type, the dialog says what the empty pallets weigh.
+   The gross weight starts as an estimate from the items' blanks, their board grade's weight and
+   their pallets, and follows the quantities; type over it if you weighed the load, or clear it.
+   What the box holds goes on the BOL. It starts empty when a board grade has no weight
+   (Setup → Board grades) or an item is laminated; then, when every item names the same pallet
+   type, the dialog says what the empty pallets weigh.
    A line whose pallets are left blank counts the stock pallets it is taken from, on the BOL and
    in the pallet charge.
 9. **Notes**: anything particular to this BOL. The customer's standing instructions are shown

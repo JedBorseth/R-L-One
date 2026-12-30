@@ -32,7 +32,8 @@ Delivery and invoicing → Trucks and drivers → **Trips** (Day board). Needs `
 - A BOL cancelled, or moved to a carrier or pickup while its trip is planned, comes off it.
 - A stop takes one floor spot per pallet on the BOL (at least one): the pallets recorded on the
   BOL, else the stock pallets it was taken from.
-- A BOL with no gross weight counts as none; the trip says how many stops have no weight.
+- A BOL with no gross weight, a planned order line and a collected PO line get an estimated weight.
+  Where the board grade has no weight they count as none, and the trip says how many.
 - To change a trip's truck, driver, time or notes, click its edit button (Planned only).
 - Delete a trip with its delete button (it asks first); only a Planned trip can be deleted, and
   its BOLs go back to Waiting for a trip.

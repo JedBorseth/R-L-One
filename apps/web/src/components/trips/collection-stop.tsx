@@ -52,7 +52,7 @@ import { purchasingKey } from "@/rpc/purchasing";
 import { supplierAddressesAtom } from "@/rpc/suppliers";
 import { removeTripPickupMutation, saveTripPickupMutation, tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
-import type { TripRow } from "./trip-rows";
+import { type TripRow, weightText } from "./trip-rows";
 
 export { type TripRow, tripRows } from "./trip-rows";
 
@@ -115,6 +115,8 @@ export function PickupSummary({
           <span className="tabular">
             {pickup.kind === "dropoff" ? "Drops off" : "Picks up"} {pickup.pallets} pallet
             {pickup.pallets === 1 ? "" : "s"}
+            {!quick &&
+              `, ${pickup.weightLb === null ? "no weight" : weightText(pickup.weightLb, true)}`}
           </span>
         )}
         {pickup.arriveAt && <span className="tabular">ETA {pickup.arriveAt}</span>}

@@ -47,6 +47,7 @@ import {
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { mapPickup, PickupBadge, tripRows } from "@/components/trips/collection-stop";
 import { mapStop } from "@/components/trips/trip-card";
+import { weightText } from "@/components/trips/trip-rows";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -1279,7 +1280,8 @@ function DeliveryForm({
         <p className="text-muted-foreground text-sm">
           {stop.customerPos.length > 0 && `PO ${stop.customerPos.join(", ")} · `}
           BOL {stop.despatchNo} · {stop.pallets} pallet{stop.pallets === 1 ? "" : "s"}
-          {stop.weightLb !== null && ` · ${Math.round(stop.weightLb)} lb`}
+          {stop.weightLb !== null &&
+            ` · ${weightText(Math.round(stop.weightLb), stop.weightEstimated)}`}
         </p>
       </div>
       <div className="bg-card shadow-card grid gap-4 rounded-xl p-4">

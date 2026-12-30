@@ -32,7 +32,10 @@ Delivery and invoicing → Trucks and drivers → **Trips**. Needs `despatch.vie
 - Trip number (RT-…), status (Planned, Out or Done), truck, driver ("No driver yet") and
   leaving time.
 - **Load check**: Pallets (floor spots × stacked high) and Weight against the truck's. The
-  card turns red when over. It says how many stops have no weight.
+  card turns red when over. **Weight (estimated)** means some of it is worked out from the items'
+  blanks, their board grade's weight and their pallets, because the goods have no BOL yet or the
+  BOL has no gross weight. It says how many stops and lines have no weight: their board grade
+  needs its weight in Setup → Board grades.
 - Warnings when the truck lacks a tail lift or isn't a short vehicle for a site that needs one.
 - **Stops**, in driving order: customer (a link to the customer), BOL, ETA, delivery window (and how late, if it will
   miss it), **Shipped** (a stop is a BOL already made) or, once recorded, how the delivery went,

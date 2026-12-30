@@ -12,7 +12,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
-import { BOX_BLANK_AREA } from "../production/pieces.ts";
+import { pieceMeasures } from "../production/pieceMeasures.ts";
 
 /**
  * Price units on a line (docs/sales.md, "How a line is priced"): lines are kept per a number of
@@ -87,25 +87,10 @@ export const partMeasures = (
   partId === null
     ? Effect.succeed(NO_MEASURES)
     : sql`
-        SELECT a.sq_ft::float8 AS "areaSqFt",
-               (CASE WHEN coalesce(v.inner_blank_width_16ths, 0) = 0
-                     THEN a.sq_ft * nullif(coalesce(sm.lbs_per_msf, bm.lbs_per_msf, m.lbs_per_msf), 0)
-                          / 1000 END)::float8 AS "weightLb",
-               nullif(v.pallet_qty, 0)::float8 AS "piecesPerPallet"
-        FROM parts p
-        LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-        LEFT JOIN supplier_materials s ON s.id = v.supplier_material_id
-        LEFT JOIN materials sm ON sm.id = s.material_id
-        LEFT JOIN parts bp ON bp.id = v.stock_board_part_id
-        LEFT JOIN materials bm ON bm.id = bp.material_id
-        LEFT JOIN materials m ON m.id = p.material_id
-        -- Square sixteenths of an inch to square feet: / (16 x 16 x 144).
-        CROSS JOIN LATERAL (
-          SELECT nullif(CASE WHEN v.id IS NOT NULL THEN ${sql.literal(BOX_BLANK_AREA)}
-                             ELSE coalesce(p.deckle_16ths::numeric * p.chop_16ths, 0) END, 0)
-                 / 36864.0 AS sq_ft
-        ) a
-        WHERE p.id = ${partId}
+        SELECT pm.sq_ft::float8 AS "areaSqFt", pm.weight_lb::float8 AS "weightLb",
+               pm.pallet_qty::float8 AS "piecesPerPallet"
+        FROM (SELECT ${partId}::int AS id) x
+        CROSS JOIN LATERAL (${sql.literal(pieceMeasures("x.id"))}) pm
       `.pipe(
         Effect.flatMap(decodeMeasures),
         Effect.map((rows) => rows[0] ?? NO_MEASURES),

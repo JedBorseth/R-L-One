@@ -47,7 +47,8 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "order, planned order lines and load, plus waiting: that day's BOLs going on our " +
       "own truck that are on no trip yet. Answers what is going out today and what still needs a " +
       "truck. A trip is over its truck when spotsUsed is more than floorSpots x stackHigh, or " +
-      "weightLb more than maxWeightLb (stopsWithoutWeight stops count as nothing). Times are " +
+      "weightLb more than maxWeightLb (weightEstimated: some of it is worked out from the board, " +
+      "not weighed; stopsWithoutWeight and linesWithoutWeight count as nothing). Times are " +
       "estimates; lateMinutes is how far a stop misses the customer's delivery window. Trips to " +
       "fetch goods from suppliers are in listCollectionTrips.",
     defaults: ({ today }) => ({ date: today }),

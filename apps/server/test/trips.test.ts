@@ -113,6 +113,23 @@ const despatch = (
     return made.despatchNo;
   }).pipe(Effect.orDie);
 
+/** An open order line for one pallet of the customer's part. */
+const openLine = (c: { customerCode: string; partId: number }) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const orderNo = yield* (yield* Sequences).next("sales_order");
+    yield* sql`
+      INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${c.customerCode})
+    `;
+    const [line] = yield* sql`
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     price_unit_code, cost_price, due_on)
+      VALUES (${orderNo}, 1, ${c.partId}, 'sales_and_works', 10, 1, 'EAC', 0.5, '2026-12-01')
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
+    return line!.id;
+  }).pipe(Effect.orDie);
+
 /** A truck with its usual driver. */
 const truck = (floorSpots: number, maxWeightLb: number) =>
   Effect.gen(function* () {
@@ -316,6 +333,87 @@ layer(
         const after = yield* rpc.getTripBoard({ date });
         expect(after.trips.map((t) => t.status)).toEqual(["dispatched", "planned"]);
         expect(after.trips.some((t) => t.tripNo === board.trips[1]!.tripNo)).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect("plans the day round trips with order lines on them, and says what it replaces", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
+        const date = testDate();
+        const settings = yield* setup.getTransportSettings();
+        yield* setup.updateTransportSettings({ ...settings, plantLocation: PLANT });
+        const lorry = yield* truck(10, 5000);
+        const relief = yield* setup.saveDriver({ code: zz("D"), name: "ZZ Relief" });
+        const c = yield* customer({ lat: 49.2, lng: -122.3 });
+        const lost = yield* customer(null);
+        const waiting = yield* despatch(c, date);
+        const nowhere = yield* despatch(lost, date);
+        const lineId = yield* openLine(c);
+
+        // One trip holds an order line, set up by hand; the other only a BOL not on the map.
+        const held = yield* rpc.createTrip({
+          tripDate: date,
+          truckCode: lorry.code,
+          driverCode: relief.code,
+          departAt: "08:15",
+          notes: "ZZ ring first",
+        });
+        yield* rpc.planOrderLines({ tripNo: held.tripNo, salesOrderLineIds: [lineId] });
+        const bare = yield* rpc.createTrip({
+          tripDate: date,
+          truckCode: lorry.code,
+          driverCode: relief.code,
+          departAt: "13:00",
+          notes: "ZZ take straps",
+          despatchNos: [nowhere],
+        });
+
+        const preview = yield* rpc.planTrips({ date, truckCodes: [lorry.code] });
+        expect(preview.kept).toEqual([held.tripNo]);
+        expect(preview.replaced).toEqual([
+          {
+            tripNo: bare.tripNo,
+            truckName: "ZZ Truck",
+            driverName: "ZZ Relief",
+            departAt: "13:00",
+            notes: "ZZ take straps",
+            despatchNos: [nowhere],
+          },
+        ]);
+        expect(preview.notPlanned).toEqual([{ despatchNo: nowhere, reason: "no_location" }]);
+        // The truck is out with the order line first: over 16 km each way and 20 minutes there.
+        expect(preview.trips).toHaveLength(1);
+        expect(preview.trips[0]!.departAt > "09:15").toBe(true);
+
+        // A line planned onto the other trip since: the plan on screen didn't say it would stay.
+        const second = yield* openLine(c);
+        yield* rpc.planOrderLines({ tripNo: bare.tripNo, salesOrderLineIds: [second] });
+        const use = {
+          date,
+          truckCodes: [lorry.code],
+          apply: true,
+          replaces: preview.replaced.map((t) => t.tripNo),
+        };
+        expect((yield* rpc.planTrips(use).pipe(Effect.flip))._tag).toBe("ValidationFailed");
+        expect((yield* rpc.getTripBoard({ date })).trips).toHaveLength(2);
+        yield* rpc.planOrderLines({ tripNo: null, salesOrderLineIds: [second] });
+
+        const applied = yield* rpc.planTrips(use);
+        const board = yield* rpc.getTripBoard({ date });
+        expect(board.trips.map((t) => t.tripNo).sort()).toEqual(
+          [held.tripNo, applied.trips[0]!.tripNo!].sort(),
+        );
+        expect(board.trips.find((t) => t.tripNo === held.tripNo)).toMatchObject({
+          driverCode: relief.code,
+          departAt: "08:15",
+          notes: "ZZ ring first",
+          lines: [{ salesOrderLineId: lineId }],
+        });
+        expect(applied.trips[0]!.despatchNos).toEqual([waiting]);
+        expect(board.waiting.map((s) => s.despatchNo)).toEqual([nowhere]);
       }),
     ),
   );

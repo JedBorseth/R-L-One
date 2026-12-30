@@ -131,7 +131,9 @@ the dialog says so and a new window starts from it.
    other deliveries to the same customer and address on the same trip (ours or a courier's), or
    on the same day with no trip, ticked.
    Untick any that aren't going. **Blind (no RL Packaging)** is ticked when a delivery has a
-   blind tag; it needs a named delivery address. Click **Make BOL and print**.
+   blind tag; it needs a named delivery address. **Gross weight (lb)** starts as an estimate from
+   the board when its grade has a weight; type over it if you know better. Click **Make BOL and
+   print**.
 3. The BOL's print page opens. Click **Print** and print it. You come straight back to the
    board, on the same week and scrolled to the same place; the card now says **Reprint BOL**
    and when it was printed.
