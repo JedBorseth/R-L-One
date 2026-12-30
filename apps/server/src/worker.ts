@@ -10,6 +10,7 @@ import { DatabasePlacement, Hyperdrive } from "../../../infra/database.ts";
 import { Files } from "../../../infra/files.ts";
 import { staticResourceName } from "../../../infra/names.ts";
 import { attachmentRoutes, isAttachmentRoute } from "./attachments/routes.ts";
+import { HYPERDRIVE_CLIENT } from "./databaseClient.ts";
 import { FileStorage } from "./files/FileStorage.ts";
 import { RpcHandlers } from "./handlers.ts";
 import { EmailLinks, emailedFileRoute, isEmailedFileRoute } from "./mail/EmailLinks.ts";
@@ -81,7 +82,7 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
   },
   Effect.gen(function* () {
     const hd = yield* Cloudflare.Hyperdrive.Connect(Hyperdrive);
-    const SqlLive = SQL.PostgresLayer({ url: hd.connectionString });
+    const SqlLive = SQL.PostgresLayer({ url: hd.connectionString, ...HYPERDRIVE_CLIENT });
     const bucket = yield* Cloudflare.R2.ReadWriteBucket(yield* Files);
     // The Intuit app's keys: read here, in init, so a deploy binds them to the worker.
     const quickBooksApp = yield* quickBooksAppFromConfig;
