@@ -3282,23 +3282,57 @@ customer PO, price, per, VAT code, cost price, date and narrative, each behind a
 keeps no record of what changed.
 
 **RL One** corrects a pending invoice or manual invoice freely ("Edit" on the invoice,
-`updatePendingInvoice`, the `invoicing.edit` permission that raises manual invoices): the
-customer PO and notes, each line's price, tax code and PO, and a charge's quantity (how many
-pallets). The invoice date is set when it
-is issued (`issueInvoices`). Once issued and until posted, it is amended ("Amend",
-`amendIssuedInvoice`, the `invoices.amend` permission) with the same values as `PCKs025` and
-each line's quantity, which the old system only shows, and a reason is required: every changed
-value is kept with the old and new value, who and when (`invoice_amendments`). A posted invoice is corrected by a credit note, and a credited line keeps its quantity, price, per and tax
-code. An amended quantity changes what is billed only: the BOL, the order and stock keep theirs.
-An issued credit note is amended or voided under the same rule, a reason kept and nothing after
-posting: its quantities and price credits stay within what the invoice has left to credit, and a
-line that put goods back into stock keeps its quantity.
+`updatePendingInvoice`, the `invoicing.edit` permission that raises manual invoices): the customer
+PO and notes, each line's price, tax code and PO, and a charge's quantity (how many pallets), and
+adds a charge that was forgotten. The invoice date is set when it is issued (`issueInvoices`). Once
+issued and until posted, it is amended ("Amend", `amendIssuedInvoice`, the `invoices.amend`
+permission) with the same values as `PCKs025` and each line's quantity, which the old system only
+shows, and a reason is required: every changed value is kept with the old and new value, who and
+when (`invoice_amendments`). A posted invoice is corrected by a credit note, and a credited line
+keeps its quantity, price, per and tax code. An amended quantity changes what is billed only: the
+BOL, the order and stock keep theirs. An issued credit note is amended or voided under the same
+rule, a reason kept and nothing after posting: its quantities and price credits stay within what the
+invoice has left to credit, and a line that put goods back into stock keeps its quantity.
 
 Why: in RL One the pending state is the one the old system's "printed, not updated" stands for,
 and an issued invoice has reached the customer ("Invoices are issued, not printed"). Amending it
 leaves the customer's copy and ours different, so RL One says who changed what and why, and
 stops once accounting has posted it ([finance.md](finance.md)). The quantity was added because
 accounting needs to correct it before posting, without a credit note (2026-12-17).
+
+## An issued invoice keeps the account's details
+
+**The old system** reprints an invoice from what it holds (`SOPp043`). Our notes don't say whether
+the address and terms on a reprint are the invoice's own or the account's of that day.
+
+**RL One** keeps them with the invoice when it is issued: the billing and delivery address, the
+payment terms (so the due date), the customer's tax number and its rep (`rep_code`). Changing the
+account later changes no invoice already issued. A pending invoice follows the account. Issued on the wrong details, an
+invoice takes the account's again with **Amend** and a reason (`accountDetails`), kept in its
+history, until it is posted; its rep stays. A credit note takes the rep of the invoice it credits, so
+it comes off the sales of whoever had them. The register and the export file still name the customer as it is
+called now.
+
+Why: moving a new customer from prepaid to 30 days gave every old invoice a new due date, and a
+reprint for an auditor no longer matched what was sent. The rep is the owner's decision of
+2026-12-30: moving an account to another rep must not move its past sales (the sales by rep report
+comes later). The database keeps them, whatever issues
+the invoice (the `keep_invoice_account` trigger). Migration
+`20270211040411_invoice_account_snapshot.sql`, which gave the invoices already issued the details
+they showed that day: nothing older was on file.
+
+## A forgotten charge is added to a pending invoice
+
+**The old system** bills a shipment's charges from its order, and seems to let pallet charges be
+added to an invoice before it is printed (`PCKm012p`, inferred). Any other charge missed at shipping
+needs a manual invoice (`SOPe002`).
+
+**RL One** adds it to the invoice while it is pending: **Edit**, then **Add charge** (a charge item
+from Setup > Codes, or typed; `updatePendingInvoice`, `addLines`). A line added this way can be taken
+off again until the invoice is issued; the lines the shipment raised stay. It bills its quantity
+times its price and marks no charge on the order as invoiced.
+
+Why: the customer gets one invoice for one shipment, not a second one for the die charge.
 
 ## A credit override lets one order or one despatch through
 
@@ -4859,8 +4893,10 @@ so. Manual invoices and credit notes, which bill no shipment, never wait. The in
 puts the signed BOL after the invoice in one PDF; a driver's receipt goes in as the customer's
 copy, with no photo, location or note, as for the emailed proof.
 
-Why: some customers don't pay an invoice without the signed BOL. Emailing the two together waits
-on the open question about email beyond quotes. Migration
+A batch does the same, each BOL after its own invoice, and names the invoices that have none.
+
+Why: some customers don't pay an invoice without the signed BOL. Emailing the two together,
+with a button, is decided and not built yet. Migration
 `20270211024033_signed_bol_required.sql`; `InvoiceService.issue`,
 `apps/web/src/components/invoices/pdf/append-proof.ts`.
 

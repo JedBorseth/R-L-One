@@ -24,7 +24,9 @@ Delivery and invoicing → **Invoices**. Needs `invoicing.view`. Money shows onl
   with Net goods, Tax and Gross.
 - [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds all
   of these away and leaves the register.
-- **Register**: the last 12 months, plus anything older still waiting on accounting.
+- **Register**: the last 12 months, plus anything older still waiting on accounting. For older
+  ones, set **Dated from** and **to** above the list: every invoice in those dates, however long ago.
+  **Show the last 12 months** goes back.
 
 ## The register
 
@@ -62,7 +64,8 @@ lines show the income account each is charged to, when they have one.
 - Totals on this page are in C$: a US$ invoice is counted at the rate of the order it bills
   ([Orders in US dollars](../sales/orders-in-us-dollars.md)).
 - RL One never sends an invoice to the customer: accounts print and send them, then post them
-  to QuickBooks.
+  to QuickBooks. An envelope beside the customer means it wants its invoices by email, not that
+  one was sent.
 
 ## Coming from the old system
 

@@ -18,7 +18,8 @@ Admin).
 ## Issue
 
 1. Open the **To issue** view. Check each invoice (open it; fix it with **Edit** if needed).
-2. Print them ([print invoices](print-invoices.md)) and send them to the customers.
+2. Print them ([print invoices](print-invoices.md)) and send them to the customers. Issuing
+   emails nothing.
 3. Tick them and click **Issue** in the bar at the bottom.
 4. **Invoice date**: leave blank to keep each one's own date (a shipment invoice is dated the
    day it shipped), or set one date for all.

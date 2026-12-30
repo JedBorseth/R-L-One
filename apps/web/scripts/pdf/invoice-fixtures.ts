@@ -83,6 +83,7 @@ const line = (over: Partial<Line> & Pick<Line, "description" | "quantity">): Lin
     incomeAccount: null,
     incomeAccountName: "",
     spaceBefore: false,
+    addedByHand: false,
     plussagePct: 0,
     discountPct: 0,
     priceCredit: false,

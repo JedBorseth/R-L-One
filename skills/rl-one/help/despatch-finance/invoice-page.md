@@ -34,7 +34,7 @@ changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:
   invoice carries its order's US$ prices and rate, never converted again
   ([Orders in US dollars](../sales/orders-in-us-dollars.md)).
 - **Details**: Customer, Date, BOL, Customer PO, Sales order ("Several: see the lines" for a
-  BOL of more than one order), Due, Credits invoice (on a credit note), Issued, Posted,
+  BOL of more than one order), Terms, Due, Credits invoice (on a credit note), Issued, Posted,
   **Accounting period**, Posting reference, Narrative, Goods returned (credit notes), Invoice
   only (manual invoices) and Created, and the BOL's shipping details (Shipped on, Haulier,
   weights, volume, stillages).
@@ -46,6 +46,10 @@ changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:
   the reason.
 - **Credit notes against this invoice**, **Returns it credits** and **Goods returned against
   its BOL**.
+
+An issued invoice keeps the customer's address, terms (so its due date) and tax number, and the
+delivery address, from the day it was issued: changing the customer later doesn't change it. One
+still To issue follows the customer.
 
 ## Buttons
 

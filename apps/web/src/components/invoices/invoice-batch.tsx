@@ -322,6 +322,9 @@ export function ConfirmBatchDialog({
           </div>
         )}
         <BatchDeliveryWarning rows={rows} />
+        {action === "issue" && rows.some((r) => r.emailInvoices) && (
+          <p className="text-muted-foreground text-sm">Issuing doesn't email anything.</p>
+        )}
 
         {!post && (
           <div className="grid gap-2">

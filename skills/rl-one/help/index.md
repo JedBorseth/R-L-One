@@ -287,7 +287,7 @@ README: what the area is for, its screens and its words.
 - [Collection stop on a delivery trip](despatch-finance/collection-stops.md): Have a delivery trip call at a supplier on the way and bring purchase order lines back.
 - [Collection trips](despatch-finance/collection-trips.md): Runs on our own trucks to fetch purchase order lines from suppliers; list them and start one.
 - [Connect QuickBooks](despatch-finance/quickbooks.md): Link RL One to the company's QuickBooks Online books, check the link works, and disconnect it.
-- [Correct a pending invoice](despatch-finance/correct-a-pending-invoice.md): Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, and the gaps between its lines before it is issued.
+- [Correct a pending invoice](despatch-finance/correct-a-pending-invoice.md): Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, and the gaps between its lines, or add a forgotten charge, before it is issued.
 - [Cover for a driver in driver mode](despatch-finance/cover-for-a-driver.md): Shipping staff open any driver's day in driver mode and record deliveries for them, for a driver whose phone is flat.
 - [Create a manual invoice](despatch-finance/raise-a-manual-invoice.md): Invoice something no shipment bills, such as tooling or a one-off charge, from free-text lines, charge items or a customer's parts.
 - [Credit a customer return](despatch-finance/credit-a-return.md): Raise a credit note from a return at the invoiced price, or link one already raised by hand.

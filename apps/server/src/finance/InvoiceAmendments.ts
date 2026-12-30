@@ -34,6 +34,23 @@ const HeaderRow = Schema.Struct({
   narrative: Schema.String,
   invoiceDate: Schema.String,
 });
+/** The account's details an issued invoice keeps, an address as one line of text. */
+const AccountRow = Schema.Struct({
+  billTo: Schema.String,
+  shipTo: Schema.String,
+  paymentTerms: Schema.String,
+  customerTaxNumber: Schema.String,
+});
+const ACCOUNT_FIELDS = ["billTo", "shipTo", "paymentTerms", "customerTaxNumber"] as const;
+/** The jsonb address `column` as one line: "ZZ Boxes, 1 Mill Road, Surrey, BC, V3S 1A1, CA". */
+const addressText = (column: string) => `
+  coalesce(concat_ws(', ', nullif(${column}->>'name', ''),
+    (SELECT string_agg(x.line, ', ' ORDER BY x.n)
+     FROM jsonb_array_elements_text(${column}->'lines') WITH ORDINALITY x(line, n)
+     WHERE x.line <> ''),
+    nullif(${column}->>'city', ''), nullif(${column}->>'region', ''),
+    nullif(${column}->>'postcode', ''), nullif(${column}->>'country', ''),
+    nullif(${column}->>'phone', '')), '')`;
 const LineRow = Schema.Struct({
   id: Schema.Int,
   lineNo: Schema.Int,
@@ -56,6 +73,7 @@ const LineRow = Schema.Struct({
   restocked: Schema.Boolean,
 });
 const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(HeaderRow));
+const decodeAccounts = Schema.decodeUnknownEffect(Schema.Array(AccountRow));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
 const decodeAmendments = Schema.decodeUnknownEffect(Schema.Array(InvoiceAmendment));
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
@@ -176,6 +194,19 @@ export class InvoiceAmendments extends Context.Service<
         return { ...change, ...priced };
       });
 
+      /** The account's details as invoice `id` keeps them now. */
+      const accountDetails = (id: number) =>
+        sql`
+          SELECT ${sql.literal(addressText("bill_to"))} AS "billTo",
+                 ${sql.literal(addressText("ship_to"))} AS "shipTo",
+                 payment_terms AS "paymentTerms", customer_tax_number AS "customerTaxNumber"
+          FROM invoices WHERE id = ${id}
+        `.pipe(
+          Effect.flatMap(decodeAccounts),
+          Effect.orDie,
+          Effect.map((rows) => rows[0]!),
+        );
+
       const amend = Effect.fn("InvoiceAmendments.amend")(
         function* (input: AmendIssuedInvoicePayload) {
           const lineChanges = input.lines ?? [];
@@ -255,6 +286,16 @@ export class InvoiceAmendments extends Context.Service<
               headerChange("customerPo", header_.customerPo, input.customerPo?.trim());
               headerChange("narrative", header_.narrative, input.narrative?.trim());
               headerChange("invoiceDate", header_.invoiceDate, input.invoiceDate);
+              if (input.accountDetails === true) {
+                const kept = yield* accountDetails(invoice.id);
+                // Cleared on an issued invoice, they are taken from the account again
+                // (the keep_invoice_account trigger).
+                yield* sql`UPDATE invoices SET bill_to = NULL WHERE id = ${invoice.id}`.pipe(
+                  Effect.orDie,
+                );
+                const now = yield* accountDetails(invoice.id);
+                for (const field of ACCOUNT_FIELDS) headerChange(field, kept[field], now[field]);
+              }
 
               const seen = new Set<number>();
               /** The changes as saved: prices to 3 decimals, per a number of pieces. */

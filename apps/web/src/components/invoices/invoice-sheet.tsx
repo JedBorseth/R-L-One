@@ -24,7 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { dateTime, formatDate, formatMoney, formatNumber, formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { invoiceAtom, invoiceCustomerAtom } from "@/rpc/invoices";
+import { invoiceAtom } from "@/rpc/invoices";
 import { InvoiceActions } from "./invoice-actions";
 import { ConfirmBatchDialog } from "./invoice-batch";
 import { InvoiceChecks } from "./invoice-checks";
@@ -285,33 +285,24 @@ function SectionTitle({
   );
 }
 
-function BillTo({ invoice }: { readonly invoice: InvoiceSummary }) {
-  const result = useAtomValue(invoiceCustomerAtom(invoice.customerCode));
-  const customer = AsyncResult.isSuccess(result) ? result.value : undefined;
+/** Who it is billed to: the account's address, as it was at issue once it is issued. */
+function BillTo({ invoice }: { readonly invoice: InvoiceDetail }) {
+  const { name, lines, city, region, postcode } = invoice.invoiceAddress;
   return (
     <div className="text-sm">
       <div className="text-muted-foreground mb-1.5 text-xs font-medium">Bill to</div>
-      <div className="font-medium">{invoice.customerName}</div>
+      <div className="font-medium">{name}</div>
       <Code className="text-muted-foreground text-[11.5px]">{invoice.customerCode}</Code>
-      {AsyncResult.isInitial(result) ? (
-        <div className="mt-2 space-y-1.5">
-          <Skeleton className="h-3 w-40" />
-          <Skeleton className="h-3 w-32" />
-        </div>
-      ) : customer ? (
-        <address className="text-muted-foreground mt-1.5 not-italic leading-relaxed">
-          {customer.addressLines.filter(Boolean).map((line) => (
-            <div key={line}>{line}</div>
-          ))}
-          {(customer.city || customer.region || customer.postcode) && (
-            <div>
-              {[[customer.city, customer.region].filter(Boolean).join(" "), customer.postcode]
-                .filter(Boolean)
-                .join("  ")}
-            </div>
-          )}
-        </address>
-      ) : null}
+      <address className="text-muted-foreground mt-1.5 not-italic leading-relaxed">
+        {lines.filter(Boolean).map((line) => (
+          <div key={line}>{line}</div>
+        ))}
+        {(city || region || postcode) && (
+          <div>
+            {[[city, region].filter(Boolean).join(" "), postcode].filter(Boolean).join("  ")}
+          </div>
+        )}
+      </address>
     </div>
   );
 }

@@ -30,8 +30,9 @@ Needs `invoicing.view`.
 ## Print an invoice with its signed BOL
 
 On one invoice's print page, tick **With signed BOL**. The PDF then has the signed BOL after the
-invoice, ready to send as one file. The tick shows only when the invoice is for a shipment whose
-BOL has a [proof of delivery](proof-of-delivery.md), and for staff with `contacts.view`. A
+invoice, ready to send as one file. For a ticked batch or a range, **With signed BOLs** puts each
+one after its own invoice, and names the invoices that have none to send, or whose file can't be
+read. The tick shows only when an invoice is for a shipment whose BOL has a [proof of delivery](proof-of-delivery.md), and for staff with `contacts.view`. A
 delivery our driver recorded goes in as the customer's copy: the signature, never the photo or the
 driver's note.
 

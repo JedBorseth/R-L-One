@@ -69,7 +69,8 @@ notes, one row per invoice line with the invoice's values, by invoice date or po
 also downloads the file for that batch (the tick in the posting dialog), which is the export
 the old system's posting made (`OPT=sage`).
 
-Columns: invoice no, type, status, invoice date, posting date, posting reference, period,
+Columns: invoice no, type, status, invoice date, payment terms and due date (as the invoice was
+issued; blank on credit notes), posting date, posting reference, period,
 customer code and name, currency, exchange rate, BOL, the invoice a credit note credits,
 narrative, line, order no, customer PO (the line's, else the invoice's), product, description,
 whether it is a charge, the income account and its name, quantity, price, per, goods value, tax
@@ -186,6 +187,10 @@ Goods, tax and totals are worked out again, and every value that changed is kept
 and new value, the reason, who and when; the invoice page lists them under **Amendments**. It
 needs the `invoices.amend` permission (Accounts, Manager, Admin).
 
+- The invoice keeps the account's address, terms and tax number from the day it was issued.
+  **Use the customer's address, terms and tax number as they are now** takes them again
+  (`accountDetails`; [departures.md](departures.md), "An issued invoice keeps the account's
+  details").
 - A posted invoice is corrected by a credit note.
 - An issued credit note is amended or voided (`voidInvoice`) the same way, until it is posted. Its
   lines stay within what their invoice lines have left to credit and keep the invoice's unit and

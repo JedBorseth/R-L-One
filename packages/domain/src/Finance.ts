@@ -142,6 +142,9 @@ export const InvoiceExportRow = Schema.Struct({
   type: InvoiceType,
   status: InvoiceStatus,
   invoiceDate: IsoDate,
+  /** The payment terms it was issued on, and the date they give; blank on credit notes. */
+  paymentTerms: Schema.String,
+  dueOn: Schema.NullOr(IsoDate),
   postedOn: Schema.NullOr(IsoDate),
   postingRef: Schema.String,
   periodYearNo: Schema.NullOr(Schema.Int),
@@ -370,6 +373,11 @@ export const InvoiceAmendmentField = Schema.Literals([
   "taxCode",
   "costPrice",
   "incomeAccount",
+  /** The account's details kept at issue, taken again (`accountDetails`). */
+  "billTo",
+  "shipTo",
+  "paymentTerms",
+  "customerTaxNumber",
   /** An issued credit note voided. */
   "status",
 ]);
@@ -408,6 +416,11 @@ export const AmendIssuedInvoicePayload = Schema.Struct({
   customerPo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
   narrative: Schema.optionalKey(Schema.String),
   invoiceDate: Schema.optionalKey(IsoDate),
+  /**
+   * Take the billing and delivery address, payment terms and tax number from the customer's
+   * account as it is now, in place of the ones kept when it was issued.
+   */
+  accountDetails: Schema.optionalKey(Schema.Boolean),
   lines: Schema.optionalKey(Schema.Array(IssuedInvoiceLineChange)),
 });
 export type AmendIssuedInvoicePayload = typeof AmendIssuedInvoicePayload.Type;

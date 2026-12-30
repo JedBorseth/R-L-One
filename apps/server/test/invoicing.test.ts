@@ -652,6 +652,59 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
     }),
   );
 
+  it.effect("adds a forgotten charge to a pending shipment invoice, and takes it off again", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode, taxCode } = yield* customer();
+      const zeroRated = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 0 });
+      const rush = yield* fixtures.referenceCode("charge_type", zz("CH"), { price: 45 });
+      const invoiceNo = yield* despatchInvoice(customerCode);
+      const goods = (yield* client.getInvoice({ invoiceNo })).lines[0]!;
+
+      // Two of a 45.00 charge item at the customer's 13%, and one typed at a code of its own.
+      const added = yield* client.updatePendingInvoice({
+        invoiceNo,
+        addLines: [
+          { chargeType: rush, quantity: 2 },
+          { description: "ZZ die", quantity: 1, price: 100, taxCode: zeroRated },
+        ],
+      });
+      expect(added).toMatchObject({ goodsTotal: 1190, taxTotal: 141.7, total: 1331.7 });
+      expect(added.lines).toMatchObject([
+        { lineNo: 1, addedByHand: false },
+        {
+          lineNo: 2,
+          isCharge: true,
+          addedByHand: true,
+          goodsValue: 90,
+          taxCode,
+          spaceBefore: true,
+        },
+        { lineNo: 3, description: "ZZ die", goodsValue: 100, taxValue: 0 },
+      ]);
+
+      const goodsStay = yield* client
+        .updatePendingInvoice({ invoiceNo, removeLineIds: [goods.id] })
+        .pipe(Effect.flip);
+      expect(goodsStay._tag).toBe("ValidationFailed");
+      const unpriced = yield* client
+        .updatePendingInvoice({ invoiceNo, addLines: [{ description: "ZZ", quantity: 1 }] })
+        .pipe(Effect.flip);
+      expect(unpriced).toMatchObject({ message: "New line 1 needs a price" });
+      const removed = yield* client.updatePendingInvoice({
+        invoiceNo,
+        removeLineIds: [added.lines[2]!.id],
+      });
+      expect(removed).toMatchObject({ goodsTotal: 1090, taxTotal: 141.7 });
+
+      yield* client.issueInvoices({ invoiceNos: [invoiceNo] });
+      const late = yield* client
+        .updatePendingInvoice({ invoiceNo, addLines: [{ chargeType: rush, quantity: 1 }] })
+        .pipe(Effect.flip);
+      expect(late._tag).toBe("InvalidState");
+    }),
+  );
+
   it.effect("keeps issuing, crediting and manual invoices to the roles that hold them", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(InvoiceRpcs);

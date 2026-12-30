@@ -189,6 +189,27 @@ test("creates a manual invoice from the register", async ({ page }) => {
   await expect(page).toHaveURL(/invoice=7\d{5}/);
 });
 
+test("reaches an invoice older than the register's 12 months by its date", async ({ page }) => {
+  const { code, invoiceNos } = await makeInvoices(page.request);
+  const old = invoiceNos[0]!;
+  await rpc(page.request, "issueInvoices", { invoiceNos: [old], invoiceDate: "2020-03-02" });
+  await rpc(page.request, "markInvoicesPosted", { invoiceNos: [old] });
+
+  // The other one is dated today: the register has it and not the old one.
+  await openRegister(page, code);
+  await expect(rowOf(page, invoiceNos[1]!)).toBeVisible();
+  await expect(rowOf(page, old)).toHaveCount(0);
+
+  await page.getByLabel("Dated from").fill("2020-03-01");
+  await page.getByLabel("Dated to").fill("2020-03-31");
+  await expect(page).toHaveURL(/from=2020-03-01.*to=2020-03-31/);
+  await expect(rowOf(page, old)).toBeVisible({ timeout: 20_000 });
+  await expect(rowOf(page, invoiceNos[1]!)).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Show the last 12 months" }).click();
+  await expect(rowOf(page, invoiceNos[1]!)).toBeVisible({ timeout: 20_000 });
+});
+
 test("names each tax code on a manual invoice and warns about one with no rate", async ({
   page,
 }) => {

@@ -1,6 +1,6 @@
 import type { ProofOfDeliveryFile } from "@rl-one/domain";
 import { registerBrowserPdfFonts } from "@/components/pdf/kit/fonts-browser";
-import type { ProofPages } from "./append-proof";
+import type { InvoicePart, ProofPages } from "./append-proof";
 import { type InvoicePdfInput, invoicePdfFile } from "./invoice-pdf-file";
 
 /**
@@ -11,8 +11,11 @@ export const renderInvoicePdf = async (input: InvoicePdfInput, title?: string) =
   registerBrowserPdfFonts();
   const file = await invoicePdfFile(input, title);
   if (file === null) throw new Error("There is no invoice to print");
-  return { blob: file.blob, pageCount: file.pageCount };
+  return { blob: file.blob, pageCount: file.pageCount, pagesEach: file.pagesEach };
 };
+
+/** Stands in for a photo the browser can't draw: `appendProofs` can't read it either. */
+const UNREADABLE: ProofPages = { contentType: "application/pdf", data: new Uint8Array() };
 
 /**
  * The photo the way up it was taken: a phone's JPEG can say "turn me" beside the picture, which
@@ -39,26 +42,41 @@ const uprightJpeg = async (proof: ProofOfDeliveryFile): Promise<ProofPages> => {
   return { contentType: "image/jpeg", data: new Uint8Array(await blob.arrayBuffer()) };
 };
 
-/** The invoice with its shipment's signed BOL after it, as one PDF. */
-export const renderInvoiceWithProof = async (
+/**
+ * The invoices with each shipment's signed BOL after its own invoice, as one PDF. `proofs` is by
+ * BOL number. One that can't be read is left out and named.
+ */
+export const renderInvoicesWithProofs = async (
   input: InvoicePdfInput,
-  proof: ProofOfDeliveryFile,
+  proofs: ReadonlyMap<number, ProofOfDeliveryFile>,
 ) => {
-  const invoice = await renderInvoicePdf(input);
+  const file = await renderInvoicePdf(input);
   // pdf-lib loads only here.
-  const { appendProof } = await import("./append-proof");
-  try {
-    const { bytes, pageCount } = await appendProof(
-      await invoice.blob.arrayBuffer(),
-      proof.contentType === "application/pdf"
-        ? { contentType: proof.contentType, data: proof.data }
-        : await uprightJpeg(proof),
-    );
-    return { blob: new Blob([new Uint8Array(bytes)], { type: "application/pdf" }), pageCount };
-  } catch (cause) {
-    throw new Error(
-      `The signed BOL "${proof.fileName}" can't be added to the invoice: it may be damaged or locked with a password. Untick "With signed BOL" to print the invoice alone.`,
-      { cause },
+  const { appendProofs } = await import("./append-proof");
+  const leftOut: Array<string> = [];
+  const parts: Array<InvoicePart> = [];
+  // One photo at a time: each is drawn at full size.
+  for (const [i, invoice] of input.invoices.entries()) {
+    const proof = invoice.despatchNo === null ? undefined : proofs.get(invoice.despatchNo);
+    const pages =
+      proof === undefined
+        ? null
+        : proof.contentType === "application/pdf"
+          ? { contentType: proof.contentType, data: proof.data }
+          : await uprightJpeg(proof).catch(() => UNREADABLE);
+    parts.push({ pageCount: file.pagesEach[i] ?? 0, proof: pages });
+  }
+  const { bytes, pageCount, unread } = await appendProofs(await file.blob.arrayBuffer(), parts);
+  for (const i of unread) {
+    const invoice = input.invoices[i];
+    const name = proofs.get(invoice?.despatchNo ?? 0)?.fileName;
+    leftOut.push(
+      `Invoice ${invoice?.invoiceNo} is without its signed BOL: "${name}" can't be read. It may be damaged or locked with a password.`,
     );
   }
+  return {
+    blob: new Blob([new Uint8Array(bytes)], { type: "application/pdf" }),
+    pageCount,
+    leftOut,
+  };
 };
