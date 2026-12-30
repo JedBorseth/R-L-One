@@ -17,10 +17,10 @@ import {
   ReportActions,
   type ReportColumn,
   type ReportGrouping,
-  ReportParameters,
   ReportTable,
   roundTo,
 } from "@/components/report/report";
+import { printTable } from "@/components/report/report-print";
 import { date, formatInteger, formatNumber } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { productionReportQuery } from "@/rpc/production-reports";
@@ -136,6 +136,11 @@ function ProductionReportPage() {
   const atom = productionReportQuery(reportInput(search));
   const grouping = search.group ?? "day";
 
+  const facts: ReadonlyArray<readonly [string, string]> = [
+    ["Dates", rangeText(search)],
+    ["Machine", search.machine ?? "All"],
+  ];
+
   return (
     <Page>
       <PageHeader
@@ -143,16 +148,14 @@ function ProductionReportPage() {
         title="Production report"
         description="Quantities and hours booked, by day, operator, machine and job."
         actions={
-          <ClientOnly fallback={<ReportActions filename="" columns={columns} rows={undefined} />}>
-            <Actions atom={atom} search={search} />
+          <ClientOnly
+            fallback={
+              <ReportActions filename="" columns={columns} rows={undefined} print={undefined} />
+            }
+          >
+            <Actions atom={atom} search={search} facts={facts} />
           </ClientOnly>
         }
-      />
-      <ReportParameters
-        facts={[
-          ["Dates", rangeText(search)],
-          ["Machine", search.machine ?? "All"],
-        ]}
       />
       <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
         <ProductionReportFilters search={search} setSearch={setSearch}>
@@ -184,9 +187,11 @@ function ProductionReportPage() {
 function Actions({
   atom,
   search,
+  facts,
 }: {
   readonly atom: ReturnType<typeof productionReportQuery>;
   readonly search: ProductionReportSearch;
+  readonly facts: ReadonlyArray<readonly [string, string]>;
 }) {
   const result = useAtomValue(atom);
   const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
@@ -196,6 +201,22 @@ function Actions({
       filename={`production-report-${from}-to-${to}${search.machine ? `-${search.machine}` : ""}`}
       columns={columns}
       rows={rows}
+      print={
+        rows && {
+          title: "Production report",
+          description: "Quantities and hours booked, by day, operator, machine and job.",
+          parameters: facts,
+          tables: [
+            printTable({
+              columns,
+              rows,
+              rowKey: lineKey,
+              groupBy: groupBy[search.group ?? "day"],
+              empty: "Nothing was booked on these dates.",
+            }),
+          ],
+        }
+      }
     />
   );
 }

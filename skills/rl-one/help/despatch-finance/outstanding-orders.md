@@ -20,7 +20,7 @@ Reports → Order reports → **Outstanding orders**. Needs `orders.view`. Value
 2. **Sort by**: Due date or Order date.
 3. Tick **Part shipped only** for lines that have shipped some but not all.
 4. Tick **Show routing** to add each job's route.
-5. **Download CSV** or **Print**. The printout lists the filters under the title.
+5. **Download CSV** or **Print** (a PDF). The printout lists the filters under the title.
 
 ## Columns
 

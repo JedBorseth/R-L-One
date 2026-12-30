@@ -1,15 +1,16 @@
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import { ListHead } from "@/components/data-table/frozen";
 import { Page } from "@/components/page";
 import { Card, CardContent } from "@/components/ui/card";
 import type { CsvValue } from "@/lib/csv";
 import { date, money, price, qty, text, todayIso } from "@/lib/format";
 import { ReportActions, type ReportColumn, ReportTable } from "./report";
+import { printTable, textOfNode } from "./report-print";
 
 /**
  * The stock reports (go-live questionnaire R1) on the shared report pieces: a column names
  * its value and a format, the page prints landscape without the filters, and a line saying
- * what the report was run for prints above the table.
+ * what the report was run for prints above the table in its PDF.
  */
 
 export type StockReportFormat = "text" | "qty" | "money" | "price" | "date";
@@ -56,6 +57,12 @@ const asReportColumn = <T,>(column: StockReportColumn<T>): ReportColumn<T> => {
   };
 };
 
+/** The report's name and what it shows, for its printed copy. */
+const StockReportContext = createContext<{ readonly title: string; readonly description: string }>({
+  title: "Stock report",
+  description: "",
+});
+
 /** The page around a stock report: title, what it shows, its filters (screen only), body. */
 export function StockReportPage({
   title,
@@ -71,10 +78,12 @@ export function StockReportPage({
   readonly children: ReactNode;
 }) {
   return (
-    <Page title={title} description={description} actions={actions}>
-      <ListHead className="print:hidden">{filters}</ListHead>
-      {children}
-    </Page>
+    <StockReportContext.Provider value={{ title, description: textOfNode(description) }}>
+      <Page title={title} description={description} actions={actions}>
+        <ListHead className="print:hidden">{filters}</ListHead>
+        {children}
+      </Page>
+    </StockReportContext.Provider>
   );
 }
 
@@ -105,23 +114,34 @@ export function StockReportResult<T>({
   readonly empty: string;
 }) {
   const reportColumns = columns.map(asReportColumn);
+  const report = useContext(StockReportContext);
+  const key = (row: T) => String(rowKey(row));
   return (
     <Card className="gap-4 print:border-0 print:shadow-none">
       <CardContent className="space-y-4 print:p-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-muted-foreground text-sm">
             {[...criteria, `${rows.length} ${rows.length === 1 ? "row" : "rows"}`].join(" · ")}
-            <span className="hidden print:inline"> · Printed {date(todayIso())}</span>
           </p>
           <div className="flex gap-2 print:hidden">
-            <ReportActions filename={`${name}-${todayIso()}`} columns={reportColumns} rows={rows} />
+            <ReportActions
+              filename={`${name}-${todayIso()}`}
+              columns={reportColumns}
+              rows={rows}
+              print={{
+                title: report.title,
+                description: report.description,
+                parameters: criteria.map((c) => ["", c] as const),
+                tables: [printTable({ columns: reportColumns, rows, rowKey: key, empty })],
+              }}
+            />
           </div>
         </div>
         {summary}
         <ReportTable
           rows={rows}
           columns={reportColumns}
-          rowKey={(row) => String(rowKey(row))}
+          rowKey={key}
           label={title ?? name}
           empty={empty}
         />

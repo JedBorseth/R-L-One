@@ -6,7 +6,6 @@ import {
   ArrowLeftIcon,
   CheckCheckIcon,
   DownloadIcon,
-  PrinterIcon,
   ScanBarcodeIcon,
   UploadIcon,
   XIcon,
@@ -18,9 +17,8 @@ import { type Column, DataTable } from "@/components/data-table";
 import { useCatchUp } from "@/components/floor/live";
 import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
-import { PrintStyles } from "@/components/print/print-page";
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
-import { REPORT_PAGE } from "@/components/report/report";
 import { ReportFigure } from "@/components/report/stock-report";
 import { StatusBadge } from "@/components/status-badge";
 import { FormAlert } from "@/components/stock/form-alert";
@@ -32,6 +30,14 @@ import {
   StocktakeNotFound,
   scopeLabels,
 } from "@/components/stock/stocktake";
+import {
+  countSheets,
+  type LineFilter,
+  lineFilters,
+  type SheetValue,
+  sheetValues,
+  signed,
+} from "@/components/stock/stocktake-sheets";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -70,79 +76,11 @@ export const Route = createFileRoute("/_staff/stock/stocktakes/$stocktakeId")({
   component: StocktakePage,
 });
 
-type LineFilter = "all" | "uncounted" | "variances" | "moved";
-
-const lineFilters: Record<LineFilter, (line: StocktakeLine) => boolean> = {
-  all: () => true,
-  uncounted: (l) => l.countedQty === null,
-  variances: (l) => l.variance !== null && l.variance !== 0,
-  moved: (l) => l.currentQty !== l.bookQty,
+const FILTER_LABELS: Record<Exclude<LineFilter, "all">, string> = {
+  uncounted: "Not counted",
+  variances: "Variances",
+  moved: "Moved",
 };
-
-/** Lines grouped by count sheet, in sheet order; stock found during the count comes last. */
-const countSheets = (lines: ReadonlyArray<StocktakeLine>) => {
-  const groups = new Map<number | null, Array<StocktakeLine>>();
-  for (const line of lines) {
-    const group = groups.get(line.sheetNo);
-    if (group) group.push(line);
-    else groups.set(line.sheetNo, [line]);
-  }
-  return [...groups.entries()]
-    .sort(([a], [b]) => (a ?? Number.MAX_SAFE_INTEGER) - (b ?? Number.MAX_SAFE_INTEGER))
-    .map(([sheetNo, sheetLines]) => ({ sheetNo, lines: sheetLines }));
-};
-
-/**
- * A quantity (2 decimals) times a unit cost (4 decimals) in whole millionths of a dollar, so a
- * sheet's sum is exact and rounds to the same cent as the server's figures above it.
- */
-const micros = (quantity: number, unitCost: number) =>
-  Math.round(quantity * 100) * Math.round(unitCost * 10_000);
-
-/** Millionths of a dollar to the cent, half away from zero as the server rounds; never a negative zero. */
-const cents = (value: number) => {
-  const abs = Math.abs(value);
-  const whole = (abs - (abs % 10_000)) / 10_000 + (abs % 10_000 >= 5_000 ? 1 : 0);
-  return (Math.sign(value) * whole) / 100 + 0;
-};
-
-interface SheetValue {
-  /** The frozen book stock. */
-  readonly book: number;
-  /** The stock counted; `null` while nothing on the sheet is counted. */
-  readonly counted: number | null;
-  readonly variance: number;
-}
-
-/**
- * What each count sheet is worth at book unit cost, as the old system's stocktake valuations
- * (`PCKp029`, `PCKp030`) total it: every line on the sheet, whatever the filter shows. Stock
- * found during the count is under `null`.
- */
-const sheetValues = (lines: ReadonlyArray<StocktakeLine>) => {
-  const sums = new Map<number | null, { book: number; counted: number | null; variance: number }>();
-  for (const line of lines) {
-    const sum = sums.get(line.sheetNo) ?? { book: 0, counted: null, variance: 0 };
-    sum.book += micros(line.bookQty, line.unitCost);
-    if (line.countedQty !== null) {
-      sum.counted = (sum.counted ?? 0) + micros(line.countedQty, line.unitCost);
-    }
-    sum.variance += micros(line.variance ?? 0, line.unitCost);
-    sums.set(line.sheetNo, sum);
-  }
-  const values = new Map<number | null, SheetValue>();
-  for (const [sheetNo, sum] of sums) {
-    values.set(sheetNo, {
-      book: cents(sum.book),
-      counted: sum.counted === null ? null : cents(sum.counted),
-      variance: cents(sum.variance),
-    });
-  }
-  return values;
-};
-
-const signed = (value: number | null) =>
-  value === null ? "—" : value > 0 ? `+${qty(value)}` : qty(value);
 
 /** Without `costs.view` the server sends zero costs, so their columns are left out. */
 const lineColumns = (
@@ -276,6 +214,19 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   // Material has no customer reference, so its count list has no column for one.
   const showRefs = stocktake.lines.some((l) => l.customerRef !== null);
 
+  const description = [
+    stocktake.description,
+    scopeLabels[stocktake.scope],
+    stocktake.locationCode ? `Location ${stocktake.locationCode}` : "Every location",
+    ...(stocktake.customerCode ? [`Customer ${stocktake.customerCode}`] : []),
+    `Frozen ${dateTime(stocktake.frozenAt)}${stocktake.createdBy ? ` by ${stocktake.createdBy}` : ""}`,
+    ...(stocktake.postedAt
+      ? [
+          `Posted ${dateTime(stocktake.postedAt)}${stocktake.postedBy ? ` by ${stocktake.postedBy}` : ""}`,
+        ]
+      : []),
+  ].join(" · ");
+
   const exportCsv = () =>
     downloadCsv(
       `stocktake-${stocktake.id}-${todayIso()}.csv`,
@@ -321,18 +272,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           <StatusBadge status={stocktake.status} />
         </span>
       }
-      description={[
-        stocktake.description,
-        scopeLabels[stocktake.scope],
-        stocktake.locationCode ? `Location ${stocktake.locationCode}` : "Every location",
-        ...(stocktake.customerCode ? [`Customer ${stocktake.customerCode}`] : []),
-        `Frozen ${dateTime(stocktake.frozenAt)}${stocktake.createdBy ? ` by ${stocktake.createdBy}` : ""}`,
-        ...(stocktake.postedAt
-          ? [
-              `Posted ${dateTime(stocktake.postedAt)}${stocktake.postedBy ? ` by ${stocktake.postedBy}` : ""}`,
-            ]
-          : []),
-      ].join(" · ")}
+      description={description}
       actions={
         <div className="flex flex-wrap gap-2 print:hidden">
           <Button variant="ghost" asChild>
@@ -352,10 +292,25 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
               </Link>
             </Button>
           )}
-          <Button variant="outline" onClick={() => window.print()}>
-            <PrinterIcon />
-            Print
-          </Button>
+          <PrintPdfDialog
+            title={`Stocktake ${stocktake.id}`}
+            fileName={`stocktake-${stocktake.id}-${todayIso()}`}
+            make={() =>
+              import("@/components/pdf/report/render").then((m) =>
+                m.renderStocktakePdf({
+                  stocktake,
+                  description,
+                  status: label(stocktake.status),
+                  lines,
+                  showing: [
+                    ...(sheet === undefined ? [] : [`Sheet ${sheet}`]),
+                    ...(filter === "all" ? [] : [FILTER_LABELS[filter]]),
+                  ],
+                  showCosts,
+                }),
+              )
+            }
+          />
           <Button variant="outline" onClick={exportCsv}>
             <DownloadIcon />
             Export CSV
@@ -381,7 +336,6 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         </div>
       }
     >
-      <PrintStyles page={REPORT_PAGE} />
       <Section title="Progress">
         <div className="space-y-4">
           <div className="flex flex-wrap gap-8">

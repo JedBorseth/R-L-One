@@ -45,9 +45,9 @@ The line over the table says which view and filters the list is for, and how man
 - **Download CSV** saves the view you are on as a file for Excel: the columns on screen, every
   row. The warehouse bin file has an **At customer** column with the customer whose site the
   location is. The file is named for the view and today's date.
-- **Print** prints the table, landscape, with that line and the date above it; the filters and
-  buttons are left off, and a column the screen left out to fit is still printed. To keep a
-  PDF, choose Save as PDF in the print window.
+- **Print** opens the table as a landscape PDF, with that line and the date above it, to
+  **Print** or **Download PDF**. It has the CSV's columns, so a column the screen left out to
+  fit is still printed.
 
 Both wait until the whole list has loaded.
 

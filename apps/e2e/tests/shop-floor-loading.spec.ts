@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { newJob, printCount, rpc, stubPrint, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -72,7 +73,6 @@ test("prints and exports a machine's outstanding jobs, overdue ones included", a
     operationId: job.operations[0]!.id,
     plannedOn: businessDaysFromToday(-30),
   });
-  await stubPrint(page);
 
   await page.goto(`/bookings?machine=${machineCode}`);
   await expect(page.getByRole("row").filter({ hasText: `PO-${code}` })).toBeVisible();
@@ -84,15 +84,15 @@ test("prints and exports a machine's outstanding jobs, overdue ones included", a
 
   await page.getByRole("link", { name: "Print", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/bookings/print\\?machine=${machineCode}`));
-  const sheet = page.getByRole("article", { name: `Outstanding jobs ${machineCode}` });
-  await expect(sheet).toContainText(String(woNo));
-  await expect(sheet).toContainText(`PO-${code}`);
-  await expect(sheet).toContainText("ZZ-REF-37");
-  // The row itself, not the heading's Overdue count.
-  await expect(sheet.getByRole("row").filter({ hasText: `PO-${code}` })).toContainText("Overdue");
-  await expect(sheet).toContainText("Sheet not printed");
-  await page.getByRole("button", { name: "Print", exact: true }).click();
-  expect(await printCount(page)).toBe(1);
+  const pdf = await downloadPdf(page);
+  expect(pdf.text).toContain(`Outstanding jobs ${machineCode}`);
+  expect(pdf.text).toContain(String(woNo));
+  expect(pdf.text).toContain(`PO-${code}`);
+  expect(pdf.text).toContain("ZZ-REF-37");
+  expect(pdf.text).toContain("Sheet not printed");
+  // The job's own row, not the heading's Overdue count: Overdue is set under its planned day.
+  expect(pdf.text).toMatch(new RegExp(`Overdue ${woNo}\\b`));
+  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
 
   // The way back keeps the machine chosen.
   await expect(page.locator(`a[href*="/bookings?machine=${machineCode}"]`)).toBeVisible();
@@ -100,7 +100,7 @@ test("prints and exports a machine's outstanding jobs, overdue ones included", a
   // Nothing planned by an earlier day: nothing to print.
   await page.goto(`/bookings/print?machine=${machineCode}&through=${businessDaysFromToday(-60)}`);
   await expect(page.getByText("Nothing to print")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Print", exact: true })).toHaveCount(0);
 });
 
 test("issues board against what the job needs, on a chosen date, and books pallets to a location", async ({

@@ -50,7 +50,8 @@ Production → **Planning** → **Daily tasks**. Looking needs `production.view`
      "Job 10234 · MMP4C · due 12/09/26 · JLP GL1 · qty 2,000". Add your own lines or remove any.
    - **Don't forget to do** starts empty, with ruled lines to write on. Type a line in if you
      like.
-6. Press **Print**. Due soon is not printed.
+6. Press **Print**. The sheet is saved, then shown as a PDF to **Print** or **Download PDF**:
+   always one Letter page, set smaller when the day is long. Due soon is not printed.
 
 ## Good to know
 

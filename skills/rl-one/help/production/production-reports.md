@@ -30,7 +30,7 @@ and what it was worth.
 - **Machine**: one machine, or all.
 - **Group by** / **By**: how rows are grouped, with subtotals and a total.
 - **Download CSV**: the same rows, to open in Excel.
-- **Print**: prints landscape, with the dates and filters under the title.
+- **Print**: opens a landscape PDF, with the dates and filters under the title.
 - Job numbers link to the job.
 
 ## Good to know

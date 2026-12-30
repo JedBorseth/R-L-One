@@ -27,7 +27,8 @@ One page per machine with work that day:
 
 - Under the customer, **Sample 1** (its number on the item) on a job that makes a sample.
 
-Press **Print**.
+The page shows the lists as a PDF, a portrait sheet per machine, each counting its own pages.
+Press **Print** or **Download PDF**.
 
 ## Good to know
 

@@ -1,9 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { DespatchHistoryLine, DespatchTiming, IsoDate } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { DownloadIcon, Loader2Icon, PrinterIcon } from "lucide-react";
+import { DownloadIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
-import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { ListHead } from "@/components/data-table/frozen";
@@ -17,13 +16,9 @@ import {
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, DespatchLink, OrderRef } from "@/components/links";
 import { PagedView } from "@/components/paged-view";
-import { PrintStyles } from "@/components/print/print-page";
-import {
-  REPORT_PAGE,
-  type ReportColumn,
-  ReportParameters,
-  ReportTable,
-} from "@/components/report/report";
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
+import { type ReportColumn, ReportTable } from "@/components/report/report";
+import { printTable } from "@/components/report/report-print";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
@@ -169,23 +164,16 @@ const shippedBetween = (search: BolsSearch) =>
         ? `up to ${formatDate(search.to)}`
         : "All dates";
 
-/** The filters in force, printed above the list (the filter controls do not print). */
-function PrintedFilters({ search }: { readonly search: BolsSearch }) {
-  return (
-    <ReportParameters
-      facts={[
-        ["Customer", search.customer?.toUpperCase() ?? "All"],
-        ["Shipped", shippedBetween(search)],
-        ...(search.order ? ([["Order", String(search.order)]] as const) : []),
-        ...(search.bol ? ([["BOL", String(search.bol)]] as const) : []),
-        ...(search.style ? ([["Style", search.style]] as const) : []),
-        ...(search.late ? ([["Late", "Only"]] as const) : []),
-        ...(search.boughtIn ? ([["Bought-in", "Only"]] as const) : []),
-        ["Printed", formatDate(todayIso())],
-      ]}
-    />
-  );
-}
+/** The filters in force, printed under the list's name. */
+const printedFilters = (search: BolsSearch): ReadonlyArray<readonly [string, string]> => [
+  ["Customer", search.customer?.toUpperCase() ?? "All"],
+  ["Shipped", shippedBetween(search)],
+  ...(search.order ? ([["Order", String(search.order)]] as const) : []),
+  ...(search.bol ? ([["BOL", String(search.bol)]] as const) : []),
+  ...(search.style ? ([["Style", search.style]] as const) : []),
+  ...(search.late ? ([["Late", "Only"]] as const) : []),
+  ...(search.boughtIn ? ([["Bought-in", "Only"]] as const) : []),
+];
 
 /** How many lines went early, on time and late, and the share on time or early: every line. */
 function TimingSummary({ search }: { readonly search: BolsSearch }) {
@@ -205,6 +193,8 @@ function TimingSummary({ search }: { readonly search: BolsSearch }) {
   );
 }
 
+const lineKey = (l: DespatchHistoryLine) => String(l.despatchLineId);
+
 /**
  * The shipped lines with what can be done with them: print the BOLs they are on, export them,
  * print the list. The screen loads them as it is scrolled; each of these fetches every line
@@ -223,10 +213,7 @@ function ShippedLines({
   readonly show: "value" | "weight";
   readonly prices: boolean;
 }) {
-  const [busy, setBusy] = useState<"export" | "print" | null>(null);
-  // Every matching line, while the list prints.
-  const [printing, setPrinting] = useState<ReadonlyArray<DespatchHistoryLine> | null>(null);
-  const rows = printing ?? loaded;
+  const [busy, setBusy] = useState<"export" | null>(null);
 
   const exportAll = async () => {
     setBusy("export");
@@ -240,22 +227,23 @@ function ShippedLines({
     }
   };
 
-  const printList = async () => {
-    if (list.hasMore) {
-      setBusy("print");
-      try {
-        const lines = await list.fetchAll();
-        // On the page before the print dialog opens.
-        flushSync(() => setPrinting(lines));
-      } catch {
-        toast.error("Couldn't load every shipped line to print. Try again.");
-        return;
-      } finally {
-        setBusy(null);
-      }
-    }
-    window.print();
-    setPrinting(null);
+  // Every matching line, fetched when the PDF is made: a printed list is never cut short.
+  const makeList = async () => {
+    const lines = list.hasMore ? await list.fetchAll() : loaded;
+    const { renderReportPdf } = await import("@/components/pdf/report/render");
+    return renderReportPdf({
+      title: "Shipped lines",
+      eyebrow: "Despatch",
+      parameters: printedFilters(search),
+      tables: [
+        printTable({
+          columns: listColumns(show),
+          rows: lines,
+          rowKey: lineKey,
+          empty: "No shipped lines match.",
+        }),
+      ],
+    });
   };
 
   return (
@@ -277,17 +265,20 @@ function ShippedLines({
             {busy === "export" ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
             Export CSV
           </Button>
-          <Button disabled={loaded.length === 0 || busy !== null} onClick={() => void printList()}>
-            {busy === "print" ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
-            Print list
-          </Button>
+          <PrintPdfDialog
+            title="Shipped lines"
+            fileName={`shipped-lines-${todayIso()}`}
+            label="Print list"
+            make={makeList}
+            disabled={loaded.length === 0 || busy !== null}
+          />
         </div>
       </div>
       <ReportTable
         label="Shipped lines"
-        rows={rows}
+        rows={loaded}
         columns={listColumns(show)}
-        rowKey={(l) => String(l.despatchLineId)}
+        rowKey={lineKey}
         empty="No shipped lines match."
       />
     </div>
@@ -307,8 +298,6 @@ export function ShippedLinesView({ search, setSearch }: BolsViewProps) {
 
   return (
     <div className="space-y-4">
-      <PrintStyles page={REPORT_PAGE} />
-      <PrintedFilters search={search} />
       <ListHead className="print:hidden">
         <FilterBar>
           <CustomerFilter search={search} setSearch={setSearch} />

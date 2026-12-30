@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -121,13 +122,12 @@ test("prints a balance list of what goes and what is still owed", async ({ page 
   await page.goto(`/despatch/balance-list?customer=${code}&dueBy=${businessDaysFromToday(30)}`);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
   await page.getByRole("spinbutton", { name: `Ship quantity for line ${ref}` }).fill("600");
-  const list = page.getByRole("article", { name: "Balance list" });
-  const row = list.getByRole("row").filter({ hasText: ref });
+  await page.getByRole("button", { name: "Print balance list" }).click();
+  const pdf = await downloadPdf(page);
+  expect(pdf.fileName).toMatch(new RegExp(`^balance-list-${code}-.*\\.pdf$`));
+  expect(pdf.text).toContain(ref);
   // Required 1,000, despatching 600, leaves 400 owed.
-  await expect(row).toContainText("1,000");
-  await expect(row).toContainText("600");
-  await expect(row).toContainText("400");
-  await expect(page.getByRole("button", { name: "Print balance list" })).toBeEnabled();
+  expect(pdf.text).toContain("1,000 600 400");
 });
 
 test("ships a trip's planned lines for one customer onto the trip", async ({ page }) => {

@@ -20,7 +20,8 @@ Delivery and invoicing → Shipping lists → **Balance list**. Needs `despatch.
 2. **Delivery address**: All addresses, Account address, or one delivery address.
 3. **Due by**: lines due by this date are listed, stock or not.
 4. Tick the lines that go, and change each one's **Ship qty** if needed.
-5. Click **Print balance list**.
+5. Click **Print balance list**. The list opens as a PDF to **Print** or **Download PDF**; a long
+   list runs onto a second page, headings repeated.
 
 The sheet shows Customer, Deliver to, Due by and Printed, then for each line: Due, Order /
 line, Customer PO, Customer ref, Item, **Required**, **Ship** and **Balance**.

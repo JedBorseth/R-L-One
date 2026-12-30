@@ -3,7 +3,7 @@ import { Fragment, type ReactNode, useMemo, useRef } from "react";
 import { actedOn, useFitColumns, useFitToWidth } from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
 import { useGrowingRows } from "@/components/data-table/growing";
-import { PrintButton, PrintStyles } from "@/components/print/print-page";
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { Button } from "@/components/ui/button";
 import {
   TableBody,
@@ -16,6 +16,7 @@ import {
 import { type CsvValue, downloadCsv, toCsv } from "@/lib/csv";
 import { firstRows } from "@/lib/first-rows";
 import { cn } from "@/lib/utils";
+import type { ReportPrint } from "./report-print";
 
 /**
  * Pieces every report screen shares (the OrderlineBOX reports people still use): a table
@@ -37,13 +38,6 @@ export const roundTo = (value: number, places = 2) => {
   const factor = 10 ** places;
   return Math.round(value * factor) / factor;
 };
-
-/**
- * Letter landscape with narrow margins: wide report tables. They run to several pages, so each
- * has its number in the bottom corner.
- */
-export const REPORT_PAGE = `size: letter landscape; margin: 0.4in;
-    @bottom-right { content: counter(page) " / " counter(pages); font: 8pt "Inter", sans-serif; }`;
 
 export interface ReportColumn<T> {
   readonly header: string;
@@ -301,21 +295,31 @@ export const reportCsv = <T,>(columns: ReadonlyArray<ReportColumn<T>>, rows: Rea
     rows.map((row) => columns.map((c) => c.value(row))),
   );
 
-/** Print (the screen, landscape) and Download CSV, for a report's page header. */
+/**
+ * Download CSV and Print, for a report's page header. Print opens the report as a PDF
+ * (`print`: its name, parameters and tables), landscape, to print or download.
+ */
 export function ReportActions<T>({
   filename,
   columns,
   rows,
+  print,
 }: {
   /** Without the extension. */
   readonly filename: string;
   readonly columns: ReadonlyArray<ReportColumn<T>>;
   /** Undefined while the report loads. */
   readonly rows: ReadonlyArray<T> | undefined;
+  /** What prints; undefined while the report loads. */
+  readonly print: ReportPrint | undefined;
 }) {
+  // Made when the dialog opens, from what the screen holds then.
+  const make =
+    print === undefined
+      ? null
+      : () => import("@/components/pdf/report/render").then((m) => m.renderReportPdf(print));
   return (
     <>
-      <PrintStyles page={REPORT_PAGE} />
       <Button
         variant="outline"
         disabled={!rows}
@@ -324,25 +328,12 @@ export function ReportActions<T>({
         <DownloadIcon />
         Download CSV
       </Button>
-      <PrintButton disabled={!rows} printOnOpen={false} />
+      <PrintPdfDialog
+        title={print?.title ?? "Print"}
+        fileName={filename || (print?.title ?? "report")}
+        make={make}
+        disabled={!rows}
+      />
     </>
-  );
-}
-
-/** The report's parameters, printed under its title (the filters do not print). */
-export function ReportParameters({
-  facts,
-}: {
-  readonly facts: ReadonlyArray<readonly [string, ReactNode]>;
-}) {
-  return (
-    <p className="text-muted-foreground hidden text-xs print:block">
-      {facts.map(([name, value], i) => (
-        <Fragment key={name}>
-          {i > 0 && " · "}
-          {name}: <span className="text-foreground">{value}</span>
-        </Fragment>
-      ))}
-    </p>
   );
 }

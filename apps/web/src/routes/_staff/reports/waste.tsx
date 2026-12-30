@@ -16,9 +16,9 @@ import {
   ReportActions,
   type ReportColumn,
   type ReportGrouping,
-  ReportParameters,
   ReportTable,
 } from "@/components/report/report";
+import { printTable } from "@/components/report/report-print";
 import { date, formatInteger, formatNumber, formatPercent } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { productionWasteQuery } from "@/rpc/production-reports";
@@ -107,6 +107,9 @@ const groupBy = (by: Grouping, report: ProductionWaste): ReportGrouping<Line> =>
   };
 };
 
+const DESCRIPTION =
+  "Scrap booked against jobs, by machine and by waste reason. Scrap % is scrap over good plus scrap on the machine, whatever the reason.";
+
 const lineKey = (l: Line) =>
   `${l.day}-${l.machineCode}-${l.reasonCode}-${l.operatorCode}-${l.woNo}-${l.seq}`;
 
@@ -122,24 +125,27 @@ function WastePage() {
   const atom = productionWasteQuery(reportInput(search));
   const by = search.group ?? "machine";
 
+  const facts: ReadonlyArray<readonly [string, string]> = [
+    ["Dates", rangeText(search)],
+    ["Machine", search.machine ?? "All"],
+    ["By", by === "reason" ? "Reason" : "Machine"],
+  ];
+
   return (
     <Page>
       <PageHeader
         eyebrow="Reports"
         title="Waste"
-        description="Scrap booked against jobs, by machine and by waste reason. Scrap % is scrap over good plus scrap on the machine, whatever the reason."
+        description={DESCRIPTION}
         actions={
-          <ClientOnly fallback={<ReportActions filename="" columns={columns} rows={undefined} />}>
-            <Actions atom={atom} search={search} />
+          <ClientOnly
+            fallback={
+              <ReportActions filename="" columns={columns} rows={undefined} print={undefined} />
+            }
+          >
+            <Actions atom={atom} search={search} facts={facts} />
           </ClientOnly>
         }
-      />
-      <ReportParameters
-        facts={[
-          ["Dates", rangeText(search)],
-          ["Machine", search.machine ?? "All"],
-          ["By", by === "reason" ? "Reason" : "Machine"],
-        ]}
       />
       <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
         <ProductionReportFilters search={search} setSearch={setSearch}>
@@ -181,14 +187,47 @@ function WastePage() {
 function Actions({
   atom,
   search,
+  facts,
 }: {
   readonly atom: ReturnType<typeof productionWasteQuery>;
   readonly search: ProductionReportSearch;
+  readonly facts: ReadonlyArray<readonly [string, string]>;
 }) {
   const result = useAtomValue(atom);
   const report = AsyncResult.isSuccess(result) ? result.value : undefined;
   const { from, to } = reportInput(search);
   return (
-    <ReportActions filename={`waste-${from}-to-${to}`} columns={columns} rows={report?.lines} />
+    <ReportActions
+      filename={`waste-${from}-to-${to}`}
+      columns={columns}
+      rows={report?.lines}
+      print={
+        report && {
+          title: "Waste",
+          description: DESCRIPTION,
+          parameters: facts,
+          tables: [
+            ...(report.machines.length > 0
+              ? [
+                  printTable({
+                    label: "Scrap by machine",
+                    columns: machineColumns,
+                    rows: report.machines,
+                    rowKey: (m) => m.machineCode,
+                  }),
+                ]
+              : []),
+            printTable({
+              label: "Waste",
+              columns,
+              rows: report.lines,
+              rowKey: lineKey,
+              groupBy: groupBy(search.group ?? "machine", report),
+              empty: "No scrap was booked on these dates.",
+            }),
+          ],
+        }
+      }
+    />
   );
 }

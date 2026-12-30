@@ -33,7 +33,8 @@ stocktake at a time.
 
 - Click **Count** to open the [counting screen](count-a-stocktake.md) on a phone or tablet.
   Several people can count at once; each count adds to its line.
-- **Print** the count sheets to hand out (pick a sheet, or **Every sheet**).
+- **Print** the count sheets to hand out (pick a sheet, or **Every sheet**): a landscape PDF, each
+  count sheet starting a new page.
 - **Import counts**: paste rows from a scanner file or spreadsheet, part or pallet number,
   quantity, and optionally location (`ZZ-PART-1,120`). Rejected rows are listed with why.
 

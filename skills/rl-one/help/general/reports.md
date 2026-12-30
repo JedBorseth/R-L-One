@@ -16,8 +16,11 @@ reports** (click one to open it).
 
 1. Set the filters at the top (dates, customer or supplier range, sort). The report updates as you
    change them, and the filters are kept in the address, so you can bookmark a report.
-2. **Print** prints the report landscape on Letter, with the filters you chose listed under the
-   title and the date printed. The filters themselves don't print.
+2. **Print** opens the report as a PDF, landscape on Letter, with the filters you chose listed
+   under the title and the date printed; **Print** or **Download PDF** from there. A long report
+   runs onto as many pages as it needs, each with the column headings and "Page n of m", at a
+   size that can be read: long text wraps in its column rather than being cut off. The filters
+   themselves don't print.
 3. **Download CSV** saves the rows for Excel, without subtotals.
 
 Reports refresh themselves like every screen ([Screens update themselves](live-updates.md)).

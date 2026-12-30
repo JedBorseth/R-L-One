@@ -35,8 +35,9 @@ The **Shipping** button goes to the [Shipping screen](despatch-screen.md).
 
 ## Print or export the list
 
-- **Print list** prints every row that matches the filters, landscape, with the filters in
-  words above it. The printed list has its own columns: Due, Notes (how many the order has),
+- **Print list** opens a PDF of every row that matches the filters, landscape, with the filters
+  in words above it; **Print** or **Download PDF** from there. It waits until every row has
+  loaded. The printed list has its own columns: Due, Notes (how many the order has),
   Order, Customer PO, Customer, Del no (the delivery address's number), Deliver to, Post code,
   Customer ref, Item, Draft note, Quantity and Pallets, and Value when **Show order value** is
   ticked. Value has no total: each order's value is in its own currency.

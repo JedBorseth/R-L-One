@@ -2,12 +2,14 @@ import { DownloadIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { DocumentSkeleton, PrintButton, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 /**
  * A document's print page when the document is a PDF made in the browser (kit/README.md):
  * the PDF in the browser's own viewer, with Download PDF and Print (the PDF, not the page)
  * beside the page's other actions. `useMadePdf` makes the PDF; `PdfPrintPage` shows it. The
- * quote has its own (quotes/pdf/quote-pdf-view.tsx); the transport paperwork uses this one.
+ * quote has its own (quotes/pdf/quote-pdf-view.tsx); the transport paperwork and the printed
+ * lists use this one, and a report's Print dialog (pdf/report/viewer.tsx) its parts.
  */
 
 /** A made PDF: its bytes and how many pages it took. */
@@ -114,7 +116,7 @@ export function PdfPrintPage({
  * Prints the PDF in `frame` through the browser's PDF viewer; where the browser won't print a
  * frame (or shows no viewer), the PDF opens in a tab of its own to print from there.
  */
-const printFrame = (frame: HTMLIFrameElement | null, url: string) => {
+export const printFrame = (frame: HTMLIFrameElement | null, url: string) => {
   try {
     const view = frame?.contentWindow;
     if (!view) throw new Error("No PDF viewer");
@@ -125,7 +127,7 @@ const printFrame = (frame: HTMLIFrameElement | null, url: string) => {
   }
 };
 
-function DownloadPdf({
+export function DownloadPdf({
   url,
   fileName,
 }: {
@@ -151,16 +153,19 @@ function DownloadPdf({
   );
 }
 
-function PdfFrame({
+export function PdfFrame({
   pdf,
   frame,
   title,
   onLoad,
+  className = "h-[calc(100dvh-14rem)] min-h-[32rem]",
 }: {
   readonly pdf: PdfState;
   readonly frame: RefObject<HTMLIFrameElement | null>;
   readonly title: string;
   readonly onLoad: () => void;
+  /** The frame's height. */
+  readonly className?: string;
 }) {
   if (pdf.status === "failed") {
     return (
@@ -186,7 +191,7 @@ function PdfFrame({
       src={pdf.url}
       title={title}
       onLoad={onLoad}
-      className="bg-card shadow-card h-[calc(100dvh-14rem)] min-h-[32rem] w-full rounded-xl"
+      className={cn("bg-card shadow-card w-full rounded-xl", className)}
     />
   );
 }

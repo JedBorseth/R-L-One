@@ -262,6 +262,8 @@ function ByPart({ search }: { readonly search: Search }) {
           <ListReportBar
             atom={atom}
             name="inventory-by-location"
+            title="Inventory by location"
+            rowKey={byPartKey}
             criteria={criteriaOf("part", search)}
             rows={lines}
             columns={byPartCsv}
@@ -295,6 +297,8 @@ function ByBin({ search }: { readonly search: Search }) {
           <ListReportBar
             atom={atom}
             name="inventory-by-warehouse-bin"
+            title="Inventory by location"
+            rowKey={byBinKey}
             criteria={criteriaOf("bin", search)}
             rows={lines}
             columns={byBinCsv}

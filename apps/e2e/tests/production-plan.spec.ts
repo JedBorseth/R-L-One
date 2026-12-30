@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { millBoard, newJob, rpc, testCode } from "./print-helpers.ts";
 
 /**
@@ -147,11 +148,12 @@ test("the planning board flags short board, shows ten days, prints the work-to l
   // The day's work-to list, from the day's heading.
   await page.locator(`a[aria-label^="Print the work-to list"][href*="day=${later}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/planning/work-to\\?day=${later}`));
-  const sheet = page.getByRole("article", { name: `Work-to list ${job.machineCode}` });
-  await expect(sheet).toContainText(String(job.woNo));
-  await expect(sheet).toContainText(`PO-${job.code}`);
-  await expect(sheet).toContainText(job.ref);
-  await expect(sheet).toContainText("To order");
+  const { text } = await downloadPdf(page);
+  expect(text).toContain(`Work-to list ${job.machineCode}`);
+  expect(text).toContain(String(job.woNo));
+  expect(text).toContain(`PO-${job.code}`);
+  expect(text).toContain(job.ref);
+  expect(text).toContain("To order");
   await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
 });
 

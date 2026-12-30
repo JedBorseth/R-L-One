@@ -1,13 +1,16 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, ScheduleDay, ScheduleRow } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useCommentCounts } from "@/components/comments/comments-button";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { OrderLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
-import { PrintButton, PrintStyles } from "@/components/print/print-page";
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { QueryView } from "@/components/query-view";
-import { REPORT_PAGE, ReportParameters } from "@/components/report/report";
+import type { ReportColumn } from "@/components/report/report";
+import { printTable, type ReportPrint } from "@/components/report/report-print";
 import {
   materialFlag,
   OrderCommentsButton,
@@ -16,7 +19,11 @@ import {
 } from "@/components/trips/schedule";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Badge } from "@/components/ui/badge";
-import { FollowFilterFields, followPayload, RepName } from "@/components/watching/follow-filters";
+import {
+  FollowFilterFields,
+  followPayload,
+  useRepName,
+} from "@/components/watching/follow-filters";
 import { StarButton } from "@/components/watching/stars";
 import { formatDate, qty, todayIso } from "@/lib/format";
 import { postCodeRowProps } from "@/lib/post-code-colours";
@@ -44,38 +51,102 @@ function ByDayPage() {
   const from = search.from ?? todayIso();
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const atom = deliveryScheduleByDayAtom({ from: from as IsoDate, ...followPayload(search) });
   return (
     <Page
-      title="Delivery schedule by day"
+      title={TITLE}
       description="Ten working days of deliveries due. Shaded lines are covered by stock."
       actions={
         <>
           <TripsNav current="by-day" />
-          <PrintStyles page={REPORT_PAGE} />
-          <PrintButton />
+          <ClientOnly fallback={<PrintPdfDialog title={TITLE} fileName="" make={null} />}>
+            <ByDayPrint atom={atom} from={from} rep={search.rep} starred={search.starred} />
+          </ClientOnly>
         </>
       }
     >
-      <ReportParameters
-        facts={[
-          ["From", formatDate(from)],
-          ["Rep", <RepName key="rep" rep={search.rep} />],
-          ...(search.starred ? ([["Starred", "Only"]] as const) : []),
-          ["Printed", formatDate(todayIso())],
-        ]}
-      />
       <ListHead className="print:hidden">
         <FilterBar>
           <DateFilter label="From" value={from} onChange={(v) => setSearch({ from: v })} />
           <FollowFilterFields search={search} onChange={setSearch} />
         </FilterBar>
       </ListHead>
-      <QueryView
-        atom={deliveryScheduleByDayAtom({ from: from as IsoDate, ...followPayload(search) })}
-      >
-        {(days) => <Days days={days} />}
-      </QueryView>
+      <QueryView atom={atom}>{(days) => <Days days={days} />}</QueryView>
     </Page>
+  );
+}
+
+const TITLE = "Delivery schedule by day";
+
+/** A day's lines as the PDF prints them: the screen's columns, flags as words. */
+const printColumns: ReadonlyArray<ReportColumn<ScheduleRow>> = [
+  { header: "Order", value: orderText, className: "font-mono" },
+  { header: "Customer", value: (r) => r.customerName, className: "max-w-80" },
+  { header: "Zone", value: (r) => r.zoneCode ?? "" },
+  { header: "Quantity", value: (r) => r.quantity, format: qty, numeric: true },
+  {
+    header: "Flags",
+    value: (r) =>
+      [r.late ? "Late" : "", materialFlag(r) ?? "", r.covered ? "Covered by stock" : ""]
+        .filter(Boolean)
+        .join(", "),
+  },
+];
+
+const rowKey = (row: ScheduleRow) => `${row.salesOrderLineId}-${row.callOffSeq ?? 0}`;
+
+/** The schedule as a PDF: a table a day, over as many pages as it takes. */
+const byDayPrint = (
+  days: ReadonlyArray<ScheduleDay>,
+  parameters: ReportPrint["parameters"],
+): ReportPrint => ({
+  title: TITLE,
+  eyebrow: "Trips",
+  description: "Ten working days of deliveries due.",
+  parameters,
+  tables: days.map((day) =>
+    printTable({
+      label: `${weekday(day.date)} ${formatDate(day.date)}`,
+      columns: printColumns,
+      rows: day.rows,
+      rowKey,
+      empty: "Nothing due.",
+    }),
+  ),
+});
+
+/** Print, once the days have loaded. */
+function ByDayPrint({
+  atom,
+  from,
+  rep,
+  starred,
+}: {
+  readonly atom: ReturnType<typeof deliveryScheduleByDayAtom>;
+  readonly from: string;
+  readonly rep: string | undefined;
+  readonly starred: boolean | undefined;
+}) {
+  const result = useAtomValue(atom);
+  const repName = useRepName(rep);
+  const days = AsyncResult.isSuccess(result) ? result.value : null;
+  const parameters: ReportPrint["parameters"] = [
+    ["From", formatDate(from)],
+    ["Rep", repName],
+    ...(starred ? ([["Starred", "Only"]] as const) : []),
+  ];
+  return (
+    <PrintPdfDialog
+      title={TITLE}
+      fileName={`delivery-schedule-by-day-${from}`}
+      make={
+        days &&
+        (async () => {
+          const { renderReportPdf } = await import("@/components/pdf/report/render");
+          return renderReportPdf(byDayPrint(days, parameters));
+        })
+      }
+    />
   );
 }
 
@@ -119,11 +190,7 @@ function DayTable({
             </thead>
             <tbody>
               {day.rows.map((row) => (
-                <DayRow
-                  key={`${row.salesOrderLineId}-${row.callOffSeq ?? 0}`}
-                  row={row}
-                  comments={comments(row.orderNo)}
-                />
+                <DayRow key={rowKey(row)} row={row} comments={comments(row.orderNo)} />
               ))}
             </tbody>
           </table>

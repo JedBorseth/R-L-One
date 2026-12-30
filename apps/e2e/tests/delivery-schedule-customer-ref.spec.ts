@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 
 // Wide enough for every column: a narrower screen leaves Customer ref out first.
@@ -37,8 +38,9 @@ test("the delivery schedule shows what the customer calls the item, on screen, p
   expect(lines[0]).toContain(",Customer PO,Customer ref,Item,");
   expect(lines.filter((line) => line.includes(`,PO-${code},${customerRef},`))).toHaveLength(1);
 
-  // So does paper.
-  await page.emulateMedia({ media: "print" });
-  await expect(heading).toBeVisible();
-  await expect(cell).toBeVisible();
+  // So does the printed PDF.
+  await page.getByRole("button", { name: "Print", exact: true }).click();
+  const pdf = await downloadPdf(page);
+  expect(pdf.text).toContain("Customer ref");
+  expect(pdf.text).toContain(customerRef);
 });
