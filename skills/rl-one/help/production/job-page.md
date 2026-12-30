@@ -33,6 +33,9 @@ Production → **Production**, then press a job. Or type the job number in the s
   - **Reprint needed — earlier copy void** (red): the job changed after its sheet was
     printed (its item, quantity, due date or the order line's instructions); it says what. Press **Print job sheet** and take the old copy off the
     floor. It goes once the sheet is printed again.
+  - **Quoted, but not on the route** (amber): a step from the quote had no machine, so planning
+    can't see it. **Add to the route** puts it on the job and its item, until the job starts. See
+    [Steps not on the route](../estimating/item-page.md#steps-not-on-the-route).
   - **This job is for ZZ100; ZZ100.1 is the latest approved version** (blue): **Switch to
     latest version** moves the job and its order line to it, or a lock says why it stays (it
     has started). See [Change an order line's item or version](../sales/change-a-line-item.md).

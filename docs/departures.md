@@ -5306,7 +5306,7 @@ on a rack nobody counts, and a job that runs on them books nothing.
 Why: the owner wants usable trim reused and traced like any board, with no cost because the job
 it came from already paid for it (Trello card 100, https://trello.com/c/vfuHOyVV). Migration
 `20270207160000_board_by_sheet_and_trim.sql` (`trim_moves`, `job_rack_trim`, company
-settings `trim_min_*`) and `20270212171106_trim_added_by_hand.sql` (`trim_moves.source` `added`);
+settings `trim_min_*`) and `20270212213927_trim_added_by_hand.sql` (`trim_moves.source` `added`);
 `BoardLotRepo.moveToTrim`, `BoardLotRepo.addTrim`, `apps/web/src/routes/_staff/stock/trim.tsx`.
 
 ## Dies and plates can be flagged for repair
@@ -5894,6 +5894,25 @@ It is off by default, and shows as its own row in the costing. Decided 2026-12-3
 the choice): nothing on file says when the suppliers charge it, so whoever prices the quote decides,
 rather than RL One guessing a rule. Accounts or purchasing can say if it should be automatic, and
 for which orders. [quoting.md](quoting.md), "Board prices by supplier"; `insertChargeOf`.
+
+## Converting a quote can add a style and set a rate's machine
+
+**The old system** made the quotation on the spec itself, so its style, flute and route were
+picked once. **rl-erp** did not make items.
+
+**RL One** makes the item from the quote. Decided 2026-12-30 (owner delegated the choice):
+
+- A style RL One has only in another flute is added in the quote's flute, copied from the nearest
+  one, rather than left blank or put on the wrong flute. The estimator already chose it.
+- A machine picked for a step while converting is kept on its quoting rate when the rate names
+  none. It never replaces one somebody set.
+- Steps an earlier conversion left off can be added to an approved item's route in place, with no
+  new version, and to its jobs nobody has started. The quote had them all along, and the customer
+  sees no change. Any other change to an approved route still takes a new version.
+
+Why: staff converting a quote were asked for a style it already had, and its gluing never
+reached planning. [quoting.md](quoting.md), "The quote's style on its item", "Machines for quoted
+steps", "Steps left off the route".
 
 ## A quote can be priced by the hour
 

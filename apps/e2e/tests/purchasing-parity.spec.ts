@@ -352,7 +352,10 @@ test("receives on a PO whose lines are all complete, and the list marks a cancel
   // A cancelled receipt stays on the Goods received list, marked.
   await rpc(request, "cancelGoodsReceipt", { grnNo: first.grnNo, reason: "ZZ booked twice" });
   await page.goto(`/goods-in?supplier=${supplier.code}`);
-  const rows = page.getByRole("row").filter({ hasText: supplier.code });
+  // The one received over the order is also in the table of what to ask the supplier for.
+  const rows = page
+    .getByRole("row")
+    .filter({ hasText: supplier.code, hasNotText: "Ask supplier for credit" });
   await expect(rows).toHaveCount(2);
   // By the GRN link's whole name: a short GRN number is in the other row's text too.
   const grnLink = page.getByRole("link", { name: String(first.grnNo), exact: true });

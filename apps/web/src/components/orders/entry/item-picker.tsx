@@ -65,7 +65,9 @@ export function ItemBox({
   useEffect(() => {
     if (focus === 0) return;
     input.current?.focus();
-    setOpen(true);
+    // After the click on "Add line" is over: to a list already open, it is a click outside.
+    const timer = setTimeout(() => setOpen(true));
+    return () => clearTimeout(timer);
   }, [focus]);
   return (
     <Popover open={open} onOpenChange={setOpen}>

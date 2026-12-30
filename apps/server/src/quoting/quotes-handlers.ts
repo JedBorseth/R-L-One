@@ -16,6 +16,7 @@ import { ConvertQuote } from "./ConvertQuote.ts";
 import { FxRateRepo } from "./FxRateRepo.ts";
 import type { QuoteHandlerFns } from "./handler-types.ts";
 import { ItemPalletCharges } from "./ItemPalletCharges.ts";
+import { MissingSteps } from "./MissingSteps.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QuoteRepo } from "./QuoteRepo.ts";
 import { QuoteSets } from "./QuoteSets.ts";
@@ -40,6 +41,7 @@ import {
 const SpecServices = SpecRepo.layer.pipe(Layer.provide(RouteOps.layer));
 
 export const QuotesServices = ConvertQuote.layer.pipe(
+  Layer.merge(MissingSteps.layer),
   Layer.provideMerge(QuoteRepo.layer),
   Layer.provideMerge(QuoteSets.layer),
   Layer.provideMerge(QuotingSetupRepo.layer),
@@ -74,6 +76,7 @@ export const quotesHandlers = Effect.gen(function* () {
   const itemPallets = yield* ItemPalletCharges;
   const quotes = yield* QuoteRepo;
   const converter = yield* ConvertQuote;
+  const missingSteps = yield* MissingSteps;
   const sets = yield* QuoteSets;
   /** Blanks the prices, costs and workings the caller may not see. */
   const visible = <E, R>(quote: Effect.Effect<Quote, E, R>) =>
@@ -117,6 +120,8 @@ export const quotesHandlers = Effect.gen(function* () {
     | "saveQuoteSet"
     | "deleteQuoteSet"
     | "previewQuoteConversion"
+    | "getMissingRouteSteps"
+    | "addMissingRouteSteps"
     | "convertQuote"
   > = {
     getQuotingSetup: () =>
@@ -225,6 +230,8 @@ export const quotesHandlers = Effect.gen(function* () {
     deleteQuoteSet: ({ id }) => sets.remove(id),
     /** Raising the sales order as well is an order entry, so it also needs `orders.edit`. */
     previewQuoteConversion: ({ quoteNo }) => converter.preview(quoteNo),
+    getMissingRouteSteps: missingSteps.get,
+    addMissingRouteSteps: missingSteps.add,
     convertQuote: (input) =>
       Effect.gen(function* () {
         const user = yield* CurrentUser;

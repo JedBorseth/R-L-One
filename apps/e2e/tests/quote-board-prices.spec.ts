@@ -526,7 +526,7 @@ test("an upgrade priced per liner goes on one liner or both, and a white top lea
   await expect(line).toContainText("6.00 ZZ kraft 35K → 42K, both liners (2 × 3.00)");
   await expect(line).toContainText("$206.00/MSF");
   await expect(line).toContainText("42K-23M-42K");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^Save/ }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
   await page.reload();
   await expect(liners.locator("option:checked")).toHaveText("Both liners");

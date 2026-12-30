@@ -212,7 +212,7 @@ export interface BoxStyle {
   readonly dieCut: boolean;
   /** Machines the form offers; null = every machine in the rate table. */
   readonly machineKeys: ReadonlyArray<string> | null;
-  /** Those of them most jobs don't run on: the form keeps these behind "More machines". */
+  /** Those of them most jobs don't run on: the form keeps these behind "More". */
   readonly lessUsedMachineKeys?: ReadonlyArray<string>;
   /** The quote type's title, for the job ticket. */
   readonly title: string;

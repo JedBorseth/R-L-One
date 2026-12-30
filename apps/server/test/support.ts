@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Tracer from "effect/Tracer";
 import { AuthenticationLive, asActor } from "../src/Authentication.ts";
+import { HYPERDRIVE_CLIENT } from "../src/databaseClient.ts";
 import { FileStorage } from "../src/files/FileStorage.ts";
 import { PushSender } from "../src/notifications/PushSender.ts";
 import { holdNumbers, SharedLive } from "../src/shared/index.ts";
@@ -27,7 +28,11 @@ import { ChangeNotices } from "../src/watching/ChangeNotices.ts";
  * each run: vitest.config.ts) and never clean up: every fixture gets a fresh random `ZZ` code,
  * so files running side by side never collide.
  */
-export const SqlLive = PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") });
+export const SqlLive = PgClient.layerConfig({
+  url: Config.Redacted("DATABASE_URL"),
+  // As the worker connects.
+  prepare: Config.succeed(HYPERDRIVE_CLIENT.prepare),
+});
 
 type Shared = Layer.Success<typeof SharedLive>;
 

@@ -250,6 +250,16 @@ const quoteFor = (
     return { quote: saved, customerCode };
   }).pipe(Effect.orDie);
 
+/** A style's number and flute. */
+const styleOf = (id: number | null) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ is: string }>`
+      SELECT style_no || ' ' || flute_code AS "is" FROM styles WHERE id = ${id}
+    `;
+    return rows[0]?.is;
+  }).pipe(Effect.orDie);
+
 /** A test machine, active. */
 const machine = fixtures.machine();
 
@@ -363,7 +373,7 @@ export const quoteConversionSuite = () =>
               const spec = yield* specs.getSpec({ specNo: result.specNo });
               expect(spec.supplierMaterialId).toBe(millGrade);
               expect(spec.stockBoardPartId).toBeNull();
-              expect(spec.styleId).toBe(preview.suggestedStyleId);
+              expect(yield* styleOf(spec.styleId)).toMatch(/^0?201 C$/);
               expect(spec.blankWidth16ths).toBeGreaterThan(0);
               expect(spec.blankLength16ths).toBeGreaterThan(0);
               expect(spec.length16ths).toBeGreaterThan(0);
@@ -544,6 +554,9 @@ export const quoteConversionSuite = () =>
             expect(spec.supplierMaterialId, c.type).toBe(c.board ? millGrade : null);
             expect(spec.description, c.type).not.toBe("");
             expect(spec.altRef, c.type).toBe(`Quote ${quote.reference}`);
+            // Its style is the quote's, and a style says its board's flute.
+            expect(spec.styleId, c.type).not.toBeNull();
+            if (c.board) expect(yield* styleOf(spec.styleId), c.type).toMatch(/ C$/);
             expect(spec.qtyBreaks.length, c.type).toBeGreaterThan(0);
             if (c.joint) expect(spec.joint, c.type).toBe(c.joint);
             if (c.dieRef) {
@@ -2249,6 +2262,175 @@ export const quoteConversionSuite = () =>
             expect(prices(result.quote)).toEqual(prices(quote));
           }).pipe(withQuoting({})),
         ),
+      60_000,
+    );
+
+    it.effect(
+      "a style RL One has only in another flute is added in the quote's, like its neighbour",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          yield* material(`${grade} BC`, [mill]);
+          // OrderlineBOX's D is BC, and RL's half slotted carton is only in that and C.
+          yield* sql`DELETE FROM styles WHERE style_no IN ('200', '0200')`;
+          yield* sql`
+            INSERT INTO flutes (code, description, board_flutes, thickness_16ths)
+            VALUES ('C', 'C flute', '{C}', 3), ('D', 'BC double wall', '{B,C}', 5)
+            ON CONFLICT (code) DO NOTHING
+          `;
+          yield* sql`
+            INSERT INTO styles (style_no, flute_code, description)
+            VALUES ('200', 'C', 'C Half Slotted Carton'), ('200', 'D', 'D Half Slotted Carton')
+          `;
+          yield* sql`
+            INSERT INTO style_components (style_id, component_no, description, quantity)
+            SELECT id, 1, 'ZZ from ' || flute_code, 1 FROM styles WHERE style_no = '200'
+          `;
+          const { quote } = yield* quoteFor("slotted", (d) => ({
+            ...(d as object),
+            flaps: "HSC",
+            board: { ...quoteBoard(grade, book), wall: "DW", flute: "BC" },
+          }));
+          const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          expect(preview.suggestedStyle).toMatchObject({
+            id: null,
+            styleNo: "200",
+            fluteCode: "BC",
+            description: "BC Half Slotted Carton",
+          });
+          const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect(yield* styleOf(spec.styleId)).toBe("200 BC");
+          const parts = yield* sql<{ description: string }>`
+            SELECT description FROM style_components WHERE style_id = ${spec.styleId}
+          `;
+          expect(parts).toEqual([{ description: "ZZ from D" }]);
+        }).pipe(withQuoting({}), rolledBack),
+      60_000,
+    );
+
+    it.effect(
+      "steps left off for want of a machine go on the item and its jobs nobody has started",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+          const production = yield* RpcTest.makeClient(ProductionRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          yield* material(`${grade} C`, [mill]);
+          const [print, glue, hand] = [yield* machine, yield* machine, yield* machine];
+          yield* sql`
+            UPDATE quoting_rates SET value = ${JSON.stringify({
+              machines: [{ key: "jumboprint", machineCode: print }],
+            })}::jsonb WHERE rates_key = 'boxes'
+          `;
+          const slotted = (d: unknown) => ({
+            ...(d as object),
+            board: quoteBoard(grade, book),
+            machines: { jumboprint: true, gluing: true, tbd: true },
+            columns: { mode: "qty", values: [1000] },
+          });
+          const { quote } = yield* quoteFor("slotted", slotted);
+
+          // Gluing and "to be decided" name no machine; one that isn't RL's is refused.
+          const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          const off = preview.steps.filter((st) => st.problem !== null);
+          expect(off.map((st) => [st.step, st.remembered])).toEqual([
+            ["gluing", true],
+            ["tbd", false],
+          ]);
+          const [gluing, tbd] = off.map((st) => st.label);
+          const wrong = yield* quotes
+            .convertQuote({
+              quoteNo: quote.quoteNo,
+              machines: [{ step: "gluing", machineCode: "ZZNONE" }],
+            })
+            .pipe(Effect.flip);
+          expect(wrong._tag).toBe("ValidationFailed");
+
+          const { specNo, salesOrderNo } = yield* quotes.convertQuote({
+            quoteNo: quote.quoteNo,
+            order: { breakSeq: 1 },
+          });
+          const waiting = (yield* orders.getSalesOrder({ orderNo: salesOrderNo! })).lines[0]!
+            .worksOrderNo!;
+          const again = yield* orders.createOrderFromSpec({
+            specNo,
+            quantity: 1000,
+            dueOn: businessDate(),
+          });
+          const started = again.line.worksOrderNo!;
+          yield* sql`UPDATE works_orders SET status = 'in_progress' WHERE wo_no = ${started}`;
+          yield* sql`UPDATE works_orders SET job_sheet_printed_at = now() WHERE wo_no = ${waiting}`;
+
+          const left = yield* quotes.getMissingRouteSteps({ specNo, versionNo: 1 });
+          expect(left.steps.map((st) => st.label)).toEqual([gluing, tbd]);
+          expect(left.jobs.map((j) => [j.woNo, j.leftAlone === null])).toEqual([
+            [waiting, true],
+            [started, false],
+          ]);
+
+          const job = (woNo: number) => production.getWorksOrder({ woNo });
+          const route = (steps: ReadonlyArray<{ readonly machineCode: string }>) =>
+            steps.map((st) => st.machineCode);
+          const before = yield* job(started);
+          const one = yield* quotes.addMissingRouteSteps({
+            specNo,
+            versionNo: 1,
+            machines: [{ step: "gluing", machineCode: glue }],
+          });
+          expect(one.steps.map((st) => st.label)).toEqual([tbd]);
+          const item = yield* specs.getSpec({ specNo });
+          expect(route(item.route)).toEqual([print, glue]);
+          expect(item.route[1]!.setupMinutes).toBeGreaterThan(0);
+          expect(item.jobNotes).toBe(`Not on the route (no RL One machine): ${tbd}`);
+          const now = yield* job(waiting);
+          expect(route(now.operations)).toEqual([print, glue]);
+          expect(now.jobNotes).toBe(item.jobNotes);
+          expect(now.jobSheetPrintedAt).toBeNull();
+
+          // The rest: the note is gone from both, and from the item's internal notes.
+          yield* quotes.addMissingRouteSteps({
+            specNo,
+            versionNo: 1,
+            machines: [{ step: "tbd", machineCode: hand }],
+          });
+          const done = yield* specs.getSpec({ specNo });
+          expect(new Set(route(done.route))).toEqual(new Set([print, glue, hand]));
+          expect(done.jobNotes).toBe("");
+          expect(done.internalNotes).not.toContain("no RL One machine");
+          expect((yield* job(waiting)).jobNotes).toBe("");
+          // The job that had started is as it was, note and all.
+          const after = yield* job(started);
+          expect(route(after.operations)).toEqual([print]);
+          expect(after.jobNotes).toBe(before.jobNotes);
+
+          // The next quote's gluing goes on that machine by itself; "to be decided" asks again.
+          const next = yield* quoteFor("slotted", slotted);
+          const asked = yield* quotes.previewQuoteConversion({ quoteNo: next.quote.quoteNo });
+          expect(asked.steps.map((st) => [st.step, st.machineCode])).toEqual([
+            ["jumboprint", print],
+            ["gluing", glue],
+            ["tbd", null],
+          ]);
+          // Picked while converting, it goes straight on the route.
+          const straight = yield* quotes.convertQuote({
+            quoteNo: next.quote.quoteNo,
+            machines: [{ step: "tbd", machineCode: hand }],
+          });
+          const second = yield* specs.getSpec({ specNo: straight.specNo });
+          expect(new Set(route(second.route))).toEqual(new Set([print, glue, hand]));
+          expect(second.jobNotes).toBe("");
+        }).pipe(withQuoting({})),
       60_000,
     );
 

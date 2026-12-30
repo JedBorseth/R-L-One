@@ -7,7 +7,6 @@ import {
   type ConversionBoardChoice,
   ConversionInnerBoard,
   ConversionPiece,
-  ConversionStep,
   type ConvertQuoteInput,
   ConvertQuoteResult,
   type CurrentUser,
@@ -60,6 +59,8 @@ import {
   stockBoardMatches,
   stockBoardQuery,
   unpricedBoardMessage,
+  unroutedNote,
+  unroutedTimes,
 } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -83,6 +84,16 @@ import { actorId } from "../shared/Actor.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { rollGradeNamed, supplierMaterialOf } from "../stock/rollGrades.ts";
+import {
+  activeMachines,
+  conversionSteps,
+  isRouted,
+  pickedMachines,
+  rememberMachines,
+  routeOpOf,
+  withMachines,
+} from "./conversionRoute.ts";
+import { chooseStyle, ensureStyle, readStyles } from "./conversionStyle.ts";
 import { type EngineRun, QuoteEngines } from "./QuoteEngines.ts";
 import { QuoteRepo, refusedQuantities } from "./QuoteRepo.ts";
 import { quoteChargeItems } from "./quoteChargeItems.ts";
@@ -91,8 +102,6 @@ import { quoteChargeItems } from "./quoteChargeItems.ts";
 const MAX_SPEC_BREAKS = 10;
 
 const isBoardCombination = Schema.is(BoardCombination);
-
-const finiteNonNeg = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
 
 const sixteenths = (inches: number) =>
   Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : 0;
@@ -192,9 +201,6 @@ const storedResult = (v: unknown): CalcResult => {
   };
 };
 
-const decodeMachines = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ code: Schema.String })),
-);
 const decodeNoteBlocks = Schema.decodeUnknownOption(Schema.Array(QuoteNoteBlock));
 
 const BoardRow = Schema.Struct({
@@ -213,66 +219,6 @@ const decodeBoards = Schema.decodeUnknownEffect(Schema.Array(BoardRow));
 const decodeSupplier = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ supplierCode: Schema.NullOr(Schema.String) })),
 );
-const StyleRow = Schema.Struct({
-  id: Schema.Int,
-  styleNo: Schema.String,
-  fluteCode: Schema.String,
-  description: Schema.String,
-});
-type StyleRow = typeof StyleRow.Type;
-const decodeStyles = Schema.decodeUnknownEffect(Schema.Array(StyleRow));
-
-/**
- * Words an RL One style is known by, for each style a quote type names: its number in the
- * FEFCO code (OrderlineBOX numbers slotted boxes that way) and its name. A style matches when
- * its number is one of them or its description contains one.
- */
-const STYLE_WORDS: ReadonlyArray<readonly [RegExp, ReadonlyArray<string>]> = [
-  [/^RSC$/, ["RSC", "0201", "REGULAR SLOTTED"]],
-  [/^HSC$/, ["HSC", "0200", "HALF SLOTTED"]],
-  [/^FOL TOP RSC BOTTOM$/, ["0204"]],
-  [/^FOL$/, ["FOL", "0203", "FULL OVERLAP"]],
-  [/^PAD$/, ["PAD", "PADS"]],
-  [/^PARTITION/, ["PART", "PARTITION"]],
-  [/^TRAY$/, ["TRAY"]],
-  [/WRAP/, ["WRAP", "WRAPAROUND"]],
-  [/^SLEEVE$/, ["SLEEVE"]],
-  [/MAILER/, ["MAILER", "0427"]],
-  [/^DIE[- ]CUT$/, ["DIECUT", "DIE CUT", "DIE-CUT"]],
-  [/^SHEET$/, ["SHEET", "SHEETS"]],
-  [/^KIT$/, ["KIT", "KITTING"]],
-  [/^LAMINATED$/, ["LAM", "LAMINATED"]],
-  [/^TWO PIECE$/, ["TWO PIECE", "2PC"]],
-];
-
-/** The RL One style for a quote's style words, preferring the board's flute. */
-const matchStyle = (
-  styles: ReadonlyArray<StyleRow>,
-  quoteStyle: string,
-  flute: string | null,
-): StyleRow | null => {
-  const text = quoteStyle.trim().toUpperCase();
-  if (text === "") return null;
-  const words = STYLE_WORDS.find(([re]) => re.test(text))?.[1] ?? [text];
-  const hits = styles.filter((st) => {
-    const no = st.styleNo.toUpperCase();
-    const desc = st.description.toUpperCase();
-    return words.some((w) => no === w || (w.length > 3 && desc.includes(w)));
-  });
-  // The first word is the best name for it: a style numbered with it comes first.
-  const rank = (st: StyleRow) => {
-    const i = words.indexOf(st.styleNo.toUpperCase());
-    return i < 0 ? words.length : i;
-  };
-  const sorted = [...hits].sort((a, b) => rank(a) - rank(b));
-  const wanted = flute?.toUpperCase() ?? null;
-  return (
-    (wanted === null ? undefined : sorted.find((st) => st.fluteCode.toUpperCase() === wanted)) ??
-    (wanted === null ? sorted[0] : undefined) ??
-    null
-  );
-};
-
 /** The requirements page as plain text lines, for the spec's special requirements. */
 const requirementsText = (doc: unknown): string => {
   const blocks = decodeNoteBlocks(doc);
@@ -459,8 +405,10 @@ interface Analysis {
   readonly draft: SpecDraft | null;
   readonly column: CalcColumn | undefined;
   readonly run: EngineRun;
-  readonly routeDrafts: ReadonlyArray<SpecRouteDraft>;
+  /** The machines RL One has. */
   readonly known: ReadonlySet<string>;
+  /** The machines picked for steps without one. */
+  readonly picked: ReadonlyMap<string, string>;
 }
 const decodeToday = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ day: Schema.String })));
 const decodeAccountCurrency = Schema.decodeUnknownEffect(
@@ -548,26 +496,16 @@ export class ConvertQuote extends Context.Service<
         results: CalcResult,
         seq: number,
         ctx: QuotingContext,
+        machines: ConvertQuoteInput["machines"] = undefined,
       ) {
         const column: CalcColumn | undefined = results.columns[seq - 1];
         const run = engines.run(quoteType, inputs, ctx);
-        const draft: SpecDraft | null =
+        const known = yield* activeMachines(sql);
+        const picked = yield* pickedMachines(machines, known);
+        const drafted =
           column === undefined ? null : engines.toSpec(quoteType, run.inputs, column, ctx);
-        // Setup's machine codes are upper case; one typed on Quoting rates may not be.
-        const routeDrafts = (draft?.route ?? []).map((r) =>
-          r.machineCode ? { ...r, machineCode: r.machineCode.trim().toUpperCase() } : r,
-        );
-        const codes = [
-          ...new Set(routeDrafts.flatMap((r) => (r.machineCode ? [r.machineCode] : []))),
-        ];
-        const machines =
-          codes.length === 0
-            ? []
-            : yield* sql`
-                SELECT code FROM machines WHERE active AND ${sql.in("code", codes)}
-              `.pipe(Effect.flatMap(decodeMachines), Effect.orDie);
-        const known = new Set(machines.map((m) => m.code));
-        return { draft, column, run, routeDrafts, known } satisfies Analysis;
+        const draft = drafted === null ? null : withMachines(drafted, known, picked);
+        return { draft, column, run, known, picked } satisfies Analysis;
       });
 
       /** Every active board: supplier grades and stock board parts. */
@@ -688,26 +626,9 @@ export class ConvertQuote extends Context.Service<
 
       const styleFor = Effect.fn("ConvertQuote.styleFor")(function* (draft: SpecDraft | null) {
         if (!draft?.style) return null;
-        const styles = yield* sql`
-          SELECT id, style_no AS "styleNo", flute_code AS "fluteCode", description
-          FROM styles WHERE live ORDER BY style_no, flute_code
-        `.pipe(Effect.flatMap(decodeStyles), Effect.orDie);
-        return matchStyle(styles, draft.style, draft.board?.flute ?? null);
+        const { styles, flutes } = yield* readStyles(sql);
+        return chooseStyle(styles, flutes, draft.style, draft.board?.flute ?? null);
       });
-
-      const steps = (a: Analysis, route: ReadonlyArray<SpecRouteDraft> = a.routeDrafts) =>
-        route.map(
-          (r) =>
-            new ConversionStep({
-              label: r.label,
-              machineCode: r.machineCode,
-              problem: !r.machineCode
-                ? "no_machine"
-                : a.known.has(r.machineCode)
-                  ? null
-                  : "unknown_machine",
-            }),
-        );
 
       const preview = Effect.fn("ConvertQuote.preview")(function* (quoteNo: number) {
         const quote = yield* quotes.get(quoteNo);
@@ -720,7 +641,11 @@ export class ConvertQuote extends Context.Service<
           storedResult(quote.results),
           first?.seq ?? 1,
           ctx,
-        );
+          // No machine is picked yet, so none is refused.
+        ).pipe(Effect.orDie);
+        const { ratesKey } = engines.engine(quoteType);
+        const steps = (route: ReadonlyArray<SpecRouteDraft>) =>
+          conversionSteps(ratesKey, route, a.known);
         const { boards, suggested, rows, rollGrade } = yield* boardsFor(a.draft);
         const style = yield* styleFor(a.draft);
         const palletSize = palletSizeOf(a.run, quote.copy.palletSize);
@@ -738,7 +663,7 @@ export class ConvertQuote extends Context.Service<
               boardRequired: p.board !== null,
               board: p.board,
               ...choices,
-              steps: steps(a, p.route),
+              steps: steps(p.route),
             }),
           );
         }
@@ -752,7 +677,7 @@ export class ConvertQuote extends Context.Service<
           : null;
         return new QuoteConversionPreview({
           quoteNo: quote.quoteNo,
-          ratesKey: engines.engine(quoteType).ratesKey,
+          ratesKey,
           boardLabel: a.draft?.boardLabel ?? a.run.description.boardLabel,
           boardRequired: a.draft?.board != null,
           board: a.draft?.board ?? null,
@@ -760,7 +685,15 @@ export class ConvertQuote extends Context.Service<
           boards,
           suggestedBoard: suggested,
           style: a.draft?.style ?? "",
-          suggestedStyleId: style?.id ?? null,
+          suggestedStyle:
+            style === null
+              ? null
+              : {
+                  id: style.id,
+                  styleNo: style.styleNo,
+                  fluteCode: style.fluteCode,
+                  description: style.description,
+                },
           palletQty: Math.max(0, Math.round(a.draft?.palletQty ?? 0)),
           palletSize,
           suggestedPalletType: palletTypeOfSize(palletSize, yield* activeCodes("pallet_type")),
@@ -776,7 +709,7 @@ export class ConvertQuote extends Context.Service<
           dieCut: a.draft?.dieCut ?? false,
           colours: a.draft?.printed ? Math.max(0, Math.round(a.draft.colours)) : 0,
           inkNames: (a.draft?.inks ?? []).map(inkName),
-          steps: steps(a),
+          steps: steps(a.draft?.route ?? []),
           kit: quoteType === "kitting",
           pieces,
           innerBoard,
@@ -1025,8 +958,15 @@ export class ConvertQuote extends Context.Service<
           const ctx = quoteCtx;
           const results = storedResult(row.results);
           const main = orderBreak ?? chosen[0]!;
-          const analysis = yield* analyse(quoteType, row.inputs, results, main.seq, ctx);
-          const { draft, column, run, routeDrafts, known } = analysis;
+          const { draft, column, run, known, picked } = yield* analyse(
+            quoteType,
+            row.inputs,
+            results,
+            main.seq,
+            ctx,
+            input.machines,
+          );
+          const routeDrafts = draft?.route ?? [];
           // A die only another break is made with is not this order's.
           const oneTime = oneTimeForQty(results.oneTime, column?.qty);
           const boardLabel = draft?.boardLabel ?? run.description.boardLabel;
@@ -1094,7 +1034,7 @@ export class ConvertQuote extends Context.Service<
             readonly stockBoardPartId: number | null;
           }
           const noBoard: PickedBoard = { supplierMaterialId: null, stockBoardPartId: null };
-          const quotedMsf = analysis.column?.msf ?? 0;
+          const quotedMsf = column?.msf ?? 0;
           /**
            * The linerboard combination an item needs of its own: the one typed on the quote, or
            * what the board is made of with the liners upgraded that the quote prices per liner
@@ -1170,8 +1110,11 @@ export class ConvertQuote extends Context.Service<
               ),
             );
           }
+          // The quote's style unless another was picked, added to Styles when RL One does not
+          // have it in the quote's flute.
+          const quotedStyle = input.styleId === undefined ? yield* styleFor(draft) : null;
           const styleId =
-            input.styleId !== undefined ? input.styleId : ((yield* styleFor(draft))?.id ?? null);
+            input.styleId ?? (quotedStyle === null ? null : yield* ensureStyle(sql, quotedStyle));
 
           // Delivery: as picked, else the quote's Ship to, else the customer's default address.
           let deliveryAddressId: number | null = input.deliveryAddressId ?? null;
@@ -1196,21 +1139,9 @@ export class ConvertQuote extends Context.Service<
           const routeOf = (drafts: ReadonlyArray<SpecRouteDraft>, numberUp: number) => {
             const route: Array<SpecRouteOpInput> = [];
             for (const r of drafts) {
-              if (!(r.machineCode && known.has(r.machineCode))) continue;
-              // A spec's run speed is blanks per hour; a sheet makes `numberUp` blanks.
-              const perHour = r.basis === "sheets" ? r.runPerHour * numberUp : r.runPerHour;
-              route.push({
-                seq: (route.length + 1) * 10,
-                machineCode: r.machineCode,
-                ...(r.piece ? { piece: r.piece } : {}),
-                // A supplier does it: the step is outwork, not time on our machine.
-                ...(r.outsideProcessCode && processes.has(r.outsideProcessCode)
-                  ? { outsideProcessCode: r.outsideProcessCode }
-                  : {}),
-                setupMinutes: Math.round(finiteNonNeg(r.setupMinutes)),
-                runSpeed: r2(finiteNonNeg(perHour)),
-                operators: Math.round(finiteNonNeg(r.operators)),
-              });
+              if (!isRouted(r, known)) continue;
+              const op = routeOpOf({ ...r, machineCode: r.machineCode! }, numberUp, processes);
+              route.push({ seq: (route.length + 1) * 10, ...op });
             }
             return route;
           };
@@ -1225,7 +1156,7 @@ export class ConvertQuote extends Context.Service<
           const unrouted: Array<string> = [];
           const unroutedLabels: Array<string> = [];
           for (const r of made ? routeDrafts : []) {
-            if (r.machineCode && known.has(r.machineCode)) continue;
+            if (isRouted(r, known)) continue;
             unroutedLabels.push(r.label);
             unrouted.push(
               `${r.label}${r.machineCode ? ` (machine ${r.machineCode} not in RL One)` : ""}: ` +
@@ -1302,10 +1233,7 @@ export class ConvertQuote extends Context.Service<
           if (row.internalNotes.trim() !== "") {
             notes.push("Quote notes:", row.internalNotes.trim());
           }
-          if (unrouted.length > 0) {
-            notes.push("Steps with no RL One machine:");
-            notes.push(...unrouted.map((u) => `- ${u}`));
-          }
+          notes.push(...unroutedTimes(unrouted));
 
           const description =
             draft?.description ||
@@ -1435,15 +1363,17 @@ export class ConvertQuote extends Context.Service<
               ...(joinNote === null ? [] : [`Join: ${joinNote}`]),
               ...(sleeve ? [`Inner sleeve board: ${boardMakeText(sleeve)}`] : []),
               ...outsideNotes(draft?.outsideWork ?? []),
-              ...(unroutedLabels.length > 0
-                ? [`Not on the route (no RL One machine): ${unroutedLabels.join(", ")}`]
-                : []),
+              ...(unroutedLabels.length > 0 ? [unroutedNote(unroutedLabels)] : []),
             ].join("\n"),
             internalNotes: notes.join("\n"),
             specialRequirements: requirementsText(row.notesDoc),
             externalNotes: row.customerNotes,
             route,
           });
+          if (made) {
+            const { ratesKey } = engines.engine(quoteType);
+            yield* rememberMachines(sql, engines, ctx, ratesKey, picked, known);
+          }
           const specRef = { specNo: spec.specNo, versionNo: spec.versionNo };
           yield* specs.setQtyBreaks(specRef, qtyBreaks);
           const charges = oneTime

@@ -509,7 +509,9 @@ export function MachinesSection({
             className="text-muted-foreground hover:text-foreground text-left text-xs leading-4 underline underline-offset-2"
             onClick={() => setShowAll(!showAll)}
           >
-            {showAll ? "Fewer machines" : "More machines"}
+            {/* One word on screen: two wrap, and make the row taller than its machines. */}
+            {showAll ? "Fewer" : "More"}
+            <span className="sr-only"> machines</span>
           </button>
         ) : undefined
       }

@@ -522,7 +522,7 @@ machine its work centre names.
 
 The box types list the machines each can run on (`BOX_STYLES[…].machineKeys`), trays and wraps the
 guillotine, slitter, stapler and gluer included. The ones most jobs don't run on
-(`lessUsedMachineKeys`) are behind **More machines** until ticked, so a box quote still fits a
+(`lessUsedMachineKeys`) are behind **More** until ticked, so a box quote still fits a
 1440 × 900 screen. A ticked machine with no rate or speed is
 warned about the same way. The list only decides which chips the form offers and which of an item's
 route steps its costing ticks: a machine ticked on a saved quote is priced whether it is listed or not.
@@ -864,6 +864,35 @@ is under it is priced at the minimum (`applyMinimumPerBreak`, applied after ever
 costed on the engine gets the same price), with a "Minimum order value"
 row and a warning naming the breaks it raised. A typed price still wins.
 
+**The quote's style on its item** (`conversionStyle.ts`). A style is kept per flute, and an item
+takes its flute from its style. The words a quote uses (RSC, HSC, FOL, mailer, Tray, Pad, Partition,
+Laminated, a custom quote's own, ...) each mean a style number, with or without its leading zero
+(`WORDS`). The row in the quote's flute is used. When RL One has the style only in other flutes,
+converting adds it in the quote's own, copied with its components and route from the nearest: the
+flute whose letters are the same (OrderlineBOX's D is BC), else one of the same wall, else any. A
+style RL One has in no flute is added with typed sizes. A flute with no record is added too. The
+dialog shows the style and says when it will be added; staff can change it. It is blank only when
+someone picks "None".
+
+**Machines for quoted steps** (`route-machines.ts`, `conversionRoute.ts`). A route step takes the
+RL One machine its rate names (`machineCode`). Migration `quoting_machines` filled the blank ones
+RL's machines answer for: gluing (GL1), AOPACK (AOL), Jumbo (JSP), guillotine, slitter, laminator,
+sheeter, rotary, flatbed and hand fed die cutting, and the partition slotter. A machine picked in
+the convert dialog for any other step goes on this item, and on the rate when the rate names none,
+so the next quote does not ask (a change to the rates waiting for its day gets it too). A machine
+somebody set is never replaced. A Custom quote's step on a box quotes' machine keeps it on that
+machine's Boxes rate. "To be decided", hand stripping and hand assembly run on a
+different machine from job to job, so those are asked each time (`machineSlotOf` answers null).
+
+**Steps left off the route** (`MissingSteps`, `getMissingRouteSteps`, `addMissingRouteSteps`). An
+item whose job notes carry "Not on the route" says so on its page, and so do its jobs, with **Add to
+the route**: the steps are worked out again from the item's costing (`spec_costings`, else its
+quote), so they go on in quoted order with quoted times, on the item's route in place and on each of
+its jobs nobody has started. A job with a booking, receipt, issue, completed step or running timer,
+or one closed or cancelled, is left alone. The note loses the steps that went on, and goes when none
+is left; a printed job sheet is voided and Production is told. **Already there or not needed**
+removes only the note. Doing either twice changes nothing more.
+
 **Convert.** A quote that is not lost (and needs no approval) becomes a spec, and converting it
 marks it won: as in rl-erp, the editor has no separate "Won" button (`setQuoteStatus` still
 accepts `won` for the API). The spec takes its description and style from
@@ -876,7 +905,8 @@ order). It is priced and dated by order entry's rules ([sales.md](sales.md)): a 
 quote priced takes that break's price (`quotedPriceFor`); one between breaks has no price, and is
 refused unless whoever converts chose the break below it (`order.priceBreakSeq`, the dialog's
 **Use quoted break of 2,500**), never the larger break's; one under the smallest break is
-refused. With no required date it is due today plus the sales lead time.
+refused. Whatever stops the conversion is said beside the dialog's button, which stays off until it
+is put right, and so is an answer from the server that refuses it. With no required date it is due today plus the sales lead time.
 The quote keeps the spec and order numbers.
 
 So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to 1.6,
@@ -900,16 +930,16 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
   the job and reach Board to order and board decisions. Where no board grade has the name yet,
   converting adds one from the roll grade's code, weight and supplier. The dialog says so, and
   warns when no roll grade matches; the quote still converts.
-- **Style, packing, die and print.** The RL One style whose number or name matches the quote's
-  style (RSC is 0201, HSC 0200, FOL 0203, ...), on the board's flute; the joint and closure
+- **Style, packing, die and print.** The quote's style ("The quote's style on its item" below);
+  the joint and closure
   where the quote says (flat work has no joint; glued or stapled boxes are closed that way);
   pallet quantity from box freight; the die's number, new or existing; flexo print in the quote's ink
   colours, with a placeholder (`Colour 2`) for each one the quote leaves unnamed, to be named on
   the spec. The dialog lets the user change each but the colours, which it lists.
-- **Steps with no machine.** The dialog lists route steps whose rate row names no RL One
-  machine, with a link to Setup › Quoting rates; the job notes name them ("Not on the route (no
-  RL One machine): …"), so the job sheet tells the floor, and the internal notes keep their
-  rates.
+- **Steps with no machine.** The dialog asks for the machine of each route step whose rate row
+  names none ("Machines for quoted steps" below). One left blank stays off the route: the job
+  notes name it ("Not on the route (no RL One machine): …"), so the job sheet tells the floor,
+  and the internal notes keep its rates.
 - **Notes.** The requirements page becomes the spec's special requirements, which print on the
   job sheet. Everything else the quote worked out goes in the spec's internal notes, never
   printed: where it came from, style, board, print and which inks are custom, the engine's job

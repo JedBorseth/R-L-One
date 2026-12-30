@@ -49,6 +49,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern } from "../customers/sqlHelpers.ts";
 import { References } from "../shared/index.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
+import { copyStyle } from "./copyStyle.ts";
 import { replaceBands } from "./priceHistory.ts";
 import { RouteOps } from "./RouteOps.ts";
 import { decodeRows, toColumns } from "./sqlSupport.ts";
@@ -574,36 +575,9 @@ export class EstimatingRepo extends Context.Service<
                 key: `${input.styleNo}/${input.fluteCode}`,
               });
             }
-            const copied = sql.literal(
-              "flap_required, two_dimensional, manual_dimensions, non_corrugated, min_job_value, " +
-                "dims_mode, blank_layout, flat_pct, print_scores, multi_depth, divisions, " +
-                "buffers, pads, slits, reverse_slits, stack_factor_pct",
-            );
-            const [row] = yield* decodeIds(sql`
-              INSERT INTO styles (style_no, flute_code, description, live, ${copied})
-              SELECT ${input.styleNo}, ${input.fluteCode},
-                     coalesce(${input.description ?? null}::text, description), true, ${copied}
-              FROM styles WHERE id = ${input.id}
-              RETURNING id
-            `);
-            const newId = row!.id;
-            yield* sql`
-              INSERT INTO style_components (style_id, component_no, description, quantity)
-              SELECT ${newId}, component_no, description, quantity
-              FROM style_components WHERE style_id = ${input.id}
-            `.pipe(Effect.orDie);
-            yield* sql`
-              INSERT INTO style_route_ops (style_id, seq, machine_code, operation_code,
-                                           cost_centre_code, setup_minutes, run_speed, operators,
-                                           outside_process_code, join_condition, print_colours,
-                                           hand_holes, component_no, stock_board, die_cut,
-                                           case_maker)
-              SELECT ${newId}, seq, machine_code, operation_code, cost_centre_code, setup_minutes,
-                     run_speed, operators, outside_process_code, join_condition, print_colours,
-                     hand_holes, component_no, stock_board, die_cut, case_maker
-              FROM style_route_ops WHERE style_id = ${input.id}
-            `.pipe(Effect.orDie);
-            return newId;
+            const copied = yield* copyStyle(sql, input.id, input);
+            // Taken since it was looked for.
+            return copied ?? (yield* Effect.die(`style ${input.styleNo}/${input.fluteCode} taken`));
           }),
         );
         return yield* getStyle(id).pipe(Effect.orDie);

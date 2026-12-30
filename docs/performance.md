@@ -82,6 +82,10 @@ After the move, CPU is the largest part of a big screen's load (about 13 ms a ca
   `$workers.wallTimeMs`, `$workers.cpuTimeMs`, `$metadata.trigger` (`POST /rpc/`) and the
   request's `content-length`, about 190 bytes for each call in the batch. The website's time
   stops when it hands the backend's answer on, so read the backend's for the whole of a batch.
+- **What failed.** `BETTER_AUTH_SECRET=x npx alchemy logs --stage prod --env-file <.env>
+  --resource Backend --since 24h --limit 1000` reads the same logs from a desk and changes
+  nothing. A save that failed for a reason staff cannot fix is a line `RPC <name> failed
+  unexpectedly`, with its cause.
 - **Per statement.** Hyperdrive's `hyperdriveQueriesAdaptiveGroups` in Cloudflare's GraphQL
   analytics gives average latency by pool location. It has no percentiles.
 - **From a desk.** `curl -w "%{time_starttransfer}"` against `/favicon.ico`, which the worker

@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { showEveryColumn } from "./table-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -99,7 +100,8 @@ test("receives goods against a purchase order", async ({ page, request }) => {
 
   await expect(dialog).toBeHidden();
   await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
-  await expect(page.getByText("Advice ZZ-ADV-E2E")).toBeVisible();
+  await showEveryColumn(page);
+  await expect(page.getByRole("table", { name: "Receipts" })).toContainText("ZZ-ADV-E2E");
   // What came in waits for the supplier's invoice.
   await expect(page.getByRole("status", { name: "Next step" })).toContainText(
     "aren't matched to the supplier's invoice yet",

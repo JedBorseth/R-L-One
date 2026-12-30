@@ -28,7 +28,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
-import { EctValue } from "./Estimating.ts";
+import { EctValue, FluteCode, MachineCode, StyleNo } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { ItemOrdering } from "./ItemOrdering.ts";
 import { SpecComponentInput } from "./Kit.ts";
@@ -1592,6 +1592,13 @@ export const ConversionBoardChoice = Schema.Struct({
 });
 export type ConversionBoardChoice = typeof ConversionBoardChoice.Type;
 
+/** The machine picked for a quoted step whose rate names none (`ConversionStep.step`). */
+export const StepMachineChoice = Schema.Struct({
+  step: Schema.String,
+  machineCode: MachineCode,
+});
+export type StepMachineChoice = typeof StepMachineChoice.Type;
+
 export const ConvertQuoteInput = Schema.Struct({
   quoteNo: QuoteNo,
   /** Breaks to carry to the spec as its quantity breaks; omit for all. */
@@ -1603,8 +1610,18 @@ export const ConvertQuoteInput = Schema.Struct({
    */
   supplierMaterialId: Schema.optionalKey(RowId),
   stockBoardPartId: Schema.optionalKey(RowId),
-  /** The RL One style; omit for the suggested one, null for none. */
+  /**
+   * The RL One style; omit for the quote's own (`previewQuoteConversion`'s `suggestedStyle`,
+   * added to Styles when RL One does not have it in the quote's flute), null for none.
+   */
   styleId: Schema.optionalKey(Schema.NullOr(RowId)),
+  /**
+   * Machines for the steps whose rate names none, so they go on the route. Each is put on its
+   * rate too, unless somebody has given it one since, so the next quote does not ask.
+   */
+  machines: Schema.optionalKey(
+    Schema.Array(StepMachineChoice).pipe(Schema.check(Schema.isMaxLength(50))),
+  ),
   /** Pieces per pallet; omit for what the quote holds. */
   palletQty: Schema.optionalKey(NonNegativeInt),
   /**
@@ -1752,7 +1769,55 @@ export class ConversionStep extends Schema.Class<ConversionStep>("ConversionStep
    * does not have (or that is inactive). null when it does.
    */
   problem: Schema.NullOr(Schema.Literals(["no_machine", "unknown_machine"])),
+  /** What a machine picked for it is sent under; steps on one rate share it. */
+  step: Schema.String,
+  /** A machine picked for it is kept on its rate, for the next quote. */
+  remembered: Schema.Boolean,
 }) {}
+
+/** The RL One style a quote's style words mean, in the flute it is quoted in. */
+export const ConversionStyle = Schema.Struct({
+  /** Null when RL One does not have it in that flute yet: converting adds it to Styles. */
+  id: Schema.NullOr(RowId),
+  styleNo: StyleNo,
+  fluteCode: FluteCode,
+  description: Schema.String,
+});
+export type ConversionStyle = typeof ConversionStyle.Type;
+
+/** A job of an item with steps left off its route, and whether they can go on it. */
+export const MissingStepsJob = Schema.Struct({
+  woNo: PositiveInt,
+  /** Why the job is left as it is (it has started, or is closed); null when they go on it. */
+  leftAlone: Schema.NullOr(Schema.String),
+});
+export type MissingStepsJob = typeof MissingStepsJob.Type;
+
+/**
+ * The quoted steps an item's notes say are not on its route, because their rates named no
+ * machine when the quote was converted (docs/quoting.md, "Steps left off the route").
+ */
+export class MissingRouteSteps extends Schema.Class<MissingRouteSteps>("MissingRouteSteps")({
+  specNo: ItemNo,
+  versionNo: PositiveInt,
+  steps: Schema.Array(ConversionStep),
+  /** Steps the notes name that the item's costing no longer has: to add by hand. */
+  byHand: Schema.Array(Schema.String),
+  /** The jobs of this version whose notes carry them. */
+  jobs: Schema.Array(MissingStepsJob),
+}) {}
+
+export const AddMissingRouteStepsInput = Schema.Struct({
+  specNo: ItemNo,
+  versionNo: PositiveInt,
+  /** Machines for the steps whose rate still names none; one left out stays in the notes. */
+  machines: Schema.optionalKey(
+    Schema.Array(StepMachineChoice).pipe(Schema.check(Schema.isMaxLength(50))),
+  ),
+  /** Add nothing: the steps are on the route already, or not needed. Only the note goes. */
+  noteOnly: Schema.optionalKey(Schema.Boolean),
+});
+export type AddMissingRouteStepsInput = typeof AddMissingRouteStepsInput.Type;
 
 /** A board choice by kind and id, as the preview suggests it. */
 const BoardRef = Schema.Struct({ kind: Schema.Literals(["supplier", "stock"]), id: RowId });
@@ -1831,9 +1896,9 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   suggestedBoard: Schema.NullOr(
     Schema.Struct({ kind: Schema.Literals(["supplier", "stock"]), id: RowId }),
   ),
-  /** The quote's style in words ("RSC", "Pad"), and the RL One style that matches it. */
+  /** The quote's style in words ("RSC", "Pad"), and the RL One style it means. */
   style: Schema.String,
-  suggestedStyleId: Schema.NullOr(RowId),
+  suggestedStyle: Schema.NullOr(ConversionStyle),
   palletQty: NonNegativeInt,
   /** The pallet the quote is for ("40 × 48"), blank when it names none, and its type if any. */
   palletSize: Schema.String,
@@ -2575,6 +2640,21 @@ export class QuoteRpcs extends RpcGroup.make(
     payload: ConvertQuoteInput,
     success: ConvertQuoteResult,
     error: Schema.Union([Forbidden, NotFound, InvalidState, UnknownReference, ValidationFailed]),
+  }),
+  /** The quoted steps an item's notes say are not on its route, with their machines. */
+  Rpc.make("getMissingRouteSteps", {
+    payload: { specNo: ItemNo, versionNo: PositiveInt },
+    success: MissingRouteSteps,
+    error: NotFound,
+  }),
+  /**
+   * Puts them on the item's route and on its jobs that have not started, and takes them out of
+   * the notes. A job that has started, or is closed, is left as it is. Answers what is left.
+   */
+  Rpc.make("addMissingRouteSteps", {
+    payload: AddMissingRouteStepsInput,
+    success: MissingRouteSteps,
+    error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
   }),
   /** Full stock sheets on hand for a quote's board, for the editor's Stock sheets card. */
   Rpc.make("listStockSheets", {

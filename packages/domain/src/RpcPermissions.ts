@@ -1046,6 +1046,8 @@ export const RPC_PERMISSIONS = {
   saveQuoteSet: "estimating.edit",
   deleteQuoteSet: "estimating.edit",
   convertQuote: "estimating.edit",
+  getMissingRouteSteps: "estimating.view",
+  addMissingRouteSteps: "estimating.edit",
   listStockSheets: "estimating.view",
   listPriceIncreases: "prices.view",
   savePriceIncrease: "prices.edit",

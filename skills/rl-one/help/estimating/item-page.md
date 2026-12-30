@@ -117,6 +117,21 @@ its currency:
 **Edit** and **Minimums** take Canadian dollars and say so. A Canadian customer's item shows one
 price, as before. More in [Orders in US dollars](../sales/orders-in-us-dollars.md).
 
+## Steps not on the route
+
+An item made from a quote says **Quoted, but not on the route** when no machine was set for a step
+at the time. Planning can't see that step and the job sheet prints it as a note. With
+`estimating.edit` you get:
+
+1. **Machines to pick**, for each step that still has none.
+2. **Add to the route**: puts the steps on the item's route with their quoted times, and on its jobs
+   nobody has started, which it names. The note goes. Print those job sheets again: the old
+   copies are void. An approved item needs no new version for this.
+3. **Already there or not needed: remove the note**, when someone has added the step by hand.
+
+A job that has started is left as it is: [change its route](../production/change-a-job-route.md) if
+the step still has to be done. A job's page shows the same notice.
+
 ## The other tabs
 
 - **Order history**: every order line for the item, however many, newest order first (needs

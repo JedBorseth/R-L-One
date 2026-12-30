@@ -4,6 +4,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newStyle } from "./print-helpers.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
+import { showEveryColumn } from "./table-helpers.ts";
 
 // Wide enough for a line's price and due date to be on its row: a laptop puts them in its details.
 test.use({ storageState: STAFF_STATE, viewport: { width: 2200, height: 1000 } });
@@ -91,14 +92,6 @@ const proposal = (page: Page, woNo: number, component?: Component) =>
   page
     .getByRole("table", { name: "Board to order" })
     .getByTestId(`proposal-${tagOf(woNo, component)}`);
-
-/** Brings back the columns a table left out to fit; more can be left out when some come back. */
-const showEveryColumn = (page: Page) =>
-  expect(async () => {
-    const leftOut = page.getByRole("button", { name: "Show them" });
-    if ((await leftOut.count()) > 0) await leftOut.first().click({ timeout: 1000 });
-    await expect(leftOut).toHaveCount(0, { timeout: 1000 });
-  }).toPass({ timeout: 20_000 });
 
 /** Opens a job's row to its details: the hints in full, and mill scores. */
 const openDetails = async (page: Page, woNo: number) => {
