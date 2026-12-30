@@ -321,7 +321,10 @@ describe("resolve", () => {
     );
     const none = pricer.resolve(spec({ wall: "DW", flute: null, grade: "ECT61" }), 10);
     expect(none).toMatchObject({ ok: false, bookCode: null, auto: true });
-    expect(none.reason).toMatch(/^No supplier lists this board\. /);
+    // Books lacking the same thing are one sentence, however many suppliers are on file.
+    expect(none.reason).toBe(
+      "No supplier lists this board. 2 price books don’t list 61 ECT double wall.",
+    );
     expect(makeBoardPricer([], settings).resolve(spec(), 10).reason).toBe("No board price books.");
   });
 

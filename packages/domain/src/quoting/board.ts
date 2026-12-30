@@ -1186,6 +1186,28 @@ export const makeBoardPricer = (
     return !r.ok && isHexBoard(s) ? { ...r, reason: HEX_UNPRICED } : r;
   };
 
+  /**
+   * Why each book can't price it, in a sentence a reason: books that lack the same thing are
+   * counted, not named, so the message doesn't grow with every supplier on file (Board prices
+   * names each).
+   */
+  const missingReasons = (list: ReadonlyArray<BoardResolution>): string => {
+    const lacking = new Map<string, Array<string>>();
+    for (const { supplier, reason } of list) {
+      if (!reason) continue;
+      const named = `${supplier} doesn’t list `;
+      const what = reason.startsWith(named) ? reason.slice(named.length) : reason;
+      lacking.set(what, [...(lacking.get(what) ?? []), reason]);
+    }
+    return [...lacking]
+      .map(([what, reasons]) =>
+        reasons.length > 1 && what !== reasons[0]
+          ? `${reasons.length} price books don’t list ${what}`
+          : reasons[0],
+      )
+      .join(" ");
+  };
+
   const resolveListed = (
     s: ReturnType<typeof normalizeBoardSpec>,
     msf: number,
@@ -1228,10 +1250,7 @@ export const makeBoardPricer = (
       nextTier: null,
       reason: !s.grade
         ? "Pick a board grade."
-        : `No supplier lists this board. ${list
-            .map((x) => x.reason)
-            .filter(Boolean)
-            .join(" ")}`,
+        : `No supplier lists this board. ${missingReasons(list)}`,
     };
   };
 

@@ -454,9 +454,7 @@ test("a custom quote's print, pallet and tooling go on its item, and its job to 
 
   // The print is typed on the quote.
   await openQuote(page, quote);
-  const print = page.getByRole("combobox", { name: "Printed" });
-  await print.click();
-  await page.getByRole("option", { name: "2 colours" }).click();
+  await page.getByRole("combobox", { name: "Printed" }).selectOption({ label: "2 colours" });
   await page.getByRole("textbox", { name: "Colour 1" }).fill("Black");
   await page.getByRole("textbox", { name: "Colour 2" }).fill("ZZ Blue");
   await page.getByRole("button", { name: "Save", exact: true }).click();
