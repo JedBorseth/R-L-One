@@ -51,6 +51,7 @@ export const sampleMakingColumns = (priority?: 1 | 2 | 3): ReadonlyArray<SampleC
             {sampleProgress(s.job)}
           </span>
         ),
+      csv: (s) => (s.job === null ? null : sampleProgress(s.job)),
     },
   ];
 };
@@ -74,6 +75,7 @@ export const sampleRequestedColumns = (priority: 2 | 3): ReadonlyArray<SampleCol
 export const sampleNotesColumn: SampleColumn = {
   header: "Notes",
   cell: (s) => <OneLine fill>{s.notes}</OneLine>,
+  csv: (s) => s.notes,
   className: fillColumn,
 };
 
@@ -99,6 +101,7 @@ const repliedColumns: ReadonlyArray<SampleColumn> = [
       ) : (
         <OneLine className="max-w-56">{s.replyNotes}</OneLine>
       ),
+    csv: (s) => s.replyNotes,
   },
 ];
 

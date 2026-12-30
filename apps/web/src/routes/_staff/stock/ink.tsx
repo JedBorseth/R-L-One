@@ -177,6 +177,7 @@ function InkPage() {
           {(inks) => (
             <DataTable
               rows={inks}
+              exportAs="ink"
               columns={columns}
               rowKey={(i) => i.partId}
               onRowClick={canEdit ? (ink) => setEditing({ ink }) : undefined}

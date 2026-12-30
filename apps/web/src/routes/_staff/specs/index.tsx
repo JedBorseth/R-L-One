@@ -19,10 +19,12 @@ import {
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
+import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
+import { specCsvColumns } from "@/components/exports/list-columns";
 import { CheckboxFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -376,7 +378,14 @@ function SpecCatalogue() {
           <DataTableToolbar
             table={table}
             searchPlaceholder="Search items, customers, customer refs…"
-          />
+          >
+            <ExportCsvButton
+              table={table}
+              columns={specCsvColumns}
+              filename="items"
+              fetchAll={list.fetchAll}
+            />
+          </DataTableToolbar>
         </ListHead>
         {AsyncResult.builder(result)
           .onInitial(() => <DataTableSkeleton columns={7} />)

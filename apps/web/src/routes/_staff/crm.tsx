@@ -61,7 +61,12 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
     cell: (t) => <OneLine className="max-w-48">{t.assignedTo}</OneLine>,
     sort: (t) => t.assignedTo,
   },
-  { header: "Notes", cell: (t) => <OneLine fill>{t.notes}</OneLine>, className: fillColumn },
+  {
+    header: "Notes",
+    cell: (t) => <OneLine fill>{t.notes}</OneLine>,
+    className: fillColumn,
+    csv: (t) => t.notes,
+  },
   {
     header: "Rating",
     cell: (t) => (t.ratingPct == null ? "—" : `${t.ratingPct}%`),
@@ -79,6 +84,7 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
     header: "Status",
     cell: (t) => <StatusBadge status={t.completedAt ? "completed" : "open"} />,
     sort: (t) => (t.completedAt ? "completed" : "open"),
+    csv: (t) => (t.completedAt ? "Completed" : "Open"),
   },
 ];
 
@@ -88,12 +94,13 @@ const completedColumns: ReadonlyArray<Column<CrmTask>> = [
     header: "Completed",
     priority: 1,
     cell: (t) => (t.completedAt ? formatDate(t.completedAt) : "—"),
-    sort: (t) => t.completedAt?.getTime(),
+    sort: (t) => t.completedAt?.toISOString(),
   },
   {
     header: "Outcome",
     priority: 1,
     cell: (t) => <OneLine className="max-w-56">{t.completionNote}</OneLine>,
+    csv: (t) => t.completionNote,
   },
 ];
 
@@ -120,7 +127,11 @@ const specColumns: ReadonlyArray<Column<SpecSummary>> = [
     className: fillColumn,
     sort: (s) => s.description || s.customerRef,
   },
-  { header: "Created", cell: (s) => formatDate(s.createdAt), sort: (s) => s.createdAt.getTime() },
+  {
+    header: "Created",
+    cell: (s) => formatDate(s.createdAt),
+    sort: (s) => s.createdAt.toISOString(),
+  },
   {
     header: "Potential / yr",
     cell: (s) => money(s.potentialValue),
@@ -143,6 +154,7 @@ function UnapprovedSpecs({ email, showMoney }: { email: string; showMoney: boole
         {(rows) => (
           <DataTable
             rows={rows}
+            exportAs="unapproved-items"
             columns={
               showMoney ? specColumns : specColumns.filter((c) => c.header !== "Potential / yr")
             }
@@ -234,6 +246,7 @@ function CrmPage() {
             {(rows) => (
               <DataTable
                 rows={rows}
+                exportAs="crm-tasks"
                 columns={canChange ? [...listed, actionsColumn] : listed}
                 rowKey={(t) => t.id}
                 empty={

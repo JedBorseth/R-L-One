@@ -13,7 +13,7 @@ import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusBadge, statusText } from "@/components/status-badge";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -91,14 +91,21 @@ function CreditOverridesPage() {
     {
       header: "Credit",
       sort: (o) => o.creditStatus,
+      csv: (o) => statusText(o.creditStatus, "customer"),
       cell: (o) => <StatusBadge kind="customer" status={o.creditStatus} />,
     },
     {
       header: "For",
       sort: (o) => o.kind,
+      csv: (o) => (o.kind === "order" ? "One order" : "One shipment"),
       cell: (o) => (o.kind === "order" ? "One order" : "One shipment"),
     },
-    { header: "Reason", className: "w-1/4", cell: (o) => <OneLine fill>{o.reason}</OneLine> },
+    {
+      header: "Reason",
+      className: "w-1/4",
+      cell: (o) => <OneLine fill>{o.reason}</OneLine>,
+      csv: (o) => o.reason,
+    },
     {
       header: "Given by",
       priority: 2,
@@ -108,7 +115,7 @@ function CreditOverridesPage() {
     {
       header: "Given",
       priority: 1,
-      sort: (o) => o.createdAt.getTime(),
+      sort: (o) => o.createdAt.toISOString(),
       cell: (o) => dateTime(o.createdAt),
     },
     {
@@ -133,7 +140,7 @@ function CreditOverridesPage() {
     {
       header: "Cancelled",
       priority: 3,
-      sort: (o) => o.cancelledAt?.getTime(),
+      sort: (o) => o.cancelledAt?.toISOString(),
       cell: (o) => (o.cancelledAt ? dateTime(o.cancelledAt) : "—"),
     },
     {
@@ -180,6 +187,7 @@ function CreditOverridesPage() {
           {(rows) => (
             <DataTable
               rows={rows}
+              exportAs="credit-overrides"
               columns={columns}
               rowKey={(o) => o.id}
               empty="No credit overrides."

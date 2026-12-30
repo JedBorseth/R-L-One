@@ -1,5 +1,7 @@
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon } from "lucide-react";
 import { Fragment, type ReactNode, useContext, useMemo, useRef, useState } from "react";
+import { csvColumnsOf, ListRows } from "@/components/data-table/export-context";
+import { ExportRowsButton } from "@/components/data-table/export-csv-button";
 import { actedOn, useFitColumns, useFitToWidth } from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
 import { MoreRowsToCome, useGrowingRows } from "@/components/data-table/growing";
@@ -9,6 +11,7 @@ import {
   followLinkIn,
 } from "@/components/data-table/row-click";
 import { Button } from "@/components/ui/button";
+import type { CsvColumn, CsvValue } from "@/lib/csv";
 import { firstRows } from "@/lib/first-rows";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +37,12 @@ export interface Column<T> {
    * come last either way. Not used with `groupBy`, whose order is the groups'.
    */
   sort?: (row: T) => string | number | null | undefined;
+  /**
+   * What the column writes to the file of a table with `exportAs`, when that is not what it
+   * sorts by: a value, or columns of their own for a cell that shows several facts. A column
+   * with no `sort` needs it to be in the file at all.
+   */
+  csv?: ((row: T) => CsvValue | undefined) | ReadonlyArray<CsvColumn<T>>;
 }
 
 /**
@@ -151,6 +160,7 @@ export function DataTable<T>({
   linkRows = false,
   groupBy,
   printAll = false,
+  exportAs,
 }: {
   rows: ReadonlyArray<T>;
   columns: ReadonlyArray<Column<T>>;
@@ -189,9 +199,18 @@ export function DataTable<T>({
    * printed, since paper has room the window did not.
    */
   printAll?: boolean;
+  /**
+   * Puts Export CSV above the table; this is the file's name without its date ("returns").
+   * The file has every row of the list and every column (its `csv`, else its `sort`), those
+   * left out to fit the screen too. For a table that shows its list's rows as they came: in a
+   * `PagedView` the rows not loaded yet are fetched for the file.
+   */
+  exportAs?: string | undefined;
 }) {
   const [sorting, setSorting] = useState<Sorting | undefined>(undefined);
-  const canSort = !useContext(MoreRowsToCome) && !groupBy;
+  const moreToCome = useContext(MoreRowsToCome);
+  const list = useContext(ListRows);
+  const canSort = !moreToCome && !groupBy;
   const ids = columnIds(all);
   const idOf = (i: number) => ids[i] ?? String(i);
   const sortBy = sorting && canSort ? all[ids.indexOf(sorting.column)]?.sort : undefined;
@@ -256,6 +275,17 @@ export function DataTable<T>({
   }
   return (
     <div className="min-w-0 space-y-2">
+      {exportAs !== undefined && (
+        <div className="flex justify-end print:hidden">
+          <ExportRowsButton
+            rows={rows}
+            columns={csvColumnsOf(all)}
+            filename={exportAs}
+            fetchAll={moreToCome ? list.fetchAll : undefined}
+            loading={list.loading ?? false}
+          />
+        </div>
+      )}
       <TableFrame
         scrollerRef={scroller}
         footer={

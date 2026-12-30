@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { openCommandMenu } from "./command-menu.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
@@ -133,6 +134,22 @@ test("starts a trip by hand from a waiting despatch, with the truck's usual driv
   await expect(trip).toContainText(`ZZ Driver ${driverCode}`);
   await expect(trip).toContainText(String(stop.despatchNo));
   await expect(trip).toContainText("1 / 1");
+
+  // ⌘K finds the trip by its number, and opens it on its own day.
+  const { trips } = await rpc<{ trips: ReadonlyArray<{ tripNo: number; truckCode: string }> }>(
+    request,
+    "getTripBoard",
+    { date },
+  );
+  const tripNo = trips.find((t) => t.truckCode === truckCode)!.tripNo;
+  await page.goto("/");
+  const { menu, input } = await openCommandMenu(page);
+  await input.fill(`trip ${tripNo}`);
+  await expect(menu.getByRole("group", { name: "Trips", exact: true })).toContainText(
+    `RT-${tripNo}`,
+  );
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/trips\\?.*date=${date}`));
 
   // A sheet pallet takes two floor spots: the truck is over.
   await trip.getByLabel(`Spots for BOL ${stop.despatchNo}`).fill("2");

@@ -29,7 +29,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { dateTime, formatDate } from "@/lib/format";
+import { dateTime, dateTimeForCsv, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { answerFloorProblemAtom, floorProblemKeys } from "@/rpc/floor-problems";
 import { PROBLEM_STATUS_TONES, problemFacts, problemTitle } from "./model";
@@ -50,6 +50,7 @@ const columns = (
   {
     header: "Status",
     sort: (p) => ["sent", "seen", "fixed"].indexOf(p.status),
+    csv: (p) => FLOOR_PROBLEM_STATUS_LABELS[p.status],
     cell: (p) => (
       <StatusBadge tone={PROBLEM_STATUS_TONES[p.status]}>
         {FLOOR_PROBLEM_STATUS_LABELS[p.status]}
@@ -59,6 +60,10 @@ const columns = (
   {
     header: "Waiting",
     sort: (p) => (p.status === "fixed" && p.fixedAt ? p.fixedAt : p.reportedAt).getTime(),
+    csv: [
+      { header: "Reported", value: (p) => dateTimeForCsv(p.reportedAt) },
+      { header: "Fixed", value: (p) => p.fixedAt && dateTimeForCsv(p.fixedAt) },
+    ],
     cell: (p) =>
       p.status === "fixed" && p.fixedAt ? (
         <span data-whole="" title={dateTime(p.fixedAt)}>
@@ -78,6 +83,7 @@ const columns = (
   {
     header: "Running",
     sort: (p) => (p.stopped ? 0 : 1),
+    csv: (p) => (p.stopped ? "Machine stopped" : "Still running"),
     cell: (p) =>
       p.stopped && p.status !== "fixed" ? (
         <StatusBadge tone="critical">Machine stopped</StatusBadge>
@@ -133,7 +139,12 @@ const columns = (
     cell: (p) =>
       p.toolingNumber !== null ? `${p.type === "die" ? "Die" : "Plate"} ${p.toolingNumber}` : dash,
   },
-  { header: "Note", className: "w-1/2", cell: (p) => <OneLine fill>{p.note}</OneLine> },
+  {
+    header: "Note",
+    className: "w-1/2",
+    cell: (p) => <OneLine fill>{p.note}</OneLine>,
+    csv: (p) => p.note,
+  },
   {
     header: "Photo",
     priority: 1,
@@ -157,10 +168,26 @@ const columns = (
     priority: 1,
     className: "w-1/2",
     cell: (p) => <OneLine fill>{p.reply && `“${p.reply}”`}</OneLine>,
+    csv: (p) => p.reply,
   },
-  { header: "Replied by", priority: 3, cell: (p) => <OneLine>{p.repliedByName}</OneLine> },
-  { header: "Seen by", priority: 3, cell: (p) => <OneLine>{p.seenByName}</OneLine> },
-  { header: "Alerted", priority: 3, cell: (p) => <OneLine>{p.alerted.join(", ")}</OneLine> },
+  {
+    header: "Replied by",
+    priority: 3,
+    cell: (p) => <OneLine>{p.repliedByName}</OneLine>,
+    csv: (p) => p.repliedByName,
+  },
+  {
+    header: "Seen by",
+    priority: 3,
+    cell: (p) => <OneLine>{p.seenByName}</OneLine>,
+    csv: (p) => p.seenByName,
+  },
+  {
+    header: "Alerted",
+    priority: 3,
+    cell: (p) => <OneLine>{p.alerted.join(", ")}</OneLine>,
+    csv: (p) => p.alerted.join(", "),
+  },
   ...(onAnswer
     ? [
         {
@@ -188,12 +215,15 @@ export function FloorProblemsTable({
   empty,
   opened = null,
   onOpened,
+  exportAs,
 }: {
   readonly rows: ReadonlyArray<FloorProblem>;
   readonly empty: string;
   /** A problem to open the answer for at once: the bell's link. */
   readonly opened?: number | null;
   readonly onOpened?: () => void;
+  /** Export CSV above the table, under this file name (`DataTable`). */
+  readonly exportAs?: string | undefined;
 }) {
   const { canCall } = useAccess();
   const now = useNow(30_000);
@@ -209,6 +239,7 @@ export function FloorProblemsTable({
     <>
       <DataTable
         rows={rows}
+        exportAs={exportAs}
         columns={columns(now, canCall("getPurchaseOrder"), canAnswer ? setAnswering : undefined)}
         rowKey={(p) => p.id}
         empty={empty}

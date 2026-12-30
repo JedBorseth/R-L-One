@@ -143,6 +143,7 @@ function SamplesPage() {
               {(rows) => (
                 <DataTable
                   rows={rows}
+                  exportAs="samples"
                   columns={[
                     ...sampleColumns,
                     ...sampleReplyColumns(rows, onEdit, onReply, canCall("makeSpecSample")),

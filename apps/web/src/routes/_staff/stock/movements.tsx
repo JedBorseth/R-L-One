@@ -133,6 +133,7 @@ function MovementsPage() {
             {(rows) => (
               <DataTable
                 rows={rows}
+                exportAs="stock-movements"
                 columns={showCosts ? columns : columnsWithoutCosts}
                 rowKey={(m) => m.id}
                 empty="No movements match."

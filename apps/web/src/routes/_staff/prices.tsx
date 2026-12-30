@@ -57,7 +57,7 @@ function PricesPage() {
           </FilterBar>
           <CustomerCodeQuery customer={search.customer}>
             <PagedView query={prices} noun="price lists" auto={false}>
-              {(rows) => <CustomerPriceTable rows={rows} />}
+              {(rows) => <CustomerPriceTable rows={rows} exportAs="customer-prices" />}
             </PagedView>
           </CustomerCodeQuery>
         </div>
@@ -65,7 +65,7 @@ function PricesPage() {
       <Section title="Recent price changes">
         <CustomerCodeQuery customer={search.customer}>
           <PagedView query={history} noun="changes">
-            {(rows) => <CustomerPriceHistoryTable rows={rows} />}
+            {(rows) => <CustomerPriceHistoryTable rows={rows} exportAs="price-changes" />}
           </PagedView>
         </CustomerCodeQuery>
       </Section>

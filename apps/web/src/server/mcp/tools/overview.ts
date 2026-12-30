@@ -78,8 +78,10 @@ export const OVERVIEW_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Finds any record by its number, code or name, up to 5 of each kind: customers, orders, " +
       "jobs, quotes, items (spec), purchase orders, BOLs, invoices, suppliers, stock " +
-      "parts, contacts, goods receipts, supplier invoices, dies and plates. Use it when it isn't clear what kind of " +
-      "record a number or name is; every word must match. kinds narrows it. key is what the " +
+      "parts, contacts, goods receipts, supplier invoices, dies, plates, trips, returns, " +
+      "samples, customer requests, supplier quote requests and complaints. Use it when it isn't " +
+      "clear what kind of record a number or name is; every word must match. kinds narrows it. " +
+      "key is what the " +
       "kind's get tool takes. approximate true means nothing matched and these accounts only " +
       "have a similar name. Kinds the person may not open are left out.",
   }),

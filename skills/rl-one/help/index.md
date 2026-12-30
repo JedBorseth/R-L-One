@@ -30,7 +30,7 @@ README: what the area is for, its screens and its words.
 - [Day one: Shop floor](general/day-one-shop-floor.md): For machine operators and floor leads, signing in on the tablet, your dashboard, and starting, stopping and booking jobs.
 - [Disable or enable a user](general/disable-a-user.md): Turn off someone's RL One account straight away (signing them out everywhere), or turn it back on with the roles they had.
 - [Document numbers](general/document-numbers.md): See the next number each document series will hand out, and raise a series to carry on from another system.
-- [Export a list to CSV](general/export-a-list-to-csv.md): Download any list as a CSV file for Excel with its Export CSV button; it holds exactly the rows your search and filters show.
+- [Export a list to CSV](general/export-a-list-to-csv.md): Download a staff list as a CSV file for Excel with its Export CSV button; it holds exactly the rows your search and filters show.
 - [Exports](general/exports.md): Download items, customer contacts, a marketing mailing list and supplier contacts as CSV files for Excel.
 - [Files on a record](general/files-on-records.md): Upload, open, rename, note and delete files (artwork, dielines, customer POs, photos) on customers, quotes, items, orders, jobs, POs, suppliers, BOLs, dies and plates.
 - [Find your way around](general/find-your-way-around.md): The sidebar and its folding sections, the breadcrumbs, the user menu, dark mode, compact view, and RL One on a phone.

@@ -15,7 +15,7 @@ import { CustomerLink, JobLink, OrderRef, PartLink, SpecLink } from "@/component
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusBadge, statusText } from "@/components/status-badge";
 import { FollowFilterFields, followPayload } from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
@@ -56,6 +56,11 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
       </span>
     ),
     sort: (l) => l.customerPo || String(l.orderNo),
+    csv: [
+      { header: "Customer PO", value: (l) => l.customerPo },
+      { header: "Order", value: (l) => l.orderNo },
+      { header: "Line", value: (l) => l.lineNo },
+    ],
   },
   {
     header: "Customer",
@@ -115,6 +120,10 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
     numeric: true,
     // In Canadian dollars, so that US$ lines fall where they belong.
     sort: (l) => (l.lineValue === null ? null : l.lineValue * (l.exchangeRate ?? 1)),
+    csv: [
+      { header: "Value", value: (l) => l.lineValue },
+      { header: "Currency", value: (l) => l.currencyCode },
+    ],
   },
   { header: "Due", cell: (l) => date(l.nextDueOn), sort: (l) => l.nextDueOn },
   {
@@ -127,6 +136,7 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
     header: "Status",
     cell: (l) => <StatusBadge kind="order" status={l.status} />,
     sort: (l) => l.status,
+    csv: (l) => statusText(l.status, "order"),
   },
 ];
 
@@ -215,6 +225,7 @@ function OrderLinesPage() {
               {(rows) => (
                 <DataTable
                   rows={rows}
+                  exportAs="order-schedule"
                   columns={prices ? columns : columnsWithoutPrices}
                   rowKey={(l) => l.id}
                   rowProps={(l) => starredRowProps(starred({ orderNo: l.orderNo }))}

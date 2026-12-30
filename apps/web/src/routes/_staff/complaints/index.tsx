@@ -98,6 +98,7 @@ function ComplaintsPage() {
               <ComplaintList
                 complaints={rows}
                 showCustomer
+                exportAs="complaints"
                 empty="No complaints match. Raise one here, or from its order or BOL."
               />
             )}

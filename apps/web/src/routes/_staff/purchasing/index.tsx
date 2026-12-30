@@ -29,8 +29,10 @@ import {
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
+import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
+import { purchaseOrderCsvColumns } from "@/components/exports/list-columns";
 import { BackToBackOrderDialog } from "@/components/purchasing/back-to-back-dialog";
 import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
 import { NewRollPoDialog } from "@/components/purchasing/new-roll-po-dialog";
@@ -338,7 +340,14 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
       </PageFigures>
 
       <Panel contentClassName="space-y-4">
-        <DataTableToolbar table={table} searchPlaceholder="Search POs, suppliers…" />
+        <DataTableToolbar table={table} searchPlaceholder="Search POs, suppliers…">
+          <ExportCsvButton
+            table={table}
+            columns={purchaseOrderCsvColumns}
+            filename="purchase-orders"
+            fetchAll={async () => buildPoRows(await list.fetchAll(), lines, today)}
+          />
+        </DataTableToolbar>
         {AsyncResult.builder(list.result)
           .onInitial(() => <DataTableSkeleton columns={8} />)
           .onFailure(() => (

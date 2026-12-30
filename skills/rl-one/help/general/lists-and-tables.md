@@ -115,7 +115,7 @@ A main list keeps its search, filters and sort in the browser's address. So:
   record.
 - Prices, costs and contact details are blank in a list when your roles don't show them
   ([Who sees prices, costs and contact details](prices-costs-and-contact-details.md)).
-- Most lists have an **Export CSV** button ([Export a list to CSV](export-a-list-to-csv.md)).
+- Lists of records have an **Export CSV** button ([Export a list to CSV](export-a-list-to-csv.md)).
 
 ## Coming from the old system
 

@@ -28,6 +28,14 @@ const kindPrefixes: ReadonlyMap<string, ReadonlyArray<SearchKind>> = new Map(
       [["sup", "supplier"], ["supplier"]],
       [["part"], ["part"]],
       [["contact"], ["contact", "supplier_contact"]],
+      [
+        ["trip", "rt"],
+        ["trip", "collection_trip"],
+      ],
+      [["return"], ["customer_return", "supplier_return"]],
+      [["sample"], ["sample"]],
+      [["request"], ["customer_request", "supplier_request"]],
+      [["complaint"], ["complaint"]],
     ] satisfies ReadonlyArray<readonly [ReadonlyArray<string>, ReadonlyArray<SearchKind>]>
   ).flatMap(([prefixes, kinds]) => prefixes.map((prefix) => [prefix, kinds] as const)),
 );

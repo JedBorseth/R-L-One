@@ -258,6 +258,7 @@ function CustomerLocationStockPage() {
                   <ClientOnly
                     fallback={
                       <DataTable
+                        exportAs="customer-stock"
                         rows={lines}
                         columns={reportColumns}
                         rowKey={rowKey}
@@ -270,6 +271,7 @@ function CustomerLocationStockPage() {
                   </ClientOnly>
                 ) : (
                   <DataTable
+                    exportAs="customer-stock"
                     rows={lines}
                     columns={reportColumns}
                     rowKey={rowKey}

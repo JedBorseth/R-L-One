@@ -251,6 +251,7 @@ function TrimPage() {
           {(lots) => (
             <DataTable
               rows={lots}
+              exportAs="trim"
               columns={lotColumns}
               rowKey={(l) => `${l.partId}-${l.poRef ?? ""}-${l.worksOrderNo ?? ""}`}
               empty="No trim tracked. Move a job's leftovers to trim from the job, or stock board here."
@@ -266,6 +267,7 @@ function TrimPage() {
           {(moves) => (
             <DataTable
               rows={moves}
+              exportAs="trim-moves"
               columns={moveColumns}
               rowKey={(m) => m.id}
               empty="Nothing moved to trim yet."

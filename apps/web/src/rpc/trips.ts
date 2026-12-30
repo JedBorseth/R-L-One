@@ -22,6 +22,9 @@ export const changeDeliveryMutation = RlOneClient.mutation("changeDelivery");
 export const tripBoardAtom = (date: string) =>
   RlOneClient.query("getTripBoard", { date: date as IsoDate }, { reactivityKeys: [tripsKey] });
 
+export const tripAtom = (tripNo: number) =>
+  RlOneClient.query("getTrip", { tripNo }, { reactivityKeys: [tripsKey] });
+
 export const createTripMutation = RlOneClient.mutation("createTrip");
 export const updateTripMutation = RlOneClient.mutation("updateTrip");
 export const setTripStopsMutation = RlOneClient.mutation("setTripStops");

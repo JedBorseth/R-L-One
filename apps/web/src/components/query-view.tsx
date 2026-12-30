@@ -6,10 +6,12 @@ import type * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon, CircleAlertIcon, RotateCwIcon } from "lucide-react";
 import { type ComponentProps, isValidElement, type ReactNode } from "react";
 import { EmptyMessage, Panel } from "@/components/app/page";
+import { ListRows } from "@/components/data-table/export-context";
 import { Page, Section } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeError } from "@/lib/errors";
+import { wholeListFirstPage } from "@/lib/paged-list";
 import { cn } from "@/lib/utils";
 
 /**
@@ -87,7 +89,14 @@ function QueryResult<A, E>({
       return <LoadFailed message={message} onRetry={refresh} />;
     }
     case "Success":
-      return children(result.value, result.waiting);
+      // Only a list that loads page after page can be part of itself; any other is all there.
+      return wholeListFirstPage(atom) === undefined ? (
+        children(result.value, result.waiting)
+      ) : (
+        <ListRows value={{ loading: result.waiting }}>
+          {children(result.value, result.waiting)}
+        </ListRows>
+      );
   }
 }
 

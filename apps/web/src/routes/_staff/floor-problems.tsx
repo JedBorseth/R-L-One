@@ -55,6 +55,7 @@ function FloorProblemsPage() {
           {(rows) => (
             <FloorProblemsTable
               rows={rows}
+              exportAs="floor-problems"
               empty={show === "open" ? "No open problems." : "Nothing fixed in the last 30 days."}
               opened={search.problem ?? null}
               onOpened={() =>

@@ -57,7 +57,8 @@ To check a rep's week: **Due this week**, then pick the rep (or My orders), and 
 | Lines | How many lines. |
 | Value, Outstanding | Hidden without `prices.view`. |
 
-**Search orders, customers, POs…** finds an order by any of those. Filter by **Customer**,
+**Search orders, customers, POs…** finds an order by any of those, including a customer PO given
+for one line only. Filter by **Customer**,
 **Status**, **Production**, **Acknowledgement** and **Price check**; click a heading to sort. Click a row to open the order
 ([A sales order](sales-order-record.md)).
 

@@ -10,6 +10,7 @@ import { CustomerLink, OrderLink, QuoteLink, SpecLink } from "@/components/links
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
+import { statusText } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { date, dateTime, qty } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
@@ -42,7 +43,7 @@ const columns: ReadonlyArray<Column<CustomerRequest>> = [
   {
     header: "Received",
     cell: (r) => dateTime(r.createdAt),
-    sort: (r) => r.createdAt.getTime(),
+    sort: (r) => r.createdAt.toISOString(),
   },
   { header: "Kind", cell: (r) => kindLabel[r.kind], sort: (r) => kindLabel[r.kind] },
   {
@@ -53,6 +54,10 @@ const columns: ReadonlyArray<Column<CustomerRequest>> = [
       </span>
     ),
     sort: (r) => r.customerName,
+    csv: [
+      { header: "Customer code", value: (r) => r.customerCode },
+      { header: "Customer", value: (r) => r.customerName },
+    ],
   },
   {
     header: "From",
@@ -69,6 +74,7 @@ const columns: ReadonlyArray<Column<CustomerRequest>> = [
   {
     header: "What",
     cell: (r) => <OneLine fill>{r.kind === "quote" ? r.description : r.itemDescription}</OneLine>,
+    csv: (r) => (r.kind === "quote" ? r.description : r.itemDescription),
     className: fillColumn,
   },
   {
@@ -79,6 +85,7 @@ const columns: ReadonlyArray<Column<CustomerRequest>> = [
       </OneLine>
     ),
     sort: (r) => r.quantities[0],
+    csv: (r) => (r.quantities.length > 1 ? r.quantities.join(" / ") : r.quantities[0]),
   },
   {
     header: "Wanted by",
@@ -96,6 +103,7 @@ const columns: ReadonlyArray<Column<CustomerRequest>> = [
     header: "Status",
     cell: (r) => <RequestStatusBadge status={r.status} />,
     sort: (r) => r.status,
+    csv: (r) => statusText(r.status, "customerRequest"),
   },
   {
     header: "Became",
@@ -108,6 +116,10 @@ const columns: ReadonlyArray<Column<CustomerRequest>> = [
       ) : (
         "—"
       ),
+    csv: [
+      { header: "Quote", value: (r) => r.quoteNo },
+      { header: "Order", value: (r) => r.orderNo },
+    ],
   },
 ];
 
@@ -191,6 +203,7 @@ function CustomerRequestsPage() {
               {(rows) => (
                 <DataTable
                   rows={rows}
+                  exportAs="customer-requests"
                   columns={columns}
                   rowKey={(r) => r.id}
                   linkRows
