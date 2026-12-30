@@ -194,10 +194,10 @@ const countOf = (query: Effect.Effect<ReadonlyArray<unknown>, unknown, SqlClient
     Effect.orDie,
   );
 
-/** A rep whose name is random, so no other test's rep can match it. */
+/** A rep whose code and name are random, so no other test's rep can match it. */
 const makeRep = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const code = zz("R").slice(0, 6);
+  const code = zz("R");
   const surname = `Zq${zz().slice(2, 8).toLowerCase()}`;
   yield* sql`
     INSERT INTO reference_codes (kind, code, description) VALUES ('rep', ${code}, ${`Samuel ${surname}`})
