@@ -41,7 +41,11 @@ order.) The job shows **Waiting for a decision**.
    - **Order board**: **Supplier**, **Sheets**, price and **Due**, prefilled from Board to
      order's proposal. When the item has mill scores, **With mill scores** is ticked: untick
      it to order plain sheets ([with or without mill scores](order-board-with-or-without-mill-scores.md)).
-4. Optionally a **Note for the office**, then **Use stock sheets** or **Order board**.
+4. If the item has another component (a second component, or a laminated item's inner sleeve)
+   still short of board, the dialog names it with its sheets and supplier. Leave **Order this too
+   when the office processes it** ticked to settle all the job's board at once, or untick it to
+   leave that component on [Board to order](board-to-order.md).
+5. Optionally a **Note for the office**, then **Use stock sheets** or **Order board**.
 
 The job moves to **Decided, to process**. **Change decision** changes it until it is processed.
 
@@ -66,7 +70,8 @@ nothing, so until the office answers, the job has no board on the way. What happ
 Lists every stock board with free sheets, of any grade, best use first. For each sheet:
 
 - **Sheet** (part number and size), **Board** (its grade), **Free** sheets (red when fewer
-  than the job needs).
+  than the job needs). Free leaves out sheets promised to other jobs, shown under it ("300
+  promised").
 - **Up**: how many of the job's blanks one sheet gives.
 - **% used**: the area of the blanks cut from one sheet over the sheet's area. The rest is
   trim, so a higher % wastes less board.
@@ -91,6 +96,9 @@ On **Ready to process**:
   is refused if the job's board is already covered by then, so it is never ordered twice.
   It prints the item's [linerboard combination](../estimating/linerboard-combination.md), as
   every board PO does.
+- Either way, when the decision orders the other components too, their sheets go on the same PO
+  (or their own supplier's), or free sheets of their size are held for the job. One that can't be
+  ordered (no supplier, say) stays on Board to order, and **History** says so.
 - Stock sheets: click **Process and print job sheet**. The job sheet prints with the stock
   sheet, its size, number up and sheets. **Print job sheet** reprints it later.
 
@@ -127,7 +135,11 @@ Each job shows **Board needed by** and **Customer due** side by side, the same a
 - The decision is the exact sheets the job needs; any overage is added when the board is
   issued.
 - Cancelling or completing the job cancels its open decision.
-- The decision does not reserve or issue the stock sheets to the job; production issues them.
+- Stock sheets decided for a job are **promised** to it: another job can't be decided onto them,
+  and shows its board in stock only from what is left. A job whose item is cut from the stock
+  sheet is promised its sheets when it is raised. "Only 200 free sheets of … are left" names the
+  jobs that have the rest: choose fewer, another sheet, or order; or use **Change decision** on
+  the other job. The sheets stay in free stock until production issues them.
 - The order uses the item's grade and sheet size: to change either, change the item.
 - The job's page (**Board needed**) and its job sheet show the board's MSF, before and after
   the decision.

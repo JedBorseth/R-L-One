@@ -62,7 +62,8 @@ export const BoardDecisionHandlers = BoardDecisionRpcs.toLayer(
         office.pipe(Effect.andThen(decisions.send(input)), withCosts(blankDecision)),
       getBoardDecisionOptions: ({ id }) => decisions.options(id).pipe(withCosts(blankOptions)),
       decideBoardSourcing: (input) => decisions.decide(input).pipe(withCosts(blankDecision)),
-      listStockBoardSheets: () => decisions.stockSheets().pipe(withCosts(eachOf(blankSheet))),
+      listStockBoardSheets: (input) =>
+        decisions.stockSheets(input.woNo).pipe(withCosts(eachOf(blankSheet))),
       useStockBoardForJob: (input) => decisions.useStock(input).pipe(withCosts(blankDecision)),
       returnBoardDecision: (input) => decisions.sendBack(input).pipe(withCosts(blankDecision)),
       processBoardDecision: ({ id }) =>
@@ -70,6 +71,7 @@ export const BoardDecisionHandlers = BoardDecisionRpcs.toLayer(
           withCosts((r) => ({
             decision: blankDecision(r.decision),
             purchaseOrder: r.purchaseOrder === null ? null : blankOrder(r.purchaseOrder),
+            otherOrders: r.otherOrders.map(blankOrder),
           })),
         ),
       cancelBoardDecision: (input) =>

@@ -551,6 +551,7 @@ export const RPC_PERMISSIONS = {
   // Names jobs and specs only, no prices: anyone who sees Board to order's page may read it.
   listJobsWithoutBoard: "purchasing.view",
   raiseJobBoardPurchaseOrders: "purchasing.edit",
+  holdFreeBoardForJob: "purchasing.edit",
   // Kit part proposals carry what each part costs.
   listKitPartProposals: "costs.view",
   raiseKitPartPurchaseOrders: "purchasing.edit",

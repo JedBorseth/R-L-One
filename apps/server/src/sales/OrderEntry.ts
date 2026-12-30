@@ -543,6 +543,19 @@ export class OrderEntry extends Context.Service<
               })),
           );
           for (const { index, woNo, proposal } of toOrder) {
+            // Free sheets of its own size cover it: held for the job, nothing to buy.
+            if (proposal.sheets === 0 && proposal.freeSheets > 0) {
+              yield* board
+                .holdFree({ woNo, component: proposal.component })
+                .pipe(
+                  Effect.catchTag("NotFound", (e) =>
+                    Effect.fail(
+                      refuse(index + 1, "InvalidState", `${e.entity} ${e.key} was not found`),
+                    ),
+                  ),
+                );
+              continue;
+            }
             if (proposal.problem !== null) {
               return yield* refuse(index + 1, "InvalidState", proposal.problem);
             }

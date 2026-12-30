@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { PROMISED_AHEAD } from "../production/boardPromises.ts";
 import { HELD_QTY, USED_QTY } from "../production/kitRows.ts";
 import { PIECES_PER_BOX, SECOND_COMPONENT_SHEETS } from "../production/pieces.ts";
 import {
@@ -49,7 +50,7 @@ const FIRST_SHEETS = `(ceil(w.quantity * ${PIECES_PER_BOX}
  * What job `w` needs of line part `pt` and what it has (issued to it, or held for it), as
  * `n.need` and `n.have`. `need` is null when nothing says how much the job needs (a part a buyer
  * put on the PO for it): then it waits until the line itself arrives. Board of its stock sheet
- * that is free counts as had, as `JobBoard.inStock` has it.
+ * that is free, and not promised to a job before it, counts as had, as `JobBoard.inStock` has it.
  */
 const NEED_JOINS = `
   LEFT JOIN kit_job_components k ON k.kit_wo_no = w.wo_no AND k.part_id = pt.id
@@ -86,7 +87,8 @@ const NEED_JOINS = `
                            JOIN parts hpp ON hpp.id = hp.part_id
                            WHERE hp.works_order_no = w.wo_no AND hp.quantity > 0
                              AND hpp.kind IN ${BOARD_KINDS} AND ${samePile("hpp")}), 0)
-               + coalesce((SELECT sum(fp.quantity) FROM pallets fp
+               + coalesce((SELECT greatest(sum(fp.quantity) - ${PROMISED_AHEAD("ss.part_id")}, 0)
+                           FROM pallets fp
                            WHERE fp.part_id = ss.part_id AND fp.works_order_no IS NULL
                              AND fp.quantity > 0), 0)
            END AS have

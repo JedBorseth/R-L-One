@@ -29,6 +29,8 @@ import { stockBoardSheetsAtom } from "@/rpc/board-decisions";
 
 /** The job a stock sheet is picked for: its blank, whether it may turn, and its board. */
 export interface StockBoardJob {
+  /** What it is promised already counts as free to it. */
+  readonly woNo: number;
   /** Blank across the deckle and down the chop, inches. */
   readonly blankW: number;
   readonly blankL: number;
@@ -88,7 +90,7 @@ export function StockBoardPicker({
   readonly onChange: (use: StockSheetUse) => void;
   readonly label?: string;
 }) {
-  const result = useAtomValue(stockBoardSheetsAtom);
+  const result = useAtomValue(stockBoardSheetsAtom(job.woNo));
   if (AsyncResult.isFailure(result)) {
     return (
       <p className="text-critical-ink text-sm">Couldn't load the stock sheets. Close and retry.</p>
@@ -127,8 +129,8 @@ function PickerLoaded({
     [sheets, job],
   );
 
-  // Nothing chosen yet: the best fitting sheet of the item's own board.
-  const best = uses.find((u) => u.up > 0 && u.differences.length === 0);
+  // Nothing chosen yet: the best fitting sheet of the item's own board with any left.
+  const best = uses.find((u) => u.up > 0 && u.differences.length === 0 && u.sheet.free > 0);
   useEffect(() => {
     if (value === null && best) onChange(best);
   }, []);
@@ -177,8 +179,9 @@ function PickerLoaded({
       </div>
       <p className="text-muted-foreground text-xs">
         <span className="font-medium">% used</span> is the area of the blanks cut from one sheet
-        over the sheet's area; the rest is trim. Best use first. Showing {shown.length} of{" "}
-        {uses.length} stock sheets.
+        over the sheet's area; the rest is trim. <span className="font-medium">Free</span> leaves
+        out sheets promised to other jobs. Best use first. Showing {shown.length} of {uses.length}{" "}
+        stock sheets.
       </p>
       {shown.length === 0 ? (
         <p className="text-muted-foreground text-sm">
@@ -258,6 +261,11 @@ function PickerLoaded({
                       )}
                     >
                       {qty(s.free)}
+                      {s.promised > 0 && (
+                        <span className="text-muted-foreground block text-xs font-normal">
+                          {qty(s.promised)} promised
+                        </span>
+                      )}
                     </td>
                     <td className="px-2 py-1.5 text-right tabular">
                       {u.up > 0 ? `${u.up} up` : "Doesn't fit"}
@@ -295,7 +303,11 @@ export function ChosenStockSheet({ use }: { readonly use: StockSheetUse | undefi
       <span className="font-medium">{s.partNo}</span>: {use.up} up, {pct(use.usedPct)} of the sheet
       used, {qty(use.needed)} sheets
       {use.needed !== null && use.needed > s.free && (
-        <span className="text-critical-ink"> (only {qty(s.free)} free)</span>
+        <span className="text-critical-ink">
+          {" "}
+          (only {qty(s.free)} free
+          {s.promised > 0 && `, ${qty(s.promised)} promised to other jobs`})
+        </span>
       )}
       {use.differences.length > 0 && (
         <span className="text-warning-ink"> · not the item's board</span>
