@@ -68,7 +68,7 @@ inviting questions and the sign-off, with the name and title of whoever signs) a
 **How it prints**, beside the boxes, shows the result as you type. The copy adds "Prices are
 valid until *date*" after the terms by itself (from **Valid for**; a switch turns it off), and
 keeps a closing line of thanks in its own paragraph last. Long terms run onto a second
-page. Leave the closing blank to print none.
+page. Leave the closing or the terms blank to print none.
 
 A copy already printed is a printout: saving new terms changes every copy printed from then on.
 **Edit terms and closing** on a customer's copy opens this section (Manager, Admin).

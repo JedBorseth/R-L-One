@@ -9,6 +9,7 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { StatusBadge } from "@/components/status-badge";
+import { WhoseToggle } from "@/components/whose-toggle";
 import { useAccess } from "@/lib/access";
 import { date, formatDate, money } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
@@ -18,7 +19,9 @@ import { unapprovedSpecsCreatedByQuery } from "@/rpc/specs";
 
 const crmSearch = searchParams({
   status: literal(crmTaskStatuses),
+  /** Whose tasks, by staff email; omitted, the viewer's own unless `whose` says everyone. */
   assignedTo: string,
+  whose: literal(["everyone"]),
   dueTo: string,
 });
 
@@ -175,11 +178,21 @@ function CrmPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
+  const me = user.email.toLowerCase();
+  const assignedTo = search.assignedTo ?? (search.whose === "everyone" ? undefined : me);
+  const whose =
+    assignedTo === undefined ? "everyone" : assignedTo.toLowerCase() === me ? "mine" : null;
+  const showTasksOf = (email: string | undefined) =>
+    setSearch({
+      assignedTo: email?.toLowerCase() === me ? undefined : email,
+      whose: email === undefined ? "everyone" : undefined,
+    });
+
   const list = pagedQuery(
     "pageCrmTasks",
     {
       status: search.status ?? "open",
-      ...(search.assignedTo ? { assignedTo: search.assignedTo } : {}),
+      ...(assignedTo ? { assignedTo } : {}),
       ...(search.dueTo ? { dueOnOrBefore: search.dueTo as IsoDate } : {}),
     },
     { reactivityKeys: [crmTasksKey], rowKey: (t) => t.id },
@@ -191,7 +204,16 @@ function CrmPage() {
       description="Follow-ups on accounts and items, most urgent first."
       actions={canCall("createCrmTask") ? <NewCrmTaskButton /> : undefined}
     >
-      <Section title="Tasks">
+      <Section
+        title="Tasks"
+        actions={
+          <WhoseToggle
+            label="Whose tasks"
+            whose={whose}
+            onChange={(v) => showTasksOf(v === "mine" ? me : undefined)}
+          />
+        }
+      >
         <div className="space-y-4">
           <FilterBar>
             <SelectFilter
@@ -201,11 +223,7 @@ function CrmPage() {
               allLabel="All"
               onChange={(status) => setSearch({ status: status ?? "all" })}
             />
-            <StaffFilter
-              label="Assigned to"
-              value={search.assignedTo}
-              onChange={(assignedTo) => setSearch({ assignedTo })}
-            />
+            <StaffFilter label="Assigned to" value={assignedTo} onChange={showTasksOf} />
             <DateFilter
               label="Due on or before"
               value={search.dueTo}
@@ -218,18 +236,17 @@ function CrmPage() {
                 rows={rows}
                 columns={canChange ? [...listed, actionsColumn] : listed}
                 rowKey={(t) => t.id}
-                empty="No CRM tasks match."
+                empty={
+                  whose === "mine"
+                    ? "No CRM tasks match. Only yours are listed: Everyone shows the rest."
+                    : "No CRM tasks match."
+                }
               />
             )}
           </PagedView>
         </div>
       </Section>
-      {seeItems && (
-        <UnapprovedSpecs
-          email={search.assignedTo ?? user.email.toLowerCase()}
-          showMoney={can("prices.view")}
-        />
-      )}
+      {seeItems && <UnapprovedSpecs email={assignedTo ?? me} showMoney={can("prices.view")} />}
     </Page>
   );
 }

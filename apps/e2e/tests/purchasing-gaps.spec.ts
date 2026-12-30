@@ -411,6 +411,7 @@ test("splits bought-in goods over pallets as they are received", async ({ page, 
   await openPo(page, poNo);
   await page.getByRole("button", { name: "Receive goods" }).click();
   const dialog = page.getByRole("dialog", { name: "Receive goods" });
+  await dialog.getByRole("button", { name: "Receive all" }).click();
   await expect(dialog.getByLabel("Quantity received for line 1")).toHaveValue("250");
   // The line says which order line and customer it is bought for.
   await expect(dialog).toContainText(`Order ${orderNo}/1`);
@@ -471,6 +472,7 @@ test("receives board as one total, with no pallet breakdown", async ({ page, req
   await openPo(page, po.poNo);
   await page.getByRole("button", { name: "Receive goods" }).click();
   const dialog = page.getByRole("dialog", { name: "Receive goods" });
+  await dialog.getByRole("button", { name: "Receive all" }).click();
   await expect(dialog.getByLabel("Quantity received for line 1")).toHaveValue("40");
   await expect(dialog.getByRole("button", { name: /Split line \d+ into pallets/ })).toHaveCount(0);
 });

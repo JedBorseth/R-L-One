@@ -616,6 +616,20 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["schedule", "works order plan", "machine plan", "crew", "operators", "board"],
       },
       {
+        title: "Daily tasks",
+        to: "/planning/morning",
+        requires: "production.view",
+        icon: ClipboardCheckIcon,
+        keywords: ["morning plan", "morning sheet", "who does what", "daily plan", "temps"],
+      },
+      {
+        title: "Work-to lists",
+        to: "/planning/work-to",
+        requires: "production.view",
+        icon: PrinterIcon,
+        keywords: ["work to", "machine list", "run order", "print the day"],
+      },
+      {
         title: "Production plan",
         to: "/production/plan",
         tabOf: "/production",

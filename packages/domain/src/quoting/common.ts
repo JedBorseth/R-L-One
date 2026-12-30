@@ -169,9 +169,14 @@ export const mergeRates = <T>(defaults: T, saved: unknown): T => {
   return saved as T;
 };
 
-/** Settings as saved (any JSON) merged over the defaults. */
-export const quotingSettings = (saved: unknown): QuotingSettingsValue =>
-  mergeRates(DEFAULT_SETTINGS, saved);
+/**
+ * Settings as saved (any JSON) merged over the defaults. Terms saved blank stay blank: somebody
+ * cleared them so quotes print none. Terms never saved are the default ones.
+ */
+export const quotingSettings = (saved: unknown): QuotingSettingsValue => {
+  const settings = mergeRates(DEFAULT_SETTINGS, saved);
+  return isRecord(saved) && saved.terms === "" ? { ...settings, terms: "" } : settings;
+};
 
 /** Total benefits on wages as a fraction (0.1918). */
 export const benefitsTotal = (s: QuotingSettingsValue): number =>

@@ -23,6 +23,13 @@ describe("barcode scans", () => {
     expect(buffer("Enter", 11_045)).toBe("1000042");
   });
 
+  it("takes no notice of a key press without a key, as autofill fires", () => {
+    const buffer = scanBuffer();
+    press(buffer, "1000", 1000, 5);
+    expect(buffer(undefined, 1020)).toBeNull();
+    expect(press(buffer, "042\n", 1025, 5)).toBe("1000042");
+  });
+
   it("takes a job number however it is written, and nothing else", () => {
     expect(parseJobNumber("10001")).toBe(10001);
     // A job brought over from OrderlineBOX.

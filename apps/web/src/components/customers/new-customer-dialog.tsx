@@ -3,8 +3,10 @@ import {
   CreateCustomerInput,
   type Customer,
   countryOfRegion,
+  type PipelineStage,
   regionCountryMismatch,
 } from "@rl-one/domain";
+import { pipelineStages } from "@rl-one/domain/literals";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PlusIcon } from "lucide-react";
@@ -36,9 +38,11 @@ import {
   useCurrencyOptions,
   useTaxCodeOptions,
 } from "./code-choices";
-import { describeCustomerError, failureOf } from "./customer-meta";
+import { describeCustomerError, failureOf, pipelineStageOptions } from "./customer-meta";
+import { useMyRepCode } from "./rep-label";
 
 const NO_REP = "__none";
+const NO_STAGE = "__none";
 
 const EmailText = Schema.String.check(
   Schema.isPattern(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, { message: "Enter a valid email" }),
@@ -62,6 +66,8 @@ const NewCustomerForm = Schema.Struct({
   ),
   accountType: Schema.Literals(["customer", "prospect"]),
   repCode: Schema.String,
+  /** Where a prospect starts in the sales pipeline; a customer has none. */
+  pipelineStage: Schema.String,
   phone: Schema.String,
   email: EmailText,
   buyerName: Schema.String,
@@ -197,6 +203,8 @@ function NewCustomerFields({
 }) {
   const createCustomer = useAtomSet(createCustomerMutation, { mode: "promiseExit" });
   const reps = AsyncResult.getOrElse(useAtomValue(repCodesAtom), () => []);
+  // A rep's own accounts start as theirs.
+  const myRep = useMyRepCode();
   const taxCodes = useTaxCodeOptions();
   const currencies = useCurrencyOptions("CAD");
   /** A customer account needs its tax code before its first invoice; a prospect can wait. */
@@ -213,7 +221,8 @@ function NewCustomerFields({
       code: "",
       name: "",
       accountType: "customer" as "customer" | "prospect",
-      repCode: NO_REP,
+      repCode: myRep && reps.some((r) => r.code === myRep) ? myRep : NO_REP,
+      pipelineStage: pipelineStages[0] as string,
       phone: "",
       email: "",
       buyerName: "",
@@ -241,6 +250,9 @@ function NewCustomerFields({
         name: value.name.trim(),
         accountType: value.accountType,
         ...(value.repCode !== NO_REP ? { repCode: value.repCode } : {}),
+        ...(value.accountType === "prospect" && value.pipelineStage !== NO_STAGE
+          ? { pipelineStage: value.pipelineStage as PipelineStage }
+          : {}),
         ...(value.phone.trim() ? { phone: value.phone.trim() } : {}),
         ...(value.email.trim() ? { email: value.email.trim() } : {}),
         ...(value.buyerName.trim()
@@ -466,6 +478,20 @@ function NewCustomerFields({
             />
           )}
         </form.AppField>
+        <form.Subscribe selector={(s) => s.values.accountType}>
+          {(accountType) =>
+            accountType === "prospect" && (
+              <form.AppField name="pipelineStage">
+                {(field) => (
+                  <field.SelectField
+                    label="Stage"
+                    options={[{ value: NO_STAGE, label: "None" }, ...pipelineStageOptions]}
+                  />
+                )}
+              </form.AppField>
+            )
+          }
+        </form.Subscribe>
         <form.AppField name="phone">
           {(field) => <field.TextField label="Company phone" type="tel" autoComplete="off" />}
         </form.AppField>

@@ -23,7 +23,9 @@ POs, use [Receive by supplier](receive-by-supplier.md).
 1. Click **Receive goods**.
 2. Type the **Supplier advice note** (the delivery note number) and **Received on** (today by
    default; a date still to come is refused).
-3. For each line that arrived, type the quantity received. Leave lines that didn't come blank.
+3. For each line that arrived, type the quantity received. Every line starts blank; leave the
+   ones that didn't come that way. If the whole order came, press **Receive all**: it fills in
+   what is outstanding on every line, to check and change. Rolls are always typed by weight.
    Under each item the form says what it is for (job, order line, customer, and the item the
    board is for), how much was ordered and when it is due, so two lines for the same board can be told apart.
 4. Tick **Close** on a line that came in short and will get no more. If nothing came on it, close

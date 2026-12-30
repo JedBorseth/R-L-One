@@ -14,7 +14,7 @@ lines left empty for writing on with a pen.
 
 ## Where
 
-Production → **Planning** → **Daily tasks**. Looking needs `production.view`; changing it needs
+Production → **Daily tasks**, or the **Daily tasks** button on Planning. Looking needs `production.view`; changing it needs
 `production.edit`.
 
 ## Steps
