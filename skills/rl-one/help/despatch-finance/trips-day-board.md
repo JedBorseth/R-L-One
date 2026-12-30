@@ -50,6 +50,7 @@ Delivery and invoicing → Trucks and drivers → **Trips**. Needs `despatch.vie
   through the trip's BOLs and stops, then its planned order lines not shipped yet, and back. A
   stop with no address is listed under the buttons as not in Google Maps. **Pick list**, **Drop
   list** and **Driver view**.
+- The speech bubble opens the trip's comments; the paperclip its files and history.
 - Status buttons, which say where the truck is: **Truck has left** (the trip goes Out),
   **Truck is back** (Done), **Back to planned** and **Not back yet**; edit and delete. They
   don't ship anything: each line's **Ship** does that. **Truck has left** warns first when the

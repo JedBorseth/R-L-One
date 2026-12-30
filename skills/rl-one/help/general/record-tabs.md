@@ -12,7 +12,8 @@ you don't scroll to the bottom for them.
 
 ## Where
 
-On every customer, supplier, item, quote, sales order, job, purchase order, BOL and invoice. A quote
+On every customer, supplier, item, quote, sales order, job, purchase order, BOL, invoice, goods
+received note, supplier invoice, customer return and collection trip. A quote
 opens on **Quote** and has tabs of its own, **Board and costing** and **Customer requirements**
 ([Quote editor](../estimating/quote-editor.md)).
 
@@ -38,8 +39,8 @@ opens on **Quote** and has tabs of its own, **Board and costing** and **Customer
 - Warnings, the status and the main buttons stay above the tabs whichever one is open.
 - Every tab is always in view: on a narrow screen the tabs wrap onto a second line. On a phone,
   and in compact view, they stay on one row: swipe or scroll it sideways. With the keyboard, use the left and right arrows.
-- You don't see a tab you may not open: without the right to see contact details, customers, orders
-  and BOLs have no Documents tab.
+- You don't see a tab you may not open: without the right to see contact details, customers, orders,
+  BOLs, customer returns and trips have no Documents tab.
 - Printing a record prints the same document whichever tab is open.
 
 ## Coming from the old system

@@ -47,6 +47,8 @@ Clicking an item opens it.
 ## Actions
 
 - **New task** (top right): see [Add, edit, complete or delete a CRM task](manage-a-crm-task.md).
+- The speech bubble on a row opens the task's comments; the paperclip its files and history. A
+  notification about a comment opens that task alone: **Show the list** goes back to the rest.
 - On an open task's **…** menu: **Edit**, **Complete** and **Delete** (a quote's follow-up has
   no Delete: it closes with the quote).
 

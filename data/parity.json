@@ -1427,6 +1427,7 @@
         "apps/web/src/routes/_staff/specs/$specNo.tsx"
       ],
       "e2e": [
+        "apps/e2e/tests/record-panels.spec.ts",
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/crm.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
@@ -2401,6 +2402,7 @@
         "apps/web/src/routes/_staff/goods-in/by-supplier.tsx"
       ],
       "e2e": [
+        "apps/e2e/tests/record-panels.spec.ts",
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts"
       ],
@@ -2436,6 +2438,7 @@
         "apps/web/src/routes/_staff/expected-deliveries/forklift.tsx"
       ],
       "e2e": [
+        "apps/e2e/tests/record-panels.spec.ts",
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/chipboard-rolls.spec.ts",
         "apps/e2e/tests/purchasing-gaps.spec.ts",
@@ -2471,6 +2474,7 @@
         "apps/web/src/routes/_staff/goods-in/by-supplier.tsx"
       ],
       "e2e": [
+        "apps/e2e/tests/record-panels.spec.ts",
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts"
       ]
@@ -3344,6 +3348,7 @@
         "A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5."
       ],
       "e2e": [
+        "apps/e2e/tests/record-panels.spec.ts",
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
       "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Return to supplier (`PCKt001err`) is on each line of a goods received note: quantity, reason, kept in stock for a credit (\"Retain Stock\") or not, and whether the supplier sends the goods again; stock, the PO line and a credit follow-up are put right in one transaction. A whole receipt booked by mistake is reversed with Cancel receipt (`PCKt006` Delete). Returns on outwork and back-to-back job lines are refused (docs/departures.md, \"Supplier invoice numbers come from matching\"). Each return prints a returns note (/supplier-returns/<return>/print) to go back with the goods: the supplier, our PO and GRN, their delivery note, the item, quantity and reason, and whether to replace or credit it."

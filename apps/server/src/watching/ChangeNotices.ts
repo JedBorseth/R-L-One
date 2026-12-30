@@ -18,7 +18,7 @@ import { WatchRepo } from "./WatchRepo.ts";
  * The key changes a record's watchers are told about, in words. The database notes them
  * (`note_record_change`, migration `20270114600000`), so every way a status changes counts: an
  * order completed by its last despatch, a job by its last booking. docs/notifications.md lists
- * them; a supplier and a complaint have none.
+ * them; the kinds with none here tell their watchers of comments only.
  */
 const RECORD_CHANGES: { readonly [Kind in CommentKind]: Readonly<Record<string, string>> } = {
   quote: {
@@ -58,6 +58,11 @@ const RECORD_CHANGES: { readonly [Kind in CommentKind]: Readonly<Record<string, 
   customer: { on_stop: "Put on stop", off_stop: "Taken off stop" },
   supplier: {},
   complaint: {},
+  supplierInvoice: {},
+  goodsReceipt: {},
+  supplierReturn: {},
+  customerReturn: {},
+  crmTask: {},
 };
 
 /**
@@ -90,6 +95,11 @@ const LEADS: ReadonlyArray<CommentKind> = [
   "invoice",
   "customer",
   "supplier",
+  "supplierInvoice",
+  "goodsReceipt",
+  "supplierReturn",
+  "customerReturn",
+  "crmTask",
 ];
 
 /** The most records a notification names. */

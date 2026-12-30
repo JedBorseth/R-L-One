@@ -18,7 +18,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { mayRead } from "./fields.ts";
 
-/** Kinds whose pages name them by a number. */
+/** Kinds whose pages name them by a number (their own, or their row's id). */
 const NUMBERED: ReadonlySet<HistoryKind> = new Set([
   "quote",
   "salesOrder",
@@ -27,6 +27,14 @@ const NUMBERED: ReadonlySet<HistoryKind> = new Set([
   "despatch",
   "invoice",
   "complaint",
+  "supplierInvoice",
+  "goodsReceipt",
+  "supplierReturn",
+  "customerReturn",
+  "trip",
+  "crmTask",
+  "part",
+  "tooling",
 ]);
 
 const Row = Schema.Struct({

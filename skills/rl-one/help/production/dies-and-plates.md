@@ -102,6 +102,8 @@ Planning, Manager, Admin) uploads, renames and deletes them. The files belong to
 or plate set: a retired die keeps its own, and a new die given the old number starts with none.
 Every item that names the die or plate shows its files on the item's **Documents** tab.
 
+**History** at the bottom of the window says who changed the die or plate, and when.
+
 ## Link it to an item
 
 The same window lists **Items that use it**: every item whose die reference (or print

@@ -2,10 +2,10 @@ import {
   ATTACHMENT_KINDS,
   type AttachmentKind,
   COMMENT_KIND_PERMISSIONS,
+  type CommentKind,
   CurrentUser,
   canViewAttachments,
   canViewOriginalQuotes,
-  type HistoryKind,
   RecordTabsRpcs,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
@@ -13,7 +13,7 @@ import * as Layer from "effect/Layer";
 import { AttachmentStore } from "../attachments/AttachmentStore.ts";
 import { CommentRepo } from "../comments/CommentRepo.ts";
 
-const keepsFiles = (kind: HistoryKind): kind is HistoryKind & AttachmentKind =>
+const keepsFiles = (kind: CommentKind): kind is CommentKind & AttachmentKind =>
   (ATTACHMENT_KINDS as ReadonlyArray<string>).includes(kind);
 
 /** The counts on a record page's tabs. Requires `SqlClient`. */

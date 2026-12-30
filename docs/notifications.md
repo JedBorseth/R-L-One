@@ -12,14 +12,17 @@ comment and key change on it, and each person chooses [what they are told](#sett
 
 ## Comments
 
-Every customer, supplier, item, quote, sales order, job, purchase order, BOL, invoice, trip
-and complaint takes comments (`COMMENT_KINDS`, `packages/domain/src/Comment.ts`). They show:
+Every customer, supplier, item, quote, sales order, job, purchase order, BOL, invoice, trip,
+goods receipt, supplier invoice, customer return, return to a supplier, CRM task and complaint
+takes comments (`COMMENT_KINDS`, `packages/domain/src/Comment.ts`). They show:
 
 - on a record's page, as the **Comments** tab, with the count on the tab
   ([ui.md](ui.md#record-pages)); a notification's link (`#comment-12`) opens it at the comment;
 - on the **Delivery schedule** and **by day**, as a comment button on each row: a delivery is
   talked over on its sales order, so the row's comments are its order's;
-- on each trip card on the **Trips** board.
+- on each trip card on the **Trips** board, each row of **CRM tasks**, and each return to a
+  supplier. Their notifications open the page they are on and the comments with it: a CRM task's
+  opens `/crm?task=12`, that task alone.
 
 A comment is plain text up to 4,000 characters. Its author can change it (it then says
 "edited") or delete it (with the notifications it sent). Comments are kept in `comments`, keyed
@@ -77,7 +80,7 @@ comment, and about these **key changes**, as "updated" with what changed:
 | Purchase order | completed, cancelled, reopened |
 | Invoice | issued, voided |
 | Customer | put on stop, taken off stop |
-| Supplier | none: comments only |
+| Supplier, goods receipt, supplier invoice, return either way, CRM task | none: comments only |
 
 RL One has no "on hold" for an order; a held account is its customer going on stop. An order
 completes when nothing is left to despatch. Other edits (a date, a price, a note) tell nobody;

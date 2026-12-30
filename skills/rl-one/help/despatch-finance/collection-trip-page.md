@@ -18,6 +18,8 @@ Collection trips → click the trip. Needs `despatch.view`; changes need `despat
 - **Collections**: the PO lines in the order the truck calls, each from its PO's supplier
   address. On each: move up or down, the quantity to collect (empty means all that is left),
   pallets, pallet types (**Clear types**) and a button to take it off.
+- **Documents**, **Comments** and **History** tabs beside **Details**
+  ([A record's tabs](../general/record-tabs.md)).
 - **Book in**: once the trip has left, **Receive from …** per supplier opens goods-in.
 
 ## Steps

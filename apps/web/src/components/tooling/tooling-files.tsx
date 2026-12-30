@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { RecordFiles } from "@/components/app/record-files";
 import { condensedTable } from "@/components/data-table/condensed";
 import { ServerError } from "@/components/estimating/dialog-parts";
+import { HistoryButton } from "@/components/history/history-sheet";
 import { SpecLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import {
@@ -96,6 +97,13 @@ function FilesBody({ tool }: { readonly tool: Tooling }) {
         description={filesDescription(tool)}
       />
       <ToolingItems tool={tool} />
+      <div>
+        <HistoryButton
+          kind="tooling"
+          recordKey={tool.id}
+          title={`${tool.kind === "die" ? "Die" : "Plate"} ${tool.number}`}
+        />
+      </div>
     </div>
   );
 }

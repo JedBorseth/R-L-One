@@ -10,7 +10,7 @@ README: what the area is for, its screens and its words.
 ## Getting started, dashboards, reports and setup
 
 - [Start here](general/README.md): What RL One is, how it is laid out by area, your first steps, and the words used everywhere.
-- [A record's History](general/record-history.md): See who changed a customer, item, quote, order, job, PO, BOL, invoice or complaint, when, and each field before and after.
+- [A record's History](general/record-history.md): See who changed a customer, item, quote, order, job, PO, BOL, invoice, goods receipt, supplier invoice, return, trip, CRM task, complaint, stock part, die or plate, when, and each field before and after.
 - [A record's tabs](general/record-tabs.md): Documents, comments, history and notes are tabs under a record's header; a tinted tab with a number has something in it.
 - [Access activity log](general/access-activity-log.md): See every role given or taken away and every account disabled or enabled, who did it and when.
 - [Access hours](general/access-hours.md): Restrict someone to set hours of the day (Vancouver time); outside them they see "Outside your access hours".
@@ -32,7 +32,7 @@ README: what the area is for, its screens and its words.
 - [Document numbers](general/document-numbers.md): See the next number each document series will hand out, and raise a series to carry on from another system.
 - [Export a list to CSV](general/export-a-list-to-csv.md): Download any list as a CSV file for Excel with its Export CSV button; it holds exactly the rows your search and filters show.
 - [Exports](general/exports.md): Download items, customer contacts, a marketing mailing list and supplier contacts as CSV files for Excel.
-- [Files on a record](general/files-on-records.md): Upload, open, rename, note and delete files (artwork, dielines, customer POs, photos) on customers, quotes, items, orders, jobs, POs, suppliers, BOLs, dies and plates.
+- [Files on a record](general/files-on-records.md): Upload, open, rename, note and delete files (artwork, dielines, customer POs, photos) on customers, quotes, items, orders, jobs, POs, suppliers, BOLs, goods receipts, supplier invoices, returns, trips, CRM tasks, dies and plates.
 - [Find your way around](general/find-your-way-around.md): The sidebar and its folding sections, the breadcrumbs, the user menu, dark mode, compact view, and RL One on a phone.
 - [Getting more access](general/getting-access.md): Who to ask for a role or a screen you can't open, and what to tell them.
 - [Give someone a role](general/give-someone-a-role.md): Let a new member of staff into RL One, or change what someone can do, by ticking their roles.

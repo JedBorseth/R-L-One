@@ -93,7 +93,7 @@ Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`
 | `listContacts`, `createContact`, `updateContact`, `deleteContact` | Contacts (surrogate ids, so renames are edits). |
 | `listDeliveryAddresses`, `createDeliveryAddress`, `updateDeliveryAddress` | Numbered delivery addresses, each with its own phone, contact name and contact email, restrictions, delivery code, zone and an optional tax code (overrides the account's for goods sent there). With no country given, the address takes its province's or state's (a US state is in the US); a state given with the other country is `ValidationFailed`. |
 | `listCustomerActivities`, `logCustomerActivity` | The contact log: one row per call or visit (contact, outcome, notes, who logged it); logging can raise a follow-up task. |
-| `listCrmTasks`, `createCrmTask`, `updateCrmTask`, `completeCrmTask`, `deleteCrmTask` | Follow-up tasks per account or spec, assigned to a member of staff by work email (default: whoever raises it); completing can raise the next task. "My CRM" is `listCrmTasks` by assignee, with `listSpecs` by creator for the person's unapproved items. Completing a task about a spec can set the spec live or dead (with a lost reason; needs `estimating.edit`) in the same transaction, and completing a quote's follow-up can mark the quote lost (`quoteStatus`, the same permission). |
+| `listCrmTasks`, `createCrmTask`, `updateCrmTask`, `completeCrmTask`, `deleteCrmTask` | Follow-up tasks per account or spec, assigned to a member of staff by work email (default: whoever raises it); completing can raise the next task. "My CRM" is `listCrmTasks` by assignee (or one task by `id`, open or completed), with `listSpecs` by creator for the person's unapproved items. Completing a task about a spec can set the spec live or dead (with a lost reason; needs `estimating.edit`) in the same transaction, and completing a quote's follow-up can mark the quote lost (`quoteStatus`, the same permission). |
 | `pageCrmTasks` | `listCrmTasks` a page at a time with no cap ([paging](#paged-lists)). |
 
 ### Suppliers: `SupplierRpcs`
@@ -929,7 +929,7 @@ the server names the signed-in user for every call that can write.
 
 | RPC | What |
 | --- | --- |
-| `listRecordHistory` | A customer's, supplier's, spec's, quote's, sales order's, job's, PO's, despatch's or invoice's history with its child rows' (lines, contacts, versions, bookings), newest first, a page at a time. Needs the permission that opens the record; withholds price, cost and contact values from staff without `prices.view`, `costs.view` or `contacts.view`. |
+| `listRecordHistory` | A customer's, supplier's, spec's, quote's, sales order's, job's, PO's, despatch's, invoice's, goods receipt's, supplier invoice's, return's, trip's, CRM task's, stock part's, die's or plate's history with its child rows' (lines, contacts, versions, bookings), newest first, a page at a time. Needs the permission that opens the record; withholds price, cost and contact values from staff without `prices.view`, `costs.view` or `contacts.view`. |
 
 ### Comments: `CommentRpcs`
 

@@ -1,6 +1,6 @@
 ---
 title: A record's History
-summary: See who changed a customer, item, quote, order, job, PO, BOL, invoice or complaint, when, and each field before and after.
+summary: See who changed a customer, item, quote, order, job, PO, BOL, invoice, goods receipt, supplier invoice, return, trip, CRM task, complaint, stock part, die or plate, when, and each field before and after.
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly]
 ---
@@ -13,7 +13,15 @@ and after.
 ## Where
 
 The **History** tab on a record's page, on customers, suppliers, items, quotes, sales orders,
-jobs, purchase orders, BOLs, invoices and complaints ([A record's tabs](record-tabs.md)).
+jobs, purchase orders, BOLs, invoices, goods received notes, supplier invoices, customer returns,
+collection trips and complaints ([A record's tabs](record-tabs.md)).
+
+Elsewhere:
+
+- **A delivery trip, a CRM task, a return to a supplier**: the paperclip on its card or row (**Files
+  and history**).
+- **A stock part**: **History** at the top of its page.
+- **A die or printing plate**: **History** in its Files window.
 
 ## Steps
 
@@ -35,6 +43,10 @@ jobs, purchase orders, BOLs, invoices and complaints ([A record's tabs](record-t
   changed but not its values. Supplier and purchase order prices are costs. Phone numbers
   and emails inside notes read "[contact hidden]" without the right to see contact details.
 - You see History only on records you can open.
+- A trip's history has its date, truck, driver, times and status. Its stops are not in it: a
+  stop's BOL has its own history.
+- Goods receipts, supplier invoices, returns, trips and CRM tasks began keeping history later than
+  the rest, so an older one shows only what changed since.
 - Things with their own log aren't repeated here: stock movements are on Inventory audit, user
   access changes on [the activity log](access-activity-log.md).
 - "No changes recorded" on an old record means nothing has changed since RL One started keeping

@@ -5,6 +5,8 @@ import * as Exit from "effect/Exit";
 import { CircleAlertIcon, Loader2Icon, PrinterIcon, Undo2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import { RowRecordButtons } from "@/components/app/record-sheet";
+import { useCommentCounts } from "@/components/comments/comments-button";
 import { type Column, DataTable } from "@/components/data-table";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -359,6 +361,10 @@ export function SupplierReturnList({
   readonly empty: string;
 }) {
   const canCancel = useAccess().canCall("cancelSupplierReturn");
+  const comments = useCommentCounts(
+    "supplierReturn",
+    returns.map((r) => String(r.id)),
+  );
   const columns: ReadonlyArray<Column<SupplierReturn>> = [
     { header: "Return", cell: (r) => r.id, numeric: true, sort: (r) => r.id },
     { header: "Returned on", cell: (r) => date(r.returnedOn), sort: (r) => r.returnedOn },
@@ -432,13 +438,23 @@ export function SupplierReturnList({
     },
     {
       header: "",
-      cell: (r) =>
-        r.cancelledAt === null && (
-          <span className="inline-flex items-center">
-            <ReturnsNoteLink returnId={r.id} />
-            {canCancel && <CancelSupplierReturnAction ret={r} />}
-          </span>
-        ),
+      cell: (r) => (
+        <span className="inline-flex items-center">
+          <RowRecordButtons
+            kind="supplierReturn"
+            recordKey={r.id}
+            title={`Return to supplier ${r.id}`}
+            comments={comments(r.id)}
+            anchor={`supplier-return-${r.id}-`}
+          />
+          {r.cancelledAt === null && (
+            <>
+              <ReturnsNoteLink returnId={r.id} />
+              {canCancel && <CancelSupplierReturnAction ret={r} />}
+            </>
+          )}
+        </span>
+      ),
       className: "text-right",
     },
   ];

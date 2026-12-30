@@ -2,7 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { HistoryKind } from "./ChangeHistory.ts";
+import { CommentKind } from "./Comment.ts";
 
 /**
  * The counts on a record page's tabs (docs/ui.md, "Record pages"): how much the record has
@@ -10,8 +10,8 @@ import { HistoryKind } from "./ChangeHistory.ts";
  */
 
 export const RecordTabsInput = Schema.Struct({
-  /** Every kind of record with a History has a page with tabs. */
-  kind: HistoryKind,
+  /** Every kind of record that takes comments keeps a history too, and has tabs. */
+  kind: CommentKind,
   /** The record as its page names it (a code, an item number or a document number). */
   key: Schema.String.pipe(
     Schema.check(Schema.isMinLength(1)),
