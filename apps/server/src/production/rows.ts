@@ -320,6 +320,13 @@ export const JOB_HOLD_JSON = `(CASE WHEN w.held_at IS NOT NULL AND w.status IN (
     'heldBy', (SELECT hu.name FROM auth_user hu WHERE hu.id = w.held_by),
     'heldOn', (w.held_at AT TIME ZONE '${BUSINESS_TIME_ZONE}')::date::text) END)`;
 
+/**
+ * Job `w` is rush: marked itself, or its order line is. A kit's component is when its kit is.
+ */
+export const JOB_RUSH = `EXISTS (
+  SELECT 1 FROM works_orders rw LEFT JOIN sales_order_lines rl ON rl.id = rw.sales_order_line_id
+  WHERE rw.wo_no = coalesce(w.kit_wo_no, w.wo_no) AND (rw.rush OR coalesce(rl.rush, false)))`;
+
 /** The notes of the sample job `w` makes, as they are now; empty for every other job. */
 export const JOB_SAMPLE_NOTES = `coalesce((
   SELECT jsa.notes FROM spec_samples jsa WHERE jsa.id = w.spec_sample_id), '')`;
@@ -345,7 +352,7 @@ export const WORKS_ORDER_COLUMNS = `
             AND NOT EXISTS (SELECT 1 FROM ink_parts ik WHERE ik.part_id = i.part_id)), 0)::float8
     AS "issuedQty",
   w.kit_wo_no AS "kitWoNo", ${JOB_SAMPLE_JSON} AS sample,
-  ${JOB_HOLD_JSON} AS hold,
+  ${JOB_HOLD_JSON} AS hold, ${JOB_RUSH} AS rush,
   ${KIT_ORDER_NO} AS "kitOrderNo", w.created_at AS "createdAt", w.job_notes AS "jobNotes",
   w.special_requirements AS "specialRequirements", item_flag_ids(s.id) AS "flagIds"`;
 
@@ -442,7 +449,7 @@ export const BOARD_JOB_COLUMNS = `
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
     AS description,
   ${PREVIOUS_OPERATION_COLUMNS}, ${JOB_STEP_JSON} AS step, ${JOB_SAMPLE_JSON} AS sample,
-  ${JOB_HOLD_JSON} AS hold,
+  ${JOB_HOLD_JSON} AS hold, ${JOB_RUSH} AS rush,
   ${SHEET_COLUMNS}, item_flag_ids(s.id) AS "flagIds"`;
 
 export const PALLET_COLUMNS = `

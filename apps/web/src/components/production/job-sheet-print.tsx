@@ -39,7 +39,8 @@ import { jobSheetQuery, markJobSheetPrintedAtom, productionKey } from "@/rpc/pro
  * (pdf/job-sheet-pdf.tsx), every docket on its own page. Printing records the print on every
  * job not printed before, for users who may; a reprint keeps the first print's date. Before
  * printing, the docket layout can be changed and the drawing of the finished box swapped for
- * SEE CAD, when the CAD is the drawing to work from.
+ * SEE CAD, when the CAD is the drawing to work from. Several jobs print grouped by docket type,
+ * and one type can be printed on its own, on the card it goes on.
  */
 
 export function BackToJob({ woNo }: { readonly woNo: number | null }) {
@@ -76,10 +77,16 @@ export function BackToFloor() {
   );
 }
 
+/** Sheets of one docket type print together, in the order picked, so its coloured card goes in once. */
+const byDocket = (a: JobSheet, b: JobSheet) =>
+  docketTypes.indexOf(a.docketType) - docketTypes.indexOf(b.docketType);
+
 export function JobSheetsPrint({
   woNos,
   docket,
   floor = false,
+  only,
+  onOnlyChange,
   onDocketChange,
 }: {
   readonly woNos: ReadonlyArray<number>;
@@ -91,9 +98,17 @@ export function JobSheetsPrint({
   /** Override every sheet's docket layout; omit to use each job's own. */
   readonly docket: DocketType | undefined;
   readonly onDocketChange: (docket: DocketType | undefined) => void;
+  /** Several jobs: print only those whose own docket is this one, for its coloured card. */
+  readonly only?: DocketType | undefined;
+  readonly onOnlyChange?: (only: DocketType | undefined) => void;
 }) {
   const single = woNos.length === 1 ? (woNos[0] ?? null) : null;
-  const title = single !== null ? `Job sheet ${single}` : `${woNos.length} job sheets`;
+  const title =
+    single !== null
+      ? `Job sheet ${single}`
+      : only === undefined
+        ? `${woNos.length} job sheets`
+        : `${docketLabel[only]}s`;
   const back = floor ? <BackToFloor /> : <BackToJob woNo={single} />;
   const key = woNos.join(",");
   const atom = useMemo(() => {
@@ -112,7 +127,8 @@ export function JobSheetsPrint({
     const allFlags = AsyncResult.isSuccess(flagsResult) ? flagsResult.value.flags : [];
     const dockets = results
       .map((r) => (r.result as AsyncResult.Success<JobSheet, unknown>).value)
-      .filter((s) => s.status !== "cancelled")
+      .filter((s) => s.status !== "cancelled" && (only === undefined || s.docketType === only))
+      .sort(byDocket)
       .map((s) => ({
         sheet: s,
         docket: docket ?? s.docketType,
@@ -121,7 +137,7 @@ export function JobSheetsPrint({
       }));
     if (dockets.length === 0) return null;
     return () => makeJobSheetsPdf(dockets, title);
-  }, [results, flagsResult, docket, seeCad, title]);
+  }, [results, flagsResult, docket, only, seeCad, title]);
   const pdf = usePdf(make);
   const view = usePdfFrame(pdf);
 
@@ -145,7 +161,12 @@ export function JobSheetsPrint({
   }
   const sheets = results.map((r) => (r.result as AsyncResult.Success<JobSheet, unknown>).value);
   const cancelled = sheets.filter((s) => s.status === "cancelled");
-  const printable = sheets.filter((s) => s.status !== "cancelled");
+  const live = sheets.filter((s) => s.status !== "cancelled");
+  // The jobs' own dockets, in the order they print, with how many of each there are.
+  const groups = docketTypes
+    .map((type) => ({ type, count: live.filter((s) => s.docketType === type).length }))
+    .filter((g) => g.count > 0 || g.type === only);
+  const printable = live.filter((s) => only === undefined || s.docketType === only);
   // The first print releases a job to the floor, which only planning may do (Trello card 89):
   // the floor reprints a released job and nothing else.
   const unreleased =
@@ -199,8 +220,26 @@ export function JobSheetsPrint({
       back={back}
       fileName={title}
       actions={
-        printable.length > 0 && (
+        live.length > 0 && (
           <>
+            {onOnlyChange && (groups.length > 1 || only !== undefined) && (
+              <Select
+                value={only ?? "all"}
+                onValueChange={(v) => onOnlyChange(isDocketType(v) ? v : undefined)}
+              >
+                <SelectTrigger className="w-60" aria-label="Dockets to print">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All dockets, grouped by type</SelectItem>
+                  {groups.map((g) => (
+                    <SelectItem key={g.type} value={g.type}>
+                      {docketLabel[g.type]}s ({g.count})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
             <Select
               value={docket ?? "own"}
               onValueChange={(v) => onDocketChange(isDocketType(v) ? v : undefined)}

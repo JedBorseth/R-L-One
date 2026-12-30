@@ -343,6 +343,7 @@ function DraggableDrawerCard({
           aria-label={[
             `Unscheduled job ${item.woNo} on ${item.machineCode}, due ${formatDate(item.jobDueOn)}`,
             stepSentence(item.step),
+            item.rush ? "Rush" : "",
             item.hold ? holdText(item.hold) : "",
           ]
             .filter(Boolean)

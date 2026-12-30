@@ -73,6 +73,8 @@ export const despatchAtom = (despatchNo: number) =>
 export const createDespatchAtom = RlOneClient.mutation("createDespatch");
 
 /** Cancel a despatch: stock back on its pallets, its lines reopened, its pending invoice void. */
+/** Moves order lines or call-offs to a new due date, with why. */
+export const rescheduleDeliveriesAtom = RlOneClient.mutation("rescheduleDeliveries");
 export const cancelDespatchAtom = RlOneClient.mutation("cancelDespatch");
 
 /** The customer being despatched to, for its credit status (on stop is refused). */

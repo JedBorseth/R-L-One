@@ -1,4 +1,5 @@
 import {
+  BUSINESS_TIME_ZONE,
   type CurrentUser,
   type HoldTimerInput,
   InvalidState,
@@ -51,7 +52,17 @@ const TimerRow = Schema.Struct({
 type TimerRow = typeof TimerRow.Type;
 const decodeTimerRows = Schema.decodeUnknownEffect(Schema.Array(TimerRow));
 const decodeTimes = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, kind: TimerKind, seconds: Schema.Number })),
+  Schema.Array(
+    Schema.Struct({
+      id: Schema.Int,
+      kind: TimerKind,
+      seconds: Schema.Number,
+      operatorCode: Schema.String,
+      stoppedAt: Schema.Date,
+      /** The plant's day it stopped on. */
+      stoppedOn: Schema.String,
+    }),
+  ),
 );
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeSteps = Schema.decodeUnknownEffect(
@@ -75,7 +86,9 @@ const hoursOf = (seconds: number) => Math.round(seconds / 36) / 100;
  * The timers on the shop floor. Starting one writes a record; stopping it books its hours
  * (and a run's quantities) through `BookingService`, in one transaction, so a refused booking
  * leaves the timer running and nothing is lost. A timer's hours are its time less its pauses,
- * by the database's clock, with the time held on its operation by timers stopped for now.
+ * by the database's clock, with the time held on its operation by its operator's timers stopped
+ * for now that day. Time held by another operator, or on another day, is booked on its own, to
+ * whoever ran it and when.
  */
 export class TimerService extends Context.Service<
   TimerService,
@@ -401,19 +414,52 @@ export class TimerService extends Context.Service<
           yield* close(timer, stoppedAt, { held: false, key: input.idempotencyKey });
           // Its own time, and what timers stopped for now left on the operation.
           const times = yield* sql`
-            SELECT t.id, t.kind, ${sql.literal(netSecondsOf("t"))} AS seconds
+            SELECT t.id, t.kind, ${sql.literal(netSecondsOf("t"))} AS seconds,
+                   t.operator_code AS "operatorCode", t.stopped_at AS "stoppedAt",
+                   (t.stopped_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date::text AS "stoppedOn"
             FROM production_timers t
             WHERE t.id = ${timer.id}
                OR (t.job_operation_id = ${timer.operationId} AND t.held AND t.booking_id IS NULL)
             ORDER BY t.id
             FOR UPDATE OF t
           `.pipe(Effect.flatMap(decodeTimes), Effect.orDie);
-          const seconds: Record<TimerKind, number> = { setup: 0, run: 0, down: 0 };
-          for (const t of times) seconds[t.kind] += t.seconds;
+          const hoursIn = (rows: typeof times, kind: TimerKind) =>
+            hoursOf(rows.reduce((sum, t) => (t.kind === kind ? sum + t.seconds : sum), 0));
+          // The last shift's time is its own operator's, on the day they ran it.
+          const own = times.find((t) => t.id === timer.id)!;
+          const shiftOf = (t: (typeof times)[number]) => `${t.operatorCode} ${t.stoppedOn}`;
+          const mine = times.filter((t) => shiftOf(t) === shiftOf(own));
+          const others = [...new Set(times.map(shiftOf))].filter((key) => key !== shiftOf(own));
+          for (const key of others) {
+            const shift = times.filter((t) => shiftOf(t) === key);
+            const setupHours = hoursIn(shift, "setup");
+            const runHours = hoursIn(shift, "run");
+            if (setupHours + runHours <= 0) {
+              // Too short to book by itself: it goes with this stop, as it always has.
+              mine.push(...shift);
+              continue;
+            }
+            const last = shift.at(-1)!;
+            const booked = yield* bookings.book({
+              operationId: timer.operationId,
+              operatorCode: last.operatorCode,
+              goodQty: 0,
+              setupHours,
+              runHours,
+              bookedAt: last.stoppedAt,
+              completeOperation: false,
+              idempotencyKey: `timer:${last.id}`,
+              notes: "Stopped for now",
+            });
+            yield* sql`
+              UPDATE production_timers SET booking_id = ${booked.id}
+              WHERE id IN ${sql.in(shift.map((t) => t.id))}
+            `;
+          }
           const hours: Record<TimerKind, number> = {
-            setup: hoursOf(seconds.setup),
-            run: hoursOf(seconds.run),
-            down: hoursOf(seconds.down),
+            setup: hoursIn(mine, "setup"),
+            run: hoursIn(mine, "run"),
+            down: hoursIn(mine, "down"),
           };
           const hoursFor = (kind: TimerKind, key: string) =>
             timer.kind === kind || hours[kind] > 0 ? { [key]: hours[kind] } : {};
@@ -453,7 +499,7 @@ export class TimerService extends Context.Service<
           if (booking !== null) {
             yield* sql`
               UPDATE production_timers SET booking_id = ${booking.id}
-              WHERE id IN ${sql.in(times.map((t) => t.id))}
+              WHERE id IN ${sql.in(mine.map((t) => t.id))}
             `;
           }
           if (!input.next) return { booking, nextId: null };

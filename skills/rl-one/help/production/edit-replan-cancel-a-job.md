@@ -19,6 +19,9 @@ On the job → **More** → **Edit job**, **Re-plan dates** or **Cancel job**. N
    requirements** or **Job notes**.
 3. Press **Save**.
 
+**Due** here moves the job only. To give the customer a new date, use **More** → **New due date**
+([on the job's page](job-page.md#give-the-job-a-new-due-date)).
+
 Special requirements show in a yellow box on the job and on the tablet.
 
 ## Re-plan dates

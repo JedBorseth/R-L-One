@@ -118,6 +118,8 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   sample: Schema.optionalKey(Schema.NullOr(JobSample)),
   /** Why the job is on hold, so it can't be started; null (or absent) when it is not. */
   hold: Schema.optionalKey(Schema.NullOr(JobHold)),
+  /** The job is rush. */
+  rush: Schema.optionalKey(Schema.Boolean),
   /** The job's earlier operation still to do, if any. */
   previousMachineCode: Schema.NullOr(Schema.String),
   /**

@@ -8,17 +8,17 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { shipmentDueOn } from "../sales/deliveries.ts";
+import { shipmentPromisedOn } from "../sales/deliveries.ts";
 
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(DespatchHistoryLine));
 const decodeTiming = Schema.decodeUnknownEffect(Schema.Array(DespatchTimingCounts));
 
-/** When the line was due (docs/sales.md, "Call-offs"). */
-const DUE_ON = shipmentDueOn("sol", "co");
+/** When the line was first promised, whatever it was moved to since (docs/sales.md, "Moved dates"). */
+const DUE_ON = shipmentPromisedOn("sol", "co");
 
 /**
  * The despatch history line by line (SOPe018): what went, against which order and PO, when it
- * was due, and whether it went early, on time or late (despatch date against due date).
+ * was promised, and whether it went early, on time or late (despatch date against that day).
  */
 export class DespatchHistory extends Context.Service<
   DespatchHistory,

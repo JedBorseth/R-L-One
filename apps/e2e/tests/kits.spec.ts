@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf, squashed } from "./pdf-text.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -292,6 +293,14 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   await page.goto(`/production/${kitWoNo}`);
   await expect(foamRow.getByRole("link", { name: /^PO \d+$/ })).toBeVisible();
   await expect(foamRow).toContainText("0/200 in");
+
+  // Its job sheet lists what goes into each kit, and where it comes from.
+  await page.goto(`/production/${kitWoNo}/print`);
+  const sheet = squashed((await downloadPdf(page)).text);
+  // The sheet prints its headings in capitals.
+  expect(sheet).toContain(squashed("KIT COMPONENTS"));
+  expect(sheet).toContain(squashed(partNo));
+  expect(sheet).toMatch(/PO\d+/);
 });
 
 test("proposes a kit's bought-in part on its minimum order, overs and set-up", async ({

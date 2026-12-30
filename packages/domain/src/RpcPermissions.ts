@@ -270,6 +270,7 @@ export const RPC_PERMISSIONS = {
   // checked in the handler.
   previewOrderLineAmendment: "orders.edit",
   amendOrderLine: "orders.edit",
+  recordCustomerTold: ["orders.edit", "despatch.edit", "production.edit"],
   // Call-off schedules: delivery instalments of an order line.
   listCallOffs: "orders.view",
   setCallOffs: "orders.edit",

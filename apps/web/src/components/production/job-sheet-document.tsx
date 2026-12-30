@@ -15,7 +15,12 @@ import type { ReactNode } from "react";
 import { ItemFlags } from "@/components/item-flags";
 import { Barcode, PrintSheet, SectionHeading } from "@/components/print/print-page";
 import { DocketDrawings, InnerSleeveDrawings } from "@/components/production/docket-drawings";
-import { boardLiner, docketTitle, glueTabOnLength } from "@/components/production/docket-facts";
+import {
+  boardLiner,
+  componentSource,
+  docketTitle,
+  glueTabOnLength,
+} from "@/components/production/docket-facts";
 import {
   type LaminatedInner,
   laminatedInner,
@@ -158,6 +163,7 @@ function DocketPage({
         </>
       )}
       {inner && <LaminatedBand side="outer" inner={inner} />}
+      {sheet.kitOf && <KitPartBand kit={sheet.kitOf} />}
 
       <Box>
         <div className="flex items-baseline justify-between gap-3">
@@ -181,6 +187,12 @@ function DocketPage({
       </Box>
 
       <Notes sheet={sheet} />
+
+      {sheet.kitComponents && sheet.kitComponents.length > 0 && (
+        <Box title="Kit components">
+          <KitComponents components={sheet.kitComponents} />
+        </Box>
+      )}
 
       <Box title={docket === "labour" ? "Steps" : inner ? "Outer route" : "Machine route"}>
         <RouteTable operations={outerOperations(sheet)} />
@@ -336,6 +348,7 @@ function DocketHeader({
       <header className="flex items-center justify-between gap-4 border-b-2 border-foreground pb-1.5">
         <div className="min-w-0">
           <div className="text-2xl leading-tight font-bold tracking-[0.06em] uppercase">
+            {sheet.rush && "Rush · "}
             {title}
             {sheet.sample && ` · ${sampleText(sheet.sample)}`}
           </div>
@@ -932,6 +945,50 @@ function Row({ label, children }: { readonly label: string; readonly children: R
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="font-medium tabular">{children}</dd>
     </div>
+  );
+}
+
+/** KIT PART under a component's heading: the kit it goes into and when that is due. */
+function KitPartBand({ kit }: { readonly kit: NonNullable<JobSheet["kitOf"]> }) {
+  return (
+    <Band label="Kit part" note={`Goes into ${kit.description || kit.partNo}.`}>
+      <BandFact label="Kit job">{kit.woNo}</BandFact>
+      <BandFact label="Kit">{kit.partNo}</BandFact>
+      <BandFact label="Kits">{formatInteger(kit.quantity)}</BandFact>
+      <BandFact label="Kit due">{formatDate(kit.dueOn)}</BandFact>
+    </Band>
+  );
+}
+
+/** What goes into each kit, how many the job needs, and where they come from. */
+function KitComponents({
+  components,
+}: {
+  readonly components: NonNullable<JobSheet["kitComponents"]>;
+}) {
+  return (
+    <table className="w-full text-[11.5px]" aria-label="Kit components">
+      <thead className="text-muted-foreground text-left">
+        <tr>
+          <th className="font-medium">Component</th>
+          <th className="font-medium">Description</th>
+          <th className="text-right font-medium">Per kit</th>
+          <th className="text-right font-medium">Needed</th>
+          <th className="pl-4 font-medium">From</th>
+        </tr>
+      </thead>
+      <tbody>
+        {components.map((c) => (
+          <tr key={c.partNo} className="border-t">
+            <td className="font-mono font-medium">{c.partNo}</td>
+            <td>{c.description || "—"}</td>
+            <td className="text-right tabular">{formatNumber(c.qtyPerKit)}</td>
+            <td className="text-right tabular">{formatNumber(c.requiredQty)}</td>
+            <td className="pl-4">{componentSource(c)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

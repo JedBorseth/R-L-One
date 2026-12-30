@@ -60,6 +60,8 @@ export const orderInvoicesQuery = (orderNo: number) =>
     { reactivityKeys: [salesOrdersKey] },
   );
 
+/** The customer has been told of the date an order line, or its call-off, moved to. */
+export const recordCustomerToldAtom = RlOneClient.mutation("recordCustomerTold");
 export const cancelOrderLineAtom = RlOneClient.mutation("cancelOrderLine");
 
 /** Cancels every open line of an order, all or none. */

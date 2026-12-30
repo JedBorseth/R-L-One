@@ -49,10 +49,15 @@ Every row that matches is listed. Print list and Export CSV wait until all have 
 ## Reschedule lines
 
 1. Tick the lines the customer moved.
-2. In the bar at the bottom, set **New due date** and click **Reschedule**.
+2. In the bar at the bottom, set **New due date**. When it is later for any line, pick **Why it
+   moves** and tick **Customer told** if they know. Click **Reschedule**.
 3. RL One says "… lines rescheduled to …". When some of them are planned on a delivery trip
    it adds how many, and that they stay on it: move them on the
    [delivery schedule](plan-an-order-line-onto-a-trip.md) if the trip's day no longer suits.
+
+On-time shipping still counts from the day first promised, unless you pick **Customer asked** or
+**Date was entered wrong**. The order line and the job show what was promised and whether the
+customer was told, with **Mark told** for later.
 
 ## Note an order
 

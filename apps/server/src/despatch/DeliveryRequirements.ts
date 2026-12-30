@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { promisedAfter, recordMove } from "../sales/dateMoves.ts";
 import { OrderLineAmendments } from "../sales/OrderLineAmendments.ts";
 import { actorId } from "../shared/Actor.ts";
 
@@ -19,7 +20,7 @@ const decodeLines = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, orderNo: Schema.Int, status: Schema.String })),
 );
 const decodeCallOffs = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, lineId: Schema.Int })),
+  Schema.Array(Schema.Struct({ id: Schema.Int, lineId: Schema.Int, dueOn: Schema.String })),
 );
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
@@ -84,7 +85,8 @@ export class DeliveryRequirements extends Context.Service<
               callOffIds.length === 0
                 ? []
                 : yield* sql`
-                    SELECT id, sales_order_line_id AS "lineId" FROM sales_order_call_offs
+                    SELECT id, sales_order_line_id AS "lineId", due_on::text AS "dueOn"
+                    FROM sales_order_call_offs
                     WHERE id IN ${sql.in(callOffIds)}
                     FOR UPDATE
                   `.pipe(Effect.flatMap(decodeCallOffs), Effect.orDie);
@@ -100,7 +102,11 @@ export class DeliveryRequirements extends Context.Service<
                   .apply(target.salesOrderLineId, {
                     dueOn: input.dueOn,
                     lenient: true,
-                    note: "Rescheduled from delivery requirements",
+                    dueReason: input.reason,
+                    customerTold: input.customerTold,
+                    note:
+                      input.note?.trim() ||
+                      (input.reason === undefined ? "Rescheduled from delivery requirements" : ""),
                   })
                   // Only changing PO lines needs a permission, and a new date changes none.
                   .pipe(Effect.catchTag("Forbidden", Effect.die));
@@ -111,10 +117,23 @@ export class DeliveryRequirements extends Context.Service<
                     message: `Call-off ${target.callOffId} is not on order line ${target.salesOrderLineId}`,
                   });
                 }
-                yield* sql`
-                  UPDATE sales_order_call_offs SET due_on = ${input.dueOn}::date
-                  WHERE id = ${callOff.id}
-                `.pipe(Effect.orDie);
+                if (callOff.dueOn !== input.dueOn) {
+                  yield* sql`
+                    UPDATE sales_order_call_offs
+                    SET due_on = ${input.dueOn}::date,
+                        promised_on = ${promisedAfter(sql, input.dueOn, input.reason)}
+                    WHERE id = ${callOff.id}
+                  `.pipe(Effect.orDie);
+                  yield* recordMove(sql, {
+                    lineId: callOff.lineId,
+                    callOffId: callOff.id,
+                    from: callOff.dueOn,
+                    to: input.dueOn,
+                    reason: input.reason,
+                    note: input.note,
+                    customerTold: input.customerTold,
+                  });
+                }
                 renumber.add(callOff.lineId);
               }
               moved += 1;

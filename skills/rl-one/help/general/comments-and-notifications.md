@@ -71,7 +71,7 @@ it, or **Stop** to stop watching it.
 1. Click the bell, then the gear (**Notification settings**).
 2. Each row is one kind of news: **Mentions**, **Replies**, **Comments on records you watch**,
    **Changes to records you watch**, **Follow-ups given to you**, **Follow-ups due**,
-   **Problems** (on the shop floor, and with deliveries) and **Quote approvals**. Switch
+   **Problems** (on the shop floor, and with deliveries), **New jobs** and **Quote approvals**. Switch
    **Bell** and **Push** on or off; each click saves. Push is your phone and computer, and needs
    Bell on.
 3. Under **Watch records automatically when I…**, choose to watch every quote, sales order and
@@ -127,6 +127,9 @@ Edge show an install button in the address bar.
   kind you are set to hear about (Setup → Machines): "Problem reported on Job 1234 · AOL".
   Opening it takes you to the problem to answer. See
   [Report a problem from the shop floor](../production/floor-problems.md).
+- **New jobs** reach the bell of staff with the Production / Planning role when somebody else
+  enters an order, converts a quote or raises a stock job: "Job 1001", or "3 jobs" for several
+  raised together. Push is off until you turn it on.
 - **Quote approvals** reach the bell without watching the quote: approvers hear when one is
   submitted to them, and each working morning of those still waiting; its author hears when it is
   approved, sent back or rejected. See

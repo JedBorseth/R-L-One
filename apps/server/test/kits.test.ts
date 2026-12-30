@@ -228,6 +228,21 @@ layer(TestLive)("kit RPCs", (it) => {
       expect(job.kitWoNo).toBe(kitWoNo);
       expect((yield* kits.getKitProgress({ woNo: boxJob }))!.woNo).toBe(kitWoNo);
 
+      // The kit's docket lists what goes in it and where from; a component's names its kit.
+      const kitSheet = yield* production.getJobSheet({ woNo: kitWoNo });
+      expect(kitSheet.kitOf).toBeNull();
+      expect(kitSheet.kitComponents).toMatchObject([
+        { qtyPerKit: 1, requiredQty: 500, onHandQty: 300, woNos: [boxJob], poNos: [] },
+        { qtyPerKit: 2, requiredQty: 1000, onHandQty: 0, woNos: [partitionJob], poNos: [] },
+      ]);
+      const boxSheet = yield* production.getJobSheet({ woNo: boxJob });
+      expect(boxSheet.kitComponents).toEqual([]);
+      expect(boxSheet.kitOf).toMatchObject({ woNo: kitWoNo, quantity: 500, dueOn: "2033-04-01" });
+      // A component is rush when its kit is, whichever job says so.
+      yield* production.updateWorksOrder({ woNo: boxJob, rush: true });
+      expect((yield* production.getWorksOrder({ woNo: partitionJob })).rush).toBe(true);
+      expect((yield* production.getWorksOrder({ woNo: kitWoNo })).rush).toBe(true);
+
       // Kits reach stock only by assembling them, and only from components on hand.
       const direct = yield* production
         .bookToStock({ woNo: kitWoNo, quantity: 10 })

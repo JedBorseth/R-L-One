@@ -29,6 +29,7 @@ import { BoardOveragePct } from "./Company.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard, JobBoardState } from "./JobBoard.ts";
 import { docketTypes } from "./literals.ts";
+import { OrderDateMove } from "./OrderDates.ts";
 import { SpecPartition } from "./PartitionPieces.ts";
 import { BoardOnOrder, CancelLineBoardPo } from "./SalesOrder.ts";
 import { JobSample, SpecRoutePiece } from "./Spec.ts";
@@ -291,6 +292,8 @@ const WorksOrderSummaryFields = {
   sample: Schema.NullOr(JobSample),
   /** Why the job is on hold; null (or absent) when it is not. */
   hold: Schema.optionalKey(Schema.NullOr(JobHold)),
+  /** Rush: its order line is, its kit is, or it was marked itself. */
+  rush: Schema.optionalKey(Schema.Boolean),
   orderNo: Schema.NullOr(Schema.Int),
   /** The line's customer PO, or the order's; empty with neither. */
   customerPo: Schema.String,
@@ -405,6 +408,13 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
    * Until the sheet is printed again (`jobSheetPrintedAt` null) it needs a reprint.
    */
   jobSheetVoidNote: Schema.String,
+  /**
+   * The order line a new due date for the job would move (`rescheduleDeliveries`); null for a
+   * job with none, or whose line has call-offs, each with a date of its own.
+   */
+  movableLineId: Schema.optionalKey(Schema.NullOr(RowId)),
+  /** Set when a delivery of its order line is due later than we first promised. */
+  dateMove: Schema.optionalKey(Schema.NullOr(OrderDateMove)),
   /** The board sheet, sixteenths of an inch; null when the spec does not say. */
   sheetWidth16ths: Schema.NullOr(Schema.Int),
   sheetLength16ths: Schema.NullOr(Schema.Int),
@@ -644,6 +654,24 @@ export class JobSheetDocument extends Schema.Class<JobSheetDocument>("JobSheetDo
   notes: Schema.String,
 }) {}
 
+/** One component of a kit, as the kit's job sheet lists it. */
+export const JobSheetKitComponent = Schema.Struct({
+  partNo: Schema.String,
+  description: Schema.String,
+  qtyPerKit: Schema.Number,
+  /** For every kit the job makes. */
+  requiredQty: Schema.Number,
+  boughtIn: Schema.Boolean,
+  /** The jobs making it for this kit. */
+  woNos: Schema.Array(Schema.Int),
+  /** Purchase orders it is bought on for this kit. */
+  poNos: Schema.Array(Schema.Int),
+  /** Held in stock for the kit now, and where. */
+  onHandQty: Schema.Number,
+  locations: Schema.Array(Schema.String),
+});
+export type JobSheetKitComponent = typeof JobSheetKitComponent.Type;
+
 /** Everything the job sheet prints for one works order. */
 export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   woNo: Schema.Int,
@@ -703,6 +731,23 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   exactQty: Schema.Boolean,
   disposablePallets: Schema.Boolean,
   vOnFlats: Schema.Boolean,
+  /** Printed beside the title. */
+  rush: Schema.optionalKey(Schema.Boolean),
+  /** A kit's components, in the kit's order; empty for any other job. */
+  kitComponents: Schema.optionalKey(Schema.Array(JobSheetKitComponent)),
+  /** The kit a component's job is for; null for any other job. */
+  kitOf: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({
+        woNo: Schema.Int,
+        partNo: Schema.String,
+        description: Schema.String,
+        /** Kits the kit job makes. */
+        quantity: Schema.Number,
+        dueOn: IsoDate,
+      }),
+    ),
+  ),
   customerCode: Schema.NullOr(AccountCode),
   customerName: Schema.NullOr(Schema.String),
   invoiceAddress: Schema.NullOr(PrintedAddress),
@@ -854,6 +899,8 @@ const PreviousOperationFields = {
   sample: Schema.optionalKey(Schema.NullOr(JobSample)),
   /** Why the job is on hold; null (or absent) when it is not. */
   hold: Schema.optionalKey(Schema.NullOr(JobHold)),
+  /** Rush: its order line is, its kit is, or it was marked itself. */
+  rush: Schema.optionalKey(Schema.Boolean),
 };
 
 /**
@@ -1211,6 +1258,8 @@ export class MachineJob extends Schema.Class<MachineJob>("MachineJob")({
   sample: Schema.optionalKey(Schema.NullOr(JobSample)),
   /** Why the job is on hold; null (or absent) when it is not. */
   hold: Schema.optionalKey(Schema.NullOr(JobHold)),
+  /** Rush: its order line is, its kit is, or it was marked itself. */
+  rush: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 export const MachineJobsInput = Schema.Struct({
@@ -1293,6 +1342,11 @@ export type CreateStockWorksOrderInput = typeof CreateStockWorksOrderInput.Type;
 
 export const UpdateWorksOrderInput = Schema.Struct({
   woNo: PositiveInt,
+  /**
+   * Mark the job rush, or not any more. A job for an order marks its order line, and a kit's
+   * component its kit, so they always agree.
+   */
+  rush: Schema.optionalKey(Schema.Boolean),
   jobNotes: Schema.optionalKey(Schema.String),
   specialRequirements: Schema.optionalKey(Schema.String),
   /** Also the planned quantity of operations not yet complete. */

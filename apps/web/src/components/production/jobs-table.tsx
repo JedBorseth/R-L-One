@@ -7,6 +7,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { ItemFlags } from "@/components/item-flags";
 import { OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
+import { RushBadge } from "@/components/rush";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   StarButton,
@@ -148,7 +149,12 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
-    cell: (info) => <WorksOrderStatusBadge status={info.getValue()} />,
+    cell: (info) => (
+      <span className="inline-flex items-center gap-1.5">
+        <WorksOrderStatusBadge status={info.getValue()} />
+        <RushBadge rush={info.row.original.rush} />
+      </span>
+    ),
     meta: { label: "Status" },
   }),
   columnHelper.display({

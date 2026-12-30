@@ -13,6 +13,8 @@ interface JobSheetsSearch {
   /** Comma-separated job numbers, in print order. */
   readonly wos?: string;
   readonly docket?: DocketType;
+  /** Print only the jobs whose own docket is this one. */
+  readonly only?: DocketType;
 }
 
 export const Route = createFileRoute("/_staff/production/print")({
@@ -21,13 +23,14 @@ export const Route = createFileRoute("/_staff/production/print")({
     return {
       ...(wos.length > 0 ? { wos: wos.join(",") } : {}),
       ...(isDocketType(search.docket) ? { docket: search.docket } : {}),
+      ...(isDocketType(search.only) ? { only: search.only } : {}),
     };
   },
   component: JobSheetsPrintPage,
 });
 
 function JobSheetsPrintPage() {
-  const { wos, docket } = Route.useSearch();
+  const { wos, docket, only } = Route.useSearch();
   const navigate = Route.useNavigate();
   const woNos = parseWoNos(wos);
   if (woNos.length === 0) {
@@ -51,9 +54,16 @@ function JobSheetsPrintPage() {
       <JobSheetsPrint
         woNos={woNos}
         docket={docket}
+        only={only}
         onDocketChange={(next) =>
           void navigate({
-            search: { ...(wos ? { wos } : {}), ...(next ? { docket: next } : {}) },
+            search: ({ docket: _, ...rest }) => ({ ...rest, ...(next ? { docket: next } : {}) }),
+            replace: true,
+          })
+        }
+        onOnlyChange={(next) =>
+          void navigate({
+            search: ({ only: _, ...rest }) => ({ ...rest, ...(next ? { only: next } : {}) }),
             replace: true,
           })
         }

@@ -56,6 +56,8 @@ export interface PlanItem {
   readonly sample?: JobSample | null | undefined;
   /** Why the job is on hold; null or absent when it is not. */
   readonly hold?: JobHold | null | undefined;
+  /** The job is rush. */
+  readonly rush?: boolean | undefined;
   /** Blanks per hour the step is planned at; 0 when none is set. */
   readonly runSpeed?: number | undefined;
   /** The job's board sheet; null when the spec does not say. */
@@ -157,6 +159,7 @@ export const fromScheduled = (op: ScheduledOperation): PlanItem => ({
   previousPlannedOn: op.previousPlannedOn,
   sample: op.sample,
   hold: op.hold,
+  rush: op.rush,
   runSpeed: op.runSpeed,
   step: op.step,
   sheet: sheetOf(op),
@@ -194,6 +197,7 @@ export const fromUnplanned = (op: UnplannedOperation): PlanItem => ({
   previousPlannedOn: op.previousPlannedOn,
   sample: op.sample,
   hold: op.hold,
+  rush: op.rush,
   runSpeed: op.runSpeed,
   step: op.step,
   sheet: sheetOf(op),

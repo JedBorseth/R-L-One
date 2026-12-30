@@ -255,3 +255,40 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   await expect.poll(() => printCount(page)).toBeGreaterThan(1);
   await expect(page.getByRole("link", { name: "Back to the machine" })).toBeVisible();
 });
+
+test("returns board left over at the machine to stock", async ({ page, request }) => {
+  const code = testCode();
+  const material = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `${code}B`,
+    description: "ZZ return board",
+  });
+  const sheet = await rpc<{ id: number }>(request, "createPart", {
+    kind: "board",
+    materialId: material.id,
+    deckle16ths: 480,
+    chop16ths: 960,
+    sheetCost: 1.25,
+  });
+  await rpc(request, "adjustStock", {
+    partId: sheet.id,
+    quantityDelta: 600,
+    reasonText: "ZZ e2e board",
+    confirmSharedStock: true,
+  });
+  const { woNo, machineCode } = await newJob(request, { stockBoardPartId: sheet.id });
+  await planToday(request, await firstOperation(request, woNo));
+  await rpc(request, "issueMaterial", { woNo, partId: sheet.id, quantity: 200 });
+
+  await page.goto(`/floor?machine=${machineCode}`);
+  await openJob(page, woNo);
+  await page.getByRole("button", { name: "Return board" }).click();
+  const dialog = page.getByRole("dialog", { name: "Return to stock" });
+  await dialog.getByLabel("Sheets returned").fill("50");
+  await dialog.getByRole("button", { name: "Return to stock" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const { materialIssues } = await rpc<{
+    materialIssues: ReadonlyArray<{ returnableQty: number }>;
+  }>(request, "getWorksOrder", { woNo });
+  expect(materialIssues).toContainEqual(expect.objectContaining({ returnableQty: 150 }));
+});

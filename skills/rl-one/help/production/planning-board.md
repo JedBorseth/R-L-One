@@ -45,6 +45,8 @@ Planning, Manager, Admin) to move anything. Old links to the machine schedule op
 - The **Drawer** at the side: **Unscheduled** steps and the week's **Crew**.
 - Under the board: **At risk**, when there are any: jobs that **will be late** (their last step is
   planned after the due date) and jobs **already late**, with where each is and by how many days.
+  Click a job's **due date** to give its order line a new one, with why. **Later than promised** lists jobs
+  already given a later date, and which customers still have to be told.
   It is the same list Claude gives when asked what needs attention, and is on the dashboard too.
 - Then **Jobs with no route** (they can't go on the board until they have steps)
   and **Outwork** (work with suppliers, still to order first).

@@ -19,6 +19,7 @@ import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/component
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
+import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
 import { Page, Section } from "@/components/page";
 import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { QueryView } from "@/components/query-view";
@@ -51,7 +52,7 @@ import { date, dateTime, formatDate, money, qty, todayIso } from "@/lib/format";
 import { everyRow, wholeListAtom } from "@/lib/paged-list";
 import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
-import { despatchKey } from "@/rpc/despatch";
+import { despatchKey, rescheduleDeliveriesAtom } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
 
 const requirementsSearch = searchParams({
@@ -79,7 +80,6 @@ export const Route = createFileRoute("/_staff/despatch/requirements")({
 });
 
 const keys = { reactivityKeys: [despatchKey] };
-const rescheduleAtom = RlOneClient.mutation("rescheduleDeliveries");
 const addNoteAtom = RlOneClient.mutation("addOrderNote");
 const notesAtom = (orderNo: number) =>
   RlOneClient.query("listOrderNotes", { orderNo }, { ...keys, timeToLive: "1 minute" });
@@ -542,13 +542,20 @@ function RescheduleBar({
   rows: ReadonlyArray<DespatchableLine>;
   onDone: () => void;
 }) {
-  const reschedule = useAtomSet(rescheduleAtom, { mode: "promiseExit" });
+  const reschedule = useAtomSet(rescheduleDeliveriesAtom, { mode: "promiseExit" });
   const [dueOn, setDueOn] = useState("");
+  const [answer, setAnswer] = useState(NO_ANSWER);
   const [busy, setBusy] = useState(false);
   const id = useId();
+  // Later than somebody was promised: say why, and whether they know.
+  const later = dueOn !== "" && rows.some((r) => dueOn > r.dueOn);
   const submit = async () => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dueOn)) {
       toast.error("Pick the new due date");
+      return;
+    }
+    if (later && answer.reason === null) {
+      toast.error("Pick why it moves");
       return;
     }
     setBusy(true);
@@ -559,6 +566,9 @@ function RescheduleBar({
           salesOrderLineId: r.salesOrderLineId,
           ...(r.callOffId === null ? {} : { callOffId: r.callOffId }),
         })),
+        ...(later && answer.reason !== null
+          ? { reason: answer.reason, customerTold: answer.told }
+          : {}),
       },
       reactivityKeys: [despatchKey],
     });
@@ -599,6 +609,7 @@ function RescheduleBar({
           value={dueOn}
           onChange={(e) => setDueOn(e.target.value)}
         />
+        {later && <MoveReasonFields value={answer} onChange={setAnswer} />}
         <Button variant="ghost" size="sm" onClick={onDone} aria-label="Clear selection">
           <XIcon />
           Clear

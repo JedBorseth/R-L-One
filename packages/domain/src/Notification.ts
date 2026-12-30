@@ -17,7 +17,8 @@ import { RowId, ValidationFailed } from "./Common.ts";
  * won, an order cancelled); somebody else gave them a CRM follow-up (`assigned`); or one of
  * their follow-ups is due (`due`, the morning reminder RL One sends itself); or a shop floor
  * tablet reported a problem of a kind they are set to hear about (`problem`, docs/floor-problems.md);
- * or a quote waits for their approval, or theirs was answered (`approval`).
+ * or a quote waits for their approval, or theirs was answered (`approval`); or somebody raised a
+ * job, for Production staff (`newJob`).
  */
 export const NOTIFICATION_KINDS = [
   "mention",
@@ -28,6 +29,7 @@ export const NOTIFICATION_KINDS = [
   "due",
   "problem",
   "approval",
+  "newJob",
 ] as const;
 export const NotificationKind = Schema.Literals(NOTIFICATION_KINDS);
 export type NotificationKind = typeof NotificationKind.Type;
@@ -38,7 +40,8 @@ export type NotificationChannels = typeof NotificationChannels.Type;
 
 /**
  * What someone is notified about, which each person sets for themselves. The defaults
- * (`DEFAULT_NOTIFICATION_SETTINGS`) are everything on and nothing watched automatically.
+ * (`DEFAULT_NOTIFICATION_SETTINGS`) are everything on but the push for new jobs, and nothing
+ * watched automatically.
  */
 export const NotificationSettings = Schema.Struct({
   /** Always on in the bell, so nobody misses being asked something: only its push turns off. */
@@ -50,6 +53,7 @@ export const NotificationSettings = Schema.Struct({
   due: NotificationChannels,
   problem: NotificationChannels,
   approval: NotificationChannels,
+  newJob: NotificationChannels,
   /** Watch each quote, sales order and item they create. */
   autoWatchCreate: Schema.Boolean,
   /** Watch each record they comment on. */
@@ -69,6 +73,8 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   due: both,
   problem: both,
   approval: both,
+  // Many a day: on the bell, and on a phone for whoever wants it.
+  newJob: { bell: true, push: false },
   autoWatchCreate: false,
   autoWatchComment: false,
   autoWatchCustomers: false,
@@ -84,6 +90,7 @@ export const NotificationSettingsPatch = Schema.Struct({
   due: Schema.optionalKey(NotificationChannels),
   problem: Schema.optionalKey(NotificationChannels),
   approval: Schema.optionalKey(NotificationChannels),
+  newJob: Schema.optionalKey(NotificationChannels),
   autoWatchCreate: Schema.optionalKey(Schema.Boolean),
   autoWatchComment: Schema.optionalKey(Schema.Boolean),
   autoWatchCustomers: Schema.optionalKey(Schema.Boolean),

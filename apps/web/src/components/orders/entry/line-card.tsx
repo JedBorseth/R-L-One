@@ -593,6 +593,16 @@ function LineOptions({
           />
         </Labelled>
       </div>
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id={`${id}-rush`}
+          checked={line.rush}
+          onCheckedChange={(checked) => onChange({ rush: checked === true })}
+        />
+        <Label htmlFor={`${id}-rush`} className="font-normal">
+          Rush
+        </Label>
+      </div>
       {item.kit && makes && (
         <div className="flex items-center gap-2">
           <Checkbox

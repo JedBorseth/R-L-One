@@ -223,8 +223,12 @@ export class CallOffRepo extends Context.Service<
                 })}
               `.pipe(Effect.orDie);
             } else {
+              // The schedule is the customer's releases: a date changed here is a new promise.
               yield* sql`
-                UPDATE sales_order_call_offs SET ${sql.update(values)} WHERE id = ${callOff.id}
+                UPDATE sales_order_call_offs
+                SET ${sql.update(values)},
+                    promised_on = CASE WHEN due_on = ${callOff.dueOn}::date THEN promised_on END
+                WHERE id = ${callOff.id}
               `.pipe(Effect.orDie);
             }
           }

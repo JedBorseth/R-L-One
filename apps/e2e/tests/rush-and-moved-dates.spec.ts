@@ -1,0 +1,80 @@
+import { expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
+import { downloadPdf, squashed } from "./pdf-text.ts";
+import { newJob } from "./print-helpers.ts";
+
+/**
+ * A job marked rush says so wherever it is worked on, and a date we move keeps the day first
+ * promised with why and whether the customer knows. Made-up ZZ data only.
+ */
+test.use({ storageState: STAFF_STATE });
+
+/** Another screen's change can take a moment to arrive. */
+const CATCH_UP = { timeout: 30_000 };
+
+test("a job marked rush shows it on its order, the plan and its job sheet", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const { woNo, orderNo } = await newJob(request);
+
+  await page.goto(`/production/${woNo}`);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Mark as rush" }).click();
+  await expect(page.getByText(`Job ${woNo} is rush`)).toBeVisible();
+
+  await page.goto(`/orders/${orderNo}`);
+  const line = page.getByRole("row").filter({ hasText: "ZZ printed carton" });
+  await expect(line).toContainText("Rush", CATCH_UP);
+
+  await page.goto("/planning?layout=calendar");
+  const drawer = page.getByRole("complementary", { name: "Planning drawer" });
+  await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));
+  await expect(
+    drawer.getByRole("button", { name: `Unscheduled job ${woNo}`, exact: false }),
+  ).toContainText("Rush", CATCH_UP);
+
+  await page.goto(`/production/${woNo}/print`);
+  // The sheet prints its headings in capitals.
+  expect(squashed((await downloadPdf(page)).text)).toContain(squashed("RUSH · BOX DOCKET"));
+});
+
+test("a date we move keeps the promise, says why, and records telling the customer", async ({
+  page,
+  request,
+}) => {
+  const { woNo, orderNo } = await newJob(request);
+  const promised = businessDaysFromToday(10);
+  const later = businessDaysFromToday(15);
+
+  await page.goto(`/production/${woNo}`);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "New due date" }).click();
+  const dialog = page.getByRole("dialog", { name: "New due date" });
+  await dialog.getByLabel("New due date", { exact: true }).fill(later);
+  const save = dialog.getByRole("button", { name: "Save new date" });
+  await expect(save).toBeDisabled();
+  await dialog.getByRole("combobox", { name: "Why it moves" }).click();
+  await page.getByRole("option", { name: "Board late" }).click();
+  await dialog.getByLabel("Note").fill("ZZ mill down");
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+
+  const notice = page.getByRole("status", { name: "Due date moved" });
+  await expect(notice).toContainText(
+    `Promised ${shownDate(promised)}, now ${shownDate(later)} · Board late · ZZ mill down`,
+    CATCH_UP,
+  );
+  await expect(notice).toContainText("Customer not told");
+
+  // The order line says the same, and telling the customer is recorded once for both.
+  await page.goto(`/orders/${orderNo}`);
+  const moved = page.getByTestId("date-move");
+  await expect(moved).toContainText("Customer not told");
+  await moved.getByRole("button", { name: "Mark told" }).click();
+  await expect(moved).toContainText(`Customer told ${shownDate(businessToday())}`, CATCH_UP);
+  await page.goto(`/production/${woNo}`);
+  await expect(notice).toContainText("Customer told");
+});

@@ -45,6 +45,7 @@ export * from "./Kit.ts";
 export * from "./Lamination.ts";
 export * from "./LastOrder.ts";
 export * from "./Notification.ts";
+export * from "./OrderDates.ts";
 export * from "./OrderEntry.ts";
 export * from "./OrderReport.ts";
 export * from "./Outwork.ts";

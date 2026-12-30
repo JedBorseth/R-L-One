@@ -76,6 +76,8 @@ price choice to make. It shows:
   customer price list …**, **Back to …** after typing a price, and **Roll back** for an
   increase (with `prices.edit`).
 
+- **Rush**: goes before others; shown on the job, the plan, the tablets, the job sheet and the
+  delivery board.
 - **Order type**: Make & sell (the default), Make only, Sell from stock.
 - **Plan date** (empty: the due date), **Line PO** (empty: the order's PO), **Delivery
   reference**, **Description on documents**.

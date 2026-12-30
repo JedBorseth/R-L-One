@@ -67,6 +67,10 @@ const KINDS: { readonly [Kind in NotificationKind]: { label: string; hint: strin
     label: "Quote approvals",
     hint: "A quote waits for your approval (and again each working morning until it's answered); yours is approved, sent back or rejected.",
   },
+  newJob: {
+    label: "New jobs",
+    hint: "Someone raises a job. For staff with the Production / Planning role.",
+  },
 };
 
 /**

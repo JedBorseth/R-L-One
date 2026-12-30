@@ -17,7 +17,12 @@ import type { ReactNode } from "react";
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import { PdfDocument } from "@/components/pdf/kit/page";
 import type { PdfStyle as Style } from "@/components/pdf/kit/theme";
-import { boardLiner, docketTitle, glueTabOnLength } from "@/components/production/docket-facts";
+import {
+  boardLiner,
+  componentSource,
+  docketTitle,
+  glueTabOnLength,
+} from "@/components/production/docket-facts";
 import { sampleText } from "@/components/production/job-sample";
 import {
   type LaminatedInner,
@@ -254,6 +259,7 @@ function DocketPage({
         </>
       )}
       {inner && <LaminatedBand s={s} side="outer" inner={inner} />}
+      {sheet.kitOf && <KitPartBand s={s} kit={sheet.kitOf} />}
 
       <Box s={s}>
         <ProductHeading
@@ -299,6 +305,12 @@ function DocketPage({
       </Box>
 
       <Notes s={s} sheet={sheet} />
+
+      {sheet.kitComponents && sheet.kitComponents.length > 0 && (
+        <Box s={s} title="Kit components">
+          <KitComponents s={s} components={sheet.kitComponents} />
+        </Box>
+      )}
 
       <Box s={s} title={docket === "labour" ? "Steps" : inner ? "Outer route" : "Machine route"}>
         <RouteTable s={s} operations={outerOperations(sheet)} />
@@ -553,6 +565,7 @@ function DocketHeader({
               textTransform: "uppercase",
             }}
           >
+            {sheet.rush ? "Rush · " : ""}
             {title}
             {sheet.sample ? ` · ${sampleText(sheet.sample)}` : ""}
           </Text>
@@ -1385,6 +1398,75 @@ const routeColumns = (operations: JobSheet["operations"]) => {
     qty,
   };
 };
+
+/** KIT PART under a component's heading: the kit it goes into and when that is due. */
+function KitPartBand({
+  s,
+  kit,
+}: {
+  readonly s: Scale;
+  readonly kit: NonNullable<JobSheet["kitOf"]>;
+}) {
+  return (
+    <Band s={s} label="Kit part" note={`Goes into ${timesSign(kit.description || kit.partNo)}.`}>
+      <BandFact s={s} label="Kit job">
+        {String(kit.woNo)}
+      </BandFact>
+      <BandFact s={s} label="Kit">
+        {kit.partNo}
+      </BandFact>
+      <BandFact s={s} label="Kits">
+        {formatInteger(kit.quantity)}
+      </BandFact>
+      <BandFact s={s} label="Kit due">
+        {formatDate(kit.dueOn)}
+      </BandFact>
+    </Band>
+  );
+}
+
+/** What goes into each kit, how many the job needs, and where they come from. */
+function KitComponents({
+  s,
+  components,
+}: {
+  readonly s: Scale;
+  readonly components: NonNullable<JobSheet["kitComponents"]>;
+}) {
+  const row = (
+    key: string,
+    cells: readonly [ReactNode, string, string, string, string],
+    style: Style,
+  ) => (
+    <View key={key} wrap={false} style={{ flexDirection: "row", gap: s(10), ...style }}>
+      <Text style={{ width: s(130) }}>{cells[0]}</Text>
+      <Text style={{ flex: 1 }}>{cells[1]}</Text>
+      <Text style={{ width: s(48), textAlign: "right" }}>{cells[2]}</Text>
+      <Text style={{ width: s(60), textAlign: "right" }}>{cells[3]}</Text>
+      <Text style={{ width: s(190) }}>{cells[4]}</Text>
+    </View>
+  );
+  return (
+    <View style={{ fontSize: s(ROUTE_TEXT) }}>
+      {row("head", ["Component", "Description", "Per kit", "Needed", "From"], { fontWeight: 500 })}
+      {components.map((c) =>
+        row(
+          c.partNo,
+          [
+            <Text key="part" style={{ fontFamily: MONO, fontWeight: 500 }}>
+              {c.partNo}
+            </Text>,
+            timesSign(c.description || "—"),
+            formatNumber(c.qtyPerKit),
+            formatNumber(c.requiredQty),
+            componentSource(c),
+          ],
+          { paddingVertical: s(3), borderTopWidth: s(1), borderTopColor: BORDER },
+        ),
+      )}
+    </View>
+  );
+}
 
 function RouteTable({
   s,

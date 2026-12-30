@@ -18,7 +18,9 @@ an **open** line. Needs `orders.edit` (Sales / CSR, Manager, Admin), the price i
 ## Steps
 
 1. **Quantity**: the new quantity, a whole number. It can't go below what has already been shipped.
-2. **Due date**: the new date.
+2. **Due date**: the new date. When it is later, pick **Why it moves** and tick **Customer told** if
+   they know. **Customer asked** and **Date was entered wrong** make it the new promise; for any
+   other reason, on-time shipping still counts from the day first promised.
 3. **Job**: tick **Change the job quantity to …** and **Move the job's due date to …** for the
    job to follow. Leave unticked to change the line alone.
 4. **Trip**: when the line is planned on a delivery trip and you change its due date, the dialog
@@ -38,6 +40,12 @@ an **open** line. Needs `orders.edit` (Sales / CSR, Manager, Admin), the price i
 7. **Reason** (optional): kept on the line's history.
 8. Press **Save amendment**. "Line n amended" confirms it, with "It was taken off RT-…" when
    the line left its trip.
+
+## A date later than promised
+
+Under the line's due date you see "Promised 03/02/27, now 03/09/27 · Board late" and **Customer not
+told**. Once you have told them, press **Mark told**; it records who and when. RL One doesn't email
+the customer for you.
 
 ## Good to know
 

@@ -22,7 +22,7 @@ or remove panels with **Customize** ([Your dashboard](dashboard.md)).
 | Print board orders | How many board POs wait to be printed or sent on each tab of [Print board orders](../purchasing-stock/print-board-orders.md), Stock board and Job orders; click one to open that tab. Needs `purchasing.edit` | Overview, Purchasing |
 | Supplier on-time | Which suppliers deliver by the due date, worst first, and how long each takes (below) | Overview, Purchasing |
 | Late | Open jobs and order lines past their due date, most overdue first (jobs only on Shop floor) | Overview, Sales, Production, Shop floor, Purchasing |
-| At risk | Jobs that **will be late** (the last step is planned after the due date), so there is time to act, and jobs **already late** with the machine each is at. The same list is under the planning board, and is what Claude gives when asked what needs attention. Needs `production.view` | Overview, Production |
+| At risk | Jobs that **will be late** (the last step is planned after the due date), so there is time to act, and jobs **already late** with the machine each is at. Click a job's **due date** to give it a new one, with why. **Later than promised** lists jobs given a later date than the customer was promised, with **Mark told** for customers who don't know yet. The same list is under the planning board, and is what Claude gives when asked what needs attention. Needs `production.view` | Overview, Production |
 | Orders taken | Orders received today, this week and this month (cancelled left out) and the open order book | Overview, Sales, Quoting |
 | Sales this month, Jobs in production, To issue | Headline figures | Overview (Accounts: sales and to issue) |
 | Net sales | Invoiced goods less credit notes, by month, last 12 months | Overview, Accounts |
@@ -138,7 +138,8 @@ Click a row to open the quote and send it (**Send 4 prices**). **View all** open
 The owner's daily figures, under the work queues:
 
 - **On-time shipping**, this week and this month: deliveries shipped on or before their due date
-  ("3 of 4 on or before due").
+  ("3 of 4 on or before due"). When we moved a date, the day first promised counts, not the new
+  one, unless the customer asked for it or the first date was a mistake.
 - **Downtime** this week, with the top reason and the machine with most down hours.
 - **Quotes won** this week and this month, and their value.
 - **Efficiency**, last seven days: standard hours over hours booked on finished job steps.

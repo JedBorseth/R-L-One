@@ -79,6 +79,8 @@ export const ScheduleRow = Schema.Struct({
    * operation planned after the due date.
    */
   late: Schema.Boolean,
+  /** The order line is rush. */
+  rush: Schema.optionalKey(Schema.Boolean),
   tripNo: Schema.NullOr(Schema.Int),
   tripDate: Schema.NullOr(IsoDate),
   tripStatus: Schema.NullOr(TripStatus),

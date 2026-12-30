@@ -14,6 +14,9 @@ job to the floor.
 
 - One job: open the job → **Print job sheet** (or **Reprint job sheet**).
 - Many jobs: Production → Show **Job sheets to print** → tick jobs → **Print picked** (up to 50).
+  They print **grouped by docket type** (all the box dockets, then laminated, and so on), so each
+  coloured card goes in the printer once. To print one type at a time, pick it under **Dockets
+  to print**, for example **Box dockets (4)**. The choice shows when the jobs have more than one type.
 - From a sales order: click the line → **Print job sheet** (Production / Planning, Manager and
   Admin only). It opens the same print page. Anyone who can see the order can **View job sheet**
   there instead, which opens the docket beside the order and records nothing; see
@@ -74,6 +77,10 @@ straight to the tablet's default printer.
   notes only when there are any, in a black border (the item's internal notes never print).
 - In the footer, bottom right, a small chart of sixteenths as decimals (1/16 = .0625 to
   15/16 = .9375), for reading a tape measure against the docket's decimal inches.
+- **Rush** before the title on a [rush job](job-page.md#rush-jobs).
+- On a **kit**: a **Kit components** table with each component, how many go in a kit, how many the
+  job needs, and where they come from (its job, its PO, or stock with the location). On a
+  component's sheet, a **KIT PART** band names the kit, the kit's job, how many kits and when it is due.
 - On a sample's job, **Sample 1** (its number on the item) beside the title and under **Our
   order**, and the request's notes first in the notes.
 

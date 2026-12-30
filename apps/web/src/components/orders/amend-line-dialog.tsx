@@ -17,6 +17,7 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
+import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
 import { usePurchaseLineChanges } from "@/components/orders/purchase-lines";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -166,6 +167,7 @@ function AmendForm({
   const mayDecide = useAccess().can("prices.edit");
   const canPrice = mayDecide || !priceAwaited;
   const [note, setNote] = useState("");
+  const [move, setMove] = useState(NO_ANSWER);
   const [acceptMinimum, setAcceptMinimum] = useState(false);
   const [pending, setPending] = useState(false);
 
@@ -195,6 +197,8 @@ function AmendForm({
   // The PO quantities on offer were worked out for the quantity typed.
   const previewCurrent = current?.quantity === (quantityValid ? quantity : line.quantity);
   const dueChanged = dueValid && dueOn !== line.dueOn;
+  // Later than the customer was promised: say why, and whether they know.
+  const later = dueChanged && dueOn > line.dueOn;
   // The trip the line is planned on: the preview's, and the order's own while that loads.
   const trip = current ? current.plannedTrip : line.plannedTrip;
   // Only a trip still being planned gives a line back; one that has left keeps it.
@@ -227,6 +231,7 @@ function AmendForm({
   const canSave =
     quantityValid &&
     dueValid &&
+    (!later || move.reason !== null) &&
     priceValid &&
     !belowShipped &&
     !pending &&
@@ -241,6 +246,9 @@ function AmendForm({
         lineId: line.id,
         ...(quantityChanged ? { quantity } : {}),
         ...(dueChanged ? { dueOn: dueOn as IsoDate } : {}),
+        ...(later && move.reason !== null
+          ? { dueReason: move.reason, customerTold: move.told }
+          : {}),
         adjustJobQuantity: adjustJob && (current?.jobQuantityCanFollow ?? false),
         moveJobDue,
         ...(leavesTrip ? { removeFromTrip: true } : {}),
@@ -333,6 +341,16 @@ function AmendForm({
           />
         </div>
       </div>
+
+      {later && (
+        <div className="grid gap-2">
+          <MoveReasonFields value={move} onChange={setMove} />
+          <p className="text-muted-foreground text-xs">
+            Unless the customer asked or the date was wrong, on-time shipping still counts from the
+            day first promised.
+          </p>
+        </div>
+      )}
 
       {line.worksOrderNo !== null && (
         <JobOptions

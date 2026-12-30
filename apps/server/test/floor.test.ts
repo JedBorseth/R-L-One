@@ -908,4 +908,58 @@ layer(
       yield* floor.discardTimer({ timerId: down.id });
     }),
   );
+
+  it.effect("books time stopped for now to whoever ran it, on the day they did", () =>
+    Effect.gen(function* () {
+      const { sql, floor, m1, op, operatorCode, reload, backdate } = yield* newJob();
+      const secondShift = yield* fixtures.referenceCode("operator", zz("OP"));
+      const start = (operator: string) =>
+        floor.startTimer({
+          machineCode: m1,
+          operationId: op(m1),
+          kind: "run",
+          operatorCode: operator,
+        });
+      /** Pretend a held timer ran and stopped `days` days earlier. */
+      const daysAgo = (timerId: number, days: number) =>
+        sql`
+          UPDATE production_timers
+          SET started_at = started_at - make_interval(days => ${days}),
+              stopped_at = stopped_at - make_interval(days => ${days})
+          WHERE id = ${timerId}
+        `.pipe(Effect.orDie);
+      const first = yield* start(operatorCode);
+      yield* backdate(first.id, 180);
+      yield* floor.holdTimer({ timerId: first.id });
+      // The second shift ran some of it yesterday too.
+      const yesterday = yield* start(secondShift);
+      yield* backdate(yesterday.id, 60);
+      yield* floor.holdTimer({ timerId: yesterday.id });
+      yield* daysAgo(yesterday.id, 1);
+
+      const last = yield* start(secondShift);
+      yield* backdate(last.id, 30);
+      const stopped = yield* floor.stopTimer({ timerId: last.id, goodQty: 400 });
+      expect(stopped.booking).toMatchObject({
+        operatorCode: secondShift,
+        goodQty: 400,
+        runHours: 0.5,
+      });
+      const { bookings } = yield* reload();
+      const booked = bookings.map((b) => ({
+        operator: b.operatorCode,
+        on: businessDate(b.bookedAt),
+        hours: b.runHours,
+        good: b.goodQty,
+      }));
+      expect(booked).toHaveLength(3);
+      expect(booked).toEqual(
+        expect.arrayContaining([
+          { operator: operatorCode, on: today, hours: 3, good: 0 },
+          { operator: secondShift, on: daysFrom(today, -1), hours: 1, good: 0 },
+          { operator: secondShift, on: today, hours: 0.5, good: 400 },
+        ]),
+      );
+    }),
+  );
 });

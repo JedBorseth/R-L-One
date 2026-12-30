@@ -55,7 +55,8 @@ its own price list.
    - **Price per pallet** (needs `prices.edit`: Manager, Admin): billed for the pallets each
      shipment uses; 0 for free, blank for no pallet charge;
    - **Flags**: **Exact quantity** (ship no more than ordered: no over/under allowance),
-     **Disposable pallets**, **V on flats**.
+     **Disposable pallets**, **V on flats**, and **Rush** (goes before others: shown on its job,
+     the plan, the tablets, the job sheet and the delivery board; it moves no dates).
 3. Press **Save**.
 
 ## Good to know
