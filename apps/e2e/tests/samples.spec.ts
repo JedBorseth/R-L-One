@@ -305,7 +305,7 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
   const woNo = Number(new URL(page.url()).pathname.split("/").at(-1));
   await page.goto(`/production/${woNo}/print`);
   const docket = squashed((await downloadPdf(page)).text);
-  expect(docket).toContain("·Sample1");
+  expect(docket).toContain("·SAMPLE1");
   expect(docket).toContain(squashed("not for stock. ZZ two plain, two printed"));
 
   // Made like any job: board issued, then its last step booked complete.

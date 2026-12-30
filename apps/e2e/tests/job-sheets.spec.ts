@@ -62,7 +62,8 @@ test("prints a job sheet in inches and millimetres and records the print", async
   await pdfSaying(page, "PAD DOCKET");
   await page.getByRole("combobox", { name: "Docket layout" }).click();
   await page.getByRole("option", { name: "Partition docket" }).click();
-  await pdfSaying(page, "Partition strip");
+  const partition = await pdfSaying(page, "PARTITION DOCKET");
+  expect(squashed(partition.text)).toContain(squashed("Strip (L × H)"));
   await page.getByRole("combobox", { name: "Docket layout" }).click();
   await page.getByRole("option", { name: "Laminated docket" }).click();
   // Laminated without an inner sleeve on the spec: one page, and it says so.
@@ -136,7 +137,9 @@ test("a two-piece box draws one piece and makes two for each box", async ({ page
   const sheet = squashed(pdf.text);
   expect(sheet).toContain(squashed("Pieces per box 2"));
   expect(sheet).toContain(squashed("Pieces to make 2,000"));
-  expect(sheet).toContain(squashed("One piece, printed side up: make 2 for each box"));
+  expect(sheet).toContain(
+    squashed("Each box is 2 of the piece drawn below, glued at the corners."),
+  );
   // Two pieces a box, one up: 1,000 boxes take 2,000 sheets.
   expect(sheet).toContain(squashed("Sheets needed 2,000"));
   // Kraft board says so beside the product and on the board.
@@ -165,7 +168,7 @@ test("a second component's blank and its sheets print on the job sheet", async (
   });
   await page.goto(`/production/${woNo}/print`);
   const band = squashed((await downloadPdf(page)).text);
-  expect(band).toContain(squashed("Component 2"));
+  expect(band).toContain(squashed("COMPONENT 2"));
   expect(band).toContain(squashed("Blank (W × L) 12″ × 20″"));
   expect(band).toContain(squashed("Number out (W × L) 2 × 1"));
   expect(band).toContain(squashed("Sheet (W × L) 24″ × 20″"));
@@ -249,7 +252,7 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
   expect(sheet).toContain(squashed("See the CAD for the print"));
   // The finished box says printed in its caption; the blank is stamped PRINTED.
   expect(sheet).toContain(squashed("Finished box · printed"));
-  expect(sheet).toContain(squashed("Die-cut blank, 0.5″ perimeter all round"));
+  expect(sheet).toContain(squashed(`Die ${spec.dieRef} inside the perimeter`));
   expect(sheet).toContain("PRINTED");
 
   // Before printing, the box drawing can give way to SEE CAD.
