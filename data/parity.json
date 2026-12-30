@@ -2530,10 +2530,11 @@
         "apps/e2e/tests/purchasing-gaps.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts",
         "apps/e2e/tests/supplier-invoices.spec.ts",
-        "apps/e2e/tests/customer-sheets-and-cover.spec.ts"
+        "apps/e2e/tests/customer-sheets-and-cover.spec.ts",
+        "apps/e2e/tests/office-follow-ups.spec.ts"
       ],
       "gaps": [],
-      "notes": "Receive goods stays on a PO whose lines are all complete (the old ITEM ALREADY COMPLETE prompt), each line of the receipt form says the job, order line, customer and item it is for, what was ordered and when it is due, and the Goods received list marks a cancelled receipt. A customer's own sheets for a labour-only job are received on the job's page (not in the old system). A stocked line fills in its pallets from the item's pallet quantity, and a receipt's Load tags print a tag for each (docs/departures.md, \"Goods received are split over the item's pallets\")."
+      "notes": "Receive goods stays on a PO whose lines are all complete (the old ITEM ALREADY COMPLETE prompt), each line of the receipt form says the job, order line, customer and item it is for, what was ordered and when it is due, and the Goods received list marks a cancelled receipt. A customer's own sheets for a labour-only job are received on the job's page (not in the old system). A stocked line fills in its pallets from the item's pallet quantity, and a receipt's Load tags print a tag for each (docs/departures.md, \"Goods received are split over the item's pallets\"). A receipt of goods the supplier took straight to the customer is recorded, and cancelled with a reason, by the Order desk as well as whoever receives goods (docs/departures.md, \"A drop-shipped PO is received without stock\")."
     },
     "PCKt025": {
       "area": "purchasing",

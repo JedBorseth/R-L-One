@@ -1533,8 +1533,10 @@ customer.
 (`receiveGoods` with `directToCustomer`). The receipt closes the lines and is there for the
 supplier's invoice to be matched to, but makes no pallets and values no stock. The BOL's page offers
 it while the PO is still open. It is refused on a PO that delivers to us. As it adds no stock, whoever
-keeps the PO (`purchasing.edit`, so the Order desk) may record it as well as whoever receives goods. How supplier invoices are
-matched is unchanged and stays with the owner (questionnaire A5).
+keeps the PO (`purchasing.edit`, so the Order desk) may record it as well as whoever receives goods,
+and cancel it with a reason (required for this kind of receipt only). Any other receipt is cancelled
+by whoever receives goods. How supplier invoices are matched is unchanged and stays with the owner
+(questionnaire A5).
 
 Why: the audit of 2026-12-29 found drop-shipped POs either left on the late list or closed "short",
 which asked the buyer to chase goods the customer already had. Migration

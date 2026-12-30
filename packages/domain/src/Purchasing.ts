@@ -1908,11 +1908,12 @@ export class PurchasingRpcs extends RpcGroup.make(
    * reopen), the pallets it made are emptied and its supplier follow-ups cleared; on outwork
    * the job step it booked is taken back and reopened. Refused when any of its stock has been
    * issued, moved, allocated or adjusted, or when its job has been completed or closed.
+   * A receipt of goods delivered straight to the customer needs a reason.
    */
   Rpc.make("cancelGoodsReceipt", {
     payload: { grnNo: PositiveInt, reason: Schema.optionalKey(Schema.String) },
     success: GoodsReceipt,
-    error: Schema.Union([NotFound, InvalidState]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /** The rolls a won chipboard partition or sheeter quote, or its spec, needs. */
   Rpc.make("rollNeeds", {

@@ -185,6 +185,59 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, OrderStatusHandlers)), { timeout: 30
       }),
     );
 
+    it.effect("lets the order desk cancel a receipt of goods the customer has, saying why", () =>
+      Effect.gen(function* () {
+        const client = yield* makeClient;
+        const desk = asRoles(["orderdesk"]);
+        const { poNo, poLineId, supplierCode } = yield* boughtFor(
+          yield* orderLine("2033-04-01"),
+          "customer",
+          "2033-03-28",
+        );
+        const lines = [{ poLineId, quantity: 100 }] as const;
+        const record = client.receiveGoods({ poNo, directToCustomer: true, lines }).pipe(desk);
+        const { grnNo } = yield* record;
+
+        const unexplained = client.cancelGoodsReceipt({ grnNo, reason: "  " });
+        expect((yield* unexplained.pipe(desk, Effect.flip))._tag).toBe("ValidationFailed");
+        const reason = "ZZ the truck never came";
+        yield* client.cancelGoodsReceipt({ grnNo, reason }).pipe(desk);
+        const po = yield* client.getPurchaseOrder({ poNo });
+        expect(po.lines[0]).toMatchObject({ receivedQty: 0, status: "open" });
+        const history = yield* client.listRecordHistory({
+          kind: "goodsReceipt",
+          key: String(grnNo),
+        });
+        expect(history.entries[0]!.fields).toContainEqual(
+          expect.objectContaining({ field: "cancel_reason", after: reason }),
+        );
+
+        // Billed, it stays, whoever asks.
+        const billed = yield* record;
+        yield* client.allocatePurchaseInvoice({
+          supplierCode,
+          invoiceNo: zz("ZZINV"),
+          invoiceDate: businessDate(new Date()),
+          receipts: [{ grnLineId: billed.lines[0]!.id }],
+          acceptVariance: true,
+        });
+        const onInvoice = client.cancelGoodsReceipt({ grnNo: billed.grnNo, reason });
+        expect((yield* onInvoice.pipe(desk, Effect.flip))._tag).toBe("InvalidState");
+
+        // Goods that came here are still the dock's to cancel.
+        const ours = yield* boughtFor(yield* orderLine("2033-04-01"), "company", "2033-03-28");
+        const dock = yield* client.receiveGoods({
+          poNo: ours.poNo,
+          lines: [{ poLineId: ours.poLineId, quantity: 100 }],
+        });
+        const dockReceipt = client.cancelGoodsReceipt({ grnNo: dock.grnNo, reason });
+        expect(yield* dockReceipt.pipe(desk, Effect.flip)).toMatchObject({
+          _tag: "Forbidden",
+          permission: "goods.receive",
+        });
+      }),
+    );
+
     it.effect("puts goods into stock unless the PO delivers to the customer", () =>
       Effect.gen(function* () {
         const client = yield* makeClient;

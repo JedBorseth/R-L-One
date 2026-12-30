@@ -588,7 +588,9 @@ export const RPC_PERMISSIONS = {
   pageGoodsReceipts: "purchasing.view",
   getGoodsReceipt: "purchasing.view",
   goodsReceiptTags: "purchasing.view",
-  cancelGoodsReceipt: "goods.receive",
+  // Whoever may record goods the customer has may undo it. The handler refuses `purchasing.edit`
+  // alone any other receipt, as for `receiveGoods`.
+  cancelGoodsReceipt: ["goods.receive", "purchasing.edit"],
   // Supplier returns (PCKt001err, report PCKp062): values are blanked without `costs.view`.
   returnToSupplier: "goods.receive",
   cancelSupplierReturn: "goods.receive",

@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type Attachment,
   attachmentUrl,
+  type GoodsReceiptSummary,
   type PurchaseOrder,
   type PurchaseOrderSendMethod,
 } from "@rl-one/domain";
@@ -31,6 +32,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { attachmentsQuery } from "@/rpc/attachments";
 import {
@@ -365,15 +367,24 @@ export function UnlockPoDialog({
   );
 }
 
+/**
+ * Whether the user may cancel a receipt: with `goods.receive` any, otherwise only one of goods the
+ * supplier took straight to the customer.
+ */
+export function useCanCancelReceipt() {
+  const { can, canCall } = useAccess();
+  return (receipt: Pick<GoodsReceiptSummary, "cancelledAt" | "directToCustomer">) =>
+    receipt.cancelledAt === null &&
+    (can("goods.receive") || (receipt.directToCustomer && canCall("cancelGoodsReceipt")));
+}
+
 /** Confirm, with a reason, then cancel a goods receipt booked by mistake. */
 export function CancelReceiptDialog({
-  grnNo,
-  poNo,
+  receipt: { grnNo, poNo, directToCustomer },
   open,
   onOpenChange,
 }: {
-  readonly grnNo: number;
-  readonly poNo: number;
+  readonly receipt: Pick<GoodsReceiptSummary, "grnNo" | "poNo" | "directToCustomer">;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
@@ -409,9 +420,19 @@ export function CancelReceiptDialog({
         <DialogHeader>
           <DialogTitle>Cancel GRN {grnNo}?</DialogTitle>
           <DialogDescription>
-            For a receipt booked by mistake. The stock it put away is taken back out, its quantities
-            come off PO {poNo}, which is expected again, and any outwork step it completed is
-            reopened. The receipt is kept, marked cancelled.
+            {directToCustomer ? (
+              <>
+                For goods the customer didn't get, or a receipt on the wrong PO. Its quantities come
+                off PO {poNo}, which is expected again. It put nothing into stock, so no stock
+                changes. The receipt is kept, marked cancelled.
+              </>
+            ) : (
+              <>
+                For a receipt booked by mistake. The stock it put away is taken back out, its
+                quantities come off PO {poNo}, which is expected again, and any outwork step it
+                completed is reopened. The receipt is kept, marked cancelled.
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
         <Field>
@@ -429,7 +450,12 @@ export function CancelReceiptDialog({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Keep receipt
           </Button>
-          <Button type="button" variant="destructive" disabled={busy} onClick={run}>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={busy || (directToCustomer && reason.trim() === "")}
+            onClick={run}
+          >
             {busy && <Loader2Icon className="animate-spin" />}
             Cancel receipt
           </Button>
