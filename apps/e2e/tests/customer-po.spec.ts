@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { downloadPdf, squashed } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -25,7 +26,7 @@ test("the customer's PO comes first wherever an order shows", async ({ page, req
 
   // The job sheet puts it ahead of our order number.
   await page.goto(`/production/${woNo}/print`);
-  await expect(page.getByRole("article")).toContainText(
-    new RegExp(`Customer PO\\s*PO-${code}.*Our order\\s*${orderNo}/1`),
+  expect(squashed((await downloadPdf(page)).text)).toMatch(
+    new RegExp(`CustomerPOPO-${code}.*Ourorder${orderNo}/1`),
   );
 });

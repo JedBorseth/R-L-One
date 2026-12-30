@@ -10,9 +10,9 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
 Every document RL One makes (quotes, order acknowledgements, job sheets and pallet labels,
 purchase orders, BOLs, invoices and credit notes, return notes, trip sheets, price increase
 letters) prints from your browser. There is no print server. A quote's customer copy, the order
-acknowledgement, invoices and credit notes, BOLs (with draft BOLs), purchase orders, price increase
-letters and trip sheets are PDFs that RL One makes in the browser; the other documents are print
-pages.
+acknowledgement, invoices and credit notes, BOLs (with draft BOLs), job sheets, pallet labels,
+production tags, purchase orders, price increase letters and trip sheets are PDFs that RL One makes
+in the browser; the other documents are print pages.
 
 ## Steps
 
@@ -23,13 +23,15 @@ pages.
 3. Pick the printer, or choose **Save as PDF** to email it yourself. The browser names the PDF
    after the tab.
 
-A quote's customer copy, an order acknowledgement, an invoice or credit note, a BOL, a purchase
-order, price increase letters and trip sheets are different: the page shows the PDF itself, with
-**Print** and **Download PDF**. They fit their own pages, so there is nothing to set in the print
-dialog (see [Customer's copy](../estimating/quote-customers-copy.md),
+The documents made as PDFs are different: the page shows the PDF itself, with **Print** and
+**Download PDF**. They fit their own pages, so there is nothing to set in the print dialog (see
+[Customer's copy](../estimating/quote-customers-copy.md),
 [Send an order acknowledgement](../sales/order-acknowledgement.md),
 [Print invoices](../despatch-finance/print-invoices.md),
 [Print a BOL](../despatch-finance/print-a-bol.md),
+[Print job sheets](../production/print-job-sheets.md),
+[Print pallet labels](../production/pallet-labels.md),
+[Production tags](../production/production-tags.md),
 [Print or send a purchase order](../purchasing-stock/send-a-purchase-order.md) and
 [Print price increase letters](../sales/price-increase-letters.md)).
 
@@ -61,7 +63,8 @@ To print a batch (several job sheets, the day's invoices, POs), use the area's p
 ## Coming from the old system
 
 The old system spooled PDFs and CSVs through its own print server and output pop-up (print, email,
-EDI). RL One uses the browser's print dialog, and makes the quote's and BOLs' PDFs in the
+EDI). RL One uses the browser's print dialog, and makes the PDFs (quotes, acknowledgements,
+invoices, BOLs, job sheets, labels, tags, purchase orders, letters and trip sheets) in the
 browser.
 
 ## Related

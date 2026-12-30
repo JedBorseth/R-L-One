@@ -27,17 +27,20 @@ says **Work in process · not for shipping**, and a black **Next** box.
    is the quantity on the last one. Leave them empty to write the quantity in by hand.
 3. **This tablet's tag printer**: the printer to pick (remembered on this tablet; see
    [Print job sheets](print-job-sheets.md#from-the-shop-floor-tablet)).
-4. Press **Print 3 tags** (the button counts them). The tags open and the print dialog opens
-   by itself. **Back to the machine** returns to the tablet.
+4. Press **Print 3 tags** (the button counts them). The tags open as a PDF, one tag to a letter
+   page, and the print dialog opens by itself. **Download PDF** saves them instead. **Back to
+   the machine** returns to the tablet.
 
 On the tag page you can still change the pallets and quantities before printing again.
 
 ## What a tag shows
 
-On a 4 × 6 inch label, in large type:
+Each tag is one letter page. Like the pallet label, the top 1.5 inches are left blank above a
+dashed **FOLD** line, so the tag folds over the load the same way. Below the fold, in large type:
 
 - the **job number** and **pallet 2 of 3**;
-- **Next**: the next machine, **Outwork**, or **Stock** after the last step;
+- **Next**: the next machine, **Outwork**, or **Stock** after the last step, set as large as
+  fits;
 - the item number, its [item flags](../estimating/item-flags.md) by name, the due date, the
   customer and the customer PO;
 - the **quantity** on the pallet, or a line to write it in;

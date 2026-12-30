@@ -1,5 +1,5 @@
 import type { DocketType, JobSheet, SpecClosure, SpecJoint } from "@rl-one/domain";
-import { productShape } from "@/components/production/docket-drawings";
+import { productShape } from "@/components/production/docket-facts";
 import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
 import {
   closureLabel,

@@ -14,11 +14,8 @@ import type { BoardLiner } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
 import { ItemFlags } from "@/components/item-flags";
 import { Barcode, PrintSheet, SectionHeading } from "@/components/print/print-page";
-import {
-  boardLiner,
-  DocketDrawings,
-  InnerSleeveDrawings,
-} from "@/components/production/docket-drawings";
+import { DocketDrawings, InnerSleeveDrawings } from "@/components/production/docket-drawings";
+import { boardLiner, docketTitle, glueTabOnLength } from "@/components/production/docket-facts";
 import {
   type LaminatedInner,
   laminatedInner,
@@ -56,21 +53,12 @@ import { sampleText } from "./job-sample";
  * boxes (sheets received, pallet counts) take the rest.
  */
 
-export const docketLabel: Record<DocketType, string> = {
-  box: "Box docket",
-  laminated: "Laminated docket",
-  labour: "Labour docket",
-  pad_die_cut: "Pad / die cut docket",
-  partition: "Partition docket",
-};
-
-export { docketTypes } from "@rl-one/domain/literals";
-
-/** The docket's title: a die-cut job says so whichever docket it prints on. */
-export const docketTitle = (docket: DocketType, sheet: Pick<JobSheet, "dieCut">) => {
-  if (!sheet.dieCut) return docket === "pad_die_cut" ? "Pad docket" : docketLabel[docket];
-  return docket === "pad_die_cut" ? "Die cut docket" : `Die cut · ${docketLabel[docket]}`;
-};
+export {
+  docketLabel,
+  docketTitle,
+  docketTypes,
+  glueTabOnLength,
+} from "@/components/production/docket-facts";
 
 /**
  * On paper, everything prints in solid black: a laser printer dithers grey text and brown
@@ -133,18 +121,6 @@ const pageSubtitle = (sheet: JobSheet, page?: string) =>
   [page, sheet.jobSheetPrintedAt ? "Reprint" : sheet.jobSheetVoidNote ? "Replaces a void copy" : ""]
     .filter(Boolean)
     .join(" · ") || undefined;
-
-/**
- * A slotted box whose glue tab joins a length panel: RL Packaging puts it on the smaller
- * width panel (glue tab | W | L | W | L, or glue tab | W | L on one piece of a two-piece box),
- * so an older spec scored the other way is flagged rather than redrawn.
- */
-export const glueTabOnLength = (sheet: JobSheet) => {
-  const cross = sheet.crossScores16ths;
-  if (sheet.dieCut || cross.length !== (sheet.piecesPerBox === 2 ? 3 : 5)) return false;
-  const [tab = 0, first = 0, second = 0] = cross;
-  return tab < Math.min(...cross.slice(1)) && first > second;
-};
 
 /** One docket page; a laminated box's outer when `inner` is given. */
 function DocketPage({

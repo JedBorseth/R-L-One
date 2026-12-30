@@ -132,13 +132,44 @@ export async function newStyle(
   });
 }
 
-/** Replaces `window.print` so a test can press Print; `printCount` reads how often it ran. */
+/**
+ * Replaces printing so a test can press Print; `printCount` reads how often it ran. A page
+ * prints itself (`window.print`), or prints the PDF it shows through the PDF's frame, or opens
+ * the PDF in a tab of its own to print from there when the browser shows no PDF viewer
+ * (components/pdf/kit/viewer.tsx): each counts as one print.
+ */
 export async function stubPrint(page: Page) {
   await page.addInitScript(() => {
+    if (window !== window.top) return;
     const w = window as unknown as { __prints: number; print: () => void };
     w.__prints = 0;
     w.print = () => {
       w.__prints += 1;
+    };
+    const frameWindow = Object.getOwnPropertyDescriptor(
+      HTMLIFrameElement.prototype,
+      "contentWindow",
+    );
+    Object.defineProperty(HTMLIFrameElement.prototype, "contentWindow", {
+      configurable: true,
+      get(this: HTMLIFrameElement) {
+        const real = frameWindow?.get?.call(this) as Window | null;
+        if (!real || !this.src.startsWith("blob:")) return real;
+        return {
+          focus: () => {},
+          print: () => {
+            w.__prints += 1;
+          },
+        };
+      },
+    });
+    const open = window.open.bind(window);
+    window.open = (url?: string | URL, ...rest: Array<string | undefined>) => {
+      if (String(url ?? "").startsWith("blob:")) {
+        w.__prints += 1;
+        return null;
+      }
+      return open(url, ...rest);
     };
   });
 }

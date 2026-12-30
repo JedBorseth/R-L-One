@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
+import { downloadPdf, squashed } from "./pdf-text.ts";
 import { stubPrint } from "./print-helpers.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
@@ -159,9 +160,10 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   );
   await fromStock.getByRole("button", { name: "Process and print job sheet" }).click();
   await expect(page).toHaveURL(new RegExp(`/production/${stockJob}/print$`), { timeout: 30_000 });
-  const sheet = page.getByRole("article", { name: `Job sheet ${stockJob}` });
-  await expect(sheet).toContainText(stockPartNo, { timeout: 30_000 });
-  await expect(sheet).toContainText("Sheets needed175 (4 out)");
+  // The part code as Inter sets it: its "x" between figures prints as "×".
+  const sheet = squashed((await downloadPdf(page)).text).replace(/×/g, "x");
+  expect(sheet).toContain(squashed(stockPartNo).replace(/×/g, "x"));
+  expect(sheet).toContain(squashed("Sheets needed 175 (4 out)"));
 
   // Both jobs keep the history; the ordered one links its PO.
   await page.goto(`/production/${orderJob}`);

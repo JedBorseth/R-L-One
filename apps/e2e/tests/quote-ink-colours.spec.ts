@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { downloadPdf } from "./pdf-text.ts";
+import { downloadPdf, pdfSaying } from "./pdf-text.ts";
 import {
   acquireQuotingSettingsLock,
   boardOnFile,
@@ -141,9 +141,7 @@ test("colours are named on the quote, and print on the customer's copy and the i
       { orderNo: Number(orderNo) },
     );
     await page.goto(`/production/${order.lines[0]?.worksOrderNo}/print`);
-    await expect(page.getByText(`Black, PMS 186 red, ${ink}`, { exact: true }).first()).toBeVisible(
-      { timeout: 30_000 },
-    );
+    await pdfSaying(page, `Black, PMS 186 red, ${ink}`);
   } finally {
     await rpc(request, "setReferenceCodeActive", { kind: "ink", code: inkCode, active: false });
     await retirePriceBook(request, book);

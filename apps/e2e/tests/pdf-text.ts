@@ -18,6 +18,8 @@ export interface PdfText {
   readonly text: string;
   /** Each page on its own. */
   readonly pages: ReadonlyArray<string>;
+  /** Each page's width and height in points (US Letter is 612 x 792). */
+  readonly sizes: ReadonlyArray<readonly [number, number]>;
 }
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -35,7 +37,19 @@ export async function downloadPdf(page: Page): Promise<PdfText> {
   const pdf = await getDocumentProxy(bytes.slice());
   const { text } = await extractText(pdf, { mergePages: false });
   const pages = text.map(oneLine);
-  return { fileName: download.suggestedFilename(), bytes, text: pages.join(" "), pages };
+  const sizes = await Promise.all(
+    pages.map(async (_, i) => {
+      const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = (await pdf.getPage(i + 1)).view;
+      return [Math.round(x1 - x0), Math.round(y1 - y0)] as const;
+    }),
+  );
+  return {
+    fileName: download.suggestedFilename(),
+    bytes,
+    text: pages.join(" "),
+    pages,
+    sizes,
+  };
 }
 
 /**
@@ -68,4 +82,30 @@ export function between(text: string, start: string, end: string): string {
   const to = text.indexOf(end, from + start.length);
   if (to < 0) throw new Error(`The PDF doesn't say "${end}" after "${start}": ${text}`);
   return text.slice(from + start.length, to);
+}
+
+/**
+ * `text` with every space taken out. A PDF's text runs label and value together or apart
+ * depending on how they were set ("Sheets needed 2,000", "ZZGLUFolder-gluer"); compare
+ * squashed text with a squashed expectation when only the words and their order matter.
+ */
+export const squashed = (text: string) => text.replace(/\s+/g, "");
+
+/**
+ * The PDF the page offers once it says `expected` (squashed, as `squashed`): after a setting
+ * changes, the page makes the PDF again, and the one before may still be offered for a moment.
+ */
+export async function pdfSaying(page: Page, expected: string): Promise<PdfText> {
+  const seen: { pdf?: PdfText } = {};
+  await expect
+    .poll(
+      async () => {
+        seen.pdf = await downloadPdf(page);
+        return squashed(seen.pdf.text);
+      },
+      { timeout: 30_000 },
+    )
+    .toContain(squashed(expected));
+  if (seen.pdf === undefined) throw new Error("No PDF was downloaded");
+  return seen.pdf;
 }

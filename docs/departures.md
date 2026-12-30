@@ -1036,9 +1036,24 @@ printing there is wasted, and nothing at RL Packaging scans pallets today (owner
 office printers, not a label printer (go-live questionnaire E6, 2026-12-14), so a label fills
 a letter page instead of needing cutting down, and nothing sends ZPL. The owner needs RL's standard
 label and a generic one; customer formats may come later, and most customers that need their
-own label send it once the order is complete (go-live questionnaire E5, 2026-12-14). `PalletLabel` in
-`apps/web/src/components/production/pallet-labels.tsx`, `LABEL_PAGE` in
-`apps/web/src/components/print/print-page.tsx`.
+own label send it once the order is complete (go-live questionnaire E5, 2026-12-14). `PalletLabelPdf` in
+`apps/web/src/components/production/pdf/pallet-labels-pdf.tsx`.
+
+## Pallet labels print the customer PO as big as the quantity
+
+**Pallet labels print the customer PO as big as the quantity.** The PO moves into the centred box at the quantity's size, on up to four lines, so it reads from a distance and through shrink wrap. The quantity never prints smaller than before.
+
+A long PO breaks at its dashes. The smaller details above the box (item, job, order, the
+address) shrink to make room, so the label always fits its one page; only a PO too long for
+four lines across the label prints smaller than the quantity. Code:
+`fitPalletLabel` in `apps/web/src/components/production/pdf/fit.tsx`.
+
+## Production tags fold over the product
+
+**Production tags fold over the product.** The old tag fills the whole sheet. RL One's production tag leaves the same blank 1.5-inch flap at the top as the pallet label, with a dashed fold line, so the floor folds both over the load the same way. Below the fold, the next machine, the quantity and the job number are set as large as the space allows so they read from a forklift. The striped band is slimmer and the smaller facts are tighter. Every piece of information the old tag carried is still there, and the barcode is the same size.
+
+Each tag is one US Letter page. Code: `ProductionTagPdf` in
+`apps/web/src/components/production/pdf/production-tag-pdf.tsx`.
 
 ## Over-despatch is held to the over/under %
 
@@ -4379,7 +4394,10 @@ designs (1.5); a short one is ten lines or fewer. One that runs over:
 A word with no spaces that is wider than its column (a pasted reference) breaks inside, as the
 HTML's `wrap-anywhere` did. The acknowledgement's emailed text (**Copy text**) is unchanged.
 
-Paperwork for the floor (dockets, job sheets) stays one page and does not follow this rule.
+Paperwork for the floor (job sheets, pallet labels, production tags) is made the same way, as
+PDFs in the browser (`apps/web/src/components/production/pdf/`), but stays one page a docket,
+label or tag and does not follow this rule. A laminated job sheet is two pages (outer, then
+inner sleeve), and a batch puts each document on its own page.
 
 Why: the owner wants documents that look the same wherever they are opened, printed or
 emailed, without a browser's print settings deciding the margins, and without a quote that
