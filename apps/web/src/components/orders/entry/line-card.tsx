@@ -86,6 +86,7 @@ export function LineCard({
   orderNo,
   deliveryAddressId,
   orderDate,
+  otherQuantity = 0,
   problem,
   onChange,
   onRemove,
@@ -99,6 +100,8 @@ export function LineCard({
   readonly orderNo?: number;
   readonly deliveryAddressId: number | null;
   readonly orderDate: string;
+  /** How many of the item the other lines being entered take: they share its price break. */
+  readonly otherQuantity?: number;
   readonly problem: string | null;
   readonly onChange: (key: number, patch: Partial<LineDraft>) => void;
   readonly onRemove: (key: number) => void;
@@ -128,6 +131,7 @@ export function LineCard({
           versionNo: item.versionNo,
           customerCode,
           quantity,
+          ...(otherQuantity > 0 ? { otherQuantity } : {}),
           ...(asked === undefined ? {} : { price: asked }),
           deliveryAddressId:
             line.deliveryAddressId === undefined ? deliveryAddressId : line.deliveryAddressId,
@@ -355,7 +359,7 @@ export function LineCard({
               .filter((o) => o !== shown.proposed)
               .map((o) => (
                 <LinkButton
-                  key={o.source}
+                  key={`${o.source}/${o.fromQuantity}/${o.deliverTo?.id}`}
                   onClick={() => change({ priceText: String(o.price), acceptBelowMinimum: false })}
                 >
                   Use {optionLabel(o).toLowerCase()}: {unitPrice(o.price, item.priceUnitCode)}
@@ -409,7 +413,7 @@ export function LineCard({
 
         {shown?.belowMinimum && shown.minimum && (
           <MinimumWarning
-            lineValue={shown.lineValue ?? 0}
+            lineValue={shown.orderQuantityValue ?? 0}
             minimum={shown.minimum}
             currencyCode={shown.currencyCode}
             accepted={line.acceptBelowMinimum}
@@ -536,6 +540,9 @@ function PriceSourceNote({
     return (
       <span className="text-foreground">
         {optionLabel(option)}
+        {preview.orderQuantity > preview.quantity && (
+          <> · {formatInteger(preview.orderQuantity)} of the item on this order</>
+        )}
         {option.increase && (
           <span className="text-muted-foreground">
             {" "}

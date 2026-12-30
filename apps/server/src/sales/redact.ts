@@ -7,6 +7,7 @@ import {
   OrderLineItemChangePreview,
   OrderLinePreview,
   OrderLinePriceChange,
+  OtherLinePrice,
   type PriceHold,
   SalesOrder,
   SalesOrderCharge,
@@ -98,6 +99,9 @@ export const redactItemChangePreview = (
   });
 };
 
+const withoutPrices = (lines: ReadonlyArray<OtherLinePrice>) =>
+  lines.map((l) => new OtherLinePrice({ ...l, price: null, newPrice: null }));
+
 /** An amendment preview without the prices (`prices.view`) or costs (`costs.view`). */
 export const redactAmendmentPreview = (
   user: StaffUser,
@@ -110,7 +114,14 @@ export const redactAmendmentPreview = (
     ...preview,
     ...(prices
       ? {}
-      : { price: null, repricedPrice: null, repriceSource: null, repriceNote: "", minimum: null }),
+      : {
+          price: null,
+          repricedPrice: null,
+          repriceSource: null,
+          repriceNote: "",
+          minimum: null,
+          otherLines: withoutPrices(preview.otherLines),
+        }),
     ...(costs ? {} : { costPrice: null, newCostPrice: null }),
   });
 };
@@ -137,6 +148,8 @@ export const redactLinePreview = (user: StaffUser, preview: OrderLinePreview): O
         options: [],
         price: null,
         lineValue: null,
+        orderQuantityValue: null,
+        otherLines: withoutPrices(preview.otherLines),
         minimum: null,
         palletPrice: null,
         palletPriceCad: null,

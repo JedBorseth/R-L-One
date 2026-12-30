@@ -36,7 +36,7 @@ Fixed by these pull requests:
 
 Still open:
 
-- **Waiting on the owner:** QuickBooks (6.1, decision 1), freight (1.7, 6.5), tax by province, and the behaviour chosen for make-only lines (6.6, to check against the old system).
+- **Waiting on the owner:** QuickBooks (6.1, decision 1), freight (1.7, 6.5), and the behaviour chosen for make-only lines (6.6, to check against the old system).
 - **Not built yet:** balances and statements (6.7).
 
 The tables below are the findings as they were checked on the day; the status above says which
@@ -229,7 +229,8 @@ buttons. It fails today, and each step gets it further.
 7. **Cancelling a despatch**: who may do it? Today the server allows whoever ships
    (`despatch.edit`: Order desk, Production / Planning, Warehouse / Shipping, managers and
    admins), but not Accounts.
-8. **Tax by province**: the tax table, so a delivery address can pick its own code.
+8. **Tax by province**: decided 2026-12-30, on Setup > Tax by province (docs/departures.md, "Tax
+   codes come from a table by province").
 
 The codes are questions in the go-live questionnaire.
 

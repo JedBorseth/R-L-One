@@ -37,12 +37,18 @@ const staff = (name: string, roles: ReadonlyArray<Role> = ["manager"]) =>
 const makeClient = RpcTest.makeClient(RlOneRpcs);
 type Client = Effect.Success<typeof makeClient>;
 
-/** What someone's bell shows, oldest first: "kind label: excerpt". */
+/**
+ * What someone's bell shows, oldest first: "kind label: excerpt". Problems are left out: a return
+ * recorded by another test file running at the same time tells everyone who invoices.
+ */
 const bell = (client: Client, user: StaffUser) =>
   client.listNotifications({}).pipe(
     as(user),
     Effect.map((page) =>
-      page.notifications.map((n) => `${n.kind} ${n.recordLabel}: ${n.excerpt}`).reverse(),
+      page.notifications
+        .filter((n) => n.kind !== "problem")
+        .map((n) => `${n.kind} ${n.recordLabel}: ${n.excerpt}`)
+        .reverse(),
     ),
   );
 

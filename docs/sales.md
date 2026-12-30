@@ -78,17 +78,25 @@ One rule (`OrderPricing.price`) prices a line everywhere: order entry and its pr
 `createOrderFromSpec`, `addOrderLine`, re-pricing an amended line, and manual invoice lines
 (go-live questionnaire Q2 and S6, 2026-12-14). A price typed on the line wins. Otherwise:
 
-1. The spec's quantity break quoted for **exactly** the line's quantity.
+1. The spec's quantity break quoted for **exactly** the quantity.
 2. Else the customer's price list: the live deliver-to list of the order's delivery address if it
    has a band at or below the quantity, else the default list's band.
 3. Else nothing: the line needs a typed price.
+
+The quantity is what the order takes of the item on all its lines (`orderQuantity`), so one line per
+depot shares a break; the line's own quantity prices it when that is cheaper, or when nothing prices
+them together. A change to one line offers to re-price the others (`repriceOtherLines` on
+`amendOrderLine`, `cancelOrderLine` and `addSalesOrderLines`; the previews list them as
+`otherLines`). [departures.md](departures.md), "A price break is set by the item's whole quantity on
+the order".
 
 A break or band at $0 counts as no price at every step, so a price nobody filled in (a kit
 piece's break, an imported $0) is never proposed as free; a $0 line has to be typed, and a first
 order at $0 starts no price list.
 
-Breaks and bands are read as they stood on the order date (`price_on`), so a price increase
-applies from its effective date. The line keeps where its price came from (`price_source`:
+Breaks and bands are read as they stood on the order date (`price_on`), and an amended line is
+priced again at today's. An order entered before a price increase and shipped after it is raised by
+"Increases on open orders", below. The line keeps where its price came from (`price_source`:
 break, band or manual) and the increase it carries. Changing a line's price never changes the
 price list or the spec (Q3).
 
@@ -134,6 +142,35 @@ when its quantity or price is amended; `acceptBelowMinimum` takes it anyway and 
 the minimum and who accepted it. When a rolled-back line's price changes, it is no longer shown
 as rolled back.
 
+## Increases on open orders
+
+A customer price increase applies by the day goods ship (docs/departures.md, "Price increases apply
+by ship date"). `OpenOrderIncreases` finds the open lines an approved increase still has to raise:
+entered before it, priced above $0, with something left to ship and bill, for a customer it covers
+and an item it raised a price of. What it leaves out never appears, and neither does a line already
+at the new price or one kept at the old price.
+
+The new price is worked out from the line's own, one increase at a time in date order:
+
+| The line's price is | New price | On its own at despatch |
+| --- | --- | --- |
+| The break or band the increase changed (`file`) | The price it changed it to | Yes |
+| From file, but file has moved since (`percent`) | Its price + the customer's % | Yes |
+| Typed, or an earlier exception (`typed`) | Its price + the customer's % | No: raised from the list only |
+
+Prices are compared and rounded per the line's price unit, and a US dollar order's in its own dollars
+at the rate it was entered at.
+
+- `listIncreaseOrderLines` lists them, for one increase or all in effect.
+- `raiseOrderLinePrices` puts lines at the price they were shown at. It refuses before the effective
+  date, and when a price has moved since the list was read.
+- `keepOrderLinePrices` records an exception with a reason, as a roll-back does, from the approval on.
+- `createDespatch` raises what is left before it bills (`OpenOrderIncreases.ship`), and the line keeps
+  the price. A despatch dated before the increase the line carries bills the price before it.
+
+The line shows the increase it carries and the price before it, so it can be rolled back like any
+other.
+
 ## Orders in US dollars
 
 A customer on US dollars (the account's currency) is ordered and invoiced in US dollars (gap
@@ -167,7 +204,8 @@ US$) on Setup > Quoting rates. Staff set it by hand; it never follows the Bank o
   dollars: an account on another currency is refused at ordering until its currency is changed.
 
 The customer form sets the country to US when the province / state is a US state, refuses a
-state with the wrong country, and suggests the zero-rated export tax code (Z) for a US account.
+state with the wrong country, and suggests the tax code Setup > Tax by province has for the
+customer's province or country.
 
 ## The last order and the increases since
 
@@ -251,7 +289,8 @@ that asks where a line goes reads it through `LINE_SHIP_TO` (`shared/lineShipTo.
 order: delivery requirements, drafts, BOLs, trips, the delivery board and schedule, job sheets. A
 BOL goes to one place, so lines for different places are refused on one BOL.
 
-- A new line is priced as delivered to its own ship-to, with that address's deliver-to list.
+- A new line is priced as delivered to its own ship-to, with that address's deliver-to list, at the
+  break for everything the order takes of the item.
   Changing the ship-to of a saved line does not re-price it, as for an order's address.
 - Naming the order's own address is the same as naming none: the line follows the order.
 - Moving the order moves only the lines that follow it. Moving a BOL's orders to its address

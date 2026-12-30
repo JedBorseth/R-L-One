@@ -149,6 +149,16 @@ export const optionLabel = (option: LinePriceOption) => {
   return option.fromQuantity > 0 ? `${list}, from ${formatInteger(option.fromQuantity)}` : list;
 };
 
+/** How many of a line's item the other lines being entered take: together they set its break. */
+export const quantityOnOthers = (line: LineDraft, lines: ReadonlyArray<LineDraft>) =>
+  lines.reduce(
+    (sum, other) =>
+      other.key !== line.key && other.item.partNo === line.item.partNo
+        ? sum + (parseQuantity(other.quantity) ?? 0)
+        : sum,
+    0,
+  );
+
 /** Whether a line is filled in far enough to be priced but has no price yet. */
 export const awaitsPrice = (line: LineDraft, preview: OrderLinePreview | null) =>
   preview === null &&

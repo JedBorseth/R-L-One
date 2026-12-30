@@ -21,7 +21,9 @@ import { PalletPrice } from "./PalletCharge.ts";
 import {
   ExchangeRate,
   OrderLineFlagsInput,
+  OtherLinePrice,
   PriceSource,
+  RepriceOtherLines,
   SalesOrder,
   SalesOrderChargeInput,
   SalesOrderEntryType,
@@ -127,12 +129,17 @@ export class LinePriceOption extends Schema.Class<LinePriceOption>("LinePriceOpt
 /**
  * What a line would cost the customer. The spec's quoted break for exactly the quantity comes
  * first, then the customer's price bands, the delivery address's own before the default ones
- * (go-live questionnaire Q2 and S6). Both as they stand on the order date.
+ * (go-live questionnaire Q2 and S6). Both as they stand on the order date, and for everything the
+ * order takes of the item (`orderQuantity`), unless the line's own quantity is cheaper.
  */
 export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLinePreview")({
   specNo: ItemNo,
   versionNo: PositiveInt,
   quantity: Schema.Number,
+  /** How many of the item the order takes on all its lines, this one included. */
+  orderQuantity: Schema.Number,
+  /** Lines already on the order for the item that `repriceOtherLines` would re-price. */
+  otherLines: Schema.Array(OtherLinePrice),
   priceUnitCode: Code,
   /**
    * The currency the line is priced in: the order's, else the customer's. Prices and values
@@ -144,12 +151,14 @@ export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLineP
   firstOrder: Schema.Boolean,
   /** The price the line takes unless another is given; null when one must be typed. */
   proposed: Schema.NullOr(LinePriceOption),
-  /** Every price on file that covers the quantity, the proposed one first. */
+  /** Every price on file that covers the quantity or `orderQuantity`, the proposed one first. */
   options: Schema.Array(LinePriceOption),
   /** The price asked about, else the proposed one. */
   price: Schema.NullOr(Schema.Number),
   lineValue: Schema.NullOr(Schema.Number),
-  /** The minimum order value of the break the quantity falls in, when it has one. */
+  /** What `orderQuantity` comes to at `price`: what `minimum` is held against. */
+  orderQuantityValue: Schema.NullOr(Schema.Number),
+  /** The minimum order value of the break `orderQuantity` falls in, when it has one. */
   minimum: Schema.NullOr(
     Schema.Struct({ breakQuantity: Schema.Number, minOrderValue: Schema.Number }),
   ),
@@ -173,6 +182,11 @@ export const PreviewOrderLineInput = Schema.Struct({
   /** Whose prices and last order: defaults to the spec's customer; give it for a stock item. */
   customerCode: Schema.optionalKey(AccountCode),
   quantity: PositiveInt,
+  /**
+   * How many of the item the other lines being entered with it take, so they share a break. Lines
+   * already on `orderNo` are counted without being given.
+   */
+  otherQuantity: Schema.optionalKey(NonNegative),
   /** Value the line at this price instead of the proposed one. */
   price: Schema.optionalKey(NonNegative),
   /** The line's delivery address, the order's unless it has its own; null or omitted for the account's own address. */
@@ -296,6 +310,7 @@ export type EnterSalesOrderInput = typeof EnterSalesOrderInput.Type;
 export const AddSalesOrderLinesInput = Schema.Struct({
   orderNo: PositiveInt,
   lines: NewOrderLines,
+  repriceOtherLines: RepriceOtherLines,
   /** Added to the charges already on the order. */
   charges: Schema.optionalKey(Schema.Array(SalesOrderChargeInput)),
 });

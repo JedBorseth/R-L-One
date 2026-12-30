@@ -51,6 +51,10 @@ export const RPC_PERMISSIONS = {
   // What order entry and Convert start with: anyone may read them.
   getOrderEntrySettings: "signedIn",
   setOrderEntrySettings: "setup.edit",
+  // Tax by province. Delivery addresses show the code their goods will take.
+  listProvinceTaxCodes: "signedIn",
+  saveProvinceTaxCodes: "setup.edit",
+  taxForShipTo: "sales.view",
   // The company's own details print on every document (invoices, despatch notes, quotes).
   getCompanySettings: "signedIn",
   // Only admins change the company's legal details and tax numbers; `users.manage` is the
@@ -993,6 +997,9 @@ export const RPC_PERMISSIONS = {
   applyPriceIncrease: "prices.edit",
   undoPriceIncrease: "prices.edit",
   priceIncreaseLetters: "prices.view",
+  listIncreaseOrderLines: "prices.view",
+  raiseOrderLinePrices: "prices.edit",
+  keepOrderLinePrices: "prices.edit",
 
   // Queues: whose turn it is. Each count is null for staff without the permission of the
   // action that clears it (`QUEUE_PERMISSIONS`), so anyone signed in may ask.

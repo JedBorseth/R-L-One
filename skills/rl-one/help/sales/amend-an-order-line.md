@@ -33,6 +33,10 @@ an **open** line. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin),
    - **Another price**: type a **New price**. One that nothing on file gives marks the line
      **Price typed** ([typed prices](how-a-line-is-priced.md#typed-prices)).
 
+   When the new quantity moves other lines for the same item to another price break, they are listed
+   ("Line 2 · 400: $1.500 ea → $2.000 ea"). Pick **Re-price it too** or **Keep its price**. It
+   starts with whatever you chose for this line: re-pricing one re-prices them all.
+
    While a new item's price for the line awaits approval, only someone with `prices.edit`
    (Order desk, Quoting, Manager, Admin) can change the price; for anyone else it is kept.
 6. If anything is on order for the line (a bought-in PO line, board for the job), **On order for

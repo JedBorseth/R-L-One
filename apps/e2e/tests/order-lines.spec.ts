@@ -207,6 +207,53 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   expect(job.dueOn).toBe(newDue);
 });
 
+test("lines for one item share its price break, and re-price together", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Depots ${code}` });
+  const specNo = await approvedSpec(request, code, "ZZ depot carton");
+  const due = businessDaysFromToday(10);
+  const { order } = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 500,
+    dueOn: due,
+  });
+  const { orderNo } = order;
+  const pricesOf = async () => {
+    const saved = await rpc<{ lines: ReadonlyArray<{ status: string; price: number }> }>(
+      request,
+      "getSalesOrder",
+      { orderNo },
+    );
+    return saved.lines.filter((l) => l.status === "open").map((l) => l.price);
+  };
+
+  // Another 500 makes 1,000: the new line takes that break, and the first is offered it.
+  await page.goto(`/orders/${orderNo}/add-lines`);
+  await page.getByRole("button", { name: "Add line" }).click();
+  await page.getByRole("option").filter({ hasText: "ZZ depot carton" }).click();
+  const added = page.getByRole("region", { name: "Line 2", exact: true });
+  await added.getByLabel("Quantity", { exact: true }).fill("500");
+  await added.getByLabel("Due date", { exact: true }).fill(due);
+  const others = page.getByRole("list", { name: "Other lines for the same item" });
+  await expect(others).toContainText("Line 1 · 500: $2.000 ea → $1.500 ea");
+  await expect(page.getByRole("radio", { name: "Re-price it too" })).toBeChecked();
+  await page.getByRole("button", { name: "Add to order" }).click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
+  expect(await pricesOf()).toEqual([1.5, 1.5]);
+
+  // Cancelling one leaves 500, back at that break.
+  await page.getByRole("button", { name: "Actions for line 2" }).click();
+  await page.getByRole("menuitem", { name: "Cancel line" }).click();
+  const dialog = page.getByRole("dialog", { name: "Cancel line 2?" });
+  await expect(dialog.getByRole("listitem")).toHaveText("Line 1 · 500: $1.500 ea → $2.000 ea");
+  await dialog.getByRole("button", { name: "Cancel line" }).click();
+  await expect(page.getByText("Line 1 was re-priced with it.")).toBeVisible();
+  expect(await pricesOf()).toEqual([2]);
+});
+
 test("opening a line's menu leaves the columns as they were", async ({ page, request }) => {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Columns ${code}` });

@@ -15,6 +15,7 @@ import {
   WholeNumber,
 } from "./Common.ts";
 import { referenceCodeKinds } from "./literals.ts";
+import { taxPlaces } from "./Province.ts";
 
 /**
  * The small code tables (reps, units, tax codes, delivery codes, ...), kept
@@ -354,6 +355,29 @@ export class OrderEntrySettings extends Schema.Class<OrderEntrySettings>("OrderE
   sendForBoardDecision: Schema.Boolean,
 }) {}
 
+/** The tax code goods delivered to one province take (Setup > Tax by province). */
+export class ProvinceTaxCode extends Schema.Class<ProvinceTaxCode>("ProvinceTaxCode")({
+  place: Schema.Literals(taxPlaces),
+  /** Null: none set, so goods sent there take the customer's code, with a warning. */
+  taxCode: Schema.NullOr(Code),
+  updatedAt: Schema.Date,
+  updatedBy: Schema.NullOr(Schema.String),
+}) {}
+
+/**
+ * The tax code goods delivered to a place take when the address has none of its own, and why:
+ *
+ * - `customer`: the customer's; the place is in its billing province, or one is not known.
+ * - `exempt`: the customer's 0% code, which goes with it anywhere in its own country.
+ * - `province`: the province's, from Setup.
+ * - `none`: Setup has none for the place, so the customer's; staff should check it.
+ */
+export const ShipToTax = Schema.Struct({
+  taxCode: Schema.NullOr(Schema.String),
+  basis: Schema.Literals(["customer", "exempt", "province", "none"]),
+});
+export type ShipToTax = typeof ShipToTax.Type;
+
 /** `from` plus `days` calendar days, as an ISO date. */
 export const addLeadDays = (from: string, days: number): string => {
   const d = new Date(`${from}T00:00:00Z`);
@@ -437,6 +461,26 @@ export class ReferenceRpcs extends RpcGroup.make(
   Rpc.make("setOrderEntrySettings", {
     payload: { sendForBoardDecision: Schema.Boolean },
     success: OrderEntrySettings,
+  }),
+  /** Setup > Tax by province: every row, in `taxPlaces` order. */
+  Rpc.make("listProvinceTaxCodes", {
+    success: Schema.Array(ProvinceTaxCode),
+  }),
+  /** Change the tax code of the places given; the others keep theirs. Codes must be active. */
+  Rpc.make("saveProvinceTaxCodes", {
+    payload: {
+      codes: Schema.NonEmptyArray(
+        Schema.Struct({ place: Schema.Literals(taxPlaces), taxCode: Schema.NullOr(Code) }),
+      ),
+    },
+    success: Schema.Array(ProvinceTaxCode),
+    error: UnknownReference,
+  }),
+  /** What a customer's goods are taxed at when delivered somewhere with no code of its own. */
+  Rpc.make("taxForShipTo", {
+    payload: { customerCode: AccountCode, region: Schema.String, country: Schema.String },
+    success: ShipToTax,
+    error: NotFound,
   }),
   Rpc.make("listNumberSequences", {
     success: Schema.Array(NumberSequence),

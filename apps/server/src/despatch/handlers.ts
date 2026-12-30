@@ -16,6 +16,7 @@ import { FreightService } from "../freight/FreightService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { JobFactory } from "../production/JobFactory.ts";
 import { KitJobs } from "../production/KitJobs.ts";
+import { OpenOrderIncreases } from "../sales/OpenOrderIncreases.ts";
 import { OrderLineAmendments } from "../sales/OrderLineAmendments.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import {
@@ -284,6 +285,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
           DespatchService.layer.pipe(
             Layer.provide(FreightService.layer),
             Layer.provide(InvoiceStore.layer),
+            Layer.provide(OpenOrderIncreases.layer),
           ),
         ),
       ),

@@ -202,7 +202,10 @@ export const SUMMARY_COLUMNS = `
       'customer', json_build_object('region', c.region, 'country', c.country),
       'customerTaxCode', c.tax_code,
       'address', json_build_object('region', ta.region, 'country', ta.country),
-      'addressNumber', ta.number, 'addressTaxCode', ta.tax_code,
+      'addressNumber', ta.number, 'ownTaxCode', ta.tax_code IS NOT NULL,
+      'addressTaxCode', coalesce(ta.tax_code, (
+        SELECT CASE WHEN pt.basis <> 'none' THEN pt.code END
+        FROM tax_for_place(c.code, ta.region, ta.country) pt)),
       'lineTaxCodes', (SELECT coalesce(json_agg(DISTINCT tl.tax_code), '[]'::json)
                        FROM invoice_lines tl WHERE tl.invoice_id = i.id))
     FROM delivery_addresses ta
@@ -334,8 +337,8 @@ export class InvoiceStore extends Context.Service<
     readonly refreshTotals: (invoiceId: number) => Effect.Effect<void>;
     /**
      * Before an invoice is issued: give each line with no tax code the tax code it should
-     * have had (the delivery address's, else the customer's) at that code's rate, and redo
-     * the totals. Fails with `InvalidState` naming the customer when neither has one, so an
+     * have had (the delivery address's or its province's, else the customer's) at that code's
+     * rate, and redo the totals. Fails with `InvalidState` naming the customer when neither has one, so an
      * invoice never goes out at 0% by accident; an exempt customer has a zero-rated code.
      * Credit note lines that credit an invoice line keep that line's tax.
      *
@@ -504,14 +507,13 @@ export class InvoiceStore extends Context.Service<
           WHERE id = ${invoiceId}
         `.pipe(Effect.asVoid, Effect.orDie, Effect.withSpan("InvoiceStore.refreshTotals"));
 
-      /** Lines with no tax code take the delivery address's, else the customer's. */
+      /** Lines with no tax code take the delivery address's or its province's, else the customer's. */
       const fillFromAccount = Effect.fn("InvoiceStore.fillFromAccount")(function* (
         invoice: LockedInvoice,
       ) {
         const [account] = yield* sql`
-          SELECT coalesce(a.tax_code, c.tax_code) AS "taxCode"
+          SELECT ship_to_tax_code(c.code, ${invoice.deliveryAddressId}) AS "taxCode"
           FROM customers c
-          LEFT JOIN delivery_addresses a ON a.id = ${invoice.deliveryAddressId}
           WHERE c.code = ${invoice.customerCode}
         `.pipe(Effect.flatMap(decodeTaxCodes), Effect.orDie);
         const taxCode = account?.taxCode ?? null;

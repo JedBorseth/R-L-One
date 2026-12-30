@@ -732,7 +732,7 @@ function CustomerSection({
           {(f) => (
             <f.SelectField
               label="Delivered to"
-              description="Tax follows the delivery address when it has its own tax code."
+              description="Tax follows where the goods go: the address's own code, or its province's."
               options={[
                 { value: ACCOUNT_ADDRESS, label: "Account address" },
                 ...shipTo.map((a) => ({

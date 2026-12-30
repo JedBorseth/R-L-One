@@ -1,7 +1,7 @@
 import { type InvoiceSummary, invoiceTaxWarning } from "@rl-one/domain";
 import { invoiceTaxText, TaxNote } from "@/components/customers/tax-warning";
 
-/** On a pending invoice: its goods went to another province, taxed at the customer's code. */
+/** On a pending invoice: its goods went to another province, but are taxed at the customer's code. */
 export function InvoiceTaxWarning({ invoice }: { readonly invoice: InvoiceSummary }) {
   const { taxCheck } = invoice;
   const warning = invoiceTaxWarning(taxCheck);

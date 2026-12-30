@@ -93,6 +93,7 @@ export const SAVES_ONCE = [
   "raiseJobBoardPurchaseOrders",
   "raiseKitPartPurchaseOrders",
   "raiseLineOrder",
+  "raiseOrderLinePrices",
   "raiseOutworkOrder",
   "raiseRollPurchaseOrder",
   "raiseRollStockOrder",

@@ -32,7 +32,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKm034` | Sectors | `phase-1` | `done` | 3 |  |
 | `PCKm035` | Enquiry Source | `phase-1` | `done` | 3 |  |
 | `PCKm036` | Lapsed Reason | `phase-1` | `done` | 3 |  |
-| `PCKm015` | Delivery Addresses | `phase-1` | `done` | 6 |  |
+| `PCKm015` | Delivery Addresses | `phase-1` | `done` | 9 |  |
 | `PCKm022` | CRM Tasks | `phase-1` | `done` | 3 |  |
 | `PCKm029` | Portal Customers | `later` | `e2e` | 7 | Customers have no portal logons: they cannot sign in to see past orders, quotes or invoices (the portal stays later, go-live questionnaire S5); quote and order requests come through status links (PCKt022, PCKt023). |
 | `PCKe004` | Orders by Customer | `phase-1` | `done` | 14 |  |
@@ -68,7 +68,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKm009` | Material Import Costs | `wont-build` | `none` | 0 | Import (transport) costs have no place in RL One's pricing: the price books are the suppliers' delivered prices (a book can carry its own freight adder) and rl-erp has no import-cost adder. docs/departures.md, "Bulk price changes and recosts". |
 | `PCKm010` | Pallet Import Costs | `wont-build` | `none` | 0 | Pallet and material import costs have no place in RL One's pricing: the price books are the suppliers' delivered prices, freight to the customer is quoted from pallets and trucks, and rl-erp has no import-cost adder. docs/departures.md, "Bulk price changes and recosts". |
 | `PCKs008` | Spec Rate Change | `phase-1` | `done` | 4 |  |
-| `PCKm004` | Selling Prices - Global Change | `phase-1` | `e2e` | 7 | The customer list on a price increase does not show when each customer's prices were last updated (the old Last Updated column), so who is due an increase has to be looked up in the past increases one by one. |
+| `PCKm004` | Selling Prices - Global Change | `phase-1` | `e2e` | 10 | The customer list on a price increase does not show when each customer's prices were last updated (the old Last Updated column), so who is due an increase has to be looked up in the past increases one by one. |
 | `PCKs004` | Delete Specifications | `phase-1` | `done` | 3 |  |
 | `PCKs020` | Archive Specifications | `phase-1` | `done` | 5 |  |
 | `PCKs022` | Amend Specification Customer | `phase-1` | `done` | 2 |  |

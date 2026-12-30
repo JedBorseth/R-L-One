@@ -46,7 +46,8 @@ The **Accounts** dashboard: "Invoices to issue and post, the period you're in an
   [Company details](company-details.md); only an Admin changes them.
 - You keep three [code tables](code-tables.md): Income accounts (and which account each style goes
   to), Charge items and Supplier charges.
-- Tax rates are tax codes on [Code tables](code-tables.md).
+- Tax rates are tax codes on [Code tables](code-tables.md). Which code each province takes is on
+  [Tax by province](tax-by-province.md).
 
 ## Related
 

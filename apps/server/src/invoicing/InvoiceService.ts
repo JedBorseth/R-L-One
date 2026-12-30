@@ -589,11 +589,11 @@ export class InvoiceService extends Context.Service<
             return yield* new NotFound({ entity: "Customer", key: input.customerCode });
           }
           // Tax follows where the goods go: a line's own code, else the delivery
-          // address's, else the customer's.
+          // address's or its province's, else the customer's.
           let defaultTaxCode = customer.taxCode;
           if (input.deliveryAddressId !== undefined) {
             const [address] = yield* sql`
-              SELECT customer_code AS "customerCode", tax_code AS "taxCode"
+              SELECT customer_code AS "customerCode", ship_to_tax_code(customer_code, id) AS "taxCode"
               FROM delivery_addresses
               WHERE id = ${input.deliveryAddressId}
             `.pipe(Effect.flatMap(decodeAddressRows), Effect.orDie);
@@ -602,7 +602,7 @@ export class InvoiceService extends Context.Service<
                 message: `Delivery address ${input.deliveryAddressId} is not an address of ${customer.code}`,
               });
             }
-            defaultTaxCode = address.taxCode ?? defaultTaxCode;
+            defaultTaxCode = address.taxCode;
           }
           // 'Our order no': one of our sales orders, for this customer (ValidateOrder). The
           // invoice is in its currency at its rate; with no order, in the account's.
@@ -1604,10 +1604,8 @@ export class InvoiceService extends Context.Service<
         added: ReadonlyArray<PendingInvoiceNewLine>,
       ) {
         const [account] = yield* sql`
-          SELECT coalesce(a.tax_code, c.tax_code) AS "taxCode"
-          FROM customers c
-          LEFT JOIN delivery_addresses a ON a.id = ${invoice.deliveryAddressId}
-          WHERE c.code = ${invoice.customerCode}
+          SELECT ship_to_tax_code(c.code, ${invoice.deliveryAddressId}) AS "taxCode"
+          FROM customers c WHERE c.code = ${invoice.customerCode}
         `.pipe(Effect.flatMap(decodeTaxDefaults), Effect.orDie);
         const [last] = yield* sql`
           SELECT coalesce(max(line_no), 0)::int AS "lineNo" FROM invoice_lines

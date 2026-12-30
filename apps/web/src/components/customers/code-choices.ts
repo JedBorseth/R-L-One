@@ -1,7 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ReferenceCode } from "@rl-one/domain";
+import {
+  type ReferenceCode,
+  type TaxPlace,
+  type TaxPlaceKey,
+  taxPlaceName,
+  taxPlaceOf,
+} from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { accountCodesAtom, currencyChoicesAtom, taxCodeChoicesAtom } from "@/rpc/customers";
+import { provinceTaxCodesAtom } from "@/rpc/setup";
 
 export interface CodeOption {
   readonly value: string;
@@ -56,7 +63,7 @@ export const useTaxCodeOptions = (keep: string | null = null) => {
 export const taxCodeHint = (options: ReadonlyArray<CodeOption>, value: string): string => {
   const chosen = options.find((o) => o.value === value);
   return chosen
-    ? `Invoices are taxed at ${chosen.label}, unless the delivery address has its own.`
+    ? `Invoices are taxed at ${chosen.label}, unless it delivers to another province.`
     : "What its invoices are taxed at. Pick a zero-rated code for an exempt customer.";
 };
 
@@ -66,21 +73,38 @@ export const COUNTRY_OPTIONS: ReadonlyArray<CodeOption> = [
   { value: "US", label: "United States (US)" },
 ];
 
-/** The zero-rated code for goods exported to the US (Setup > Codes). */
-export const EXPORT_TAX_CODE = "Z";
+/** The tax code Setup > Tax by province has for where a customer is. */
+export interface TaxSuggestion {
+  readonly place: TaxPlaceKey;
+  readonly code: string;
+  readonly label: string;
+}
 
 /**
- * Under the tax code of a US account taxed at another code: goods exported to the US are
- * zero-rated. Null when that does not apply, or the zero-rated code is not set up.
+ * The code to suggest for a customer's billing address: Setup > Tax by province's for its
+ * province or country, so the form and the invoices follow one table. Null when the place is not
+ * known, or has no code there that can still be picked from `options`.
  */
-export const exportTaxHint = (
-  options: ReadonlyArray<CodeOption>,
+export const useTaxSuggestion = (options: ReadonlyArray<CodeOption>) => {
+  const table = AsyncResult.getOrElse(useAtomValue(provinceTaxCodesAtom), () => []);
+  return (address: TaxPlace): TaxSuggestion | null => {
+    const place = taxPlaceOf(address);
+    const code = table.find((row) => row.place === place)?.taxCode;
+    const option = options.find((o) => o.value === code);
+    return place === null || !option ? null : { place, code: option.value, label: option.label };
+  };
+};
+
+/** Under a tax code other than the one suggested: which that is. Null when it is that one. */
+export const taxSuggestionHint = (
+  suggestion: TaxSuggestion | null,
   value: string,
-  country: string,
 ): string | null =>
-  country === "US" && value !== EXPORT_TAX_CODE && options.some((o) => o.value === EXPORT_TAX_CODE)
-    ? `A US customer's goods are exported: they are usually taxed at ${EXPORT_TAX_CODE}, zero-rated.`
-    : null;
+  suggestion === null || suggestion.code === value
+    ? null
+    : `Setup > Tax by province has ${suggestion.label} for ${
+        suggestion.place === "US" ? "the United States" : taxPlaceName(suggestion.place)
+      }.`;
 
 /** The delivery codes set up under Setup > Codes, plus `keep` when it is no longer there. */
 export const useDeliveryCodeOptions = (keep: string | null = null): Array<CodeOption> => {

@@ -4,13 +4,14 @@ import {
   type InvoiceTaxCheck,
   provinceLabel,
   type TaxPlace,
-  taxedAtCustomersCode,
+  taxedByProvince,
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { customerAtom } from "@/rpc/customers";
+import { queryIf } from "@/rpc/allowed";
+import { customerAtom, shipToTaxAtom } from "@/rpc/customers";
 import { useTaxCodeOptions } from "./code-choices";
 
 /** The box every tax warning is shown in. */
@@ -37,11 +38,12 @@ export function TaxNote({
 }
 
 /**
- * Warns that goods sent to this address are taxed at the customer's code though it is in
- * another province, or country, than the customer is billed in. Shows nothing once the address
- * has a tax code of its own, or while either province is blank.
+ * For an address in another province, or country, than the customer is billed in, with no tax
+ * code of its own: the code its goods will take, from Setup > Tax by province. Warns when Setup
+ * has none for the place, so they are taxed at the customer's. Shows nothing for an address
+ * with its own code, or while its province or the customer's is blank.
  */
-export function AddressTaxWarning({
+export function AddressTaxNote({
   customerCode,
   address,
   className,
@@ -53,22 +55,37 @@ export function AddressTaxWarning({
   const result = useAtomValue(customerAtom(customerCode));
   const { options } = useTaxCodeOptions();
   const customer = AsyncResult.isSuccess(result) ? result.value : undefined;
-  if (customer === undefined || !taxedAtCustomersCode(customer, address)) return null;
-  const code = options.find((o) => o.value === customer.taxCode)?.label ?? customer.taxCode;
+  const elsewhere = customer !== undefined && taxedByProvince(customer, address);
+  const found = useAtomValue(
+    queryIf(elsewhere, () => shipToTaxAtom(customerCode, address.region, address.country)),
+  );
+  const tax = AsyncResult.isSuccess(found) ? found.value : null;
+  if (!elsewhere || tax === null) return null;
+  const code = options.find((o) => o.value === tax.taxCode)?.label ?? tax.taxCode;
+  if (tax.basis !== "none") {
+    return code === null ? null : (
+      <p className="text-muted-foreground text-[13px]">
+        Taxed at {code}
+        {tax.basis === "province"
+          ? `, the code for ${provinceLabel(address)}.`
+          : ", the customer's code."}
+      </p>
+    );
+  }
   return (
     <TaxNote {...(className === undefined ? {} : { className })}>
       <p>
-        This address is in {provinceLabel(address)}, but the customer is billed in{" "}
+        Setup has no tax code for {provinceLabel(address)}, and the customer is billed in{" "}
         {provinceLabel(customer)}.{" "}
         {code === null ? (
-          "The customer has no tax code yet, so nothing says how goods delivered here are taxed."
+          "The customer has no tax code either, so nothing says how goods delivered here are taxed."
         ) : (
           <>
             Goods delivered here will be taxed at the customer's code,{" "}
             <strong className="font-semibold">{code}</strong>.
           </>
         )}{" "}
-        You may need to choose another tax code for this address.
+        Choose the tax code for this address.
       </p>
     </TaxNote>
   );
@@ -79,12 +96,16 @@ export function invoiceTaxText(
   check: InvoiceTaxCheck,
   warning: "no_address_code" | "raised_at_customers_code",
 ): string {
-  const { addressNumber, addressTaxCode, customerTaxCode } = check;
-  const where = `Delivery address ${addressNumber} is in ${provinceLabel(check.address)}, but the customer is billed in ${provinceLabel(check.customer)}.`;
+  const { addressNumber, addressTaxCode, customerTaxCode, ownTaxCode } = check;
+  const place = provinceLabel(check.address);
+  const where = `Delivery address ${addressNumber} is in ${place}, but the customer is billed in ${provinceLabel(check.customer)}.`;
   if (warning === "raised_at_customers_code") {
-    return `${where} The address has its own tax code, ${addressTaxCode}, but lines on this invoice are taxed at the customer's, ${customerTaxCode}. Setting the address's code does not change an invoice already raised: if it should be ${addressTaxCode}, change those lines with Edit before issuing.`;
+    const whose = ownTaxCode
+      ? `The address has its own tax code, ${addressTaxCode}`
+      : `The tax code for ${place} is ${addressTaxCode}`;
+    return `${where} ${whose}, but lines on this invoice are taxed at the customer's, ${customerTaxCode}. An invoice already raised keeps the code it was raised with: if it should be ${addressTaxCode}, change those lines with Edit before issuing.`;
   }
   return customerTaxCode === null
-    ? `${where} Neither has a tax code yet: give the address one, or choose it on each line with Edit, before issuing.`
-    : `${where} The address has no tax code of its own, so this invoice is taxed at the customer's, ${customerTaxCode}. If that is wrong, change the lines' tax code with Edit before issuing, and set the address's code for next time.`;
+    ? `${where} Neither the address, the customer nor Setup has a tax code for it: give the address one, or choose it on each line with Edit, before issuing.`
+    : `${where} Neither the address nor Setup has a tax code for ${place}, so this invoice is taxed at the customer's, ${customerTaxCode}. If that is wrong, change the lines' tax code with Edit before issuing, and set the address's code for next time.`;
 }

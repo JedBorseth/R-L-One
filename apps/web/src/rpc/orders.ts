@@ -119,3 +119,11 @@ export const orderLineAmendmentPreviewQuery = (lineId: number, quantity: number,
     { lineId, quantity, dueOn },
     { reactivityKeys: [salesOrdersKey], staleTime: "5 seconds" },
   );
+
+/** What cancelling a line would do: its job, its PO lines and the item's other lines' prices. */
+export const orderLineCancelPreviewQuery = (lineId: number) =>
+  RlOneClient.query(
+    "previewOrderLineAmendment",
+    { lineId, cancel: true },
+    { reactivityKeys: [salesOrdersKey], staleTime: "5 seconds" },
+  );

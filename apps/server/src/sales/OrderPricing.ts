@@ -141,6 +141,12 @@ export interface PriceQuery {
   /** Null before the spec version's first order, when it has no part or price list. */
   readonly partId: number | null;
   readonly quantity: number;
+  /**
+   * How many of the part the order takes on all its lines, this one included: lines for one item
+   * share its break (docs/departures.md, "A price break is set by the item's whole quantity on
+   * the order"). Left out, the line's own quantity.
+   */
+  readonly orderQuantity?: number;
   /** The order's or invoice's date; null for today. */
   readonly asOf: string | null;
   readonly deliveryAddressId: number | null;
@@ -167,11 +173,15 @@ export class OrderPricing extends Context.Service<
      * the default list (go-live questionnaire Q2 and S6, 2026-12-14). Null when neither
      * prices the quantity; a $0 break or band counts as no price, so a price nobody filled in
      * is never proposed. Per the query's price unit; the row keeps the price per piece.
+     *
+     * The quantity is `orderQuantity`. The line's own prices it when nothing prices that many, or
+     * when it is cheaper: sharing the order never costs a line its own break.
      */
     readonly price: (query: PriceQuery) => Effect.Effect<PriceOnFile | null>;
     /**
      * `price` as `proposed`, and every price on file that covers the quantity: the customer's
-     * band, and the highest break at or below it (offered, never proposed unless exact).
+     * band, and the highest break at or below it (offered, never proposed unless exact), for
+     * `orderQuantity` first and then the line's own.
      */
     readonly options: (query: PriceQuery) => Effect.Effect<{
       readonly proposed: PriceOnFile | null;
@@ -200,17 +210,26 @@ export class OrderPricing extends Context.Service<
     readonly checkMinimum: (line: {
       readonly specVersionId: number;
       readonly quantity: number;
+      /**
+       * `PriceQuery.orderQuantity`: the minimum is then of the break that many falls in, and held
+       * against what that many comes to at this line's price.
+       */
+      readonly orderQuantity?: number;
       readonly price: number;
       readonly priceUnitCode: string;
       /** What `price` is in. */
       readonly currency: SaleCurrency;
       readonly accept: boolean;
     }) => Effect.Effect<AcceptedMinimum | null, BelowMinimumOrderValue, CurrentUser>;
-    /** The line's value, to the cent (`priced_value`). */
+    /**
+     * The line's value, to the cent (`priced_value`); with `orderQuantity`, what that many comes
+     * to at the line's price (a lot price is the line's quantity's).
+     */
     readonly value: (
       quantity: number,
       price: number,
       priceUnitCode: string,
+      orderQuantity?: number,
     ) => Effect.Effect<number>;
     /**
      * A line's price per its unit as the price per piece a price list holds. A price on file
@@ -299,17 +318,19 @@ export class OrderPricing extends Context.Service<
         `.pipe(Effect.flatMap(decodePriced), Effect.map(first), Effect.orDie);
       };
 
-      const bandPrice = (query: PriceQuery, per: number) =>
+      // Each prices the line at the break or band of `at` pieces: its own quantity, or all the
+      // order takes. A lot price is still the line's own quantity's.
+      const bandPrice = (query: PriceQuery, per: number, at: number) =>
         query.partId === null
           ? Effect.succeed(null)
-          : band({ ...query, partId: query.partId }).pipe(
+          : band({ ...query, quantity: at, partId: query.partId }).pipe(
               Effect.map((row) => (row && inCurrency(row, query.currency)) ?? null),
               Effect.map((row) => row && pricedFrom(row, "band", per, query.quantity)),
             );
-      const breakPrice = (query: PriceQuery, per: number, exact: boolean) =>
+      const breakPrice = (query: PriceQuery, per: number, at: number, exact: boolean) =>
         query.specVersionId === null
           ? Effect.succeed(null)
-          : breakAt(query.specVersionId, query.quantity, query.asOf, exact).pipe(
+          : breakAt(query.specVersionId, at, query.asOf, exact).pipe(
               Effect.map((row) => (row && inCurrency(row, query.currency)) ?? null),
               Effect.map((row) => row && pricedFrom(row, "break", per, query.quantity)),
             );
@@ -322,33 +343,64 @@ export class OrderPricing extends Context.Service<
       const ownListPrice = Effect.fn("OrderPricing.ownListPrice")(function* (
         query: PriceQuery,
         per: number,
+        at: number,
       ) {
         const currency = query.currency;
         if (!isForeign(currency) || query.partId === null) return null;
-        const own = yield* band({ ...query, partId: query.partId });
+        const own = yield* band({ ...query, quantity: at, partId: query.partId });
         return own !== null && own.currencyCode === currency.code
           ? pricedFrom(own, "band", per, query.quantity)
           : null;
       });
 
+      /** The quantities that may price a line: all the order takes of the item, then its own. */
+      const quantitiesOf = ({ quantity, orderQuantity }: PriceQuery) =>
+        orderQuantity !== undefined && orderQuantity > quantity
+          ? [orderQuantity, quantity]
+          : [quantity];
+
+      /** The cheapest; of two the same, the first. */
+      const cheapest = (prices: ReadonlyArray<PriceOnFile | null>) =>
+        prices.reduce(
+          (best, next) => (best === null || (next && next.price < best.price) ? next : best),
+          null,
+        );
+
       const price = Effect.fn("OrderPricing.price")(function* (query: PriceQuery) {
         const per = yield* perValue(query.priceUnitCode);
-        return (
-          (yield* ownListPrice(query, per)) ??
-          (yield* breakPrice(query, per, true)) ??
-          (yield* bandPrice(query, per))
+        const priced = yield* Effect.forEach(quantitiesOf(query), (at) =>
+          Effect.gen(function* () {
+            return (
+              (yield* ownListPrice(query, per, at)) ??
+              (yield* breakPrice(query, per, at, true)) ??
+              (yield* bandPrice(query, per, at))
+            );
+          }),
         );
+        return cheapest(priced);
       });
 
       const options = Effect.fn("OrderPricing.options")(function* (query: PriceQuery) {
         const per = yield* perValue(query.priceUnitCode);
-        const fromBand = yield* bandPrice(query, per);
-        const fromBreak = yield* breakPrice(query, per, false);
-        const exact = fromBreak?.row.fromQuantity === query.quantity;
-        const own = yield* ownListPrice(query, per);
+        const priced = yield* Effect.forEach(quantitiesOf(query), (at) =>
+          Effect.gen(function* () {
+            const fromBand = yield* bandPrice(query, per, at);
+            const fromBreak = yield* breakPrice(query, per, at, false);
+            const exact = fromBreak?.row.fromQuantity === at;
+            const own = yield* ownListPrice(query, per, at);
+            return {
+              proposed: own ?? (exact ? fromBreak : fromBand),
+              options: [fromBreak, fromBand].filter((o) => o !== null),
+            };
+          }),
+        );
+        const same = (a: PriceOnFile, b: PriceOnFile) =>
+          a.source === b.source && a.row.key === b.row.key && a.row.sub === b.row.sub;
+        const all = priced.flatMap((p) => p.options);
         return {
-          proposed: own ?? (exact ? fromBreak : fromBand),
-          options: [fromBreak, fromBand].filter((o) => o !== null),
+          proposed: cheapest(priced.map((p) => p.proposed)),
+          // Both quantities often fall in the same break or band: once is enough.
+          options: all.filter((o, i) => all.findIndex((other) => same(o, other)) === i),
         };
       });
 
@@ -380,9 +432,15 @@ export class OrderPricing extends Context.Service<
           Effect.orDie,
         );
 
-      const value = (quantity: number, price: number, priceUnitCode: string) =>
+      const value = (
+        quantity: number,
+        price: number,
+        priceUnitCode: string,
+        orderQuantity = quantity,
+      ) =>
         sql`
-          SELECT round(priced_value(${quantity}::numeric, ${price}::numeric, ${priceUnitCode}), 2)::float8 AS value
+          SELECT round(priced_value(${quantity}::numeric, ${price}::numeric, ${priceUnitCode})
+                       * ${orderQuantity}::numeric / nullif(${quantity}::numeric, 0), 2)::float8 AS value
         `.pipe(
           Effect.flatMap(decodeNumbers),
           Effect.map((rows) => rows[0]?.value ?? 0),
@@ -392,21 +450,23 @@ export class OrderPricing extends Context.Service<
       const checkMinimum = Effect.fn("OrderPricing.checkMinimum")(function* (line: {
         readonly specVersionId: number;
         readonly quantity: number;
+        readonly orderQuantity?: number;
         readonly price: number;
         readonly priceUnitCode: string;
         readonly currency: SaleCurrency;
         readonly accept: boolean;
       }) {
-        const found = yield* minimum(line.specVersionId, line.quantity, line.currency);
+        const together = line.orderQuantity ?? line.quantity;
+        const found = yield* minimum(line.specVersionId, together, line.currency);
         if (!found) return null;
-        const lineValue = yield* value(line.quantity, line.price, line.priceUnitCode);
+        const lineValue = yield* value(line.quantity, line.price, line.priceUnitCode, together);
         if (lineValue >= found.minOrderValue) return null;
         if (!line.accept) {
           return yield* new BelowMinimumOrderValue({
             breakQuantity: found.breakQuantity,
             minOrderValue: found.minOrderValue,
             lineValue,
-            message: `the line is worth ${lineValue.toFixed(2)}, below the ${found.minOrderValue.toFixed(2)} minimum order value of the ${found.breakQuantity} break`,
+            message: `the ${together > line.quantity ? "item's lines are" : "line is"} worth ${lineValue.toFixed(2)}, below the ${found.minOrderValue.toFixed(2)} minimum order value of the ${found.breakQuantity} break`,
           });
         }
         return { minOrderValue: found.minOrderValue, acceptedBy: yield* actorId };

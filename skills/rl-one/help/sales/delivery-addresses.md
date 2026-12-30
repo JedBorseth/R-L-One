@@ -35,8 +35,8 @@ customer](add-a-customer.md)).
 5. **Contact name**, **Contact email** and **Phone** (all optional): who to ask for at this site.
    See [Who to ask for](#who-to-ask-for).
 6. **Location on the map** (optional): a Google Maps link or coordinates, used to plan trips.
-7. **Tax code**: "The customer's tax code", or another one if goods delivered here are taxed
-   differently. See [Which tax code is used](#which-tax-code-is-used).
+7. **Tax code**: leave it at **By province**, or pick one if goods delivered here are taxed
+   differently. Under the boxes it says which code goods sent here will take. See [Which tax code is used](#which-tax-code-is-used).
 8. **Delivery code** and **Zone** (shown once Setup → Codes has delivery codes or zones): leave
    them at the customer's, or pick this site's own. They price freight when Setup → Freight
    works it out by delivery code or zone.
@@ -84,36 +84,40 @@ so every warehouse has the right one. The card shows the name, email and phone.
   entered with a new customer has no Country box: a US state there saves it as United States.
 - An address added before this, in a US state but saved as Canadian, shows no country until it
   is edited: open **Edit**, where Country already reads United States, and press **Save**.
-- The country does not pick the tax code. See [Which tax code is used](#which-tax-code-is-used).
+- Goods delivered to the US are taxed at the code Setup has for the United States. See [Which tax code is used](#which-tax-code-is-used).
 
 ## Which tax code is used
 
 When an invoice is raised, each line takes the first of these that is set:
 
 1. The **delivery address's own** tax code.
-2. The **customer's** tax code.
+2. The **customer's** tax code, when the address is in the customer's own province, or when it is a 0%
+   code and the goods stay in the customer's country (an exempt customer).
+3. The **province's** tax code, from
+   [Tax by province](../general/tax-by-province.md).
+4. The **customer's** tax code, with a warning, when Setup has none for the province.
 
 While the invoice is **To issue**, accounts can change the code on any line with **Edit**
 ([Correct a pending invoice](../despatch-finance/correct-a-pending-invoice.md)).
 
-RL One does not pick a code from the province. It warns instead when an address is in another
-province or country than the customer's billing address and its Tax code is still "The customer's
-tax code". The **Tax warning** names the code that will be used. It shows:
+An address in another province shows **Taxed at …** with the code its goods will take. When Setup has
+no code for the province, a **Tax warning** shows instead and names the customer's code, which will be
+used:
 
 - in the address form, as you type the province;
 - on the address's card in this tab;
 - on an invoice to that address while it is To issue, and in the Issue box.
 
-It is only a warning: nothing is blocked or changed. To clear it, edit the address and choose its
-**Tax code**. If the customer's code is right for that address too, choose that code by name. The
+It is only a warning: nothing is blocked. To clear it, edit the address and choose its **Tax code**, or
+have the province's code set in Setup. If the customer's code is right for that address too, choose that code by name. The
 card then shows it as a tag.
 
-An invoice already raised keeps the code it was raised with. If you then give the address a
-different code, the invoice says its lines still use the customer's: change them with **Edit**
-before issuing.
+An invoice already raised keeps the code it was raised with. If the address or its province is then
+given a different code, the invoice says its lines still use the customer's: change them with
+**Edit** before issuing.
 
-There is no warning when either province is blank or is not one RL One knows, so fill in the
-province on both.
+When either province is blank or is not one RL One knows, the customer's code is used with no
+warning, so fill in the province on both.
 
 ## Good to know
 

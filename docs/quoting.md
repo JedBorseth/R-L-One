@@ -549,8 +549,7 @@ accepts `draft` for the API).
   (`aiConversion`) even as a draft, since it holds the letter's prices, every approved customer increase for that customer
   whose effective date is after the quote date and on or before today, each at that customer's
   %, compounded in date order. An increase still waiting for its date does not count yet, and an
-  undone one is a draft again and never counts (docs/departures.md, "Price increases
-  can be undone, and take effect on their date"). `with_increase` raises each price sent by the
+  undone one is a draft again and never counts (docs/departures.md, "Price increases apply by ship date"). `with_increase` raises each price sent by the
   compound factor and rounds it once as a unit price (2.74 × 1.155 → 3.165), as rl-erp's
   `raise` does; with no increase since it is refused (`InvalidState`) and the dialog does not
   offer it.
@@ -1418,14 +1417,13 @@ an increase already in the list. A **customer increase** has a default %, an eff
 a % per customer (with a reason whenever it differs), is checked for impact (revenue increase vs
 board cost increase), then approved: it sets those customers' selling prices (spec
 quantity-break prices and customer price bands) to the new prices, keeping what it changed so it
-can be undone, and takes effect on its effective date (orders dated before it keep the old
-prices). A raised price is rounded as staff and the customer read it: per the item's price unit
+can be undone, and takes effect on its effective date, by the day goods ship (open orders entered
+before it are raised from a list: docs/sales.md, "Increases on open orders"). A raised price is rounded as staff and the customer read it: per the item's price unit
 (each, per 100, per 1,000) by the unit price rule above, and a lot's total to the cent. A draft
 saved over one somebody else has changed since it was opened is refused (`seen`). This is the
 old system's "Selling Prices - Global Change" done rl-erp's way. A letter for
 each customer, with their prices before and after, prints from the increase, and order lines can
-be rolled back to the old price as an exception (docs/departures.md, "Price increases
-can be undone, and take effect on their date").
+be rolled back to the old price as an exception (docs/departures.md, "Price increases apply by ship date").
 
 The limits the old system's global changes offer are kept. A supplier increase (`PCKs005`) can
 raise only some of its book's grades (`gradeIds`; adders, size adders and set-ups then stay) and

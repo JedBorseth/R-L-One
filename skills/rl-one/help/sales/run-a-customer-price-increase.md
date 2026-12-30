@@ -1,6 +1,6 @@
 ---
 title: Run a customer price increase
-summary: Raise selling prices for chosen customers by a % from an effective date, check the impact, approve, and undo if needed.
+summary: Raise selling prices for chosen customers by a % from an effective date, check the impact, approve, raise the open orders, and undo if needed.
 screens: ["/price-increases", "/price-increases/$id"]
 roles: [estimating, manager, admin]
 ---
@@ -8,8 +8,8 @@ roles: [estimating, manager, admin]
 # Run a customer price increase
 
 When RL Packaging raises its prices, it writes to each customer that prices go up from a date.
-A customer increase sets the new prices for those customers and applies them to orders dated
-from that day.
+A customer increase sets the new prices for those customers and applies them to what ships from
+that day, open orders included.
 
 ## Where
 
@@ -46,14 +46,34 @@ Quoting, Manager, Admin).
   the newer version's prices that are still the same. A price already changed on it stays.
 - A new version or a copy made after approving carries the increase: the old price until the
   effective date, the new one after. A copy for another customer starts at today's price.
-- Orders dated **before** the effective date keep the old prices; orders dated on or after it
-  get the new ones. Orders already entered, quotes and invoices are not changed.
+- What ships **before** the effective date bills the old prices; what ships on or after it bills the
+  new ones, whenever the order was entered. Quotes and invoices already raised are not changed.
 - Every old and new price is kept.
 - The status is **Approved** until the date, then **In effect**.
 
+## Open orders
+
+Once approved, the increase shows **Open orders to raise**: order lines entered before it with goods
+still to ship, each with its **Price now** and **New price**. **How** says where the new price comes
+from.
+
+1. Untick any line that isn't to go up. A price typed on the order starts unticked: tick it only if
+   the customer has agreed.
+2. From the effective date, press **Raise prices (n)** and confirm.
+3. To hold a line at the old price, tick it, press **Keep the old price (n)** and give a **Reason**.
+   You can do this before the date too.
+
+If nobody does this, a line priced from the price list still goes up when it ships on or after the
+date, and a line with a typed price ships at that price. On a blanket order each release bills by the
+day it ships. A shipment dated before the increase bills the old price, even if you enter it later.
+Sales → Pricing → **Price increases** says when an increase in effect still has lines waiting.
+
+Items and materials left out of the increase are not listed and keep their price.
+
 ## Undo
 
-**Undo** on an approved increase puts every price it raised back and makes it a draft again. It is
+**Undo** on an approved increase puts every price it raised back and makes it a draft again. Open
+orders entered before it and raised to it go back too; what they already shipped stays as billed. It is
 refused if any of those prices has changed since (a later increase, a price edit, or a new item
 version from a won quote).
 

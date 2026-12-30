@@ -25,9 +25,12 @@ Needs `prices.edit` (Order desk, Quoting, Manager, Admin).
 ## Several orders at once
 
 1. Open the increase (Sales → Pricing → **Price increases** → the customer increase).
-2. Under **Orders at the new prices** (order lines dated on or after its effective date), tick
-   the lines to roll back.
+2. Under **Orders at the new prices**, tick the lines to roll back.
 3. Press **Roll back (n)**, give the reason and confirm.
+
+An order entered before the increase and not raised yet is under **Open orders to raise** instead: tick
+it there and press **Keep the old price (n)**
+([Open orders](run-a-customer-price-increase.md#open-orders)).
 
 ## While entering an order
 
@@ -36,6 +39,7 @@ type **Why … is rolled back**, and enter the order. **Keep the increase** canc
 
 ## Good to know
 
+- A line rolled back or kept at the old price ships at that price whatever the date.
 - Who rolled it back, when, why and the price it replaced are kept on the line.
 - Changing the line's price later (an amendment) clears the "rolled back" mark.
 - The line must still be open: a shipped or cancelled line can't be rolled back.
@@ -46,8 +50,7 @@ type **Why … is rolled back**, and enter the order. **Keep the increase** canc
 
 The old system had no way back once a global price change ran. RL One keeps the old price on each
 line so it can be put back as an exception
-([departures](../../../../docs/departures.md), "Price increases can be undone, and take
-effect on their date").
+([departures](../../../../docs/departures.md), "Price increases apply by ship date").
 
 ## Related
 

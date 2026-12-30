@@ -565,7 +565,7 @@ the price is fixed once, on the line, never re-converted at despatch; and one se
 by hand on Setup is easier to keep right than a rate on every spec.
 [sales.md](sales.md#orders-in-us-dollars); `apps/server/src/sales/currency.ts`.
 
-## Price increases can be undone, and take effect on their date
+## Price increases apply by ship date
 
 **The old system**'s global price changes (`PCKs005`, `PCKm004`) either print what would change
 or update and print; an update cannot be reversed, and it changes prices the moment it runs.
@@ -578,13 +578,14 @@ prices), records every price it changes, and can undo an applied increase if not
 changed the prices since. A supplier increase raises a price book. A customer increase is
 **approved** (`applyPriceIncrease`), which sets the chosen customers' spec break prices and
 price bands to the new prices and records each old and new price, and then **takes effect on
-its effective date**: order entry reads a break or band through the `price_on` SQL function,
-which gives an order dated before the effective date the price before the increase, and one
-dated on or after it the new price. The increase shows "Approved" until its date, then "In
-effect". Customer increases take effect in date order: one cannot be approved with a date
-before another approved increase for the same customer. A part's first order placed between
-approval and the date starts its price list at the new price, carrying the increase, so its
-repeats follow the same rule and undo still puts it back.
+its effective date**, by the day goods ship. What ships before the date bills the old price and what
+ships on or after it the new one, whenever the order was entered ("By ship date", below). Order
+entry reads a break or band through the `price_on` SQL function, which gives an order dated before
+the effective date the price before the increase, and one dated on or after it the new price. The
+increase shows "Approved" until its date, then "In effect". Customer increases take effect in date
+order: one cannot be approved with a date before another approved increase for the same customer. A
+part's first order placed between approval and the date starts its price list at the new price,
+carrying the increase, so its repeats follow the same rule and undo still puts it back.
 
 The increase raises the version of an item that is on sale. A newer version still being worked on
 is raised with it, but only the breaks still at the price on sale, so a draft someone has already
@@ -592,6 +593,24 @@ repriced is not raised twice. A version raised after the approval carries the in
 as does a copy for the same customer while the increase waits for its date; a copy for another
 customer starts at the price of the day. Undo puts every one of them back, and is refused when a
 newer version came from a won quote, whose prices may include the increase.
+
+**By ship date.** Decided 2026-12-30 (owner delegated the choice): a customer increase applies by
+ship date, not order date, because the letter tells the customer prices go up as of a date, and
+goods billed after it at the old price would lose the increase on every blanket order. How it works
+(`OpenOrderIncreases`, [sales.md](sales.md#increases-on-open-orders)):
+
+- The increase lists the open lines entered before it that still have goods to ship and bill, with
+  their price now and the new one. Somebody raises them, or keeps some at the old price with a
+  reason, which stands whatever the ship date. What the increase leaves out (items, board grades and
+  its other limits) is left out here.
+- A despatch dated on or after the effective date bills the new price even if nobody went through
+  the list, and the line keeps it. One dated before bills the old price, also when it is keyed
+  after the line went up. So a blanket order's call-offs bill by the day each ships.
+- A price typed on the order was agreed for that order, so it is only proposed: it goes up from the
+  list, never by itself.
+- Undoing the increase puts back the open lines entered before it. What was billed stays billed.
+- A lot price is billed whole with its first shipment, so it follows that shipment's date. An
+  invoice raised ahead of shipping bills the price on the order that day.
 
 - **Letters.** `priceIncreaseLetters` gives one letter per customer whose prices change: the %,
   the date, and each of their prices before and after (their price list where a part has one,
@@ -608,15 +627,47 @@ newer version came from a won quote, whose prices may include the increase.
 
 Why effective-dated prices rather than a job that applies the increase on the day: nothing has
 to run on time (a missed or doubled cron run would leave prices wrong or raised twice), the
-new prices can be checked on the specs and in the letters before the date, an order is priced
-by its own date whenever it is keyed (backdated orders included), and undo and the price
-history work the same before and after the date. Won specs are not recosted from board
+new prices can be checked on the specs and in the letters before the date, a shipment is priced
+by its own date whenever it is keyed, and undo and the price history work the same before and
+after the date. Won specs are not recosted from board
 prices: the won price plus increases is enough (go-live questionnaire Q1, 2026-12-14).
 A supplier increase changes its price book on its date ("Prices with a date to come wait for it",
 below); quotes always cost from the current book. Migration `20261220100000_effective_prices.sql`; `PriceIncreaseRepo`, `SalesOrderRepo`.
 
 A customer increase can leave out single items and whole board grades (`excludeItems`,
 `excludeGrades`), which the old system's selections (style, corrugated or not, status) cannot.
+
+## A price break is set by the item's whole quantity on the order
+
+**The old system** prices an order line at the break for the quantity on the line, and each delivery
+of it is a line or a call-off entered by hand.
+
+**RL One** sets the break from everything the order takes of the item, however it is split.
+Call-offs, part shipments and a changed ship-to never price a line again: 1,000 called off 300 at a
+time stays at the price for 1,000.
+
+Split deliveries share a break. A line has one ship-to and one job, so an item going to two depots
+is two lines: 600 and 400 of it on one order are each priced as 1,000.
+
+- **The same item** is the same version of it, on lines not cancelled, whatever their dates and
+  ship-tos. A line still takes its own ship-to's price list.
+- **The price** is what one line for them all would take (a quoted break for exactly that many, else
+  the customer's price list). A line keeps its own quantity's price when nothing prices them all
+  together or when its own is cheaper, so adding a line never makes another dearer.
+- **The minimum order value** is that of the break they fall in together, held against what they
+  come to together at the line's price.
+- **The cost** stays each line's own: each has a job, so a set-up, of its own.
+
+Amending a line's quantity, cancelling it or adding one for the same item can move the others'
+break. Staff see each other line's price now and re-priced, and choose whether to re-price it; it is
+kept on that line's history. Only lines the change itself moves are offered. A typed price, a
+rolled-back one, a lot price, a line that is complete and one whose new item's price awaits approval
+all stay. Goods already invoiced stay as billed. Putting a line on another item prices it with that
+item's other lines, and leaves the lines it was with at their prices until somebody re-prices them.
+
+Why: Decided 2026-12-30 (owner delegated the choice): the customer buys one quantity, and where it
+is delivered shouldn't cost them the break. `OrderPricing.price` (`orderQuantity`),
+`OrderLineAmendments.otherLines` and `repriceOthers`; `same-item-lines.test.ts`.
 
 ## Prices with a date to come wait for it
 
@@ -938,6 +989,37 @@ still issues, and an invoice line keeps the code and rate it was raised under. C
 imported invoices to show its rate and is left as it is, with no rate, for accounting to set
 or replace on Setup > Codes. Invoice screens name each code by its description ("G · GST 5%")
 and show a code with no rate as "no rate set", never as 0%.
+
+## Tax codes come from a table by province
+
+**The old system** taxes an invoice at the customer's tax code wherever the goods go.
+
+**RL One** keeps a tax code for each province on Setup > Tax by province (`province_tax_codes`), one
+for the United States and one for other countries. Goods delivered to another province than the
+customer is billed in take that province's code, on the BOL's invoice, a manual invoice and freight
+alike. It started from accounting's list: BC GP, ON H, QC GQ, SK GPS, AB, MB, YT, NT and NU G, and
+the United States and other countries GE. NB, NS, PE and NL (15% HST) have no code in that list, so
+they start blank. What decides, first to last (`ship_to_tax_code`, `tax_for_place`):
+
+- The delivery address's own tax code, when it has one. Its choice is otherwise "By province".
+- The customer's code, in its own province, or when either province is blank or unknown.
+- The customer's code when it is a 0% one and the goods stay in its country: an exemption goes with
+  the customer, not the province.
+- The province's code from Setup.
+- The customer's code, with a warning on the address and on the pending invoice, when Setup has
+  none for the province or its code is retired.
+
+The customer form suggests the same table's code for the customer's own province or country, so
+there is one place to change what the United States is taxed at.
+
+Accounting can put any code on a pending invoice's lines. The table is read when an invoice is
+raised, so a change reaches new invoices and leaves the ones raised alone; a pending one whose lines
+are at the customer's code says so when the province has another.
+
+Why: Decided 2026-12-30 (owner delegated the choice): sales tax in Canada follows where goods are
+delivered, and picking the code by hand for each address was forgotten. The table is a setting, so
+accounting can change it when a rate or a code changes. Migration
+`20270211233744_tax_by_province.sql`; `ProvinceTaxRepo`.
 
 ## Acknowledgements are marked sent, not printed
 
@@ -4495,10 +4577,6 @@ counted.
   stocked line must have one, whether to ask for a stock location or pallet type at goods in,
   whether received pallets get a load tag, and whether Receive by supplier should offer the
   split are the owner's to decide.
-- **Province to tax code.** A delivery address can name its tax code; choosing it from the
-  region automatically needs the owner's tax table. Until then RL One warns, and changes
-  nothing, when goods go to another province at the customer's own code: on the address and on
-  the pending invoice (`inDifferentProvinces`, `invoiceTaxWarning`).
 - **Invoicing stock at a customer location.** RL One moves stock to and from a customer's own
   site and keeps it in RL's stock and valuation until it is despatched. Whether RL invoices it
   when it is transferred to the site or when the customer reports using it (and then how use is

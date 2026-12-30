@@ -45,6 +45,7 @@ import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { pieceMeasures } from "../production/pieceMeasures.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { hasSchedule, outstandingDeliveries, shipmentDueOn } from "../sales/deliveries.ts";
+import { OpenOrderIncreases } from "../sales/OpenOrderIncreases.ts";
 import { PREPAYMENT_DUE } from "../sales/prepayment.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
@@ -449,6 +450,7 @@ export class DespatchService extends Context.Service<
       const sequences = yield* Sequences;
       const ledger = yield* StockLedger;
       const invoices = yield* InvoiceStore;
+      const openOrders = yield* OpenOrderIncreases;
       const freight = yield* FreightService;
 
       const listDespatchable = (input: ListDespatchableLinesPayload & Followed) => {
@@ -1230,14 +1232,16 @@ export class DespatchService extends Context.Service<
                 undefined,
               );
 
-              // Tax follows where the goods go: the delivery address's code, else the
-              // customer's (docs/departures.md, "Addresses and tax").
+              // Tax follows where the goods go: the delivery address's code or its province's,
+              // else the customer's (docs/departures.md, "Tax codes come from a table by
+              // province").
               let taxCode = customer.taxCode;
               let addressName = "";
               let blind = input.blind ?? false;
               if (deliveryAddressId !== null) {
                 const [address] = yield* sql`
-                  SELECT customer_code AS "customerCode", tax_code AS "taxCode", name,
+                  SELECT customer_code AS "customerCode",
+                         ship_to_tax_code(customer_code, id) AS "taxCode", name,
                          always_blind AS "alwaysBlind"
                   FROM delivery_addresses
                   WHERE id = ${deliveryAddressId}
@@ -1247,7 +1251,7 @@ export class DespatchService extends Context.Service<
                     message: `Delivery address ${deliveryAddressId} is not an address of ${customer.code}`,
                   });
                 }
-                taxCode = address.taxCode ?? taxCode;
+                taxCode = address.taxCode;
                 addressName = address.name.trim();
                 blind = input.blind ?? (address.alwaysBlind && addressName !== "");
               }
@@ -1477,6 +1481,15 @@ export class DespatchService extends Context.Service<
                 RETURNING despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
               `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
               yield* bindCreditOverrides(sql, customer.code, "despatch", despatchNo);
+
+              // A price is the one of the day the goods ship: an order entered before a customer
+              // increase bills it from its date (docs/departures.md, "Price increases apply by
+              // ship date"). A lot already billed has no price left to raise.
+              const shipPrices = yield* openOrders.ship(
+                ids.filter((id) => !lotBilled.has(id)),
+                head!.despatchDate,
+              );
+              for (const [id, price] of shipPrices) byId.set(id, { ...byId.get(id)!, price });
 
               const shipped: Array<ShippedLine> = [];
               for (const request of input.lines) {

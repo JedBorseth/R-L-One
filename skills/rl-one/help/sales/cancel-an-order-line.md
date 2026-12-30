@@ -26,11 +26,14 @@ To cancel every line at once, see [Cancel an order](cancel-an-order.md).
    completed as it stands.
 3. If the job has already put boxes in stock, choose where **the … job … made** go: **Write
    them off to waste** or **Keep them as free stock**. The cancel button waits for the choice.
-4. Check **On order for this line**:
+4. When other lines for the same item lose their price break, they are listed with the price each
+   would take. Leave **Re-price it too** picked, or pick **Keep its price**. Typed prices are never
+   changed ([Split deliveries](how-a-line-is-priced.md#good-to-know)).
+5. Check **On order for this line**:
    - a PO line the item is bought in on is cancelled with it;
    - board on order for the job: tick **Also cancel board** to cancel it, or leave it to come in
      as free stock.
-5. Press **Cancel line** (or **Cancel line and PO lines**, or **Cancel line, keep board**).
+6. Press **Cancel line** (or **Cancel line and PO lines**, or **Cancel line, keep board**).
    **Keep line** backs out.
 
 ## When a line can't be cancelled

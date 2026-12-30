@@ -77,6 +77,7 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
 
 - [Code tables](code-tables.md) and [Operator accounts](operator-accounts.md)
 - [Company details](company-details.md)
+- [Tax by province](tax-by-province.md)
 - [Document numbers](document-numbers.md) and [Lead times](lead-times.md)
 - [Users and roles](users-and-roles.md): [give someone a role](give-someone-a-role.md),
   [disable or enable](disable-a-user.md), [user preferences](user-preferences.md),

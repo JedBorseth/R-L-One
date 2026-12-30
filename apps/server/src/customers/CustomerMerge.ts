@@ -209,14 +209,20 @@ export class CustomerMerge extends Context.Service<
           SELECT id FROM delivery_addresses
           WHERE customer_code = ${from.code} AND is_default AND active LIMIT 1
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-        // Goods shipped there are still taxed as they were.
+        // Goods shipped there are still taxed as they were: an address taxed by its province
+        // still is, under either account.
         const keepsTax = from.taxCode !== null && from.taxCode !== into.taxCode;
         const last = sql`(SELECT coalesce(max(number), 0) FROM delivery_addresses
                           WHERE customer_code = ${into.code})`;
         yield* sql`
           UPDATE delivery_addresses a
           SET customer_code = ${into.code}, number = m.number, is_default = false,
-              tax_code = ${keepsTax ? sql`coalesce(a.tax_code, ${from.taxCode})` : sql`a.tax_code`}
+              tax_code = ${
+                keepsTax
+                  ? sql`coalesce(a.tax_code, (SELECT CASE WHEN t.basis <> 'province' THEN t.code END
+                                              FROM tax_for_place(${from.code}, a.region, a.country) t))`
+                  : sql`a.tax_code`
+              }
           FROM (SELECT id, ${last} + row_number() OVER (ORDER BY number) AS number
                 FROM delivery_addresses WHERE customer_code = ${from.code}) m
           WHERE a.id = m.id

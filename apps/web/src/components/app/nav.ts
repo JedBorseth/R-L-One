@@ -1092,6 +1092,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["company details", "letterhead", "tax registration", "gst number"],
       },
       {
+        title: "Tax by province",
+        group: companySetup,
+        to: "/setup/tax-by-province",
+        requires: "setup.view",
+        icon: PercentIcon,
+        keywords: ["tax codes", "gst", "pst", "hst", "qst", "sales tax", "ship to", "states"],
+      },
+      {
         title: "Document numbers",
         group: companySetup,
         to: "/setup/sequences",

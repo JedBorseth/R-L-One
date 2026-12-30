@@ -12,6 +12,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { OtherLines, repricedText } from "@/components/orders/other-lines";
 import { useCancelPurchases } from "@/components/orders/purchase-lines";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,7 +27,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { formatInteger } from "@/lib/format";
 import { kitsKey } from "@/rpc/kits";
-import { cancelOrderLineAtom, orderLineAmendmentPreviewQuery, salesOrdersKey } from "@/rpc/orders";
+import { cancelOrderLineAtom, orderLineCancelPreviewQuery, salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
 import { specsKey } from "@/rpc/specs";
@@ -129,12 +130,14 @@ function CancelLine({
   const cancel = useAtomSet(cancelOrderLineAtom, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
   const [onOrder, setOnOrder] = useState<BoardOnOrder | null>(null);
-  const preview = useAtomValue(orderLineAmendmentPreviewQuery(line.id, line.quantity, line.dueOn));
+  const preview = useAtomValue(orderLineCancelPreviewQuery(line.id));
   const lines = AsyncResult.isSuccess(preview) ? preview.value.purchaseLines : undefined;
   const started = AsyncResult.isSuccess(preview) && preview.value.jobStarted;
   const madeQty = AsyncResult.isSuccess(preview) ? preview.value.jobMadeQty : 0;
   const [madeStock, setMadeStock] = useState<CancelLineMadeStock | null>(null);
   const purchases = useCancelPurchases(lines);
+  const otherLines = AsyncResult.isSuccess(preview) ? preview.value.otherLines : [];
+  const [repriceOthers, setRepriceOthers] = useState(true);
 
   const confirm = async (choice?: CancelLineBoardPo) => {
     setPending(true);
@@ -146,6 +149,8 @@ function CancelLine({
         ...(boardPo === undefined ? {} : { boardPo }),
         ...(boughtInPo === undefined ? {} : { boughtInPo }),
         ...(madeStock === null ? {} : { madeStock }),
+        // Only lines that were shown: none is re-priced unseen.
+        ...(otherLines.length > 0 ? { repriceOtherLines: repriceOthers } : {}),
       },
       reactivityKeys: cancelOrderKeys,
     });
@@ -153,9 +158,14 @@ function CancelLine({
     if (Exit.isSuccess(exit)) {
       toast.success(`Line ${line.lineNo} cancelled`, {
         description:
-          purchases.cancels.length > 0
-            ? `Cancelled with it: ${purchases.cancels.map((l) => `PO ${l.poNo} line ${l.lineNo}`).join(", ")}.`
-            : undefined,
+          [
+            purchases.cancels.length > 0
+              ? `Cancelled with it: ${purchases.cancels.map((l) => `PO ${l.poNo} line ${l.lineNo}`).join(", ")}.`
+              : "",
+            otherLines.length > 0 && repriceOthers ? repricedText(otherLines) : "",
+          ]
+            .filter(Boolean)
+            .join(" ") || undefined,
       });
       setOnOrder(null);
       onDone();
@@ -212,6 +222,7 @@ function CancelLine({
           onChange={setMadeStock}
         />
       )}
+      <OtherLines lines={otherLines} reprice={repriceOthers} onReprice={setRepriceOthers} />
       {purchases.element}
       {purchases.blocked && (
         <p role="alert" className="bg-critical-soft text-critical-ink rounded-lg px-4 py-3 text-sm">

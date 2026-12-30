@@ -4,12 +4,22 @@ import {
   inDifferentProvinces,
   provinceCode,
   provinceLabel,
-  taxedAtCustomersCode,
+  taxedByProvince,
+  taxPlaceOf,
 } from "../src/Province.ts";
 
 const at = (region: string, country = "CA") => ({ region, country });
 
 describe("provinces", () => {
+  it("finds the Tax by province row an address is taxed by", () => {
+    expect(taxPlaceOf(at("Québec"))).toBe("QC");
+    // A US state decides, whatever country the address was saved with.
+    expect(taxPlaceOf(at("WA"))).toBe("US");
+    expect(taxPlaceOf(at("", "US"))).toBe("US");
+    expect(taxPlaceOf(at("", "MX"))).toBe("OTHER");
+    expect(taxPlaceOf(at(""))).toBeNull();
+  });
+
   it("reads a province however it was typed", () => {
     for (const on of ["ON", "on", " Ontario ", "ont.", "Ont", "ONTARIO"]) {
       expect(provinceCode(on)).toBe("ON");
@@ -38,7 +48,6 @@ describe("provinces", () => {
       expect(inDifferentProvinces(at("AB"), at(none))).toBe(false);
       expect(inDifferentProvinces(at(none), at("AB"))).toBe(false);
     }
-    expect(inDifferentProvinces(at("AB"), at("", "US"))).toBe(false);
   });
 
   it("treats another country as another province", () => {
@@ -46,6 +55,10 @@ describe("provinces", () => {
     expect(inDifferentProvinces(at("AB"), at("WA", "US"))).toBe(true);
     expect(inDifferentProvinces(at("AB"), at("WA", "CA"))).toBe(true);
     expect(inDifferentProvinces(at("WA", "US"), at("WA", "CA"))).toBe(false);
+    // A country chosen with no state is still another country, but no state to compare.
+    expect(inDifferentProvinces(at("AB"), at("", "US"))).toBe(true);
+    expect(inDifferentProvinces(at("AB"), at("", "DE"))).toBe(true);
+    expect(inDifferentProvinces(at("WA", "US"), at("", "US"))).toBe(false);
     // Baja California is BC too.
     expect(inDifferentProvinces(at("BC"), at("BC", "MX"))).toBe(true);
     expect(inDifferentProvinces(at("JA", "MX"), at("BC", "MX"))).toBe(false);
@@ -57,10 +70,10 @@ describe("provinces", () => {
     expect(provinceLabel(at("JA", "MX"))).toBe("MX");
   });
 
-  it("warns about an address only until it has a tax code of its own", () => {
-    expect(taxedAtCustomersCode(at("AB"), { ...at("ON"), taxCode: null })).toBe(true);
-    expect(taxedAtCustomersCode(at("AB"), { ...at("ON"), taxCode: "ZZHST" })).toBe(false);
-    expect(taxedAtCustomersCode(at("AB"), { ...at("AB"), taxCode: null })).toBe(false);
+  it("taxes an address by its province until it has a tax code of its own", () => {
+    expect(taxedByProvince(at("AB"), { ...at("ON"), taxCode: null })).toBe(true);
+    expect(taxedByProvince(at("AB"), { ...at("ON"), taxCode: "ZZHST" })).toBe(false);
+    expect(taxedByProvince(at("AB"), { ...at("AB"), taxCode: null })).toBe(false);
   });
 });
 
@@ -71,6 +84,7 @@ describe("a pending invoice's tax warning", () => {
     address: at("ON"),
     addressNumber: 1,
     addressTaxCode: null,
+    ownTaxCode: false,
     lineTaxCodes: ["ZZGST"],
     ...fields,
   });

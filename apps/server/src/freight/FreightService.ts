@@ -575,7 +575,7 @@ export class FreightService extends Context.Service<
                  d.freight_invoice_line_id AS "freightLineId",
                  i.id AS "invoiceId", i.invoice_no AS "invoiceNo", i.status AS "invoiceStatus",
                  i.sales_order_no AS "salesOrderNo", i.customer_po AS "customerPo",
-                 coalesce(a.tax_code, c.tax_code) AS "taxCode",
+                 ship_to_tax_code(c.code, d.delivery_address_id) AS "taxCode",
                  coalesce((SELECT json_agg(json_build_object(
                                     'salesOrderLineId', dl.sales_order_line_id,
                                     'quantity', dl.quantity::float8,
@@ -584,7 +584,6 @@ export class FreightService extends Context.Service<
                           '[]'::json) AS lines
           FROM despatch_notes d
           JOIN customers c ON c.code = d.customer_code
-          LEFT JOIN delivery_addresses a ON a.id = d.delivery_address_id
           LEFT JOIN invoices i ON i.despatch_no = d.despatch_no AND i.type = 'invoice'
                               AND i.status <> 'void'
           WHERE d.despatch_no = ${despatchNo}

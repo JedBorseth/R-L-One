@@ -139,10 +139,14 @@ export const InvoiceTaxCheck = Schema.Struct({
   /** Where the customer is billed, and its tax code. */
   customer: InvoiceTaxPlace,
   customerTaxCode: Schema.NullOr(Schema.String),
-  /** Where the goods went, and that address's own tax code. */
+  /**
+   * Where the goods went, and the tax code goods delivered there take: the address's own
+   * (`ownTaxCode`), else its province's. Null when Setup has none for the province.
+   */
   address: InvoiceTaxPlace,
   addressNumber: Schema.Int,
   addressTaxCode: Schema.NullOr(Schema.String),
+  ownTaxCode: Schema.Boolean,
   /** The different tax codes on the lines; null for a line that has none yet. */
   lineTaxCodes: Schema.Array(Schema.NullOr(Schema.String)),
 });
@@ -153,9 +157,9 @@ export type InvoiceTaxCheck = typeof InvoiceTaxCheck.Type;
  * to another province than the customer is billed in, and lines are taxed at the customer's
  * code, because:
  *
- * - `no_address_code`: the delivery address has no tax code of its own.
- * - `raised_at_customers_code`: the address has another code, but these lines do not use it
- *   (it was set after the invoice was raised, which does not change the invoice).
+ * - `no_address_code`: neither the delivery address nor its province has a tax code.
+ * - `raised_at_customers_code`: goods delivered there take another code, but these lines do not
+ *   use it (it was set after the invoice was raised, which does not change the invoice).
  *
  * Lines staff gave another code are theirs: they warn about nothing.
  */
@@ -586,7 +590,7 @@ export const PendingInvoiceNewLine = Schema.Struct({
   quantity: Positive,
   /** For one; required unless the charge item has a price. */
   price: Schema.optionalKey(NonNegative),
-  /** Defaults to the charge item's, else the delivery address's, else the customer's. */
+  /** Defaults to the charge item's, else the delivery address's or its province's, else the customer's. */
   taxCode: Schema.optionalKey(Code),
   /** Defaults to the charge item's, else the default income account. */
   incomeAccount: Schema.optionalKey(Code),
