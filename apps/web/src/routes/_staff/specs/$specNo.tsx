@@ -4,17 +4,10 @@ import { isItemNo, itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import {
-  ArrowLeftIcon,
-  HistoryIcon,
-  PencilIcon,
-  SearchXIcon,
-  ShoppingCartIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, HistoryIcon, PencilIcon, SearchXIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { AiConversionNotice } from "@/components/app/ai-conversion";
-import { OpenOriginalQuote, OriginalQuoteFiles } from "@/components/app/original-quote";
+import { OriginalQuoteFiles } from "@/components/app/original-quote";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { PriceHistoryPanel } from "@/components/app/price-history";
 import { RecordNav } from "@/components/app/record-nav";
@@ -36,6 +29,7 @@ import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { SpecSourceQuote } from "@/components/quotes/converted-spec";
 import { MinOrderDialog } from "@/components/specs/min-order-dialog";
 import { PalletPriceDialog } from "@/components/specs/pallet-price-dialog";
+import { SpecAiConversion } from "@/components/specs/spec-ai-conversion";
 import { SpecCostingPanel } from "@/components/specs/spec-costing";
 import { SpecCustoms } from "@/components/specs/spec-customs";
 import {
@@ -66,7 +60,7 @@ import {
   specReadiness,
 } from "@/components/specs/spec-readiness";
 import { SpecSamples } from "@/components/specs/spec-samples";
-import { SpecStatusActions } from "@/components/specs/spec-status-actions";
+import { SpecOrderButton, SpecStatusActions } from "@/components/specs/spec-status-actions";
 import { SpecStock } from "@/components/specs/spec-stock";
 import { SpecTooling } from "@/components/specs/spec-tooling";
 import { SpecToolingFiles } from "@/components/tooling/tooling-files";
@@ -82,13 +76,7 @@ import {
   formatMoneyCompact,
 } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
-import {
-  markSpecAiReviewedMutation,
-  specOrderLinesQuery,
-  specQuery,
-  specSummaryQuery,
-  specsKey,
-} from "@/rpc/specs";
+import { specOrderLinesQuery, specQuery, specSummaryQuery, specsKey } from "@/rpc/specs";
 
 const tabSearch = searchParams(recordTab);
 
@@ -201,11 +189,6 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   };
   const canSetMinimums = can("prices.view") && canCall("setSpecMinOrderValues");
   const canSetPalletPrice = seesPrices && !spec.archived && canCall("setSpecPalletPrice");
-  // Only an approved or live spec can be ordered (go-live questionnaire Q5).
-  const orderable =
-    canCall("enterSalesOrder") &&
-    !spec.archived &&
-    (spec.status === "approved" || spec.status === "live");
   const summaryResult = useAtomValue(specSummaryQuery(spec.specNo, spec.archived));
   const summary = AsyncResult.isSuccess(summaryResult)
     ? summaryResult.value.find((s) => s.specNo === spec.specNo)
@@ -228,14 +211,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             <RecordNav list="pageSpecs" current={spec.specNo} />
             <SpecStatusActions spec={spec} checks={checks} />
             {canEditDesign && <SpecEditDialog spec={spec} />}
-            {orderable && (
-              <Button size="sm" asChild>
-                <Link to="/orders/new" search={{ customer: spec.customerCode, spec: spec.specNo }}>
-                  <ShoppingCartIcon />
-                  New order
-                </Link>
-              </Button>
-            )}
+            <SpecOrderButton spec={spec} />
             <SpecHousekeepingActions spec={spec} />
           </>
         }
@@ -465,28 +441,6 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
 }
 
 /** Where an item converted by AI came from, and marking it checked. */
-function SpecAiConversion({ spec }: { readonly spec: SpecDetail }) {
-  const { canCall } = useAccess();
-  const mark = useAtomSet(markSpecAiReviewedMutation, { mode: "promiseExit" });
-  return (
-    <AiConversionNotice
-      conversion={spec.aiConversion}
-      what="item"
-      original={
-        spec.aiConversion && (
-          <OpenOriginalQuote kind="spec" recordKey={spec.specNo} conversion={spec.aiConversion} />
-        )
-      }
-      canCheck={canCall("markSpecAiReviewed")}
-      onCheck={async () => {
-        const exit = await mark({ payload: { specNo: spec.specNo }, reactivityKeys: [specsKey] });
-        if (Exit.isSuccess(exit)) toast.success(`Item ${spec.specNo} is checked`);
-        return exit;
-      }}
-    />
-  );
-}
-
 function EditButton({ label, onClick }: { readonly label: string; readonly onClick: () => void }) {
   return (
     <Button variant="outline" size="sm" onClick={onClick} aria-label={label}>

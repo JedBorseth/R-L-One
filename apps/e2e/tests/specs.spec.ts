@@ -150,6 +150,57 @@ test("the approval queue shows each item's blank size", async ({ page, request }
   await expect(row).toContainText("68″ × 25″");
 });
 
+test("approves items one after another from the quick look", async ({ page, request }) => {
+  const { code, specNo } = await newSpec(request);
+  const other = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: `ZZ second item ${code}`,
+    length16ths: 160,
+    width16ths: 160,
+    depth16ths: 160,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: other.specNo,
+    breaks: [{ quantity: 500, priceEach: 1.1 }],
+  });
+  await page.goto("/specs?status=awaiting");
+  await expect(page.getByRole("table")).toBeVisible();
+  await page.getByRole("textbox", { name: "Search" }).fill(code);
+  const row = page.getByRole("row").filter({ hasText: specNo });
+  const otherRow = page.getByRole("row").filter({ hasText: other.specNo });
+  await expect(otherRow).toBeVisible();
+  // The search has settled on the two of them.
+  await expect(page.locator("tbody tr")).toHaveCount(2);
+  await row.click();
+
+  const approveOpenItem = async (itemNo: string) => {
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.getByRole("heading", { name: itemNo })).toBeVisible();
+    await expect(sheet.getByRole("link", { name: "New order" })).toHaveCount(0);
+    await sheet.getByRole("button", { name: "Approve", exact: true }).click();
+    // No board, route or pallet quantity yet: it asks first.
+    const approve = page.getByRole("dialog", { name: `Approve item ${itemNo}` });
+    await expect(approve).toContainText("Pallet quantity");
+    await approve.getByRole("button", { name: "Approve anyway" }).click();
+    await expect(approve).toBeHidden();
+    // Still open once approved, though it has left the list of those waiting.
+    await expect(sheet.getByRole("link", { name: "New order" })).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+  };
+  await approveOpenItem(specNo);
+  // The other item is the only one to step to, before or after this one.
+  await page
+    .getByRole("navigation", { name: "Through the items list" })
+    .getByRole("link", { name: /^(Previous|Next) item$/ })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`spec=${other.specNo}`));
+  await approveOpenItem(other.specNo);
+
+  await page.keyboard.press("Escape");
+  await expect(row).toHaveCount(0);
+  await expect(otherRow).toHaveCount(0);
+});
+
 test("only users who may approve prices see Approve", async ({ browser, page, request }) => {
   const { specNo } = await newSpec(request);
   await page.goto(`/specs/${specNo}`);

@@ -6,11 +6,12 @@ import { formatInteger } from "@/lib/format";
 import type { PagedPayload } from "@/lib/paged-list";
 import { type RecordListTag, useRecordList, useRecordNeighbours } from "@/lib/record-list";
 
+type RecordLink = (
+  key: string,
+) => Pick<LinkProps, "to" | "params" | "search" | "replace" | "resetScroll">;
+
 const records: Readonly<
-  Record<
-    RecordListTag,
-    { readonly what: string; readonly link: (key: string) => Pick<LinkProps, "to" | "params"> }
-  >
+  Record<RecordListTag, { readonly what: string; readonly link: RecordLink }>
 > = {
   pageQuotes: {
     what: "quote",
@@ -34,22 +35,29 @@ const records: Readonly<
 export function RecordNav({
   list,
   current,
+  link = records[list].link,
 }: {
   readonly list: RecordListTag;
   readonly current: string;
+  /** Where a step goes, when not to the record's page (the Items list's quick look). */
+  readonly link?: RecordLink;
 }) {
   const payload = useRecordList(list);
-  return payload === undefined ? null : <Steps list={list} payload={payload} current={current} />;
+  return payload === undefined ? null : (
+    <Steps list={list} payload={payload} current={current} link={link} />
+  );
 }
 
 function Steps({
   list,
   payload,
   current,
+  link,
 }: {
   readonly list: RecordListTag;
   readonly payload: PagedPayload<RecordListTag>;
   readonly current: string;
+  readonly link: RecordLink;
 }) {
   const at = useRecordNeighbours(list, payload, current);
   // Alone in the list, there is nowhere to step.
@@ -60,14 +68,14 @@ function Steps({
       aria-label={`Through the ${what}s list`}
       className="text-muted-foreground flex shrink-0 items-center text-xs tabular-nums print:hidden"
     >
-      <Step list={list} to={at.previous} label={`Previous ${what}`}>
+      <Step link={link} to={at.previous} label={`Previous ${what}`}>
         <ChevronLeftIcon />
       </Step>
       <span className="px-1 whitespace-nowrap">
         {formatInteger(at.position)} of {formatInteger(at.loaded)}
         {at.hasMore && "+"}
       </span>
-      <Step list={list} to={at.next} label={`Next ${what}`}>
+      <Step link={link} to={at.next} label={`Next ${what}`}>
         <ChevronRightIcon />
       </Step>
     </nav>
@@ -75,12 +83,12 @@ function Steps({
 }
 
 function Step({
-  list,
+  link,
   to,
   label,
   children,
 }: {
-  readonly list: RecordListTag;
+  readonly link: RecordLink;
   readonly to: string | undefined;
   readonly label: string;
   readonly children: ReactNode;
@@ -94,7 +102,7 @@ function Step({
   }
   return (
     <Button asChild variant="ghost" size="icon-sm">
-      <Link {...records[list].link(to)} aria-label={label} title={label}>
+      <Link {...link(to)} aria-label={label} title={label}>
         {children}
       </Link>
     </Button>

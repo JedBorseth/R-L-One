@@ -1,10 +1,16 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { SpecDetail, SpecStatus, SpecVersionSummary } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CheckIcon, ChevronDownIcon, GitBranchPlusIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  GitBranchPlusIcon,
+  ShoppingCartIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { NONE, ServerError } from "@/components/estimating/dialog-parts";
@@ -68,7 +74,8 @@ const menuMoves: Record<SpecStatus, ReadonlyArray<{ to: SpecStatus; label: strin
 type Open = "approve" | "version" | "dead" | null;
 
 /**
- * Approve, New version and the other status moves: the spec page's status actions. Shown on
+ * Approve, New version and the other status moves, on the item page and in the Items list's
+ * quick look. Shown on
  * the latest version of a current spec to staff who may set its status (Sales and
  * Quoting today); Approve only to those who may approve prices (`quotes.approve`).
  */
@@ -167,6 +174,24 @@ export function SpecStatusActions({
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** New order for the item. Only an approved or live one can be ordered (go-live questionnaire Q5). */
+export function SpecOrderButton({ spec }: { readonly spec: SpecDetail }) {
+  const { canCall } = useAccess();
+  const orderable =
+    canCall("enterSalesOrder") &&
+    !spec.archived &&
+    (spec.status === "approved" || spec.status === "live");
+  if (!orderable) return null;
+  return (
+    <Button size="sm" asChild>
+      <Link to="/orders/new" search={{ customer: spec.customerCode, spec: spec.specNo }}>
+        <ShoppingCartIcon />
+        New order
+      </Link>
+    </Button>
   );
 }
 
