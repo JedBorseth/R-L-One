@@ -78,7 +78,9 @@ async function jobFor(request: APIRequestContext, specNo: string) {
 
 async function expectPoPrints(page: Page, poNo: number, text: string) {
   await page.goto(`/purchasing/${poNo}/print`);
-  expect((await downloadPdf(page)).text).toContain(`Linerboard combination: ${text}`);
+  const printed = (await downloadPdf(page)).text;
+  expect(printed).toContain(`Linerboard combination: ${text}`);
+  return printed;
 }
 
 test("a grade's combination prints on the item, its Board to order PO and the job sheet", async ({
@@ -138,8 +140,8 @@ test("a grade's combination prints on the item, its Board to order PO and the jo
   const link = raised.getByRole("link", { name: /^PO \d+$/ });
   const poNo = Number((await link.textContent())?.replace(/\D/g, ""));
   expect(poNo).toBeGreaterThan(0);
-  await expectPoPrints(page, poNo, GRADE_LINE);
-  await expect(page.getByText(`ZZ Mill ${mill}`).first()).toBeVisible();
+  // The PO is a PDF, so the mill's name is read from its text.
+  expect(await expectPoPrints(page, poNo, GRADE_LINE)).toContain(`ZZ Mill ${mill}`);
 
   // The job sheet prints it in the Board box.
   await page.goto(`/production/${woNo}/print`);
