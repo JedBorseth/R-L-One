@@ -29,7 +29,7 @@ times".) Admin and Manager can change them; anyone can see them.
 - It only proposes a date: you can change the due date on the order or PO line.
 - A sales line's due date starts at the order date plus the sales lead time (lines added to a
   saved order: today plus it), so 0 makes it the order date, or the next day the plant is open. It follows the order date until you
-  type a due date of your own.
+  pick **Required by** at the top of the order, or type a due date on the line.
 - An order raised by [converting a quote](../estimating/convert-a-quote.md) starts at today plus
   the sales lead time too.
 - A purchase lead time of 0 leaves the due date empty for you to fill in.

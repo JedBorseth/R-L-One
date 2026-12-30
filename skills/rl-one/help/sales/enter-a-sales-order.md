@@ -18,7 +18,7 @@ order ([below](#repeat-an-order)). Needs `orders.edit` (Sales / CSR, Order desk,
 
 ## Steps
 
-The order's details sit in one row at the top (Customer, Customer PO, Order date, Deliver to)
+The order's details sit in one row at the top (Customer, Customer PO, Required by, Deliver to)
 and the lines form a table under it, one row per line: #, Item, Quantity, Due date, Price,
 Value, Last ordered.
 
@@ -30,9 +30,13 @@ Value, Last ordered.
    warning links to that order, so the same PO isn't entered twice. You can still save: one PO is
    sometimes two orders. **Attach the customer's PO** keeps the file they sent (several if need be):
    it goes on the order's **Files** when you enter the order. **Ordered by** (optional) is which of their contacts placed it.
-3. **Order date**: today by default. Prices are as of this date, and new lines are due from it. It is
-   the day the customer placed the order, not the day they want it: that is the **Due date** on each
-   line. A date after today shows a warning; you can still save.
+3. **Required by**: the day the customer wants the order. It fills in the **Due date** of every line;
+   a line whose due date you type yourself keeps its own. Until you pick a date it is the order date
+   plus the sales [lead time](../general/lead-times.md) (with 0 days, the order date itself), so
+   check it on every order.
+   **Order date**, in the row below, is the day the customer placed the order: today by default, and
+   prices are as of it. Leave it on today unless the order came in earlier. A date after today shows a
+   warning; you can still save.
 4. **Deliver to**: starts as the customer's default delivery address, else the billing
    (account) address. Each choice shows its street and town; pick another of its delivery addresses if needed (the pin button beside
    it, **New address**, adds one). An address with its own price list is priced from that list.
@@ -44,9 +48,8 @@ Value, Last ordered.
    first, the customer's own before stock items. A match with no approved version is listed under
    **Not approved yet, so can't be ordered**: pick it to open the item in a new tab, approve it
    there, and it joins the list here.
-7. On the line, type the **Quantity**. The **Due date** starts at the order date plus the sales
-   [lead time](../general/lead-times.md) (with 0 days, the order date itself) and follows the
-   order date until you type a date of its own. The price fills in (see
+7. On the line, type the **Quantity**. The **Due date** follows **Required by** at the
+   top until you type a date of its own. The price fills in (see
    [How an order line is priced](how-a-line-is-priced.md)); type over it if you agreed another
    price. **Last ordered** shows when the customer last ordered the item and at what price (hover
    for the order and any increases since); **Use $…** there puts the last price plus those
@@ -81,7 +84,7 @@ for another customer**.
 2. Tick the lines to order again and press **Repeat … lines**. An order of one line skips this.
 3. Order entry opens with those lines: the item, quantity, order type, description, ship-to and
    instructions (exact quantity, disposable pallets, V on flats) of each, and the order's own **Deliver to** while that address is still in use.
-4. Change the quantities and due dates, type the new **Customer PO**, and press **Enter order**.
+4. Change the quantities, pick **Required by**, type the new **Customer PO**, and press **Enter order**.
 
 Prices are today's, worked out like any other line's; the old price is not copied. Due dates start
 from today's lead time. The old PO, special instructions, charges and call-offs are not copied. An

@@ -40,18 +40,22 @@ const EMPTY: BlankLine = { quantity: "", dueOn: null };
  * The lines and charges being entered, for a new order and for adding to one: their drafts,
  * the price the server gave each line, and what still stops them being saved.
  *
- * A new line is due on `orderDate` (today when there is none, as on lines added to a saved
- * order) plus the sales lead time, on a day the plant works, and keeps following the order date until someone types a
- * due date of its own. `dueOn` is proposed instead when given: what the rest of the order is due.
+ * A new line is due on `requiredBy`: the date typed for the whole order, or on a saved order what
+ * the rest of it is due. Until there is one it is `orderDate` (today when there is none) plus the
+ * sales lead time, on a day the plant works. A line keeps following both until someone types a due
+ * date of its own.
  *
  * `blank` is the empty line under them, ready to type: `startBlank` opens with one.
  */
 export function useEntryLines(
   orderDate?: string,
   {
-    dueOn,
+    requiredBy,
     startBlank = true,
-  }: { readonly dueOn?: string | null; readonly startBlank?: boolean } = {},
+  }: {
+    readonly requiredBy?: string | null | undefined;
+    readonly startBlank?: boolean;
+  } = {},
 ) {
   const nextKey = useRef(1);
   const [lines, setLines] = useState<ReadonlyArray<LineDraft>>([]);
@@ -70,9 +74,9 @@ export function useEntryLines(
   const boardDecision = useSendForBoardDecision();
   const base = orderDate !== undefined && isDate(orderDate) ? orderDate : todayIso();
   // The sales lead time (PCKs014) from the order date; the order date itself until it is known.
-  const fromLeadTime = useProposedDueDate(base) ?? base;
-  const proposedDue = dueOn ?? fromLeadTime;
-  /** Lines whose due date is still the proposed one, so it follows the order date. */
+  const leadDue = useProposedDueDate(base) ?? base;
+  const proposedDue = requiredBy && isDate(requiredBy) ? requiredBy : leadDue;
+  /** Lines whose due date is still the proposed one, so it follows the order's dates. */
   const proposed = useRef(new Set<number>());
 
   useEffect(() => {
@@ -244,10 +248,11 @@ export function useEntryLines(
     lines,
     blank,
     blankProblem,
-    proposedDue,
     /** Something typed would be lost by leaving. */
     dirty: lines.length > 0 || blankTyped,
     charges,
+    /** The due date a new line starts with. */
+    proposedDue,
     checked,
     error,
     pricing,

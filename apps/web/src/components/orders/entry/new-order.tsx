@@ -142,8 +142,11 @@ function OrderForm({
 }) {
   const id = useId();
   const [orderDate, setOrderDate] = useState(todayIso());
+  /** The day the customer wants the order; the proposed due date until someone types one. */
+  const [requiredBy, setRequiredBy] = useState<string | undefined>(undefined);
   // One started from an item or an earlier order has its lines; any other, an empty one to type.
   const entry = useEntryLines(orderDate, {
+    requiredBy,
     startBlank: specNo === undefined && repeat === undefined,
   });
   const customerField = (
@@ -174,6 +177,8 @@ function OrderForm({
           entry={entry}
           orderDate={orderDate}
           onOrderDate={setOrderDate}
+          requiredBy={requiredBy}
+          onRequiredBy={setRequiredBy}
           onEntered={onEntered}
         />
       ) : (
@@ -282,6 +287,8 @@ function OrderDetails({
   entry,
   orderDate,
   onOrderDate,
+  requiredBy,
+  onRequiredBy,
   onEntered,
 }: {
   readonly code: string;
@@ -293,6 +300,8 @@ function OrderDetails({
   readonly entry: ReturnType<typeof useEntryLines>;
   readonly orderDate: string;
   readonly onOrderDate: (date: string) => void;
+  readonly requiredBy: string | undefined;
+  readonly onRequiredBy: (date: string) => void;
   readonly onEntered: (entered: Entered) => void;
 }) {
   const id = useId();
@@ -398,18 +407,21 @@ function OrderDetails({
             />
           </Labelled>
           <Labelled
-            label="Order date"
-            id={`${id}-date`}
+            label="Required by"
+            id={`${id}-required`}
             className="w-36"
-            hint={isDate(orderDate) ? undefined : "Pick the order date"}
+            hint={
+              isDate(requiredBy ?? entry.proposedDue)
+                ? undefined
+                : `Lines are due ${formatDate(entry.proposedDue)} until you pick a date`
+            }
           >
             <Input
-              id={`${id}-date`}
+              id={`${id}-required`}
               type="date"
-              value={orderDate}
-              title="Prices are as of this date, and new lines are due from it"
-              aria-invalid={!isDate(orderDate)}
-              onChange={(e) => onOrderDate(e.target.value)}
+              value={requiredBy ?? entry.proposedDue}
+              title="The day the customer wants it. Every line is due then unless you change the line"
+              onChange={(e) => onRequiredBy(e.target.value)}
             />
           </Labelled>
           <Labelled label="Deliver to" id={`${id}-address`} className="min-w-64 flex-1">
@@ -450,10 +462,25 @@ function OrderDetails({
           </PoWarning>
         )}
         <DuplicatePoWarning customerCode={code} customerPo={customerPo} />
-        <FutureOrderDateWarning orderDate={orderDate} />
+        <FutureOrderDateWarning orderDate={orderDate} dueField="Required by" />
         {canEditAttachments("salesOrder", can) && <PoFiles files={files} onChange={setFiles} />}
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
           <AccountFacts code={code} onConverted={onConverted} />
+          <Labelled
+            label="Order date"
+            id={`${id}-date`}
+            className="w-36"
+            hint={isDate(orderDate) ? undefined : "Pick the order date"}
+          >
+            <Input
+              id={`${id}-date`}
+              type="date"
+              value={orderDate}
+              title="Prices are as of this date, and new lines are due from it"
+              aria-invalid={!isDate(orderDate)}
+              onChange={(e) => onOrderDate(e.target.value)}
+            />
+          </Labelled>
           {seesContacts && (
             <Labelled label="Ordered by" id={`${id}-contact`} className="w-48">
               <CustomerContactSelect

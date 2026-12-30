@@ -28,7 +28,7 @@ export function AddLines({
   readonly onClose: () => void;
 }) {
   const [dueOn] = useState(() => sharedDueDate(order.lines, todayIso()));
-  const entry = useEntryLines(undefined, { dueOn });
+  const entry = useEntryLines(undefined, { requiredBy: dueOn });
   const add = useAtomSet(addSalesOrderLinesAtom, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
   const [repriceOthers, setRepriceOthers] = useState(true);

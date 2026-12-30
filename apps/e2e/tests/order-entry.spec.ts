@@ -675,15 +675,23 @@ test("dates new lines from the order date and makes a new item without leaving t
   const future = page.getByRole("alert").filter({ hasText: "is in the future" });
   await expect(future).toHaveCount(0);
   await page.getByLabel("Order date").fill(orderDate);
-  await expect(future).toContainText("Due date");
+  await expect(future).toContainText("Required by");
   await addLine(page, "ZZ dated carton");
   const due = line(page, 1).getByLabel("Due date", { exact: true });
   await expect(due).toHaveValue(await proposed(orderDate));
   // The proposed due date follows the order date until someone types one.
   await page.getByLabel("Order date").fill(laterOrderDate);
   await expect(due).toHaveValue(await proposed(laterOrderDate));
+  // Required by, at the top, is every line's due date and leaves the order date alone.
+  const requiredBy = businessDaysFromToday(12);
+  await page.getByLabel("Required by").fill(requiredBy);
+  await expect(due).toHaveValue(requiredBy);
+  await expect(page.getByLabel("Order date")).toHaveValue(laterOrderDate);
   const typed = businessDaysFromToday(20);
   await due.fill(typed);
+  // A line with a due date of its own keeps it.
+  await page.getByLabel("Required by").fill(businessDaysFromToday(14));
+  await expect(due).toHaveValue(typed);
   await page.getByLabel("Order date").fill(orderDate);
   await expect(due).toHaveValue(typed);
   // Whether the job goes to Board decisions shows without opening the line's options.

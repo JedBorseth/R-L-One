@@ -119,7 +119,9 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
           aria-invalid={!dateValid}
           onChange={(e) => setOrderDate(e.target.value)}
         />
-        {!shipped && <FutureOrderDateWarning orderDate={orderDate} />}
+        {!shipped && (
+          <FutureOrderDateWarning orderDate={orderDate} dueField="each line's Due date" />
+        )}
         {shipped && (
           <p className="text-muted-foreground text-xs">
             Part of the order has shipped, so its date can't change.

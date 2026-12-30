@@ -31,12 +31,19 @@ export function PoWarning({
  * Says so when an order is dated after today: mostly the customer's due date typed in the wrong
  * box, which prices the order as of that day. Only a warning.
  */
-export function FutureOrderDateWarning({ orderDate }: { readonly orderDate: string }) {
+export function FutureOrderDateWarning({
+  orderDate,
+  dueField,
+}: {
+  readonly orderDate: string;
+  /** Where the due date goes on this screen. */
+  readonly dueField: string;
+}) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(orderDate) || orderDate <= todayIso()) return null;
   return (
     <PoWarning>
       The order date {formatDate(orderDate)} is in the future. It is the day the customer placed the
-      order, and prices are as of it. The day they want it goes in each line's Due date.
+      order, and prices are as of it. The day they want it goes in {dueField}.
     </PoWarning>
   );
 }
