@@ -2,7 +2,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { stubPrint } from "./print-helpers.ts";
+import { newStyle, stubPrint } from "./print-helpers.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -186,7 +186,12 @@ test("shows stock sheets promised to another job, and orders the second componen
 }) => {
   test.setTimeout(90_000);
   // The item's insert: a 12 1/2" x 18 3/4" blank, 3 x 2 out, so 117 sheets of 37 1/2" square.
+  const style = await newStyle(request, [
+    { description: "Box", quantity: 1 },
+    { description: "Insert", quantity: 1 },
+  ]);
   const { mill, stockPartNo, stockPartId, stockJob, orderJob } = await twoJobsOnOneGrade(request, {
+    styleId: style.id,
     blank2Width16ths: 200,
     blank2Length16ths: 300,
     numberOutDeckle2: 3,

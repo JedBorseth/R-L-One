@@ -161,6 +161,8 @@ test("holds free sheets of a job's own size for it instead of buying them again"
     materialId: gradeId,
     deckle16ths: 602,
     chop16ths: 736,
+    // As board bought for a job is: left out, the part would be a stock sheet.
+    isStockBoard: false,
   });
   await rpc(request, "adjustStock", {
     confirmSharedStock: true,
