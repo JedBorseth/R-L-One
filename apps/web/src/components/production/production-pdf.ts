@@ -20,6 +20,10 @@ export const makePalletLabelsPdf = async (
   ...args: Parameters<Files["palletLabelsPdfFile"]>
 ): Promise<PdfMade> => (await files()).palletLabelsPdfFile(...args);
 
+export const makeReceiptTagsPdf = async (
+  ...args: Parameters<Files["receiptTagsPdfFile"]>
+): Promise<PdfMade> => (await files()).receiptTagsPdfFile(...args);
+
 export const makeProductionTagsPdf = async (
   ...args: Parameters<Files["productionTagsPdfFile"]>
 ): Promise<PdfMade> => (await files()).productionTagsPdfFile(...args);

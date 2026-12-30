@@ -9,6 +9,7 @@ import {
   toolingStatusText,
   useBoardStatus,
 } from "@/components/production/board-status";
+import { CadReadyLine, cadReadyBy } from "@/components/production/cad-ready";
 import { BoardStockFlag, boardSummaryText } from "@/components/production/job-board";
 import { HoldLine } from "@/components/production/job-hold";
 import { holdText } from "@/components/production/job-hold-text";
@@ -125,6 +126,7 @@ export function BoardCard({
       </span>
       <StepLine step={item.step} className="mt-0.5" />
       <HoldLine hold={item.hold} className="text-[10px] leading-tight" />
+      <CadReadyLine cad={item.cadReady} className="text-[10px] leading-tight" />
       <NoSpeedLine item={item} className="text-[10px] leading-tight" />
       {board && <BoardStatusLine status={board} className="text-[10px] leading-tight" />}
       {flags[0] && (
@@ -216,6 +218,7 @@ export function DrawerCard({
         className="mt-1 text-[11px]"
       />
       <HoldLine hold={item.hold} className="mt-1 text-[11px]" />
+      <CadReadyLine cad={item.cadReady} className="mt-1 text-[11px]" />
       <NoSpeedLine item={item} className="mt-1 text-[11px]" />
       {board && <BoardStatusLine status={board} className="mt-1 text-[11px] font-medium" />}
       {item.misfits.length > 0 && (
@@ -277,6 +280,11 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
       </div>,
     );
   }
+  rows.push(
+    <div key="cad" className="opacity-90">
+      {item.cadReady ? `CAD ready: ${cadReadyBy(item.cadReady)}` : "CAD not marked ready"}
+    </div>,
+  );
   if (hasNoSpeed(item)) {
     rows.push(
       <div key="speed" className="opacity-90">

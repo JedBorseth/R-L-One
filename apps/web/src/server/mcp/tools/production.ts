@@ -308,7 +308,7 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "ran with them. Search by number or description, or by size (size16ths: two sizes in " +
       "sixteenths for the tool's own size or an item's inside length and width, three for an " +
       "item's length, width and depth). unusedMonths lists those no job has run with for that " +
-      "long and no open order or job needs. Retired tools are left out unless includeRetired " +
+      "long and no open order or job needs (24 is the usual keep time). Retired tools are left out unless includeRetired " +
       "is true.",
   }),
   readTool("getTooling", {

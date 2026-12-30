@@ -30,10 +30,12 @@ delivery note covering several POs, use [Receive by supplier](receive-by-supplie
 4. Tick **Close** on a line that came in short and will get no more. If nothing came on it, close
    it with **Complete** in the line's menu on the PO instead: a receipt can't close it.
 5. If some of it is damaged, type the damaged quantity and what was wrong.
-6. If a line came on more than one pallet, click **Split into pallets** under it and type the
-   breakdown ([Pallets](#pallets) below). Leave it alone to book the line as one pallet.
+6. Under a stocked line RL One says how it goes in, for example "Goes in as 3 pallets of 300 and 1 of
+   100", from the item's pallet quantity. If it came differently, click **Change pallets** and type
+   the breakdown ([Pallets](#pallets) below).
 7. Click **Book receipt**. A message shows the new GRN number, with **Match invoice** if you match
-   supplier invoices, otherwise **Open receipt**.
+   supplier invoices, otherwise **Open receipt**. To label the pallets, open the receipt and press
+   **Load tags** ([Goods received](goods-received.md#load-tags)).
 
 ## Part deliveries and second collections
 
@@ -61,14 +63,18 @@ open purchasing sees it there.
 
 ## Pallets
 
-**Split into pallets** shows under a stocked line that is not board or rolls (bought-in
-products, back-to-back lines, stocked parts on a sundry PO) once it has a quantity to receive.
+A stocked line that is not board or rolls (bought-in products, back-to-back lines, stocked parts on a
+sundry PO) is split over pallets by the item's **pallet quantity**, once it has a quantity to receive.
+An item with no pallet quantity goes in as one pallet, and so does a line that would make more than
+200. **Change pallets** (**Split into pallets** when the item has no pallet quantity) opens the
+breakdown.
 
 - Each line of the breakdown is so many pallets at so many each: 2 pallets of 100 and 1 of 50
   for 250. **Add line** adds one for what is left; the **×** removes a line.
 - The total must match the quantity received, or the receipt is not booked. If you change the
   quantity received afterwards, change the breakdown to match.
-- **One pallet** goes back to booking the line as one pallet.
+- **Refill full pallets** goes back to the item's own pallet quantity (**One pallet** when it has
+  none).
 - Each pallet goes into stock at the PO price. They are listed in the receipt's **Pallets**
   column ([Goods received](goods-received.md)) and on [Finished stock](finished-stock.md).
 - A finished-goods pallet can still be split after it is in stock (**Split** on

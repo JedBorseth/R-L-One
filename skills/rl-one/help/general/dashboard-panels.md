@@ -126,7 +126,7 @@ Click a row to open the quote and send it (**Send 4 prices**). **View all** open
 ## Lead times
 
 - **New orders**: the sales lead time from [Lead times](lead-times.md), with the due date an
-  order taken today gets. "Not set" when it is 0: due dates are then typed on each order. The
+  order taken today gets (never a day the plant is closed). "Not set" when it is 0: due dates are then typed on each order. The
   line under it says to set it on Setup → Document numbers, as a link for Admin and Manager.
 - **In the plant**: open and running jobs, and how many are past due, to judge how busy the
   plant is.

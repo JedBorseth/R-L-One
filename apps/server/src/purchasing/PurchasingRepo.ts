@@ -47,6 +47,7 @@ import {
   PurchasePriceBasis,
   type purchaseOrderSorts,
   RECENTLY_PRINTED_BOARD_ORDERS,
+  receiptPallets,
   refusesBeyondOverReceiptTolerance,
   roundPrice,
   type ToolingLineInput,
@@ -389,6 +390,7 @@ const LineLockRow = Schema.Struct({
   millScores16ths: Schema.Array(Schema.Int),
   /** The part's kind: board is received as one lot of sheets per receipt. */
   partKind: Schema.NullOr(Schema.String),
+  palletQty: Schema.NullOr(Schema.Int),
 });
 const IdRow = Schema.Struct({ id: Schema.Int });
 const NumberRow = Schema.Struct({ value: Schema.Int });
@@ -691,6 +693,11 @@ export class PurchasingRepo extends Context.Service<
         'toolLocation', (SELECT tt.location FROM tooling tt WHERE tt.id = l.tooling_id),
         'matches', l.tooling_matches, 'checkNote', l.tooling_check_note) END)`;
 
+      /** How many of line `l`'s item go on a pallet; null when it buys no item that says. */
+      const palletQty = sql`(
+        SELECT nullif(lv.pallet_qty, 0) FROM parts lp
+        JOIN spec_versions lv ON lv.id = lp.spec_version_id WHERE lp.id = l.part_id)`;
+
       const lineColumns = sql`
         l.id, l.po_no AS "poNo", l.line_no AS "lineNo", l.part_id AS "partId",
         pt.part_no AS "partNo", l.description, l.quantity::float8 AS quantity,
@@ -711,7 +718,7 @@ export class PurchasingRepo extends Context.Service<
         round(${lineValue} * xr.exchange_rate, 2)::float8 AS "localValue",
         l.expense_department AS "expenseDepartment", l.expense_cost_centre AS "expenseCostCentre",
         l.expense_nominal AS "expenseNominal", l.pack_size::float8 AS "packSize",
-        l.supplier_ref AS "supplierRef", ${boardCombinationOfLine} AS "boardCombination",
+        l.supplier_ref AS "supplierRef", ${palletQty} AS "palletQty", ${boardCombinationOfLine} AS "boardCombination",
         l.mill_scores_16ths AS "millScores16ths", l.with_mill_scores AS "withMillScores",
         ${toolingOfLine} AS tooling,
         ${sql.literal(boardLineItemNo("xr"))} AS "itemNo", l.sent_item_code AS "sentItemCode"
@@ -1221,12 +1228,16 @@ export class PurchasingRepo extends Context.Service<
         woNo: number | null | undefined,
       ) {
         if (woNo === null || woNo === undefined) return;
-        const rows = yield* sql`SELECT wo_no AS id FROM works_orders WHERE wo_no = ${woNo}`.pipe(
-          Effect.flatMap(decodeIds),
+        const [job] = yield* sql`
+          SELECT wo_no AS id, status = 'cancelled' AS cancelled FROM works_orders
+          WHERE wo_no = ${woNo}
+        `.pipe(
+          Effect.flatMap(rowsOf(Schema.Struct({ id: Schema.Int, cancelled: Schema.Boolean }))),
           Effect.orDie,
         );
-        if (rows.length === 0) {
-          return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
+        if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
+        if (job.cancelled) {
+          return yield* new ValidationFailed({ message: `Job ${woNo} is cancelled` });
         }
       });
 
@@ -1396,10 +1407,11 @@ export class PurchasingRepo extends Context.Service<
 
       /**
        * The due date proposed for a line entered without one: today plus the purchase lead
-       * time (PCKs014). `null` while the lead time is 0, as at RL Packaging.
+       * time (PCKs014), or the next day we are open: goods can't come in while the plant is shut.
+       * `null` while the lead time is 0, as at RL Packaging.
        */
       const proposedDueOn = sql`
-        SELECT (current_date + purchase_lead_days)::text AS value FROM system_parameters
+        SELECT plant_open_day(current_date + purchase_lead_days)::text AS value FROM system_parameters
         WHERE purchase_lead_days > 0
       `.pipe(
         Effect.flatMap(rowsOf(Schema.Struct({ value: Schema.String }))),
@@ -1773,7 +1785,8 @@ export class PurchasingRepo extends Context.Service<
                  l.job_operation_id AS "jobOperationId", l.step_qty_each::float8 AS "stepQtyEach",
                  to_char(po.printed_at, 'YYYY-MM-DD') AS "printedAt",
                  l.mill_scores_16ths AS "millScores16ths",
-                 (SELECT lp.kind FROM parts lp WHERE lp.id = l.part_id) AS "partKind"
+                 (SELECT lp.kind FROM parts lp WHERE lp.id = l.part_id) AS "partKind",
+                 ${palletQty} AS "palletQty"
           FROM purchase_order_lines l
           JOIN purchase_orders po ON po.po_no = l.po_no
           JOIN suppliers su ON su.code = po.supplier_code
@@ -2091,7 +2104,15 @@ export class PurchasingRepo extends Context.Service<
         function* (input: UpdatePurchaseOrderLineInput) {
           const line = yield* lockLine(input.id);
           const key = String(line.id);
-          yield* refuseWhilePrinted(line.poNo, line.printedAt);
+          // The job a sundry is bought for is our own costing, and is not on the supplier's copy.
+          const onlyJob =
+            line.poType === "sundry" &&
+            line.partId === null &&
+            line.jobOperationId === null &&
+            Object.entries(input).every(
+              ([field, value]) => field === "id" || field === "worksOrderNo" || value === undefined,
+            );
+          if (!onlyJob) yield* refuseWhilePrinted(line.poNo, line.printedAt);
           if (line.status === "cancelled") {
             return yield* new InvalidState({
               entity: "PurchaseOrderLine",
@@ -2219,8 +2240,12 @@ export class PurchasingRepo extends Context.Service<
           if (input.price !== undefined) patch.price = input.price;
           if (input.dueOn !== undefined) patch.due_on = input.dueOn;
           if (input.worksOrderNo !== undefined) patch.works_order_no = input.worksOrderNo;
-          // A line given another job goes with that job's item code when next printed.
-          if (input.worksOrderNo !== undefined && input.worksOrderNo !== line.worksOrderNo) {
+          // A line given another job goes with that job's item code when next printed. A sundry has none.
+          if (
+            input.worksOrderNo !== undefined &&
+            input.worksOrderNo !== line.worksOrderNo &&
+            line.poType !== "sundry"
+          ) {
             patch.sent_item_code = null;
           }
           // A board line moved to another job takes that job's item's mill scores.
@@ -2616,7 +2641,11 @@ export class PurchasingRepo extends Context.Service<
           const damageNote = request.damageNote?.trim() ?? "";
           const grnLineId = grnLineIds[index]!;
           if (line.partId !== null) {
-            const pallets = request.pallets ?? [{ quantity: request.quantity }];
+            const pallets: NonNullable<typeof request.pallets> =
+              request.pallets ??
+              receiptPallets(request.quantity, line.palletQty ?? 0).map((quantity) => ({
+                quantity,
+              }));
             const lotCost =
               line.lotValue === null
                 ? null

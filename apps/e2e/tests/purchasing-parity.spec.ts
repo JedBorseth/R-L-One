@@ -246,6 +246,54 @@ test("books one delivery note over two POs from Receive by supplier", async ({ p
   await expect(page.getByLabel(`Quantity received for PO ${second.poNo} line 1`)).toBeVisible();
 });
 
+test("changes a line's pallets on Receive by supplier", async ({ page, request }) => {
+  const { customer, spec } = await boughtInItem(request);
+  const supplier = await newSupplier(request);
+  const { purchaseOrder } = await rpc<{ purchaseOrder: { poNo: number } }>(
+    request,
+    "enterBackToBackOrder",
+    {
+      customerCode: customer,
+      supplierCode: supplier.code,
+      lines: [
+        { specNo: spec.specNo, quantity: 250, sellPrice: 2, dueOn: businessDaysFromToday(20) },
+      ],
+    },
+  );
+  const { poNo } = purchaseOrder;
+  // Wide enough for every column of the lines due.
+  await page.setViewportSize({ width: 2200, height: 900 });
+  await page.goto(`/goods-in/by-supplier?supplier=${supplier.code}`);
+  await page.getByLabel(`Quantity received for PO ${poNo} line 1`).fill("250", { timeout: 30_000 });
+
+  // It starts on the item's pallets: 100 each.
+  const pallets = page.getByRole("button", {
+    name: new RegExp(`change the pallets of PO ${poNo} line 1$`),
+  });
+  await expect(pallets).toHaveText("2 pallets of 100 and 1 of 50");
+  await pallets.click();
+  const dialog = page.getByRole("dialog", { name: `Pallets for PO ${poNo} line 1` });
+  await dialog.getByLabel("Qty per pallet, line 1").fill("90");
+  const use = dialog.getByRole("button", { name: "Use these pallets" });
+  await expect(use).toBeDisabled();
+  await dialog.getByLabel("Qty per pallet, line 2").fill("70");
+  await use.click();
+  await expect(dialog).toBeHidden();
+  await expect(pallets).toHaveText("2 pallets of 90 and 1 of 70");
+
+  await page.getByRole("button", { name: "Book delivery" }).click();
+  await expect(page.getByText(/^Goods received · GRN \d+$/)).toBeVisible({ timeout: 30_000 });
+  const po = await rpc<{ receipts: ReadonlyArray<{ grnNo: number }> }>(
+    request,
+    "getPurchaseOrder",
+    { poNo },
+  );
+  const tags = await rpc<{
+    lines: ReadonlyArray<{ pallets: ReadonlyArray<{ quantity: number }> }>;
+  }>(request, "goodsReceiptTags", { grnNo: po.receipts[0]!.grnNo });
+  expect(tags.lines.map((l) => l.pallets.map((p) => p.quantity))).toEqual([[90, 90, 70]]);
+});
+
 test("receives against a complete line once confirmed, and delivers a PO with no address", async ({
   page,
   request,

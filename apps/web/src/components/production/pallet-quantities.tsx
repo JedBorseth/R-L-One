@@ -1,3 +1,4 @@
+import { MAX_PALLETS, palletFill } from "@rl-one/domain";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,23 +12,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatInteger } from "@/lib/format";
+import { formatInteger, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
-
-/** At most this many pallets in one booking. */
-export const MAX_PALLETS = 200;
-
-/**
- * `quantity` as full pallets of `perPallet` and a part pallet for the rest; one pallet when the
- * spec gives no pallet quantity. 1,000 at 300 a pallet is 300, 300, 300 and 100.
- */
-export const palletsFor = (quantity: number, perPallet: number): ReadonlyArray<number> => {
-  if (quantity <= 0) return [];
-  if (perPallet <= 0) return [quantity];
-  const full = Math.min(Math.floor(quantity / perPallet), MAX_PALLETS);
-  const rest = Math.round((quantity - full * perPallet) * 100) / 100;
-  return [...Array.from({ length: full }, () => perPallet), ...(rest > 0 ? [rest] : [])];
-};
 
 /** One line of a pallet breakdown, as typed: so many pallets of so many each. */
 export interface PalletRow {
@@ -45,6 +31,15 @@ export const palletRows = (pallets: ReadonlyArray<number>): ReadonlyArray<Pallet
   }
   return rows.map((r) => ({ count: String(r.count), perPallet: String(r.perPallet) }));
 };
+
+/** Pallets in words: "3 pallets of 300 and 1 of 100". */
+export const palletsText = (pallets: ReadonlyArray<number>): string =>
+  palletRows(pallets)
+    .map(({ count, perPallet }, i) => {
+      const noun = i > 0 ? "" : count === "1" ? "pallet " : "pallets ";
+      return `${count} ${noun}of ${formatNumber(Number(perPallet))}`;
+    })
+    .join(" and ");
 
 const toNumber = (text: string) => (text.trim() === "" ? 0 : Number(text));
 
@@ -99,7 +94,7 @@ export const palletSplitOf = (
   own: ReadonlyArray<PalletRow> | null,
   setOwn: (rows: ReadonlyArray<PalletRow> | null) => void,
 ): PalletSplit => {
-  const rows = own ?? palletRows(palletsFor(quantity, perPallet));
+  const rows = own ?? palletRows(palletFill(quantity, perPallet));
   const quantities = expandRows(rows);
   const total = quantities.reduce((sum, q) => sum + q, 0);
   const balanced = Math.abs(total - quantity) < 0.005;

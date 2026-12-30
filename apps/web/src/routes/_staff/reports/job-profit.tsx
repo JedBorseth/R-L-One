@@ -98,7 +98,7 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
   { header: "Quoted cost", value: quoted, ...money },
   { header: "Material", value: (l) => l.material, ...money, priority: 1 },
   { header: "Labour", value: (l) => l.labour, ...money, priority: 1 },
-  { header: "Outwork", value: (l) => l.outwork, ...money, priority: 1 },
+  { header: "Outwork and sundries", value: (l) => l.outwork, ...money, priority: 1 },
   { header: "Landed charges", value: (l) => l.landed, ...money, priority: 1 },
   { header: "Actual cost", value: actual, ...money },
   { header: "Gross profit", value: (l) => profit(l.sales, l.actualCost), ...money },
@@ -226,9 +226,9 @@ function JobProfitPage() {
         <p className="text-muted-foreground text-sm">
           Sales are what shipped at the line's price (what was ordered, while some is still to
           ship), before tax, charges and freight. Actual cost is board and other material issued,
-          labour booked, outwork, and the freight, duty and other supplier charges on what was
-          bought for the job; overheads and our own deliveries are not in it. A dash means no cost
-          is recorded.
+          labour booked, outwork and sundries bought for the job, and the freight, duty and other
+          supplier charges on what was bought for it; overheads and our own deliveries are not in
+          it. A dash means no cost is recorded.
         </p>
       </Panel>
     </Page>

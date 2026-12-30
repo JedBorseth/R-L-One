@@ -1,6 +1,30 @@
 import * as Schema from "effect/Schema";
 import { NonNegative, NonNegativeInt } from "./Common.ts";
 
+/** At most this many pallets in one booking or receipt. */
+export const MAX_PALLETS = 200;
+
+/**
+ * `quantity` as full pallets of `perPallet` and a part pallet for the rest; one pallet when the
+ * item gives no pallet quantity. 1,000 at 300 a pallet is 300, 300, 300 and 100.
+ */
+export const palletFill = (quantity: number, perPallet: number): ReadonlyArray<number> => {
+  if (quantity <= 0) return [];
+  if (perPallet <= 0) return [quantity];
+  const full = Math.min(Math.floor(quantity / perPallet), MAX_PALLETS);
+  const rest = Math.round((quantity - full * perPallet) * 100) / 100;
+  return [...Array.from({ length: full }, () => perPallet), ...(rest > 0 ? [rest] : [])];
+};
+
+/**
+ * The pallets goods received go into stock on when nobody says: `palletFill`, or one pallet when
+ * that is more than a receipt takes, which no real delivery is.
+ */
+export const receiptPallets = (quantity: number, perPallet: number): ReadonlyArray<number> => {
+  const fill = palletFill(quantity, perPallet);
+  return fill.length > MAX_PALLETS ? [quantity] : fill;
+};
+
 /**
  * What a customer pays for pallets (docs/quoting.md, "The pallet charge"). Each pallet is
  * charged on its own, never inside the unit price. The price belongs to the item: a quote

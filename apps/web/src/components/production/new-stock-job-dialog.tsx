@@ -20,7 +20,8 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { addDays, formatInteger, todayIso } from "@/lib/format";
+import { formatInteger, todayIso } from "@/lib/format";
+import { useProposedDueDate } from "@/lib/proposed-due-date";
 import { cn } from "@/lib/utils";
 import { createStockWorksOrderAtom, finishedPartsQuery, productionKey } from "@/rpc/production";
 import { describeFailure } from "./status";
@@ -66,7 +67,10 @@ function NewStockJobFields({
   const navigate = useNavigate();
   const [part, setPart] = useState<JobPart | null>(start?.part ?? null);
   const [quantity, setQuantity] = useState(start ? String(start.quantity) : "");
-  const [dueOn, setDueOn] = useState(() => addDays(todayIso(), 14));
+  // Two weeks out, on a day the plant works, until a date is typed.
+  const [duePicked, setDueOn] = useState<string>();
+  const proposedDue = useProposedDueDate(todayIso(), 14);
+  const dueOn = duePicked ?? proposedDue ?? "";
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

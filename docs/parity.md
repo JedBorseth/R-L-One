@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 161 | 99% |
 | Has a screen | 161 | 99% |
 | Browser-tested | 160 | 99% |
-| Done | 128 | 79% |
+| Done | 129 | 80% |
 
 Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 
@@ -56,8 +56,8 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 61 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 4 |  |
-| `PCKe021` | Forme List | `phase-1` | `done` | 17 |  |
-| `PCKe022` | Stereo List | `phase-1` | `done` | 15 |  |
+| `PCKe021` | Forme List | `phase-1` | `done` | 19 |  |
+| `PCKe022` | Stereo List | `phase-1` | `done` | 16 |  |
 | `PCKe023` | Samples List | `phase-1` | `done` | 8 |  |
 | `PCKt015` | Approve Prices | `phase-1` | `done` | 4 |  |
 | `PCKp004` | Quotations | `phase-1` | `e2e` | 33 | A quotation can be printed only from a quote: an item with approved prices but no quote of its own (brought over from the old system, entered on the Items screen, or a house stock item) cannot be printed as a quotation, as PCKp004 does for any of a customer's specs; staff key it again as a new quote. |
@@ -89,7 +89,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKe026` | Production Plan / Production Planning | `phase-1` | `e2e` | 5 | The Production plan has no option to include completed jobs. The old screen has a `comporders` box, read as completed orders when the tracker was checked against the code; the screen dump does not say what it does, so the owner should confirm. The RPC takes `includeComplete`, but the screen does not send it (the Production list shows completed jobs, without the plan's due range, supplier and board PO columns). |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
-| `PCKt024` | Job Status | `phase-1` | `e2e` | 36 | The job sheet prints from the browser; no PDF is stored with the job. |
+| `PCKt024` | Job Status | `phase-1` | `e2e` | 37 | The job sheet prints from the browser; no PDF is stored with the job. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 40 |  |
 | `PCKt011` | Issue Material | `phase-1` | `done` | 11 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `done` | 12 |  |
@@ -112,8 +112,8 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 21 | Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt.; A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner. |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 15 |  |
 | `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 19 | A sundry PO line entered by hand is free text only, where the old system's order type also offers Stocked Parts: a stocked item other than ink, a kit part or a bought-in product (tape, pallets) cannot be picked, so receiving it adds no stock.; A sundry PO raised by hand names a sales order but not a job: the old Manual Order box is unchecked and is read as either, and RL One numbers jobs apart from orders; whether a sundry PO should name a job is a question for the owner. |
-| `PCKt029` | Receive Orders By Supplier | `phase-1` | `e2e` | 11 | Receive by supplier cannot split a line over pallets: each line it books goes into stock as one pallet, and the split is on the PO's Receive goods. The old system opens the full receipt form, with its pallet groups, from here. |
-| `PCKt006` | Receive Orders | `phase-1` | `done` | 15 |  |
+| `PCKt029` | Receive Orders By Supplier | `phase-1` | `done` | 12 |  |
+| `PCKt006` | Receive Orders | `phase-1` | `done` | 16 |  |
 | `PCKt025` | Receive Orders By Supplier | `phase-1` | `done` | 11 |  |
 | `PCKt008` | PO Order Book | `phase-1` | `done` | 6 |  |
 | `PCKp005` | Board Orders (Batch) | `phase-1` | `done` | 5 |  |
@@ -255,7 +255,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKs014` | Lead Times | `phase-1` | `done` | 4 |  |
+| `PCKs014` | Lead Times | `phase-1` | `done` | 5 |  |
 | `PCKs001` | Maintain Parameters | `phase-1` | `done` | 13 |  |
 | `UTLm001` | Users | `phase-1` | `e2e` | 24 | Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer. |
 | `UTLm002` | Programs | `phase-1` | `done` | 2 |  |

@@ -19,7 +19,7 @@ import { StockLedger } from "../shared/StockLedger.ts";
 import { ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { voidJobSheet } from "./jobChanges.ts";
-import { OUTWORK_PO_NOS } from "./outworkSql.ts";
+import { isSundryLine, OUTWORK_PO_NOS } from "./outworkSql.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
 import { RACK_TRIM } from "./rows.ts";
 import { requireNoTimer, timerRunsOn } from "./runningTimers.ts";
@@ -73,6 +73,7 @@ const FACTS = `
                WHERE pol.status IN ('open', 'part_received')
                  AND (pol.works_order_no = w.wo_no
                       OR pol.sales_order_line_id = w.sales_order_line_id)
+                 AND NOT ${isSundryLine("pol")}
                ORDER BY pol.po_no) AS "boardPoNos",
          (EXISTS (SELECT 1 FROM board_decisions bd
                   WHERE bd.wo_no = w.wo_no
@@ -176,12 +177,12 @@ export class JobSplits extends Context.Service<
           yield* sql`
             INSERT INTO works_orders (wo_no, split_from_wo_no, part_id, quantity, due_on, job_notes,
                                       special_requirements, board_required_on, unit_cost,
-                                      held_at, held_by, hold_reason, rush,
+                                      held_at, held_by, hold_reason, cad_ready_at, cad_ready_by, rush,
                                       customer_return_line_id, created_by)
             SELECT ${woNo}::int, ${from}::int, part_id, ${input.quantity}::numeric,
                    ${input.dueOn ?? job!.dueOn}::date, job_notes, special_requirements,
-                   board_required_on, unit_cost, held_at, held_by, hold_reason, rush,
-                   customer_return_line_id, ${yield* actorId}
+                   board_required_on, unit_cost, held_at, held_by, hold_reason, cad_ready_at,
+                   cad_ready_by, rush, customer_return_line_id, ${yield* actorId}
             FROM works_orders WHERE wo_no = ${job!.woNo}
           `;
           // The steps as they are on the job, changes made to its route included.
@@ -244,6 +245,11 @@ export class JobSplits extends Context.Service<
             for (const { id } of pallets) {
               yield* ledger.allocate(id, kept.woNo, reference).pipe(Effect.orDie);
             }
+            // What sundry POs bought for it costs the job it is now part of.
+            yield* sql`
+              UPDATE purchase_order_lines pol SET works_order_no = ${kept.woNo}
+              WHERE pol.works_order_no = ${job.woNo} AND ${sql.literal(isSundryLine("pol"))}
+            `;
             yield* sql`
               UPDATE works_orders SET status = 'cancelled', merged_into_wo_no = ${kept.woNo}
               WHERE wo_no = ${job.woNo}
@@ -281,6 +287,17 @@ export class JobSplits extends Context.Service<
                             "o.wo_no",
                             others.map((job) => job.woNo),
                           )})
+          `;
+          // The jobs are for one version of one item, so CAD ready for one is ready for all.
+          yield* sql`
+            UPDATE works_orders w SET cad_ready_at = o.cad_ready_at, cad_ready_by = o.cad_ready_by
+            FROM (SELECT cad_ready_at, cad_ready_by FROM works_orders
+                  WHERE cad_ready_at IS NOT NULL AND ${sql.in(
+                    "wo_no",
+                    others.map((job) => job.woNo),
+                  )}
+                  ORDER BY cad_ready_at LIMIT 1) o
+            WHERE w.wo_no = ${kept.woNo} AND w.cad_ready_at IS NULL
           `;
           yield* setStockCost(sql, kept.woNo);
           return kept.woNo;

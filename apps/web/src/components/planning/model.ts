@@ -2,6 +2,7 @@ import {
   type IsoDate,
   type JobBoard,
   type JobBoardStatus,
+  type JobCadReady,
   type JobHold,
   type JobSample,
   type JobStep,
@@ -56,6 +57,8 @@ export interface PlanItem {
   readonly sample?: JobSample | null | undefined;
   /** Why the job is on hold; null or absent when it is not. */
   readonly hold?: JobHold | null | undefined;
+  /** Who marked the job's CAD ready and when; null or absent when nobody has. It stops nothing. */
+  readonly cadReady?: JobCadReady | null | undefined;
   /** The job is rush. */
   readonly rush?: boolean | undefined;
   /** Blanks per hour the step is planned at; 0 when none is set. */
@@ -159,6 +162,7 @@ export const fromScheduled = (op: ScheduledOperation): PlanItem => ({
   previousPlannedOn: op.previousPlannedOn,
   sample: op.sample,
   hold: op.hold,
+  cadReady: op.cadReady,
   rush: op.rush,
   runSpeed: op.runSpeed,
   step: op.step,
@@ -197,6 +201,7 @@ export const fromUnplanned = (op: UnplannedOperation): PlanItem => ({
   previousPlannedOn: op.previousPlannedOn,
   sample: op.sample,
   hold: op.hold,
+  cadReady: op.cadReady,
   rush: op.rush,
   runSpeed: op.runSpeed,
   step: op.step,
@@ -772,7 +777,8 @@ export function noSpeedWork(
 
 /**
  * Whether a job could run now, as far as RL One knows: not on hold, its board issued, held or
- * free in stock (or it needs none), and no die, plates or ink still to come or to repair.
+ * free in stock (or it needs none), and no die, plates or ink still to come or to repair. CAD
+ * not marked ready doesn't hold a job back: the card says when it is.
  * `status` is absent for a job with nothing to watch.
  */
 export const readyToRun = (

@@ -160,7 +160,8 @@ export const HISTORY_AREA_TABLES: {
       "sheet_request_machines",
     ],
   },
-  dieTypes: { permission: "setup.view", tables: ["die_types"] },
+  // How long unused tooling is kept is a system parameter, set on the Die types screen.
+  dieTypes: { permission: "setup.view", tables: ["die_types", "system_parameters"] },
   transport: { permission: "setup.view", tables: ["trucks", "drivers", "transport_settings"] },
   freight: { permission: "setup.view", tables: ["freight_settings", "delivery_post_codes"] },
   calendar: {
@@ -387,7 +388,7 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   style_route_ops: "Style route operation",
   company_settings: "Company settings",
   province_tax_codes: "Tax code for",
-  system_parameters: "Lead times",
+  system_parameters: "Lead times and tooling keep time",
   number_sequences: "Next number for",
   reference_codes: "Code",
   outside_process_contracts: "Contract for",

@@ -176,7 +176,7 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "When a date moves later, ask why and send reason: customer (they asked) and correction " +
       "(the date was wrong) make the new date the promise; board, machine, capacity, tooling, " +
       "outwork and other keep the day first promised for the on-time figures. customerTold says the customer " +
-      "knows; note is what happened." +
+      "knows; note is what happened. Staff who can't edit orders must always send a reason." +
       CONFIRM,
     destructive: true,
     idempotent: true,

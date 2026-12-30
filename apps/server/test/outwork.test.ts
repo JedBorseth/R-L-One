@@ -156,6 +156,127 @@ layer(
     }),
   );
 
+  it.effect("adds a sundry bought for the job to its cost, and to nothing else of it", () =>
+    Effect.gen(function* () {
+      const t = yield* newJob();
+      const line = (description: string, worksOrderNo?: number) => ({
+        description,
+        quantity: 2,
+        price: 30,
+        ...(worksOrderNo === undefined ? {} : { worksOrderNo }),
+      });
+      const po = yield* t.purchasing.createPurchaseOrder({
+        type: "sundry",
+        supplierCode: t.supplierCode,
+        lines: [line("ZZ corner posts", t.woNo), line("ZZ floor paint")],
+      });
+      expect(po.lines.map((l) => l.worksOrderNo)).toEqual([t.woNo, null]);
+      // It is none of the job's board, on its sheet or in what it waits for.
+      const sheet = yield* t.production.getJobSheet({ woNo: t.woNo });
+      expect(sheet.boardOrders).toEqual([]);
+      expect(sheet.supplierOrders).toEqual([]);
+      expect(yield* t.outwork.listOutwork({ woNo: t.woNo })).toEqual([]);
+      expect((yield* t.job).costs).toMatchObject({ outwork: 0 });
+
+      // Half in costs half; the line for no job costs this one nothing.
+      const receive = (quantity: number) =>
+        t.purchasing.receiveGoods({
+          poNo: po.poNo,
+          lines: po.lines.map((l) => ({ poLineId: l.id, quantity })),
+        });
+      yield* receive(1);
+      expect((yield* t.job).costs).toMatchObject({ outwork: 30 });
+      yield* receive(1);
+      const back = yield* t.job;
+      expect(back.costs).toMatchObject({ outwork: 60 });
+      expect(back.operations.map((o) => [o.bookedQty, o.completedAt])).toEqual([
+        [0, null],
+        [0, null],
+      ]);
+    }),
+  );
+
+  it.effect("names a sundry's job on a PO the supplier already has, and nothing else on it", () =>
+    Effect.gen(function* () {
+      const t = yield* newJob();
+      const po = yield* t.purchasing.createPurchaseOrder({
+        type: "sundry",
+        supplierCode: t.supplierCode,
+        lines: [{ description: "ZZ courier", quantity: 1, price: 40 }],
+      });
+      const id = po.lines[0]!.id;
+      yield* t.purchasing.setPurchaseOrderCharges({
+        poNo: po.poNo,
+        charges: [{ description: "ZZ fuel", value: 6 }],
+      });
+      yield* t.purchasing.recordPurchaseOrderSent({ poNo: po.poNo, method: "email" });
+      // Received and complete before anyone thought of the job.
+      yield* t.purchasing.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: id, quantity: 1 }] });
+      const named = yield* t.purchasing.updatePurchaseOrderLine({ id, worksOrderNo: t.woNo });
+      expect(named).toMatchObject({ worksOrderNo: t.woNo, status: "complete" });
+      // The PO's charge follows the job, on its own line of the cost.
+      expect((yield* t.job).costs).toMatchObject({ outwork: 40, landed: 6 });
+      expect((yield* t.purchasing.getPurchaseOrder({ poNo: po.poNo })).printedAt).not.toBeNull();
+
+      // What the supplier has a copy of still needs the PO unlocked, sent with a job or not.
+      const refused = yield* t.purchasing
+        .updatePurchaseOrderLine({ id, worksOrderNo: null, price: 45 })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({
+        _tag: "InvalidState",
+        message: expect.stringContaining("unlock it"),
+      });
+      expect((yield* t.job).costs).toMatchObject({ outwork: 40 });
+      yield* t.purchasing.updatePurchaseOrderLine({ id, worksOrderNo: null });
+      expect((yield* t.job).costs).toMatchObject({ outwork: 0, landed: 0 });
+    }),
+  );
+
+  it.effect("refuses to buy a sundry for a cancelled job", () =>
+    Effect.gen(function* () {
+      const t = yield* newJob();
+      yield* t.production.cancelWorksOrder({ woNo: t.woNo });
+      const refused = yield* t.purchasing
+        .createPurchaseOrder({
+          type: "sundry",
+          supplierCode: t.supplierCode,
+          lines: [{ description: "ZZ too late", quantity: 1, price: 5, worksOrderNo: t.woNo }],
+        })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({
+        _tag: "ValidationFailed",
+        message: expect.stringContaining("is cancelled"),
+      });
+    }),
+  );
+
+  it.effect("keeps a sundry's cost with its job when jobs are split and merged", () =>
+    Effect.gen(function* () {
+      const t = yield* newJob();
+      const cost = (woNo: number) =>
+        t.production.getWorksOrder({ woNo }).pipe(Effect.map((j) => j.costs?.outwork));
+      const buyFor = (worksOrderNo: number, price: number) =>
+        Effect.gen(function* () {
+          const po = yield* t.purchasing.createPurchaseOrder({
+            type: "sundry",
+            supplierCode: t.supplierCode,
+            lines: [{ description: "ZZ labels", quantity: 1, price, worksOrderNo }],
+          });
+          yield* t.purchasing.receiveGoods({
+            poNo: po.poNo,
+            lines: [{ poLineId: po.lines[0]!.id, quantity: 1 }],
+          });
+        });
+      yield* buyFor(t.woNo, 10);
+      // Bought for the job, it does not stand in the way of a split as its board would.
+      const second = yield* t.production.splitWorksOrder({ woNo: t.woNo, quantity: 400 });
+      yield* buyFor(second.woNo, 25);
+      expect([yield* cost(t.woNo), yield* cost(second.woNo)]).toEqual([10, 25]);
+      yield* t.production.mergeWorksOrders({ woNo: t.woNo, otherWoNos: [second.woNo] });
+      expect(yield* cost(t.woNo)).toBe(35);
+    }),
+  );
+
   it.effect("routes a supplier's operation (WIPm003 outside process) as outwork", () =>
     Effect.gen(function* () {
       const t = yield* newJob();

@@ -325,6 +325,12 @@ export const UpdateToolingInput = Schema.Struct({
 });
 export type UpdateToolingInput = typeof UpdateToolingInput.Type;
 
+/** The most months a die or plate can be asked about, or kept for, without a job. */
+export const MAX_TOOLING_MONTHS = 120;
+const ToolingMonths = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: MAX_TOOLING_MONTHS }),
+);
+
 export const ListToolingQuery = Schema.Struct({
   kind: Schema.optionalKey(ToolingKind),
   /** Number, description, location, maker or note contains. */
@@ -348,11 +354,17 @@ export const ListToolingQuery = Schema.Struct({
    * Only tools to consider scrapping: no job has run with them for this many months (a tool never
    * used counts from the day it was added) and no open order or job needs them.
    */
-  unusedMonths: Schema.optionalKey(
-    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 120 })),
-  ),
+  unusedMonths: Schema.optionalKey(ToolingMonths),
 });
 export type ListToolingQuery = typeof ListToolingQuery.Type;
+
+/**
+ * How long a die or plate is kept after a job last ran with it, in months (Setup > Die types).
+ * The disposal list is those unused for longer; nothing is retired by itself.
+ */
+export class ToolingSettings extends Schema.Class<ToolingSettings>("ToolingSettings")({
+  keepMonths: ToolingMonths,
+}) {}
 
 export class ToolingRpcs extends RpcGroup.make(
   Rpc.make("listTooling", {
@@ -419,6 +431,13 @@ export class ToolingRpcs extends RpcGroup.make(
   Rpc.make("listToolingRepairs", {
     payload: ListToolingRepairsQuery,
     success: Schema.Array(ToolingRepairNeed),
+  }),
+  Rpc.make("getToolingSettings", {
+    success: ToolingSettings,
+  }),
+  Rpc.make("setToolingSettings", {
+    payload: { keepMonths: ToolingMonths },
+    success: ToolingSettings,
   }),
   /** Every die type, in order, retired ones included. */
   Rpc.make("listDieTypes", {

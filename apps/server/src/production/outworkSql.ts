@@ -47,15 +47,26 @@ export const outworkPoNos = (job: string) => `ARRAY(
   ORDER BY ol.po_no)`;
 export const OUTWORK_PO_NOS = outworkPoNos("w");
 
-/** A PO line `<alias>` that buys the job's material: not outwork, not its whole item. */
+/**
+ * A sundry PO line `<alias>` that buys something not stocked (a rush courier, a special label):
+ * it may name the job it is for, and costs that job, but is none of its board or outwork.
+ */
+export const isSundryLine = (alias: string) => `(${alias}.part_id IS NULL
+  AND ${alias}.job_operation_id IS NULL
+  AND EXISTS (SELECT 1 FROM purchase_orders xo
+              WHERE xo.po_no = ${alias}.po_no AND xo.type = 'sundry'))`;
+
+/** A PO line `<alias>` that buys the job's material: not outwork, its whole item or a sundry. */
 export const isMaterialLine = (alias: string) => `(${alias}.job_operation_id IS NULL
   AND NOT EXISTS (SELECT 1 FROM purchase_orders mo
-                  WHERE mo.po_no = ${alias}.po_no AND mo.type = 'back_to_back'))`;
+                  WHERE mo.po_no = ${alias}.po_no AND mo.type = 'back_to_back')
+  AND NOT ${isSundryLine(alias)})`;
 
 /**
- * Received value of job `w`'s outwork and whole-item lines, at the PO price, in local currency
+ * Received value of job `w`'s outwork, whole-item and sundry lines, at the PO price, in local currency
  * when the PO has an exchange rate. One price for the lot is owed once: in full when the line is
- * complete, however many came back, and until then the share that has.
+ * complete, however many came back, and until then the share that has. A stocked part bought for the job
+ * costs it when it is issued, so its line is not here.
  */
 export const OUTWORK_COST = `coalesce((
   SELECT sum(priced_value(cl.quantity, cl.price, cl.unit_code) * (1 - cl.discount_pct / 100)
@@ -64,4 +75,5 @@ export const OUTWORK_COST = `coalesce((
                      ELSE least(cl.received_qty / cl.quantity, 1) END) * coalesce(co.exchange_rate, 1))
   FROM purchase_order_lines cl JOIN purchase_orders co ON co.po_no = cl.po_no
   WHERE cl.works_order_no = w.wo_no
-    AND (cl.job_operation_id IS NOT NULL OR co.type = 'back_to_back')), 0)`;
+    AND (cl.job_operation_id IS NOT NULL OR co.type = 'back_to_back'
+         OR ${isSundryLine("cl")})), 0)`;

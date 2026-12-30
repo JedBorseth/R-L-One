@@ -428,7 +428,7 @@ function PlanningView() {
       {boardStatuses.state !== "off" && (
         <label
           htmlFor="planning-ready"
-          title="Not on hold, board in stock or issued, and no die, plates or ink still to come"
+          title="Not on hold, board in stock or issued, and no die, plates or ink still to come. CAD ready is shown on the cards and hides nothing"
           className="text-muted-foreground hidden items-center gap-2 text-xs font-medium sm:flex"
         >
           <Checkbox

@@ -17,7 +17,9 @@ import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, JobLink, OrderLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
+import type { PalletRow } from "@/components/production/pallet-quantities";
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
+import { LinePallets, takesPallets, typedPallets } from "@/components/purchasing/receipt-pallets";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -126,6 +128,8 @@ function SupplierLines({
 type Entry = {
   readonly quantity: string;
   readonly close: boolean;
+  /** The pallet breakdown typed for it; null follows the item's pallet quantity. */
+  readonly pallets: ReadonlyArray<PalletRow> | null;
   readonly row: PurchaseOrderBookLine;
 };
 
@@ -174,7 +178,7 @@ function DeliveryForm({
     setOvers(null);
     setEntries((prev) => ({
       ...prev,
-      [row.id]: { quantity: "", close: false, ...prev[row.id], ...patch, row },
+      [row.id]: { quantity: "", close: false, pallets: null, ...prev[row.id], ...patch, row },
     }));
   };
 
@@ -210,6 +214,15 @@ function DeliveryForm({
         setError(`PO ${row.poNo}/${row.lineNo}: enter a quantity above 0.`);
         return;
       }
+      let pallets: ReadonlyArray<{ readonly quantity: number }> | undefined;
+      if (entry.pallets !== null && takesPallets(row.poType, row)) {
+        const typed = typedPallets(quantity, entry.pallets);
+        if ("problem" in typed) {
+          setError(`PO ${row.poNo}/${row.lineNo}: ${typed.problem}`);
+          return;
+        }
+        pallets = typed.pallets;
+      }
       const total = row.receivedQty + quantity;
       const isOver = isOverReceived(row.quantity, total);
       if (isOver) {
@@ -221,6 +234,7 @@ function DeliveryForm({
       lines.push({
         poLineId: row.id,
         quantity,
+        ...(pallets ? { pallets } : {}),
         ...(entry.close ? { markComplete: true } : {}),
         ...(isOver ? { acceptOverReceipt: true } : {}),
       });
@@ -404,11 +418,31 @@ function DeliveryForm({
                 step="any"
                 aria-label={`Quantity received for PO ${row.poNo} line ${row.lineNo}`}
                 value={entries[row.id]?.quantity ?? ""}
-                onChange={(e) => set(row, { quantity: e.target.value })}
+                onChange={(e) =>
+                  set(row, {
+                    quantity: e.target.value,
+                    ...(e.target.value.trim() === "" ? { pallets: null } : {}),
+                  })
+                }
                 className="ml-auto h-8 w-28 text-right tabular"
               />
             ),
           },
+          ...(rows.some((row) => takesPallets(row.poType, row))
+            ? [
+                {
+                  header: "Pallets",
+                  cell: (row: PurchaseOrderBookLine) => (
+                    <LinePallets
+                      row={row}
+                      quantity={Number(entries[row.id]?.quantity ?? "")}
+                      rows={entries[row.id]?.pallets ?? null}
+                      onChange={(pallets) => set(row, { pallets })}
+                    />
+                  ),
+                },
+              ]
+            : []),
           {
             header: "Close",
             className: "text-center",

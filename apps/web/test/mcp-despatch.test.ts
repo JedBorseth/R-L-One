@@ -211,7 +211,13 @@ describe("the MCP despatch tools: moving due dates", () => {
       ],
     };
     await refusedFor(looker, "rescheduleDeliveries", move);
-    expect(await toolJson(planner, "rescheduleDeliveries", move)).toEqual({ moved: 3 });
+    // Planning moves them, but only saying why.
+    const unexplained = await callTool(planner, "rescheduleDeliveries", move);
+    expect(unexplained.isError).toBe(true);
+    expect(unexplained.text).toContain("say why the date moves");
+    expect(
+      await toolJson(planner, "rescheduleDeliveries", { ...move, reason: "capacity" }),
+    ).toEqual({ moved: 3 });
 
     const dates = async (sql: string, ids: number[]) =>
       (await pool.query<{ due: string }>(sql, [ids])).rows.map((r) => r.due);
@@ -240,6 +246,7 @@ describe("the MCP despatch tools: moving due dates", () => {
     ]);
     const closed = await callTool(planner, "rescheduleDeliveries", {
       dueOn: today,
+      reason: "capacity",
       targets: [{ salesOrderLineId: line.id }, { salesOrderLineId: finished.id }],
     });
     expect(closed.isError).toBe(true);

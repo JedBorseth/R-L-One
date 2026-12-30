@@ -636,16 +636,18 @@
         "getLeadTimes",
         "setLeadTimes",
         "getOrderEntrySettings",
-        "setOrderEntrySettings"
+        "setOrderEntrySettings",
+        "proposedDueDate"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/sequences.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/po-documents.spec.ts"
+        "apps/e2e/tests/po-documents.spec.ts",
+        "apps/e2e/tests/order-entry.spec.ts"
       ],
       "gaps": [],
-      "notes": "Kept with the system parameters on Setup › Document numbers. The sales lead time proposes a new order line's due date; the purchase lead time a PO line's when none is given. Both 0 at RL: a new order line is then due on the order date, and a PO line saved without a due date keeps none (docs/departures.md, \"Lead times\" and \"A new order line is due from the order date\")."
+      "notes": "Kept with the system parameters on Setup › Document numbers. The sales lead time proposes a new order line's due date; the purchase lead time a PO line's when none is given. Both 0 at RL: a new order line is then due on the order date, and a PO line saved without a due date keeps none (docs/departures.md, \"Lead times\" and \"A new order line is due from the order date\"). Proposed dates skip the plant's closures."
     },
     "WIPm016": {
       "area": "production",
@@ -978,7 +980,9 @@
         "flagToolingRepair",
         "markToolingRepaired",
         "listToolingRepairs",
-        "copyAttachments"
+        "copyAttachments",
+        "getToolingSettings",
+        "setToolingSettings"
       ],
       "screens": [
         "apps/web/src/routes/_staff/tooling/dies.tsx",
@@ -1012,7 +1016,8 @@
         "flagToolingRepair",
         "markToolingRepaired",
         "listToolingRepairs",
-        "copyAttachments"
+        "copyAttachments",
+        "getToolingSettings"
       ],
       "screens": [
         "apps/web/src/routes/_staff/tooling/plates.tsx",
@@ -1605,7 +1610,8 @@
         "raiseOutworkOrder",
         "jobBoardStatus",
         "replanWorksOrder",
-        "unplanOperation"
+        "unplanOperation",
+        "setJobCadReady"
       ],
       "screens": [
         "apps/web/src/routes/_staff/production/index.tsx",
@@ -2441,23 +2447,24 @@
         "listPurchaseFollowUps",
         "pagePurchaseFollowUps",
         "clearPurchaseFollowUp",
-        "receiveSupplierDelivery"
+        "receiveSupplierDelivery",
+        "goodsReceiptTags"
       ],
       "screens": [
         "apps/web/src/routes/_staff/goods-in/index.tsx",
         "apps/web/src/routes/_staff/goods-in/$grnNo.tsx",
         "apps/web/src/routes/_staff/purchasing/index.tsx",
         "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
-        "apps/web/src/routes/_staff/goods-in/by-supplier.tsx"
+        "apps/web/src/routes/_staff/goods-in/by-supplier.tsx",
+        "apps/web/src/routes/_staff/goods-in/$grnNo_.tags.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/record-panels.spec.ts",
         "apps/e2e/tests/purchasing.spec.ts",
-        "apps/e2e/tests/purchasing-parity.spec.ts"
+        "apps/e2e/tests/purchasing-parity.spec.ts",
+        "apps/e2e/tests/purchasing-gaps.spec.ts"
       ],
-      "gaps": [
-        "Receive by supplier cannot split a line over pallets: each line it books goes into stock as one pallet, and the split is on the PO's Receive goods. The old system opens the full receipt form, with its pallet groups, from here."
-      ]
+      "gaps": []
     },
     "PCKt006": {
       "area": "purchasing",
@@ -2477,14 +2484,16 @@
         "returnToSupplier",
         "jobCustomerSheets",
         "receiveCustomerSheets",
-        "removeCustomerSheets"
+        "removeCustomerSheets",
+        "goodsReceiptTags"
       ],
       "screens": [
         "apps/web/src/routes/_staff/goods-in/index.tsx",
         "apps/web/src/routes/_staff/goods-in/$grnNo.tsx",
         "apps/web/src/routes/_staff/purchasing/index.tsx",
         "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
-        "apps/web/src/routes/_staff/expected-deliveries/forklift.tsx"
+        "apps/web/src/routes/_staff/expected-deliveries/forklift.tsx",
+        "apps/web/src/routes/_staff/goods-in/$grnNo_.tags.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/record-panels.spec.ts",
@@ -2496,7 +2505,7 @@
         "apps/e2e/tests/customer-sheets-and-cover.spec.ts"
       ],
       "gaps": [],
-      "notes": "Receive goods stays on a PO whose lines are all complete (the old ITEM ALREADY COMPLETE prompt), each line of the receipt form says the job, order line, customer and item it is for, what was ordered and when it is due, and the Goods received list marks a cancelled receipt. A customer's own sheets for a labour-only job are received on the job's page (not in the old system)."
+      "notes": "Receive goods stays on a PO whose lines are all complete (the old ITEM ALREADY COMPLETE prompt), each line of the receipt form says the job, order line, customer and item it is for, what was ordered and when it is due, and the Goods received list marks a cancelled receipt. A customer's own sheets for a labour-only job are received on the job's page (not in the old system). A stocked line fills in its pallets from the item's pallet quantity, and a receipt's Load tags print a tag for each (docs/departures.md, \"Goods received are split over the item's pallets\")."
     },
     "PCKt025": {
       "area": "purchasing",

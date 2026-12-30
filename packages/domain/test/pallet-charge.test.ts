@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   defaultPalletPrice,
   palletEstimate,
+  palletFill,
   palletsFor,
   palletsToBill,
+  receiptPallets,
 } from "../src/PalletCharge.ts";
 
 describe("pallets for a quantity", () => {
@@ -13,6 +15,20 @@ describe("pallets for a quantity", () => {
     expect(palletsFor(1, 360)).toBe(1);
     expect(palletsFor(1000, null)).toBeNull();
     expect(palletsFor(1000, 0)).toBeNull();
+  });
+});
+
+describe("the pallets a quantity fills", () => {
+  it("is full pallets and one for the rest", () => {
+    expect(palletFill(1000, 300)).toEqual([300, 300, 300, 100]);
+    expect(palletFill(600, 300)).toEqual([300, 300]);
+    expect(palletFill(100.5, 50)).toEqual([50, 50, 0.5]);
+    expect(palletFill(1000, 0)).toEqual([1000]);
+    expect(palletFill(0, 300)).toEqual([]);
+  });
+  it("puts goods received on one pallet rather than more than a receipt takes", () => {
+    expect(receiptPallets(200, 1)).toHaveLength(200);
+    expect(receiptPallets(201, 1)).toEqual([201]);
   });
 });
 

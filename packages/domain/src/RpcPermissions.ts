@@ -48,6 +48,8 @@ export const RPC_PERMISSIONS = {
   // Lead times propose due dates on order entry and purchase orders: anyone may read them.
   getLeadTimes: "signedIn",
   setLeadTimes: "setup.edit",
+  // Order entry, converting a quote and a stock job fill the due date in with it.
+  proposedDueDate: "signedIn",
   // What order entry and Convert start with: anyone may read them.
   getOrderEntrySettings: "signedIn",
   setOrderEntrySettings: "setup.edit",
@@ -375,6 +377,9 @@ export const RPC_PERMISSIONS = {
   saveDieType: "setup.edit",
   setDieTypeRetired: "setup.edit",
   reorderDieTypes: "setup.edit",
+  // How long an unused die or plate is kept: the disposal list on Dies and Printing plates.
+  getToolingSettings: "signedIn",
+  setToolingSettings: "setup.edit",
   // Supplier sheet limits (Setup > Supplier sheet limits; Trello card 101): Edit item checks
   // the order sheet against them, so anyone signed in reads them.
   getSheetSizeSetup: "signedIn",
@@ -459,6 +464,8 @@ export const RPC_PERMISSIONS = {
   mergeableJobs: "production.view",
   holdWorksOrder: "production.edit",
   releaseWorksOrder: "production.edit",
+  // CAD is done by whoever quoted the item or plans the job.
+  setJobCadReady: ["estimating.edit", "production.edit"],
   // Close-out checks: what booking to stock is checked against, and reconciling a job in the
   // office (it issues, returns and books, so it is office production work).
   jobCheckFacts: "production.view",
@@ -576,6 +583,7 @@ export const RPC_PERMISSIONS = {
   listGoodsReceipts: "purchasing.view",
   pageGoodsReceipts: "purchasing.view",
   getGoodsReceipt: "purchasing.view",
+  goodsReceiptTags: "purchasing.view",
   cancelGoodsReceipt: "goods.receive",
   // Supplier returns (PCKt001err, report PCKp062): values are blanked without `costs.view`.
   returnToSupplier: "goods.receive",
@@ -893,7 +901,8 @@ export const RPC_PERMISSIONS = {
   listDespatchHistory: "despatch.view",
   pageDespatchHistory: "despatch.view",
   despatchTimingCounts: "despatch.view",
-  // Delivery requirements (SOPe017): despatch staff move due dates and note orders.
+  // Delivery requirements (SOPe017): despatch staff and Production move due dates and note
+  // orders. The handler asks whoever doesn't keep orders (`orders.edit`) to say why.
   rescheduleDeliveries: "despatch.edit",
   listOrderNotes: "despatch.view",
   addOrderNote: "despatch.edit",
