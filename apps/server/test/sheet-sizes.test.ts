@@ -260,6 +260,13 @@ layer(TestLive)("die-cut sheet sizes", (it) => {
           sheets: 625,
         },
       });
+      // The die's finished size, which its docket draws on the press sheet.
+      expect(sheet.die).toEqual({
+        width16ths: s(18),
+        length16ths: s(22.5),
+        numberOutDeckle: 2,
+        numberOutChop: 2,
+      });
     }),
   );
 });

@@ -1,5 +1,12 @@
 import type { DocketType, InnerSleeveGeometry, JobSheet } from "@rl-one/domain";
 import { createContext, type ReactNode, useContext, useId } from "react";
+import {
+  DIE_SHEET_TEXT,
+  dieOnSheet,
+  dieSheetDrawing,
+  hasDieSheet,
+  pieceLabel,
+} from "@/components/production/die-on-sheet";
 import { boardLiner, productShape } from "@/components/production/docket-facts";
 import type { LaminatedInner } from "@/components/production/laminate-inner";
 import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
@@ -979,33 +986,36 @@ function DiePerimeter({
 }
 
 /**
- * Any other die-cut blank: its outline and size, the 0.5″ perimeter all round it, and the die
- * and the size inside the perimeter in the middle.
+ * Any other die-cut blank: its outline and size with the die in the middle. A blank with no die
+ * size that comes one off its sheet includes its trim, so the 0.5″ perimeter all round it is
+ * drawn, with the size inside. Nothing when the die is drawn on its sheet instead.
  */
 export function DieCutBlank({ sheet }: { readonly sheet: JobSheet }) {
   const flute = useFluteFill("vertical");
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
-  if (bl <= 0 || bw <= 0) return null;
-  const p = plan(bl, bw, { left: 32, right: 12, top: 30, bottom: 28 }, 360, 170);
+  if (bl <= 0 || bw <= 0 || dieOnSheet(sheet)) return null;
+  const top = hasDieSheet(sheet) ? 10 : 30;
+  const p = plan(bl, bw, { left: 32, right: 12, top, bottom: 28 }, 360, 170);
   const m = DIE_PERIMETER_16THS;
-  const inside = bl > 4 * m && bw > 4 * m;
+  const perimeter = !hasDieSheet(sheet);
+  const inside = perimeter && bl > 4 * m && bw > 4 * m;
   const cx = p.x0 + (bl * p.k) / 2;
   const cy = p.y0 + (bw * p.k) / 2;
   return (
     <Figure
-      caption="Die-cut blank, 0.5″ perimeter all round"
+      caption={perimeter ? "Die-cut blank, 0.5″ perimeter all round" : "One die-cut piece"}
       width={p.width}
       height={p.height}
       flute={flute.direction}
     >
       {flute.defs}
       <rect x={p.x0} y={p.y0} width={bl * p.k} height={bw * p.k} fill={flute.fill} {...cutStyle} />
-      <DiePerimeter p={p} l={bl} w={bw} />
+      {perimeter && <DiePerimeter p={p} l={bl} w={bw} />}
       <PrintedMark sheet={sheet} x={p.x0} y={p.y0} w={bl * p.k} h={bw * p.k} />
       <text
         x={cx}
-        y={inside ? cy - 9 : cy}
+        y={inside ? cy - 9 : perimeter ? cy : p.y0 + 16}
         textAnchor="middle"
         dominantBaseline="middle"
         fontSize={DIM_TEXT}
@@ -1013,7 +1023,7 @@ export function DieCutBlank({ sheet }: { readonly sheet: JobSheet }) {
         fill={INK}
         {...halo}
       >
-        {sheet.dieRef ? `Die ${sheet.dieRef}` : "Die cut"}
+        {pieceLabel(sheet)}
       </text>
       {inside && (
         <text
@@ -1061,7 +1071,7 @@ export function PlainBlank({ sheet }: { readonly sheet: JobSheet }) {
 
 /**
  * A pad or layer sheet: its size, and any scores across it. A die-cut one is drawn as its
- * blank, with the 0.5″ perimeter all round.
+ * blank, with the 0.5″ perimeter all round when the blank includes its trim (`DieCutBlank`).
  */
 export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
   const flute = useFluteFill("vertical");
@@ -1074,13 +1084,16 @@ export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
   if (l <= 0 || w <= 0) return null;
   const cross = usableParts(sheet.crossScores16ths, l);
   const mill = usableParts(sheet.millScores16ths, w);
+  // Nothing to add to the die on its sheet but scores.
+  if (cross.length === 0 && mill.length === 0 && dieOnSheet(sheet)) return null;
+  const perimeter = sheet.dieCut && !hasDieSheet(sheet);
   const p = plan(
     l,
     w,
     {
       left: 32,
       right: mill.length ? 84 : 12,
-      top: cross.length ? 24 : sheet.dieCut ? 30 : 10,
+      top: cross.length ? 24 : perimeter ? 30 : 10,
       bottom: 28,
     },
     300,
@@ -1090,14 +1103,20 @@ export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
   const Y = (v: number) => p.y0 + v * p.k;
   return (
     <Figure
-      caption={sheet.dieCut ? "Die-cut blank, 0.5″ perimeter all round" : "One pad"}
+      caption={
+        perimeter
+          ? "Die-cut blank, 0.5″ perimeter all round"
+          : sheet.dieCut
+            ? "One die-cut piece"
+            : "One pad"
+      }
       width={p.width}
       height={p.height}
       flute={flute.direction}
     >
       {flute.defs}
       <rect x={X(0)} y={Y(0)} width={l * p.k} height={w * p.k} fill={flute.fill} {...cutStyle} />
-      {sheet.dieCut && <DiePerimeter p={p} l={l} w={w} callout={cross.length === 0} />}
+      {perimeter && <DiePerimeter p={p} l={l} w={w} callout={cross.length === 0} />}
       <PrintedMark sheet={sheet} x={X(0)} y={Y(0)} w={l * p.k} h={w * p.k} />
       {scoreLines(cross, l).map((x) => (
         <line key={`x${x}`} x1={X(x)} x2={X(x)} y1={Y(0)} y2={Y(w)} {...scoreStyle} />
@@ -1241,7 +1260,103 @@ export function PartitionStrip({ sheet }: { readonly sheet: JobSheet }) {
   );
 }
 
-/** How the blanks sit on the board sheet, number out width × length, with the trim; inches only. */
+/**
+ * A die on its sheet: the pieces inside the dashed finished size, the trim shaded round them,
+ * and both sizes marked (`dieSheetDrawing`).
+ */
+export function DieSheetLayout({ sheet }: { readonly sheet: JobSheet }) {
+  const flute = useFluteFill("vertical");
+  const d = dieSheetDrawing(sheet);
+  if (!d) return null;
+  return (
+    <Figure caption={d.caption} width={d.width} height={d.height} flute={flute.direction}>
+      {flute.defs}
+      <rect
+        x={d.sheet.x}
+        y={d.sheet.y}
+        width={d.sheet.w}
+        height={d.sheet.h}
+        fill="#ebe6df"
+        {...cutStyle}
+      />
+      <path d={d.trim} fill={INK} fillOpacity={0.28} fillRule="evenodd" />
+      {d.pieces.map((b) => (
+        <rect
+          key={`${b.x},${b.y}`}
+          x={b.x}
+          y={b.y}
+          width={b.w}
+          height={b.h}
+          fill={flute.fill}
+          stroke={INK}
+          strokeWidth={1.1}
+        />
+      ))}
+      <rect
+        x={d.die.x}
+        y={d.die.y}
+        width={d.die.w}
+        height={d.die.h}
+        fill="none"
+        stroke={INK}
+        strokeWidth={1.4}
+        strokeDasharray="5 3"
+      />
+      <PrintedMark sheet={sheet} x={d.die.x} y={d.die.y} w={d.die.w} h={d.die.h} />
+      {d.lines.map((line) => (
+        <line key={Object.values(line).join()} {...line} stroke={INK} strokeWidth={0.9} />
+      ))}
+      {d.labels.map((l) => (
+        <text
+          key={`${l.x},${l.y}`}
+          x={l.x}
+          y={l.y}
+          textAnchor="middle"
+          dominantBaseline="middle"
+          fontSize={DIE_SHEET_TEXT}
+          fontWeight={l.bold ? 700 : 500}
+          transform={l.rotate ? `rotate(-90 ${l.x} ${l.y})` : undefined}
+          fill={INK}
+          {...halo}
+        >
+          {l.text}
+        </text>
+      ))}
+      {d.pieceNote && (
+        <>
+          <text
+            x={d.pieceNote.x}
+            y={d.pieceNote.y}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            fontSize={DIM_SMALL}
+            fill={INK}
+            {...halo}
+          >
+            {d.pieceNote.text}
+          </text>
+          <text
+            x={d.pieceNote.x}
+            y={d.pieceNote.y + 16}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            fontSize={DIM_TEXT}
+            fontWeight={600}
+            fill={INK}
+            {...halo}
+          >
+            {d.pieceNote.size}
+          </text>
+        </>
+      )}
+    </Figure>
+  );
+}
+
+/**
+ * How the blanks sit on the board sheet, number out width × length, with the trim; inches only.
+ * A die cut with a finished size or several out has `DieSheetLayout` instead.
+ */
 export function SheetLayout({ sheet }: { readonly sheet: JobSheet }) {
   const flute = useFluteFill("horizontal");
   const board = sheet.board;
@@ -1433,7 +1548,13 @@ export function DocketDrawings({
   readonly inner?: LaminatedInner | null;
 }) {
   const shape = productShape(sheet, docket);
-  const manyUp = sheet.numberOutDeckle * sheet.numberOutChop > 1;
+  const dieSheet = hasDieSheet(sheet);
+  const manyUp = dieSheet || sheet.numberOutDeckle * sheet.numberOutChop > 1;
+  const layout = dieSheet ? (
+    <DieSheetLayout key="sheet" sheet={sheet} />
+  ) : (
+    <SheetLayout key="sheet" sheet={sheet} />
+  );
   const figures: Array<ReactNode> = [];
   if (shape === "partition") {
     const pieces = partitionPieces(sheet);
@@ -1448,12 +1569,12 @@ export function DocketDrawings({
     } else {
       figures.push(<PartitionStrip key="strip" sheet={sheet} />);
     }
-    if (manyUp) figures.push(<SheetLayout key="sheet" sheet={sheet} />);
+    if (manyUp) figures.push(layout);
   } else if (shape === "flat") {
     figures.push(<PadDrawing key="pad" sheet={sheet} />);
     if (docket === "laminated")
       figures.push(<LaminateLayers key="layers" sheet={sheet} inner={inner} />);
-    figures.push(<SheetLayout key="sheet" sheet={sheet} />);
+    figures.push(layout);
   } else {
     figures.push(
       seeCad ? (
@@ -1480,7 +1601,7 @@ export function DocketDrawings({
           />
         ),
       );
-      if (manyUp) figures.push(<SheetLayout key="sheet" sheet={sheet} />);
+      if (manyUp) figures.push(layout);
     }
   }
   return (
