@@ -1,4 +1,4 @@
-import { businessDate, STAFF_USER_HEADER, type StaffUser } from "@rl-one/domain";
+import { businessDate, CALLER_HEADER, STAFF_USER_HEADER, type StaffUser } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -285,6 +285,7 @@ export const makeMcpHandler =
       fetch: (path, init) => {
         const headers = new Headers(init?.headers);
         headers.set(STAFF_USER_HEADER, userHeader);
+        headers.set(CALLER_HEADER, "claude");
         return options.backend(
           new Request(`https://backend.internal${path}`, { ...init, headers }),
         );

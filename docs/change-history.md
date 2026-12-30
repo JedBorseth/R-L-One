@@ -8,7 +8,7 @@ paperclip on their card or row opens their files and history (`RecordSheetButton
 has a **History** button at the top, and a die or plate has one in its Files window. It lists the
 newest first, with their lines and
 other child rows (a sales order's lines, a customer's contacts, a spec's versions, breaks and
-route) in the same list.
+route) in the same list, and the [files and comments](#files-and-comments) on it.
 
 ## How it works
 
@@ -33,6 +33,10 @@ route) in the same list.
    `via_ai` column, and History reads "ZZ Name via AI MCP", whichever AI it is. The MCP endpoint
    says so in `x-rl-one-via`, which the `/rpc` proxy drops from browsers. Changes made before the
    column existed don't say.
+   **An upload** comes over plain HTTP, outside that middleware, so `AttachmentStore.upload`
+   names the user itself, around the new row only: the file is already in storage by then. Any
+   other write outside RPC has to call `nameActor` (`apps/server/src/history/session.ts`) too, or
+   it shows as "System".
 3. **Scripts name themselves.** The old system importer connects as `orderline-import`, the
    RL ERP rates import as `rl-erp-import` and the seed as `dev-seed`, set as connection startup
    settings (`historySession` in `apps/server/src/history/session.ts`). Their new and removed
@@ -95,9 +99,32 @@ Everyone else sees that the field changed but not its values. So does everyone f
 isn't listed, and a test fails until it is. A child row's label follows its column too. Without
 `contacts.view`, phone numbers and emails inside notes and other text read "[contact hidden]".
 
+## Files and comments
+
+A file or comment added, changed or deleted shows in the History of the record it is on. History
+keeps a file's name, note, revision and approval, never its content: a deleted file can't be
+opened from there. It keeps a comment's old words when it is edited, and all of them when it is
+deleted, however long.
+
+They are the two tables whose rows belong to any of several kinds of record. Their
+`root_table` is `*`, and `attachment_history_root` or `comment_history_root` works out which.
+
+- **Comments** need what the record needs, as `listComments` does. Without `contacts.view`, phone
+  numbers and emails in them are hidden here, as in all text.
+- **Files** show only to those who see them on the record's Files panel
+  (`ATTACHMENT_KIND_ACCESS`), which can need more than opening the record. An
+  [original quote file](attachments.md#original-quote-files) shows only with
+  `ORIGINAL_QUOTE_VIEW`, deleted or not. For anyone else the entry is left out, not blanked: the
+  Files panel doesn't say the file is there either.
+
+Both began in `20270211050109_history_files_and_comments.sql`: what was deleted or reworded
+before then is lost.
+
 ## Which tables
 
-`change_history_tables` lists every recorded table and the record its rows belong to. It covers
+`change_history_tables` lists every recorded table and the record its rows belong to, with any
+columns of its own to leave out (`skipped_columns`) or to keep in full past 2 KB
+(`whole_columns`). It covers
 customers (contacts, delivery addresses, customer prices and their bands, credit overrides),
 suppliers (contacts, addresses, materials and price bands, part prices), specs (versions,
 quantity breaks, route, components, charges, samples, documents), quotes and breaks, sales

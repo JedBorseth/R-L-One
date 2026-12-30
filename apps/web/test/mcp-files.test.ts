@@ -70,6 +70,9 @@ describe("file links", () => {
     const [file] = await toolJson(handler, "listAttachments", record);
     expect(file).toMatchObject({ fileName: "ZZ drawing.pdf", note: "ZZ from their email" });
 
+    const history = await toolJson(handler, "listRecordHistory", record);
+    expect(history.entries[0]).toMatchObject({ label: "ZZ drawing.pdf", viaAi: true });
+
     const opened = await toolJson(handler, "readFile", { id: file.id });
     const downloaded = await use(opened.downloadUrl);
     expect(downloaded.headers.get("cache-control")).toContain("no-store");

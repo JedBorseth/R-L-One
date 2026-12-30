@@ -35,12 +35,13 @@ deliver today?" on the order. Type **@** and a name to mention someone; they're 
 2. To mention someone, type **@** and the start of their name, then pick them from the list (or
    use the arrow keys and Enter). Their name appears highlighted once posted.
 3. Click **Comment**, or press Ctrl+Enter (⌘+Enter on a Mac).
-4. To change or delete your own comment, use the pencil or bin beside it.
+4. To change or delete your own comment, use the pencil or bin beside it. The record's
+   [History](record-history.md) keeps what it said before.
 
 To read what you've been sent, click the **bell**. A red number shows how many are unread.
 Click a notification to go straight to the comment; **Mark all read** clears the number.
 A notification you've read leaves the bell after 7 days. Only the notification goes: the
-comment stays on its record, under **Comments**, for good.
+comment stays on its record, under **Comments**.
 
 ### Watch a record
 

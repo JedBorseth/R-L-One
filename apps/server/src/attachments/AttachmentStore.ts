@@ -30,6 +30,7 @@ import {
   readAll,
   type StoredFile,
 } from "../files/FileStorage.ts";
+import { type CallerVia, nameActor } from "../history/session.ts";
 import { actorId } from "../shared/Actor.ts";
 import { copiedFromSql, copyFilesSql, drawingStatusSql } from "./drawingSql.ts";
 
@@ -254,6 +255,11 @@ export interface AttachmentUpload extends UploadAttachmentParams {
    * never from a browser. Makes it an original quote file.
    */
   readonly sourcePath?: string;
+  /**
+   * Set for an upload over plain HTTP, which `Authentication` doesn't wrap: the file is saved
+   * in the user's name for the record of changes, saying whether an AI sent it for them.
+   */
+  readonly via?: CallerVia;
 }
 
 /** A file to send to the browser: what it is, and its content. */
@@ -512,7 +518,7 @@ export class AttachmentStore extends Context.Service<
         }
 
         const uploadedBy = yield* actorId;
-        const [row] = yield* sql`
+        const insert = sql`
           INSERT INTO attachments ${sql.insert({
             [column]: value,
             file_name: fileName,
@@ -530,7 +536,14 @@ export class AttachmentStore extends Context.Service<
             source_path: input.sourcePath ?? null,
           })}
           RETURNING id
-        `.pipe(
+        `;
+        const user = yield* CurrentUser;
+        // Only the row's own transaction: the file has already gone to storage.
+        const [row] = yield* (
+          input.via === undefined
+            ? insert
+            : nameActor(sql, user, input.via).pipe(Effect.andThen(insert), sql.withTransaction)
+        ).pipe(
           Effect.orDie,
           // A file nothing names is deleted at once.
           Effect.onError(() =>

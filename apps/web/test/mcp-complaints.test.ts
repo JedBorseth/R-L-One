@@ -41,8 +41,12 @@ describe("a complaint that came by email", () => {
     expect(comments).toEqual([expect.objectContaining({ body: "ZZ calling them" })]);
 
     const history = await toolJson(sales, "listRecordHistory", record);
+    // The file is sent over plain HTTP, not RPC, and still says who and how.
+    const added = { action: "insert", actorName: "ZZ MCP", viaAi: true };
     expect(history.entries).toEqual([
-      expect.objectContaining({ action: "insert", actorName: "ZZ MCP", viaAi: true }),
+      expect.objectContaining({ ...added, table: "comments" }),
+      expect.objectContaining({ ...added, table: "attachments", label: "ZZ crushed boxes.txt" }),
+      expect.objectContaining({ ...added, table: "complaints" }),
     ]);
 
     const { rows } = await toolJson(sales, "listComplaints", { customerCode: code });

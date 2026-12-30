@@ -19,6 +19,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { isSqlError } from "effect/sql/SqlError";
+import { type CallerVia, callerVia, nameActor } from "./history/session.ts";
 import { savedOnce } from "./SavedAnswers.ts";
 import { Analytics } from "./shared/Analytics.ts";
 import { afterCommit, runAfterCommit } from "./shared/afterCommit.ts";
@@ -47,12 +48,11 @@ export const asActor =
     changes: ChangeNotices["Service"],
     user: StaffUser,
     name: RpcName,
-    via: "screen" | "claude" = "screen",
+    via: CallerVia = "screen",
   ) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
     isSave(name)
-      ? sql`SELECT set_config('rlone.user_id', ${user.id}, true),
-                     set_config('rlone.via_ai', ${via === "claude" ? "on" : ""}, true)`.pipe(
+      ? nameActor(sql, user, via).pipe(
           Effect.andThen(effect),
           Effect.tap(changes.send(user)),
           sql.withTransaction,
@@ -66,7 +66,7 @@ export const asActor =
  * event named after the RPC, tagged with whether it came from a screen or from Claude. Reads
  * record nothing, as the browser already counts the screens people open.
  */
-const recordUse = (user: StaffUser, name: RpcName, via: "screen" | "claude") =>
+const recordUse = (user: StaffUser, name: RpcName, via: CallerVia) =>
   isSave(name)
     ? Analytics.use((analytics) =>
         afterCommit(
@@ -115,7 +115,7 @@ export const AuthenticationLive = Layer.effect(
               }),
             );
           }
-          const via = headers[CALLER_HEADER] === "claude" ? "claude" : "screen";
+          const via = callerVia(headers[CALLER_HEADER]);
           return Effect.provideService(effect, CurrentUser, user).pipe(
             Effect.tap(() => recordUse(user, name, via)),
             isSave(name) ? savedOnce(sql, user, rpc, headers) : identity,

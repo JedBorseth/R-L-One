@@ -36,6 +36,10 @@ Elsewhere:
 - The record's lines and other parts are in the same list: an order's lines, charges, notes and
   call-offs; a customer's contacts, delivery addresses and prices; an item's versions, quantity
   breaks and route.
+- Files and comments are in it too: added, changed or deleted, by whom, with a file's name and
+  note. A changed comment shows its old words, and a deleted one shows what it said. A deleted
+  file can't be opened from here. Files you can't see on the record aren't listed. Files and
+  comments deleted before RL One began recording them don't show.
 - Changes made by the old-system data import show as made by the importer; they record that a
   row was added, without every field.
 - Changes made through an AI before RL One began marking them show only the person's name.

@@ -4,6 +4,7 @@ import {
   type AttachmentUploadError,
   AttachmentUploadErrorJson,
   attachmentPreview,
+  CALLER_HEADER,
   CurrentUser,
   STAFF_USER_HEADER,
   StaffUser,
@@ -16,6 +17,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { callerVia } from "../history/session.ts";
 import { AttachmentStore } from "./AttachmentStore.ts";
 
 const decodeStaffUser = Schema.decodeUnknownOption(Schema.fromJsonString(StaffUser));
@@ -58,7 +60,9 @@ const upload = Effect.fn("AttachmentRoutes.upload")(function* (
   }
   const web = yield* HttpServerRequest.toWeb(request).pipe(Effect.orDie);
   const store = yield* AttachmentStore;
-  return yield* store.upload({ ...params.value, size, body: web.body ?? new Uint8Array() }).pipe(
+  const via = callerVia(request.headers[CALLER_HEADER]);
+  const body = web.body ?? new Uint8Array();
+  return yield* store.upload({ ...params.value, size, body, via }).pipe(
     Effect.match({
       onFailure: refuse,
       onSuccess: (saved) =>

@@ -34,7 +34,8 @@ row or on a return to a supplier opens its files, with its history below them.
    note** dialog opens. Keep the file's ending: `dieline.pdf` can become `ZZ dieline rev B.pdf`
    but not `dieline.png`.
 4. **Delete**: click the bin button beside the file, then **Delete file**. It's gone for good;
-   upload it again to get it back.
+   upload it again to get it back. The record's [History](record-history.md) says who deleted it
+   and when.
 
 ## CAD and artwork
 

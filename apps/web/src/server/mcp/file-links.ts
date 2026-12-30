@@ -1,6 +1,7 @@
 import {
   attachmentUploadUrl,
   attachmentUrl,
+  CALLER_HEADER,
   STAFF_USER_HEADER,
   UploadAttachmentParams,
 } from "@rl-one/domain";
@@ -164,6 +165,8 @@ export const answerFileLink = async (
   // Nothing of the sender's own but the length: this request is the person's, by the token alone.
   const headers = new Headers({
     [STAFF_USER_HEADER]: staffUserHeaderValue({ ...user, ...access }),
+    // Only a tool gives these links, so what they add shows in History as made through an AI.
+    [CALLER_HEADER]: "claude",
   });
   const length = request.headers.get("content-length");
   if (length !== null) headers.set("content-length", length);
