@@ -30,7 +30,9 @@ Value, Last ordered.
    warning links to that order, so the same PO isn't entered twice. You can still save: one PO is
    sometimes two orders. **Attach the customer's PO** keeps the file they sent (several if need be):
    it goes on the order's **Files** when you enter the order. **Ordered by** (optional) is which of their contacts placed it.
-3. **Order date**: today by default. Prices are as of this date, and new lines are due from it.
+3. **Order date**: today by default. Prices are as of this date, and new lines are due from it. It is
+   the day the customer placed the order, not the day they want it: that is the **Due date** on each
+   line. A date after today shows a warning; you can still save.
 4. **Deliver to**: starts as the customer's default delivery address, else the billing
    (account) address. Each choice shows its street and town; pick another of its delivery addresses if needed (the pin button beside
    it, **New address**, adds one). An address with its own price list is priced from that list.

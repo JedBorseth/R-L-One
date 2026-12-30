@@ -32,7 +32,7 @@ the order's old one; another PO already there is left alone. On an issued invoic
 ## Order date, delivery, who ordered and special instructions
 
 1. In **Details**, press the pencil beside **Delivery**.
-2. **Order date**: the day the customer placed it. It decides which prices on file the order is entered at; goods
+2. **Order date**: the day the customer placed it (a date after today shows a warning). It decides which prices on file the order is entered at; goods
    that ship on or after a price increase's date still bill the new price.
    With a new date, tick **Re-price the lines as of …** to put the open lines on the prices on file
    that day; otherwise they keep theirs. Prices typed by hand, rolled back or waiting for approval

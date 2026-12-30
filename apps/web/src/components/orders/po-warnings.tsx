@@ -6,12 +6,12 @@ import { Fragment, type ReactNode } from "react";
 import { OrderLink } from "@/components/links";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
-import { formatDate } from "@/lib/format";
+import { formatDate, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { ordersWithPoQuery } from "@/rpc/orders";
 
-/** A line of warning beside a customer PO field. It never stops anything being saved. */
+/** A line of warning beside an order's fields. It never stops anything being saved. */
 export function PoWarning({
   children,
   className,
@@ -24,6 +24,20 @@ export function PoWarning({
       <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
       <span>{children}</span>
     </p>
+  );
+}
+
+/**
+ * Says so when an order is dated after today: mostly the customer's due date typed in the wrong
+ * box, which prices the order as of that day. Only a warning.
+ */
+export function FutureOrderDateWarning({ orderDate }: { readonly orderDate: string }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(orderDate) || orderDate <= todayIso()) return null;
+  return (
+    <PoWarning>
+      The order date {formatDate(orderDate)} is in the future. It is the day the customer placed the
+      order, and prices are as of it. The day they want it goes in each line's Due date.
+    </PoWarning>
   );
 }
 

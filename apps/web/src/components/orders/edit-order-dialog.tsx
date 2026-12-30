@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { CustomerContactSelect } from "@/components/customers/contact-select";
 import { DeliveryAddressSelect } from "@/components/orders/delivery-address-select";
+import { FutureOrderDateWarning } from "@/components/orders/po-warnings";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -118,6 +119,7 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
           aria-invalid={!dateValid}
           onChange={(e) => setOrderDate(e.target.value)}
         />
+        {!shipped && <FutureOrderDateWarning orderDate={orderDate} />}
         {shipped && (
           <p className="text-muted-foreground text-xs">
             Part of the order has shipped, so its date can't change.

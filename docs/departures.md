@@ -1059,7 +1059,8 @@ neither the works order's quantity nor the paper on the floor, and nobody is tol
 
 **RL One** voids the printed copy when the office changes what it says: the job's item, quantity or
 its line's instructions (exact quantity, disposable pallets, V on flats), and its due date until the
-job starts. The job page, the plan and the tablets ask for a reprint, naming what the old copy had
+job starts. A board decision that puts the job on stock sheets, on others, or off them voids it
+too: the sheet prints the stock sheet. A decision to order the item's own board leaves it. The job page, the plan and the tablets ask for a reprint, naming what the old copy had
 wrong, and Production is told ([notifications.md](notifications.md#jobs-the-office-changes)). A line
 cut to what has shipped offers to close its job.
 
@@ -4238,6 +4239,10 @@ with the question, who and when, and the customer's due date) until the office a
 whoever sent the job is told on the bell. The office's answer sends it for a decision again,
 and whoever sent it back is told the answer; the questions and answers stay on the decision.
 
+**The docket**: each job on Board decisions says whether its job sheet is printed, not printed or
+void, and **View job sheet** opens it. The decision comes first, because a stock decision changes
+the board the sheet prints; the decider asked for dockets that were not due yet (2026-12-30).
+
 Why: RL Packaging's office asked that one person decide whether a job runs from stock sheets or
 from board ordered for it, and from where, then hand it back to the office to raise the PO or
 print the docket. The decider asked for the % of the sheet used to choose the best stock
@@ -5093,6 +5098,9 @@ order date until staff type a due date of their own.
 Lines added to a saved order start from today. Order entry can also make a new
 (Pending) item for the customer without leaving the order; it still goes on an order only once
 approved (see "Only approved and live specs are ordered").
+
+An order dated after today shows a warning, on the new order and when its date is edited, and still
+saves: due dates were being typed as order dates, which prices the order as of the wrong day.
 
 Why: staff asked that new lines take the order date (2026-12-18), and to add a new item from the
 order's lines. `apps/web/src/components/orders/entry/use-entry-lines.ts`, `lines-editor.tsx`.

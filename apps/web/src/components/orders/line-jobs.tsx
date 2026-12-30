@@ -23,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { dateTime, formatInteger, todayIso } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
-import { orderJobSheetQuery, orderLineJobsQuery } from "@/rpc/production";
+import { jobSheetQuery, orderJobSheetQuery, orderLineJobsQuery } from "@/rpc/production";
 
 /*
  * The jobs made for a sales order's lines, on the order's Lines panel: where each job has got
@@ -178,7 +178,8 @@ export const componentJobRows = (jobs: ReadonlyArray<OrderLineJob>): ReadonlyArr
 };
 
 /**
- * A job's sheet in a side panel, opened from its order without leaving it. Viewing records
+ * A job's sheet in a side panel, opened from its order, or from Board decisions, without leaving
+ * it. `orderNo` reads it as the order's (`orders.view`); null as production's. Viewing records
  * nothing; printing, which releases the job to the floor, goes through the job sheet's own
  * print page and is offered only to those who may mark it printed.
  */
@@ -187,7 +188,7 @@ export function OrderJobSheetPanel({
   woNo,
   onOpenChange,
 }: {
-  readonly orderNo: number;
+  readonly orderNo: number | null;
   readonly woNo: number | null;
   readonly onOpenChange: (open: boolean) => void;
 }) {
@@ -203,9 +204,17 @@ export function OrderJobSheetPanel({
   );
 }
 
-function OrderJobSheetBody({ orderNo, woNo }: { readonly orderNo: number; readonly woNo: number }) {
+function OrderJobSheetBody({
+  orderNo,
+  woNo,
+}: {
+  readonly orderNo: number | null;
+  readonly woNo: number;
+}) {
   const { canCall } = useAccess();
-  const result = useAtomValue(orderJobSheetQuery(orderNo, woNo));
+  const result = useAtomValue(
+    orderNo === null ? jobSheetQuery(woNo) : orderJobSheetQuery(orderNo, woNo),
+  );
   const sheet = AsyncResult.isSuccess(result) ? result.value : null;
   const mayPrint = canCall("markJobSheetPrinted") && sheet !== null && sheet.status !== "cancelled";
   return (

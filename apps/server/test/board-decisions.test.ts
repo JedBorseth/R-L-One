@@ -501,6 +501,39 @@ layer(TestLive)("board sourcing decisions", (it) => {
     }),
   );
 
+  it.effect("voids a job sheet printed before stock sheets were chosen, and not for an order", () =>
+    Effect.gen(function* () {
+      const c = yield* clients;
+      const s = yield* setup;
+      const sent = yield* c.decisions.sendForBoardDecision({ woNo: s.woNo });
+      expect(sent).toMatchObject({ jobSheetPrintedAt: null, jobSheetVoidNote: "" });
+      yield* c.production.markJobSheetPrinted({ woNo: s.woNo });
+
+      // The sheet prints the item's own board, which is what is ordered: it stands.
+      const ordered = yield* c.decisions.decideBoardSourcing({
+        id: sent.id,
+        choice: "order",
+        supplierCode: s.supplier,
+        sheets: 350,
+      });
+      expect(ordered.jobSheetPrintedAt).not.toBeNull();
+
+      const stock = { id: sent.id, choice: "stock", stockPartId: s.stockPartId } as const;
+      const onStock = yield* c.decisions.decideBoardSourcing({ ...stock, sheets: 175 });
+      expect(onStock.jobSheetPrintedAt).toBeNull();
+      expect(onStock.jobSheetVoidNote).toContain("stock sheets were chosen for its board");
+
+      // A copy printed since has the stock sheets: processing the decision keeps it.
+      yield* c.production.markJobSheetPrinted({ woNo: s.woNo });
+      const same = yield* c.decisions.decideBoardSourcing({ ...stock, sheets: 175 });
+      expect(same.jobSheetPrintedAt).not.toBeNull();
+
+      const back = yield* c.decisions.returnBoardDecision({ id: sent.id, note: "Which flute?" });
+      expect(back.jobSheetPrintedAt).toBeNull();
+      expect(back.jobSheetVoidNote).toContain(`from 175 stock sheets of ${s.stockPartNo}`);
+    }),
+  );
+
   it.effect("cancels an open decision when its job is cancelled", () =>
     Effect.gen(function* () {
       const c = yield* clients;

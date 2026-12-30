@@ -96,7 +96,8 @@ straight to the tablet's default printer.
   sheets, the sheets and MSF are the stock sheets chosen.
 - A reprint keeps the first print date and says "Reprint".
 - When a job changes after its sheet was printed (its item, quantity, due date before it starts, or
-  the order line's **Exact quantity**, **Disposable pallets** or **V on flats**), the old copy is
+  the order line's **Exact quantity**, **Disposable pallets** or **V on flats**), or a [board
+  decision](../purchasing-stock/decide-where-board-comes-from.md) puts it on stock sheets or takes it off them, the old copy is
   void, and the new sheet's footer says "Replaces the earlier copy. Job sheet printed MM/DD/YY
   is void: quantity changed from 1,000". Take the old copy off the floor.
 - **Exact quantity**, **Disposable pallets** and **V on flats** print in bold under the title when
