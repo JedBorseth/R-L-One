@@ -32,6 +32,7 @@ built on it, and the BOLs (`components/despatch/pdf/`) the second: a print page 
 | `extrabold-browser.ts` | `registerBrowserExtraBold()` | The browser's `src` for the 800 weight. |
 | `print-view.tsx` | `usePdf`, `usePdfFrame`, `printPdfFrame`, `PdfFrame`, `DownloadPdf`, `PdfMade`, `PdfState` | A print page that shows a PDF: makes it again (debounced) when its inputs change, shows it in a frame, and prints the frame (or opens the PDF when the browser has no viewer). |
 | `one-page.ts` | `fitAlwaysOnePage`, `OnePageFit`, `LAST_RESORT_SCALE` | The page rule for floor paperwork: one page always. Full size, else tightened, else shrunk as far as it takes; says whether the smallest text is still readable. The trip sheets (`components/trips/pdf/`) use it. |
+| `report-table.tsx` | `PdfTable`, `PdfColumn`, `TableItem`, `rowItems`, `Run`, `Line`, `Cell`, `TableLook`, `reportLook`, `sheetLook`, `listLook`, `layoutColumns`, `tableFloor`, `TINT`, `INK` | A table that runs over pages: the header row repeats on every page, rows never split, group headings keep a row with them, subtotal and total rows. Columns are sized from their text (below). |
 
 ## The page rule for customer documents
 
@@ -54,6 +55,39 @@ its price rows, and falls back to letting rows flow. Floor paperwork such as doc
 sheets and trip sheets is always one page: `fitAlwaysOnePage` (one-page.ts) tightens, then
 shrinks past the floor rather than run onto a second page.
 
+## Tables in reports and lists
+
+`report-table.tsx` sets the tables of the printed reports and lists (`components/pdf/report/`).
+A column says how its cells may lay out: `nowrap` (figures, codes: never wrap), `wrap`, or
+`truncate`, which on paper means "wrap at `maxWidth`" (nothing is cut off with an ellipsis).
+`layoutColumns` sizes them like a browser's auto table layout, in this order:
+
+1. Every column as wide as its widest cell.
+2. Too wide: text columns wrap, no narrower than their longest word. Figures never wrap.
+3. Still too wide: the whole table is set smaller, `min(1, room / (least + 0.4 × (most − least)))`,
+   so text columns keep some of their room rather than being squeezed to a word a line. It never
+   goes below `tableFloor` (6.5 pt type and `MIN_SCALE`).
+4. At the floor: the headings wrap too.
+
+Three looks: `reportLook` (the reports: the screen's table with tighter rows), `sheetLook` (the
+sheet-style lists: work-to, outstanding jobs, the balance list) and `listLook` (count sheets).
+Rows are runs of text: mono, a weight, muted, a colour, or a tick or cross drawn as SVG (the
+fonts' Latin cut has no ✓).
+
+`components/pdf/report/` builds the reports and lists on it:
+
+- `report-pdf.tsx` prints any screen report from its `ReportColumn`s (`components/report/report-print.ts`);
+- `page.tsx` has `ListPage` (a letter page with "<label> · Page n of m" on every page) and the
+  `Letterhead` of the sheet-style lists;
+- `sheet-pdf.tsx`, `production-lists.tsx`, `balance-list-pdf.tsx`, `stocktake-pdf.tsx` and
+  `morning-pdf.tsx` are the lists. The morning sheet is floor paperwork: always one page,
+  through `fitAlwaysOnePage`;
+- `report-pdf-file.tsx` makes each as a file, `render.ts` registers the browser's fonts first
+  (load it with `import()`), and `viewer.tsx` shows a PDF in a Print dialog over a report
+  (`PrintPdfDialog`). A list with a print page of its own uses `PdfPrintPage` and `useMadePdf`
+  (`components/pdf/pdf-view.tsx`), as the trip sheets do.
+
+`apps/web/scripts/pdf/render-reports.tsx` renders every ZZ fixture in `report-fixtures.ts`.
 A table document (rows, then totals) can use `fitTable` (fit-table.ts) for the whole rule:
 `components/orders/pdf/` and `components/invoices/pdf/` do, with `fitEach` (batch.ts) for their
 batch prints. Their print pages use `components/pdf/document-view.tsx` (`usePdf`, `PdfView`): the PDF

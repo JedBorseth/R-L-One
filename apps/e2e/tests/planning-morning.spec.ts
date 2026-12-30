@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, type Locator, type Page, test } from "@
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { drop } from "./drag.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { newJob, rpc } from "./print-helpers.ts";
 
 /**
@@ -183,7 +184,16 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   await expect(page.getByRole("textbox", { name: "Keep on track" }).last()).toHaveValue(
     `ZZ watch ${job.code}`,
   );
-  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
+  // Printed: one page that says what the sheet says.
+  await page.getByRole("button", { name: "Print", exact: true }).click();
+  const pdf = await downloadPdf(page);
+  expect(pdf.pages).toHaveLength(1);
+  expect(pdf.text).toContain("Daily tasks");
+  expect(pdf.text).toContain(job.operator);
+  expect(pdf.text).toContain("Sweep the yard first");
+  expect(pdf.text).toContain(String(due.woNo));
+  expect(pdf.text).toContain(`ZZ watch ${job.code}`);
+  await page.keyboard.press("Escape");
 
   // The next day starts from it: the same people and temps; notes and jobs put on lines cleared.
   await page.goto(`/planning/morning?day=${after}`);

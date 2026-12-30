@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { createTestMachine, newJob, rpc } from "./print-helpers.ts";
 
 /**
@@ -78,9 +79,9 @@ test("the planning board marks the current step and moves on when it is finished
 
   // The printed list says it in words.
   await page.goto(`/planning/work-to?day=${day}&machine=${b}`);
-  await expect(page.getByRole("table", { name: `${b} run order` })).toContainText(
-    "Step 2/3, current step",
-  );
+  const { text } = await downloadPdf(page);
+  expect(text).toContain(`Work-to list ${b}`);
+  expect(text).toContain("Step 2/3, current step");
 });
 
 test("the tablet says which step the machine has, and when it is its turn", async ({

@@ -21,7 +21,6 @@ import { homeValue, outstandingValue } from "@/components/purchasing/po-meta";
 import { QueryView } from "@/components/query-view";
 import {
   date,
-  formatDate,
   formatMoney,
   formatMoneyIn,
   formatNumber,
@@ -29,17 +28,12 @@ import {
   label,
   todayIso,
 } from "@/lib/format";
-import {
-  ReportActions,
-  type ReportColumn,
-  type ReportGrouping,
-  ReportParameters,
-  ReportTable,
-} from "./report";
+import { ReportActions, type ReportColumn, type ReportGrouping, ReportTable } from "./report";
+import { printTable, type ReportPrint } from "./report-print";
 
 /**
  * The order book reports (outstanding sales orders, purchase orders) on the shared report
- * pieces: a header with Print and Download CSV, the parameters that print, the filters
+ * pieces: a header with Print (a PDF with the parameters) and Download CSV, the filters
  * (screen only) and the table.
  */
 
@@ -65,7 +59,8 @@ export function OrderReportPage<T>({
   readonly columns: ReadonlyArray<ReportColumn<T>>;
   readonly rowKey: (row: T) => string;
   readonly groupBy?: ReportGrouping<T>;
-  readonly parameters: ReadonlyArray<readonly [string, ReactNode]>;
+  /** What the report was run for, as words: printed under its name. */
+  readonly parameters: ReadonlyArray<readonly [string, string]>;
   readonly filters: ReactNode;
   readonly empty: string;
 }) {
@@ -78,13 +73,24 @@ export function OrderReportPage<T>({
         description={description}
         actions={
           <ClientOnly
-            fallback={<ReportActions filename={name} columns={columns} rows={undefined} />}
+            fallback={
+              <ReportActions filename={name} columns={columns} rows={undefined} print={undefined} />
+            }
           >
-            <LoadedActions atom={atom} filename={name} columns={columns} />
+            <LoadedActions
+              atom={atom}
+              filename={name}
+              columns={columns}
+              print={(rows) => ({
+                title,
+                description,
+                parameters,
+                tables: [printTable({ columns, rows, rowKey, groupBy, empty })],
+              })}
+            />
           </ClientOnly>
         }
       />
-      <ReportParameters facts={[...parameters, ["Printed", formatDate(todayIso())]]} />
       <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
         <ListHead className="print:hidden">{filters}</ListHead>
         <QueryView atom={atom}>
@@ -108,14 +114,23 @@ function LoadedActions<T>({
   atom,
   filename,
   columns,
+  print,
 }: {
   readonly atom: Rows<T>;
   readonly filename: string;
   readonly columns: ReadonlyArray<ReportColumn<T>>;
+  readonly print: (rows: ReadonlyArray<T>) => ReportPrint;
 }) {
   const result = useAtomValue(atom);
   const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
-  return <ReportActions filename={filename} columns={columns} rows={rows} />;
+  return (
+    <ReportActions
+      filename={filename}
+      columns={columns}
+      rows={rows}
+      print={rows ? print(rows) : undefined}
+    />
+  );
 }
 
 /** An account code typed into a filter, upper-cased; undefined unless it can be one. */

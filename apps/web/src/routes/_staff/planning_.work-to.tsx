@@ -3,22 +3,13 @@ import type { IsoDate, Machine, ScheduledOperation } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
+import { useMemo } from "react";
+import { PdfPrintPage, useMadePdf } from "@/components/pdf/pdf-view";
+import type { WorkToList, WorkToPrint } from "@/components/pdf/report/production-lists";
 import { resourceOf } from "@/components/planning/model";
-import {
-  DocumentSkeleton,
-  FactList,
-  Letterhead,
-  PrintButton,
-  PrintNotice,
-  PrintSheet,
-  PrintShell,
-} from "@/components/print/print-page";
-import { boardGradeText, boardWhereText } from "@/components/production/job-board";
-import { sampleText } from "@/components/production/job-sample";
-import { shownStep, stepLine } from "@/components/production/job-step-text";
+import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
-import { date, formatInteger, formatNumber, todayIso } from "@/lib/format";
-import { orderNumber } from "@/lib/order-ref";
+import { date, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { machineScheduleQuery, machinesAtom } from "@/rpc/production";
 
@@ -71,17 +62,11 @@ function WorkToPage() {
   );
 }
 
-interface ResourceList {
-  readonly code: string;
-  readonly description: string;
-  readonly operations: ReadonlyArray<ScheduledOperation>;
-}
-
 /** The day's operations by planning resource, in the board's run order. */
 const byResource = (
   operations: ReadonlyArray<ScheduledOperation>,
   machines: ReadonlyArray<Machine>,
-): ReadonlyArray<ResourceList> => {
+): ReadonlyArray<WorkToList> => {
   const byCode = new Map(machines.map((m) => [m.code, m]));
   const lists = new Map<string, Array<ScheduledOperation>>();
   for (const op of operations) {
@@ -135,115 +120,64 @@ function WorkToLists({
   const lists = byResource(schedule.value.operations, machines.value).filter(
     (l) => machine === undefined || l.code === machine,
   );
-  return (
-    <PrintShell
-      title={title}
-      back={<BackToPlanning />}
-      actions={<PrintButton disabled={lists.length === 0} />}
-    >
-      {lists.length === 0 ? (
+  if (lists.length === 0) {
+    return (
+      <PrintShell title={title} back={<BackToPlanning />}>
         <PrintNotice
           title="Nothing to print"
           reasons={[`No work is planned${machine ? ` on ${machine}` : ""} for ${date(day)}.`]}
         />
-      ) : (
-        lists.map((list, i) => (
-          <div key={list.code} className={i < lists.length - 1 ? "print-page-break" : undefined}>
-            <WorkToSheet day={day} list={list} />
-          </div>
-        ))
-      )}
-    </PrintShell>
+      </PrintShell>
+    );
+  }
+  return (
+    <WorkToPdfView
+      day={day}
+      operations={schedule.value.operations}
+      machines={machines.value}
+      machine={machine}
+      title={title}
+    />
   );
 }
 
-function WorkToSheet({ day, list }: { readonly day: string; readonly list: ResourceList }) {
-  const hours = list.operations.reduce((sum, op) => sum + op.estimatedHours, 0);
+/** The lists as one PDF, a sheet per machine, with Download PDF and Print. */
+function WorkToPdfView({
+  day,
+  operations,
+  machines,
+  machine,
+  title,
+}: {
+  readonly day: IsoDate;
+  readonly operations: ReadonlyArray<ScheduledOperation>;
+  readonly machines: ReadonlyArray<Machine>;
+  readonly machine: string | undefined;
+  readonly title: string;
+}) {
+  // Made again only when the plan changes, not on every render.
+  const print = useMemo(
+    () => ({
+      day,
+      lists: byResource(operations, machines).filter(
+        (l) => machine === undefined || l.code === machine,
+      ),
+    }),
+    [day, operations, machines, machine],
+  );
+  const pdf = useMadePdf(print, makeWorkToPdf);
   return (
-    <PrintSheet label={`Work-to list ${list.code}`} className="space-y-4">
-      <Letterhead title="Work-to list" subtitle={date(day)}>
-        <FactList
-          className="sm:justify-end print:justify-end"
-          facts={[
-            ["Machine", `${list.code}${list.description ? ` ${list.description}` : ""}`],
-            ["Jobs", formatInteger(list.operations.length)],
-            ["Hours", formatNumber(Math.round(hours * 10) / 10)],
-          ]}
-        />
-      </Letterhead>
-      <table className="w-full border-collapse text-[11px]" aria-label={`${list.code} run order`}>
-        <thead>
-          <tr className="border-foreground border-b text-left">
-            <th className="py-1 pr-2">#</th>
-            <th className="py-1 pr-2">Job</th>
-            <th className="py-1 pr-2">Customer · PO</th>
-            <th className="py-1 pr-2">Item · ref</th>
-            <th className="py-1 pr-2 text-right">To make</th>
-            <th className="py-1 pr-2 text-right">Hours</th>
-            <th className="py-1 pr-2">Due</th>
-            <th className="py-1">Board · where</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.operations.map((op, i) => (
-            <tr key={op.operationId} className="border-b align-top break-inside-avoid">
-              <td className="py-1 pr-2 tabular-nums">{i + 1}</td>
-              <td className="py-1 pr-2">
-                <span className="font-mono font-semibold">{op.woNo}</span>
-                <span className="text-muted-foreground block">
-                  op {op.seq}
-                  {op.machineCode !== list.code ? ` ${op.machineCode}` : ""}
-                </span>
-                {/* In words and weight, not colour: the list prints in black and white. */}
-                {stepLine(op.step) && (
-                  <span
-                    className={
-                      shownStep(op.step)?.state === "later" ? "block italic" : "block font-semibold"
-                    }
-                  >
-                    {stepLine(op.step)}
-                  </span>
-                )}
-              </td>
-              <td className="py-1 pr-2">
-                {op.customerName ?? "Stock job"}
-                {op.sample && <span className="block font-semibold">{sampleText(op.sample)}</span>}
-                {op.orderNo !== null && (
-                  <span className="text-muted-foreground block">
-                    {op.customerPo ? `PO ${op.customerPo} · ` : ""}
-                    {orderNumber({ orderNo: op.orderNo, lineNo: op.lineNo })}
-                  </span>
-                )}
-              </td>
-              <td className="py-1 pr-2">
-                <span className="font-mono">{op.partNo}</span>
-                <span className="text-muted-foreground block">
-                  {[op.customerRef, op.description].filter(Boolean).join(" · ")}
-                </span>
-              </td>
-              <td className="py-1 pr-2 text-right tabular-nums">
-                {formatInteger(op.remainingQty)}
-              </td>
-              <td className="py-1 pr-2 text-right tabular-nums">
-                {formatNumber(Math.round(op.estimatedHours * 10) / 10)}
-              </td>
-              <td className="py-1 pr-2 whitespace-nowrap">{date(op.jobDueOn)}</td>
-              <td className="py-1">
-                {op.board ? (
-                  <>
-                    <span className="font-medium">
-                      {op.board.inStock ? "✓" : "✗"} {boardGradeText(op.board)}
-                    </span>
-                    <span className="text-muted-foreground block">{boardWhereText(op.board)}</span>
-                  </>
-                ) : (
-                  "—"
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </PrintSheet>
+    <PdfPrintPage
+      pdf={pdf}
+      title={title}
+      back={<BackToPlanning />}
+      fileName={`work-to-${day}`}
+      frameTitle="Work-to list PDF"
+    />
   );
 }
+
+const makeWorkToPdf = async (print: WorkToPrint) => {
+  const { renderWorkToPdf } = await import("@/components/pdf/report/render");
+  return renderWorkToPdf(print);
+};

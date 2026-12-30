@@ -32,9 +32,9 @@ many rows it has.
 
 - **Download CSV** saves the report as a file for Excel: the columns on screen and the
   **Customer name**, every row, with **At customer** as Yes or No.
-- **Print** prints the table, landscape, with that line and the date above it; the filters,
-  buttons and the **Transfer to** and **Quantity** boxes are left off, and a column the screen
-  left out to fit is still printed. To keep a PDF, choose Save as PDF in the print window.
+- **Print** opens the table as a landscape PDF, with that line and the date above it, to
+  **Print** or **Download PDF**. It has the CSV's columns: the **Transfer to** and **Quantity**
+  boxes are left off, and a column the screen left out to fit is still printed.
 
 Both wait until the whole report has loaded.
 

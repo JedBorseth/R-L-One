@@ -4,9 +4,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { ReactNode } from "react";
 import { FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
-import { PrintStyles } from "@/components/print/print-page";
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { QueryView } from "@/components/query-view";
-import { REPORT_PAGE } from "@/components/report/report";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
@@ -16,6 +15,7 @@ import { expectedDeliveriesAtom } from "@/rpc/expected-deliveries";
 import { type CalendarView, DeliveriesCalendar } from "./deliveries-calendar";
 import { DeliveriesList } from "./deliveries-list";
 import { deliveriesCsv, SORT_LABELS, type Sort, totalsText } from "./model";
+import { expectedDeliveriesPrint } from "./print";
 
 export interface ExpectedDeliveriesSearch {
   readonly view?: CalendarView | undefined;
@@ -41,7 +41,11 @@ export function ExpectedDeliveriesView({
 }: {
   readonly search: ExpectedDeliveriesSearch;
   readonly setSearch: (patch: Partial<ExpectedDeliveriesSearch>) => void;
-  readonly headerActions: (onExport: () => void) => ReactNode;
+  /** The page's actions, with Export CSV and Print (the list as a PDF) to place among them. */
+  readonly headerActions: (actions: {
+    readonly onExport: () => void;
+    readonly print: ReactNode;
+  }) => ReactNode;
 }) {
   const access = useAccess();
   const canEdit = access.can("purchasing.edit");
@@ -60,11 +64,36 @@ export function ExpectedDeliveriesView({
     <Page
       title="Expected deliveries"
       description="What is still to arrive on purchase orders, by the day it is expected. The ETA is kept apart from the PO's due date, so you can see how late suppliers run."
-      actions={headerActions(() =>
-        downloadCsv(`expected-deliveries-${todayIso()}.csv`, deliveriesCsv(filter(all))),
-      )}
+      actions={headerActions({
+        onExport: () =>
+          downloadCsv(`expected-deliveries-${todayIso()}.csv`, deliveriesCsv(filter(all))),
+        print: (
+          <PrintPdfDialog
+            title="Expected deliveries"
+            fileName={`expected-deliveries-${todayIso()}`}
+            make={
+              AsyncResult.isSuccess(result)
+                ? () =>
+                    import("@/components/pdf/report/render").then((m) =>
+                      m.renderReportPdf(
+                        expectedDeliveriesPrint({
+                          rows: filter(all),
+                          sort,
+                          today: todayIso(),
+                          parameters: [
+                            ["Show", kinds.map((k) => DELIVERY_KIND_LABELS[k]).join(", ")],
+                            ["Supplier", search.supplier ?? "All"],
+                            ["Each day by", SORT_LABELS[sort]],
+                          ],
+                        }),
+                      ),
+                    )
+                : null
+            }
+          />
+        ),
+      })}
     >
-      <PrintStyles page={REPORT_PAGE} />
       <Section
         title={search.view ? "Calendar" : "Still to come"}
         actions={

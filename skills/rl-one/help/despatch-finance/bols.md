@@ -40,8 +40,8 @@ Three buttons sit above the shipped lines:
 - **Export CSV** saves every shipped line that matches the filters as a file Excel opens, with
   each line's dates, BOL, order, customer PO, customer, item, style, quantity, value, weight
   and whether it went early, on time or late.
-- **Print list** prints every shipped line that matches the filters, landscape, with the
-  filters and the on-time count above it. Every column prints, including any the screen left
+- **Print list** opens a landscape PDF of every shipped line that matches the filters, with
+  the filters and the on-time count above it. Every column prints, including any the screen left
   out to fit.
 
 ## Good to know

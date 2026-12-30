@@ -2,7 +2,8 @@ import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { newJob, printCount, rpc, stubPrint, testCode } from "./print-helpers.ts";
+import { downloadPdf } from "./pdf-text.ts";
+import { newJob, rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 // Several RPCs and five screens; a cold dev server compiles each on its first visit.
@@ -24,7 +25,6 @@ test("outstanding order reports print and export, with routing and customer tota
   request,
 }) => {
   const job = await newJob(request);
-  await stubPrint(page);
 
   await page.goto(
     `/reports/outstanding-orders?customerFrom=${job.code}&customerTo=${job.code}&routing=true`,
@@ -37,7 +37,13 @@ test("outstanding order reports print and export, with routing and customer tota
   await expect(row).toContainText(`10 ${job.machineCode}`);
 
   await page.getByRole("button", { name: "Print" }).click();
-  expect(await printCount(page)).toBe(1);
+  const pdf = await downloadPdf(page);
+  expect(pdf.fileName).toMatch(/^outstanding-orders-\d{4}-\d{2}-\d{2}\.pdf$/);
+  expect(pdf.text).toContain("Outstanding orders");
+  expect(pdf.text).toContain(`PO-${job.code}`);
+  expect(pdf.text).toContain(`${job.orderNo}/1`);
+  expect(pdf.text).toContain("1,000");
+  await page.keyboard.press("Escape");
   const csv = await downloadCsv(page);
   expect(csv.name).toMatch(/^outstanding-orders-\d{4}-\d{2}-\d{2}\.csv$/);
   expect(csv.text).toContain("Due,Ordered,Customer PO,Order,Customer,Customer name,Item");

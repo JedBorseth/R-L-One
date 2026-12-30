@@ -12,14 +12,8 @@ import { DateFilter, FilterBar } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
-import {
-  FactList,
-  Letterhead,
-  PrintButton,
-  PrintNotice,
-  PrintSheet,
-  PrintShell,
-} from "@/components/print/print-page";
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
+import { PrintNotice, PrintShell } from "@/components/print/print-page";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -42,7 +36,7 @@ import { despatchAddressesAtom, despatchKey } from "@/rpc/despatch";
 /**
  * Balance list (OrderlineBOX PCKt031): a customer's open order lines due by a date, for one
  * delivery address, with the quantity to despatch against each; the lines ticked print as a
- * list of what goes and what is still owed after it. Print-only: nothing is saved.
+ * PDF list of what goes and what is still owed after it. Print-only: nothing is saved.
  */
 const balanceSearch = searchParams({
   customer: string,
@@ -336,89 +330,31 @@ function BalanceLines({
               ? "Tick the lines to print."
               : `${selected.length} ${selected.length === 1 ? "line" : "lines"} on the list.`}
         </p>
-        <PrintButton
+        <PrintPdfDialog
+          title="Balance list"
           label="Print balance list"
+          fileName={`balance-list-${customerCode}-${todayIso()}`}
           disabled={selected.length === 0 || loadingMore}
-          printOnOpen={false}
+          make={
+            selected.length === 0
+              ? null
+              : () =>
+                  import("@/components/pdf/report/render").then((m) =>
+                    m.renderBalanceListPdf({
+                      customerCode,
+                      customerName: selected[0]?.customerName ?? "",
+                      dueBy,
+                      printedOn: formatDate(todayIso()),
+                      lines: selected.map((l) => ({
+                        key: rowKey(l),
+                        line: l,
+                        despatch: toDespatch(l),
+                      })),
+                    }),
+                  )
+          }
         />
       </div>
-      {selected.length > 0 && (
-        <BalanceListDocument
-          customerCode={customerCode}
-          customerName={selected[0]!.customerName}
-          dueBy={dueBy}
-          lines={selected.map((l) => ({ line: l, despatch: toDespatch(l) }))}
-        />
-      )}
     </>
-  );
-}
-
-/** The printed balance list: one letter page. */
-function BalanceListDocument({
-  customerCode,
-  customerName,
-  dueBy,
-  lines,
-}: {
-  readonly customerCode: string;
-  readonly customerName: string;
-  readonly dueBy: string;
-  readonly lines: ReadonlyArray<{ readonly line: DespatchableLine; readonly despatch: number }>;
-}) {
-  const places = [...new Set(lines.map((l) => deliverToLabel(l.line)))];
-  return (
-    <PrintSheet label="Balance list" onePage>
-      <Letterhead title="Balance list" subtitle="What goes now and what is still owed after it.">
-        <FactList
-          className="sm:justify-end print:justify-end"
-          facts={[
-            ["Customer", `${customerName} (${customerCode})`],
-            ["Deliver to", places.length === 1 ? places[0]! : "Several addresses"],
-            ["Due by", formatDate(dueBy)],
-            ["Printed", formatDate(todayIso())],
-          ]}
-        />
-      </Letterhead>
-      <table className="mt-5 w-full border-collapse text-xs">
-        <thead>
-          <tr className="[&>th]:border-foreground [&>th]:border-b [&>th]:px-1 [&>th]:py-1 [&>th]:text-left [&>th]:font-semibold">
-            <th>Due</th>
-            <th>Order / line</th>
-            <th>Customer PO</th>
-            <th>Customer ref</th>
-            <th>Item</th>
-            <th className="text-right!">Required</th>
-            <th className="text-right!">Ship</th>
-            <th className="text-right!">Balance</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map(({ line, despatch }) => (
-            <tr
-              key={rowKey(line)}
-              className="break-inside-avoid [&>td]:border-border [&>td]:border-b [&>td]:px-1 [&>td]:py-1 [&>td]:align-top"
-            >
-              <td>{formatDate(line.dueOn)}</td>
-              <td className="tabular">
-                {line.orderNo}/{line.lineNo}
-                {line.callOffSeq !== null && ` (call-off ${line.callOffSeq})`}
-              </td>
-              <td>{line.customerPo || "—"}</td>
-              <td>{line.customerRef || "—"}</td>
-              <td>
-                <span className="font-mono">{line.partNo}</span>
-                <div className="text-muted-foreground">{line.description}</div>
-              </td>
-              <td className="text-right tabular">{qty(line.outstanding)}</td>
-              <td className="text-right tabular">{qty(despatch)}</td>
-              <td className="text-right font-semibold tabular">
-                {qty(Math.max(0, line.outstanding - despatch))}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </PrintSheet>
   );
 }

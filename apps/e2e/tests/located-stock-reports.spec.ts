@@ -2,7 +2,8 @@ import { readFile } from "node:fs/promises";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { printCount, rpc, stubPrint, testCode } from "./print-helpers.ts";
+import { downloadPdf } from "./pdf-text.ts";
+import { rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -81,7 +82,6 @@ test("inventory by location downloads as CSV and prints, in both views", async (
   request,
 }) => {
   const { location, partNo } = await partInBay(request);
-  await stubPrint(page);
 
   await page.goto(`/stock/locations?q=${partNo}`);
   await expect(
@@ -93,9 +93,6 @@ test("inventory by location downloads as CSV and prints, in both views", async (
   // The line over the table says what the report was run for and how many rows it has.
   const summary = page.getByTestId("report-summary");
   await expect(summary).toContainText(`By part · Part "${partNo}" · 1 row`);
-  // When it was printed shows on paper only.
-  const printed = summary.locator("span");
-  await expect(printed).toBeHidden();
 
   const byPart = await downloadCsv(page);
   expect(byPart.name).toMatch(/^inventory-by-location-\d{4}-\d{2}-\d{2}\.csv$/);
@@ -105,18 +102,14 @@ test("inventory by location downloads as CSV and prints, in both views", async (
   expect(byPart.text).toContain(`${partNo},ZZ e2e located widget,Other,`);
   expect(byPart.text).toContain(`,${location},2,8,0,8,EAC`);
 
+  // Print: a PDF of the report and what it was run for, and when.
   await page.getByRole("button", { name: "Print", exact: true }).click();
-  expect(await printCount(page)).toBe(1);
-
-  // On paper: the report and what it was run for, without the filters and buttons.
-  await page.emulateMedia({ media: "print" });
-  await expect(bay).toBeVisible();
-  await expect(printed).toContainText("Printed");
-  await expect(printed).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Stock" })).toBeHidden();
-  await expect(page.getByRole("button", { name: "Download CSV" })).toBeHidden();
-  await expect(page.getByRole("radio", { name: "By warehouse bin" })).toBeHidden();
-  await page.emulateMedia({ media: "screen" });
+  const pdf = await downloadPdf(page);
+  expect(pdf.text).toContain("Inventory by location");
+  expect(pdf.text).toContain(`By part · Part "${partNo}" · Printed:`);
+  expect(pdf.text).toContain(location);
+  expect(pdf.text).toContain("ZZ e2e located widget");
+  await page.keyboard.press("Escape");
 
   // The warehouse bin view has its own file, with the warehouse and the oldest pallet.
   await page.getByRole("radio", { name: "By warehouse bin" }).click();
@@ -137,7 +130,6 @@ test("customer location inventory downloads as CSV and prints without the transf
   request,
 }) => {
   const { code, partNo } = await customerWithStock(request);
-  await stubPrint(page);
 
   await page.goto(`/stock/customer-locations?customer=${code}`);
   await expect(
@@ -161,14 +153,13 @@ test("customer location inventory downloads as CSV and prints without the transf
   const transferTo = page.getByRole("combobox", { name: `Transfer ${partNo} from WHSE to` });
   await expect(transferTo).toBeVisible();
   await page.getByRole("button", { name: "Print", exact: true }).click();
-  expect(await printCount(page)).toBe(1);
-  await page.emulateMedia({ media: "print" });
-  await expect(warehouseRow).toBeVisible();
-  await expect(summary.locator("span")).toBeVisible();
-  await expect(transferTo).toBeHidden();
-  await expect(page.getByRole("button", { name: "Transfer", exact: true })).toBeHidden();
-  await expect(page.getByLabel("From area")).toBeHidden();
-  await page.emulateMedia({ media: "screen" });
+  const pdf = await downloadPdf(page);
+  expect(pdf.text).toContain("Customer location inventory");
+  expect(pdf.text).toContain(`Customer ${code}`);
+  expect(pdf.text).toContain(partNo);
+  expect(pdf.text).toContain("WHSE");
+  expect(pdf.text).not.toContain("Transfer");
+  await page.keyboard.press("Escape");
 
   // The area and location ranges are named on the line that prints.
   await page.getByLabel("From location").fill("WHSE");

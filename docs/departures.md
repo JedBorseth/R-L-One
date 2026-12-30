@@ -4432,3 +4432,31 @@ the quote ("Customer documents are PDFs that fit their pages"): `/despatches/$de
 Why: the owner's page rules for documents (2026-12-29): customer documents readable and on as
 few pages as stay readable, floor paperwork always one page. Code:
 `apps/web/src/components/despatch/pdf/` (`bol-pdf-fit.tsx` has the rule).
+
+## Reports and lists are PDFs that run over pages
+
+**The old system** spools each report through Print into a PDF or CSV on the server, at a fixed
+layout. RL One first printed its reports and lists from the browser, landscape, with the
+browser deciding where pages break.
+
+**RL One** makes each report and printed list as a PDF in the browser, like the quote's
+customer's copy: every screen report's **Print**, Delivery requirements' and Shipped lines'
+**Print list**, Expected deliveries, Stock by location, Customer location inventory, the
+delivery schedule and the schedule by day, a stocktake's count sheets, a machine's outstanding
+jobs, the work-to lists, the balance list and the planning morning sheet. **Print** opens the
+PDF in a window (or on the print page) with **Print** and **Download PDF**. How they differ from
+the screen:
+
+- A report runs onto as many pages as it needs at full size. The column headings repeat on
+  every page, a row never splits, and every page says "<name> · Page n of m".
+- Long text wraps in its column instead of being cut off with "…". A table too wide for the page
+  is set smaller, never below 6.5 pt type.
+- Rows are tighter than on screen (5 px of padding, not 8), so more fit a page.
+- The balance list, once one page whatever its length, runs onto a second page when it must.
+- The morning sheet is floor paperwork: always one Letter page, set smaller on a long day. Its
+  columns keep the page's width; only the type and the rows get smaller.
+- Steps not yet reached print muted rather than in italics: the PDF fonts have no italic.
+
+Why: the owner wants every printout to look the same on every computer and printer, readable,
+and without a browser's print settings deciding the margins or where a page breaks. Code:
+`apps/web/src/components/pdf/report/` and `apps/web/src/components/pdf/kit/report-table.tsx`.

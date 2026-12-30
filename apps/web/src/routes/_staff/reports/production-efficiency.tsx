@@ -17,10 +17,10 @@ import {
   ReportActions,
   type ReportColumn,
   type ReportGrouping,
-  ReportParameters,
   ReportTable,
   roundTo,
 } from "@/components/report/report";
+import { printTable } from "@/components/report/report-print";
 import { date, formatInteger, formatNumber, formatPercent } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { costCentresAtom, productionEfficiencyQuery } from "@/rpc/production-reports";
@@ -131,6 +131,9 @@ const groupBy = (
         label: (rows) => operatorText(rows[0]!) || "No operator named",
       };
 
+const DESCRIPTION =
+  "Standard time from each job's route against the time booked, and how much of each machine's working hours were used. Hand work booked by crew has no hours, so it is left out.";
+
 const lineKey = (l: Line) => `${l.machineCode}-${l.day}-${l.operatorCode}-${l.woNo}-${l.seq}`;
 
 const availabilityOf = (report: ProductionEfficiency | undefined) =>
@@ -147,29 +150,33 @@ function ProductionEfficiencyPage() {
   });
   const by = search.by ?? "machine";
 
+  const facts: ReadonlyArray<readonly [string, string]> = [
+    ["Dates", rangeText(search)],
+    ["Machine", search.machine ?? "All"],
+    ["Cost centre", search.costCentre ?? "All"],
+    ["By", by === "machine" ? "Machine" : "Operator"],
+  ];
+
   return (
     <Page>
       <PageHeader
         eyebrow="Reports"
         title="Production efficiency"
-        description="Standard time from each job's route against the time booked, and how much of each machine's working hours were used. Hand work booked by crew has no hours, so it is left out."
+        description={DESCRIPTION}
         actions={
           <ClientOnly
             fallback={
-              <ReportActions filename="" columns={efficiencyColumns(new Map())} rows={undefined} />
+              <ReportActions
+                filename=""
+                columns={efficiencyColumns(new Map())}
+                rows={undefined}
+                print={undefined}
+              />
             }
           >
-            <Actions atom={atom} search={search} />
+            <Actions atom={atom} search={search} facts={facts} by={by} />
           </ClientOnly>
         }
-      />
-      <ReportParameters
-        facts={[
-          ["Dates", rangeText(search)],
-          ["Machine", search.machine ?? "All"],
-          ["Cost centre", search.costCentre ?? "All"],
-          ["By", by === "machine" ? "Machine" : "Operator"],
-        ]}
       />
       <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
         <ProductionReportFilters search={search} setSearch={setSearch}>
@@ -235,18 +242,41 @@ function CostCentreSelect({
 function Actions({
   atom,
   search,
+  facts,
+  by,
 }: {
   readonly atom: ReturnType<typeof productionEfficiencyQuery>;
   readonly search: ProductionReportSearch;
+  readonly facts: ReadonlyArray<readonly [string, string]>;
+  /** How the screen groups the rows, as the print does. */
+  readonly by: Sequence;
 }) {
   const result = useAtomValue(atom);
   const report = AsyncResult.isSuccess(result) ? result.value : undefined;
   const { from, to } = reportInput(search);
+  const availability = availabilityOf(report);
+  const columns = efficiencyColumns(availability);
   return (
     <ReportActions
       filename={`production-efficiency-${from}-to-${to}`}
-      columns={efficiencyColumns(availabilityOf(report))}
+      columns={columns}
       rows={report?.lines}
+      print={
+        report && {
+          title: "Production efficiency",
+          description: DESCRIPTION,
+          parameters: facts,
+          tables: [
+            printTable({
+              columns,
+              rows: report.lines,
+              rowKey: lineKey,
+              groupBy: groupBy(by, availability),
+              empty: "Nothing was booked on these dates.",
+            }),
+          ],
+        }
+      }
     />
   );
 }

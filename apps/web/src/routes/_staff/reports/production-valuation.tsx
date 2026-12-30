@@ -17,10 +17,10 @@ import {
   ReportActions,
   type ReportColumn,
   type ReportGrouping,
-  ReportParameters,
   ReportTable,
   roundTo,
 } from "@/components/report/report";
+import { printTable } from "@/components/report/report-print";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { productionValuationQuery } from "@/rpc/production-reports";
@@ -131,6 +131,13 @@ function ProductionValuationPage() {
   });
   const by = search.by ?? "machine";
 
+  const facts: ReadonlyArray<readonly [string, string]> = [
+    ["Dates", rangeText(search)],
+    ["Machine", search.machine ?? "All"],
+    ["By", by === "machine" ? "Machine" : "Job"],
+    ["Setup crew", search.fullCrew ? "Full crew" : "One person"],
+  ];
+
   return (
     <Page>
       <PageHeader
@@ -138,18 +145,14 @@ function ProductionValuationPage() {
         title="Production valuation"
         description="The standard labour and overhead value of what was made, by machine or by job."
         actions={
-          <ClientOnly fallback={<ReportActions filename="" columns={columns} rows={undefined} />}>
-            <Actions atom={atom} search={search} />
+          <ClientOnly
+            fallback={
+              <ReportActions filename="" columns={columns} rows={undefined} print={undefined} />
+            }
+          >
+            <Actions atom={atom} search={search} facts={facts} by={by} />
           </ClientOnly>
         }
-      />
-      <ReportParameters
-        facts={[
-          ["Dates", rangeText(search)],
-          ["Machine", search.machine ?? "All"],
-          ["By", by === "machine" ? "Machine" : "Job"],
-          ["Setup crew", search.fullCrew ? "Full crew" : "One person"],
-        ]}
       />
       <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
         <ProductionReportFilters search={search} setSearch={setSearch}>
@@ -186,9 +189,14 @@ function ProductionValuationPage() {
 function Actions({
   atom,
   search,
+  facts,
+  by,
 }: {
   readonly atom: ReturnType<typeof productionValuationQuery>;
   readonly search: ProductionReportSearch;
+  readonly facts: ReadonlyArray<readonly [string, string]>;
+  /** How the screen groups the rows, as the print does. */
+  readonly by: Analysis;
 }) {
   const result = useAtomValue(atom);
   const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
@@ -198,6 +206,23 @@ function Actions({
       filename={`production-valuation-${from}-to-${to}`}
       columns={columns}
       rows={rows}
+      print={
+        rows && {
+          title: "Production valuation",
+          description:
+            "The standard labour and overhead value of what was made, by machine or by job.",
+          parameters: facts,
+          tables: [
+            printTable({
+              columns,
+              rows,
+              rowKey: lineKey,
+              groupBy: groupBy[by],
+              empty: "Nothing was made on these dates.",
+            }),
+          ],
+        }
+      }
     />
   );
 }

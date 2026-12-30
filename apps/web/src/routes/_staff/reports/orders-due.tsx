@@ -15,12 +15,8 @@ import { FilterBar } from "@/components/filters";
 import { CustomerLink, JobLink, OrderLink, PartLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import { CodeFilter, codeOf } from "@/components/report/order-report";
-import {
-  ReportActions,
-  type ReportColumn,
-  ReportParameters,
-  ReportTable,
-} from "@/components/report/report";
+import { ReportActions, type ReportColumn, ReportTable } from "@/components/report/report";
+import { printTable } from "@/components/report/report-print";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -37,7 +33,6 @@ import { useAccess } from "@/lib/access";
 import {
   date,
   formatCompact,
-  formatDate,
   formatMoney,
   formatMoneyCompact,
   formatNumber,
@@ -81,6 +76,11 @@ const keyOf = (row: OrderDueRow, by: OrdersDueGroupBy) =>
  * quantity or value. The dashboard shows the daily late and total figures; this is the full
  * list behind them. Pick a row or a column to list its deliveries.
  */
+const DESCRIPTION =
+  "What open orders still have to deliver, late and by week, by customer, item or machine.";
+
+const deliveryKey = (r: OrderDueRow) => `${r.lineId}-${r.callOffSeq ?? 0}`;
+
 function OrdersDuePage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -95,19 +95,7 @@ function OrdersDuePage() {
 
   return (
     <Page>
-      <PageHeader
-        eyebrow="Reports"
-        title="Orders due"
-        description="What open orders still have to deliver, late and by week, by customer, item or machine."
-      />
-      <ReportParameters
-        facts={[
-          ["By", BY_LABEL[by]],
-          ["Measure", measure === "value" ? `Value · ${IN_CAD_NOTE}` : "Quantity"],
-          ["Customer", customerCode ?? "All"],
-          ["Printed", formatDate(todayIso())],
-        ]}
-      />
+      <PageHeader eyebrow="Reports" title="Orders due" description={DESCRIPTION} />
       <div className="space-y-4">
         <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
           <ListHead className="print:hidden">
@@ -156,6 +144,11 @@ function OrdersDuePage() {
                 picked={{ key: search.key, bucket: search.bucket }}
                 onPick={(key, bucket) => setSearch({ key, bucket })}
                 showPrices={showPrices}
+                facts={[
+                  ["By", BY_LABEL[by]],
+                  ["Measure", measure === "value" ? `Value · ${IN_CAD_NOTE}` : "Quantity"],
+                  ["Customer", customerCode ?? "All"],
+                ]}
               />
             )}
           </QueryView>
@@ -203,6 +196,7 @@ function Analysis({
   picked,
   onPick,
   showPrices,
+  facts,
 }: {
   readonly analysis: OrdersDueAnalysis;
   readonly by: OrdersDueGroupBy;
@@ -210,6 +204,8 @@ function Analysis({
   readonly picked: { readonly key: string | undefined; readonly bucket: number | undefined };
   readonly onPick: (key: string | undefined, bucket: number | undefined) => void;
   readonly showPrices: boolean;
+  /** What the report is run for, printed under its name. */
+  readonly facts: ReadonlyArray<readonly [string, string]>;
 }) {
   const groups = useMemo(() => summariseOrdersDue(analysis, by, measure), [analysis, by, measure]);
   const format = measure === "value" ? formatMoney : formatNumber;
@@ -288,6 +284,20 @@ function Analysis({
       : []),
   ];
   const filename = `orders-due-${analysis.asOf}`;
+  const summaryColumns: ReadonlyArray<ReportColumn<(typeof groups)[number]>> = [
+    { header: BY_LABEL[by], value: (g) => g.label, className: "max-w-56 truncate" },
+    ...analysis.buckets.map((b, i) => ({
+      header: b.label,
+      value: (g: (typeof groups)[number]) => g.due[i] ?? 0,
+      numeric: true,
+      format: (v: number) => (v === 0 ? "—" : format(v)),
+      total: "sum" as const,
+    })),
+    { header: "Total", value: (g) => g.total, numeric: true, format, total: "sum" },
+  ];
+  const deliveriesLabel = `Deliveries due${pickedGroup ? ` · ${pickedGroup.label}` : ""}${
+    pickedBucket ? ` · ${pickedBucket.label}` : ""
+  }`;
 
   return (
     <div className="space-y-6">
@@ -378,25 +388,46 @@ function Analysis({
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold">
-            Deliveries due
-            {pickedGroup ? ` · ${pickedGroup.label}` : ""}
-            {pickedBucket ? ` · ${pickedBucket.label}` : ""}
-          </h2>
+          <h2 className="text-sm font-semibold">{deliveriesLabel}</h2>
           <div className="flex flex-wrap gap-2 print:hidden">
             {(picked.key !== undefined || picked.bucket !== undefined) && (
               <Button variant="ghost" onClick={() => onPick(undefined, undefined)}>
                 Show all
               </Button>
             )}
-            <ReportActions filename={filename} columns={columns} rows={rows} />
+            <ReportActions
+              filename={filename}
+              columns={columns}
+              rows={rows}
+              print={{
+                title: "Orders due",
+                description: DESCRIPTION,
+                parameters: facts,
+                tables: [
+                  printTable({
+                    label: "Summary",
+                    columns: summaryColumns,
+                    rows: groups,
+                    rowKey: (g) => g.key,
+                    empty: "Nothing is due on open orders.",
+                  }),
+                  printTable({
+                    label: deliveriesLabel,
+                    columns,
+                    rows,
+                    rowKey: deliveryKey,
+                    empty: "No deliveries match.",
+                  }),
+                ],
+              }}
+            />
           </div>
         </div>
         <ReportTable
           label="Deliveries due"
           rows={rows}
           columns={columns}
-          rowKey={(r) => `${r.lineId}-${r.callOffSeq ?? 0}`}
+          rowKey={deliveryKey}
           empty="No deliveries match."
         />
       </section>

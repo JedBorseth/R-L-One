@@ -38,7 +38,7 @@ back to the table ([ship from the planning views](ship-from-planning.md)). It ne
 **Board** (top right) shows the same deliveries as a drag-and-drop board with a lane per day
 and trip ([Delivery board](delivery-board.md)); **Table** comes back here.
 
-**Download CSV** and **Print** (landscape, with the filters printed under the title) give the rows shown.
+**Download CSV** and **Print** (a landscape PDF, with the filters printed under the title) give the rows shown.
 
 ## Good to know
 
