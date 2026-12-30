@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { newStyle } from "./print-helpers.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
@@ -195,10 +196,7 @@ test("orders a job's sheets with the item's mill scores or plain, and the PO pri
 
   // The printed PO shows the scores the supplier is to put on the sheets.
   await page.goto(`/purchasing/${poNo}/print`);
-  await expect(page.getByTestId("po-line-mill-scores").first()).toHaveText(
-    `Mill scores ${scores}`,
-    { timeout: 30_000 },
-  );
+  expect((await downloadPdf(page)).text).toContain(`Mill scores ${scores}`);
 });
 
 test("proposes a second component's sheet as its own line and orders it", async ({

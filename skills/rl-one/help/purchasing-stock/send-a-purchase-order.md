@@ -1,13 +1,13 @@
 ---
 title: Print or send a purchase order
-summary: Print a PO or save it as PDF for the supplier, and record that it was sent and how.
+summary: Print a PO or download its PDF for the supplier, and record that it was sent and how.
 screens: ["/purchasing/$poNo", "/purchasing/$poNo/print"]
 roles: [purchasing, manager, admin]
 ---
 
 # Print or send a purchase order
 
-RL One sends no email itself. Print the PO or save it as PDF, send it your usual way, then
+RL One sends no email itself. Print the PO or download its PDF, send it your usual way, then
 record that it went.
 
 ## Where
@@ -18,9 +18,10 @@ Marking sent needs `purchasing.edit`.
 
 ## Steps
 
-1. On the PO's page click **Print**. The PO opens as a page ready to print or save as PDF (a
-   board order fits on one page).
-2. Print it, or save as PDF and email it to the supplier's **PO email**.
+1. On the PO's page click **Print**. The PO opens as a PDF, made by RL One, in the browser's
+   PDF viewer.
+2. Click **Print** to print that PDF, or **Download PDF** and email the file to the supplier's
+   **PO email**.
 3. Click **Mark as sent** (on the print page or the PO's page).
 4. Choose **Sent by**: Email, Phone, Post or Other; enter the email address or the name or
    number it went to, and an optional **Note**.
@@ -47,6 +48,11 @@ they show under **Sent to the supplier**. See
   ([Waiting on you](../general/waiting-on-you.md)).
 - A PO can be sent again after a change (**Mark as sent again**); each send is kept.
 - A cancelled PO can't be printed.
+- A PO fits one page when it can stay readable: full size, then with its spacing closed up,
+  then shrunk a little. A PO of ten lines or fewer is always one page. A longer one, board
+  orders included, prints full size over several pages: the column headings repeat on each
+  page, a line is never split, the last lines stay with the totals and notes, and each page is
+  numbered at the foot ("Purchase order 90101 · Page 2 of 3").
 
 ## Coming from the old system
 

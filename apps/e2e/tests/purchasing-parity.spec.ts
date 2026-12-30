@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { between, downloadPdf } from "./pdf-text.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -211,10 +212,11 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
 
   // The printed PO gives the supplier the address in full.
   await page.goto(`/purchasing/${poNo}/print`);
-  const printed = page.getByTestId("po-deliver-to");
-  await expect(printed).toContainText("ZZ Annex", { timeout: 30_000 });
-  await expect(printed).toContainText("7 ZZ Row");
-  await expect(printed).toContainText("Thirdtown");
+  const { text } = await downloadPdf(page);
+  const printed = between(text, "DELIVER TO", "# ITEM");
+  expect(printed).toContain("ZZ Annex");
+  expect(printed).toContain("7 ZZ Row");
+  expect(printed).toContain("Thirdtown");
 });
 
 test("books one delivery note over two POs from Receive by supplier", async ({ page, request }) => {

@@ -1,7 +1,8 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { printCount, rpc, stubPrint, testCode } from "./print-helpers.ts";
+import { downloadPdf } from "./pdf-text.ts";
+import { rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -73,30 +74,36 @@ test("prints a supplier's board orders in one run, locks them, and unlocks one",
   const sheet = await sheetFor(request, supplier.code);
   const first = await boardPo(request, supplier.code, sheet.id);
   const second = await boardPo(request, supplier.code, sheet.id);
-  await stubPrint(page);
 
   await page.goto(`/purchasing/print?supplier=${supplier.code}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("2 orders to print", {
     timeout: 30_000,
   });
-  const doc = (poNo: number) => page.getByRole("article", { name: `Purchase order ${poNo}` });
-  await expect(doc(first.poNo)).toContainText(supplier.name);
-  await expect(doc(second.poNo)).toContainText("120 sheets");
+  const tick = (poNo: number) => page.getByRole("checkbox", { name: `Print PO ${poNo}` });
+  // One PDF, each order starting a page of its own.
+  const both = await downloadPdf(page);
+  expect(both.text).toContain(supplier.name);
+  expect(both.text).toContain(`Please quote PO ${first.poNo} on`);
+  expect(both.text).toContain(`Please quote PO ${second.poNo} on`);
+  expect(both.text).toContain("120 sheets");
+  expect(both.pages).toHaveLength(2);
 
   // Selection: untick the second, and only the first is left to print.
-  await page.getByRole("checkbox", { name: `Print PO ${second.poNo}` }).click();
+  await tick(second.poNo).click();
   await expect(page).toHaveURL(new RegExp(`nos=(%22)?${first.poNo}(%22)?`));
-  await expect(doc(second.poNo)).toBeHidden();
+  await expect(tick(second.poNo)).toBeHidden();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("1 order to print");
+  const one = await downloadPdf(page);
+  expect(one.text).toContain(`Please quote PO ${first.poNo} on`);
+  expect(one.text).not.toContain(`Please quote PO ${second.poNo} on`);
   await page.getByRole("button", { name: "Back to the whole batch" }).click();
-  await expect(doc(second.poNo)).toBeVisible();
+  await expect(tick(second.poNo)).toBeVisible();
 
-  await page.getByRole("button", { name: "Print", exact: true }).click();
-  expect(await printCount(page)).toBe(1);
   await page.getByRole("button", { name: "Mark 2 printed" }).click();
   await expect(page.getByText("2 orders marked printed and locked")).toBeVisible();
   // Both stay on screen, now printed.
-  await expect(doc(first.poNo)).toBeVisible();
+  await expect(tick(first.poNo)).toBeVisible();
+  await expect(tick(second.poNo)).toBeVisible();
   await expect(page.getByRole("button", { name: /^Mark \d printed$/ })).toBeHidden();
 
   // The PO is locked: no editing until it is unlocked.
@@ -119,7 +126,7 @@ test("prints a supplier's board orders in one run, locks them, and unlocks one",
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("1 order to print", {
     timeout: 30_000,
   });
-  await expect(doc(first.poNo)).toBeVisible();
+  await expect(tick(first.poNo)).toBeVisible();
 });
 
 test("lists PO lines to chase, late ones first", async ({ page, request }) => {

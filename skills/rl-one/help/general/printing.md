@@ -11,9 +11,9 @@ Every document RL One makes (quotes, order acknowledgements, job sheets and pall
 purchase orders, BOLs, invoices and credit notes, return notes, trip sheets, price increase
 letters) prints from your browser. There is no print server. A quote's customer copy, the order
 acknowledgement, invoices and credit notes, BOLs (with draft BOLs), job sheets, pallet labels,
-production tags, the reports and the printed lists (work-to lists, the morning sheet, a machine's
-outstanding jobs, the balance list, count sheets) are PDFs that RL One makes in the browser; the
-other documents are print pages.
+production tags, purchase orders, price increase letters, trip sheets, the reports and the printed
+lists (work-to lists, the morning sheet, a machine's outstanding jobs, the balance list, count
+sheets) are PDFs that RL One makes in the browser; the other documents are print pages.
 
 ## Steps
 
@@ -32,7 +32,9 @@ set in the print dialog (see [Customer's copy](../estimating/quote-customers-cop
 [Print a BOL](../despatch-finance/print-a-bol.md),
 [Print job sheets](../production/print-job-sheets.md),
 [Print pallet labels](../production/pallet-labels.md),
-[Production tags](../production/production-tags.md) and [Reports](reports.md)).
+[Production tags](../production/production-tags.md),
+[Print or send a purchase order](../purchasing-stock/send-a-purchase-order.md),
+[Print price increase letters](../sales/price-increase-letters.md) and [Reports](reports.md)).
 
 To print a batch (several job sheets, the day's invoices, POs), use the area's print screen
 (for example Purchasing → Print board orders), tick what you want and print once.
@@ -55,15 +57,16 @@ To print a batch (several job sheets, the day's invoices, POs), use the area's p
   dialog and prints straight to the default printer. See
   [Print job sheets](../production/print-job-sheets.md#from-the-shop-floor-tablet).
 - Quotes can be emailed from orders@ with their PDF attached ([Send a quote](../estimating/send-a-quote.md)).
-  Download an acknowledgement's, invoice's or BOL's PDF to attach it to your own email; for
-  other documents, save as PDF.
+  Download an acknowledgement's, invoice's, BOL's, purchase order's or price increase letter's
+  PDF to attach it to your own email; for other documents, save as PDF.
 - Prices print only for staff who can see them.
 
 ## Coming from the old system
 
 The old system spooled PDFs and CSVs through its own print server and output pop-up (print, email,
 EDI). RL One uses the browser's print dialog, and makes the PDFs (quotes, acknowledgements,
-invoices, BOLs, job sheets, labels, tags, reports and printed lists) in the browser.
+invoices, BOLs, job sheets, labels, tags, purchase orders, letters, trip sheets, reports and
+printed lists) in the browser.
 
 ## Related
 

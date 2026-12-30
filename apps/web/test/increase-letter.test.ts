@@ -1,6 +1,6 @@
 import { PriceIncreaseLetter, PriceIncreaseLetterItem } from "@rl-one/domain";
 import { expect, it } from "vitest";
-import { letterText } from "@/components/quotes/increases/increase-letter";
+import { letterText } from "@/components/quotes/increases/letter-wording";
 
 /** The line of the letter for an item going from 2.00 to 2.20 a piece. */
 const lineOf = (priceUnitCode: string, basis: "band" | "break", quantity: number) => {

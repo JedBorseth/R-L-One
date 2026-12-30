@@ -15,7 +15,8 @@ import {
   PrintShell,
   SectionHeading,
 } from "@/components/print/print-page";
-import { companyAddress, orderAddress, SupplierDetails } from "@/components/purchasing/po-document";
+import { companyAddress, orderAddress } from "@/components/purchasing/po-wording";
+import { SupplierDetails } from "@/components/purchasing/supplier-details";
 import { formatDate, formatNumber } from "@/lib/format";
 import { companySettingsAtom } from "@/rpc/invoices";
 import { purchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";

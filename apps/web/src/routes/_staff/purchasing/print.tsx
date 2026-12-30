@@ -1,19 +1,15 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { BoardOrderKind, CompanySettings, IsoDate, PurchaseOrder } from "@rl-one/domain";
+import type { BoardOrderKind, IsoDate, PurchaseOrder } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, LockIcon, SearchIcon } from "lucide-react";
-import { Fragment, useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
-import {
-  DOCKET_PAGE,
-  DocumentSkeleton,
-  PrintButton,
-  PrintNotice,
-  PrintShell,
-} from "@/components/print/print-page";
-import { PurchaseOrderDocument, SupplierDetails } from "@/components/purchasing/po-document";
+import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
+import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
+import { poPdfTitle } from "@/components/purchasing/pdf/po-pdf-data";
+import { makePurchaseOrdersPdf, usePoPdfInputs } from "@/components/purchasing/pdf/use-po-pdf";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -22,7 +18,6 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
-import { companySettingsAtom } from "@/rpc/invoices";
 import {
   markPurchaseOrdersPrintedAtom,
   purchaseOrdersToPrintAtom,
@@ -30,7 +25,7 @@ import {
 } from "@/rpc/purchasing";
 
 /**
- * Board orders in one print run, one a page (OrderlineBOX Board Orders, Batch `PCKp005` and
+ * Board orders in one print run, as one PDF, each order starting a page (OrderlineBOX Board Orders, Batch `PCKp005` and
  * Select `PCKp045`). The batch is every board order not printed yet, narrowed by supplier and
  * order dates (`?supplier=&from=&to=`, `all=1` takes printed ones too) and to one tab of
  * Print board orders (`?kind=stock|job`, its "Print all"); unticking orders prints just the
@@ -98,11 +93,7 @@ function BoardOrdersPrintPage() {
   return (
     <ClientOnly
       fallback={
-        <PrintShell
-          title={TITLE}
-          back={<BackToBoardOrders kind={search.kind} />}
-          page={DOCKET_PAGE}
-        >
+        <PrintShell title={TITLE} back={<BackToBoardOrders kind={search.kind} />}>
           <DocumentSkeleton />
         </PrintShell>
       }
@@ -128,12 +119,11 @@ function BatchPrint({ search }: { readonly search: PrintSearch }) {
           },
     ),
   );
-  const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
   const back = <BackToBoardOrders kind={search.kind} />;
   const form = <BatchForm search={search} />;
   if (AsyncResult.isFailure(result)) {
     return (
-      <PrintShell title={TITLE} back={back} page={DOCKET_PAGE}>
+      <PrintShell title={TITLE} back={back}>
         {form}
         <PrintNotice title="Can't print" reasons={["The orders couldn't be loaded."]} />
       </PrintShell>
@@ -141,7 +131,7 @@ function BatchPrint({ search }: { readonly search: PrintSearch }) {
   }
   if (!AsyncResult.isSuccess(result)) {
     return (
-      <PrintShell title={TITLE} back={back} page={DOCKET_PAGE}>
+      <PrintShell title={TITLE} back={back}>
         {form}
         <DocumentSkeleton />
       </PrintShell>
@@ -150,7 +140,7 @@ function BatchPrint({ search }: { readonly search: PrintSearch }) {
   const orders = result.value;
   if (orders.length === 0) {
     return (
-      <PrintShell title={TITLE} back={back} page={DOCKET_PAGE}>
+      <PrintShell title={TITLE} back={back}>
         {form}
         <PrintNotice
           title="Nothing to print"
@@ -165,49 +155,42 @@ function BatchPrint({ search }: { readonly search: PrintSearch }) {
       </PrintShell>
     );
   }
+  return <BatchPdf orders={orders} picked={picked} back={back} form={form} />;
+}
+
+/** The orders as one PDF, each starting a page, with Mark printed, Download and Print. */
+function BatchPdf({
+  orders,
+  picked,
+  back,
+  form,
+}: {
+  readonly orders: ReadonlyArray<PurchaseOrder>;
+  readonly picked: ReadonlyArray<number>;
+  readonly back: ReactNode;
+  readonly form: ReactNode;
+}) {
+  const inputs = usePoPdfInputs(orders);
+  const pdf = useMadePdf(inputs, makePurchaseOrdersPdf);
+  const fileName = inputs === null ? "Board orders" : poPdfTitle(inputs);
+  const view = usePdfViewer(pdf, { fileName, title: "Board orders PDF" });
   return (
     <PrintShell
       title={`${orders.length} ${orders.length === 1 ? "order" : "orders"} to print`}
+      fileName={fileName}
       back={back}
-      page={DOCKET_PAGE}
       actions={
         <>
           <MarkPrintedButton orders={orders} />
-          <PrintButton />
+          {view.download}
+          {view.print}
         </>
       }
     >
       {form}
       <OrderPicker orders={orders} picked={picked} />
-      {orders.map((order, i) => (
-        <Fragment key={order.poNo}>
-          <OrderDocument order={order} company={company} />
-          {i < orders.length - 1 && <div className="print-page-break" />}
-        </Fragment>
-      ))}
+      {view.frame}
     </PrintShell>
-  );
-}
-
-function OrderDocument({
-  order,
-  company,
-}: {
-  readonly order: PurchaseOrder;
-  readonly company: CompanySettings | null;
-}) {
-  return (
-    <SupplierDetails supplierCode={order.supplierCode}>
-      {(supplier, addresses) => (
-        <PurchaseOrderDocument
-          order={order}
-          supplier={supplier}
-          addresses={addresses}
-          company={company}
-          onePage
-        />
-      )}
-    </SupplierDetails>
   );
 }
 

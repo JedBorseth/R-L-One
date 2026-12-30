@@ -9,15 +9,12 @@ import {
 } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, CheckIcon, CopyIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
-import {
-  DocumentSkeleton,
-  PrintButton,
-  PrintNotice,
-  PrintShell,
-} from "@/components/print/print-page";
-import { IncreaseLetterDocument, letterText } from "@/components/quotes/increases/increase-letter";
+import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
+import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
+import { letterText } from "@/components/quotes/increases/letter-wording";
+import { makeLettersPdf } from "@/components/quotes/increases/pdf/use-letter-pdf";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -26,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { todayIso } from "@/lib/format";
 import { priceIncreaseLettersQuery } from "@/rpc/price-increases";
 
 interface LettersSearch {
@@ -36,9 +34,10 @@ interface LettersSearch {
 const ALL = "__all__";
 
 /**
- * The letters for a customer price increase, one per customer whose prices change, each on
- * its own page with their prices before and after (go-live questionnaire Q7). Print them all,
- * or pick one customer to print or copy into an email.
+ * The letters for a customer price increase, one per customer whose prices change, each
+ * starting a page with their prices before and after (go-live questionnaire Q7), as one PDF
+ * made in the browser (components/quotes/increases/pdf/). Print or download them all, or pick
+ * one customer to print, download or copy into an email.
  */
 export const Route = createFileRoute("/_staff/price-increases/$id_/letters")({
   validateSearch: (search: Record<string, unknown>): LettersSearch =>
@@ -86,7 +85,6 @@ function LettersPage() {
 
 function Letters({ id }: { readonly id: number }) {
   const { customer } = Route.useSearch();
-  const navigate = useNavigate({ from: Route.fullPath });
   const { user } = useRouteContext({ from: "/_staff" });
   const result = useAtomValue(priceIncreaseLettersQuery(id));
   const back = <BackToIncrease id={String(id)} />;
@@ -107,12 +105,43 @@ function Letters({ id }: { readonly id: number }) {
       </PrintShell>
     );
   }
-  const all = result.value;
-  const shown = customer === undefined ? all : all.filter((l) => l.customerCode === customer);
-  const title = all[0] ? `${all[0].increaseName}: letters` : "Price increase letters";
+  return <LettersPdf all={result.value} customer={customer} signedBy={user.name} back={back} />;
+}
+
+function LettersPdf({
+  all,
+  customer,
+  signedBy,
+  back,
+}: {
+  readonly all: ReadonlyArray<PriceIncreaseLetter>;
+  readonly customer: string | undefined;
+  readonly signedBy: string;
+  readonly back: ReactNode;
+}) {
+  const navigate = useNavigate({ from: Route.fullPath });
+  const shown = useMemo(
+    () => (customer === undefined ? all : all.filter((l) => l.customerCode === customer)),
+    [all, customer],
+  );
+  const input = useMemo(
+    () => (shown.length === 0 ? null : { letters: shown, signedBy, printedOn: todayIso() }),
+    [shown, signedBy],
+  );
+  const pdf = useMadePdf(input, makeLettersPdf);
+  const first = all[0];
+  const title = first ? `${first.increaseName}: letters` : "Price increase letters";
+  const one = shown.length === 1 ? shown[0] : undefined;
+  const fileName = one ? `${one.increaseName}: ${one.customerName}` : title;
+  const view = usePdfViewer(pdf, {
+    fileName,
+    title: "Price increase letters PDF",
+    printLabel: shown.length > 1 ? `Print ${shown.length} letters` : "Print",
+  });
   return (
     <PrintShell
       title={title}
+      fileName={fileName}
       back={back}
       actions={
         <>
@@ -136,11 +165,9 @@ function Letters({ id }: { readonly id: number }) {
               </SelectContent>
             </Select>
           )}
-          {shown.length === 1 && <CopyLetterButton letter={shown[0]!} signedBy={user.name} />}
-          <PrintButton
-            disabled={shown.length === 0}
-            label={shown.length > 1 ? `Print ${shown.length} letters` : "Print"}
-          />
+          {one && <CopyLetterButton letter={one} signedBy={signedBy} />}
+          {shown.length > 0 && view.download}
+          {shown.length > 0 && view.print}
         </>
       }
     >
@@ -150,11 +177,7 @@ function Letters({ id }: { readonly id: number }) {
           reasons={["The increase covers no customer whose prices change."]}
         />
       ) : (
-        shown.map((letter, i) => (
-          <div key={letter.customerCode} className={i < shown.length - 1 ? "print-page-break" : ""}>
-            <IncreaseLetterDocument letter={letter} signedBy={user.name} />
-          </div>
-        ))
+        view.frame
       )}
     </PrintShell>
   );

@@ -1,0 +1,242 @@
+import {
+  type Attachment,
+  boardMsf,
+  type CompanySettings,
+  LB_PER_TON,
+  type PrintedAddress,
+  type PurchaseOrder,
+  type PurchaseOrderLine,
+  poLineItemCode,
+  type Supplier,
+  type SupplierAddress,
+  supplierPoRef,
+} from "@rl-one/domain";
+import { drawingLabel } from "@/components/app/drawing-badge";
+import type { AddressLike } from "@/components/print/print-page";
+import { formatMoney, formatNumber } from "@/lib/format";
+import { describePartNo, parseBoardPartNo, sizeInches } from "@/lib/units";
+
+/**
+ * What a purchase order says to the supplier, word for word: the addresses, each line's item,
+ * quantity and price, and the PO number as the supplier quotes it. React-free, so the PO's PDF
+ * (components/purchasing/pdf/) and the screens share it.
+ *
+ * Board sheets print in inches only, width × length after the grade (Trello card 68): never
+ * the part number, whose zero-padded sixteenths ("ECT 32 B-0768x1280") read as millimetres,
+ * nor the square feet of a sheet. Each board line prints the MSF it orders, and the order
+ * its total MSF.
+ *
+ * A board line for a customer's item prints the PO number with the item's disguised code after
+ * it (`70158-Z1014A`, Trello card 120), for the supplier to put on the load tag; the PO number
+ * at the top and in the footer carries it too when every line has the same one. Nothing on the
+ * supplier's copy names the customer, the customer's PO or the item number: the job and our
+ * order number are RL's own. The one exception is board shipped straight to a customer, whose
+ * delivery address names them.
+ */
+
+/** An amount in the order's currency: "$1,234.50" in Canadian dollars, "USD 1,234.50" else. */
+export const formatAmount = (value: number | null, currency = "CAD") => {
+  if (value === null) return "—";
+  if (currency === "CAD") return formatMoney(value);
+  try {
+    return new Intl.NumberFormat("en-CA", {
+      style: "currency",
+      currency,
+      currencyDisplay: "code",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
+  } catch {
+    return `${formatMoney(value)} ${currency}`;
+  }
+};
+
+/** Where the order goes: the PO's order address, else the supplier's own. */
+export const orderAddress = (
+  order: PurchaseOrder,
+  supplier: Supplier | null,
+  addresses: ReadonlyArray<SupplierAddress>,
+): AddressLike => {
+  const a = addresses.find((x) => x.id === order.supplierAddressId);
+  if (a) {
+    return {
+      name: a.name || order.supplierName,
+      lines: a.addressLines,
+      city: a.city,
+      region: a.region,
+      postcode: a.postcode,
+      country: a.country,
+      phone: a.phone,
+    };
+  }
+  return {
+    name: order.supplierName,
+    lines: supplier?.addressLines ?? [],
+    city: supplier?.city ?? "",
+    region: supplier?.region ?? "",
+    postcode: supplier?.postcode ?? "",
+    country: supplier?.country ?? "CA",
+    phone: supplier?.phone ?? "",
+  };
+};
+
+export const companyAddress = (company: CompanySettings | null): AddressLike => ({
+  name: company?.name || "RL Packaging",
+  lines: company?.addressLines ?? [],
+  city: company?.city ?? "",
+  region: company?.region ?? "",
+  postcode: company?.postcode ?? "",
+  country: company?.country ?? "CA",
+  phone: company?.phone ?? "",
+});
+
+/**
+ * The customer's address a PO delivers to, as the supplier gets it: who and where, without
+ * the customer's phone number or contact, which the owner has not asked to give suppliers.
+ */
+export const deliveryAddress = (address: PrintedAddress): AddressLike => ({
+  name: address.name,
+  lines: address.lines,
+  city: address.city,
+  region: address.region,
+  postcode: address.postcode,
+  country: address.country,
+});
+
+/** The lines the supplier is asked for: every line but the cancelled ones. */
+export const linesToPrint = (order: PurchaseOrder) =>
+  order.lines.filter((l) => l.status !== "cancelled");
+
+/** The PO number as the supplier quotes it: with the item code when every line has the same. */
+export const orderPoRef = (order: PurchaseOrder) => {
+  const codes = linesToPrint(order).map(poLineItemCode);
+  const [first] = codes;
+  return supplierPoRef(
+    order.poNo,
+    first !== undefined && codes.every((c) => c === first) ? first : null,
+  );
+};
+
+/** A line's PO number for the load tag (`70158-Z1014A`), when it is for a customer's item. */
+export const lineLoadTagRef = (order: PurchaseOrder, line: PurchaseOrderLine) => {
+  const code = poLineItemCode(line);
+  return code === null ? null : supplierPoRef(order.poNo, code);
+};
+
+export const priceBasisText = (line: PurchaseOrderLine) =>
+  line.priceBasis === "per_msf"
+    ? "/ MSF"
+    : line.priceBasis === "per_ton"
+      ? "/ ton"
+      : `/ ${line.unitCode || "unit"}`;
+
+/** A board sheet line's MSF ordered, else null. */
+export const lineMsf = (line: PurchaseOrderLine) =>
+  line.priceBasis === "per_msf" && line.sheetFt2 !== null
+    ? boardMsf(line.quantity, line.sheetFt2)
+    : null;
+
+/**
+ * What a line buys, and its part number when that says more. A board line leads with its grade
+ * and size in inches; its description follows only when it says more than the size (imported
+ * board descriptions are the old part number).
+ */
+export const itemText = (line: PurchaseOrderLine) => {
+  const board = parseBoardPartNo(line.partNo);
+  if (board) {
+    const description = line.description.trim();
+    const extra =
+      description && parseBoardPartNo(description) === null && description !== line.partNo
+        ? description
+        : null;
+    return {
+      title: [describePartNo(line.partNo ?? ""), extra].filter(Boolean).join(" · "),
+      partNo: null,
+    };
+  }
+  return {
+    title: line.description || line.partNo || "—",
+    partNo: line.partNo && line.description ? line.partNo : null,
+  };
+};
+
+/** A line's quantity as ordered: sheets, pounds (and tons) for rolls, else units. */
+export const quantityText = (line: PurchaseOrderLine) =>
+  line.priceBasis === "per_ton"
+    ? `${formatNumber(line.quantity)} lb (${formatNumber(line.quantity / LB_PER_TON)} t)`
+    : `${formatNumber(line.quantity)} ${line.priceBasis === "per_msf" ? "sheets" : line.unitCode}`;
+
+/** What the maker needs to know: number up, die or print size, press sheet, board. */
+export const makerFacts = (line: PurchaseOrderLine): ReadonlyArray<string> => {
+  const t = line.tooling;
+  if (!t) return [];
+  const size = sizeInches([t.width16ths, t.length16ths]);
+  const sheet = sizeInches([t.sheetWidth16ths, t.sheetLength16ths]);
+  return [
+    t.kind === "die" && t.numberUp > 0 ? `${t.numberUp} up` : null,
+    size ? `${t.kind === "die" ? "Die size" : "Print size"} ${size}` : null,
+    t.kind === "die" && sheet ? `Press sheet ${sheet}` : null,
+    t.kind === "die" && t.board ? `Board ${t.board}` : null,
+  ].filter((f): f is string => f !== null);
+};
+
+/** A tooling line on the printed order: the tool, its type, colours, items, size and drawing. */
+export const toolingLineText = (line: PurchaseOrderLine): string | null => {
+  const t = line.tooling;
+  if (!t) return null;
+  return [
+    t.number
+      ? `${t.kind === "die" ? "Die" : "Plate"} no. ${t.number}`
+      : `New ${t.kind === "die" ? "die" : "plates"}: number to be confirmed`,
+    t.dieTypeName ?? t.dieType,
+    t.colours.length > 0 ? `Colours: ${t.colours.join(", ")}` : null,
+    t.specNos.length > 0 ? `For our items ${t.specNos.join(", ")}` : null,
+    ...makerFacts(line),
+    t.drawing ? `Made to ${drawingLabel(t.drawing)} (${t.drawing.fileName})` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+};
+
+/** The small print under a line's item: part number, refs, job, packs, discount, tooling. */
+export const lineDetailText = (line: PurchaseOrderLine) =>
+  [
+    itemText(line).partNo,
+    line.supplierRef && `Your ref. ${line.supplierRef}`,
+    line.worksOrderNo !== null && `For job ${line.worksOrderNo}`,
+    line.packSize !== null && `Packs of ${formatNumber(line.packSize)}`,
+    line.discountPct > 0 && `${formatNumber(line.discountPct)}% discount`,
+    toolingLineText(line),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+/** The files that go to the maker with a tooling PO: all but old revisions of a drawing. */
+export const filesToSend = (files: ReadonlyArray<Attachment>) =>
+  files.filter((f) => f.drawingStatus !== "old");
+
+/** A file sent with a tooling PO as the order lists it: name, drawing and revision, note. */
+export const enclosedFileText = (file: Attachment) =>
+  `${file.fileName}${drawingLabel(file) ? ` · ${drawingLabel(file)}` : ""}${
+    file.note ? ` (${file.note})` : ""
+  }`;
+
+/** The closing line: what to quote the PO number on, and the over/under allowance. */
+export const closingText = (order: PurchaseOrder) =>
+  `Please quote PO ${orderPoRef(order)} on your delivery note${
+    order.type === "board" ? ", load tags" : ""
+  } and invoice${
+    order.receiptTolerancePct > 0
+      ? `. Deliveries more than ${formatNumber(order.receiptTolerancePct)}% over or under a line's quantity need our agreement first.`
+      : "."
+  }`;
+
+/** "Deliver to" when it isn't an address: our customer's, or as arranged. */
+export const deliverToText = (order: PurchaseOrder): string | null =>
+  order.customerDeliveryAddress !== null
+    ? null
+    : order.deliverTo === "customer"
+      ? `Our customer's address, as arranged with you${order.notes ? " (see notes)" : ""}.`
+      : order.deliverTo === "blank"
+        ? `As arranged with you${order.notes ? " (see notes)" : ""}.`
+        : null;

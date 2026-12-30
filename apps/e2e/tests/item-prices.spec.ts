@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -82,14 +83,11 @@ test("an increase raises a price per 1,000 by its %, and writes only to customer
   const { id } = await newDraft(request, [raised, without], 4);
 
   await page.goto(`/price-increases/${id}/letters`);
-  const letter = page.getByRole("article", { name: `Price increase letter for ${raised.name}` });
-  const row = letter.getByRole("row").filter({ hasText: "5,000" });
-  await expect(row).toContainText("10.40");
+  const letters = (await downloadPdf(page)).text;
+  expect(letters).toContain(raised.name);
   // To the cent, not to the dollar ($11.00 would be 5.8%).
-  await expect(row).toContainText("10.82");
-  await expect(
-    page.getByRole("article", { name: `Price increase letter for ${without.name}` }),
-  ).toHaveCount(0);
+  expect(letters).toMatch(/5,000[^|]*? 10\.40\d* per 1,000 10\.82\d* per 1,000/);
+  expect(letters).not.toContain(without.name);
 
   await rpc(request, "applyPriceIncrease", { id });
   await page.goto(`/specs/${raised.specNo}`);

@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -213,11 +214,10 @@ test("puts standard notes on a new PO and an existing one, and prints them", asy
 
     // The PO keeps the text, and prints it.
     await page.goto(`/purchasing/${poNo}/print`);
-    const document = page.getByRole("article", { name: `Purchase order ${poNo}` });
-    await expect(document).toBeVisible({ timeout: 30_000 });
-    await expect(document).toContainText("ZZ typed first");
-    await expect(document).toContainText("ZZ deliver on 48 x 40 pallets");
-    await expect(document).toContainText("ZZ no partial shipments");
+    const document = (await downloadPdf(page)).text;
+    expect(document).toContain("ZZ typed first");
+    expect(document).toContain("ZZ deliver on 48 x 40 pallets");
+    expect(document).toContain("ZZ no partial shipments");
   } finally {
     // Codes are never deleted: retire these, so other tests' menus do not fill with them.
     for (const code of [pallets, partials]) {

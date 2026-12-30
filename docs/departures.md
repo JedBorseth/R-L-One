@@ -4460,3 +4460,25 @@ the screen:
 Why: the owner wants every printout to look the same on every computer and printer, readable,
 and without a browser's print settings deciding the margins or where a page breaks. Code:
 `apps/web/src/components/pdf/report/` and `apps/web/src/components/pdf/kit/report-table.tsx`.
+
+## A long board order prints over several pages
+
+**The old system** prints each board order on one page (Board Orders, `PCKp005`), and RL One's
+first print copied that: a board order was shrunk until it fitted one sheet, however many lines
+it had, so a 17-line order printed at about half size.
+
+**RL One** makes purchase orders, board orders included, as PDFs that follow the page rule for
+customer documents (above, "Customer documents are PDFs that fit their pages"): one page at full
+size, then tightened, then shrunk no further than 6.5 pt body text; an order of ten lines or
+fewer always stays on one page. A longer order prints at full size over several pages: the
+table's headings repeat on each page, a line never splits, the last lines go over with the
+totals, notes and closing, and the footer reads "Purchase order 90101 · Page 2 of 3". On one
+page a board order keeps the docket's quarter-inch top and bottom margins; over several pages
+it has the letter page's half inch. A run of board orders (**Print board orders**) is one PDF,
+each order starting a new page. Price increase letters follow the same rule, one letter per
+customer, each starting a new page; a letter of ten prices or fewer always stays on one page.
+
+Why: the owner's page rule for supplier and customer documents (2026-12-29): "readable and
+smart". A board order printed at half size is hard to read on the mill's floor; full size over
+two or three pages is not. Code: `apps/web/src/components/purchasing/pdf/` and
+`apps/web/src/components/quotes/increases/pdf/`.

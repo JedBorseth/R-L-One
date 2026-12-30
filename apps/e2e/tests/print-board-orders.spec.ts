@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { rpc, stubPrint, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -121,14 +122,15 @@ test("lists board orders to print on a stock board tab and a job orders tab", as
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("1 order to print", {
     timeout: 30_000,
   });
-  const doc = page.getByRole("article", { name: `Purchase order ${stock.poNo}` });
-  await expect(doc).toContainText("48 × 96 in");
-  await expect(doc).toContainText("120 sheets");
-  await expect(doc.getByTestId("po-line-msf")).toHaveText("3.84");
-  await expect(doc.getByTestId("po-total-msf")).toHaveText("3.84 MSF");
-  await expect(doc).not.toContainText("ft²");
-  await expect(doc).not.toContainText(" mm");
-  await expect(doc).not.toContainText(sheet.partNo);
+  const doc = (await downloadPdf(page)).text;
+  expect(doc).toContain(`Please quote PO ${stock.poNo} on`);
+  expect(doc).toContain("48 × 96 in");
+  // The line's MSF after its sheets, and the order's total.
+  expect(doc).toContain("120 sheets 3.84");
+  expect(doc).toContain("3.84 MSF");
+  expect(doc).not.toContain("ft²");
+  expect(doc).not.toContain(" mm");
+  expect(doc).not.toContain(sheet.partNo);
   await page.getByRole("button", { name: "Mark 1 printed" }).click();
   await expect(page.getByText("1 order marked printed and locked")).toBeVisible();
 

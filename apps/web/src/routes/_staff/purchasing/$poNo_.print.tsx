@@ -1,25 +1,21 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { PurchaseOrder } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, MailCheckIcon } from "lucide-react";
-import { useState } from "react";
-import {
-  DOCKET_PAGE,
-  DocumentSkeleton,
-  PrintButton,
-  PrintNotice,
-  PrintShell,
-} from "@/components/print/print-page";
+import { type ReactNode, useMemo, useState } from "react";
+import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
+import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
+import { makePurchaseOrdersPdf, usePoPdfInputs } from "@/components/purchasing/pdf/use-po-pdf";
 import { MarkSentDialog } from "@/components/purchasing/po-actions";
-import { PurchaseOrderDocument, SupplierDetails } from "@/components/purchasing/po-document";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { companySettingsAtom } from "@/rpc/invoices";
 import { purchaseOrderAtom } from "@/rpc/purchasing";
 
 /**
- * A purchase order ready to print or save as PDF for the supplier, outside the PO page's
- * layout. Printing records nothing; "Mark as sent" records how it went (like a quote's send).
+ * A purchase order as the supplier gets it: a PDF made in the browser
+ * (components/purchasing/pdf/), shown in the browser's viewer, to print or download and send.
+ * Printing records nothing; "Mark as sent" records how it went (like a quote's send).
  */
 export const Route = createFileRoute("/_staff/purchasing/$poNo_/print")({
   component: PurchaseOrderPrintPage,
@@ -66,9 +62,6 @@ function PurchaseOrderPrintPage() {
 
 function PurchaseOrderPrint({ poNo }: { readonly poNo: number }) {
   const result = useAtomValue(purchaseOrderAtom(poNo));
-  const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
-  const { canCall } = useAccess();
-  const [marking, setMarking] = useState(false);
   const title = `Purchase order ${poNo}`;
   const back = <BackToPo poNo={poNo} />;
   if (AsyncResult.isFailure(result)) {
@@ -93,13 +86,30 @@ function PurchaseOrderPrint({ poNo }: { readonly poNo: number }) {
       </PrintShell>
     );
   }
+  return <OrderPdf order={order} title={title} back={back} />;
+}
+
+function OrderPdf({
+  order,
+  title,
+  back,
+}: {
+  readonly order: PurchaseOrder;
+  readonly title: string;
+  readonly back: ReactNode;
+}) {
+  const { canCall } = useAccess();
+  const [marking, setMarking] = useState(false);
+  const orders = useMemo(() => [order], [order]);
+  const inputs = usePoPdfInputs(orders);
+  const pdf = useMadePdf(inputs, makePurchaseOrdersPdf);
+  const view = usePdfViewer(pdf, { fileName: title, title: `${title} PDF` });
   const canMarkSent = canCall("recordPurchaseOrderSent");
   return (
     <PrintShell
       title={title}
+      fileName={title}
       back={back}
-      // A board order fits on one page, as OrderlineBOX's does.
-      page={order.type === "board" ? DOCKET_PAGE : undefined}
       actions={
         <>
           {canMarkSent && (
@@ -108,21 +118,12 @@ function PurchaseOrderPrint({ poNo }: { readonly poNo: number }) {
               {order.sends.length > 0 ? "Mark as sent again" : "Mark as sent"}
             </Button>
           )}
-          <PrintButton />
+          {view.download}
+          {view.print}
         </>
       }
     >
-      <SupplierDetails supplierCode={order.supplierCode}>
-        {(supplier, addresses) => (
-          <PurchaseOrderDocument
-            order={order}
-            supplier={supplier}
-            addresses={addresses}
-            company={company}
-            onePage={order.type === "board"}
-          />
-        )}
-      </SupplierDetails>
+      {view.frame}
       {canMarkSent && <MarkSentDialog order={order} open={marking} onOpenChange={setMarking} />}
     </PrintShell>
   );
