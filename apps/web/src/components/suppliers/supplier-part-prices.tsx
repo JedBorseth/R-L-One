@@ -1,5 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { PurchasablePart, ReferenceCode, SupplierPartPrice } from "@rl-one/domain";
+import {
+  HOME_CURRENCY,
+  type PriceCurrency,
+  type PurchasablePart,
+  type ReferenceCode,
+  type SupplierPartPrice,
+} from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   CircleAlertIcon,
@@ -16,6 +22,7 @@ import { EmptyMessage, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { PriceInput } from "@/components/price-input";
 import { PartPicker } from "@/components/purchasing/po-line-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,7 +51,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatDate, formatMoneyIn, formatNumber, price as unitPrice } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import {
   deleteSupplierPartPriceAtom,
   purchasingKey,
@@ -57,7 +65,7 @@ const NUMBER = /^\s*\d+(\.\d+)?\s*$/;
 
 const priceColumns = (
   supplierCode: string,
-  currency: string,
+  currency: PriceCurrency,
   canEdit: boolean,
 ): ReadonlyArray<Column<SupplierPartPrice>> => [
   {
@@ -92,7 +100,9 @@ const priceColumns = (
     header: "Price",
     cell: (p) => (
       <span className="font-medium">
-        {p.price === null ? "—" : `${formatNumber(p.price)} ${currency}`}
+        {p.price === null
+          ? "—"
+          : `${formatMoneyIn(p.price, currency, unitPrice)}${currency.currencyCode === HOME_CURRENCY ? ` ${HOME_CURRENCY}` : ""}`}
         <span className="text-muted-foreground font-normal"> / {p.unitCode}</span>
       </span>
     ),
@@ -127,7 +137,7 @@ export function SupplierPartPrices({
   currency,
 }: {
   readonly supplierCode: string;
-  readonly currency: string;
+  readonly currency: PriceCurrency;
 }) {
   const { canCall } = useAccess();
   const canEdit = canCall("upsertSupplierPartPrice");
@@ -197,7 +207,7 @@ function PriceActions({
 }: {
   readonly supplierCode: string;
   readonly price: SupplierPartPrice;
-  readonly currency: string;
+  readonly currency: PriceCurrency;
 }) {
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const close = (open: boolean) => !open && setDialog(null);
@@ -284,7 +294,7 @@ function PriceForm({
   onDone,
 }: {
   readonly supplierCode: string;
-  readonly currency: string;
+  readonly currency: PriceCurrency;
   readonly price?: SupplierPartPrice;
   readonly onDone: () => void;
 }) {
@@ -353,8 +363,9 @@ function PriceForm({
       {!price && <PartPicker supplierCode={supplierCode} selected={part} onPick={pick} />}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field>
-          <FieldLabel htmlFor={ids.price}>Price ({currency})</FieldLabel>
-          <Input
+          <FieldLabel htmlFor={ids.price}>Price ({currency.currencyCode})</FieldLabel>
+          <PriceInput
+            twin={cadTwin(currency)}
             id={ids.price}
             inputMode="decimal"
             autoComplete="off"

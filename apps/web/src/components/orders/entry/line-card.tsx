@@ -21,6 +21,7 @@ import { LineShipToSelect } from "@/components/orders/delivery-address-select";
 import { ItemOrderingNote } from "@/components/orders/item-ordering-note";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { orderTypeLabel } from "@/components/orders/order-status";
+import { PriceInput } from "@/components/price-input";
 import { increasePctText } from "@/components/quotes/requote-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -45,6 +46,7 @@ import {
   moneyUnit,
 } from "@/lib/format";
 import { countPallets, palletPriceText, readPalletPrice } from "@/lib/pallet-charge";
+import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { orderLinePreviewQuery } from "@/rpc/order-entry";
 import { itemSize, StockItemBadge } from "./item-picker";
@@ -315,7 +317,9 @@ export function LineCard({
           id={`${id}-price`}
           className={CELL_FIELD}
         >
-          <Input
+          <PriceInput
+            twin={shown ? cadTwin(shown) : null}
+            stacked
             id={`${id}-price`}
             inputMode="decimal"
             autoComplete="off"
@@ -351,7 +355,7 @@ export function LineCard({
               !current && "opacity-50",
             )}
           >
-            {shown?.lineValue == null ? "—" : formatMoneyIn(shown.lineValue, shown.currencyCode)}
+            {shown?.lineValue == null ? "—" : formatMoneyIn(shown.lineValue, shown)}
           </output>
         </div>
         <div className={cn(CELL, "col-span-2 min-w-0 text-xs sm:col-span-4 lg:col-span-1")}>
@@ -446,7 +450,7 @@ export function LineCard({
             )}
             {line.priceText !== null && !rolledBack && shown.proposed && (
               <LinkButton onClick={() => change({ priceText: null, acceptBelowMinimum: false })}>
-                Back to {unitPrice(shown.proposed.price, item.priceUnitCode)}
+                Back to {unitPrice(shown.proposed.price, item.priceUnitCode, shown)}
               </LinkButton>
             )}
             {others
@@ -456,7 +460,8 @@ export function LineCard({
                   key={`${o.source}/${o.fromQuantity}/${o.deliverTo?.id}`}
                   onClick={() => change({ priceText: String(o.price), acceptBelowMinimum: false })}
                 >
-                  Use {optionLabel(o).toLowerCase()}: {unitPrice(o.price, item.priceUnitCode)}
+                  Use {optionLabel(o).toLowerCase()}:{" "}
+                  {unitPrice(o.price, item.priceUnitCode, shown)}
                 </LinkButton>
               ))}
             {option?.increase && canEditPrices && (
@@ -469,7 +474,7 @@ export function LineCard({
                 }
               >
                 <Undo2Icon className="size-3" />
-                Roll back to {unitPrice(option.increase.priceBefore, item.priceUnitCode)}
+                Roll back to {unitPrice(option.increase.priceBefore, item.priceUnitCode, shown)}
               </LinkButton>
             )}
           </div>
@@ -509,7 +514,7 @@ export function LineCard({
           <MinimumWarning
             lineValue={shown.orderQuantityValue ?? 0}
             minimum={shown.minimum}
-            currencyCode={shown.currencyCode}
+            currency={shown}
             accepted={line.acceptBelowMinimum}
             onAccept={(acceptBelowMinimum) => change({ acceptBelowMinimum })}
           />
@@ -585,7 +590,7 @@ function LastOrderCell({
     .join(", ");
   const details = `Last ordered ${formatDate(o.orderDate)} on order ${o.orderNo}: ${formatInteger(
     o.quantity,
-  )}${o.price !== null ? ` at ${unitPrice(o.price, unit)}` : ""}${
+  )}${o.price !== null ? ` at ${unitPrice(o.price, unit, o)}` : ""}${
     o.price === null
       ? ""
       : increases
@@ -603,7 +608,7 @@ function LastOrderCell({
       <span aria-hidden className="truncate">
         {formatDate(o.orderDate)}
         {o.price !== null && (
-          <span className="text-muted-foreground"> · {unitPrice(o.price, unit)}</span>
+          <span className="text-muted-foreground"> · {unitPrice(o.price, unit, o)}</span>
         )}
       </span>
       {raised !== null && onUsePrice && priceUnitCode === unit && (
@@ -612,7 +617,7 @@ function LastOrderCell({
           onClick={() => onUsePrice(raised)}
           className="text-brand shrink-0 underline-offset-4 hover:underline"
         >
-          Use {unitPrice(raised, unit)}
+          Use {unitPrice(raised, unit, o)}
         </button>
       )}
     </div>
@@ -643,7 +648,7 @@ function PriceSourceNote({
           <span className="text-muted-foreground">
             {" "}
             · includes {option.increase.name}, was{" "}
-            {unitPrice(option.increase.priceBefore, preview.priceUnitCode)}
+            {unitPrice(option.increase.priceBefore, preview.priceUnitCode, preview)}
           </span>
         )}
       </span>
@@ -694,7 +699,9 @@ function PalletCharge({
           <Label htmlFor={`${id}-pallet`} className="text-xs font-normal">
             Price per pallet ({moneyUnit(currencyCode)})
           </Label>
-          <Input
+          <PriceInput
+            twin={cadTwin(preview)}
+            decimals={2}
             id={`${id}-pallet`}
             inputMode="decimal"
             autoComplete="off"
@@ -708,24 +715,24 @@ function PalletCharge({
           />
         </div>
       ) : (
-        <span>Pallets: {palletPriceText(price, currencyCode)}</span>
+        <span>Pallets: {palletPriceText(price, preview)}</span>
       )}
       {estimate !== null && estimate.pallets !== null && (
         <span className="tabular">
-          About {countPallets(estimate.pallets)}, {formatMoneyIn(estimate.total, currencyCode)}
+          About {countPallets(estimate.pallets)}, {formatMoneyIn(estimate.total, preview)}
         </span>
       )}
       {standard && <span>The standard US$ price per pallet</span>}
       {!standard && rate !== null && palletPriceCad !== null && palletPriceCad > 0 && (
         <span>
-          The item's {formatMoney(palletPriceCad)} CAD is{" "}
-          {formatMoneyIn(preview.palletPrice, currencyCode)} at {rate}
+          The item's {formatMoney(palletPriceCad)} CAD is {formatMoney(preview.palletPrice)}{" "}
+          {currencyCode} at {rate}
         </span>
       )}
       {line.palletText !== null && (
         <LinkButton onClick={() => onChange({ palletText: null })}>
           Back to {standard ? "the standard" : "the item's"} (
-          {palletPriceText(preview.palletPrice, currencyCode)})
+          {palletPriceText(preview.palletPrice, preview)})
         </LinkButton>
       )}
     </fieldset>

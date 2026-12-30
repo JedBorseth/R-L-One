@@ -54,6 +54,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import { formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
 import { uploadAttachmentFile } from "@/rpc/attachments";
 import { customerAtom } from "@/rpc/customers";
@@ -308,6 +309,7 @@ function OrderDetails({
   const navigate = useNavigate();
   const enter = useAtomSet(enterSalesOrderAtom, { mode: "promiseExit" });
   const { customer } = useCustomer(code);
+  const { selling } = useCadRates();
   const overridden =
     useOpenCreditOverride(code, "order", customer?.creditStatus === "on_stop") !== null;
   const addresses = useDeliveryAddresses(code);
@@ -520,7 +522,7 @@ function OrderDetails({
       <LinesEditor
         entry={entry}
         customerCode={code}
-        currencyCode={customer?.currencyCode ?? "CAD"}
+        currency={selling(customer)}
         deliveryAddressId={deliveryAddressId}
         orderDate={orderDate}
         blocked={blockedReason(customer, overridden)}
@@ -699,7 +701,7 @@ function OrderEntered({
               <span className="min-w-40 flex-1 truncate">{line.description}</span>
               <span className="tabular">
                 {formatInteger(line.quantity)} at{" "}
-                {line.price === null ? "no price" : unitPrice(line.price, line.priceUnitCode)}
+                {line.price === null ? "no price" : unitPrice(line.price, line.priceUnitCode, line)}
               </span>
               <span className="tabular">due {formatDate(line.dueOn)}</span>
               <span className="text-muted-foreground">

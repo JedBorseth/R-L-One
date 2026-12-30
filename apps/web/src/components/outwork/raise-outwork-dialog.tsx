@@ -22,7 +22,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { useCadRates } from "@/lib/cad-rates";
 import { formatInteger } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import {
   outsideProcessContractsAtom,
   outsideProcessesAtom,
@@ -124,6 +126,7 @@ function RaiseOutworkForm({
   const raiseStep = useAtomSet(raiseOutworkOrderAtom, { mode: "promiseExit" });
   const raiseLine = useAtomSet(raiseLineOrderAtom, { mode: "promiseExit" });
   const processes = AsyncResult.getOrElse(useAtomValue(outsideProcessesAtom), () => []);
+  const { buying } = useCadRates();
   const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => [])
     .filter((s) => !s.inactive)
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -342,9 +345,21 @@ function RaiseOutworkForm({
           <form.AppField name="quantity">
             {(f) => <f.NumberField label="Quantity" min={0} step="any" />}
           </form.AppField>
-          <form.AppField name="price">
-            {(f) => <f.NumberField label="Price" min={0} step="any" placeholder="0.00" />}
-          </form.AppField>
+          <form.Subscribe selector={(s) => s.values.supplierCode}>
+            {(supplierCode) => (
+              <form.AppField name="price">
+                {(f) => (
+                  <f.NumberField
+                    label="Price"
+                    min={0}
+                    step="any"
+                    placeholder="0.00"
+                    twin={cadTwin(buying(suppliers.find((s) => s.code === supplierCode)))}
+                  />
+                )}
+              </form.AppField>
+            )}
+          </form.Subscribe>
           <form.AppField name="unitCode">
             {(f) => <f.SelectField label="Priced" options={unitOptions} />}
           </form.AppField>

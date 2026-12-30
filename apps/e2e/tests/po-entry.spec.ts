@@ -71,7 +71,13 @@ test("raises a sundry PO on screen, codes its lines and prices them locally", as
   let dialog = page.getByRole("dialog", { name: "Add line" });
   await dialog.getByLabel("Description").fill("ZZ safety gloves");
   await dialog.getByLabel("Quantity").fill("10");
-  await dialog.getByLabel(/^Price/).fill("4");
+  // Its two boxes are linked at the PO's rate: typing in either fills in the other.
+  const price = dialog.getByLabel(/^Price/);
+  const inCad = dialog.getByLabel("The same price in C$");
+  await inCad.fill("6.25");
+  await expect(price).toHaveValue("5.00");
+  await price.fill("4");
+  await expect(inCad).toHaveValue("5.00");
   await dialog.getByLabel("Department").fill("PROD");
   await dialog.getByRole("button", { name: "Add line" }).click();
   await expect(dialog).toBeHidden();
@@ -83,7 +89,7 @@ test("raises a sundry PO on screen, codes its lines and prices them locally", as
     .filter({ hasText: "ZZ safety gloves", hasNotText: "Ask supplier to send the rest" });
   // The nominal defaults to the supplier's default nominal code.
   await expect(row).toContainText("PROD / — / 5100-ZZ");
-  await expect(row).toContainText("$50.00 CAD");
+  await expect(row).toContainText("$40.00 USD ($50.00 CAD)");
 
   await page.getByRole("button", { name: "Actions for line 1" }).click();
   await page.getByRole("menuitem", { name: "Edit" }).click();

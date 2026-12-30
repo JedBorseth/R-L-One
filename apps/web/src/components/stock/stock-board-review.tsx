@@ -4,6 +4,8 @@ import {
   bandPrice,
   boardLineValue,
   boardMsf,
+  HOME_PRICE_CURRENCY,
+  type PriceCurrency,
   type StockBoardLine,
   type StockBoardOrderReview,
   type StockBoardOrderReviewLine,
@@ -34,8 +36,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
-import { formatDate, formatMoney, formatMoneyIn, formatNumber } from "@/lib/format";
+import { formatDate, formatMoneyIn, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { purchasingKey } from "@/rpc/purchasing";
 import {
@@ -147,14 +150,14 @@ export function StockSheetPrice({
   sheets,
   sheetFt2,
   pricePerMsf,
-  currencyCode = "CAD",
+  currency = HOME_PRICE_CURRENCY,
   priceBook,
 }: {
   readonly sheets: number;
   readonly sheetFt2: number;
   readonly pricePerMsf: number | null;
   /** The supplier's currency, which its price is in. */
-  readonly currencyCode?: string | undefined;
+  readonly currency?: PriceCurrency | undefined;
   /** The price book the price came from, when not the supplier's own prices. */
   readonly priceBook?: string | undefined;
 }) {
@@ -168,13 +171,11 @@ export function StockSheetPrice({
   return (
     <span className="grid gap-0.5 text-sm tabular" data-testid="sheet-price">
       <span className="text-muted-foreground text-xs">
-        {formatMoneyIn(pricePerMsf, currencyCode)} / MSF ·{" "}
-        {formatMoneyIn((pricePerMsf * sheetFt2) / 1000, currencyCode)} / sheet
+        {formatMoneyIn(pricePerMsf, currency)} / MSF ·{" "}
+        {formatMoneyIn((pricePerMsf * sheetFt2) / 1000, currency)} / sheet
       </span>
       <span className="font-semibold">
-        {sheets > 0
-          ? formatMoneyIn(boardLineValue(sheets, sheetFt2, pricePerMsf), currencyCode)
-          : "—"}
+        {sheets > 0 ? formatMoneyIn(boardLineValue(sheets, sheetFt2, pricePerMsf), currency) : "—"}
       </span>
       {priceBook && (
         <span className="text-muted-foreground text-xs">From price book {priceBook}</span>
@@ -219,9 +220,10 @@ export function StockBoardSizeSummary({
   readonly review: StockBoardOrderReviewLine | undefined;
   readonly showMoney: boolean;
 }) {
+  const { buying } = useCadRates();
   const u = line.usage;
-  const currencyCode =
-    line.suppliers.find((s) => s.supplierCode === review?.supplierCode)?.currencyCode ?? "CAD";
+  const currency =
+    line.suppliers.find((s) => s.supplierCode === review?.supplierCode) ?? HOME_PRICE_CURRENCY;
   const items: Array<[string, string]> = [
     ["On hand", formatNumber(line.onHand)],
     ["Held for jobs", formatNumber(line.allocated)],
@@ -239,7 +241,15 @@ export function StockBoardSizeSummary({
       ? ([
           [
             "Last price",
-            line.lastPricePerMsf === null ? "—" : `${formatMoney(line.lastPricePerMsf)} / MSF`,
+            line.lastPricePerMsf === null
+              ? "—"
+              : `${formatMoneyIn(
+                  line.lastPricePerMsf,
+                  buying({
+                    currencyCode: line.lastCurrencyCode ?? undefined,
+                    exchangeRate: line.lastExchangeRate,
+                  }),
+                )} / MSF`,
           ],
           [
             "Price tier",
@@ -247,7 +257,7 @@ export function StockBoardSizeSummary({
               ? `${review.tier.index} of ${review.tier.count}${
                   review.tier.pricePerMsf === null
                     ? ""
-                    : ` · ${formatMoneyIn(review.tier.pricePerMsf, currencyCode)} / MSF`
+                    : ` · ${formatMoneyIn(review.tier.pricePerMsf, currency)} / MSF`
                 }`
               : review
                 ? "No price breaks"
@@ -360,7 +370,7 @@ export function StockBoardPoReview({
           <span>
             <span className="font-medium">{po.supplierName}</span>: {po.lines}{" "}
             {po.lines === 1 ? "line" : "lines"}, {formatNumber(po.msf)} MSF in all
-            {po.value === null ? "" : `, ${formatMoneyIn(po.value, po.currencyCode)}`}
+            {po.value === null ? "" : `, ${formatMoneyIn(po.value, po)}`}
           </span>
           {po.notes.map((note) => (
             <span
@@ -644,7 +654,7 @@ function SettingsForm({
                     ? bandPrice(standardOption.bands, standardSheets * line.sheetFt2)
                     : null
                 }
-                currencyCode={standardOption?.currencyCode}
+                currency={standardOption}
                 priceBook={standardOption?.priceBook}
               />
             </div>
@@ -721,7 +731,7 @@ export function StockSheetLineReview({
         {formatNumber(line.msf)} MSF
         {line.pricePerMsf === null
           ? ""
-          : ` at ${formatMoneyIn(line.pricePerMsf, po?.currencyCode ?? "CAD")} / MSF`}
+          : ` at ${formatMoneyIn(line.pricePerMsf, po ?? HOME_PRICE_CURRENCY)} / MSF`}
         {line.tier ? ` · price tier ${line.tier.index} of ${line.tier.count}` : ""}
         {po ? ` · ${formatNumber(po.msf)} MSF on the PO in all` : ""}
       </p>

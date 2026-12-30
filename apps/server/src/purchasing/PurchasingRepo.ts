@@ -1129,6 +1129,7 @@ export class PurchasingRepo extends Context.Service<
         return yield* sql`
             SELECT ${lineColumns}, po.type AS "poType", po.category,
                    po.currency_code AS "currencyCode",
+                   po.exchange_rate::float8 AS "exchangeRate",
                    po.supplier_code AS "supplierCode", s.name AS "supplierName",
                    s.phone AS "supplierPhone", ${expectedOn}::text AS "etaOn",
                    eta.eta_part AS "etaPart", eta.eta_on IS NOT NULL AS "etaSet",

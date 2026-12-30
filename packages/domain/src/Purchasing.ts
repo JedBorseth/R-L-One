@@ -439,6 +439,8 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
   category: PurchaseOrderCategory,
   /** The PO's currency: the line's price and values are in it, bar the `local` ones. */
   currencyCode: Code,
+  /** Canadian dollars per one unit of `currencyCode`; null in Canadian dollars or a PO with no rate. */
+  exchangeRate: Schema.NullOr(Schema.Number),
   supplierCode: Schema.String,
   supplierName: Schema.String,
   /** The supplier's own number, to chase it on; "" for none. */

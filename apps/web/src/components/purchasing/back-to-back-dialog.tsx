@@ -18,6 +18,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DeliveryAddressSelect } from "@/components/orders/delivery-address-select";
+import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -38,8 +39,10 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { todayIso } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { outworkKeys } from "@/rpc/outwork";
@@ -131,6 +134,8 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
   const [customerCode, setCustomerCode] = useState("");
   const [customerPo, setCustomerPo] = useState("");
   const [supplierCode, setSupplierCode] = useState("");
+  const { buying, selling } = useCadRates();
+  const buyIn = buying(suppliers.find((s) => s.code === supplierCode));
   /** The code as it was when the box was last left: the customer whose addresses are offered. */
   const [lookedUp, setLookedUp] = useState("");
   /** Undefined until someone picks: the customer's default delivery address, else the account. */
@@ -143,6 +148,8 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
   const customer = useAtomValue(code ? customerAtom(code) : noCustomer);
   const addresses = useAtomValue(code ? deliveryAddressesAtom(code) : noAddresses);
   const found = code !== null && AsyncResult.isSuccess(customer);
+  /** The order is in the customer's currency, its PO in the supplier's. */
+  const sellIn = selling(AsyncResult.isSuccess(customer) ? customer.value : null);
   const usual = AsyncResult.isSuccess(addresses)
     ? (addresses.value.find((a) => a.isDefault && a.active)?.id ?? null)
     : null;
@@ -403,7 +410,9 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
                     />
                   </td>
                   <td className="py-1 pr-2">
-                    <Input
+                    <PriceInput
+                      twin={cadTwin(sellIn)}
+                      stacked
                       aria-label={`Selling price, line ${n}`}
                       inputMode="decimal"
                       placeholder="On file"
@@ -431,7 +440,9 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
                     />
                   </td>
                   <td className="py-1 pr-2">
-                    <Input
+                    <PriceInput
+                      twin={cadTwin(buyIn)}
+                      stacked
                       aria-label={`Supplier price, line ${n}`}
                       inputMode="decimal"
                       placeholder="On file"

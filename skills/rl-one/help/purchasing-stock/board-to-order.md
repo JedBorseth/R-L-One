@@ -92,7 +92,8 @@ order. Stock sheets promised to another job are not free to this one.
 - The proposal orders exactly the sheets the job needs (quantity ÷ number up), no waste
   allowance. The supplier is the grade's preferred supplier for that sheet size (set in Setup →
   [Board grades](../estimating/board-grades.md)), else the item's board supplier, else the
-  cheapest that sells the grade, compared in Canadian dollars. A supplier's prices and its PO are in its own currency; hints
+  cheapest that sells the grade, compared in Canadian dollars. A supplier's prices and its PO are in its own currency, with the
+  Canadian figure beside a US dollar one and a box for each; hints
   give savings in Canadian dollars, and a cheaper supplier is named only when it is still
   cheaper with its small-order premium.
 - A [laminated](../estimating/add-an-inner-sleeve.md) job whose sleeve board is a mill grade

@@ -3,12 +3,16 @@ import type {
   DespatchDetail,
   FreightLineInput,
   FreightProposalResult,
+  PriceCurrency,
   ProposeDespatchFreightPayload,
 } from "@rl-one/domain";
+import { HOME_CURRENCY } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { invoiceIn } from "@/components/despatch/model";
+import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,8 +25,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
-import { formatMoney } from "@/lib/format";
+import { formatMoneyIn } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
+import { cadTwin } from "@/lib/price-twin";
+import { cn } from "@/lib/utils";
 import { freightDespatchKeys, setDespatchFreightMutation } from "@/rpc/freight";
 import { RlOneClient } from "@/rpc-client";
 
@@ -75,11 +81,14 @@ export function DespatchFreightField({
   value,
   onChange,
   prices,
+  currency,
 }: {
   readonly request: ProposeDespatchFreightPayload;
   readonly value: FreightChoice;
   readonly onChange: (choice: FreightChoice) => void;
   readonly prices: boolean;
+  /** The order's: what the invoice, and so its freight, is in. */
+  readonly currency: PriceCurrency;
 }) {
   const key = JSON.stringify(request);
   const settledKey = useDebounced(key, 300);
@@ -114,7 +123,10 @@ export function DespatchFreightField({
               <p>
                 {proposal.description}
                 {proposal.amount !== null && (
-                  <span className="tabular font-medium"> · {formatMoney(proposal.amount)}</span>
+                  <span className="tabular font-medium">
+                    {" "}
+                    · {formatMoneyIn(proposal.amount, currency)}
+                  </span>
                 )}
               </p>
               {proposal.basis && <p className="text-muted-foreground text-xs">{proposal.basis}</p>}
@@ -168,6 +180,7 @@ export function DespatchFreightField({
         <FreightInputs
           description={value.description}
           amount={value.amount}
+          currency={currency}
           onChange={(description, amount) => onChange({ kind: "custom", description, amount })}
         />
       )}
@@ -178,14 +191,21 @@ export function DespatchFreightField({
 function FreightInputs({
   description,
   amount,
+  currency,
   onChange,
 }: {
   readonly description: string;
   readonly amount: number | undefined;
+  readonly currency: PriceCurrency;
   readonly onChange: (description: string, amount: number | undefined) => void;
 }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
+    <div
+      className={cn(
+        "grid gap-3",
+        currency.currencyCode === HOME_CURRENCY && "sm:grid-cols-[1fr_9rem]",
+      )}
+    >
       <div className="grid gap-1.5">
         <Label htmlFor="freight-description">Freight description</Label>
         <Input
@@ -197,7 +217,9 @@ function FreightInputs({
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="freight-amount">Freight amount</Label>
-        <Input
+        <PriceInput
+          twin={cadTwin(currency)}
+          decimals={2}
           id="freight-amount"
           type="number"
           inputMode="decimal"
@@ -278,6 +300,7 @@ export function DespatchFreightDialog({
         <FreightInputs
           description={description}
           amount={amount}
+          currency={invoiceIn(despatch)}
           onChange={(d, a) => {
             setDescription(d);
             setAmount(a);

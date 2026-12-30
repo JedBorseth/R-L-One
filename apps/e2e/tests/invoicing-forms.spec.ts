@@ -130,7 +130,9 @@ test("a manual invoice for a US dollar order says US dollars, whatever the accou
   await expect(total).toContainText("$500.00");
   await expect(total).toContainText("USD");
   await dialog.getByRole("button", { name: "Create invoice" }).click();
-  await expect(page.getByText(/\$500\.00 USD for ZZ Forms/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/\$500\.00 USD \(\$[\d.]+ CAD\) for ZZ Forms/)).toBeVisible({
+    timeout: 15_000,
+  });
 });
 
 test("a long PO, haulier and description stay on the printed invoice", async ({

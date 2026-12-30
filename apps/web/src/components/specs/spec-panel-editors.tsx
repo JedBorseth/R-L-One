@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { ServerError } from "@/components/estimating/dialog-parts";
 import { type RouteOp, RouteOpsEditor } from "@/components/estimating/route-ops-editor";
+import { PriceInput } from "@/components/price-input";
 import { CadPricesNote } from "@/components/specs/break-price";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,7 +39,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
+import { useCustomerCurrency } from "@/lib/customer-currency";
 import { describeExit } from "@/lib/errors";
+import { foreignTwin } from "@/lib/price-twin";
 import { styleAtom } from "@/rpc/estimating";
 import {
   setSpecChargesMutation,
@@ -97,6 +100,7 @@ function QtyBreaksForm({
   readonly spec: SpecDetail;
   readonly onDone: () => void;
 }) {
+  const currency = useCustomerCurrency(spec.customerCode);
   const save = useAtomSet(setSpecQtyBreaksMutation, { mode: "promiseExit" });
   const showCosts = useAccess().can("costs.view");
   // The breaks as they were when this opened: the server refuses to save over newer ones.
@@ -228,7 +232,9 @@ function QtyBreaksForm({
                   </TableCell>
                 )}
                 <TableCell>
-                  <Input
+                  <PriceInput
+                    twin={foreignTwin(currency)}
+                    stacked
                     inputMode="decimal"
                     className="tabular"
                     aria-label={`Break ${i + 1} price`}
@@ -436,6 +442,7 @@ export function SpecChargesDialog({
 }
 
 function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone: () => void }) {
+  const currency = useCustomerCurrency(spec.customerCode);
   const save = useAtomSet(setSpecChargesMutation, { mode: "promiseExit" });
   const [seen] = useState(spec.revisions.charges);
   const [rows, setRows] = useState<Array<ChargeRow>>(() =>
@@ -566,7 +573,9 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
                   </Select>
                 </TableCell>
                 <TableCell>
-                  <Input
+                  <PriceInput
+                    twin={foreignTwin(currency)}
+                    stacked
                     inputMode="decimal"
                     className="tabular"
                     aria-label={`Charge ${i + 1} price`}
@@ -576,7 +585,9 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
                 </TableCell>
                 {breakQtys.map((q) => (
                   <TableCell key={q}>
-                    <Input
+                    <PriceInput
+                      twin={foreignTwin(currency)}
+                      stacked
                       inputMode="decimal"
                       className="tabular"
                       aria-label={`Charge ${i + 1} at ${q.toLocaleString("en-CA")}`}

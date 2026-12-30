@@ -34,7 +34,9 @@ import {
   WideFormFooter,
   WideFormHeader,
 } from "@/components/wide-form";
+import { useCadRates } from "@/lib/cad-rates";
 import { describeCause } from "@/lib/errors";
+import { cadTwin } from "@/lib/price-twin";
 import {
   buyersAtom,
   createSupplierAtom,
@@ -325,6 +327,7 @@ const SupplierFields = withForm({
     const taxCodes = codeOptions(useAtomValue(taxCodesAtom));
     const buyers = codeOptions(useAtomValue(buyersAtom));
     const AppField = form.AppField;
+    const { buying } = useCadRates();
 
     return (
       <WideFormBody>
@@ -521,15 +524,21 @@ const SupplierFields = withForm({
                   <f.TextField label="Board minimum (MSF)" inputMode="decimal" autoComplete="off" />
                 )}
               </AppField>
-              <AppField name="boardSmallOrderPremium">
-                {(f) => (
-                  <f.TextField
-                    label="Small-order premium ($)"
-                    inputMode="decimal"
-                    autoComplete="off"
-                  />
+              <form.Subscribe selector={(s) => s.values.currencyCode}>
+                {(currencyCode) => (
+                  <AppField name="boardSmallOrderPremium">
+                    {(f) => (
+                      <f.TextField
+                        label="Small-order premium ($)"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        twin={cadTwin(buying({ currencyCode }))}
+                        decimals={2}
+                      />
+                    )}
+                  </AppField>
                 )}
-              </AppField>
+              </form.Subscribe>
               <AppField name="boardTolerancePct">
                 {(f) => (
                   <f.TextField

@@ -3,10 +3,12 @@ import type { PurchaseOrderBookLine } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { PriceInput } from "@/components/price-input";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { dateTime, formatMoney } from "@/lib/format";
+import { useCadRates } from "@/lib/cad-rates";
+import { dateTime, formatMoneyIn } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import {
   purchasingKey,
   setPurchaseOrderLineAcknowledgedAtom,
@@ -77,9 +79,11 @@ export function ExpectedValueInput({
   const set = useAtomSet(setPurchaseOrderLineExpectedValueAtom, { mode: "promiseExit" });
   const stored = line.expectedValue === null ? "" : String(line.expectedValue);
   const [draft, setDraft] = useState(stored);
+  const currency = useCadRates().buying(line);
   useEffect(() => setDraft(stored), [stored]);
 
-  if (!canEdit) return <>{line.expectedValue === null ? "—" : formatMoney(line.expectedValue)}</>;
+  if (!canEdit)
+    return <>{line.expectedValue === null ? "—" : formatMoneyIn(line.expectedValue, currency)}</>;
 
   const save = async () => {
     const trimmed = draft.trim();
@@ -106,7 +110,10 @@ export function ExpectedValueInput({
   };
 
   return (
-    <Input
+    <PriceInput
+      twin={cadTwin(currency)}
+      stacked
+      decimals={2}
       aria-label={`Expected value ${lineName(line)}`}
       inputMode="decimal"
       className="h-8 w-28 text-right tabular-nums compact:w-20 compact:px-2"

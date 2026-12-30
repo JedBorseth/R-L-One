@@ -27,7 +27,7 @@ Admin).
 | Customer part | The customer's own reference for it. |
 | Deliver to | **Default**, or the delivery address (#2 Main depot) for a deliver-to list. |
 | Description, Currency | Of the list. |
-| Bands | Each band's starting quantity and price each. |
+| Bands | Each band's starting quantity and price each, a US dollar one with its CAD figure. |
 | Live | Live lists price orders; inactive ones don't. |
 
 Filters: **Customer code**, and **Include inactive** to show lists that are not live.

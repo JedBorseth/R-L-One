@@ -43,6 +43,8 @@ const LastLineRow = Schema.Struct({
   quantity: Schema.Number,
   priceUnitCode: Schema.String,
   price: Schema.Number,
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
 });
 const decodeLastLines = Schema.decodeUnknownEffect(Schema.Array(LastLineRow));
 
@@ -64,7 +66,8 @@ export const lastOrderOf = Effect.fn("lastOrderOf")(function* (
     SELECT so.customer_code AS "customerCode", l.order_no AS "orderNo", l.line_no AS "lineNo",
            so.order_date::text AS "orderDate", v.version_no AS "versionNo",
            l.quantity::float8 AS quantity, l.price_unit_code AS "priceUnitCode",
-           l.price::float8 AS price
+           l.price::float8 AS price, so.currency_code AS "currencyCode",
+           so.exchange_rate::float8 AS "exchangeRate"
     FROM specs s
     JOIN spec_versions v ON v.spec_id = s.id
     JOIN parts p ON p.spec_version_id = v.id
@@ -86,6 +89,8 @@ export const lastOrderOf = Effect.fn("lastOrderOf")(function* (
     quantity: line.quantity,
     priceUnitCode: line.priceUnitCode,
     price: line.price,
+    currencyCode: line.currencyCode,
+    exchangeRate: line.exchangeRate,
     increasesSince: since?.increases ?? [],
     increasePct: since?.pct ?? 0,
     priceWithIncreases: since === null ? null : roundUnitPrice(line.price * since.factor),

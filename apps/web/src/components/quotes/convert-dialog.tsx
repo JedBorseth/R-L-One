@@ -16,7 +16,7 @@ import {
   sameQuantity,
 } from "@rl-one/domain";
 import {
-  boardMoney,
+  boardMoneyIn,
   coloursText,
   ectOfGradeKey,
   inchesText,
@@ -37,6 +37,7 @@ import { CreditStatusBadge, creditStatusHint } from "@/components/customers/cust
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { DuplicatePoWarning, RequiredPoWarning } from "@/components/orders/po-warnings";
+import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -67,10 +68,12 @@ import {
 } from "@/components/ui/select";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
-import { formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
+import { formatCadIn, formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
 import { useSendForBoardDecision } from "@/lib/order-entry-settings";
-import { palletPriceText } from "@/lib/pallet-charge";
+import { itemPalletPriceText } from "@/lib/pallet-charge";
+import { foreignTwin } from "@/lib/price-twin";
 import { useProposedDueDate } from "@/lib/proposed-due-date";
 import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
 import { cn } from "@/lib/utils";
@@ -163,8 +166,6 @@ const addressText = (a: DeliveryAddress) =>
 
 /** A spec holds at most this many quantity breaks. */
 const MAX_SPEC_BREAKS = 10;
-
-const unitPrice = (v: number | null) => (v === null ? "—" : unitPriceText(v));
 
 /** A money total, or a dash when hidden. */
 const total = (v: number | null) => (v === null ? "—" : formatMoney(v));
@@ -319,6 +320,9 @@ function ConvertForm({
   const orderCurrency = addTo?.currencyCode ?? customer?.currencyCode ?? "CAD";
   /** Billed in another currency: the order takes the quote's C$ prices converted. */
   const usd = orderCurrency !== "CAD";
+  /** The prices in both, at the rate the order takes: its own, or Setup's for a new one. */
+  const currency = useCadRates().selling(addTo ?? customer);
+  const shownPrice = (v: number | null) => formatCadIn(v, currency, unitPriceText);
   const [converted, setConverted] = useState(false);
   // A prospect becomes a customer at its first PO (go-live questionnaire S3): before the order.
   const prospect =
@@ -475,7 +479,7 @@ function ConvertForm({
       onClick={() => setBelowFor(qty)}
     >
       Use quoted break of {formatInteger(below.quantity)}
-      {below.unitPrice === null ? "" : ` (${unitPrice(priced(below.unitPrice))} each)`}
+      {below.unitPrice === null ? "" : ` (${shownPrice(priced(below.unitPrice))} each)`}
     </Button>
   );
 
@@ -911,7 +915,7 @@ function ConvertForm({
                     setOrderQty(String(b.quantity));
                   }}
                 >
-                  {formatInteger(b.quantity)} @ {unitPrice(priced(b.unitPrice))}
+                  {formatInteger(b.quantity)} @ {shownPrice(priced(b.unitPrice))}
                 </Button>
               ))}
             </div>
@@ -952,9 +956,8 @@ function ConvertForm({
           />
           {priceBreak && orderPrice !== null && (
             <p className="text-muted-foreground text-xs sm:col-span-2">
-              Order value about {usd ? "C" : ""}
-              {formatMoney(qty * orderPrice)} at {usd ? "C" : ""}
-              {unitPrice(orderPrice)} each
+              Order value about {formatCadIn(qty * orderPrice, currency)} at{" "}
+              {shownPrice(orderPrice)} each
               {quoted?.exact === undefined &&
                 ` (the ${formatInteger(priceBreak.quantity)} break's price)`}
               .
@@ -1026,7 +1029,9 @@ function ConvertForm({
             {preview.unconfirmedCharges.map((c) => (
               <div key={c.key} className="grid gap-1.5">
                 <Label htmlFor={`${ids.charge}-${c.key}`}>{c.label} ($)</Label>
-                <Input
+                <PriceInput
+                  twin={foreignTwin(currency)}
+                  decimals={2}
                   id={`${ids.charge}-${c.key}`}
                   inputMode="decimal"
                   autoComplete="off"
@@ -1095,7 +1100,7 @@ function ConvertForm({
                         <span className="font-medium">{formatInteger(b.quantity)}</span>
                         <span className="text-muted-foreground">
                           {" "}
-                          @ {unitPrice(priced(b.unitPrice))}
+                          @ {shownPrice(priced(b.unitPrice))}
                         </span>
                       </span>
                       <span className="text-muted-foreground ml-auto text-xs tabular-nums">
@@ -1168,7 +1173,7 @@ function ConvertForm({
                   {quote.copy.palletPrice !== null && (
                     <p className="text-muted-foreground text-xs">
                       The item takes the quote's price per pallet:{" "}
-                      {palletPriceText(quote.copy.palletPrice)}.
+                      {itemPalletPriceText(quote.copy.palletPrice, currency)}.
                     </p>
                   )}
                 </div>
@@ -1507,7 +1512,7 @@ function MissingBoard({
           {custom.stockPartNo
             ? `The quote took it from stock sheet ${custom.stockPartNo}`
             : `It was typed on the quote: ${custom.supplierName || "no supplier"}`}{" "}
-          at {boardMoney(custom.perMSF, custom.currency ?? "CAD")}/MSF.
+          at {boardMoneyIn(custom.perMSF, custom.currency, ctx.settings.fxUSDCAD)}/MSF.
         </span>
       )}
       {canAdd && byEct ? (

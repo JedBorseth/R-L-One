@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { cadTwin } from "@/lib/price-twin";
 import { CheckChip, NumberInput, QuoteForm, QuoteSection, Segmented } from "../fields";
 import { withOptional } from "../types/flags";
 
@@ -159,7 +160,11 @@ export function ExtrasFields({
                     aria-label={`${what} cost`}
                     prefix="$"
                     min={0}
-                    className="w-28"
+                    className={x.currency === "USD" ? undefined : "w-28"}
+                    twin={cadTwin({
+                      currencyCode: x.currency ?? "CAD",
+                      exchangeRate: ctx.settings.fxUSDCAD,
+                    })}
                     value={x.cost}
                     onChange={(cost) => change(i, { cost: cost ?? 0 })}
                   />
@@ -209,7 +214,12 @@ export function ExtrasFields({
                       prefix="$"
                       allowBlank
                       min={0}
-                      className="w-24"
+                      className={x.currency === "USD" ? undefined : "w-24"}
+                      twin={cadTwin({
+                        currencyCode: x.currency ?? "CAD",
+                        exchangeRate: ctx.settings.fxUSDCAD,
+                      })}
+                      decimals={2}
                       placeholder="none"
                       value={x.shipping ?? null}
                       onChange={(v) => say(i, "shipping", v && v > 0 ? v : undefined)}

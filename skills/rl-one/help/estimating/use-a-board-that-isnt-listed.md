@@ -21,7 +21,8 @@ Needs `estimating.edit` (Sales / CSR, Order desk, Quoting, Manager, Admin).
 1. Click **+ Add a board that isn't listed**.
 2. Type the **ECT** and pick the **Wall**, **Flute** and **Liner**.
 3. Pick the **Supplier**. One that isn't in RL One: **Not on file: type the name**.
-4. Type the **Price per MSF** the supplier gave, in CA$ or US$. It is the whole price: include any
+4. Type the **Price per MSF** the supplier gave, in CA$ or US$. Picking US$ gives a box for
+   each: type in either. It is the whole price: include any
    upgrades and set-up.
 5. **Good until** is optional: the last day the price holds.
    **+ Linerboard combination** (optional) records what the mill makes it from: each liner and

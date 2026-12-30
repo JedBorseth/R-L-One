@@ -71,7 +71,7 @@ const dueQty = (c: PalletCollection) => c.creditDue.reduce((sum, due) => sum + d
 /** "3 at $12.00 from invoice 100123", without the price for staff who don't see them. */
 const dueText = (due: PalletCreditDue) =>
   `${qty(due.quantity)}${
-    due.price === null ? "" : ` at ${formatMoneyIn(due.price, due.currencyCode)}`
+    due.price === null ? "" : ` at ${formatMoneyIn(due.price, due)}`
   } from invoice ${due.invoiceNo}`;
 
 /**
@@ -291,14 +291,14 @@ function CreditDue({ collection: c }: { readonly collection: PalletCollection })
       {c.creditDue.map((due, i) => (
         <p key={i}>
           Credit {qty(due.quantity)}
-          {due.price !== null && ` at ${formatMoneyIn(due.price, due.currencyCode)}`} from invoice{" "}
+          {due.price !== null && ` at ${formatMoneyIn(due.price, due)}`} from invoice{" "}
           <InvoiceLink invoiceNo={due.invoiceNo} />
         </p>
       ))}
       {first &&
         first.value !== null &&
         c.creditDue.every((d) => d.currencyCode === first.currencyCode) && (
-          <p className="font-medium">{formatMoneyIn(total, first.currencyCode)} before tax</p>
+          <p className="font-medium">{formatMoneyIn(total, first)} before tax</p>
         )}
       {none > 0 && (
         <p className="text-muted-foreground">

@@ -137,6 +137,7 @@ export class SupplierReturns extends Context.Service<
                r.reason, r.returned_on::text AS "returnedOn",
                g.supplier_advice_no AS "supplierAdviceNo", g.received_on::text AS "receivedOn",
                ${worthOf(sql`r.quantity`)}::float8 AS value, po.currency_code AS "currencyCode",
+               po.exchange_rate::float8 AS "exchangeRate",
                r.billed_quantity::float8 AS "billedQuantity",
                coalesce((SELECT json_agg(json_build_object(
                                   'invoiceId', b.invoice_id, 'invoiceNo', b.invoice_no,

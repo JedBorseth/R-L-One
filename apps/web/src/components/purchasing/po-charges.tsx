@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { PurchaseOrder } from "@rl-one/domain";
+import { HOME_PRICE_CURRENCY } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -10,6 +11,7 @@ import { Panel } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
 import { DataTable } from "@/components/data-table";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { PriceInput } from "@/components/price-input";
 import { round2, rowKey, typedNumber } from "@/components/purchasing/supplier-invoice-parts";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { Button } from "@/components/ui/button";
@@ -30,8 +32,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { formatMoneyIn } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { queryIf } from "@/rpc/allowed";
 import { purchasingKey, setPurchaseOrderChargesAtom } from "@/rpc/purchasing";
 import { landedCostsAtom, supplierChargesAtom } from "@/rpc/supplier-invoices";
@@ -87,14 +91,17 @@ export function PoChargesPanel({ order }: { readonly order: PurchaseOrder }) {
                 description: c.description,
                 invoiceId: c.invoiceId,
                 invoice: c.invoiceId === null ? "" : `on invoice ${c.invoiceNo}`,
-                value: c.value === null ? "" : formatMoneyIn(c.value, order.currencyCode),
+                value: c.value === null ? "" : formatMoneyIn(c.value, order),
               })),
               ...others.map((c) => ({
                 key: `${c.invoiceId}|${c.description}`,
                 description: c.description,
                 invoiceId: c.invoiceId,
                 invoice: `${c.supplierCode} ${c.invoiceNo}`,
-                value: c.value === null ? "No exchange rate" : formatMoneyIn(c.value, "CAD"),
+                value:
+                  c.value === null
+                    ? "No exchange rate"
+                    : formatMoneyIn(c.value, HOME_PRICE_CURRENCY),
               })),
             ]}
             rowKey={(c) => c.key}
@@ -126,8 +133,10 @@ export function PoChargesPanel({ order }: { readonly order: PurchaseOrder }) {
       )}
       {landed && landed.landed !== null && landed.goods !== null && landed.goods > 0 && (
         <p className="text-muted-foreground mt-3 border-t pt-3 text-sm" data-testid="po-landed">
-          Goods received {formatMoneyIn(landed.goods, "CAD")}, landed{" "}
-          <span className="text-foreground font-medium">{formatMoneyIn(landed.landed, "CAD")}</span>
+          Goods received {formatMoneyIn(landed.goods, HOME_PRICE_CURRENCY)}, landed{" "}
+          <span className="text-foreground font-medium">
+            {formatMoneyIn(landed.landed, HOME_PRICE_CURRENCY)}
+          </span>
           {landed.jobNos.length > 0 &&
             `. The charges are shared by value between ${landed.jobNos.length === 1 ? "its job's lines" : `its ${landed.jobNos.length} jobs`}`}
           .
@@ -202,6 +211,7 @@ function ChargesForm({
         })),
   );
   const [rows, setRows] = useState(start);
+  const currency = useCadRates().buying(order);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useDirtyDialog(rows !== start);
@@ -282,7 +292,9 @@ function ChargesForm({
               value={row.description}
               onChange={(e) => set(row.key, { description: e.target.value })}
             />
-            <Input
+            <PriceInput
+              twin={cadTwin(currency)}
+              decimals={2}
               aria-label={`Charge value, ${i + 1}`}
               className="w-28 text-right"
               inputMode="decimal"

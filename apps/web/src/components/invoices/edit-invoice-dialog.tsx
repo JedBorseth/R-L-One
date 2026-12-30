@@ -11,6 +11,7 @@ import { condensedTable } from "@/components/data-table/condensed";
 import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -32,8 +33,9 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
-import { formatMoney, formatNumber, formatRate } from "@/lib/format";
+import { formatMoneyIn, formatNumber, formatRate } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
+import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import {
   chargeItemsAtom,
@@ -311,7 +313,7 @@ function EditInvoiceForm({
     setBusy(false);
     if (Exit.isSuccess(exit)) {
       toast.success(`Invoice ${invoice.invoiceNo} saved`, {
-        description: `Total ${formatMoney(exit.value.total)} ${exit.value.currencyCode}`,
+        description: `Total ${formatMoneyIn(exit.value.total, exit.value)}`,
       });
       onDone();
     } else {
@@ -386,6 +388,7 @@ function EditInvoiceForm({
               if (line.depositInvoiceNo !== null) {
                 return (
                   <DepositRow
+                    currency={invoice}
                     key={line.id}
                     line={line}
                     columns={10 + (someOrders ? 1 : 0) + (invoice.lines.length > 1 ? 1 : 0)}
@@ -454,7 +457,9 @@ function EditInvoiceForm({
                     )}
                   </td>
                   <td>
-                    <Input
+                    <PriceInput
+                      twin={cadTwin(invoice)}
+                      stacked
                       aria-label={`Price, line ${line.lineNo}`}
                       type="number"
                       inputMode="decimal"
@@ -510,7 +515,7 @@ function EditInvoiceForm({
                     />
                   </td>
                   <td className="text-right tabular">
-                    {value === null ? "—" : formatMoney(value.goods)}
+                    {value === null ? "—" : formatMoneyIn(value.goods, invoice)}
                   </td>
                   {someTakeOff && (
                     <td>
@@ -595,7 +600,9 @@ function EditInvoiceForm({
                     />
                   </td>
                   <td>
-                    <Input
+                    <PriceInput
+                      twin={cadTwin(invoice)}
+                      stacked
                       aria-label={`Price, ${name}`}
                       type="number"
                       inputMode="decimal"
@@ -631,7 +638,7 @@ function EditInvoiceForm({
                   </td>
                   <td />
                   <td className="text-right tabular">
-                    {value === null ? "—" : formatMoney(value.goods)}
+                    {value === null ? "—" : formatMoneyIn(value.goods, invoice)}
                   </td>
                   <td>
                     <Button
@@ -667,19 +674,19 @@ function EditInvoiceForm({
         </Button>
       )}
 
-      <dl className="ml-auto grid w-64 gap-1 text-sm">
+      <dl className="ml-auto grid min-w-64 gap-1 text-sm">
         <div className="flex justify-between">
           <dt className="text-muted-foreground">Goods</dt>
-          <dd className="tabular">{formatMoney(totals.goods)}</dd>
+          <dd className="tabular">{formatMoneyIn(totals.goods, invoice)}</dd>
         </div>
         <div className="flex justify-between">
           <dt className="text-muted-foreground">Tax</dt>
-          <dd className="tabular">{formatMoney(totals.tax)}</dd>
+          <dd className="tabular">{formatMoneyIn(totals.tax, invoice)}</dd>
         </div>
         <div className="flex justify-between font-medium">
           <dt>Total</dt>
           <dd className="tabular" data-testid="edit-invoice-total">
-            {formatMoney(totals.goods + totals.tax)} {invoice.currencyCode}
+            {formatMoneyIn(totals.goods + totals.tax, invoice)}
           </dd>
         </div>
       </dl>

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { InvoiceDetail, InvoiceLine, InvoiceSummary } from "@rl-one/domain";
+import type { InvoiceDetail, InvoiceLine, InvoiceSummary, PriceCurrency } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { dateTime, formatDate, formatMoney, formatNumber, formatRate } from "@/lib/format";
+import { dateTime, formatDate, formatMoneyIn, formatNumber, formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { invoiceAtom } from "@/rpc/invoices";
 import { ChangedSinceExportNote } from "./changed-since-export";
@@ -141,7 +141,12 @@ function InvoiceView({
               {credit ? "Credit total" : "Invoice total"}
             </div>
             <div className="mt-1 text-[1.75rem] leading-none font-semibold tracking-[-0.03em]">
-              <SignedMoney value={invoice.total} credit={credit} className="text-foreground" />
+              <SignedMoney
+                value={invoice.total}
+                credit={credit}
+                currency={invoice}
+                className="text-foreground"
+              />
               <span className="text-muted-foreground ml-1.5 text-sm font-medium tracking-normal">
                 {invoice.currencyCode}
               </span>
@@ -240,7 +245,7 @@ function InvoiceView({
             )}
             {invoice.deposit !== null && invoice.depositOrderNo !== null && (
               <Fact label="Deposit">
-                {formatMoney(invoice.deposit.left)} left for{" "}
+                {formatMoneyIn(invoice.deposit.left, invoice)} left for{" "}
                 <OrderLink orderNo={invoice.depositOrderNo}>
                   order {invoice.depositOrderNo}
                 </OrderLink>
@@ -266,7 +271,7 @@ function InvoiceView({
           </p>
         )}
 
-        <Lines lines={invoice.lines} credit={credit} />
+        <Lines lines={invoice.lines} credit={credit} currency={invoice} />
 
         <div className="grid gap-6 sm:grid-cols-2">
           <Timeline invoice={invoice} />
@@ -363,9 +368,11 @@ function BillTo({ invoice }: { readonly invoice: InvoiceDetail }) {
 function Lines({
   lines,
   credit,
+  currency,
 }: {
   readonly lines: ReadonlyArray<InvoiceLine>;
   readonly credit: boolean;
+  readonly currency: PriceCurrency;
 }) {
   const accounts = lines.some((line) => line.incomeAccount !== null);
   return (
@@ -415,6 +422,7 @@ function Lines({
                         price={line.price}
                         unitCode={line.priceUnitCode}
                         charge={line.isCharge}
+                        currency={currency}
                       />
                       <span className="text-muted-foreground ml-1 text-xs">
                         /{line.priceUnitCode}
@@ -426,7 +434,7 @@ function Lines({
                   {taxLabel(line.taxCode, line.taxRatePct)}
                 </td>
                 <td className="px-3 py-2.5 text-right font-medium">
-                  <SignedMoney value={line.goodsValue} credit={credit} />
+                  <SignedMoney value={line.goodsValue} credit={credit} currency={currency} />
                 </td>
                 {accounts && (
                   <td className="px-3 py-2.5">
@@ -489,7 +497,7 @@ function Totals({ invoice }: { readonly invoice: InvoiceDetail }) {
       <SectionTitle>Summary</SectionTitle>
       <dl className="space-y-2 text-sm">
         <Row label="Goods">
-          <SignedMoney value={invoice.goodsTotal} credit={credit} />
+          <SignedMoney value={invoice.goodsTotal} credit={credit} currency={invoice} />
         </Row>
         {taxes.map((t) => (
           <Row
@@ -502,18 +510,18 @@ function Totals({ invoice }: { readonly invoice: InvoiceDetail }) {
                 )}
                 {taxedGoods(t) !== null && (
                   <span className="text-muted-foreground/70 ml-1.5 text-xs">
-                    on {formatMoney(t.goodsValue)}
+                    on {formatMoneyIn(t.goodsValue, invoice)}
                   </span>
                 )}
               </span>
             }
           >
-            <SignedMoney value={t.taxValue} credit={credit} />
+            <SignedMoney value={t.taxValue} credit={credit} currency={invoice} />
           </Row>
         ))}
         {taxes.length > 1 && (
           <Row label="Total tax">
-            <SignedMoney value={invoice.taxTotal} credit={credit} />
+            <SignedMoney value={invoice.taxTotal} credit={credit} currency={invoice} />
           </Row>
         )}
         <div className="border-t pt-2">
@@ -521,6 +529,7 @@ function Totals({ invoice }: { readonly invoice: InvoiceDetail }) {
             <SignedMoney
               value={invoice.total}
               credit={credit}
+              currency={invoice}
               className="text-foreground font-semibold"
             />
           </Row>
@@ -668,7 +677,7 @@ function CreditNotes({
             <Code>{c.invoiceNo}</Code>
             <span className="text-muted-foreground">{formatDate(c.invoiceDate)}</span>
             <span className="ml-auto">
-              <SignedMoney value={c.total} credit />
+              <SignedMoney value={c.total} credit currency={c} />
             </span>
             <InvoiceStatusBadge status={c.status} />
           </button>

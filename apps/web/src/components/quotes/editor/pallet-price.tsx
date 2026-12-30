@@ -1,9 +1,15 @@
-import { type PalletPriceOption, palletsFor, palletTotal } from "@rl-one/domain";
+import {
+  type PalletPriceOption,
+  type PriceCurrency,
+  palletsFor,
+  palletTotal,
+} from "@rl-one/domain";
 import { type CalcResult, intText, perPalletOfResult } from "@rl-one/domain/quoting";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
-import { formatMoney } from "@/lib/format";
+import { formatCadIn, formatMoney } from "@/lib/format";
 import { countPallets } from "@/lib/pallet-charge";
+import { foreignTwin } from "@/lib/price-twin";
 import { NumberInput } from "../fields";
 
 const NONE = "none";
@@ -11,8 +17,8 @@ const FREE = "free";
 const OTHER = "other";
 
 /** "Standard 40 × 48 $12.00": a kept price as the picker offers it. */
-const optionText = (o: PalletPriceOption & { readonly price: number }) =>
-  [o.name, o.size?.trim(), formatMoney(o.price)].filter(Boolean).join(" ");
+const optionText = (o: PalletPriceOption & { readonly price: number }, currency: PriceCurrency) =>
+  [o.name, o.size?.trim(), formatCadIn(o.price, currency)].filter(Boolean).join(" ");
 
 /** What a quote's pallet charge is: the price per pallet and the pallet it is for. */
 export interface PalletCharge {
@@ -27,13 +33,17 @@ export interface PalletCharge {
  */
 export function PalletPriceField({
   options,
+  currency,
   value,
   onChange,
 }: {
   readonly options: ReadonlyArray<PalletPriceOption>;
+  /** What the customer pays in. */
+  readonly currency: PriceCurrency;
   readonly value: PalletCharge;
   readonly onChange: (patch: PalletCharge) => void;
 }) {
+  const twin = foreignTwin(currency);
   const [typing, setTyping] = useState(false);
   const kept = options.filter(
     (o): o is PalletPriceOption & { readonly price: number } => (o.price ?? 0) > 0,
@@ -75,7 +85,7 @@ export function PalletPriceField({
       >
         {kept.map((o) => (
           <option key={o.name} value={`=${o.name}`}>
-            {optionText(o)}
+            {optionText(o, currency)}
           </option>
         ))}
         <option value={FREE}>Free</option>
@@ -98,7 +108,9 @@ export function PalletPriceField({
             prefix="$"
             min={0}
             allowBlank
-            className="w-24"
+            className={twin ? undefined : "w-24"}
+            twin={twin}
+            decimals={2}
             value={price}
             onChange={(p) => onChange({ palletPrice: p, palletSize: value.palletSize })}
           />

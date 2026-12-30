@@ -7,6 +7,7 @@ import { Loader2Icon, PlusIcon, ReceiptTextIcon, Trash2Icon, Undo2Icon } from "l
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { PriceInput } from "@/components/price-input";
 import {
   type ChargeFor,
   ChargeForFields,
@@ -37,8 +38,10 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { formatMoneyIn, formatNumber, label, todayIso } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { purchaseFollowUpsAtom, purchasingKey } from "@/rpc/purchasing";
 import { recordSupplierCreditAtom } from "@/rpc/supplier-invoices";
 import { suppliersAtom } from "@/rpc/suppliers";
@@ -227,6 +230,7 @@ function CreditForm({
   const [internalRef, setInternalRef] = useState("");
   const [lines, setLines] = useState<ReadonlyArray<CreditLine>>(() => [first]);
   /** Null until changed: the supplier's own tax code until then. */
+  const { buying } = useCadRates();
   const [typedTaxes, setTypedTaxes] = useState<ReadonlyArray<TaxRow> | null>(null);
   const taxes = typedTaxes ?? taxRowsFor(supplier?.taxCode);
   const [busy, setBusy] = useState(false);
@@ -238,7 +242,7 @@ function CreditForm({
   );
   const net = round2(lines.reduce((sum, l) => sum + (typedNumber(l.value) || 0), 0));
   const tax = taxTotal(taxes, net, taxCodes);
-  const currency = invoice?.currencyCode ?? supplier?.currencyCode ?? "CAD";
+  const currency = buying(invoice ?? supplier);
   const setLine = (key: number, patch: Partial<CreditLine>) =>
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   /** The follow-up's line, in place of the empty one the form starts with. */
@@ -395,7 +399,9 @@ function CreditForm({
               value={l.description}
               onChange={(e) => setLine(l.key, { description: e.target.value })}
             />
-            <Input
+            <PriceInput
+              twin={cadTwin(currency)}
+              decimals={2}
               aria-label={`Credit value, ${i + 1}`}
               className="w-28 text-right"
               inputMode="decimal"
@@ -442,7 +448,7 @@ function CreditForm({
 
       <div className="grid gap-2">
         <p className="text-sm font-medium">Tax credited</p>
-        <TaxFields rows={taxes} onChange={setTypedTaxes} base={net} />
+        <TaxFields rows={taxes} onChange={setTypedTaxes} base={net} currency={currency} />
       </div>
 
       <p className="text-sm" data-testid="credit-total">

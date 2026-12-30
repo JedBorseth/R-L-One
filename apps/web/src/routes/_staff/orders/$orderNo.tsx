@@ -5,6 +5,7 @@ import {
   type CustomerReturn,
   type CustomerReturnLine,
   type DespatchSummary,
+  HOME_PRICE_CURRENCY,
   type InvoiceStatus,
   type InvoiceSummary,
   isCrossBorder,
@@ -364,11 +365,9 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
     <>
       <div className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:divide-y-0 lg:grid-cols-4 lg:divide-x [&>*]:border-border/70">
         {prices ? (
-          <Figure label="Order value" value={formatMoneyIn(total, order.currencyCode)}>
+          <Figure label="Order value" value={formatMoneyIn(total, order)}>
             {live.length} line{live.length === 1 ? "" : "s"}
-            {chargesValue !== 0 && (
-              <> + {formatMoneyIn(chargesValue, order.currencyCode)} charges</>
-            )}
+            {chargesValue !== 0 && <> + {formatMoneyIn(chargesValue, order)} charges</>}
           </Figure>
         ) : (
           <Figure label="Ordered" value={formatInteger(total)}>
@@ -377,11 +376,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         )}
         <Figure
           label="Outstanding"
-          value={
-            prices
-              ? formatMoneyIn(outstanding, order.currencyCode)
-              : `${formatInteger(outstanding)} pcs`
-          }
+          value={prices ? formatMoneyIn(outstanding, order) : `${formatInteger(outstanding)} pcs`}
         >
           <div className="flex items-center gap-2">
             <ShippedBar shipped={shippedPct * 100} total={100} className="w-20" />
@@ -423,7 +418,9 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         jobs={hasJobs}
         progress={hasJobs && canCall("listOrderLineJobs")}
       />
-      {order.amendments.length > 0 && <AmendmentsPanel amendments={order.amendments} />}
+      {order.amendments.length > 0 && (
+        <AmendmentsPanel order={order} amendments={order.amendments} />
+      )}
       <OrderKits orderNo={order.orderNo} />
       <OutworkPanel
         filter={{ orderNo: order.orderNo }}
@@ -825,8 +822,11 @@ const lineColumns = lineHelper.columns([
       <span className={cn(cellWithNote, "items-end compact:justify-end")}>
         <span>
           {info.getValue() === null ? "" : "$"}
-          <LinePrice price={info.getValue()} unitCode={info.row.original.priceUnitCode} />
-          {info.row.original.currencyCode === "CAD" ? "" : ` ${info.row.original.currencyCode}`}{" "}
+          <LinePrice
+            price={info.getValue()}
+            unitCode={info.row.original.priceUnitCode}
+            currency={info.row.original}
+          />{" "}
           <span className="text-muted-foreground text-xs">
             <UnitLabel code={info.row.original.priceUnitCode} />
           </span>
@@ -845,7 +845,7 @@ const lineColumns = lineHelper.columns([
           info.row.original.status === "cancelled" && "text-muted-foreground line-through",
         )}
       >
-        {formatMoneyIn(info.getValue(), info.row.original.currencyCode)}
+        {formatMoneyIn(info.getValue(), info.row.original)}
       </span>
     ),
     meta: { priority: 1, label: "Value", align: "right" },
@@ -1295,21 +1295,29 @@ const priceOptionLabel = { keep: "price kept", reprice: "re-priced", set: "new p
 /** Every quantity, due date and price change to the lines, newest first. */
 function AmendmentsPanel({
   amendments,
+  order,
 }: {
+  readonly order: SalesOrder;
   readonly amendments: ReadonlyArray<SalesOrderLineAmendment>;
 }) {
   return (
     <Panel title="Line changes" description="Quantity, due date and price amendments, newest first">
       <ul className="divide-border/70 -my-2 divide-y" aria-label="Line changes">
         {amendments.map((a) => (
-          <AmendmentRow key={a.id} amendment={a} />
+          <AmendmentRow key={a.id} amendment={a} order={order} />
         ))}
       </ul>
     </Panel>
   );
 }
 
-function AmendmentRow({ amendment: a }: { readonly amendment: SalesOrderLineAmendment }) {
+function AmendmentRow({
+  amendment: a,
+  order,
+}: {
+  readonly amendment: SalesOrderLineAmendment;
+  readonly order: SalesOrder;
+}) {
   const { unitPrice } = usePriceUnits();
   const changes: Array<string> = [];
   if (a.oldQuantity !== a.newQuantity) {
@@ -1326,8 +1334,8 @@ function AmendmentRow({ amendment: a }: { readonly amendment: SalesOrderLineAmen
   } else {
     changes.push(
       a.oldPrice !== a.newPrice
-        ? `Price ${unitPrice(a.oldPrice, a.priceUnitCode)} → ${unitPrice(a.newPrice, a.priceUnitCode)} (${priceOptionLabel[a.priceOption]})`
-        : `Price kept at ${unitPrice(a.newPrice, a.priceUnitCode)}`,
+        ? `Price ${unitPrice(a.oldPrice, a.priceUnitCode, order)} → ${unitPrice(a.newPrice, a.priceUnitCode, order)} (${priceOptionLabel[a.priceOption]})`
+        : `Price kept at ${unitPrice(a.newPrice, a.priceUnitCode, order)}`,
     );
   }
   const job: Array<string> = [];
@@ -1447,14 +1455,14 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
                 <div className="text-muted-foreground mt-0.5 text-xs">
                   {estimate.pallets === null
                     ? "No quantity per pallet on the item. "
-                    : `${palletSumText(estimate.pallets, estimate.price, order.currencyCode)}. `}
+                    : `${palletSumText(estimate.pallets, estimate.price, order)}. `}
                   Each invoice bills the pallets shipped.
                 </div>
               </div>
               <span className="font-medium tabular">
                 {estimate.total === null
-                  ? palletPriceText(estimate.price, order.currencyCode)
-                  : formatMoneyIn(estimate.total, order.currencyCode)}
+                  ? palletPriceText(estimate.price, order)
+                  : formatMoneyIn(estimate.total, order)}
               </span>
             </li>
           ))}
@@ -1479,9 +1487,7 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
                 </div>
               </div>
               {charge.value !== null && (
-                <span className="font-medium tabular">
-                  {formatMoneyIn(charge.value, order.currencyCode)}
-                </span>
+                <span className="font-medium tabular">{formatMoneyIn(charge.value, order)}</span>
               )}
             </li>
           ))}
@@ -1860,7 +1866,9 @@ const shipmentColumns = (
               : // The rate is null on a Canadian dollar invoice.
                 formatMoneyIn(
                   d.invoiceTotal,
-                  d.invoiceExchangeRate === null ? "CAD" : currencyCode,
+                  d.invoiceExchangeRate === null
+                    ? HOME_PRICE_CURRENCY
+                    : { currencyCode, exchangeRate: d.invoiceExchangeRate },
                 ),
           sort: (d: DespatchSummary) => d.invoiceTotal,
           numeric: true,
@@ -1893,9 +1901,7 @@ const invoiceColumns: ReadonlyArray<Column<InvoiceSummary>> = [
   { header: "Date", cell: (i) => formatDate(i.invoiceDate), sort: (i) => i.invoiceDate },
   {
     header: "Total",
-    cell: (i) => (
-      <span className="font-medium">{formatMoneyIn(signedTotal(i), i.currencyCode)}</span>
-    ),
+    cell: (i) => <span className="font-medium">{formatMoneyIn(signedTotal(i), i)}</span>,
     sort: (i) => signedTotal(i),
     numeric: true,
   },

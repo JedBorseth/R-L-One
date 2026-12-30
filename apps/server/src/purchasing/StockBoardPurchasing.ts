@@ -94,6 +94,8 @@ const PartRow = Schema.Struct({
   lastSupplierCode: Schema.NullOr(Schema.String),
   lastOrderedOn: Schema.NullOr(Schema.String),
   lastPricePerMsf: Schema.NullOr(Schema.Number),
+  lastCurrencyCode: Schema.NullOr(Schema.String),
+  lastExchangeRate: Schema.NullOr(Schema.Number),
   used4: Schema.Number,
   used13: Schema.Number,
   used52: Schema.Number,
@@ -238,6 +240,8 @@ export class StockBoardPurchasing extends Context.Service<
                  last.supplier_code AS "lastSupplierCode",
                  last.order_date::text AS "lastOrderedOn",
                  last.price_per_msf AS "lastPricePerMsf",
+                 last.currency_code AS "lastCurrencyCode",
+                 last.exchange_rate AS "lastExchangeRate",
                  u.used4::float8 AS used4, u.used13::float8 AS used13,
                  u.used52::float8 AS used52,
                  p.cover_weeks::float8 AS "ownCoverWeeks",
@@ -255,6 +259,10 @@ export class StockBoardPurchasing extends Context.Service<
             SELECT (array_agg(po.supplier_code
                       ORDER BY po.order_date DESC, po.po_no DESC, ol.id DESC))[1] AS supplier_code,
                    max(po.order_date) AS order_date,
+                   (array_agg(po.currency_code
+                      ORDER BY po.order_date DESC, po.po_no DESC, ol.id DESC))[1] AS currency_code,
+                   (array_agg(po.exchange_rate::float8
+                      ORDER BY po.order_date DESC, po.po_no DESC, ol.id DESC))[1] AS exchange_rate,
                    (array_agg(CASE WHEN ol.price_basis = 'per_msf' THEN ol.price::float8 END
                       ORDER BY po.order_date DESC, po.po_no DESC, ol.id DESC))[1] AS price_per_msf
             FROM purchase_order_lines ol JOIN purchase_orders po ON po.po_no = ol.po_no
@@ -402,6 +410,8 @@ export class StockBoardPurchasing extends Context.Service<
             supplierCode: chosen?.terms.supplierCode ?? null,
             lastOrderedOn: (p.lastOrderedOn as IsoDate | null) ?? null,
             lastPricePerMsf: p.lastPricePerMsf,
+            lastCurrencyCode: p.lastCurrencyCode,
+            lastExchangeRate: p.lastExchangeRate,
             usage: { ...usage, weeklySheets, weeksOfCover: weeksOfCover(available, weeklySheets) },
             ownCoverWeeks: p.ownCoverWeeks,
             ownMaxCoverWeeks: p.ownMaxCoverWeeks,
@@ -558,7 +568,11 @@ export class StockBoardPurchasing extends Context.Service<
             return yield* new NotFound({ entity: "Board sheet size", key: String(id) });
         }
         const codes = [...new Set(input.lines.map((l) => l.supplierCode))];
-        const terms = yield* supplierTerms(codes);
+        const rates = yield* buyingRates(sql);
+        const terms = (yield* supplierTerms(codes)).map((t) => ({
+          ...t,
+          ...(onPo ? onPo.currency : rates(t.currencyCode ?? "CAD")),
+        }));
         for (const code of codes) {
           if (!terms.some((t) => t.supplierCode === code)) {
             return yield* new NotFound({ entity: "Supplier", key: code });

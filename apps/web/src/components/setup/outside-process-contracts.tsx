@@ -7,6 +7,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { SupplierLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
+import { PriceInput } from "@/components/price-input";
 import { ErrorMessage, QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -20,8 +21,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
+import { useCadRates, useSupplierCurrency } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
-import { formatMoney } from "@/lib/format";
+import { formatMoneyIn } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
+import { cn } from "@/lib/utils";
 import {
   contractsKey,
   deleteContractAtom,
@@ -68,6 +72,7 @@ export function OutsideProcessContracts() {
   const { canCall } = useAccess();
   const canEdit = canCall("upsertOutsideProcessContract");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const { buying } = useCadRates();
   const remove = useAtomSet(deleteContractAtom, { mode: "promiseExit" });
   const [error, setError] = useState<string | null>(null);
   const edit = (c: OutsideProcessContract) =>
@@ -105,9 +110,7 @@ export function OutsideProcessContracts() {
       header: "Cost",
       numeric: true,
       cell: (c) =>
-        c.cost === null
-          ? "—"
-          : `${formatMoney(c.cost)}${c.currencyCode !== "CAD" ? ` ${c.currencyCode}` : ""} per ${c.unitCode}`,
+        c.cost === null ? "—" : `${formatMoneyIn(c.cost, buying(c))} per ${c.unitCode}`,
     },
     { header: "Blanket PO", cell: (c) => c.blanketPo || "—", sort: (c) => c.blanketPo },
     {
@@ -182,6 +185,7 @@ function ContractForm({
     .filter((s) => !s.inactive)
     .sort((a, b) => a.name.localeCompare(b.name));
   const [error, setError] = useState<string | null>(null);
+  const costIn = useSupplierCurrency(draft.supplierCode);
   const [saved, setSaved] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
@@ -251,9 +255,10 @@ function ContractForm({
             </SelectContent>
           </Select>
         </div>
-        <div className="grid gap-2 sm:w-28">
+        <div className={cn("grid gap-2", costIn.currencyCode === "CAD" ? "sm:w-28" : "sm:w-60")}>
           <Label htmlFor="contract-cost">Cost</Label>
-          <Input
+          <PriceInput
+            twin={cadTwin(costIn)}
             id="contract-cost"
             inputMode="decimal"
             value={draft.cost}

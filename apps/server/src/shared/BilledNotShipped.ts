@@ -14,7 +14,7 @@ import { IS_LOT_UNIT, KEPT_QTY } from "./LineValue.ts";
  */
 export const BILLED_NOT_SHIPPED = `
   SELECT 'goods' AS kind, sol.order_no, sol.line_no, i.customer_code, b.description,
-         i.invoice_no, i.status, i.invoice_date, i.currency_code, b.id AS invoice_line_id,
+         i.invoice_no, i.status, i.invoice_date, i.currency_code, i.exchange_rate, b.id AS invoice_line_id,
          least(b.room, b.left_over - b.above) AS quantity,
          round(b.goods_value * least(b.room, b.left_over - b.above) / b.quantity, 2) AS goods
   FROM (
@@ -38,7 +38,7 @@ export const BILLED_NOT_SHIPPED = `
   WHERE b.room > 0 AND b.left_over > b.above AND b.goods_value > 0
   UNION ALL
   SELECT 'deposit', d.deposit_order_no, NULL, d.customer_code, dl.description,
-         d.invoice_no, d.status, d.invoice_date, d.currency_code, dl.id, NULL, ${DEPOSIT_LEFT("d")}
+         d.invoice_no, d.status, d.invoice_date, d.currency_code, d.exchange_rate, dl.id, NULL, ${DEPOSIT_LEFT("d")}
   FROM invoices d
   JOIN sales_orders so ON so.order_no = d.deposit_order_no
   JOIN invoice_lines dl ON dl.invoice_id = d.id AND dl.line_no = 1

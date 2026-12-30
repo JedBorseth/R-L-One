@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { LineShipToSelect } from "@/components/orders/delivery-address-select";
+import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -22,6 +23,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { moneyUnit } from "@/lib/format";
 import { readPalletPrice } from "@/lib/pallet-charge";
+import { cadTwin } from "@/lib/price-twin";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey, updateOrderLineAtom } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
@@ -177,7 +179,9 @@ function DetailsForm({
       {canPrice && (
         <div className="grid gap-2">
           <Label htmlFor={`${id}-pallet`}>Price per pallet ({moneyUnit(line.currencyCode)})</Label>
-          <Input
+          <PriceInput
+            twin={cadTwin(line)}
+            decimals={2}
             id={`${id}-pallet`}
             value={palletText}
             inputMode="decimal"

@@ -1194,6 +1194,7 @@ export function CreateDespatchBody({
               return (
                 <DespatchFreightField
                   prices={canDo("prices.view")}
+                  currency={first}
                   value={freight}
                   onChange={setFreight}
                   request={{
@@ -1304,7 +1305,7 @@ export function CreateDespatchBody({
                   <p className="font-medium">
                     This also raises the invoice
                     {priced && value > 0
-                      ? ` (about ${formatMoneyIn(value, rows[0]!.currencyCode)} before tax)`
+                      ? ` (about ${formatMoneyIn(value, rows[0]!)} before tax)`
                       : ""}
                     .
                   </p>

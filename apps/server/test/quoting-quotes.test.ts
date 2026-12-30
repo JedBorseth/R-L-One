@@ -640,6 +640,23 @@ layer(TestLayer)("quote RPCs", (it) => {
         const shopfloor = withRoles(["shopfloor"]);
         expect((yield* rpc.getQuotingSetup().pipe(as(shopfloor))).fx).toBeNull();
         expect((yield* rpc.latestFxRate().pipe(as(shopfloor)))?.rate).toBe(1.44);
+        // Setup's buying rate, as the bank's is over a week old; none of it for the shop floor.
+        yield* sql`UPDATE fx_rates SET rate_date = current_date - 30`;
+        const now = (yield* rpc.getQuotingSetup()).settings;
+        expect(yield* rpc.getExchangeRates()).toMatchObject({
+          buying: now.fxUSDCAD,
+          selling: now.usdSell,
+          usdPalletPrice: null,
+        });
+        yield* rpc.updateQuotingSettings({ settings: { usdPalletPrice: 15 } });
+        expect((yield* rpc.getExchangeRates()).usdPalletPrice).toBe(15);
+        yield* sql`UPDATE fx_rates SET rate_date = current_date`;
+        expect((yield* rpc.getExchangeRates()).buying).toBe(1.44);
+        expect(yield* rpc.getExchangeRates().pipe(as(shopfloor))).toMatchObject({
+          buying: null,
+          selling: null,
+          usdPalletPrice: null,
+        });
         expect((yield* rpc.getQuotingSetup().pipe(as(withRoles(["estimating"])))).fx?.rate).toBe(
           1.44,
         );

@@ -713,6 +713,7 @@ export function DiecutForm(props: BoxFormProps) {
             onChange={(number) => set({ die: { ...inputs.die, number } })}
           />
           <NumberInput
+            toCustomer
             label="New die (one-time)"
             className={span(3)}
             prefix="$"

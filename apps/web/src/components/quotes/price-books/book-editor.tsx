@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { useReportEditing } from "@/lib/editing";
 import { formatDate } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { priceBookImpactAtom, priceBookKeys, upsertPriceBookAtom } from "@/rpc/price-books";
 import { suppliersAtom } from "@/rpc/suppliers";
 import { AddersTable } from "./adders-table";
@@ -124,6 +125,11 @@ export function BookEditor({
     setWaiting(prices);
     setDraft(waitingDraft(book, prices));
   };
+  // One object while the rate stands, so the grid's rows don't draw again on every keystroke.
+  const twin = useMemo(
+    () => cadTwin({ currencyCode: draft.currency, exchangeRate: fx }),
+    [draft.currency, fx],
+  );
   const dirty = useMemo(() => JSON.stringify(draft) !== baseJson, [draft, baseJson]);
   useReportEditing(dirty && !readOnly);
   const newer = waiting === null && book.updatedAt.getTime() > base.updatedAt.getTime();
@@ -435,6 +441,7 @@ export function BookEditor({
               <PriceGrid
                 body={draft.body}
                 currency={draft.currency}
+                twin={twin}
                 onEditGrade={editGrade}
                 onRemoveGrade={removeGrade}
                 markedGrade={markedGrade}
@@ -458,14 +465,14 @@ export function BookEditor({
             description={`${draft.currency} per MSF unless marked`}
           >
             <ReadOnlyArea readOnly={readOnly}>
-              <AddersTable body={draft.body} currency={draft.currency} edit={edit} />
+              <AddersTable body={draft.body} currency={draft.currency} twin={twin} edit={edit} />
             </ReadOnlyArea>
           </Panel>
         </TabsContent>
         <TabsContent value="rules">
           <Panel title="Tiers, surcharges and set-up">
             <ReadOnlyArea readOnly={readOnly}>
-              <RulesEditor body={draft.body} currency={draft.currency} edit={edit} />
+              <RulesEditor body={draft.body} currency={draft.currency} twin={twin} edit={edit} />
             </ReadOnlyArea>
           </Panel>
         </TabsContent>

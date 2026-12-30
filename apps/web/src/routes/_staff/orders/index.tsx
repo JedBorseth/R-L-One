@@ -498,16 +498,14 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("orderValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
-    cell: (info) => formatMoneyIn(info.getValue(), info.row.original.currencyCode),
+    cell: (info) => formatMoneyIn(info.getValue(), info.row.original),
     meta: { priority: 2, label: "Value", align: "right" },
   }),
   columnHelper.accessor("outstandingValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Outstanding" />,
     cell: (info) =>
       (info.getValue() ?? 0) > 0 ? (
-        <span className="font-medium">
-          {formatMoneyIn(info.getValue(), info.row.original.currencyCode)}
-        </span>
+        <span className="font-medium">{formatMoneyIn(info.getValue(), info.row.original)}</span>
       ) : (
         <span className="text-muted-foreground/50">—</span>
       ),

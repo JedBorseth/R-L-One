@@ -3,6 +3,7 @@ import type { SpecDetail } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { useState } from "react";
 import { toast } from "sonner";
+import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,9 +13,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { useCustomerCurrency } from "@/lib/customer-currency";
 import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
+import { foreignTwin } from "@/lib/price-twin";
 import { setSpecMinOrderValuesMutation, specsKey } from "@/rpc/specs";
 
 const valuesOf = (spec: SpecDetail) =>
@@ -39,6 +41,7 @@ export function MinOrderDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
+  const currency = useCustomerCurrency(spec.customerCode);
   const save = useAtomSet(setSpecMinOrderValuesMutation, { mode: "promiseExit" });
   const [values, setValues] = useState(() => valuesOf(spec));
   const [pending, setPending] = useState(false);
@@ -93,7 +96,9 @@ export function MinOrderDialog({
           {spec.qtyBreaks.map((b) => (
             <div key={b.seq} className="flex items-center justify-between gap-4 text-sm">
               <span className="font-medium">{formatInteger(b.quantity)}+</span>
-              <Input
+              <PriceInput
+                twin={foreignTwin(currency)}
+                decimals={2}
                 aria-label={`Minimum order value at ${formatInteger(b.quantity)}`}
                 inputMode="decimal"
                 className="w-36 text-right"

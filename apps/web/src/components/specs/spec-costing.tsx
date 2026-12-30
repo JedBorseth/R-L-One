@@ -17,6 +17,7 @@ import { Panel } from "@/components/app/page";
 import { withBreakGp, withBreakValue, withoutBreak } from "@/components/quotes/editor/breaks";
 import { ExtrasFields } from "@/components/quotes/editor/extras-fields";
 import { PricePanel, type RememberedColumns } from "@/components/quotes/editor/price-panel";
+import { CustomerCurrency } from "@/components/quotes/fields";
 import { PriceTable } from "@/components/quotes/price-table";
 import { QUOTE_TYPE_UI } from "@/components/quotes/types";
 import { useQuotingContext } from "@/components/quotes/use-quoting";
@@ -30,6 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
+import { useCustomerCurrency } from "@/lib/customer-currency";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { costSpecMutation, specCostingQuery, specsKey } from "@/rpc/specs";
@@ -92,6 +94,7 @@ function CostingDialog({
 }) {
   const ctx = useQuotingContext();
   const { can } = useAccess();
+  const currency = useCustomerCurrency(spec.customerCode);
   const [fresh, setFresh] = useState(false);
   const freshResult = useAtomValue(specCostingQuery(spec.specNo, spec.versionNo, true));
   const [inputs, setInputs] = useState<BaseInputs>(initial.inputs as BaseInputs);
@@ -167,7 +170,9 @@ function CostingDialog({
         <div className="grid gap-4">
           <div className="grid min-w-0 items-start gap-x-6 gap-y-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
             <div className="grid min-w-0 gap-4">
-              <Form {...form} />
+              <CustomerCurrency value={currency}>
+                <Form {...form} />
+              </CustomerCurrency>
               <ExtrasFields quoteType={quoteType} {...form} />
               {Shipping && <Shipping {...form} />}
               {StockSheets && <StockSheets {...form} />}
@@ -185,6 +190,7 @@ function CostingDialog({
               showPrices={can("prices.view")}
               showCosts={can("costs.view")}
               showMargins={can("margins.view")}
+              currency={currency}
               remembered={remembered}
               startAt={(mode) => startingColumns(mode, DEFAULT_QTY_COLUMNS, ctx).values}
               onColumnsChange={(columns) => setInputs({ ...inputs, columns })}

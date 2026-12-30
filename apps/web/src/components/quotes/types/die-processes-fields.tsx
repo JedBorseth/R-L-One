@@ -134,6 +134,7 @@ export function DieProcessesFields({
                 onChange={(number) => change(i, { ...p, die: { ...p.die, number } })}
               />
               <NumberInput
+                toCustomer
                 aria-label={`${what} new die`}
                 label="Its new die"
                 prefix="$"

@@ -54,7 +54,7 @@ Under the header are the item's tabs: **Details**, **Order history**, **Jobs**, 
   **Edit** and **Minimums**, at any status ([Set prices](set-item-prices.md)). Under it, the last order and any
   price increases since.
 - **Price history** (only when the item has one): the prices the item was given at on each
-  date and quantity, newest first, with the price per unit (a USD price stays in USD), the
+  date and quantity, newest first, with the price per unit (a USD price with its CAD figure beside it), the
   increase applied that day, and where it came from: a quote sent from RL One, a customer price
   increase (its price letter) once it takes effect, or RL's old Excel quote letters. Nobody types
   them in. Undoing an increase takes its prices out again. Above it, **Last priced** gives the latest date and the customer's price increases

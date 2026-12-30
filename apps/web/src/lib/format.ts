@@ -4,7 +4,14 @@
  * out ("Dec 11, 2026", `formatLongDate`) only where a heading or letter reads better for it.
  */
 
-import { businessDate, businessFormat, dateText, inchesText } from "@rl-one/domain";
+import {
+  businessDate,
+  businessFormat,
+  dateText,
+  HOME_CURRENCY,
+  inchesText,
+  type PriceCurrency,
+} from "@rl-one/domain";
 
 const currency = new Intl.NumberFormat("en-CA", {
   style: "currency",
@@ -44,13 +51,74 @@ const percent = new Intl.NumberFormat("en-CA", { style: "percent", maximumFracti
 export const formatMoney = (value: number | null | undefined) =>
   value == null ? dash : currency.format(value);
 /**
- * Money of an order or invoice: as `formatMoney` in Canadian dollars, else followed by its
- * currency ("$1,234.50 USD"), so a US dollar figure is never read as a Canadian one.
+ * The Canadian figure beside one in another currency, " ($1,703.61 CAD)"; "" for a figure that
+ * is in Canadian dollars already, or with no rate to convert at.
  */
-export const formatMoneyIn = (value: number | null | undefined, currencyCode: string) =>
-  value == null || currencyCode === "CAD"
+export const besideInCad = (
+  value: number | null | undefined,
+  { currencyCode, exchangeRate }: PriceCurrency,
+  show: (value: number) => string = formatMoney,
+) =>
+  value == null || currencyCode === HOME_CURRENCY || !exchangeRate
+    ? ""
+    : ` (${show(value * exchangeRate)} ${HOME_CURRENCY})`;
+/**
+ * Money of an order, invoice or PO: as `formatMoney` in Canadian dollars, else with its currency
+ * and what it comes to in Canadian ("$1,234.50 USD ($1,703.61 CAD)"). Staff always see both. The
+ * rate is the document's own; `useCadRates` gives today's for a price that has none. `show` writes
+ * the figures another way: `money` in a table, `price` for a unit price.
+ */
+export const formatMoneyIn = (
+  value: number | null | undefined,
+  inCurrency: PriceCurrency,
+  show: (value: number) => string = formatMoney,
+) =>
+  value == null
+    ? dash
+    : inCurrency.currencyCode === HOME_CURRENCY
+      ? show(value)
+      : `${show(value)} ${inCurrency.currencyCode}${besideInCad(value, inCurrency, show)}`;
+/**
+ * The other way round: a Canadian figure, kept as that, with what it is in the customer's
+ * currency beside it ("$1.380 ($1.000 USD)"). Alone when that is Canadian too.
+ */
+export const formatCadIn = (
+  value: number | null | undefined,
+  { currencyCode, exchangeRate }: PriceCurrency,
+  show: (value: number) => string = formatMoney,
+) =>
+  value == null
+    ? dash
+    : currencyCode === HOME_CURRENCY || !exchangeRate
+      ? show(value)
+      : `${show(value)} (${show(value / exchangeRate)} ${currencyCode})`;
+/**
+ * A total of documents, each at its own rate, so its Canadian figure is added up beside it:
+ * "$1,234.50 USD ($1,703.61 CAD)"; without it when one had no rate (`cad` null).
+ */
+export const formatTotalIn = (value: number, currencyCode: string, cad: number | null) =>
+  currencyCode === HOME_CURRENCY
     ? formatMoney(value)
-    : `${currency.format(value)} ${currencyCode}`;
+    : `${formatMoney(value)} ${currencyCode}${cad === null ? "" : ` (${formatMoney(cad)} ${HOME_CURRENCY})`}`;
+/**
+ * What documents come to, one figure for each currency, Canadian first ("$500.00 + $200.00 USD
+ * ($276.00 CAD)"): dollars of two currencies never add up.
+ */
+export const formatTotals = (rows: ReadonlyArray<PriceCurrency & { readonly value: number }>) => {
+  const totals = new Map<string, { value: number; cad: number | null }>();
+  for (const r of rows) {
+    const t = totals.get(r.currencyCode) ?? { value: 0, cad: 0 };
+    totals.set(r.currencyCode, {
+      value: t.value + r.value,
+      cad: t.cad === null || r.exchangeRate === null ? null : t.cad + r.value * r.exchangeRate,
+    });
+  }
+  const order = (code: string) => (code === HOME_CURRENCY ? "" : code);
+  return [...totals]
+    .sort(([a], [b]) => order(a).localeCompare(order(b)))
+    .map(([code, t]) => formatTotalIn(t.value, code, t.cad))
+    .join(" + ");
+};
 /** What a price box is in: "$", or "$ USD" for a supplier or customer not on Canadian dollars. */
 export const moneyUnit = (currencyCode: string | undefined) =>
   currencyCode === undefined || currencyCode === "CAD" ? "$" : `$ ${currencyCode}`;

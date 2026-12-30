@@ -116,7 +116,7 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
   {
     header: "Value",
     priority: 2,
-    cell: (l) => formatMoneyIn(l.lineValue, l.currencyCode),
+    cell: (l) => formatMoneyIn(l.lineValue, l),
     numeric: true,
     // In Canadian dollars, so that US$ lines fall where they belong.
     sort: (l) => (l.lineValue === null ? null : l.lineValue * (l.exchangeRate ?? 1)),

@@ -3,6 +3,7 @@ import type { SpecDetail } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,10 +13,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useCustomerCurrency, useStandardUsdPallet } from "@/lib/customer-currency";
 import { describeExit } from "@/lib/errors";
+import { formatMoney } from "@/lib/format";
 import { readPalletPrice } from "@/lib/pallet-charge";
+import { foreignTwin } from "@/lib/price-twin";
 import { setSpecPalletPriceMutation, specsKey } from "@/rpc/specs";
 
 /**
@@ -55,6 +58,8 @@ function PalletPriceForm({
   readonly onDone: () => void;
 }) {
   const id = useId();
+  const currency = useCustomerCurrency(spec.customerCode);
+  const standard = useStandardUsdPallet(currency);
   const save = useAtomSet(setSpecPalletPriceMutation, { mode: "promiseExit" });
   const [text, setText] = useState(spec.palletPrice === null ? "" : String(spec.palletPrice));
   const [pending, setPending] = useState(false);
@@ -87,7 +92,9 @@ function PalletPriceForm({
     >
       <div className="grid gap-2">
         <Label htmlFor={id}>Price per pallet ($)</Label>
-        <Input
+        <PriceInput
+          twin={standard === null ? foreignTwin(currency) : null}
+          decimals={2}
           id={id}
           inputMode="decimal"
           autoComplete="off"
@@ -98,6 +105,8 @@ function PalletPriceForm({
         />
         <p className="text-muted-foreground text-xs">
           0 for free pallets. Blank for no pallet charge.
+          {standard !== null &&
+            ` A US$ order charges the standard ${formatMoney(standard)} USD a pallet instead.`}
         </p>
       </div>
       {error && <p className="text-critical-ink text-sm">{error}</p>}

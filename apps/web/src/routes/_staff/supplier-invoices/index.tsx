@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { date, formatInteger, formatMoneyIn } from "@/lib/format";
+import { date, formatInteger, formatMoneyIn, formatTotalIn } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import {
   type PurchaseInvoicesFilter,
@@ -113,26 +113,26 @@ const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
   {
     header: "Before tax",
     priority: 2,
-    cell: (i) => formatMoneyIn(i.total, i.currencyCode),
+    cell: (i) => formatMoneyIn(i.total, i),
     numeric: true,
     sort: (i) => i.total,
   },
   {
     header: "Tax",
     priority: 2,
-    cell: (i) => formatMoneyIn(i.tax, i.currencyCode),
+    cell: (i) => formatMoneyIn(i.tax, i),
     numeric: true,
     sort: (i) => i.tax,
   },
   {
     header: "Total",
-    cell: (i) => formatMoneyIn(i.payable, i.currencyCode),
+    cell: (i) => formatMoneyIn(i.payable, i),
     numeric: true,
     sort: (i) => i.payable,
   },
   {
     header: "Variance",
-    cell: (i) => (Math.abs(i.variance) >= 0.005 ? formatMoneyIn(i.variance, i.currencyCode) : ""),
+    cell: (i) => (Math.abs(i.variance) >= 0.005 ? formatMoneyIn(i.variance, i) : ""),
     numeric: true,
     sort: (i) => i.variance,
   },
@@ -379,7 +379,7 @@ function InvoiceTotals({ filter }: { readonly filter: PurchaseInvoicesFilter }) 
         <>
           :{" "}
           <span className="text-foreground font-medium tabular-nums">
-            {totals.map((t) => formatMoneyIn(t.total, t.currencyCode)).join(" + ")}
+            {totals.map((t) => formatTotalIn(t.total, t.currencyCode, t.homeTotal)).join(" + ")}
           </span>
         </>
       )}

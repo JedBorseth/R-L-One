@@ -1,8 +1,10 @@
 import type {
   DespatchableLine,
   DespatchStatus,
+  DespatchSummary,
   DraftDespatchStatus,
   InvoiceStatus,
+  PriceCurrency,
   SalesOrderLine,
 } from "@rl-one/domain";
 import type { Tone } from "@/components/app/page";
@@ -20,6 +22,11 @@ export const dueBucketLabels: Record<DueBucket, string> = {
 /** Whether the customer of `line` is on stop with no credit override: shipping is refused. */
 export const isStopped = (line: Pick<DespatchableLine, "creditStatus" | "stopOverriddenBy">) =>
   line.creditStatus === "on_stop" && line.stopOverriddenBy == null;
+
+/** The currency of a despatch's invoice, at its rate. */
+export const invoiceIn = (
+  d: Pick<DespatchSummary, "invoiceCurrencyCode" | "invoiceExchangeRate">,
+): PriceCurrency => ({ currencyCode: d.invoiceCurrencyCode, exchangeRate: d.invoiceExchangeRate });
 
 /** A line that can ship, with what can go now and what it is worth. */
 export interface ReadyRow {
@@ -60,6 +67,8 @@ export interface ReadyRow {
   readonly unitPrice: number | null;
   /** The order's currency: `unitPrice`, `lotValue` and `valueReady` are in it. */
   readonly currencyCode: string;
+  /** The order's rate; null in Canadian dollars. */
+  readonly exchangeRate: number | null;
   /**
    * What this despatch bills when the line has a lot price: the whole sum on the line's first
    * despatch, then nothing. Null for any other price.
@@ -87,7 +96,7 @@ export function buildReadyRows(
               {
                 unit: l.quantity > 0 ? l.lineValue / l.quantity : 0,
                 currencyCode: l.currencyCode,
-                toCad: l.exchangeRate ?? 1,
+                exchangeRate: l.exchangeRate,
                 lot: isLot(l.priceUnitCode) ? (l.despatchedQty > 0 ? 0 : l.lineValue) : null,
               },
             ] as const,
@@ -145,8 +154,9 @@ export function buildReadyRows(
       unitPrice,
       lotValue,
       currencyCode: priced?.currencyCode ?? "CAD",
+      exchangeRate: priced?.exchangeRate ?? null,
       valueReady,
-      valueReadyCad: valueReady === null ? null : valueReady * (priced?.toCad ?? 1),
+      valueReadyCad: valueReady === null ? null : valueReady * (priced?.exchangeRate ?? 1),
     };
   });
 }

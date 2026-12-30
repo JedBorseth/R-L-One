@@ -1,10 +1,12 @@
-import { FxRate, ValidationFailed } from "@rl-one/domain";
+import { type ExchangeRates, FxRate, ValidationFailed } from "@rl-one/domain";
 import { bufferedFxRate, quotingSettings } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { buyingRates } from "../purchasing/buyingRate.ts";
+import { usdSellingNow } from "../sales/currency.ts";
 import { BankOfCanada } from "./BankOfCanada.ts";
 
 /** How far a new rate may move from the last saved one before it is refused as a bad read. */
@@ -45,6 +47,8 @@ export class FxRateRepo extends Context.Service<
   FxRateRepo,
   {
     readonly latest: () => Effect.Effect<FxRate | null>;
+    /** The rates a US$ PO and a US$ order raised now would take, and its pallets' price. */
+    readonly today: () => Effect.Effect<typeof ExchangeRates.Encoded>;
     /**
      * Fetches the bank's latest rate, saves it (a day fetched again keeps the new read), and
      * sets `fxUSDCAD` to the latest saved rate plus the buffer (`fxBufferPct`) while `fxAuto`
@@ -63,6 +67,12 @@ export class FxRateRepo extends Context.Service<
 
       const latest = Effect.fn("FxRateRepo.latest")(function* () {
         return yield* latestFxRate(sql);
+      });
+
+      const today = Effect.fn("FxRateRepo.today")(function* () {
+        const buying = (yield* buyingRates(sql))("USD").exchangeRate;
+        const { usdSell, usdPalletPrice } = yield* usdSellingNow(sql);
+        return { buying, selling: usdSell > 0 ? usdSell : null, usdPalletPrice };
       });
 
       const refresh = Effect.fn("FxRateRepo.refresh")(function* (by: string | null) {
@@ -121,7 +131,7 @@ export class FxRateRepo extends Context.Service<
         return saved;
       });
 
-      return FxRateRepo.of({ latest, refresh });
+      return FxRateRepo.of({ latest, today, refresh });
     }),
   );
 

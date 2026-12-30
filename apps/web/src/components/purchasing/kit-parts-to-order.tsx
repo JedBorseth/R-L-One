@@ -1,6 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
-  HOME_CURRENCY,
   IsoDate,
   type KitPartProposal,
   kitPartPriceEach,
@@ -17,6 +16,7 @@ import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, JobLink, OrderRef, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { PriceInput } from "@/components/price-input";
 import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -29,8 +29,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
-import { date, formatMoney, formatMoneyIn, moneyUnit, qty } from "@/lib/format";
+import { useCadRates } from "@/lib/cad-rates";
+import { date, formatMoney, formatMoneyIn, qty } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
+import { cadTwin } from "@/lib/price-twin";
 import { kitsKey } from "@/rpc/kits";
 import {
   kitPartProposalsAtom,
@@ -38,7 +40,6 @@ import {
   raiseKitPartPurchaseOrdersAtom,
 } from "@/rpc/purchasing";
 import { suppliersAtom } from "@/rpc/suppliers";
-import { useBuyingRates } from "./new-po-dialog";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
@@ -88,11 +89,11 @@ export function KitPartsToOrder() {
     (s) => !s.inactive,
   );
   const raise = useAtomSet(raiseKitPartPurchaseOrdersAtom, { mode: "promiseExit" });
-  const buyingRates = useBuyingRates();
+  const { buying } = useCadRates();
   /** The currency of the supplier a line goes to; the proposal's own rate for its own supplier. */
   const currencyOf = (p: KitPartProposal, supplierCode: string): PriceCurrency => {
     const code = suppliers.find((s) => s.code === supplierCode)?.currencyCode ?? p.currencyCode;
-    return code === p.currencyCode ? p : buyingRates(code);
+    return buying(code === p.currencyCode ? p : { currencyCode: code });
   };
   const canRaise = useAccess().canCall("raiseKitPartPurchaseOrders");
   const [drafts, setDrafts] = useState<ReadonlyMap<string, Draft>>(new Map());
@@ -282,23 +283,18 @@ export function KitPartsToOrder() {
         const d = draft(p);
         const currency = currencyOf(p, d.supplierCode);
         return (
-          <span className="flex items-center gap-1.5">
-            <Input
-              type="number"
-              min={0}
-              step="any"
-              aria-label={`Price of ${what(p)}`}
-              placeholder="No price"
-              className="w-24 tabular"
-              value={d.price ?? priceFor(p, d, currency)}
-              onChange={(e) => setDraft(p, { price: e.target.value })}
-            />
-            {currency.currencyCode !== HOME_CURRENCY && (
-              <span className="text-muted-foreground text-xs">
-                {moneyUnit(currency.currencyCode)}
-              </span>
-            )}
-          </span>
+          <PriceInput
+            twin={cadTwin(currency)}
+            stacked
+            type="number"
+            min={0}
+            step="any"
+            aria-label={`Price of ${what(p)}`}
+            placeholder="No price"
+            className="w-24 tabular"
+            value={d.price ?? priceFor(p, d, currency)}
+            onChange={(e) => setDraft(p, { price: e.target.value })}
+          />
         );
       },
     },
@@ -332,10 +328,7 @@ export function KitPartsToOrder() {
           {raised.map((po) => (
             <span key={po.poNo}>
               <PurchaseOrderLink poNo={po.poNo}>PO {po.poNo}</PurchaseOrderLink> ({po.supplierName},{" "}
-              {po.totalValue === null
-                ? "value not shown"
-                : formatMoneyIn(po.totalValue, po.currencyCode)}
-              )
+              {po.totalValue === null ? "value not shown" : formatMoneyIn(po.totalValue, po)})
             </span>
           ))}
         </div>

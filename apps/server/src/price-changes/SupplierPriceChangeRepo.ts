@@ -69,6 +69,7 @@ const HistoryRow = Schema.Struct({
   supplierCode: Schema.String,
   grade: Schema.String,
   changeId: Schema.NullOr(Schema.Int),
+  currencyCode: Schema.String,
   oldBands: Schema.Array(Band),
   newBands: Schema.Array(Band),
   reason: Schema.String,
@@ -418,9 +419,12 @@ export class SupplierPriceChangeRepo extends Context.Service<
         const rows = yield* decodeHistory(sql`
           SELECT h.id, h.supplier_material_id AS "supplierMaterialId",
                  h.supplier_code AS "supplierCode", h.grade, h.change_id AS "changeId",
+                 coalesce(sm.currency_code, su.currency_code, 'CAD') AS "currencyCode",
                  h.old_bands AS "oldBands", h.new_bands AS "newBands", h.reason,
                  h.changed_at AS "changedAt", said_by(u.name, h.via_ai) AS "changedBy"
           FROM supplier_material_price_history h
+          LEFT JOIN supplier_materials sm ON sm.id = h.supplier_material_id
+          LEFT JOIN suppliers su ON su.code = h.supplier_code
           LEFT JOIN auth_user u ON u.id = h.changed_by
           WHERE ${sql.and([
             query.supplierMaterialId === undefined

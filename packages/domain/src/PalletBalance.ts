@@ -36,6 +36,8 @@ export type PalletSettlement = typeof PalletSettlement.Type;
 export const PalletCreditDue = Schema.Struct({
   invoiceNo: RowId,
   currencyCode: Schema.String,
+  /** Canadian dollars per one unit of `currencyCode`; null in Canadian dollars or with no rate. */
+  exchangeRate: Schema.NullOr(Schema.Number),
   quantity: Schema.Number,
   /** Each, and for all of them, before tax. Null for staff without `prices.view`. */
   price: Schema.NullOr(Schema.Number),

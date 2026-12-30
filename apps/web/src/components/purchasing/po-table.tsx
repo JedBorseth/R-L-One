@@ -9,13 +9,13 @@ import { Code } from "@/components/app/page";
 import { DataTableColumnHeader } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { PickAllBox, PickBox } from "@/components/email/picked";
-import { formatDate, formatInteger, todayIso } from "@/lib/format";
+import { useCadRates } from "@/lib/cad-rates";
+import { formatDate, formatInteger, formatMoneyIn, todayIso } from "@/lib/format";
 import { FollowUpFlag } from "./follow-ups";
 import {
   DueDate,
   displayStatus,
   factsByPo,
-  formatAmount,
   type PoDisplayStatus,
   PoStatusBadge,
   poCategoryLabels,
@@ -43,6 +43,7 @@ export interface PoRow {
   readonly totalValue: number | null;
   readonly outstandingValue: number | null;
   readonly currencyCode: string;
+  readonly exchangeRate: number | null;
   /** Supplier follow-ups not yet cleared. */
   readonly openFollowUps: number;
   /** `null`: brought over from the old system, which kept no record of sending it. */
@@ -78,6 +79,7 @@ export const buildPoRows = (
       totalValue: po.totalValue,
       outstandingValue: f?.outstandingValue ?? 0,
       currencyCode: po.currencyCode,
+      exchangeRate: po.exchangeRate,
       openFollowUps: po.openFollowUps,
       sendState: po.sendState,
       lastSentAt: po.lastSentAt,
@@ -94,6 +96,11 @@ const defaultCategory: Record<PurchaseOrderType, PurchaseOrderCategory> = {
   back_to_back: "bought_in",
   tooling: "sundries",
 };
+
+/** A PO's value; in Canadian dollars too, at its own rate or today's. */
+function PoValue({ po }: { readonly po: PoRow }) {
+  return <>{formatMoneyIn(po.totalValue, useCadRates().buying(po))}</>;
+}
 
 const columnHelper = createDataTableColumns<PoRow>();
 
@@ -193,7 +200,7 @@ const baseColumns = columnHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
     cell: (info) => (
       <span className="font-medium">
-        {formatAmount(info.row.original.totalValue, info.row.original.currencyCode)}
+        <PoValue po={info.row.original} />
       </span>
     ),
     meta: { label: "Value", align: "right" },

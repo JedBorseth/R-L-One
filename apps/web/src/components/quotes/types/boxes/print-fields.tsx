@@ -206,6 +206,7 @@ export function InkFields({
               onChange={(v) => onChange({ ...print, coverage: Math.min(100, v ?? 0) })}
             />
             <NumberInput
+              toCustomer
               label="Plates (one-time)"
               prefix="$"
               min={0}

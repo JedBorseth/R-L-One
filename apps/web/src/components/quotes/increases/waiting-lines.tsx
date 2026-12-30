@@ -99,12 +99,12 @@ const columns: ReadonlyArray<Column<IncreaseOrderLine>> = [
   },
   {
     header: "Price now",
-    cell: (l) => <LinePrice price={l.price} unitCode={l.priceUnitCode} />,
+    cell: (l) => <LinePrice price={l.price} unitCode={l.priceUnitCode} currency={l} />,
     numeric: true,
   },
   {
     header: "New price",
-    cell: (l) => <LinePrice price={l.newPrice} unitCode={l.priceUnitCode} />,
+    cell: (l) => <LinePrice price={l.newPrice} unitCode={l.priceUnitCode} currency={l} />,
     numeric: true,
   },
   {

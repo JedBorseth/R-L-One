@@ -1,7 +1,9 @@
+import { boardMoney } from "@rl-one/domain/quoting";
 import { PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
 import { Button } from "@/components/ui/button";
+import type { PriceTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { BlurCell, NumCell, SelectCell, TextCell } from "./cells";
 import { type DraftBody, newId, parseList } from "./draft";
@@ -72,10 +74,13 @@ function Table({
 export function RulesEditor({
   body,
   currency,
+  twin,
   edit,
 }: {
   readonly body: DraftBody;
   readonly currency: string;
+  /** The Canadian box beside each US$ price; null in a Canadian book. */
+  readonly twin: PriceTwin | null;
   readonly edit: Edit;
 }) {
   return (
@@ -292,6 +297,7 @@ export function RulesEditor({
                   <NumCell
                     label="Set-up amount"
                     value={s.amount}
+                    twin={twin}
                     blank="0"
                     allowBlank={false}
                     className="w-20"
@@ -407,6 +413,7 @@ export function RulesEditor({
                     <NumCell
                       label={`${z.label} ${k}`}
                       value={z[k]}
+                      twin={k === "under" ? null : twin}
                       blank="0"
                       allowBlank={false}
                       className="w-16"
@@ -453,7 +460,10 @@ export function RulesEditor({
           </span>
           {body.insertCharge && (
             <span className="text-muted-foreground pb-2">
-              Insert charge: {body.insertCharge.pct}%, at least {body.insertCharge.min} {currency}
+              Insert charge: {body.insertCharge.pct}%, at least{" "}
+              {twin
+                ? `${boardMoney(body.insertCharge.min, "USD")} (${boardMoney(body.insertCharge.min * twin.per)} CAD)`
+                : `${body.insertCharge.min} ${currency}`}
             </span>
           )}
         </div>

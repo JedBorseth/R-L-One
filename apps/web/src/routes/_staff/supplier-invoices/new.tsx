@@ -17,6 +17,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
+import { PriceInput } from "@/components/price-input";
 import {
   type ChargeFor,
   ChargeForFields,
@@ -48,8 +49,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
-import { date, formatMoneyIn, qty, todayIso } from "@/lib/format";
+import { date, formatMoneyIn, price, qty, todayIso } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { searchParams, string } from "@/lib/search-params";
 import { queryIf } from "@/rpc/allowed";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -138,6 +141,7 @@ const chargeVariance = (c: Charge) =>
  * supplier invoiced where it differs from the PO price, charges such as delivery, and the tax.
  */
 function AllocateInvoicePage() {
+  const { buying } = useCadRates();
   const id = useId();
   const search = Route.useSearch();
   const navigate = useNavigate();
@@ -337,13 +341,13 @@ function AllocateInvoicePage() {
     {
       header: "Unit cost",
       priority: 1,
-      cell: (r) => r.unitCost.toFixed(4),
+      cell: (r) => formatMoneyIn(r.unitCost, buying(r), price),
       numeric: true,
       sort: (r) => r.unitCost,
     },
     {
       header: "PO value",
-      cell: (r) => formatMoneyIn(r.unallocatedValue, r.currencyCode),
+      cell: (r) => formatMoneyIn(r.unallocatedValue, buying(r)),
       numeric: true,
       sort: (r) => r.unallocatedValue,
     },
@@ -370,7 +374,10 @@ function AllocateInvoicePage() {
         const pick = picks.get(r.grnLineId);
         const poValue = pick ? poValueOf(r, quantityOf(r, pick)) : r.unallocatedValue;
         return (
-          <Input
+          <PriceInput
+            twin={cadTwin(buying(r))}
+            stacked
+            decimals={2}
             aria-label={`Invoiced value, ${what(r)}`}
             className="h-8 w-28 text-right"
             inputMode="decimal"
@@ -388,7 +395,7 @@ function AllocateInvoicePage() {
         const pick = picks.get(r.grnLineId);
         if (!pick) return "";
         const variance = round2(invoicedOf(r, pick) - poValueOf(r, quantityOf(r, pick)));
-        return Math.abs(variance) >= 0.005 ? formatMoneyIn(variance, r.currencyCode) : "";
+        return Math.abs(variance) >= 0.005 ? formatMoneyIn(variance, buying(r)) : "";
       },
       numeric: true,
     },
@@ -492,7 +499,7 @@ function AllocateInvoicePage() {
             const pickedPos = new Set(picked.map((r) => r.poNo));
             const usualFor = pickedPos.size === 1 ? forPo([...pickedPos][0]!) : forNothing;
             const waiting = onPos.filter((c) => !charges.some((o) => o.poCharge?.id === c.id));
-            const currency = picked[0]?.currencyCode ?? supplier?.currencyCode ?? "CAD";
+            const currency = buying(picked[0] ?? supplier);
             return (
               <>
                 <Section
@@ -558,7 +565,7 @@ function AllocateInvoicePage() {
                           {
                             header: "Value",
                             numeric: true,
-                            cell: (c) => formatMoneyIn(c.value, c.currencyCode),
+                            cell: (c) => formatMoneyIn(c.value, buying(c)),
                             sort: (c) => c.value,
                           },
                           {
@@ -619,7 +626,9 @@ function AllocateInvoicePage() {
                             value={c.description}
                             onChange={(e) => setCharge(c.key, { description: e.target.value })}
                           />
-                          <Input
+                          <PriceInput
+                            twin={cadTwin(currency)}
+                            decimals={2}
                             aria-label={`Charge value, ${i + 1}`}
                             className="w-32 text-right"
                             inputMode="decimal"
@@ -667,7 +676,12 @@ function AllocateInvoicePage() {
                       : "GST, PST or HST as the supplier printed it. Left blank, it is the code's rate on the goods and charges."
                   }
                 >
-                  <TaxFields rows={taxes} onChange={setTypedTaxes} base={round2(goods + extra)} />
+                  <TaxFields
+                    rows={taxes}
+                    onChange={setTypedTaxes}
+                    base={round2(goods + extra)}
+                    currency={currency}
+                  />
                 </Section>
                 <Section title="Allocate">
                   <div className="space-y-4">
@@ -752,8 +766,7 @@ function ExistingInvoiceNote({ invoice }: { readonly invoice: PurchaseInvoiceSum
       >
         {invoice.invoiceNo}
       </Link>{" "}
-      from {invoice.supplierCode} is already entered (
-      {formatMoneyIn(invoice.total, invoice.currencyCode)}
+      from {invoice.supplierCode} is already entered ({formatMoneyIn(invoice.total, invoice)}
       {invoice.status === "posted" ? ", posted" : ""}).{" "}
       {invoice.type === "credit_note"
         ? "Goods can't be matched to it: check the number."

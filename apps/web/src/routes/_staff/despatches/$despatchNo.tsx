@@ -23,6 +23,7 @@ import { CorrectDespatchDialog } from "@/components/despatch/correct-despatch-di
 import { CustomerReturnList, RecordReturnDialog } from "@/components/despatch/customer-returns";
 import { DeliveryProblemPanel } from "@/components/despatch/delivery-problem";
 import { DespatchDeliveryDialog } from "@/components/despatch/despatch-delivery-dialog";
+import { invoiceIn } from "@/components/despatch/model";
 import { ProofOfDeliveryPanel } from "@/components/despatch/proof-of-delivery";
 import { ReadyForPickup } from "@/components/despatch/ready-for-pickup";
 import { DetailList } from "@/components/detail-list";
@@ -371,14 +372,14 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                               ? [
                                   [
                                     "Invoice total",
-                                    formatMoneyIn(d.invoiceTotal, d.invoiceCurrencyCode),
+                                    formatMoneyIn(d.invoiceTotal, invoiceIn(d)),
                                   ] as const,
                                 ]
                               : []),
                             [
                               "Freight",
                               d.freight
-                                ? `${d.freight.description}${d.freight.amount === null ? "" : ` · ${formatMoneyIn(d.freight.amount, d.invoiceCurrencyCode)}`}${d.freight.method === "manual" ? " (typed)" : ""}`
+                                ? `${d.freight.description}${d.freight.amount === null ? "" : ` · ${formatMoneyIn(d.freight.amount, invoiceIn(d))}`}${d.freight.method === "manual" ? " (typed)" : ""}`
                                 : "None",
                             ],
                             ["Lines", d.lineCount],

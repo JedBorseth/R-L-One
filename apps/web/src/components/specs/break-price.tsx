@@ -152,7 +152,7 @@ export function CadPricesNote({ spec }: { readonly spec: SpecDetail }) {
   if (spec.currencyCode === "CAD") return null;
   return (
     <p className="text-muted-foreground text-sm">
-      Type Canadian dollars, though the customer is billed in {spec.currencyCode}.
+      The item keeps Canadian dollars, though the customer is billed in {spec.currencyCode}.
       {spec.usdPrices &&
         ` A USD order takes the price ÷ the US$ selling divisor, ${formatExchangeRate("USD", spec.usdPrices.rate)}, unless the customer has a USD price list for the quantity.`}
     </p>

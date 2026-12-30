@@ -1,3 +1,4 @@
+import type { PriceCurrency } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { ExternalLinkIcon, PackagePlusIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -22,7 +23,7 @@ export function LinesEditor({
   title = "Lines",
   description,
   customerCode,
-  currencyCode = "CAD",
+  currency,
   orderNo,
   deliveryAddressId,
   orderDate,
@@ -42,7 +43,7 @@ export function LinesEditor({
   readonly description?: ReactNode;
   readonly customerCode: string;
   /** The currency the order is in: the order's, else the customer's (docs/sales.md). */
-  readonly currencyCode?: string;
+  readonly currency: PriceCurrency;
   /** The saved order lines are added to: priced in its currency at its rate. */
   readonly orderNo?: number;
   readonly deliveryAddressId: number | null;
@@ -175,7 +176,7 @@ export function LinesEditor({
         entry={entry}
         customerCode={customerCode}
         deliveryAddressId={deliveryAddressId}
-        currencyCode={currencyCode}
+        currency={currency}
       />
 
       {notice}
@@ -191,15 +192,15 @@ export function LinesEditor({
             <Total
               label={`${count} line${count === 1 ? "" : "s"}`}
               value={entry.goods}
-              currencyCode={currencyCode}
+              currency={currency}
             />
             {entry.chargesValue !== 0 && (
-              <Total label="Charges" value={entry.chargesValue} currencyCode={currencyCode} />
+              <Total label="Charges" value={entry.chargesValue} currency={currency} />
             )}
             <Total
               label="Total before tax"
               value={entry.goods + entry.chargesValue}
-              currencyCode={currencyCode}
+              currency={currency}
               strong
             />
           </dl>
@@ -252,19 +253,19 @@ function NewItemButton({
 function Total({
   label,
   value,
-  currencyCode,
+  currency,
   strong = false,
 }: {
   readonly label: string;
   readonly value: number;
-  readonly currencyCode: string;
+  readonly currency: PriceCurrency;
   readonly strong?: boolean;
 }) {
   return (
     <div className="flex items-baseline gap-2">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className={strong ? "font-semibold tabular" : "tabular"}>
-        {formatMoneyIn(value, currencyCode)}
+        {formatMoneyIn(value, currency)}
       </dd>
     </div>
   );

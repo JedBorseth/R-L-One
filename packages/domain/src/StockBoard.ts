@@ -140,6 +140,9 @@ export class StockBoardLine extends Schema.Class<StockBoardLine>("StockBoardLine
   lastOrderedOn: Schema.NullOr(IsoDate),
   /** Price per MSF on the last board PO line for the size; null if none, or without `costs.view`. */
   lastPricePerMsf: Schema.NullOr(Schema.Number),
+  /** The currency of that PO, with its rate if it has one. */
+  lastCurrencyCode: Schema.NullOr(Schema.String),
+  lastExchangeRate: Schema.NullOr(Schema.Number),
   usage: StockBoardUsage,
   /** The size's own target and maximum weeks of cover; null = its supplier's, else 4 and 8. */
   ownCoverWeeks: Schema.NullOr(Schema.Number),

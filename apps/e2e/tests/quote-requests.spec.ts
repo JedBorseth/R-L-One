@@ -85,7 +85,7 @@ test("puts a supplier's reply on the quote it was asked for", async ({ page, req
   await page.goto(`/purchasing/supplier-requests/${requestNo}`);
   await page.getByRole("button", { name: "Use these prices" }).click({ timeout: 30_000 });
   const use = page.getByRole("dialog", { name: "Use these prices" });
-  await expect(use).toContainText("$91.25 CAD per MSF");
+  await expect(use).toContainText("$91.25 per MSF");
   await expect(use.getByLabel("Quote number")).toHaveValue(String(quote.quoteNo));
   await expect(use).toContainText(quote.reference);
   await use.getByRole("button", { name: "Use on the quote" }).click();

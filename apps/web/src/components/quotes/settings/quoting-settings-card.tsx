@@ -61,6 +61,7 @@ import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, formatDate, formatMoney } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
+import { cadTwin } from "@/lib/price-twin";
 import { accountCodesAtom, crmTaskTypesAtom } from "@/rpc/customers";
 import { quotesKey } from "@/rpc/quotes";
 import {
@@ -375,6 +376,7 @@ export function QuotingSettingsCard({
             unsaved={JSON.stringify(draft.palletPrices) !== JSON.stringify(value.palletPrices)}
             onChange={(v) => set("palletPrices", v)}
             usdPrice={draft.usdPalletPrice}
+            usdSell={draft.usdSell}
             onUsdPrice={(v) => set("usdPalletPrice", v)}
           />
         )}
@@ -633,6 +635,7 @@ function PalletPricesSection({
   unsaved,
   onChange,
   usdPrice,
+  usdSell,
   onUsdPrice,
 }: {
   readonly value: QuotingSettingsValue["palletPrices"];
@@ -640,6 +643,8 @@ function PalletPricesSection({
   readonly unsaved: boolean;
   readonly onChange: (next: QuotingSettingsValue["palletPrices"]) => void;
   readonly usdPrice: QuotingSettingsValue["usdPalletPrice"];
+  /** The US$ selling divisor, for what that is in Canadian dollars. */
+  readonly usdSell: number;
   readonly onUsdPrice: (next: QuotingSettingsValue["usdPalletPrice"]) => void;
 }) {
   const group = useId();
@@ -741,6 +746,8 @@ function PalletPricesSection({
               : "On US$ orders from now on. An item with no pallet charge still has none"
           }
           prefix="US$"
+          twin={cadTwin({ currencyCode: "USD", exchangeRate: usdSell })}
+          decimals={2}
           min={0}
           allowBlank
           placeholder="not set"

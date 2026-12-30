@@ -8,13 +8,17 @@ import type {
   ReferenceCode,
 } from "@rl-one/domain";
 import {
+  HOME_CURRENCY,
+  HOME_PRICE_CURRENCY,
   isPieceUnit,
   linePriceFrom,
   NO_MEASURES,
+  type PriceCurrency,
   pieceUnitFor,
   priceUnitOf,
   unpriceable,
 } from "@rl-one/domain";
+import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -38,6 +42,7 @@ import {
 } from "@/components/invoices/income-account";
 import { type LineItem, LineItemPicker } from "@/components/invoices/line-item-picker";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
+import { PriceInput } from "@/components/price-input";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -71,14 +76,9 @@ import {
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAccess } from "@/lib/access";
-import {
-  formatDate,
-  formatMoney,
-  formatMoneyIn,
-  formatNumber,
-  formatPlace,
-  todayIso,
-} from "@/lib/format";
+import { type InCurrency, useCadRates } from "@/lib/cad-rates";
+import { formatDate, formatMoneyIn, formatNumber, formatPlace, todayIso } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { deliveryAddressesAtom } from "@/rpc/customers";
 import {
@@ -411,7 +411,7 @@ function ManualInvoiceBody({
     });
     if (Exit.isSuccess(exit)) {
       toast.success(`Manual invoice ${exit.value.invoiceNo} created`, {
-        description: `${formatMoneyIn(exit.value.total, exit.value.currencyCode)} for ${exit.value.customerName}. It waits for accounting to issue.`,
+        description: `${formatMoneyIn(exit.value.total, exit.value)} for ${exit.value.customerName}. It waits for accounting to issue.`,
       });
       onCreated(exit.value.invoiceNo);
     } else {
@@ -693,7 +693,7 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
                           )}
                           {o.outstandingValue !== null && (
                             <span className="text-muted-foreground ml-auto text-xs tabular">
-                              {formatMoneyIn(o.outstandingValue, o.currencyCode)}
+                              {formatMoneyIn(o.outstandingValue, o)}
                             </span>
                           )}
                         </CommandItem>
@@ -729,7 +729,6 @@ function CustomerSection({
   const addresses = AsyncResult.getOrElse(useAtomValue(deliveryAddressesAtom(code)), () => []);
   const units = AsyncResult.getOrElse(useAtomValue(priceUnitsAtom), () => []);
   const taxCodes = AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => []);
-  const orders = AsyncResult.getOrElse(useAtomValue(invoiceableOrdersAtom(code)), () => []);
   const shipTo = addresses.filter((a) => a.active && a.number !== 0);
   const canAddAddress = useAccess().canCall("createDeliveryAddress");
   const unitOptions: ReadonlyArray<UnitOption> = units.some((u) => u.code === "EAC")
@@ -780,6 +779,7 @@ function CustomerSection({
               <Lines
                 form={form}
                 code={code}
+                customer={customer}
                 units={units}
                 unitOptions={unitOptions}
                 taxCodes={taxCodes}
@@ -816,33 +816,13 @@ function CustomerSection({
                     tax += round2((value * taxRate(taxCodes, code)) / 100);
                   }
                   return (
-                    <dl className="bg-muted/40 ml-auto grid w-full max-w-64 gap-1.5 rounded-lg border px-4 py-3 text-sm">
-                      <div className="flex justify-between">
-                        <dt className="text-muted-foreground">Goods</dt>
-                        <dd className="tabular">{formatMoney(goods)}</dd>
-                      </div>
-                      <div className="flex justify-between">
-                        <dt className="text-muted-foreground">Tax</dt>
-                        <dd className="tabular">{formatMoney(tax)}</dd>
-                      </div>
-                      <div className="flex justify-between border-t pt-1.5 font-medium">
-                        <dt>Total</dt>
-                        <dd className="tabular" data-testid="manual-invoice-total">
-                          {formatMoney(goods + tax)}
-                          {customer && (
-                            <form.Subscribe selector={(s) => s.values.salesOrderNo}>
-                              {(orderNo) => (
-                                <span className="text-muted-foreground ml-1 text-xs font-normal">
-                                  {/* An order's invoice is in the order's currency. */}
-                                  {orders.find((o) => o.orderNo === orderNo)?.currencyCode ??
-                                    customer.currencyCode}
-                                </span>
-                              )}
-                            </form.Subscribe>
-                          )}
-                        </dd>
-                      </div>
-                    </dl>
+                    <InvoiceTotals
+                      form={form}
+                      code={code}
+                      customer={customer}
+                      goods={goods}
+                      tax={tax}
+                    />
                   );
                 }}
               </form.Subscribe>
@@ -854,6 +834,54 @@ function CustomerSection({
   );
 }
 
+/** What the invoice is in: the currency of the order it names, at its rate, else the customer's. */
+function useInvoiceCurrency(
+  form: ManualInvoiceForm,
+  code: CustomerCode,
+  customer: InCurrency | null,
+) {
+  const orders = AsyncResult.getOrElse(useAtomValue(invoiceableOrdersAtom(code)), () => []);
+  const orderNo = useStore(form.store, (s) => s.values.salesOrderNo);
+  return useCadRates().selling(orders.find((o) => o.orderNo === orderNo) ?? customer);
+}
+
+function InvoiceTotals({
+  form,
+  code,
+  customer,
+  goods,
+  tax,
+}: {
+  readonly form: ManualInvoiceForm;
+  readonly code: CustomerCode;
+  readonly customer: InCurrency | null;
+  readonly goods: number;
+  readonly tax: number;
+}) {
+  const currency = useInvoiceCurrency(form, code, customer);
+  return (
+    <dl className="bg-muted/40 ml-auto grid w-full max-w-80 gap-1.5 rounded-lg border px-4 py-3 text-sm">
+      <div className="flex justify-between">
+        <dt className="text-muted-foreground">Goods</dt>
+        <dd className="tabular">{formatMoneyIn(goods, currency)}</dd>
+      </div>
+      <div className="flex justify-between">
+        <dt className="text-muted-foreground">Tax</dt>
+        <dd className="tabular">{formatMoneyIn(tax, currency)}</dd>
+      </div>
+      <div className="flex justify-between border-t pt-1.5 font-medium">
+        <dt>Total</dt>
+        <dd className="tabular" data-testid="manual-invoice-total">
+          {formatMoneyIn(goods + tax, currency)}
+          {customer && currency.currencyCode === HOME_CURRENCY && (
+            <span className="text-muted-foreground ml-1 text-xs font-normal">{HOME_CURRENCY}</span>
+          )}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 interface UnitOption {
   readonly code: string;
   readonly description: string;
@@ -861,6 +889,7 @@ interface UnitOption {
 
 function Lines({
   form,
+  customer,
   code,
   units,
   unitOptions,
@@ -868,6 +897,7 @@ function Lines({
   defaultTax,
 }: {
   readonly form: ManualInvoiceForm;
+  readonly customer: InCurrency | null;
   readonly code: CustomerCode;
   readonly units: ReadonlyArray<ReferenceCode>;
   readonly unitOptions: ReadonlyArray<UnitOption>;
@@ -878,6 +908,7 @@ function Lines({
   const charges = AsyncResult.getOrElse(useAtomValue(chargeItemsAtom), () => []);
   const accounts = useIncomeAccounts();
   const defaultAccount = defaultAccountOf(accounts);
+  const currency = useInvoiceCurrency(form, code, customer);
   const loadDefaults = useAtomSet(lineDefaultsMutation, { mode: "promiseExit" });
 
   /**
@@ -1147,6 +1178,7 @@ function Lines({
                           form={form}
                           name={`lines[${i}].price`}
                           label={`Price, line ${n}`}
+                          currency={currency}
                           onChange={() => form.setFieldValue(`lines[${i}].priceSource`, "typed")}
                         />
                         <form.Subscribe selector={(s) => s.values.lines[i]?.priceSource ?? null}>
@@ -1168,8 +1200,9 @@ function Lines({
                             line.priceUnitCode === line.orderPrice.priceUnitCode &&
                             line.price < line.orderPrice.price ? (
                               <p role="note" className="text-warning-ink mt-0.5 text-[11px]">
-                                Below the order's {line.orderPrice.price}: the rest is never billed.
-                                For a deposit, use New deposit on the order.
+                                Below the order's{" "}
+                                {formatMoneyIn(line.orderPrice.price, currency, String)}: the rest
+                                is never billed. For a deposit, use New deposit on the order.
                               </p>
                             ) : null
                           }
@@ -1212,7 +1245,7 @@ function Lines({
                                 className="text-muted-foreground mt-0.5 text-[11px]"
                                 data-testid={`saved-price-${i}`}
                               >
-                                {formatMoney(saved.price)} per 1,000
+                                {formatMoneyIn(saved.price, currency)} per 1,000
                               </div>
                             ) : null;
                           }}
@@ -1265,7 +1298,7 @@ function Lines({
                       </td>
                       <td className="pt-3 text-right whitespace-nowrap tabular">
                         <form.Subscribe selector={(s) => s.values.lines[i]}>
-                          {(line) => (line ? formatMoney(lineGoods(units, line)) : "—")}
+                          {(line) => (line ? formatMoneyIn(lineGoods(units, line), currency) : "—")}
                         </form.Subscribe>
                       </td>
                       <td>
@@ -1306,6 +1339,7 @@ function NumberCell({
   form,
   name,
   label,
+  currency = HOME_PRICE_CURRENCY,
   onBlur,
   onChange,
 }: {
@@ -1315,13 +1349,17 @@ function NumberCell({
     | `lines[${number}].price`
     | `lines[${number}].costPrice`;
   readonly label: string;
+  /** What a price is in: typed in Canadian dollars too when that is another one. */
+  readonly currency?: PriceCurrency;
   readonly onBlur?: () => void;
   readonly onChange?: () => void;
 }) {
   return (
     <form.Field name={name}>
       {(field) => (
-        <Input
+        <PriceInput
+          twin={cadTwin(currency)}
+          stacked
           type="number"
           inputMode="decimal"
           aria-label={label}

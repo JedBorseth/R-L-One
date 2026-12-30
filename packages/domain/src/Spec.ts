@@ -912,6 +912,8 @@ export class CustomerPriceChange extends Schema.Class<CustomerPriceChange>("Cust
   deliveryAddressNumber: Schema.NullOr(Schema.Int),
   changedAt: Schema.Date,
   fromQty: NonNegativeInt,
+  /** The price list's currency. */
+  currencyCode: Code,
   oldPrice: Schema.NullOr(Schema.Number),
   newPrice: Schema.NullOr(Schema.Number),
   /** As `CustomerPrice.priceUnitPer`. */

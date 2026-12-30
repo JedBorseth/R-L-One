@@ -153,7 +153,13 @@ test("a US$ order's pallet price is seen and set in US dollars, at entry and onc
   await expect(pallets).toContainText("The item's $18.00 CAD is", { timeout: 20_000 });
   const price = pallets.getByLabel("Price per pallet ($ USD)");
   await expect(price).not.toHaveValue("18");
+  // The C$ box beside it is the same price: typing in one changes the other.
+  const priceInCad = pallets.getByLabel("The same price in C$");
+  await priceInCad.fill("0");
+  await expect(price).toHaveValue("0.00");
   await price.fill("12");
+  await expect(priceInCad).not.toHaveValue("0");
+  await expect(priceInCad).toHaveValue(/^\d+\.\d{2}$/);
   await expect(pallets).toContainText("About 4 pallets, $48.00 USD");
   await page.getByRole("button", { name: "Enter order" }).click();
   const heading = page.getByRole("heading", { name: /^Order \d+ entered$/ });
@@ -171,7 +177,7 @@ test("a US$ order's pallet price is seen and set in US dollars, at entry and onc
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
   await expect(row).toContainText("4 pallets × $12.50 USD");
-  await expect(row).toContainText("$50.00 USD");
+  await expect(row).toContainText(/\$50\.00 USD \(\$[\d.]+ CAD\)/);
 });
 
 test("a US state on a new customer makes the country US", async ({ page }) => {

@@ -430,7 +430,7 @@ export class CustomerPriceRepo extends Context.Service<
           SELECT h.id, h.customer_price_id AS "customerPriceId", cp.customer_code AS "customerCode",
                  p.part_no AS "partNo", cp.customer_part_no AS "customerPartNo",
                  da.number AS "deliveryAddressNumber", h.changed_at AS "changedAt", h.from_qty AS "fromQty",
-                 h.old_price::float8 AS "oldPrice", h.new_price::float8 AS "newPrice",
+                 cp.currency_code AS "currencyCode", h.old_price::float8 AS "oldPrice", h.new_price::float8 AS "newPrice",
                  ${sql.literal(PRICE_UNIT_PER)} AS "priceUnitPer", h.reason
           FROM customer_price_history h
           JOIN customer_prices cp ON cp.id = h.customer_price_id

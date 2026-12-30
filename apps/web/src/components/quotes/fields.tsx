@@ -1,3 +1,4 @@
+import { HOME_PRICE_CURRENCY, type PriceCurrency } from "@rl-one/domain";
 import { inchesText, parseInches } from "@rl-one/domain/quoting";
 import {
   createContext,
@@ -9,8 +10,11 @@ import {
   useState,
 } from "react";
 import { HelpTip } from "@/components/help-tip";
+import { PriceInput } from "@/components/price-input";
 import { Input } from "@/components/ui/input";
 import { readNumber } from "@/lib/format";
+import type { PriceTwin } from "@/lib/price-twin";
+import { foreignTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 
 /**
@@ -202,6 +206,12 @@ function useDraft(value: number | null, show: (v: number) => string) {
 
 const showNumber = (v: number) => String(v);
 
+/**
+ * What the quote's customer pays in, for the amounts among a quote type's fields that go on their
+ * copy (a die, plates): `NumberInput` with `toCustomer` takes those in either currency.
+ */
+export const CustomerCurrency = createContext<PriceCurrency>(HOME_PRICE_CURRENCY);
+
 /** A number. Blank commits `null` when `allowBlank`, else nothing. */
 export function NumberInput({
   label,
@@ -216,6 +226,9 @@ export function NumberInput({
   className,
   inputClassName,
   placeholder,
+  twin: given = null,
+  toCustomer = false,
+  decimals,
   "aria-label": ariaLabel,
 }: {
   readonly label?: ReactNode | undefined;
@@ -232,9 +245,17 @@ export function NumberInput({
   readonly inputClassName?: string | undefined;
   /** Shown while blank, e.g. the value a blank stands for. */
   readonly placeholder?: string | undefined;
+  /** For a price: the linked box of its other currency. Each box then shows its own sign. */
+  readonly twin?: PriceTwin | null | undefined;
+  /** An amount the customer is charged, kept in Canadian dollars (`CustomerCurrency`). */
+  readonly toCustomer?: boolean | undefined;
+  /** The decimals a `twin`'s price is kept to. */
+  readonly decimals?: number | undefined;
   readonly "aria-label"?: string | undefined;
 }) {
   const id = useId();
+  const customerPays = useContext(CustomerCurrency);
+  const twin = toCustomer ? foreignTwin(customerPays) : given;
   const [text, setText, setLast] = useDraft(value, showNumber);
   /** The value when the box was entered: what stays when the text left in it can't be used. */
   const entered = useRef(value);
@@ -247,12 +268,14 @@ export function NumberInput({
       : null;
   const input = (
     <div className="relative flex items-center">
-      {prefix && (
+      {prefix && twin === null && (
         <span className="text-muted-foreground pointer-events-none absolute left-2 text-sm">
           {prefix}
         </span>
       )}
-      <Input
+      <PriceInput
+        twin={twin}
+        decimals={decimals ?? (toCustomer ? 2 : undefined)}
         id={id}
         inputMode="decimal"
         autoComplete="off"

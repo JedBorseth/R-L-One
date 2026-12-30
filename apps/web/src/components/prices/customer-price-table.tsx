@@ -5,8 +5,9 @@ import { CustomerLink, PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import { yesNo } from "@/lib/csv";
-import { dateTime, priceEach, qty } from "@/lib/format";
+import { dateTime, formatMoneyIn, priceEach, qty } from "@/lib/format";
 import { DeliverToPricingButton } from "./deliver-to-pricing-dialog";
 import {
   DeliverToPriceButton,
@@ -20,6 +21,18 @@ const customerColumn: Column<CustomerPrice> = {
   cell: (p) => <CustomerLink code={p.customerCode} />,
   sort: (p) => p.customerCode,
 };
+
+/** A price per piece in its list's currency, with what a US$ one is in Canadian dollars. */
+function EachPrice({
+  value,
+  list,
+}: {
+  readonly value: number | null;
+  readonly list: { readonly currencyCode: string; readonly priceUnitPer: number };
+}) {
+  const { selling } = useCadRates();
+  return formatMoneyIn(value, selling(list), (v) => priceEach(v, list.priceUnitPer));
+}
 
 const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
   {
@@ -65,7 +78,7 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
         ? p.bands.map((b, i) => (
             <Fragment key={b.fromQty}>
               <span data-whole="" className="tabular whitespace-nowrap">
-                from {qty(b.fromQty)}: {priceEach(b.priceEach, p.priceUnitPer)}
+                from {qty(b.fromQty)}: <EachPrice value={b.priceEach} list={p} />
                 {i < p.bands.length - 1 && " ·"}
               </span>{" "}
             </Fragment>
@@ -185,13 +198,15 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
   },
   {
     header: "Old price",
-    cell: (c) => priceEach(c.oldPrice, c.priceUnitPer),
+    cell: (c) => <EachPrice value={c.oldPrice} list={c} />,
+    csv: (c) => priceEach(c.oldPrice, c.priceUnitPer),
     numeric: true,
     sort: (c) => c.oldPrice,
   },
   {
     header: "New price",
-    cell: (c) => priceEach(c.newPrice, c.priceUnitPer),
+    cell: (c) => <EachPrice value={c.newPrice} list={c} />,
+    csv: (c) => priceEach(c.newPrice, c.priceUnitPer),
     numeric: true,
     sort: (c) => c.newPrice,
   },
