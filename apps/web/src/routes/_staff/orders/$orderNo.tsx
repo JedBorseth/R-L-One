@@ -106,6 +106,10 @@ import { OrderActions, OrderPriceHoldNotice } from "@/components/orders/order-ac
 import { OrderNextStep } from "@/components/orders/order-next-step";
 import { OrderPaymentsPanel, OrderPrepaymentNotice } from "@/components/orders/order-prepayment";
 import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
+import {
+  OrderPalletPricesDialog,
+  palletPriceLines,
+} from "@/components/orders/pallet-prices-dialog";
 import { LinePriceNotes } from "@/components/orders/price-notes";
 import { RepeatOrderButton } from "@/components/orders/repeat-order";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
@@ -135,7 +139,6 @@ import {
   each as formatEach,
   formatExchangeRate,
   formatInteger,
-  formatMoney,
   formatMoneyIn,
   formatNumber,
   todayIso,
@@ -1344,20 +1347,44 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
     order.status !== "cancelled" &&
     (chargesBillable(order) || order.charges.some((c) => !c.invoiced));
   const pallets = palletLines(order.lines.filter((l) => l.status !== "cancelled"));
+  const mayEditPallets =
+    canCall("updateOrderLine") &&
+    can("prices.view") &&
+    can("prices.edit") &&
+    order.status === "open" &&
+    palletPriceLines(order).length > 0;
   const [editing, setEditing] = useState(false);
+  const [editingPallets, setEditingPallets] = useState(false);
   return (
     <Panel
       title="Charges"
       description="Tooling, pallets and other extras billed beside the goods"
       action={
-        mayEdit && (
-          <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
-            <PencilIcon />
-            Edit charges
-          </Button>
+        (mayEdit || mayEditPallets) && (
+          <div className="flex flex-wrap justify-end gap-1">
+            {mayEditPallets && (
+              <Button size="sm" variant="ghost" onClick={() => setEditingPallets(true)}>
+                <PencilIcon />
+                Edit pallet price
+              </Button>
+            )}
+            {mayEdit && (
+              <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+                <PencilIcon />
+                Edit charges
+              </Button>
+            )}
+          </div>
         )
       }
     >
+      {mayEditPallets && (
+        <OrderPalletPricesDialog
+          order={order}
+          open={editingPallets}
+          onOpenChange={setEditingPallets}
+        />
+      )}
       {mayEdit && <EditChargesDialog order={order} open={editing} onOpenChange={setEditing} />}
       {order.charges.length === 0 && pallets.length === 0 ? (
         <p className="text-muted-foreground text-sm">No extra charges.</p>
@@ -1376,14 +1403,14 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
                 <div className="text-muted-foreground mt-0.5 text-xs">
                   {estimate.pallets === null
                     ? "No quantity per pallet on the item. "
-                    : `${palletSumText(estimate.pallets, estimate.price)}. `}
+                    : `${palletSumText(estimate.pallets, estimate.price, order.currencyCode)}. `}
                   Each invoice bills the pallets shipped.
                 </div>
               </div>
               <span className="font-medium tabular">
                 {estimate.total === null
-                  ? palletPriceText(estimate.price)
-                  : formatMoney(estimate.total)}
+                  ? palletPriceText(estimate.price, order.currencyCode)
+                  : formatMoneyIn(estimate.total, order.currencyCode)}
               </span>
             </li>
           ))}

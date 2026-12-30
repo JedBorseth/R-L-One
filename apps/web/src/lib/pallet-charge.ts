@@ -1,5 +1,5 @@
 import { palletEstimate, type SalesOrderLine } from "@rl-one/domain";
-import { formatInteger, formatMoney } from "@/lib/format";
+import { formatInteger, formatMoneyIn } from "@/lib/format";
 
 /**
  * The pallet charge in words (docs/quoting.md, "The pallet charge"). Each pallet is charged on
@@ -8,13 +8,17 @@ import { formatInteger, formatMoney } from "@/lib/format";
 
 export const countPallets = (n: number) => `${formatInteger(n)} ${n === 1 ? "pallet" : "pallets"}`;
 
-/** "$10.00 a pallet", "Free", or "No pallet charge". */
-export const palletPriceText = (price: number | null) =>
-  price === null ? "No pallet charge" : price === 0 ? "Free" : `${formatMoney(price)} a pallet`;
+/** "$10.00 a pallet" ("$10.00 USD a pallet"), "Free", or "No pallet charge". */
+export const palletPriceText = (price: number | null, currencyCode = "CAD") =>
+  price === null
+    ? "No pallet charge"
+    : price === 0
+      ? "Free"
+      : `${formatMoneyIn(price, currencyCode)} a pallet`;
 
 /** "3 pallets × $10.00": what an estimate is worked out from. */
-export const palletSumText = (pallets: number, price: number) =>
-  `${countPallets(pallets)} × ${formatMoney(price)}`;
+export const palletSumText = (pallets: number, price: number, currencyCode = "CAD") =>
+  `${countPallets(pallets)} × ${formatMoneyIn(price, currencyCode)}`;
 
 /** A price per pallet as typed: null when blank (no charge), undefined when it isn't one. */
 export const readPalletPrice = (text: string): number | null | undefined => {

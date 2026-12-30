@@ -19,7 +19,7 @@ import { QuoteHandlers } from "../src/quoting/handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, rolledBack, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 /**
  * Customers on US dollars are ordered and invoiced in US dollars (docs/sales.md, "Orders in
@@ -314,6 +314,57 @@ layer(
         // C$330 and C$30 ÷ 1.25.
         expect(order.charges.map((c) => [c.description, c.value])).toEqual([["Cutting die", 264]]);
         expect(order.lines[0]!.palletPrice).toBe(24);
+      }),
+    ),
+  );
+
+  it.effect("prices a US$ order's pallets from the item's, or as typed for that order", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        yield* setUsdSell(1.25);
+        const { entry, orders, despatch, invoices, specs } = yield* clients;
+        const { customerCode, a } = yield* account("USD");
+        yield* specs.setSpecPalletPrice({ specNo: a.specNo, versionNo: 1, palletPrice: 18 });
+        const line = { specNo: a.specNo, quantity: 500, dueOn: DUE };
+        // C$18 ÷ 1.25, seen before the order is saved.
+        const ask = { specNo: a.specNo, versionNo: 1, quantity: 500 };
+        const preview = yield* entry.previewOrderLine(ask);
+        expect(preview).toMatchObject({
+          currencyCode: "USD",
+          palletPrice: 14.4,
+          palletPriceCad: 18,
+        });
+
+        const order = yield* entry.enterSalesOrder({
+          customerCode,
+          lines: [line, { ...line, palletPrice: 12 }, { ...line, palletPrice: null }],
+        });
+        expect(order.lines.map((l) => l.palletPrice)).toEqual([14.4, 12, null]);
+        // The item keeps its own price.
+        const again = yield* entry.previewOrderLine(ask);
+        expect(again.palletPriceCad).toBe(18);
+
+        // Changed on the saved order, as typed: nothing is converted, and the invoice bills it.
+        const first = order.lines[0]!;
+        const changed = yield* orders.updateOrderLine({ lineId: first.id, palletPrice: 12 });
+        expect(changed.palletPrice).toBe(12);
+        yield* stock(first.partId, 500);
+        const shipped = yield* despatch.createDespatch({
+          customerCode,
+          despatchDate: day("2026-12-11"),
+          lines: [{ salesOrderLineId: first.id, quantity: 500, palletCount: 2 }],
+        });
+        const invoice = yield* invoices.getInvoice({ invoiceNo: shipped.invoiceNo! });
+        expect(invoice.currencyCode).toBe("USD");
+        expect(
+          invoice.lines.filter((l) => l.isCharge).map((l) => [l.quantity, l.price, l.goodsValue]),
+        ).toEqual([[2, 12, 24]]);
+
+        // It is a selling price from Setup: typing one takes `prices.edit`.
+        const refused = yield* entry
+          .enterSalesOrder({ customerCode, lines: [{ ...line, palletPrice: 12 }] })
+          .pipe(asRoles(["sales"]), Effect.flip);
+        expect(refused).toMatchObject({ _tag: "Forbidden", permission: "prices.edit" });
       }),
     ),
   );

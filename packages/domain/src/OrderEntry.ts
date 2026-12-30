@@ -17,6 +17,7 @@ import {
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { LastOrder } from "./LastOrder.ts";
+import { PalletPrice } from "./PalletCharge.ts";
 import {
   ExchangeRate,
   OrderLineFlagsInput,
@@ -153,6 +154,12 @@ export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLineP
     Schema.Struct({ breakQuantity: Schema.Number, minOrderValue: Schema.Number }),
   ),
   belowMinimum: Schema.Boolean,
+  /** What the line would charge per pallet unless another is given: the item's price, converted. */
+  palletPrice: PalletPrice,
+  /** The item's own price per pallet, in Canadian dollars. */
+  palletPriceCad: PalletPrice,
+  /** Pieces per pallet; null when the item has none, so its pallets can't be counted. */
+  palletQty: Schema.NullOr(Schema.Number),
   /**
    * The customer's last order of the item (any version) on or before the order date, with
    * the increases since; null when they have never ordered it.
@@ -203,6 +210,11 @@ export const NewOrderLineInput = Schema.Struct({
    * reason kept on the line (as `rollBackOrderLinePrices` does afterwards).
    */
   rollBackReason: Schema.optionalKey(Schema.NonEmptyString),
+  /**
+   * The price per pallet, in the order's currency; null for no pallet charge. Omit to take the
+   * item's, converted at the order's rate. Needs `prices.edit`; the item keeps its own.
+   */
+  palletPrice: Schema.optionalKey(PalletPrice),
   /** Take the line although its value is below the break's minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
   /** Defaults to sales_and_works; a bought-in spec always becomes `bought_in`. */

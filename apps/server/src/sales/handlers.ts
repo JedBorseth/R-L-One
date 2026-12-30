@@ -206,14 +206,17 @@ export const OrderEntryLive = OrderEntry.layer.pipe(
 );
 
 /**
- * Rolling a price increase back while entering a line needs `prices.edit`, as later does;
- * buying board or a bought-in line with the order needs `purchasing.edit`.
+ * Rolling a price increase back, or setting a price per pallet, while entering a line needs
+ * `prices.edit`, as later does; buying board or a bought-in line with the order needs `purchasing.edit`.
  */
-const mayRollBack = Effect.fn("OrderEntry.mayRollBack")(function* (
+const mayEnter = Effect.fn("OrderEntry.mayEnter")(function* (
   lines: ReadonlyArray<NewOrderLineInput>,
 ) {
   const user = yield* CurrentUser;
-  if (lines.some((l) => l.rollBackReason !== undefined) && !user.can("prices.edit")) {
+  if (
+    lines.some((l) => l.rollBackReason !== undefined || l.palletPrice !== undefined) &&
+    !user.can("prices.edit")
+  ) {
     return yield* new Forbidden({ permission: "prices.edit" });
   }
   if (lines.some((l) => l.orderBoard || l.buy !== undefined) && !user.can("purchasing.edit")) {
@@ -229,9 +232,9 @@ export const OrderEntryHandlers = OrderEntryRpcs.toLayer(
       listOrderItems: (input) => entry.items(input).pipe(visible(each(redactOrderItem))),
       previewOrderLine: (input) => entry.preview(input).pipe(visible(redactLinePreview)),
       enterSalesOrder: (input) =>
-        mayRollBack(input.lines).pipe(Effect.andThen(entry.enter(input)), visible(redactOrder)),
+        mayEnter(input.lines).pipe(Effect.andThen(entry.enter(input)), visible(redactOrder)),
       addSalesOrderLines: (input) =>
-        mayRollBack(input.lines).pipe(Effect.andThen(entry.addLines(input)), visible(redactOrder)),
+        mayEnter(input.lines).pipe(Effect.andThen(entry.addLines(input)), visible(redactOrder)),
     };
   }),
 ).pipe(

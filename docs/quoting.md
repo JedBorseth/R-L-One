@@ -1262,7 +1262,9 @@ needs `prices.view`.
   applied it. `apps/server/src/quoting/ItemPalletCharges.ts`.
 - **The order.** `SalesOrderRepo.insertLine`, which every way of entering a line goes through,
   copies the item's price onto the line (`sales_order_lines.pallet_price`), so a later change to
-  the item leaves it alone. Staff with `prices.edit` change it on the line. Putting the line on
+  the item leaves it alone. Staff with `prices.edit` type
+  another while entering the line, or change it on the saved order, in the order's currency
+  ([sales.md](sales.md), "Order entry"). Putting the line on
   another item or version at the new item's price takes its price per pallet too. The order's Charges
   panel and the acknowledgement show `palletEstimate`: whole pallets of the line's quantity × the
   price, labelled an estimate and left out of the total. It is worked out when shown, so it follows

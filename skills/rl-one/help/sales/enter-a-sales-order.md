@@ -47,6 +47,11 @@ Value, Last ordered.
    price. **Last ordered** shows when the customer last ordered the item and at what price (hover
    for the order and any increases since); **Use $…** there puts the last price plus those
    increases on the line.
+   Under the line, **Price per pallet** starts at the item's price, in the order's currency, with
+   about how many pallets it makes. For a US dollar customer it also shows the item's Canadian
+   price and the exchange rate. With `prices.edit` (Order desk, Manager, Admin) you can type
+   another for this order, such as 12 for US$12: it is not converted, and the item keeps its own.
+   0 is free, blank is no pallet charge.
 8. Add more lines the same way. The same item on another date is another line, with its own job.
 9. Add **Charges** if needed (plates, dies, freight): **Add charge**, a description and value,
    and tick **Every shipment** for one billed on each shipment.
