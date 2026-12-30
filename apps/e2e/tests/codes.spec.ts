@@ -150,13 +150,13 @@ test("sets a pallet's weight, an operation's flags and a classification's nomina
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.getByLabel("Code", { exact: true }).fill(pallet);
   await page.getByLabel("Description").fill("ZZ test pallet");
-  await page.getByLabel("Weight (kg)").fill("-2");
+  await page.getByLabel("Weight (lb)").fill("-2");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Enter the pallet's weight in kg")).toBeVisible();
-  await page.getByLabel("Weight (kg)").fill("22.5");
+  await expect(page.getByText("Enter the pallet's weight in pounds")).toBeVisible();
+  await page.getByLabel("Weight (lb)").fill("49.6");
   await page.getByRole("button", { name: "Save" }).click();
   const palletRow = page.getByRole("row").filter({ hasText: pallet });
-  await expect(palletRow).toContainText("22.5 kg");
+  await expect(palletRow).toContainText("49.6 lb");
   await palletRow.getByRole("button", { name: "Retire" }).click();
 
   const operation = testCode();

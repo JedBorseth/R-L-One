@@ -1573,6 +1573,9 @@
         "completeWorksOrder",
         "reopenWorksOrder",
         "cancelWorksOrder",
+        "splitWorksOrder",
+        "mergeWorksOrders",
+        "mergeableJobs",
         "holdWorksOrder",
         "releaseWorksOrder",
         "planOperation",
@@ -1603,6 +1606,7 @@
         "The job sheet prints from the browser; no PDF is stored with the job."
       ],
       "e2e": [
+        "apps/e2e/tests/job-split.spec.ts",
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/job-status.spec.ts",
         "apps/e2e/tests/job-sheets.spec.ts",

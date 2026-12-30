@@ -89,7 +89,7 @@ Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
 | `PCKe026` | Production Plan / Production Planning | `phase-1` | `e2e` | 5 | The Production plan has no option to include completed jobs. The old screen has a `comporders` box, read as completed orders when the tracker was checked against the code; the screen dump does not say what it does, so the owner should confirm. The RPC takes `includeComplete`, but the screen does not send it (the Production list shows completed jobs, without the plan's due range, supplier and board PO columns). |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
-| `PCKt024` | Job Status | `phase-1` | `e2e` | 33 | The job sheet prints from the browser; no PDF is stored with the job. |
+| `PCKt024` | Job Status | `phase-1` | `e2e` | 36 | The job sheet prints from the browser; no PDF is stored with the job. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 40 |  |
 | `PCKt011` | Issue Material | `phase-1` | `done` | 11 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `done` | 12 |  |

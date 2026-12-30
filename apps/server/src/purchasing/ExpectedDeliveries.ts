@@ -165,7 +165,7 @@ export class ExpectedDeliveries extends Context.Service<
             ${sql.literal(PICKUP_TRIP)}
             LEFT JOIN sales_order_lines sol ON sol.id = l.sales_order_line_id
             LEFT JOIN works_orders lw ON lw.wo_no = l.works_order_no
-            LEFT JOIN sales_order_lines wsol ON wsol.id = lw.sales_order_line_id
+            LEFT JOIN sales_order_lines wsol ON wsol.id = job_line_id(lw.sales_order_line_id, lw.split_from_wo_no)
             LEFT JOIN parts lp ON lp.id = coalesce(
               sol.part_id, lw.part_id, CASE WHEN pt.kind = 'finished' THEN pt.id END)
             LEFT JOIN sales_orders lso

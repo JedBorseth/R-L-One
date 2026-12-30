@@ -435,6 +435,9 @@ export const RPC_PERMISSIONS = {
   reopenWorksOrder: "production.edit",
   cancelWorksOrder: "production.edit",
   // Holding a job stops the floor starting it: the planner's call.
+  splitWorksOrder: "production.edit",
+  mergeWorksOrders: "production.edit",
+  mergeableJobs: "production.view",
   holdWorksOrder: "production.edit",
   releaseWorksOrder: "production.edit",
   // Close-out checks: what booking to stock is checked against, and reconciling a job in the

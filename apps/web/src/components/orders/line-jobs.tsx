@@ -67,13 +67,17 @@ export const useLineJobs = (lineId: number): ReadonlyArray<OrderLineJob> =>
 export const useOrderLineJobs = (): ReadonlyMap<number, ReadonlyArray<OrderLineJob>> =>
   useContext(LineJobsContext);
 
-/** The line's own job among its jobs: not one that makes a component of its kit. */
+/** The line's own job among its jobs: not one split off it, nor a component of its kit. */
 const ownJob = (jobs: ReadonlyArray<OrderLineJob>) =>
-  jobs.find((job) => job.kitWoNo === null) ?? jobs[0];
+  jobs.find((job) => job.kitWoNo === null && job.splitFrom === null) ?? jobs[0];
 
-/** "Job 30012345", or "Component job 30012346" for a kit component's. */
+/** "Job 30012345", "Split job 30012346", or "Component job 30012347" for a kit component's. */
 export const jobLabel = (job: OrderLineJob) =>
-  job.kitWoNo === null ? `Job ${job.woNo}` : `Component job ${job.woNo}`;
+  job.kitWoNo !== null
+    ? `Component job ${job.woNo}`
+    : job.splitFrom !== null
+      ? `Split job ${job.woNo}`
+      : `Job ${job.woNo}`;
 
 /** Where a job has got: "On Jumbo", "At a supplier", "Complete". */
 export const jobStateText = (job: OrderLineJob): string => {
@@ -147,7 +151,7 @@ export function LineJobCell({
 }
 
 /**
- * A kit line's component jobs, each a line of its own under the order line, in the same columns.
+ * The jobs split off a line's job and a kit line's component jobs, each a line of its own under the order line, in the same columns.
  * None for any other line.
  */
 export const componentJobRows = (jobs: ReadonlyArray<OrderLineJob>): ReadonlyArray<SubRow> => {
@@ -158,7 +162,11 @@ export const componentJobRows = (jobs: ReadonlyArray<OrderLineJob>): ReadonlyArr
       key: job.woNo,
       cells: {
         partNo: <Code className="text-muted-foreground">{job.partNo}</Code>,
-        description: <span className="text-muted-foreground">Component job</span>,
+        description: (
+          <span className="text-muted-foreground">
+            {job.kitWoNo === null ? "Split job" : "Component job"}
+          </span>
+        ),
         production: jobCells.production(job),
         made: jobCells.made(job),
         toStock: jobCells.toStock(job),

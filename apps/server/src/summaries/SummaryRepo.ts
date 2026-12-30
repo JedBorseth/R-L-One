@@ -155,10 +155,12 @@ export class SummaryRepo extends Context.Service<
         const loadEnd = addDays(asOf, DASHBOARD_LOAD_DAYS - 1);
         const rows = yield* sql`
           WITH outstanding_jobs AS (
-            SELECT w.wo_no, w.status, w.part_id, w.sales_order_line_id,
+            SELECT w.wo_no, w.status, w.part_id,
+                   job_line_id(w.sales_order_line_id, w.split_from_wo_no) AS sales_order_line_id,
                    -- A line called off in instalments needs its job by the next of them.
                    coalesce((SELECT ${sql.literal(NEXT_DUE)} FROM sales_order_lines l
-                             WHERE l.id = w.sales_order_line_id AND l.status = 'open'
+                             WHERE l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
+                               AND l.status = 'open'
                                AND ${sql.literal(hasSchedule("l"))}), w.due_on) AS due_on,
                    coalesce((SELECT min(o.planned_on) FROM job_operations o
                              WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL),

@@ -119,7 +119,7 @@ const ReceivingJob = Schema.Struct({
   costPrice: Schema.Number,
   isKit: Schema.Boolean,
   /** Made for an order line or a kit still open: its stock is held for that, not free. */
-  allocates: Schema.Boolean,
+  heldForWoNo: Schema.NullOr(Schema.Int),
   /** Made as a sample: its boxes go to the customer, not into stock. */
   isSample: Schema.Boolean,
 });
@@ -300,7 +300,7 @@ export class BookingService extends Context.Service<
                  o.scrapped_qty::float8 AS "scrappedQty", o.setup_hours::float8 AS "setupHours",
                  o.run_hours::float8 AS "runHours", o.down_hours::float8 AS "downHours",
                  coalesce((SELECT l.cost_price FROM sales_order_lines l
-                           WHERE l.id = w.sales_order_line_id), 0)::float8 AS "costPrice",
+                           WHERE l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)), 0)::float8 AS "costPrice",
                  o.outside_process_code IS NOT NULL AS outside,
                  ${sql.literal(WHOLE_ITEM_PO)} AS "wholeItemPoNo",
                  ${sql.literal(HAND_WORK)} AS "handWork"
@@ -988,14 +988,17 @@ export class BookingService extends Context.Service<
                    EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
                      AS "isKit",
                    w.spec_sample_id IS NOT NULL AS "isSample",
-                   (w.sales_order_line_id IS NOT NULL
-                    OR EXISTS (SELECT 1 FROM works_orders kw
-                               WHERE kw.wo_no = w.kit_wo_no
-                                 AND kw.status IN ('open', 'in_progress'))) AS allocates
+                   (CASE WHEN job_line_id(w.sales_order_line_id, w.split_from_wo_no) IS NOT NULL
+                         -- What a split job makes is held for its line, as the first job's is.
+                         THEN coalesce(w.split_from_wo_no, w.wo_no)
+                         WHEN EXISTS (SELECT 1 FROM works_orders kw
+                                      WHERE kw.wo_no = w.kit_wo_no
+                                        AND kw.status IN ('open', 'in_progress')) THEN w.wo_no
+                    END) AS "heldForWoNo"
             FROM works_orders w
             JOIN parts p ON p.id = w.part_id
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-            LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+            LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
             WHERE w.wo_no = ${input.woNo}
             FOR UPDATE OF w
           `.pipe(Effect.flatMap(decodeReceivingJobs));
@@ -1077,7 +1080,7 @@ export class BookingService extends Context.Service<
               quantity: pallet.quantity,
               unitCost: job.costPrice,
               // A stock job's stock is free stock; an order's or a kit's is held for it.
-              worksOrderNo: job.allocates ? job.woNo : null,
+              worksOrderNo: job.heldForWoNo,
               palletTypeCode: pallet.palletTypeCode ?? null,
               locationCode: input.locationCode,
               warehouseCode: input.warehouseCode ?? null,

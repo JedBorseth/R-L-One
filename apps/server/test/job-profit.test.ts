@@ -71,6 +71,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("job margin and gross profit"
       expect(yield* margin()).toEqual({
         soldQty: 1000,
         shipped: false,
+        finished: false,
         sales: 1500,
         quotedCost: 1000,
         actualCost: 683,
@@ -79,6 +80,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("job margin and gross profit"
       expect(yield* margin()).toEqual({
         soldQty: 900,
         shipped: true,
+        finished: true,
         sales: 1350,
         quotedCost: 900,
         actualCost: 683,
@@ -118,6 +120,66 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("job margin and gross profit"
       const job = yield* client.getWorksOrder({ woNo: untouched.worksOrderNo! });
       expect(job.margin).toMatchObject({ sales: 1500, actualCost: null });
     }),
+  );
+
+  it.effect("counts a line made by two jobs once, with what both cost", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const customerCode = yield* fixtures.customer();
+      const { specNo } = yield* fixtures.spec(customerCode, {
+        machines: [yield* fixtures.machine()],
+      });
+      const { line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        dueOn: day("2034-06-01"),
+      });
+      const woNo = line.worksOrderNo!;
+      const second = yield* client.splitWorksOrder({ woNo, quantity: 400 });
+      const operatorCode = yield* fixtures.referenceCode("operator", zz("O"));
+      // One and two hours of setup at 80 an hour.
+      for (const [job, setupHours] of [
+        [woNo, 1],
+        [second.woNo, 2],
+      ] as const) {
+        const { operations } = yield* client.getWorksOrder({ woNo: job });
+        yield* client.bookProduction({
+          operationId: operations[0]!.id,
+          goodQty: 100,
+          setupHours,
+          operatorCode,
+        });
+      }
+      const margin = (job: number) =>
+        client.getWorksOrder({ woNo: job }).pipe(Effect.map((found) => found.margin));
+      const complete = (job: number, on: string) => sql`
+        UPDATE works_orders SET status = 'complete', completed_at = ${on}::date + time '10:00'
+        WHERE wo_no = ${job}
+      `;
+      const reported = (from: string, to: string) =>
+        client.jobProfit({ from: day(from), to: day(to), customerCode });
+
+      yield* complete(woNo, "2034-06-10");
+      expect(yield* margin(woNo)).toMatchObject({ sales: 1500, actualCost: 240, finished: false });
+      expect(yield* margin(second.woNo)).toBeNull();
+      // Half made: not the line's cost yet.
+      expect(yield* reported("2034-06-01", "2034-07-31")).toEqual([]);
+
+      yield* complete(second.woNo, "2034-07-05");
+      expect(yield* margin(woNo)).toMatchObject({ actualCost: 240, finished: true });
+      expect(yield* reported("2034-06-01", "2034-06-30")).toEqual([]);
+      const rows = yield* reported("2034-07-01", "2034-07-31");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        woNo,
+        completedOn: "2034-07-05",
+        soldQty: 1000,
+        sales: 1500,
+        labour: 240,
+        actualCost: 240,
+      });
+    }).pipe(Effect.orDie),
   );
 
   it.effect("reports the jobs completed in a range, by customer and rep, in Canadian dollars", () =>

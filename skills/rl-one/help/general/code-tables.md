@@ -44,7 +44,7 @@ view setup can look; only Admin and Manager can add, change, retire or restore, 
 - **Tax codes**: the rate, optionally split into named parts (such as GST and PST), and a
   registration number that prints for that tax.
 - **Classifications**: a margin range (from % to %) and a nominal code.
-- **Pallet types**: what an empty pallet weighs (kg). Sizes, their stock, supplier and minimum
+- **Pallet types**: what an empty pallet weighs, in pounds. Sizes, their stock, supplier and minimum
   are kept on [Empty pallets](../purchasing-stock/empty-pallets.md).
 - **Warehouses**: which one is the **Default warehouse** (exactly one).
 - **Stock locations**: **Customer site of** a customer's account code, for stock held at a

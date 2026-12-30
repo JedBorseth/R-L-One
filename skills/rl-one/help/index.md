@@ -195,6 +195,7 @@ README: what the area is for, its screens and its words.
 - [Running timers in the office](production/running-timers.md): See the timers running on the shop floor tablets, and stop, correct or discard one somebody forgot.
 - [Send work out (outwork)](production/outwork.md): Have a supplier do one step of a job, or make the whole item, on a purchase order that books the work when it comes back.
 - [Set up a shop floor tablet](production/floor-tablet.md): Open Shop floor on the tablet at a machine, pick the machine, and say who is running it.
+- [Split a job, or merge jobs](production/split-and-merge-jobs.md): Make part of a job on another job, on its own day, or put split jobs back into one.
 - [Start a job on the tablet](production/floor-start-a-job.md): Find your next job on the machine's tablet, read what to make, and start setup or run.
 - [Stock on order on Planning](production/stock-on-order.md): See what is on order and hasn't come in, which jobs it is for and which are planned too early, and hide jobs waiting for stock from the planning board.
 - [The planning board](production/planning-board.md): Every machine's jobs as lanes (or the week as a calendar); what each card, colour, flag and button on Planning means.

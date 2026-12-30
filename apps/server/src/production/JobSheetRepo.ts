@@ -277,7 +277,7 @@ export class JobSheetRepo extends Context.Service<
                  w.job_notes AS "jobNotes", w.special_requirements AS "specialRequirements",
                  ${sql.literal(JOB_SAMPLE_JSON)} AS sample,
                  ${sql.literal(JOB_SAMPLE_NOTES)} AS "sampleNotes",
-                 v.id AS "versionId", w.sales_order_line_id AS "salesOrderLineId"
+                 v.id AS "versionId", l.id AS "salesOrderLineId"
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
@@ -287,7 +287,7 @@ export class JobSheetRepo extends Context.Service<
           LEFT JOIN materials m ON m.id = sm.material_id
           LEFT JOIN parts bp ON bp.id = v.stock_board_part_id
           LEFT JOIN materials bm ON bm.id = bp.material_id
-          LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           LEFT JOIN sales_orders so ON so.order_no = l.order_no
           LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
           LEFT JOIN delivery_addresses da

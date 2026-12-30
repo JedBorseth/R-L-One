@@ -160,7 +160,7 @@ export const findRecords = (
         case "job":
           return sql`
             SELECT w.wo_no::text AS key, c.name FROM works_orders w
-            LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+            LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
             LEFT JOIN sales_orders o ON o.order_no = l.order_no
             LEFT JOIN customers c ON c.code = o.customer_code
             WHERE w.wo_no IN ${numbers}`;

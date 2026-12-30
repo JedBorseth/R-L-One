@@ -226,7 +226,7 @@ export class BoardLotRepo extends Context.Service<
           JOIN parts p ON p.id = w.part_id
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
           LEFT JOIN specs s ON s.id = v.spec_id
-          LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           LEFT JOIN sales_orders so ON so.order_no = l.order_no
           LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
           ORDER BY x.first_used_at, x.wo_no

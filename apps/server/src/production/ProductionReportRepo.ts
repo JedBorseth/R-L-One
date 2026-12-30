@@ -24,7 +24,16 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { followFilters } from "../shared/followFilters.ts";
 import { daysBetween, isNormalDay, ProductionCalendar } from "./Calendar.ts";
-import { IS_SOLD, MATERIAL_COST, QUOTED_COST, SALES_VALUE, SOLD_QTY } from "./jobProfitSql.ts";
+import {
+  ALL_COMPLETE,
+  ALL_COMPLETED_AT,
+  IS_SOLD,
+  MATERIAL_COST,
+  QUOTED_COST,
+  SALES_VALUE,
+  SOLD_QTY,
+  withSplits,
+} from "./jobProfitSql.ts";
 import { OUTWORK_COST } from "./outworkSql.ts";
 import { BOX_BLANK_AREA } from "./pieces.ts";
 import { LABOUR_COST } from "./rows.ts";
@@ -386,7 +395,7 @@ export class ProductionReportRepo extends Context.Service<
           JOIN parts p ON p.id = w.part_id
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
           LEFT JOIN specs s ON s.id = v.spec_id
-          LEFT JOIN sales_order_lines sol ON sol.id = w.sales_order_line_id
+          LEFT JOIN sales_order_lines sol ON sol.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           LEFT JOIN sales_orders so ON so.order_no = sol.order_no
           LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code,
                                                      s.customer_code)
@@ -506,7 +515,7 @@ export class ProductionReportRepo extends Context.Service<
           JOIN machines m ON m.code = o.machine_code
           JOIN works_orders w ON w.wo_no = o.wo_no
           JOIN parts p ON p.id = w.part_id
-          LEFT JOIN sales_order_lines sol ON sol.id = w.sales_order_line_id
+          LEFT JOIN sales_order_lines sol ON sol.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           LEFT JOIN sales_orders so ON so.order_no = sol.order_no
           LEFT JOIN reference_codes op ON op.kind = 'operator' AND op.code = l.operator_code
           LEFT JOIN reference_codes r ON r.kind = 'downtime_reason' AND r.code = l.reason
@@ -543,7 +552,7 @@ export class ProductionReportRepo extends Context.Service<
             JOIN machines m ON m.code = o.machine_code
             JOIN works_orders w ON w.wo_no = o.wo_no
             JOIN parts p ON p.id = w.part_id
-            LEFT JOIN sales_order_lines sol ON sol.id = w.sales_order_line_id
+            LEFT JOIN sales_order_lines sol ON sol.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
             LEFT JOIN sales_orders so ON so.order_no = sol.order_no
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
             LEFT JOIN reference_codes op ON op.kind = 'operator' AND op.code = l.operator_code
@@ -598,8 +607,10 @@ export class ProductionReportRepo extends Context.Service<
       ) {
         yield* checkRange(input);
         const where = [
-          sql`w.status = 'complete'`,
-          sql`w.completed_at >= ${input.from}::date AND w.completed_at < ${input.to}::date + 1`,
+          // A line made by several jobs counts once, the day the last of them was completed.
+          sql.literal(ALL_COMPLETE),
+          sql`${sql.literal(ALL_COMPLETED_AT)} >= ${input.from}::date
+              AND ${sql.literal(ALL_COMPLETED_AT)} < ${input.to}::date + 1`,
           sql.literal(IS_SOLD),
           ...(input.customerCode === undefined ? [] : [sql`c.code = ${input.customerCode}`]),
           ...followFilters(sql, input, { customer: "c.code", order: "so.order_no" }),
@@ -607,7 +618,7 @@ export class ProductionReportRepo extends Context.Service<
         return yield* sql`
           SELECT j.*, nullif(j.material + j.labour + j.outwork, 0) AS "actualCost"
           FROM (
-            SELECT w.wo_no AS "woNo", w.completed_at::date::text AS "completedOn",
+            SELECT w.wo_no AS "woNo", ${sql.literal(ALL_COMPLETED_AT)}::date::text AS "completedOn",
                    c.code AS "customerCode", c.name AS "customerName",
                    c.rep_code AS "repCode", rep.description AS "repName",
                    so.order_no AS "orderNo", l.line_no AS "lineNo", p.part_no AS "partNo",
@@ -615,9 +626,9 @@ export class ProductionReportRepo extends Context.Service<
                    l.status = 'complete' AS shipped,
                    round(${sql.literal(SALES_VALUE)}, 2)::float8 AS sales,
                    round(${sql.literal(QUOTED_COST)}, 2)::float8 AS "quotedCost",
-                   round(${sql.literal(MATERIAL_COST)}, 2)::float8 AS material,
-                   round(${sql.literal(LABOUR_COST)}, 2)::float8 AS labour,
-                   round(${sql.literal(OUTWORK_COST)}, 2)::float8 AS outwork
+                   round(${sql.literal(withSplits(MATERIAL_COST))}, 2)::float8 AS material,
+                   round(${sql.literal(withSplits(LABOUR_COST))}, 2)::float8 AS labour,
+                   round(${sql.literal(withSplits(OUTWORK_COST))}, 2)::float8 AS outwork
             FROM works_orders w
             JOIN sales_order_lines l ON l.id = w.sales_order_line_id
             JOIN sales_orders so ON so.order_no = l.order_no

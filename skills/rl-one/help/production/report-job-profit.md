@@ -46,6 +46,8 @@ costs alone.
 - Extra made and kept in stock still counts in the job's cost, so a job that ran over looks dearer.
 - A kit shows once, with its components in its material cost. Stock jobs, samples and **Make only**
   lines are left out: they have no sale.
+- An order line whose job was split shows once, on its first job, with the costs of all its jobs. It
+  appears once the last of them is completed, on that day.
 - A cost booked later changes the job's figures here.
 - The same figures for one job are under **Margin** on [the job's page](job-page.md).
 

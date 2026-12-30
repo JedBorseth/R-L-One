@@ -271,7 +271,11 @@ export const JobProfitInput = Schema.Struct({
 });
 export type JobProfitInput = typeof JobProfitInput.Type;
 
-/** One completed job: money in Canadian dollars, each figure as in `JobMargin` and `JobCosts`. */
+/**
+ * One completed job: money in Canadian dollars, each figure as in `JobMargin` and `JobCosts`. An
+ * order line made by several jobs is one row, its first job's, with all their costs, on the day
+ * the last of them was completed.
+ */
 export const JobProfitLine = Schema.Struct({
   woNo: Schema.Int,
   completedOn: IsoDate,

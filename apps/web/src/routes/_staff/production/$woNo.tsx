@@ -28,6 +28,7 @@ import {
   FileTextIcon,
   FileWarningIcon,
   FlaskConicalIcon,
+  MergeIcon,
   MoreHorizontalIcon,
   PackageCheckIcon,
   PackageIcon,
@@ -38,6 +39,7 @@ import {
   RotateCcwIcon,
   ScaleIcon,
   SearchXIcon,
+  SplitIcon,
   TagIcon,
   TriangleAlertIcon,
   TruckIcon,
@@ -93,6 +95,12 @@ import {
 } from "@/components/production/job-plan-dialogs";
 import { JobRollPanel } from "@/components/production/job-roll";
 import { SampleBadge, sampleText } from "@/components/production/job-sample";
+import {
+  canChangeShape,
+  JobSplitNotice,
+  MergeJobsDialog,
+  SplitJobDialog,
+} from "@/components/production/job-split-dialogs";
 import { JobStatusTable } from "@/components/production/job-status-table";
 import { JobTrimPanel } from "@/components/production/job-trim-panel";
 import { nextJobStep } from "@/components/production/next-job-step";
@@ -143,6 +151,7 @@ import {
   completeOperationAtom,
   jobSheetQuery,
   markJobSheetPrintedAtom,
+  mergeableJobsQuery,
   productionKey,
   updateJobOperationAtom,
   updateWorksOrderAtom,
@@ -221,6 +230,8 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [holdOpen, setHoldOpen] = useState(false);
   const [newDateOpen, setNewDateOpen] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
   const [editingBooking, setEditingBooking] = useState<ProductionBooking | null>(null);
   const [returningIssue, setReturningIssue] = useState<MaterialIssue | null>(null);
   const [assembleOpen, setAssembleOpen] = useState(false);
@@ -292,6 +303,17 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           name: `Job ${job.woNo} for ${job.customerName ?? "stock"}`,
         }
       : null;
+  // Only a job nobody has started, and not one tied to a kit or a sample.
+  const canSplitJob =
+    canCall("splitWorksOrder") &&
+    canChangeShape(job) &&
+    job.quantity > 1 &&
+    !AsyncResult.isInitial(kitResult) &&
+    !isKitJob;
+  const mergeableResult = useAtomValue(
+    queryIf(canCall("mergeWorksOrders") && canChangeShape(job), () => mergeableJobsQuery(job.woNo)),
+  );
+  const mergeable = AsyncResult.isSuccess(mergeableResult) ? (mergeableResult.value ?? []) : [];
   // A job still needing board can go to whoever decides where it comes from.
   const canSendForDecision =
     canSendForBoardDecision(user.permissions) &&
@@ -341,6 +363,8 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
     canEditJob ||
     canReplanJob ||
     canHold ||
+    canSplitJob ||
+    mergeable.length > 0 ||
     canReconcile ||
     canCancelJob;
 
@@ -588,6 +612,18 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                       {job.hold ? "Change hold reason" : "Put job on hold"}
                     </DropdownMenuItem>
                   )}
+                  {canSplitJob && (
+                    <DropdownMenuItem onSelect={() => setSplitOpen(true)}>
+                      <SplitIcon />
+                      Split job
+                    </DropdownMenuItem>
+                  )}
+                  {mergeable.length > 0 && (
+                    <DropdownMenuItem onSelect={() => setMergeOpen(true)}>
+                      <MergeIcon />
+                      Merge jobs
+                    </DropdownMenuItem>
+                  )}
                   {canReconcile && (
                     <DropdownMenuItem onSelect={() => setReconcileOpen(true)}>
                       <ScaleIcon />
@@ -621,6 +657,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           <DateMoveNote move={job.dateMove} className="text-sm" />
         </div>
       )}
+      <JobSplitNotice job={job} />
 
       {job.jobSheetVoidNote !== "" && job.jobSheetPrintedAt === null && outstanding && (
         <div
@@ -817,7 +854,13 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         {job.costs !== null && (
           <CostsPanel costs={job.costs} quantity={job.quantity} toStock={job.sample === null} />
         )}
-        {job.margin && <MarginPanel margin={job.margin} finished={job.status === "complete"} />}
+        {job.margin && (
+          <MarginPanel
+            margin={job.margin}
+            finished={job.margin.finished ?? job.status === "complete"}
+            split={(job.splitJobs?.length ?? 0) > 0}
+          />
+        )}
       </div>
 
       <OutworkPanel
@@ -949,6 +992,13 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       <ReplanJobDialog job={job} open={replanOpen} onOpenChange={setReplanOpen} />
       <CancelJobDialog job={job} open={cancelOpen} onOpenChange={setCancelOpen} />
       <NewDateDialog line={newDateOpen ? dated : null} onClose={() => setNewDateOpen(false)} />
+      <SplitJobDialog job={job} open={splitOpen} onOpenChange={setSplitOpen} />
+      <MergeJobsDialog
+        job={job}
+        candidates={mergeable}
+        open={mergeOpen}
+        onOpenChange={setMergeOpen}
+      />
       <HoldJobDialog job={holdOpen ? job : null} onClose={() => setHoldOpen(false)} />
 
       <EditBookingDialog
@@ -1046,10 +1096,13 @@ function CostsPanel({
 function MarginPanel({
   margin,
   finished,
+  split,
 }: {
   readonly margin: JobMargin;
   /** The job is complete, so its actual cost should be all in. */
   readonly finished: boolean;
+  /** Other jobs make part of the order line: their costs are in the actual cost. */
+  readonly split: boolean;
 }) {
   const { sales, soldQty, shipped } = margin;
   const costs = [
@@ -1059,7 +1112,7 @@ function MarginPanel({
   return (
     <Panel
       title="Margin"
-      description={`${formatInteger(soldQty)} ${shipped ? "shipped" : "ordered"}, before tax, charges and freight`}
+      description={`${formatInteger(soldQty)} ${shipped ? "shipped" : "ordered"}, before tax, charges and freight${split ? ". Costs of the jobs split from this one are included" : ""}`}
     >
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm" data-testid="job-margin">
         <dt className="text-muted-foreground">Selling value</dt>
