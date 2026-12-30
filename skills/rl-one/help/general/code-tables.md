@@ -78,7 +78,9 @@ keep (`rates.edit`).
   are suggested when a quote's colours are named. The list starts empty.
 - **Delivery codes** and **Zones**: a delivery price and what it's per.
 - **Reps**: their **Email** and **Phone**, printed with their name on a quote so the customer knows
-  who to ask. Both optional.
+  who to ask, and their **Commission %** for
+  [Sales by rep](../despatch-finance/sales-by-rep.md), which only Accounts, Manager and Admin see. All
+  optional.
 - **Reps, Operators, Buyers**: the description is the person's name; it
   suggests staff names as you type.
 - **Operators**: below the list, **Operator accounts** link each operator to a Microsoft 365

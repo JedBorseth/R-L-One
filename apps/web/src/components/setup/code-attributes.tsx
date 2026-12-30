@@ -104,6 +104,7 @@ export interface AttributeDraft {
   defaultTask: boolean;
   email: string;
   phone: string;
+  commissionPct: string;
   /** A rep's other attributes, which the form neither shows nor changes. */
   kept: Readonly<Record<string, unknown>>;
   /** A charge item's income account and tax code; "" for none. */
@@ -138,6 +139,7 @@ export const emptyAttributes: AttributeDraft = {
   defaultTask: false,
   email: "",
   phone: "",
+  commissionPct: "",
   kept: {},
   incomeAccount: "",
   taxCode: "",
@@ -209,8 +211,11 @@ export function attributeDraftOf(attributes: Readonly<Record<string, unknown>>):
     defaultTask: attributes.defaultTask === true,
     email: str(attributes.email),
     phone: str(attributes.phone),
+    commissionPct: str(attributes.commissionPct),
     kept: Object.fromEntries(
-      Object.entries(attributes).filter(([k]) => k !== "email" && k !== "phone"),
+      Object.entries(attributes).filter(
+        ([k]) => k !== "email" && k !== "phone" && k !== "commissionPct",
+      ),
     ),
     incomeAccount: str(attributes.incomeAccount),
     taxCode: str(attributes.taxCode),
@@ -334,7 +339,19 @@ export function buildAttributes(kind: ReferenceCodeKind, draft: AttributeDraft):
       if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) {
         return { error: "Enter the rep's email as name@example.com, or leave it blank." };
       }
-      attributes = { ...draft.kept, ...(email ? { email } : {}), ...(phone ? { phone } : {}) };
+      const commissionPct = numberOf(draft.commissionPct);
+      if (
+        commissionPct !== undefined &&
+        !(isAmount(commissionPct) && commissionPct >= 0 && commissionPct <= 100)
+      ) {
+        return { error: "Enter the commission as a percentage from 0 to 100, or leave it blank." };
+      }
+      attributes = {
+        ...draft.kept,
+        ...(email ? { email } : {}),
+        ...(phone ? { phone } : {}),
+        ...(commissionPct !== undefined ? { commissionPct } : {}),
+      };
       break;
     }
     case "income_account":
@@ -440,7 +457,15 @@ export function describeAttributes(
       return flags.length === 0 ? "—" : flags.join(" · ");
     }
     case "rep":
-      return [a.email, a.phone].filter((v) => typeof v === "string").join(" · ") || "—";
+      return (
+        [
+          a.email,
+          a.phone,
+          ...(a.commissionPct !== undefined ? [`Commission ${percent(a.commissionPct)}`] : []),
+        ]
+          .filter((v) => typeof v === "string")
+          .join(" · ") || "—"
+      );
     case "crm_task_type":
       return a.defaultTask === true ? "Initial default task" : "—";
     case "income_account":
@@ -576,8 +601,18 @@ export function AttributeFields({
               onChange={(e) => set({ phone: e.target.value })}
             />
           </div>
+          <div className="grid gap-2 sm:w-32">
+            <Label htmlFor="code-commission">Commission %</Label>
+            <Input
+              id="code-commission"
+              inputMode="decimal"
+              value={value.commissionPct}
+              onChange={(e) => set({ commissionPct: e.target.value })}
+            />
+          </div>
           <p className="text-muted-foreground text-sm sm:pb-2">
-            Printed with their name on a quote, so the customer knows who to ask. Optional.
+            All optional. The email and phone print with their name on a quote. The commission is
+            for the Sales by rep report only: blank shows no commission.
           </p>
         </div>
       );

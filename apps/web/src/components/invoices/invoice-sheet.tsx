@@ -213,6 +213,7 @@ function InvoiceView({
                 <Muted>—</Muted>
               )}
             </Fact>
+            <Fact label="Rep">{invoice.rep?.name ?? <Muted>None</Muted>}</Fact>
             {credit && (
               <Fact label="Goods back">{invoice.returnGoods ? "Returned" : "Not returned"}</Fact>
             )}

@@ -594,6 +594,106 @@ layer(
     }),
   );
 
+  // The words left out are company-wide, so this runs rolled back.
+  it.effect(
+    "adds up each rep's sales, leaving tooling and freight out of the commission base",
+    () =>
+      rolledBack(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const finance = yield* RpcTest.makeClient(FinanceRpcs);
+          const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+          const customerCode = yield* customer();
+          const paid = yield* fixtures.referenceCode("rep", zz("R1"), { commissionPct: 5 });
+          const unpaid = yield* fixtures.referenceCode("rep", zz("R2"), {});
+          const moveTo = (rep: string) =>
+            sql`UPDATE customers SET rep_code = ${rep} WHERE code = ${customerCode}`;
+          const range = { from: day("2026-11-01"), to: day("2026-11-30") };
+          const raise = (
+            lines: ReadonlyArray<{ description: string; quantity: number; price: number }>,
+            invoiceDate = day("2026-11-10"),
+          ) => invoices.createManualInvoice({ customerCode, invoiceDate, lines });
+          const report = Effect.gen(function* () {
+            const all = yield* finance.salesByRep(range);
+            return {
+              paid: all.reps.find((r) => r.repCode === paid),
+              unpaid: all.reps.find((r) => r.repCode === unpaid),
+              invoices: all.invoices.filter((i) => i.customerCode === customerCode),
+            };
+          });
+
+          yield* moveTo(paid);
+          const sold = yield* raise([
+            { description: "ZZ boxes", quantity: 100, price: 2 },
+            { description: "ZZ cutting dies", quantity: 1, price: 50 },
+            { description: "ZZ rush charge", quantity: 1, price: 30 },
+            { description: "ZZ soldiers' boxes", quantity: 1, price: 20 },
+            { description: "ZZ truck", quantity: 1, price: 40 },
+          ]);
+          // A BOL's freight line is left out whatever it says.
+          yield* sql`
+          INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date, freight_invoice_line_id)
+          VALUES (999999901, ${customerCode}, '2026-11-10', ${sold.lines[4]!.id})
+        `;
+          // An item is never left out, even one called a pallet.
+          const pallet = yield* raise([{ description: "ZZ pallet boxes", quantity: 10, price: 1 }]);
+          yield* sql`
+          UPDATE invoice_lines SET part_id = (SELECT id FROM parts LIMIT 1)
+          WHERE id = ${pallet.lines[0]!.id}
+        `;
+          const later = yield* raise(
+            [{ description: "ZZ boxes", quantity: 1, price: 9 }],
+            day("2026-12-01"),
+          );
+          yield* raise([{ description: "ZZ not issued", quantity: 1, price: 7 }]);
+          yield* invoices.issueInvoices({
+            invoiceNos: [sold.invoiceNo, pallet.invoiceNo, later.invoiceNo],
+          });
+
+          // The account moves; what the first rep sold, and its credit, stay theirs.
+          yield* moveTo(unpaid);
+          const credit = yield* invoices.createCreditNote({
+            invoiceNo: sold.invoiceNo,
+            creditDate: day("2026-11-20"),
+            narrative: "ZZ short",
+            lines: [
+              { invoiceLineId: sold.lines[0]!.id, quantity: 10 },
+              { invoiceLineId: sold.lines[1]!.id, quantity: 1 },
+            ],
+          });
+          const next = yield* raise([{ description: "ZZ boxes", quantity: 1, price: 60 }]);
+          yield* invoices.issueInvoices({ invoiceNos: [credit.invoiceNo, next.invoiceNo] });
+
+          const found = yield* report;
+          // Sold 340 + 10, credited 70. Left out: the die 50 less its credit, and freight 40.
+          expect(found.paid).toMatchObject({
+            invoices: 2,
+            creditNotes: 1,
+            goods: 280,
+            leftOut: 40,
+            base: 240,
+            commissionPct: 5,
+            commission: 12,
+          });
+          expect(found.unpaid).toMatchObject({ goods: 60, base: 60, commission: null });
+          expect(
+            found.invoices.map((i) => [i.invoiceNo, i.goods, i.leftOut, i.leftOutLines]),
+          ).toEqual([
+            [sold.invoiceNo, 340, 90, "ZZ cutting dies, ZZ truck"],
+            [pallet.invoiceNo, 10, 0, ""],
+            [credit.invoiceNo, -70, -50, "ZZ cutting dies"],
+            [next.invoiceNo, 60, 0, ""],
+          ]);
+
+          yield* finance.setCommissionSettings({ excludedWords: ["Rush"] });
+          expect((yield* finance.getCommissionSettings()).excludedWords).toEqual(["rush"]);
+          expect((yield* report).paid).toMatchObject({ leftOut: 70, base: 210 });
+          yield* finance.setCommissionSettings({ excludedWords: [] });
+          expect((yield* report).paid).toMatchObject({ leftOut: 40, base: 240 });
+        }),
+      ),
+  );
+
   it.effect("exports each invoice's tax split into GST and PST", () =>
     Effect.gen(function* () {
       const finance = yield* RpcTest.makeClient(FinanceRpcs);

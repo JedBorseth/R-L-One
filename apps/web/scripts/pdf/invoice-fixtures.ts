@@ -179,6 +179,7 @@ const base = (
     paymentTerms: "Net 30",
     dueOn: "2027-01-17",
     customerTaxNumber: "",
+    rep: null,
     priceUnits,
     deliveryAddressId: null,
     narrative: "",

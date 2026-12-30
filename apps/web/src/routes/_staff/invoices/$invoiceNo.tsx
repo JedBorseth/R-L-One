@@ -310,6 +310,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                               "—"
                             ),
                           ],
+                          ["Rep", text(inv.rep?.name)],
                           ["Terms", text(inv.paymentTerms)],
                           ...(inv.dueOn !== null ? ([["Due", date(inv.dueOn)]] as const) : []),
                           [

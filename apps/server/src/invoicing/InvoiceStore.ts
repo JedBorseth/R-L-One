@@ -159,6 +159,7 @@ const decodePrinted = Schema.decodeUnknownEffect(
       deliveryAddress: Schema.NullOr(PrintedAddress),
       paymentTerms: Schema.String,
       customerTaxNumber: Schema.String,
+      rep: InvoiceDetail.fields.rep,
     }),
   ),
 );
@@ -637,6 +638,14 @@ export class InvoiceStore extends Context.Service<
                  END AS "deliveryAddress",
                  coalesce(i.payment_terms, c.payment_terms) AS "paymentTerms",
                  coalesce(i.customer_tax_number, c.tax_number) AS "customerTaxNumber",
+                 -- A credit note takes the rep of the invoice it credits.
+                 (SELECT jsonb_build_object('code', r.code,
+                                            'name', coalesce(nullif(r.description, ''), r.code))
+                  FROM reference_codes r
+                  WHERE r.kind = 'rep'
+                    AND r.code = CASE WHEN i.bill_to IS NOT NULL THEN i.rep_code
+                                      WHEN ci.bill_to IS NOT NULL THEN ci.rep_code
+                                      ELSE c.rep_code END) AS rep,
                  ${sql.literal(DETAIL_LISTS)}
           FROM h, ${sql.literal(SUMMARY_FROM)}
           LEFT JOIN delivery_addresses da ON da.id = i.delivery_address_id
@@ -678,6 +687,7 @@ export class InvoiceStore extends Context.Service<
               ? null
               : (dueDate(printed!.paymentTerms, summary!.invoiceDate) as InvoiceDetail["dueOn"]),
           customerTaxNumber: printed!.customerTaxNumber,
+          rep: printed!.rep,
           taxes: taxBreakdown(lines, taxInfo),
           priceUnits,
           deliveryAddressId: extra!.deliveryAddressId,

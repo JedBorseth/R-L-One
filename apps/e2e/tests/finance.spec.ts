@@ -231,3 +231,60 @@ test("adds up a period's sales tax, an invoice of two lines once", async ({ page
   await expect(row).toContainText("$300.00", { timeout: 20_000 });
   await expect(row).toContainText("$15.00");
 });
+
+test("shows what each rep sold and their commission, plates left out", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  const rep = `R${code.slice(-7)}`;
+  const tax = await newTaxCode(request, 0);
+  await rpc(request, "upsertReferenceCode", {
+    kind: "rep",
+    code: rep,
+    description: `ZZ Rep ${rep}`,
+  });
+  await rpc(request, "createCustomer", {
+    code,
+    name: `ZZ Rep sales ${code}`,
+    taxCode: tax.code,
+    repCode: rep,
+  });
+  const { invoiceNo } = await rpc<Invoice>(request, "createManualInvoice", {
+    customerCode: code,
+    lines: [
+      { description: "ZZ rep boxes", quantity: 100, price: 12 },
+      { description: "ZZ print plates", quantity: 1, price: 300 },
+    ],
+  });
+  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  await page.goto(`/invoices/${invoiceNo}`);
+  await expect(page.locator("main")).toContainText(`ZZ Rep ${rep}`);
+
+  await page.goto("/setup/codes?kind=rep");
+  await page
+    .getByRole("row")
+    .filter({ hasText: `ZZ Rep ${rep}` })
+    .getByRole("button", { name: "Edit" })
+    .click();
+  await page.getByLabel("Commission %").fill("5");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("row").filter({ hasText: `ZZ Rep ${rep}` })).toContainText(
+    "Commission 5%",
+  );
+
+  await page.goto("/reports/sales-by-rep");
+  const totals = page
+    .getByRole("table", { name: "Sales by rep", exact: true })
+    .getByRole("row")
+    .filter({ hasText: `ZZ Rep ${rep}` });
+  await expect(totals).toContainText("$1,500.00", { timeout: 20_000 });
+  await expect(totals).toContainText("$1,200.00");
+  await expect(totals).toContainText("5%");
+  await expect(totals).toContainText("$60.00");
+  await totals.getByRole("link", { name: `ZZ Rep ${rep}` }).click();
+  const invoices = page.getByRole("table", { name: "Invoices", exact: true });
+  await expect(invoices.getByRole("row").filter({ hasText: String(invoiceNo) })).toContainText(
+    "ZZ print plates",
+  );
+});

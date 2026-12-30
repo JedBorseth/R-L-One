@@ -3377,8 +3377,14 @@
     },
     "PCKp051": {
       "area": "reports",
-      "plan": "wont-build",
-      "why": "Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14)."
+      "plan": "phase-1",
+      "rpcs": ["salesByRep", "getCommissionSettings", "setCommissionSettings"],
+      "screens": [
+        "apps/web/src/routes/_staff/reports/sales-by-rep.tsx",
+        "apps/web/src/routes/_staff/setup/sequences.tsx"
+      ],
+      "e2e": ["apps/e2e/tests/finance.spec.ts"],
+      "notes": "Moved to phase-1 on 2026-12-30 (owner delegated the choice; the go-live questionnaire R1 had left it out). Sales and the commission base by the rep each invoice was issued under, over any dates; no cost or margin (docs/departures.md, \"Sales by rep and the commission base\")."
     },
     "PCKp062": {
       "area": "purchasing",

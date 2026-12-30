@@ -13,7 +13,8 @@ system, but never lowered, so numbers are never reused."
 ## Where
 
 Setup → Company and access → **Document numbers**. Anyone who can view setup can look; Admin and Manager can raise a
-series. The same screen holds [Lead times](lead-times.md) and the **Order entry** setting.
+series. The same screen holds [Lead times](lead-times.md) the **Order entry** setting and the
+**Commission** words ([Sales by rep](../despatch-finance/sales-by-rep.md)).
 
 ## The series
 

@@ -79,6 +79,7 @@ export * from "./Roll.ts";
 export * from "./RollStock.ts";
 export * from "./RpcPermissions.ts";
 export * from "./Rpcs.ts";
+export * from "./SalesByRep.ts";
 export * from "./SalesOrder.ts";
 export * from "./SavesOnce.ts";
 export * from "./Search.ts";

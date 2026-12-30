@@ -96,6 +96,7 @@ Invoicing and finance:
 - [Sales tax](sales-tax.md): GST and PST for a filing period, charged and paid.
 - [Invoice export](invoice-export.md), with control totals to check against QuickBooks, and [credit overrides](credit-overrides.md).
 - [Customer pallets](customer-pallets.md): empty pallets collected, to credit.
+- [Sales by rep and commission](sales-by-rep.md).
 - [Connect QuickBooks](quickbooks.md): the link to QuickBooks Online.
 
 Setup and reports:

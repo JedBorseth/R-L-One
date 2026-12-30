@@ -313,6 +313,8 @@ export const InvoiceDetail = Schema.Struct({
   dueOn: Schema.NullOr(IsoDate),
   /** The customer's own tax (exemption) number. */
   customerTaxNumber: Schema.String,
+  /** Whose sale it is, kept at issue as the address is; null when the customer has no rep. */
+  rep: Schema.NullOr(Schema.Struct({ code: Code, name: Schema.String })),
   /** Tax by tax code, split into components, for the printed summary. */
   taxes: Schema.Array(InvoiceTax),
   /** The price units the lines use. */

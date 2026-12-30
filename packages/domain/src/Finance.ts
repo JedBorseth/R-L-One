@@ -17,6 +17,7 @@ import {
 } from "./Common.ts";
 import { InvoiceDetail, InvoiceNo, InvoiceStatus, InvoiceType } from "./Invoice.ts";
 import { PostingTotals } from "./PostingTotals.ts";
+import { CommissionSettings, SalesByRep, SalesByRepPayload } from "./SalesByRep.ts";
 
 /**
  * Finance routines: the accounting calendar and period end (UTLm009, UTLm009a, SOPs010),
@@ -543,6 +544,17 @@ export class FinanceRpcs extends RpcGroup.make(
     payload: SetItemAccountsPayload,
     success: Schema.Array(ItemAccounts),
     error: Schema.Union([NotFound, UnknownReference]),
+  }),
+  /** What each rep sold on the invoices dated in a range, credit notes taken off. */
+  Rpc.make("salesByRep", {
+    payload: SalesByRepPayload,
+    success: SalesByRep,
+    error: ValidationFailed,
+  }),
+  Rpc.make("getCommissionSettings", { success: CommissionSettings }),
+  Rpc.make("setCommissionSettings", {
+    payload: CommissionSettings,
+    success: CommissionSettings,
   }),
   Rpc.make("amendIssuedInvoice", {
     payload: AmendIssuedInvoicePayload,

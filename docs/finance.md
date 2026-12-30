@@ -177,6 +177,17 @@ order name no charge item, so they go to the account set for an order's charges.
   Any other can name a PO (duty, a broker's fee) or a job, whose cost it goes on
   ([departures.md](departures.md), "Landed cost").
 
+## Sales by rep
+
+`salesByRep` (Reports > Sales by rep, `invoices.issue`) adds up the invoices and credit notes dated in
+a range, issued or posted, by `invoices.rep_code`: the customer's rep when the invoice was issued, or
+the credited invoice's rep on a credit note. Goods before tax, less the charges that earn no
+commission, is the commission base; a rep with a `commissionPct` on their code gets a commission
+figure. A line is left out when it is a BOL's freight line, or is not an item and its description has
+one of the words in `system_parameters.commission_excluded_words` (Setup > Document numbers,
+`setCommissionSettings`). [departures.md](departures.md), "Sales by rep and the commission base", says
+why.
+
 ## Amending issued invoices (PCKs025, SOPe002)
 
 A pending invoice is edited freely ("Edit", `updatePendingInvoice`). Once issued and until it
