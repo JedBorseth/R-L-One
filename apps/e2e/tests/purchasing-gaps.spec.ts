@@ -181,7 +181,9 @@ test("orders stock sheets on a board PO raised by hand", async ({ page, request 
   await page.getByRole("button", { name: "Add line" }).click();
   dialog = page.getByRole("dialog", { name: "Add line" });
   await dialog.getByLabel("Board").fill(sheet.partNo);
-  await dialog.getByRole("button", { name: new RegExp(sheet.partNo) }).click();
+  // Found by its part number, listed by its grade and its size in inches.
+  const grade = sheet.partNo.replace(/-[\dx]+$/, "");
+  await dialog.getByRole("button", { name: new RegExp(`${grade}.* · 48 × 96 in`) }).click();
   await dialog.getByLabel("Sheets").fill("200");
   await dialog.getByRole("button", { name: "Add line" }).click();
   await expect(dialog).toBeHidden();
