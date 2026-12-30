@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, printCount, rpc, stubPrint } from "./print-helpers.ts";
+import { newJob, rpc, stubPrint } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
