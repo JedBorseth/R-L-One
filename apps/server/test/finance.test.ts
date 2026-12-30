@@ -616,6 +616,8 @@ layer(
       const wrong = yield* creditAll;
       const voided = yield* invoices.voidInvoice({ invoiceNo: wrong, reason: "ZZ wrong invoice" });
       expect(voided.status).toBe("void");
+      // Voided is not amended: its copy says void.
+      expect(voided.amendedOn).toBeNull();
       expect(yield* finance.listInvoiceAmendments({ invoiceNo: wrong })).toMatchObject([
         {
           field: "status",

@@ -537,7 +537,10 @@ export class InvoiceStore extends Context.Service<
                  i.id, i.delivery_address_id AS "deliveryAddressId", i.narrative,
                  (SELECT to_char(max(ia.amended_at) AT TIME ZONE ${BUSINESS_TIME_ZONE},
                                  'YYYY-MM-DD')
-                  FROM invoice_amendments ia WHERE ia.invoice_id = i.id) AS "amendedOn",
+                  FROM invoice_amendments ia
+                  -- What it doesn't print, and its voiding, make it no newer a copy.
+                  WHERE ia.invoice_id = i.id
+                    AND ia.field NOT IN ('status', 'costPrice', 'incomeAccount')) AS "amendedOn",
                  i.return_goods AS "returnGoods", i.invoice_only AS "invoiceOnly",
                  coalesce(nullif(i.haulier, ''), d.haulier, '') AS haulier,
                  i.note_no AS "noteNo", i.credit_ref AS "creditRef",

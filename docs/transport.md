@@ -70,7 +70,7 @@ BOL leaves out who pays and what the goods are worth. The BOLs list's search fin
   this BOL closed has nothing to follow.
 
 Migration of the carrier details, always blind and the order's contact:
-`20270210041519_bol_paperwork.sql`.
+`20270210072033_bol_paperwork.sql`.
 
 ## Trucks, drivers and trip settings
 
