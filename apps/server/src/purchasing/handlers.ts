@@ -164,7 +164,17 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       pageGoodsReceipts: (input) => offsetPage(repo.listGoodsReceipts, input),
       getGoodsReceipt: ({ grnNo }) => repo.getGoodsReceipt(grnNo),
       goodsReceiptTags: ({ grnNo }) => receiptTags.tags(grnNo),
-      cancelGoodsReceipt: (input) => repo.cancelGoodsReceipt(input),
+      cancelGoodsReceipt: (input) =>
+        Effect.gen(function* () {
+          // Without `goods.receive`, only what it may record: goods the customer has.
+          if (!(yield* CurrentUser).can("goods.receive")) {
+            const receipt = yield* repo.getGoodsReceipt(input.grnNo);
+            if (!receipt.directToCustomer) {
+              return yield* new Forbidden({ permission: "goods.receive" });
+            }
+          }
+          return yield* repo.cancelGoodsReceipt(input);
+        }),
       listPurchaseFollowUps: (input) =>
         repo.listPurchaseFollowUps(input).pipe(withCosts(eachOf(blankFollowUp))),
       pagePurchaseFollowUps: (input) =>

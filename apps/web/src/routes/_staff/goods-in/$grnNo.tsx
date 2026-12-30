@@ -17,7 +17,7 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
-import { CancelReceiptDialog } from "@/components/purchasing/po-actions";
+import { CancelReceiptDialog, useCanCancelReceipt } from "@/components/purchasing/po-actions";
 import {
   owesCredit,
   ReturnCreditAction,
@@ -136,16 +136,16 @@ function DamagePhotoAction() {
 }
 
 function CancelReceiptAction({ grn }: { readonly grn: GoodsReceipt }) {
-  const canCancel = useAccess().canCall("cancelGoodsReceipt");
+  const canCancel = useCanCancelReceipt();
   const [open, setOpen] = useState(false);
-  if (!canCancel || grn.cancelledAt !== null) return null;
+  if (!canCancel(grn)) return null;
   return (
     <>
       <Button variant="outline" onClick={() => setOpen(true)}>
         <Undo2Icon />
         Cancel receipt
       </Button>
-      <CancelReceiptDialog grnNo={grn.grnNo} poNo={grn.poNo} open={open} onOpenChange={setOpen} />
+      <CancelReceiptDialog receipt={grn} open={open} onOpenChange={setOpen} />
     </>
   );
 }

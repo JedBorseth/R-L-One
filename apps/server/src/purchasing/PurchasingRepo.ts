@@ -404,6 +404,7 @@ const GrnLockRow = Schema.Struct({
   grnNo: Schema.Int,
   poNo: Schema.Int,
   cancelled: Schema.Boolean,
+  directToCustomer: Schema.Boolean,
 });
 const GrnLineRow = Schema.Struct({
   id: Schema.Int,
@@ -615,7 +616,7 @@ export class PurchasingRepo extends Context.Service<
     readonly cancelGoodsReceipt: (input: {
       readonly grnNo: number;
       readonly reason?: string;
-    }) => Effect.Effect<GoodsReceipt, NotFound | InvalidState, CurrentUser>;
+    }) => Effect.Effect<GoodsReceipt, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     readonly receiveGoods: (
       input: ReceiveGoodsInput,
     ) => Effect.Effect<GoodsReceipt, Errors | OverReceiptRefused, CurrentUser>;
@@ -3018,7 +3019,8 @@ export class PurchasingRepo extends Context.Service<
        * way), its quantities come off the PO lines, which reopen unless another receipt closed
        * them, its supplier follow-ups are cleared, and outwork it booked comes off the job
        * step, which reopens. Refused while any of its stock has been used or moved, or when
-       * the job it booked work onto is no longer open.
+       * the job it booked work onto is no longer open. One of goods delivered straight to the
+       * customer, which the order desk may cancel too, needs a reason.
        */
       const cancelGoodsReceipt = Effect.fn("PurchasingRepo.cancelGoodsReceipt")(
         function* (input: { readonly grnNo: number; readonly reason?: string }) {
@@ -3027,11 +3029,17 @@ export class PurchasingRepo extends Context.Service<
           const refuse = (message: string) =>
             Effect.fail(new InvalidState({ entity: "GoodsReceipt", key, message }));
           const [grn] = yield* sql`
-            SELECT grn_no AS "grnNo", po_no AS "poNo", cancelled_at IS NOT NULL AS cancelled
+            SELECT grn_no AS "grnNo", po_no AS "poNo", cancelled_at IS NOT NULL AS cancelled,
+                   direct_to_customer AS "directToCustomer"
             FROM goods_receipts WHERE grn_no = ${grnNo} FOR UPDATE
           `.pipe(Effect.flatMap(decodeGrnLocks), Effect.orDie);
           if (!grn) return yield* new NotFound({ entity: "GoodsReceipt", key });
           if (grn.cancelled) return yield* refuse(`GRN ${grnNo} is already cancelled`);
+          if (grn.directToCustomer && !input.reason?.trim()) {
+            return yield* new ValidationFailed({
+              message: "Say why this receipt is being cancelled",
+            });
+          }
           yield* lockHeader(grn.poNo);
           // Returns and supplier invoices hang off its lines: they go first.
           const [hangers] = yield* sql`

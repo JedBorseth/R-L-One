@@ -51,6 +51,7 @@ import {
   MarkSentDialog,
   sendMethodLabels,
   UnlockPoDialog,
+  useCanCancelReceipt,
 } from "@/components/purchasing/po-actions";
 import { PoChargesPanel } from "@/components/purchasing/po-charges";
 import { deliverToLabel, EditPoHeaderDialog } from "@/components/purchasing/po-header-dialog";
@@ -203,7 +204,6 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
   const canUnlock = locked && notCancelled && canCall("unlockPurchaseOrder");
   const [unlocking, setUnlocking] = useState(false);
   const canMarkSent = notCancelled && canCall("recordPurchaseOrderSent");
-  const canCancelReceipts = canCall("cancelGoodsReceipt");
   const [receiving, setReceiving] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -409,7 +409,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
             description="Receipts (GRNs) booked against this order"
             contentClassName="px-0 pb-2"
           >
-            <ReceiptsList poNo={order.poNo} lines={order.lines} canCancel={canCancelReceipts} />
+            <ReceiptsList poNo={order.poNo} lines={order.lines} />
           </Panel>
         </div>
 
@@ -1083,15 +1083,7 @@ function LinesTable({
 
 type PoLines = ReadonlyArray<PurchaseOrderLine>;
 
-function ReceiptsList({
-  poNo,
-  lines,
-  canCancel,
-}: {
-  readonly poNo: number;
-  readonly lines: PoLines;
-  readonly canCancel: boolean;
-}) {
+function ReceiptsList({ poNo, lines }: { readonly poNo: number; readonly lines: PoLines }) {
   const result = useAtomValue(goodsReceiptsAtom(poNo));
   return AsyncResult.builder(result)
     .onInitial(() => (
@@ -1111,7 +1103,7 @@ function ReceiptsList({
       ) : (
         <ul className="divide-border/70 divide-y">
           {receipts.map((r) => (
-            <ReceiptItem key={r.grnNo} receipt={r} lines={lines} canCancel={canCancel} />
+            <ReceiptItem key={r.grnNo} receipt={r} lines={lines} />
           ))}
         </ul>
       ),
@@ -1122,12 +1114,11 @@ function ReceiptsList({
 function ReceiptItem({
   receipt,
   lines,
-  canCancel,
 }: {
   readonly receipt: GoodsReceiptSummary;
   readonly lines: PoLines;
-  readonly canCancel: boolean;
 }) {
+  const canCancel = useCanCancelReceipt()(receipt);
   const [open, setOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const cancelled = receipt.cancelledAt !== null;
@@ -1181,7 +1172,7 @@ function ReceiptItem({
       {open && (
         <>
           <ReceiptLines grnNo={receipt.grnNo} lines={lines} />
-          {canCancel && !cancelled && (
+          {canCancel && (
             <div className="bg-muted/30 flex justify-end px-5 pb-3">
               <Button variant="outline" size="sm" onClick={() => setCancelling(true)}>
                 <Undo2Icon />
@@ -1191,13 +1182,8 @@ function ReceiptItem({
           )}
         </>
       )}
-      {canCancel && !cancelled && (
-        <CancelReceiptDialog
-          grnNo={receipt.grnNo}
-          poNo={receipt.poNo}
-          open={cancelling}
-          onOpenChange={setCancelling}
-        />
+      {canCancel && (
+        <CancelReceiptDialog receipt={receipt} open={cancelling} onOpenChange={setCancelling} />
       )}
     </li>
   );
