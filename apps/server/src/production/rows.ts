@@ -155,7 +155,7 @@ export const ISSUE_COLUMNS = `
   i.damaged_qty::float8 AS "damagedQty", i.short_qty::float8 AS "shortQty", i.notes,
   i.substitute,
   (SELECT pa.po_ref FROM pallets pa WHERE pa.id = i.pallet_id) AS "poRef",
-  ip.is_trim AS "trim", ip.kind = 'board' AS "isBoard"`;
+  ip.is_trim AS "trim", ip.kind = 'board' AS "isBoard", ip.unit_code AS "unitCode"`;
 
 /** Select list for `job_leftovers jl JOIN parts lp ON lp.id = jl.part_id`. */
 export const LEFTOVER_COLUMNS = `

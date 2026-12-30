@@ -89,6 +89,86 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
       }),
     );
 
+    it.effect("reviews finished stock by what shipped, its cover and its maximum", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const stock = yield* RpcTest.makeClient(StockRpcs);
+        const reports = yield* RpcTest.makeClient(StockReportRpcs);
+        const production = yield* RpcTest.makeClient(ProductionRpcs);
+        const customer = yield* fixtures.customer(zz("C"));
+        const { specVersionId } = yield* fixtures.spec(customer);
+        const partId = yield* fixtures.finishedPart(specVersionId, customer);
+        const line = (show: "review" | "all" = "all") =>
+          reports
+            .finishedStockCover({ customerCode: customer, show })
+            .pipe(Effect.map((lines) => lines.find((l) => l.partId === partId)));
+
+        const orderNo = yield* (yield* Sequences).next("sales_order");
+        yield* sql`
+          INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customer})
+        `.pipe(Effect.orDie);
+        const [orderLine] = yield* sql<{ id: number }>`
+          INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                         due_on)
+          VALUES (${orderNo}, 1, ${partId}, 'sales_only', 9000, 2, current_date)
+          RETURNING id
+        `.pipe(Effect.orDie);
+        const ship = (daysAgo: number, quantity: number, status = "confirmed") =>
+          sql`
+            WITH note AS (
+              INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date, status)
+              VALUES (next_number('bol'), ${customer}, current_date - ${daysAgo}::int, ${status})
+              RETURNING despatch_no
+            )
+            INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity)
+            SELECT despatch_no, ${orderLine!.id}, ${partId}, ${quantity} FROM note
+          `.pipe(Effect.orDie);
+        // 1,300 in the last 13 weeks is 100 a week; older, cancelled and last year's don't count.
+        yield* ship(10, 400);
+        yield* ship(60, 900);
+        yield* ship(200, 1300);
+        yield* ship(400, 5000);
+        yield* ship(5, 7000, "cancelled");
+        const job = yield* production.createStockWorksOrder({
+          partId,
+          quantity: 450,
+          dueOn: "2033-03-03" as IsoDate,
+        });
+        yield* production.bookToStock({ woNo: job.woNo, quantity: 150 });
+
+        // 150 on the floor and 300 still to make last 4.5 weeks.
+        expect(yield* line()).toMatchObject({
+          free: 150,
+          toMake: 300,
+          available: 450,
+          perWeek4: 100,
+          perWeek13: 100,
+          perWeek52: 50,
+          weeksOfCover: 4.5,
+          state: "ok",
+          suggestedQty: 0,
+        });
+        expect(yield* line("review")).toBeUndefined();
+
+        // Under its minimum: make it up to the maximum.
+        yield* stock.updatePart({ id: partId, minStock: 500, maxStock: 1200 });
+        expect(yield* line("review")).toMatchObject({ state: "below_min", suggestedQty: 750 });
+        yield* stock.updatePart({ id: partId, minStock: 100, maxStock: 400 });
+        expect(yield* line("review")).toMatchObject({ state: "over_max", suggestedQty: 0 });
+
+        // A maximum under the minimum is refused, and so is one on board.
+        const under = yield* stock.updatePart({ id: partId, maxStock: 50 }).pipe(Effect.flip);
+        expect(under._tag).toBe("ValidationFailed");
+        const board = yield* fixtures.boardPart();
+        const onBoard = yield* stock
+          .updatePart({ id: board.partId, maxStock: 50 })
+          .pipe(Effect.flip);
+        expect(onBoard._tag).toBe("ValidationFailed");
+        yield* stock.updatePart({ id: partId, maxStock: null });
+        expect((yield* line())!.maxStock).toBeNull();
+      }),
+    );
+
     it.effect("lists material stock against open job requirements and minimums", () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;

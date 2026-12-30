@@ -50,12 +50,15 @@ export class BoardLot extends Schema.Class<BoardLot>("BoardLot")({
   poRef: Schema.NullOr(Schema.String),
   /** The job the sheets are held for; null = free stock. */
   worksOrderNo: Schema.NullOr(Schema.Int),
+  /** Its sheets; pounds for rolls. */
   sheets: Schema.Number,
   /** When the first of these sheets came in: lots are used oldest first. */
   receivedAt: Schema.Date,
   /** Cost a sheet (0 for trim); null without `costs.view`. */
   unitCost: Schema.NullOr(Schema.Number),
   isTrim: Schema.Boolean,
+  /** Rolls (only when tracing a PO): `sheets` is then their weight in pounds. */
+  isRoll: Schema.Boolean,
 }) {}
 
 /** The trim cut-off: what is big enough to track. */
@@ -130,15 +133,17 @@ export class JobTrim extends Schema.Class<JobTrim>("JobTrim")({
   movedToTrim: Schema.Array(TrimMove),
 }) {}
 
-/** How a board PO's sheets reached a job: as sheets, as tracked trim, or as rack trim. */
-export const TraceUse = Schema.Literals(["sheets", "trim", "rack_trim"]);
+/** How a board PO reached a job: as sheets, as rolls, as tracked trim, or as rack trim. */
+export const TraceUse = Schema.Literals(["sheets", "rolls", "trim", "rack_trim"]);
 export type TraceUse = typeof TraceUse.Type;
 
 /** A job (and its customer order) that used board from a PO. */
 export class BoardTraceJob extends Schema.Class<BoardTraceJob>("BoardTraceJob")({
   woNo: Schema.Int,
   use: TraceUse,
-  /** Board issued (net of returns); null for rack trim, which is not counted. */
+  /**
+   * Board issued (net of returns), in pounds for rolls; null for rack trim, which is not counted.
+   */
   sheets: Schema.NullOr(Schema.Number),
   partNo: Schema.NullOr(Schema.String),
   firstUsedAt: Schema.Date,
@@ -159,7 +164,7 @@ export class BoardTrace extends Schema.Class<BoardTrace>("BoardTrace")({
   supplierCode: Schema.NullOr(Schema.String),
   supplierName: Schema.NullOr(Schema.String),
   jobs: Schema.Array(BoardTraceJob),
-  /** Its sheets and trim still in stock. */
+  /** Its sheets, rolls and trim still in stock. */
   inStock: Schema.Array(BoardLot),
   /** Sheets of it moved to trim. */
   movedToTrim: Schema.Array(TrimMove),

@@ -237,6 +237,15 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "whether an invoice has been paid.",
     defaults: { limit: PAGE },
   }),
+  readTool("listPurchaseVariances", {
+    title: "List supplier price differences",
+    description:
+      "What suppliers billed off the PO price, by invoice date: receipt lines invoiced at another " +
+      "value (kind price) and extra charges such as delivery (kind charge), with the PO, the job " +
+      "it was bought for, the value at the PO price, the value invoiced and the difference " +
+      "(homeDifference is in CAD; above 0 the supplier billed more). Narrow by supplierCode, " +
+      "invoicedFrom and invoicedTo. These differences are not in stock or job costs.",
+  }),
   readTool("listUnallocatedReceipts", {
     title: "List goods received, not yet invoiced",
     description:

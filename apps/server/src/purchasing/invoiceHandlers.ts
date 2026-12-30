@@ -39,6 +39,7 @@ export const PurchaseInvoiceHandlers = PurchaseInvoiceRpcs.toLayer(
     const invoices = yield* PurchaseInvoices;
     return {
       listUnallocatedReceipts: (input) => withCostAccess(invoices.unallocated(input)),
+      listPurchaseVariances: (input) => withCostAccess(invoices.variances(input)),
       allocatePurchaseInvoice: (input) => withCostAccess(invoices.allocate(input)),
       removePurchaseInvoiceLine: ({ id }) => withCostAccess(invoices.removeLine(id)),
       listPurchaseInvoices: (input) => withCostAccess(invoices.list(input)),

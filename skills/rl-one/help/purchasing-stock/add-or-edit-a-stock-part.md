@@ -40,7 +40,7 @@ Inventory → **New part**; Inventory → Board inventory → **New sheet size**
 
 ## Edit a part
 
-Click **Edit part**, change the description, unit, cost, minimum, re-order level, **Stock
+Click **Edit part**, change the description, unit, cost, minimum, re-order level, **Maximum stock** (finished items), **Stock
 sheet** (not on trim), **Used in our warehouse** or **Active**, and click **Save part**. An
 inactive part drops out of the stock list and pickers. The unit can't be changed while the part has
 stock or is on order. A part ticked **Used in our warehouse**

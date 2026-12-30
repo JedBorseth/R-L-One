@@ -70,7 +70,8 @@ dialog.
 ## Return board to stock
 
 On the job, under **Material issued**, press **Return** on the issue. Enter the sheets
-returned (up to what is left of that issue) and press **Return to stock**. They go back to the
+returned (pounds for a roll, the part's own unit for anything else; up to what is left of that
+issue) and press **Return to stock**. They go back to the
 same PO they came from.
 
 ## Good to know

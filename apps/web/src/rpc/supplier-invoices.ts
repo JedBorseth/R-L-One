@@ -47,6 +47,16 @@ export const unallocatedReceiptsAtom = (filter: {
     { reactivityKeys: [purchasingKey] },
   );
 
+/** What suppliers billed off the PO price, and their extra charges. */
+export const purchaseVariancesAtom = (filter: {
+  readonly supplierCode?: string | undefined;
+  readonly invoicedFrom?: IsoDate | undefined;
+  readonly invoicedTo?: IsoDate | undefined;
+}) =>
+  RlOneClient.query("listPurchaseVariances", purchaseInvoicesPayload(filter), {
+    reactivityKeys: [purchasingKey],
+  });
+
 interface PurchaseInvoicesFilter {
   readonly supplierCode?: string | undefined;
   readonly status?: PurchaseInvoiceStatus | undefined;

@@ -116,6 +116,8 @@ export class RollOnHand extends Schema.Class<RollOnHand>("RollOnHand")({
   locationCode: Schema.NullOr(Schema.String),
   /** The day it came in. */
   receivedOn: IsoDate,
+  /** The PO it came in on; null when it did not come in on one. */
+  poRef: Schema.NullOr(Schema.String),
   /** Held for a job; null = free stock. */
   worksOrderNo: Schema.NullOr(Schema.Int),
   /** Linear feet open jobs have planned off this roll and not yet used (card 99). */

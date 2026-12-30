@@ -7,6 +7,7 @@ import {
   type ListToolingQuery,
   type ListToolingRepairsQuery,
   NotFound,
+  SPEC_SIZE_TOLERANCE_16THS,
   Tooling,
   type ToolingKind,
   ToolingNeed,
@@ -147,6 +148,7 @@ export class ToolingRepo extends Context.Service<
                COALESCE(u.spec_nos, '{}') AS "specNos",
                COALESCE(u.specs, '[]'::json) AS specs,
                to_char(j.last_used, 'YYYY-MM-DD') AS "lastUsedOn",
+               j.jobs_run AS "jobsRun",
                COALESCE(pu.purchases, '[]'::json) AS purchases,
                pu.cost::float8 AS cost, pu.charge::float8 AS charge,
                (SELECT count(*)::int FROM attachments f WHERE f.tooling_id = t.id) AS "fileCount",
@@ -174,15 +176,18 @@ export class ToolingRepo extends Context.Service<
           WHERE NOT s.archived AND ${names}
         ) u ON true
         LEFT JOIN LATERAL (
-          SELECT max(coalesce(
-                   (SELECT max(b.booked_at) FROM job_operations o
-                    JOIN production_bookings b ON b.job_operation_id = o.id
-                    WHERE o.wo_no = w.wo_no),
-                   w.completed_at
-                 ))::date AS last_used
+          SELECT max(ran.at)::date AS last_used, count(ran.at)::int AS jobs_run
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
           JOIN spec_versions v ON v.id = p.spec_version_id
+          CROSS JOIN LATERAL (
+            SELECT coalesce(
+              (SELECT max(b.booked_at) FROM job_operations o
+               JOIN production_bookings b ON b.job_operation_id = o.id
+               WHERE o.wo_no = w.wo_no),
+              w.completed_at
+            ) AS at
+          ) ran
           WHERE w.status <> 'cancelled' AND ${names}
         ) j ON true
         LEFT JOIN LATERAL (
@@ -212,6 +217,25 @@ export class ToolingRepo extends Context.Service<
         ) pu ON true
       `;
 
+      /** `column` within the size tolerance of `size`. */
+      const near = (column: string, size: number) =>
+        sql`${sql.literal(column)} BETWEEN ${size - SPEC_SIZE_TOLERANCE_16THS}::int
+                                       AND ${size + SPEC_SIZE_TOLERANCE_16THS}::int`;
+      const eitherWay = (across: string, along: string, a: number, b: number) =>
+        sql`((${near(across, a)} AND ${near(along, b)})
+             OR (${near(across, b)} AND ${near(along, a)}))`;
+
+      /** Tools of about this size, or used by an item of about it (`ListToolingQuery.size16ths`). */
+      const ofSize = ([a = 0, b = 0, depth]: ReadonlyArray<number>) => sql`(
+        ${depth === undefined ? eitherWay("t.width_16ths", "t.length_16ths", a, b) : sql`false`}
+        OR EXISTS (
+          SELECT 1 FROM specs s
+          JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+          WHERE NOT s.archived AND ${names}
+            AND ${eitherWay("v.length_16ths", "v.width_16ths", a, b)}
+            AND ${depth === undefined ? sql`true` : near("v.depth_16ths", depth)}
+        ))`;
+
       const list = Effect.fn("ToolingRepo.list")(function* (query: ListToolingQuery) {
         const search = query.search?.trim();
         const like = containsPattern(search ?? "");
@@ -239,6 +263,12 @@ export class ToolingRepo extends Context.Service<
                 SELECT 1 FROM tooling_repairs r
                 WHERE r.tooling_id = t.id AND r.repaired_at IS NULL
               )`,
+          query.size16ths === undefined ? sql`true` : ofSize(query.size16ths),
+          query.unusedMonths === undefined
+            ? sql`true`
+            : sql`(coalesce(j.last_used, t.created_at::date)
+                     < (now() - make_interval(months => ${query.unusedMonths}::int))::date
+                   AND NOT EXISTS (SELECT 1 FROM ${sql.literal(TOOL_USES)} needed))`,
         ]);
         return yield* decodeTooling(
           sql`${toolingSelect} WHERE ${where} ORDER BY t.kind, upper(t.number), t.id DESC`,

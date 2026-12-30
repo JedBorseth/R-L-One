@@ -12,6 +12,7 @@ import { Code, StatusBadge } from "@/components/app/page";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { issuedQty } from "@/components/production/issue-units";
 import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -241,7 +242,7 @@ function ReturnIssueButton({ issue }: { readonly issue: MaterialIssue }) {
       size="sm"
       className="h-7 whitespace-nowrap compact:h-6"
       onClick={() => onReturn(issue)}
-      aria-label={`Return ${formatInteger(issue.returnableQty)} of ${describePartNo(issue.partNo)} to stock`}
+      aria-label={`Return ${issuedQty(issue, issue.returnableQty)} of ${describePartNo(issue.partNo)} to stock`}
     >
       <Undo2Icon />
       Return
@@ -275,17 +276,17 @@ const issueColumns = issueHelper.columns([
   issueHelper.accessor((r) => r.poRef ?? "", {
     id: "poRef",
     header: ({ column }) => <DataTableColumnHeader column={column} title="PO" />,
-    // Board is traced by the PO on its load tag (docs/departures.md).
-    cell: ({ row }) => (row.original.isBoard ? poRefText(row.original.poRef) : "—"),
+    // Board is traced by the PO on its load tag, and rolls by theirs (docs/departures.md).
+    cell: ({ row }) =>
+      row.original.isBoard || row.original.poRef !== null ? poRefText(row.original.poRef) : "—",
     meta: { label: "PO" },
   }),
   issueHelper.accessor("quantity", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Qty" />,
     cell: (info) => (
       <span className={cn(info.getValue() < 0 && "text-muted-foreground")}>
-        {info.getValue() < 0
-          ? `${formatInteger(info.getValue())} returned`
-          : formatInteger(info.getValue())}
+        {issuedQty(info.row.original, info.getValue())}
+        {info.getValue() < 0 && " returned"}
       </span>
     ),
     meta: { label: "Quantity", align: "right" },

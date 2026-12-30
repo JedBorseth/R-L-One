@@ -1,13 +1,13 @@
 ---
 title: Purchasing reports
-summary: Outstanding POs, POs by supplier, unallocated purchase receipts and supplier returns, to filter, print and download.
-screens: ["/reports/outstanding-purchase-orders", "/reports/purchase-orders-by-supplier", "/reports/unallocated-purchase-receipts", "/reports/supplier-returns"]
+summary: Outstanding POs, POs by supplier, unallocated purchase receipts, supplier price differences and supplier returns, to filter, print and download.
+screens: ["/reports/outstanding-purchase-orders", "/reports/purchase-orders-by-supplier", "/reports/unallocated-purchase-receipts", "/reports/supplier-price-differences", "/reports/supplier-returns"]
 roles: [purchasing, accounts, manager, admin, estimating, sales, production, readonly]
 ---
 
 # Purchasing reports
 
-Four reports under **Reports**. Each filters on screen, prints landscape and downloads CSV.
+Five reports under **Reports**. Each filters on screen, prints landscape and downloads CSV.
 Values show only with `costs.view`.
 
 In the first two reports each line's value is in its PO's currency (the **Currency** column) and
@@ -44,6 +44,20 @@ goods-received-not-invoiced accrual. Needs `costs.view`.
   **Invoiced qty**, **Not invoiced**, **Unit**, **Value**, **Home value** (in CAD at the PO's
   exchange rate).
 - Clear them by [matching supplier invoices](match-a-supplier-invoice.md).
+
+## Supplier price differences
+
+Where suppliers billed something other than the PO price, and what they charged on top (delivery),
+from [matched supplier invoices](match-a-supplier-invoice.md). Needs `costs.view`.
+
+- **Invoiced from** (the first of this month to start) / **Invoiced to**, **Supplier**, and **Group
+  by** Supplier, PO or Job.
+- Columns: **Invoiced**, **Supplier**, **Invoice**, **PO / line**, **Job** (when the line was bought
+  for one), **Part**, **Description**, **Quantity**, **At PO price**, **Invoiced value**,
+  **Difference** (above zero, they billed more), **Currency** and **Difference (CAD)** at the PO's
+  exchange rate, blank when there is none.
+- A charge is on no PO: a supplier can bill one delivery for several.
+- Stock and job costs stay at the PO price: the report is where to see the difference.
 
 ## Supplier returns
 

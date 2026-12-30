@@ -227,14 +227,16 @@ export class MaterialIssue extends Schema.Class<MaterialIssue>("MaterialIssue")(
   /** The board issued stands in for the board the job's spec names. */
   substitute: Schema.Boolean,
   /**
-   * Board and trim: the PO the sheets came from (the PO number on the supplier's load tag; for
-   * trim, the PO they were first bought on). Null when it is not known.
+   * Board, rolls and trim: the PO the material came from (the PO number on the supplier's load
+   * tag; for trim, the PO the sheets were first bought on). Null when it is not known.
    */
   poRef: Schema.NullOr(Schema.String),
   /** The sheets were trim (issued at $0). */
   trim: Schema.Boolean,
   /** Board sheets (or trim), which are traced by PO. */
   isBoard: Schema.Boolean,
+  /** What `quantity` is counted in: EAC (sheets, for board), LB for a roll, LTR for most inks. */
+  unitCode: Schema.String,
 }) {}
 
 export const LeftoverDisposition = Schema.Literals(["waste", "stock"]);
