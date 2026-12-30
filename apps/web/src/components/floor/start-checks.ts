@@ -66,6 +66,9 @@ export const startProblems = (
       true,
     );
   }
+  if (job.hold) {
+    add("hold", `This job is on hold: ${job.hold.reason}.`, "See planning.", true);
+  }
   if (job.boardMissing) {
     const state = board?.state;
     const notIn =

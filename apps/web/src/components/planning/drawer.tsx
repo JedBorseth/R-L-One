@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useContext, useMemo, useState } from "react";
 import { ConfirmButton } from "@/components/confirm";
+import { holdText } from "@/components/production/job-hold-text";
 import { sampleText } from "@/components/production/job-sample";
 import { stepSentence } from "@/components/production/job-step-text";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ import { operatorName } from "./crew";
 import type { DragData, DropData } from "./dnd";
 import { type PlanItem, resourceOf } from "./model";
 import { DrawerCard } from "./op-card";
+import { grabCard } from "./sensors";
 
 const ALL = "all";
 
@@ -40,6 +42,7 @@ const ALL = "all";
 export function PlanningDrawer({
   unplanned,
   hiddenCount,
+  hiddenWhy,
   today,
   byCode,
   crew,
@@ -55,8 +58,9 @@ export function PlanningDrawer({
 }: {
   /** Operations with no planned day, earliest due first. */
   readonly unplanned: ReadonlyArray<PlanItem>;
-  /** How many more are left out: their jobs wait for stock on order. */
+  /** How many more are left out, and why ("waiting for stock on order"). */
   readonly hiddenCount: number;
+  readonly hiddenWhy: string;
   readonly today: string;
   readonly byCode: ReadonlyMap<string, Machine>;
   readonly crew: ReadonlyArray<CrewAssignment>;
@@ -111,6 +115,7 @@ export function PlanningDrawer({
           <Unscheduled
             unplanned={unplanned}
             hiddenCount={hiddenCount}
+            hiddenWhy={hiddenWhy}
             today={today}
             byCode={byCode}
             canMove={canMove}
@@ -137,6 +142,7 @@ export function PlanningDrawer({
 function Unscheduled({
   unplanned,
   hiddenCount,
+  hiddenWhy,
   today,
   byCode,
   canMove,
@@ -148,6 +154,7 @@ function Unscheduled({
   readonly unplanned: ReadonlyArray<PlanItem>;
   /** How many more are left out: their jobs wait for stock on order. */
   readonly hiddenCount: number;
+  readonly hiddenWhy: string;
   readonly today: string;
   readonly byCode: ReadonlyMap<string, Machine>;
   readonly canMove: boolean;
@@ -270,7 +277,7 @@ function Unscheduled({
       )}
       {hiddenCount > 0 && (
         <p className="text-muted-foreground px-4 pb-2 text-xs">
-          {hiddenCount} more hidden: waiting for stock on order
+          {hiddenCount} more hidden: {hiddenWhy}
         </p>
       )}
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4">
@@ -279,7 +286,7 @@ function Unscheduled({
             {unplanned.length > 0
               ? "Nothing matches the search."
               : hiddenCount > 0
-                ? "Every job not waiting for stock is on the board."
+                ? "Every other job is on the board."
                 : "Every job is on the board."}
           </p>
         ) : (
@@ -336,12 +343,13 @@ function DraggableDrawerCard({
           aria-label={[
             `Unscheduled job ${item.woNo} on ${item.machineCode}, due ${formatDate(item.jobDueOn)}`,
             stepSentence(item.step),
+            item.hold ? holdText(item.hold) : "",
           ]
             .filter(Boolean)
             .join(". ")}
           className={cn(
             "focus-visible:ring-ring/50 block w-full rounded-lg text-left outline-none focus-visible:ring-[3px]",
-            canMove && "cursor-grab touch-none active:cursor-grabbing",
+            canMove && grabCard,
             drag.isDragging && "opacity-35",
           )}
         >
@@ -554,7 +562,7 @@ function DraggableOperator({
       aria-label={`Operator ${name}`}
       className={cn(
         "bg-card focus-visible:ring-ring/50 flex w-full text-left items-center gap-2 rounded-md border px-2 py-1.5 text-xs outline-none focus-visible:ring-[3px]",
-        canCrew && "hover:border-foreground/25 cursor-grab touch-none active:cursor-grabbing",
+        canCrew && cn("hover:border-foreground/25", grabCard),
         drag.isDragging && "opacity-35",
         machines.length > 1 && "border-warning/50",
       )}

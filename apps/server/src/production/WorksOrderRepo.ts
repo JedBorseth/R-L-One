@@ -11,6 +11,7 @@ import {
   type CurrentUser,
   dateText,
   type Forbidden,
+  type HoldWorksOrderInput,
   InvalidState,
   type IsoDate,
   JobLeftover,
@@ -95,6 +96,7 @@ import {
   ESTIMATED_HOURS,
   ISSUE_COLUMNS,
   JOB_BOARD_PART,
+  JOB_HOLD_JSON,
   JOB_ORDER_NO,
   JOB_SAMPLE_JSON,
   JOB_SAMPLE_NOTES,
@@ -580,6 +582,11 @@ export class WorksOrderRepo extends Context.Service<
       input: UpdateWorksOrderInput,
     ) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
     readonly markPrinted: (woNo: number) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
+    /** Puts an open job on hold, or changes why it is: no timer is started on it. */
+    readonly hold: (
+      input: HoldWorksOrderInput,
+    ) => Effect.Effect<WorksOrder, NotFound | InvalidState, CurrentUser>;
+    readonly release: (woNo: number) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
     readonly addOperation: (
       input: AddJobOperationInput,
     ) => Effect.Effect<
@@ -963,6 +970,31 @@ export class WorksOrderRepo extends Context.Service<
           const job = yield* lockJob(woNo);
           if (job.status === "cancelled") yield* requireOpen(job);
           yield* sql`UPDATE works_orders SET job_sheet_printed_at = now() WHERE wo_no = ${woNo}`;
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        return yield* Effect.orDie(get(woNo));
+      });
+
+      const hold = Effect.fn("WorksOrderRepo.hold")(function* (input: HoldWorksOrderInput) {
+        yield* Effect.gen(function* () {
+          yield* requireOpen(yield* lockJob(input.woNo));
+          // A new reason keeps the day the hold began.
+          yield* sql`
+            UPDATE works_orders
+            SET held_at = coalesce(held_at, now()), held_by = ${yield* actorId},
+                hold_reason = ${input.reason}
+            WHERE wo_no = ${input.woNo}
+          `;
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        return yield* Effect.orDie(get(input.woNo));
+      });
+
+      const release = Effect.fn("WorksOrderRepo.release")(function* (woNo: number) {
+        yield* Effect.gen(function* () {
+          yield* requireOpen(yield* lockJob(woNo));
+          yield* sql`
+            UPDATE works_orders SET held_at = NULL, held_by = NULL, hold_reason = NULL
+            WHERE wo_no = ${woNo}
+          `;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* Effect.orDie(get(woNo));
       });
@@ -1641,8 +1673,10 @@ export class WorksOrderRepo extends Context.Service<
                  o.booked_qty::float8 AS "bookedQty",
                  ${sql.literal(REMAINING_QTY)} AS "remainingQty",
                  ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
+                 o.run_speed::float8 AS "runSpeed",
                  w.job_sheet_printed_at IS NOT NULL AS "jobSheetPrinted",
-                 ${sql.literal(BOARD_JOB_COLUMNS)}
+                 ${sql.literal(BOARD_JOB_COLUMNS)},
+                 ${sql.literal(JOB_BOARD_JSON)} AS board
           FROM job_operations o
           JOIN works_orders w ON w.wo_no = o.wo_no
           ${sql.literal(WORKS_ORDER_JOINS)}
@@ -1662,6 +1696,7 @@ export class WorksOrderRepo extends Context.Service<
                  o.planned_qty::float8 AS "plannedQty", o.booked_qty::float8 AS "bookedQty",
                  ${sql.literal(REMAINING_QTY)} AS "remainingQty",
                  ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
+                 o.run_speed::float8 AS "runSpeed",
                  o.completed_at AS "completedAt", o.planned_on > w.due_on AS late,
                  ${sql.literal(BOARD_JOB_COLUMNS)},
                  coalesce(v.customer_ref, '') AS "customerRef",
@@ -1908,7 +1943,9 @@ export class WorksOrderRepo extends Context.Service<
                  ${sql.literal(REMAINING_QTY)} AS "remainingQty",
                  ${sql.literal(BOOKABLE)} AS bookable,
                  ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
-                 ${sql.literal(JOB_STEP_JSON)} AS step, ${sql.literal(JOB_SAMPLE_JSON)} AS sample
+                 o.run_speed::float8 AS "runSpeed",
+                 ${sql.literal(JOB_STEP_JSON)} AS step, ${sql.literal(JOB_SAMPLE_JSON)} AS sample,
+                 ${sql.literal(JOB_HOLD_JSON)} AS hold
           FROM job_operations o
           JOIN works_orders w ON w.wo_no = o.wo_no
           ${sql.literal(WORKS_ORDER_JOINS)}
@@ -2211,6 +2248,8 @@ export class WorksOrderRepo extends Context.Service<
         createStock,
         update,
         markPrinted,
+        hold,
+        release,
         addOperation,
         updateOperation,
         deleteOperation,

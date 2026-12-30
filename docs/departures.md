@@ -927,6 +927,31 @@ crew roster is what the floor plans the week around (it was kept in a separate p
 before). Jobs imported from the old system keep their planned dates. Migration
 `20261217000200_planning_crew.sql`; `JobFactory`, `WorksOrderRepo.move`, `CrewRepo`.
 
+**No speed set.** Machines came over from the old system with no run speed, setup, crew or rates,
+so their runs count no hours in the plan and cost nothing. RL One does not make speeds up: the
+planning board, the job's page and Setup > Machines name the machines and lead to where the
+speed is set.
+
+**Move steps** moves a machine's steps, from a day on, to another machine or day in one save
+(`applyPlanMoves`), as when it breaks down; the old system moves jobs one at a time. **At risk**
+under the board and on the dashboard lists the jobs that will be late as planned and those that
+are (`jobsAtRisk`, the operations brief's own queries).
+
+## A job can be put on hold
+
+**The old system** has no hold on a job.
+
+**RL One** holds a job with a reason (`holdWorksOrder`, `releaseWorksOrder`). While it is held no
+setup or run starts or resumes on the tablets, which show the reason; a timer already running
+carries on until it is stopped, and downtime can be timed. The job keeps its place in the plan, so its
+hours still count and releasing it changes nothing else. The office can still book on it by hand.
+Completing the job ends the hold. **Ready to run only** on the planning board leaves off jobs on hold,
+short of board, or waiting for a die, plates or ink. It says nothing about the CAD: RL One keeps CADs
+as files and records nowhere that a job's is ready.
+
+Why: nothing stopped the floor starting a job the office knew was not ready. Migration
+`20270210041205_job_hold.sql`; `WorksOrderRepo.hold`, `TimerService`.
+
 ## Current and later steps
 
 **The old system** shows an order on its Works Order Plan board once, with its next machine. Its

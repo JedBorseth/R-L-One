@@ -185,7 +185,7 @@ export class FloorProblems extends Context.Service<
 
       /**
        * Who a kind of problem alerts: the people set for it and everyone holding a role set for
-       * it, or the managers when nobody is; never a disabled account or someone who can't open
+       * it, or whoever runs the plant (Admin, Manager and Production) when nobody is; never a disabled account or someone who can't open
        * jobs. Whoever reported it is told too if they are set for it: a tablet's account is
        * rarely set, and someone trying it out sees that it works.
        */
@@ -198,11 +198,11 @@ export class FloorProblems extends Context.Service<
                         JOIN floor_problem_recipients fr
                           ON fr.role = sr.role AND fr.problem_type = ${type}
                         WHERE sr.user_id = u.id))`;
-          const managers = sql`
+          const fallback = sql`
             (NOT EXISTS (SELECT 1 FROM floor_problem_recipients fr WHERE fr.problem_type = ${type})
              AND EXISTS (SELECT 1 FROM staff_roles sr
-                         WHERE sr.user_id = u.id AND sr.role = 'manager'))`;
-          const staff = yield* staffWhere(sql, sql`(${set} OR ${managers})`);
+                         WHERE sr.user_id = u.id AND sr.role IN ('admin', 'manager', 'production')))`;
+          const staff = yield* staffWhere(sql, sql`(${set} OR ${fallback})`);
           return staff
             .filter((person) => canOpen("job", person))
             .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));

@@ -41,6 +41,14 @@ Hourly rates show only to staff with `costs.view`.
     that can still change and to steps of open jobs not started yet.
 13. Press **Add machine** or **Save machine**.
 
+## No speed set
+
+A machine with no **Run speed** says **No speed set** in the list, and a note above the list names
+every one. Until it has a speed, a run on it takes no time in the plan and costs nothing. Many machines
+came over from the old system with no speed, setup, crew or rates. Edit each, type the real
+figures, and tick **Update spec routes and open jobs** so jobs already planned take them. Planning
+and the job's page warn about the same machines and link here.
+
 ## Good to know
 
 - Working hours come from the [production calendar](production-calendar.md), not the machine.

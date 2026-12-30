@@ -106,6 +106,7 @@ production, book to stock, ship, then complete. Everything else you can do is un
 | Book production | Good, scrap and hours on a step | [Book production](book-production.md) |
 | Book to stock (Assemble kits on a kit); under More while nothing is waiting | Finished goods into stock | [Book to stock](book-to-stock.md) |
 | More → Edit job, Re-plan dates, Cancel job | Change the job | [Edit, re-plan or cancel](edit-replan-cancel-a-job.md) |
+| More → Put job on hold / Change hold reason; **Release job** in the red note | Stops it being started on the tablets | [Put a job on hold](hold-a-job.md) |
 | More → Reconcile job | Planned against actual, and put stock and cost right | [Reconcile a job](reconcile-job.md) |
 | Ship this order, in the "ready to ship" note | Opens Shipping with the order's lines picked | [Ship order lines](../despatch-finance/despatch-order-lines.md) |
 | Send for board decision, in the note about its board | Asks purchasing where the board comes from | [Decide where board comes from](../purchasing-stock/decide-where-board-comes-from.md) |

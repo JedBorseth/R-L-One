@@ -4,11 +4,7 @@ import {
   type DragEndEvent,
   DragOverlay,
   type DragStartEvent,
-  KeyboardSensor,
   MeasuringStrategy,
-  PointerSensor,
-  useSensor,
-  useSensors,
 } from "@dnd-kit/core";
 import { useAtomSet } from "@effect/atom-react";
 import {
@@ -35,6 +31,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { StatCard } from "@/components/app/page";
+import { HoldJobDialog, useReleaseJob } from "@/components/production/job-hold";
 import { StepLine } from "@/components/production/job-step";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -52,12 +49,7 @@ import {
 } from "@/rpc/production";
 import { BoardContext, type BoardContextValue, PlanningBoard, type PlanningFocus } from "./board";
 import { DayDialog, type DayRequest } from "./day-dialog";
-import {
-  type DragData,
-  type DropData,
-  planningCollisions,
-  planningKeyboardCoordinates,
-} from "./dnd";
+import { type DragData, type DropData, planningCollisions } from "./dnd";
 import { OperatorBadge, PlanningDrawer } from "./drawer";
 import { LaneCardBody, LanesBoard } from "./lanes";
 import {
@@ -75,6 +67,7 @@ import {
   type PlanItem,
 } from "./model";
 import { BoardCard } from "./op-card";
+import { useCardSensors } from "./sensors";
 
 /** The step the legend shows: the first of two, running now. */
 const LEGEND_STEP = new JobStep({ no: 1, of: 2, state: "current", waitsFor: null });
@@ -126,6 +119,7 @@ export function PlanningWorkspace({
   toolbar,
   whatIf = null,
   hiddenJobs = noJobs,
+  hiddenWhy = "waiting for stock on order",
   notice,
   focus = null,
 }: {
@@ -153,10 +147,12 @@ export function PlanningWorkspace({
    */
   readonly whatIf?: { readonly onMove: (move: PlanMove) => void } | null;
   /**
-   * Jobs left off the board and out of the drawer (they wait for stock on order). Hours, load and
-   * run order still count them.
+   * Jobs left off the board and out of the drawer (they wait for stock on order, or are not
+   * ready to run). Hours, load and run order still count them.
    */
   readonly hiddenJobs?: ReadonlySet<number>;
+  /** Why they are left out, as the end of a sentence. */
+  readonly hiddenWhy?: string;
   /** Says above the board what is left out, given how much that is. */
   readonly notice?: ((hidden: HiddenWork) => React.ReactNode) | undefined;
   /** A job to pick out, and the machine and day to scroll to (Open in Planning). */
@@ -178,6 +174,9 @@ export function PlanningWorkspace({
   const [dragged, setDragged] = useState<DragData | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [askedDay, setAskedDay] = useState<AskedDay | null>(null);
+  /** The job being put on hold: asks why. */
+  const [holding, setHolding] = useState<PlanItem | null>(null);
+  const releaseJob = useReleaseJob();
 
   // Fresh data from the server replaces moves it has confirmed.
   const version = useRef(0);
@@ -230,10 +229,7 @@ export function PlanningWorkspace({
     [board, hiddenJobs],
   );
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: planningKeyboardCoordinates }),
-  );
+  const sensors = useCardSensors();
 
   /** Show a move at once, send it, and undo it on screen if the server refuses. */
   const send = async <A,>(
@@ -565,6 +561,11 @@ export function PlanningWorkspace({
     operators,
     crewBusy,
     hiddenJobs,
+    hiddenWhy,
+    onHold:
+      canCall("holdWorksOrder") && canCall("releaseWorksOrder")
+        ? (item) => (item.hold ? void releaseJob(item.woNo) : setHolding(item))
+        : null,
     onCrewChange: canCrew ? changeCrew : null,
   };
 
@@ -645,6 +646,7 @@ export function PlanningWorkspace({
               <PlanningDrawer
                 unplanned={shownUnplanned}
                 hiddenCount={board.unplanned.length - shownUnplanned.length}
+                hiddenWhy={hiddenWhy}
                 today={today}
                 byCode={byCode}
                 crew={crew}
@@ -692,6 +694,7 @@ export function PlanningWorkspace({
         onCancel={() => setAskedDay(null)}
         onConfirm={confirmDay}
       />
+      <HoldJobDialog job={holding} onClose={() => setHolding(null)} />
     </BoardContext.Provider>
   );
 }

@@ -21,6 +21,7 @@ test("shows the headline figures and every panel", async ({ page }) => {
   }
   for (const panel of [
     "Late",
+    "At risk",
     "Orders taken",
     "Net sales",
     "Top customers",
@@ -120,4 +121,14 @@ test("late jobs and orders taken lead to the lists behind them", async ({ page, 
   await expect(page).toHaveURL(/\/order-lines\?dueTo=/);
   await page.getByRole("textbox", { name: "Customer code" }).fill(code);
   await expect(page.getByRole("row").filter({ hasText: `${orderNo}/1` })).toBeVisible();
+});
+
+test("the At risk panel lists the jobs that are late", async ({ page, request }) => {
+  await lateOrderToday(request);
+  await openDashboard(page);
+  const late = page.getByRole("table", { name: "Already late" });
+  // The most overdue first: the new job may be past the ones it shows, so any job will do.
+  await expect(late.getByRole("link").first()).toBeVisible();
+  await late.getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/production\/\d+$/);
 });

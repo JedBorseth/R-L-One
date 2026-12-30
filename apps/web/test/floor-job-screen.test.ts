@@ -1,4 +1,4 @@
-import type { FloorJob, JobBoardStatus } from "@rl-one/domain";
+import type { FloorJob, JobBoardStatus, JobHold } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { cadMismatch, isCad, namedRevision } from "@/components/floor/cad";
 import { startProblems } from "@/components/floor/start-checks";
@@ -83,6 +83,13 @@ describe("why a job can't start", () => {
     expect(problem?.stops).toBe(true);
     expect(problem?.text).toContain("not in yet, due 12/28/26");
     expect(problem?.who).toBe("See purchasing.");
+  });
+
+  it("keeps Start away from a job on hold, and says why", () => {
+    const hold = { reason: "ZZ new print", heldBy: "ZZ Planner", heldOn: "2026-12-28" };
+    const [problem] = startProblems(job({ hold: hold as JobHold }), can);
+    expect(problem).toMatchObject({ stops: true, who: "See planning." });
+    expect(problem?.text).toContain("ZZ new print");
   });
 
   it("names the machine whose step has not been booked", () => {

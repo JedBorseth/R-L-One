@@ -11,6 +11,7 @@ export const BriefHandlers = BriefRpcs.toLayer(
     const repo = yield* BriefRepo;
     return {
       operationsBrief: (input) => CurrentUser.use((user) => repo.brief(user, input)),
+      jobsAtRisk: (input) => repo.jobsAtRisk(input),
     };
   }),
 ).pipe(

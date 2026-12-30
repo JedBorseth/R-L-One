@@ -115,6 +115,8 @@ The clock starts. Its colour tells you what it is timing.
 
 ## Flags on a job
 
+- **On hold: …** (red): the office put the job on hold, and this is why. You can't start it until
+  they release it. See planning. If you were already running it, stop and book as usual.
 - **Job sheet printed MM/DD/YY is void: item changed to ZZ100.1** (red): the office moved the
   job to a corrected version of the item. The sheet you have is wrong: get the new one before
   you run it.

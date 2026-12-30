@@ -413,6 +413,9 @@ export const RPC_PERMISSIONS = {
   completeWorksOrder: "production.edit",
   reopenWorksOrder: "production.edit",
   cancelWorksOrder: "production.edit",
+  // Holding a job stops the floor starting it: the planner's call.
+  holdWorksOrder: "production.edit",
+  releaseWorksOrder: "production.edit",
   // Close-out checks: what booking to stock is checked against, and reconciling a job in the
   // office (it issues, returns and books, so it is office production work).
   jobCheckFacts: "production.view",
@@ -912,6 +915,7 @@ export const RPC_PERMISSIONS = {
   // The operations brief: each section is null for staff without its `view` permission
   // (`BRIEF_PERMISSIONS`). No money or contact details.
   operationsBrief: "signedIn",
+  jobsAtRisk: "production.view",
   jobBoardStatus: "production.view",
   listJobsWithoutRoute: "production.view",
   // Quantities, dates and who supplies: no prices or supplier contacts.

@@ -43,8 +43,19 @@ Planning, Manager, Admin) to move anything. Old links to the machine schedule op
   holds steps from earlier weeks still not done. Days show **Today**, **Catch-up** (Mondays) or
   **Closed**, and a bar of hours planned against hours available. Hours are crew-hours.
 - The **Drawer** at the side: **Unscheduled** steps and the week's **Crew**.
-- Under the board: **Jobs with no route** (they can't go on the board until they have steps)
+- Under the board: **At risk**, when there are any: jobs that **will be late** (their last step is
+  planned after the due date) and jobs **already late**, with where each is and by how many days.
+  It is the same list Claude gives when asked what needs attention, and is on the dashboard too.
+- Then **Jobs with no route** (they can't go on the board until they have steps)
   and **Outwork** (work with suppliers, still to order first).
+
+## No speed set
+
+**No speed set** (amber) on a machine's lane or row, on a card, or in the note above the board means the
+step has no run speed, so only its setup counts: the plan looks lighter than it is. Many machines came
+over from the old system this way. Press the machine's code to open it in Setup (Manager, Admin),
+type its real speed, setup and crew, and tick **Update spec routes and open jobs** so steps
+already planned take them. RL One never guesses a speed. See [Machines](machines.md).
 
 ## Tell the floor something
 
@@ -82,7 +93,12 @@ Flags on a card: **Behind** (planned before today), **Overdue** (job past due), 
 (planned after the due date), **Before previous op** (planned before the job's step before it),
 **Sheet doesn't fit** (the machine can't take the sheet). Hover a card for its details, including
 whether its board is in stock. Its menu opens the job, **Change day…** (asks for the day, as a
-drop in a lane does), **Lock date** / **Unlock date**, or **Unschedule**.
+drop in a lane does), **Lock date** / **Unlock date**, **Put job on hold…** / **Release job**, or
+**Unschedule**. A held job says **On hold** and why, in red, and keeps its place in the plan
+([Put a job on hold](hold-a-job.md)).
+
+**On a tablet**, swipe over the cards to scroll. To drag a card, hold your finger on it for a
+moment, then move it.
 
 ## The toolbar
 
@@ -92,6 +108,8 @@ drop in a lane does), **Lock date** / **Unlock date**, or **Unschedule**.
 | All machines | Show every machine, not just planning machines and those with work |
 | Ten days | Show two weeks (Calendar) |
 | Hide jobs waiting for stock | Leave jobs still waiting for stock on order off the board; their hours still count ([Stock on order](stock-on-order.md)) |
+| Ready to run only | Show only jobs that could run now: not on hold, board in stock or issued (or none needed), and no die, plates or ink still to come or to repair. The rest still count in the hours. RL One doesn't record whether a CAD is ready, so check that yourself |
+| Move steps | Move many steps at once, such as when a machine breaks down ([Move many steps at once](move-steps.md)) |
 | Overdue steps | Steps planned before today, not done ([Reschedule overdue steps](reschedule-overdue-steps.md)) |
 | What if | Try moves without saving ([What if](what-if.md)) |
 | Work-to | Print the day's work-to lists ([Work-to list](work-to-list.md)) |
@@ -130,4 +148,6 @@ next machine; here every step has a card.
 
 - [Stock on order](stock-on-order.md)
 - [Plan the week](plan-the-week.md)
+- [Move many steps at once](move-steps.md)
+- [Put a job on hold](hold-a-job.md)
 - [Crew the machines](crew-the-week.md)

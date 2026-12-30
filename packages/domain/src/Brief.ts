@@ -265,6 +265,15 @@ export const OperationsBrief = Schema.Struct({
 });
 export type OperationsBrief = typeof OperationsBrief.Type;
 
+/** Late jobs on their own, for the At risk panel: the brief's own lists. */
+export const JobsAtRisk = Schema.Struct({
+  /** Due on `asOf` or later, but planned to finish after it is due. Most days after due first. */
+  willBeLate: BriefList(BriefFinishingLate),
+  /** Due before `asOf`. Most days late first. */
+  overdue: BriefList(BriefOverdueJob),
+});
+export type JobsAtRisk = typeof JobsAtRisk.Type;
+
 /** Who sees each section: the `view` permission of the screens it is read from. */
 export const BRIEF_PERMISSIONS = {
   tasks: "sales.view",
@@ -283,5 +292,10 @@ export class BriefRpcs extends RpcGroup.make(
   Rpc.make("operationsBrief", {
     payload: OperationsBriefInput,
     success: OperationsBrief,
+  }),
+  /** The jobs that are late, or will be as planned, by the brief's rules. */
+  Rpc.make("jobsAtRisk", {
+    payload: OperationsBriefInput,
+    success: JobsAtRisk,
   }),
 ).middleware(Authentication) {}

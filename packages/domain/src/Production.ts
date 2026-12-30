@@ -267,12 +267,28 @@ export class WorksOrderPallet extends Schema.Class<WorksOrderPallet>("WorksOrder
   createdAt: Schema.Date,
 }) {}
 
+/** Why a job is on hold: what it waits for, up to 300 characters. */
+export const JobHoldReason = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300));
+
+/**
+ * A job on hold: no timer is started on it until the office releases it. Its plan stays, and
+ * so does what is already booked. Only an open or in-progress job is on hold.
+ */
+export class JobHold extends Schema.Class<JobHold>("JobHold")({
+  reason: Schema.String,
+  /** Who put it on hold; null when that user is gone. */
+  heldBy: Schema.NullOr(Schema.String),
+  heldOn: IsoDate,
+}) {}
+
 const WorksOrderSummaryFields = {
   woNo: Schema.Int,
   /** Null for a stock job and a sample's. */
   salesOrderLineId: Schema.NullOr(RowId),
   /** The sample the job makes; null for every other job. Its boxes never go into stock. */
   sample: Schema.NullOr(JobSample),
+  /** Why the job is on hold; null (or absent) when it is not. */
+  hold: Schema.optionalKey(Schema.NullOr(JobHold)),
   orderNo: Schema.NullOr(Schema.Int),
   /** The line's customer PO, or the order's; empty with neither. */
   customerPo: Schema.String,
@@ -834,6 +850,8 @@ const PreviousOperationFields = {
   step: Schema.optionalKey(JobStep),
   /** The sample the job makes; null (or absent) for every other job. */
   sample: Schema.optionalKey(Schema.NullOr(JobSample)),
+  /** Why the job is on hold; null (or absent) when it is not. */
+  hold: Schema.optionalKey(Schema.NullOr(JobHold)),
 };
 
 /**
@@ -859,6 +877,8 @@ export class ScheduledOperation extends Schema.Class<ScheduledOperation>("Schedu
   bookedQty: Schema.Number,
   remainingQty: Schema.Number,
   estimatedHours: Schema.Number,
+  /** Blanks per hour the step is planned at; 0 when none is set, so its run has no hours. */
+  runSpeed: Schema.optionalKey(Schema.Number),
   completedAt: Schema.NullOr(Schema.Date),
   jobStatus: WorksOrderStatus,
   jobDueOn: IsoDate,
@@ -899,6 +919,10 @@ export class UnplannedOperation extends Schema.Class<UnplannedOperation>("Unplan
   bookedQty: Schema.Number,
   remainingQty: Schema.Number,
   estimatedHours: Schema.Number,
+  /** Blanks per hour the step is planned at; 0 when none is set, so its run has no hours. */
+  runSpeed: Schema.optionalKey(Schema.Number),
+  /** Whether the job's board is in; null when it needs none. */
+  board: Schema.optionalKey(Schema.NullOr(JobBoard)),
   jobStatus: WorksOrderStatus,
   jobDueOn: IsoDate,
   jobSheetPrinted: Schema.Boolean,
@@ -1177,10 +1201,14 @@ export class MachineJob extends Schema.Class<MachineJob>("MachineJob")({
   remainingQty: Schema.Number,
   bookable: Schema.Boolean,
   estimatedHours: Schema.Number,
+  /** Blanks per hour the step is planned at; 0 when none is set, so its run has no hours. */
+  runSpeed: Schema.optionalKey(Schema.Number),
   /** Its place in the job's route, and whether it is the one to run. */
   step: Schema.optionalKey(JobStep),
   /** The sample the job makes; null (or absent) for every other job. */
   sample: Schema.optionalKey(Schema.NullOr(JobSample)),
+  /** Why the job is on hold; null (or absent) when it is not. */
+  hold: Schema.optionalKey(Schema.NullOr(JobHold)),
 }) {}
 
 export const MachineJobsInput = Schema.Struct({
@@ -1348,6 +1376,9 @@ export const ReplanWorksOrderInput = Schema.Struct({
   startOn: IsoDate,
 });
 export type ReplanWorksOrderInput = typeof ReplanWorksOrderInput.Type;
+
+export const HoldWorksOrderInput = Schema.Struct({ woNo: PositiveInt, reason: JobHoldReason });
+export type HoldWorksOrderInput = typeof HoldWorksOrderInput.Type;
 
 export const MachineScheduleInput = Schema.Struct({
   /** Omit for every machine. */
@@ -2081,6 +2112,22 @@ export class ProductionRpcs extends RpcGroup.make(
    */
   Rpc.make("reopenWorksOrder", {
     payload: ReopenWorksOrderInput,
+    success: WorksOrder,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Put a job on hold: no timer can be started on it until it is released. A timer already
+   * running carries on until it is stopped, and the job keeps its place in the plan. Holding a
+   * held job changes its reason.
+   */
+  Rpc.make("holdWorksOrder", {
+    payload: HoldWorksOrderInput,
+    success: WorksOrder,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Take a job off hold. Does nothing to one that is not on hold. */
+  Rpc.make("releaseWorksOrder", {
+    payload: WoNoPayload,
     success: WorksOrder,
     error: Schema.Union([NotFound, InvalidState]),
   }),

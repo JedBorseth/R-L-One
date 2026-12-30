@@ -30,7 +30,9 @@ Production → **Planning**. Needs `production.edit` (Production / Planning, Man
 5. To take a step off the plan, drag it back to the drawer ("Drop here to unschedule"), or use
    the card's menu → **Unschedule**.
 6. To change a step's day without dragging, card menu → **Change day…**.
-7. To stop a planned day moving, card menu → **Lock date**.
+7. To move many steps at once, such as off a machine that is down, press
+   [**Move steps**](move-steps.md).
+8. To stop a planned day moving, card menu → **Lock date**.
 
 ## Suggested days
 

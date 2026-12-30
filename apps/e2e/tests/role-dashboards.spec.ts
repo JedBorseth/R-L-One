@@ -85,7 +85,13 @@ test("production open on the plan's arrears, late jobs, load and low stock", asy
     await expect(queues(page).getByRole("link", { name: /^Jobs with no route: / })).toBeVisible();
     // Raising board POs is purchasing's: not their queue.
     await expect(queues(page).getByRole("link", { name: /^Jobs needing board: / })).toHaveCount(0);
-    for (const panel of ["Late", "Production load", "Below minimum stock", "Needs attention"]) {
+    for (const panel of [
+      "Late",
+      "At risk",
+      "Production load",
+      "Below minimum stock",
+      "Needs attention",
+    ]) {
       await expect(page.getByRole("heading", { level: 2, name: panel })).toBeVisible();
     }
     await expect(page.getByRole("region", { name: "Morning numbers" })).toBeVisible();

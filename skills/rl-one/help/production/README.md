@@ -53,10 +53,11 @@ Shop floor staff see jobs and stock but no prices, costs or customer contact det
 - [Reconcile a job](reconcile-job.md): planned against actual before it is completed.
 - [Complete, close out or reopen a job](complete-a-job.md).
 - [Edit, re-plan or cancel a job](edit-replan-cancel-a-job.md).
+- [Put a job on hold](hold-a-job.md), and release it.
 - [Change a job's route](change-a-job-route.md): add, move, remove or tick steps.
 - [Send work out (outwork)](outwork.md).
 - [The planning board](planning-board.md), [stock on order](stock-on-order.md), [plan the week](plan-the-week.md),
-  [try a what-if](what-if.md), [crew the machines](crew-the-week.md),
+  [try a what-if](what-if.md), [move many steps at once](move-steps.md), [crew the machines](crew-the-week.md),
   [catch up overdue steps](reschedule-overdue-steps.md).
 - [Daily tasks](morning-plan.md) and [work-to list](work-to-list.md).
 - [Production plan](production-plan.md): jobs due, with their board.
