@@ -143,6 +143,11 @@ but not its bucket, so files uploaded on staging don't open there; its own uploa
 preview bucket is emptied and deleted with the preview. `alchemy dev` and the browser tests use
 a bucket that Alchemy emulates on the machine.
 
+## History
+
+Adding, renaming, noting, approving or deleting a file shows in its record's History, for those
+who may see the file ([change-history.md](change-history.md#files-and-comments)).
+
 ## Accepted files
 
 The file name's extension decides the type (`ATTACHMENT_FILE_TYPES`), because browsers report

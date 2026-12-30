@@ -77,7 +77,8 @@ export const OVERVIEW_TOOLS: ReadonlyArray<McpTool> = [
     title: "Read a record's history",
     description:
       "Who changed a record, when, and each field before and after, newest first, with the " +
-      "changes to what belongs to it (an order's lines, a customer's contacts). kind is " +
+      "changes to what belongs to it (an order's lines, a customer's contacts) and to its files " +
+      "and comments, what a deleted comment said included. kind is " +
       'customer, supplier, spec, quote, quoteRequest, salesOrder, job, purchaseOrder, "despatch" ' +
       "(a BOL), invoice, complaint, goodsReceipt, customerReturn, supplierReturn, trip, " +
       "supplierInvoice, crmTask, part or tooling (a die or plate); key is the record as its page " +

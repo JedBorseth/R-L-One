@@ -210,6 +210,8 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   parts: "Part",
   tooling: "Tool",
   quote_requests: "Quote request",
+  attachments: "File",
+  comments: "Comment",
 };
 
 export const historyTableLabel = (table: string): string =>
@@ -217,6 +219,9 @@ export const historyTableLabel = (table: string): string =>
 
 /** Columns whose names don't read well as words. */
 const FIELD_LABELS: Readonly<Record<string, string>> = {
+  size_bytes: "Size in bytes",
+  body: "Text",
+  po_line_id: "PO line",
   qty: "Quantity",
   wo_no: "Job",
   po_no: "Purchase order",

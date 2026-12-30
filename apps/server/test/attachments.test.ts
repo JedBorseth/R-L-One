@@ -6,6 +6,7 @@ import {
   AttachmentUploadErrorJson,
   attachmentUploadUrl,
   attachmentUrl,
+  ChangeHistoryRpcs,
   type Role,
   STAFF_USER_HEADER,
   type StaffUser,
@@ -15,18 +16,20 @@ import {
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { AttachmentHandlers } from "../src/attachments/handlers.ts";
 import { attachmentRoutes } from "../src/attachments/routes.ts";
 import { FileStorage } from "../src/files/FileStorage.ts";
+import { ChangeHistoryHandlers } from "../src/history/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { asRoles, fixtures, testLayer, testUser } from "./support.ts";
 
 /** Files on records (docs/attachments.md): upload, list, download, rename, note, delete. */
 
-const TestLive = testLayer(AttachmentHandlers);
+const TestLive = testLayer(Layer.mergeAll(AttachmentHandlers, ChangeHistoryHandlers));
 
 const decodeAttachment = Schema.decodeUnknownSync(AttachmentJson);
 const decodeError = Schema.decodeUnknownSync(AttachmentUploadErrorJson);
@@ -408,6 +411,53 @@ layer(TestLive)("attachments", (it) => {
         data: pdf,
       }).pipe(Effect.flip);
       expect(onCustomer._tag).toBe("ValidationFailed");
+    }),
+  );
+
+  it.effect("records a file in its record's History, for those who see the file", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(AttachmentRpcs);
+      const history = yield* RpcTest.makeClient(ChangeHistoryRpcs);
+      const customerCode = yield* fixtures.customer();
+      const { specNo } = yield* fixtures.spec(customerCode);
+      const item = { kind: "spec", key: specNo } as const;
+      const art = yield* upload({ ...item, fileName: "art.pdf", note: "ZZ rev A", data: pdf });
+      yield* client.updateAttachment({ id: art.id, fileName: "art B.pdf", note: "" });
+      yield* client.deleteAttachment({ id: art.id });
+      const letter = yield* upload({
+        ...item,
+        fileName: "ZZ letter.pdf",
+        originalQuote: "true",
+        data: pdf,
+      });
+      yield* client.updateAttachment({ id: letter.id, note: "ZZ $2 each" });
+
+      const files = (record: { kind: "spec" | "salesOrder"; key: string }, role: Role) =>
+        history.listRecordHistory(record).pipe(
+          asRoles([role]),
+          Effect.map((page) => page.entries.filter((e) => e.table === "attachments")),
+        );
+      const seen = yield* files(item, "shopfloor");
+      expect(seen.map((e) => [e.action, e.label, e.actorName])).toEqual([
+        ["delete", "art B.pdf", testUser.name],
+        ["update", "art B.pdf", testUser.name],
+        ["insert", "art.pdf", testUser.name],
+      ]);
+      expect(seen[1]!.fields.map((f) => [f.field, f.before, f.after])).toEqual([
+        ["file_name", "art.pdf", "art B.pdf"],
+        ["note", "ZZ rev A", null],
+      ]);
+      expect(yield* files(item, "estimating")).toHaveLength(5);
+      // Deleting an original quote file doesn't give it away either.
+      yield* client.deleteAttachment({ id: letter.id });
+      expect(yield* files(item, "shopfloor")).toHaveLength(3);
+      expect((yield* files(item, "estimating"))[0]).toMatchObject({ label: "ZZ letter.pdf" });
+
+      // The shop floor opens an order, but not its files.
+      const order = { kind: "salesOrder", key: String(yield* salesOrder(customerCode)) } as const;
+      yield* upload({ ...order, fileName: "ZZ PO.pdf", data: pdf });
+      expect(yield* files(order, "sales")).toHaveLength(1);
+      expect(yield* files(order, "shopfloor")).toEqual([]);
     }),
   );
 

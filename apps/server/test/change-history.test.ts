@@ -280,6 +280,60 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
     }),
   );
 
+  it.effect("keeps a comment's old words, and a deleted one's, however long", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const spec = yield* fixtures.spec(yield* fixtures.customer());
+      const record = { kind: "spec", key: spec.specNo } as const;
+      const long = `Ask Zed on 604-555-0100. ${"ZZ long ".repeat(400)}`.trim();
+      const { comment } = yield* client.addComment({ ...record, body: long, mentions: [] });
+      yield* client.editComment({ id: comment.id, body: "ZZ shorter", mentions: [] });
+      yield* client.deleteComment({ id: comment.id });
+
+      const commentsSeen = (roles: ReadonlyArray<Role>) =>
+        client.listRecordHistory(record).pipe(
+          asRoles(roles),
+          Effect.map((page) =>
+            page.entries
+              .filter((e) => e.table === "comments")
+              .map((e) => [e.action, e.actorId, ...e.fields.flatMap((f) => [f.before, f.after])]),
+          ),
+        );
+      expect(yield* commentsSeen(["sales"])).toEqual([
+        ["delete", testUser.id, "ZZ shorter", null],
+        ["update", testUser.id, long, "ZZ shorter"],
+        ["insert", testUser.id, null, long],
+      ]);
+      // As in other text, without `contacts.view`.
+      const [, , posted] = yield* commentsSeen(["shopfloor"]);
+      expect(posted![3]).toContain("Ask Zed on [contact hidden]. ZZ long");
+    }),
+  );
+
+  it.effect("files a quote's comments under the quote, and follows a renamed customer", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const c = code();
+      yield* client.createCustomer({ code: c, name: "ZZ Talk" });
+      const { quoteNo } = yield* client.createQuote({ quoteType: "custom", customerCode: c });
+      const added = (kind: "quote" | "customer", key: string) =>
+        client
+          .listRecordHistory({ kind, key })
+          .pipe(
+            Effect.map((page) =>
+              page.entries.filter((e) => e.table === "comments").map((e) => e.action),
+            ),
+          );
+      yield* client.addComment({ kind: "quote", key: String(quoteNo), body: "ZZ", mentions: [] });
+      yield* client.addComment({ kind: "customer", key: c, body: "ZZ", mentions: [] });
+      const renamed = code();
+      yield* client.renameCustomer({ code: c, newCode: renamed });
+      expect(yield* added("quote", String(quoteNo))).toEqual(["insert"]);
+      // Following the customer to its new code is no change to the comment.
+      expect(yield* added("customer", renamed)).toEqual(["insert"]);
+    }),
+  );
+
   it.effect("has an empty page for a record that doesn't exist", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);
@@ -321,12 +375,13 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
       const columns = yield* sql<{ name: string; recorded: boolean }>`
         SELECT h.table_name || '.' || a.attname AS name,
                a.attgenerated = '' AND a.atttypid <> 'tsvector'::regtype AND a.attname NOT IN
-                 ('created_at', 'updated_at', 'updated_by', 'idempotency_key') AS recorded
+                 ('created_at', 'updated_at', 'updated_by', 'idempotency_key')
+                 AND a.attname <> ALL (h.skipped_columns) AS recorded
         FROM change_history_tables h
         JOIN pg_attribute a ON a.attrelid = h.table_name::regclass
         WHERE a.attnum > 0 AND NOT a.attisdropped
           AND coalesce(h.root_table, h.table_name) IN
-            ${sql.in(Object.values(HISTORY_ROOT_TABLES))}`;
+            ${sql.in([...Object.values(HISTORY_ROOT_TABLES), "*"])}`;
       const listed = Object.entries(HISTORY_FIELDS).flatMap(([table, groups]) =>
         Object.values(groups).flatMap((names) => names.map((name) => `${table}.${name}`)),
       );

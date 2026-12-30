@@ -35,6 +35,13 @@ const fields = (names: string): ReadonlyArray<string> => names.trim().split(/\s+
  * (`apps/server/test/change-history.test.ts` checks).
  */
 export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = {
+  // Who may see the file or comment at all is decided by `ChangeHistoryRepo`.
+  attachments: {
+    open: fields(`
+      file_name size_bytes note original_quote source_path drawing revision approved_at po_line_id
+    `),
+  },
+  comments: { open: fields("body") },
   customers: {
     open: fields(`
       code name account_type rep_code sales_coordinator_code area_code classification_code

@@ -1,7 +1,11 @@
 import {
+  ATTACHMENT_KINDS,
+  type AttachmentKind,
   ChangeAction,
   ChangeHistoryEntry,
   ChangeHistoryPage,
+  canViewAttachments,
+  canViewOriginalQuotes,
   FieldChange,
   HISTORY_ROOT_TABLES,
   type HistoryKind,
@@ -114,6 +118,29 @@ export class ChangeHistoryRepo extends Context.Service<
         return sql`${key.toUpperCase()}`;
       };
 
+      /**
+       * Leaves out the files a user doesn't see on the record's own Files panel: all of them on
+       * some kinds, and otherwise an original quote file, which they are told isn't there. A
+       * deleted file says it was one as it goes; one a script deleted doesn't say, so it is
+       * left out too.
+       */
+      const seenFiles = (user: StaffUser, kind: HistoryKind) => {
+        const can = (p: Parameters<typeof user.can>[0]) => user.can(p);
+        const keepsFiles = (ATTACHMENT_KINDS as ReadonlyArray<string>).includes(kind);
+        if (keepsFiles && !canViewAttachments(kind as AttachmentKind, can)) {
+          return sql`AND h.table_name <> 'attachments'`;
+        }
+        if (canViewOriginalQuotes(can)) return sql``;
+        return sql`AND NOT CASE WHEN h.table_name = 'attachments' THEN
+            EXISTS (SELECT 1 FROM attachments a
+                    WHERE a.id = h.record_id::int AND a.original_quote)
+            OR EXISTS (SELECT 1 FROM change_history d
+                       WHERE d.table_name = 'attachments' AND d.record_id = h.record_id
+                         AND (d.changes ? 'original_quote'
+                              OR (d.action = 'delete' AND d.changes = '{}')))
+          ELSE false END`;
+      };
+
       const list = Effect.fn("ChangeHistoryRepo.list")(function* (
         user: StaffUser,
         input: ListRecordHistoryInput,
@@ -129,6 +156,7 @@ export class ChangeHistoryRepo extends Context.Service<
           LEFT JOIN change_history_tables t ON t.table_name = h.table_name
           LEFT JOIN auth_user u ON u.id = h.actor
           WHERE h.root_table = ${HISTORY_ROOT_TABLES[input.kind]} AND h.root_id = ${root}
+            ${seenFiles(user, input.kind)}
             ${input.before === undefined ? sql`` : sql`AND h.id < ${input.before}`}
           ORDER BY h.id DESC
           LIMIT ${limit + 1}

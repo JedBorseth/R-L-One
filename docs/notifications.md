@@ -60,6 +60,9 @@ Never the author, never a disabled account, and never anyone whose roles don't o
 record: a mention of someone who can't open it is kept in the text, and the author is told
 they weren't notified. A changed comment notifies only the people it newly mentions.
 
+Adding, changing or deleting a comment is in the record's History, with its old words
+([change-history.md](change-history.md#files-and-comments)).
+
 ## Watching
 
 Anyone who may open a record may watch it, and stop: every kind that takes comments. The
