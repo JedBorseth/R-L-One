@@ -7,6 +7,7 @@ import {
   type FormEvent,
   type MouseEvent,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -237,20 +238,34 @@ export function useDirtyGuard<OutsideEvent extends Event>(
 ) {
   const [asking, setAsking] = useState(false);
   const [reported, setReported] = useState(false);
-  const [saving, setSaving] = useState(false);
+  /**
+   * What the guard asks when a key is pressed, kept where it can be read at once. Radix holds
+   * the Escape handler from a render or two ago, and a form's report (`useDirtyDialog`) reaches
+   * this component through a state change: Escape pressed in that gap saw the dialog as it was
+   * before, and closed one that a button had just filled in.
+   */
+  const now = useRef({ dirty: dirtyProp, reported: false, saving: false });
+  now.current.dirty = dirtyProp;
+  const report = useCallback((on: boolean) => {
+    now.current.reported = on;
+    setReported(on);
+  }, []);
+  const reportSaving = useCallback((on: boolean) => {
+    now.current.saving = on;
+  }, []);
   /** Text has been typed since it opened. Only for telling others: closing asks `isDirty`. */
   const [typed, setTyped] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   /** The boxes entered, and what each held then. */
   const entered = useRef(new Map<TextBox, string>());
   const isDirty = () =>
-    dirtyProp ||
-    reported ||
+    now.current.dirty ||
+    now.current.reported ||
     [...entered.current].some(([box, before]) => box.isConnected && box.value !== before);
   const guard = (event: Event) => {
     if (event.defaultPrevented) return;
     // A save under way has the form: closing now would lose what it answers, a refusal included.
-    if (saving) return event.preventDefault();
+    if (now.current.saving) return event.preventDefault();
     if (!isDirty()) return;
     event.preventDefault();
     setAsking(true);
@@ -286,7 +301,7 @@ export function useDirtyGuard<OutsideEvent extends Event>(
     },
     /** onClick for the corner ×: asks first while dirty. */
     onCloseClick: (event: MouseEvent<HTMLButtonElement>) => {
-      if (saving) return event.preventDefault();
+      if (now.current.saving) return event.preventDefault();
       if (!isDirty()) return;
       event.preventDefault();
       setAsking(true);
@@ -306,8 +321,8 @@ export function useDirtyGuard<OutsideEvent extends Event>(
      * Pass to `DirtyDialogProvider` around the content so `useDirtyDialog` and `useSavingDialog`
      * can mark it dirty or saving.
      */
-    report: setReported,
-    reportSaving: setSaving,
+    report,
+    reportSaving,
   };
 }
 
