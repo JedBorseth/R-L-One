@@ -352,19 +352,38 @@ set `ALCHEMY_STATE=local` and keep their state in `.alchemy/` instead.
 ## Merging
 
 Pull requests are squash-merged (the only method enabled) once every check has passed, and the
-head branch is deleted. A passing pull request may merge while it is behind `main`, unless it
-conflicts, adds a migration that no longer sorts after every migration on `main`
-(`check-migrations.sh`), or `main` has since changed files it also changes (shared files
-under `docs/` and `data/parity.json` don't count); those are updated and tested again first.
-Several finished pull requests can be combined into one so they share a test run. The run on
-`main` (lint, typecheck, Vitest and the seed) catches pull requests that pass alone but break
-together there, and staging deploys only if it passes; the next pull request's browser tests
-catch the rest. GitHub auto-merge stays off: it would not wait for the browser tests. Agents follow the
-[ship-pr](../.agents/skills/ship-pr/SKILL.md) skill, which does all of this with `pnpm pr`
-(`tools/pr.ts`): `pnpm pr wait` and `pnpm pr status` show every check and the failing part of a
-failed job's log while the rest of the run goes on, `pnpm pr merge` makes the checks above
-against a freshly fetched `main` and merges only if they pass, and `pnpm pr landed` reports
-`main`'s run and the staging deploy for the merge commit.
+head branch is deleted. Agents follow the [ship-pr](../.agents/skills/ship-pr/SKILL.md) skill, which
+does all of this with `pnpm pr` (`tools/pr.ts`). GitHub auto-merge stays off: it would not wait for
+the browser tests. GitHub's merge queue needs an organization, and this repository belongs to a
+personal account.
+
+Several agents work at once, and the owner does not coordinate them. In the 100 pull requests up to
+2026-12-30, 59 fully green runs were thrown away because `main` had moved. Two in three of those had
+no conflict in the app's code: a migration to renumber, a conflict in the docs, or a file both
+sides changed in different places. So:
+
+- **Conflicts are settled before the push.** `pnpm pr stack` merges in the older open pull requests
+  whose code conflicts with the branch. One run tests both, and whichever is green first lands;
+  `pnpm pr merge` closes a pull request that landed inside another. It never takes a draft, one
+  whose checks are failing or that conflicts with `main`, or one from a fork (anyone can open those).
+- **A pull request may merge while it is behind `main`**, unless it conflicts, adds a migration that
+  no longer sorts last (`check-migrations.sh`), or `main` has since changed files it also changes
+  (`docs/` and `data/parity.json` don't count). Then `pnpm pr update` merges `main`, renumbers the
+  migrations, writes generated files again and pushes.
+- **After an update the required check always runs again; the browser tests may count from
+  before.** They do when an earlier commit of the pull request passed every check, and what would
+  land differs from that commit merged with `main` by git alone only in files the browser tests never
+  read, in the names of migrations, or not at all (`notSeenByBrowserTests` in `tools/pr-git.ts`, tested
+  by `pnpm test:tools`). A conflict in code settled by hand always runs everything again.
+
+What this gives up: two changes that merge cleanly, pass lint, typecheck and Vitest together, and
+still break a screen between them reach `main` and staging. The next pull request's browser tests
+find it. That was already so for a pull request merged while behind `main`. Production is deployed by
+hand.
+
+`pnpm pr wait` and `pnpm pr status` show every check and the failing part of a failed job's log while
+the rest of the run goes on, and `pnpm pr landed` reports `main`'s run and the staging deploy for the
+merge commit.
 
 ## Running it locally
 

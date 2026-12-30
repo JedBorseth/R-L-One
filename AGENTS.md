@@ -39,6 +39,21 @@ only for read-only work, or when the user says not to push, not to merge, draft 
 only. Read the skill each time, the whole of it: it says what to do when you are a delegated
 child that may not wait, when a check fails, and when `main` moves under you.
 
+### Other threads are working too
+
+The owner starts new threads without checking what is already open, and should never have to:
+sorting out overlapping work is the agents' job. Don't ask them which thread goes first, and don't
+hold a green pull request for another one.
+
+- Before every push, `pnpm pr stack` merges in the older open pull requests whose code conflicts
+  with yours, so the conflict is settled once and one CI run covers both.
+- Whichever pull request is green first merges, with `pnpm pr merge`. It closes the ones that
+  landed inside it.
+- When `main` has moved under you, `pnpm pr update`, never a rebase by hand. Browser tests that
+  already passed usually still count, and then only the required check runs again.
+- A pull request the owner said to hold is made a draft (`gh pr ready --undo`), so nobody builds
+  on it.
+
 ## What a change has to touch
 
 Nothing fails locally when one of these is missed; CI fails, one push at a time.
@@ -67,7 +82,7 @@ Nothing fails locally when one of these is missed; CI fails, one push at a time.
 | User guide (Claude skill) | `pnpm skill index` after editing a help page; `pnpm skill zip` builds the upload |
 | Tests | `pnpm test` (needs the local Postgres server, `pnpm db:up`; each run makes an empty database of its own and drops it). It runs every package even when one fails, so read the whole output; one package alone is `pnpm --filter @rl-one/web test` |
 | Generated route tree | `pnpm routes` after adding, renaming or removing a file under `apps/web/src/routes` |
-| Pull request | `pnpm pr status`, `pnpm pr wait`, `pnpm pr merge`, `pnpm pr landed` (the ship-pr skill says when) |
+| Pull request | `pnpm pr stack` before a push, then `pnpm pr status`, `wait`, `update`, `merge`, `landed` (the ship-pr skill says when) |
 | Browser tests | GitHub Actions runs the whole suite on every pull request; don't run it locally before you push. `pnpm e2e <spec files>` boots the stack to write or debug a test |
 | Deploy | staging deploys itself from `main`; see [docs/ci.md](docs/ci.md) |
 

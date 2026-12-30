@@ -32,6 +32,7 @@
     "pr": "node tools/pr.ts",
     "routes": "node tools/routes.ts",
     "test": "pnpm -r --no-bail test",
+    "test:tools": "node --test tools/*.test.ts",
     "typecheck": "pnpm -r --no-bail typecheck && effect-tsgo tsc -p tsconfig.json --noEmit",
     "skill": "node tools/skill.ts"
   },

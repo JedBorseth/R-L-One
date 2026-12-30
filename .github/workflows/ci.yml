@@ -72,6 +72,10 @@ jobs:
       - name: Typecheck
         if: ${{ steps.checked.outputs.skip != 'true' }}
         run: pnpm typecheck
+      # What decides whether a pull request's earlier browser tests still count (tools/pr-git.ts).
+      - name: Merge tool
+        if: ${{ steps.checked.outputs.skip != 'true' }}
+        run: pnpm test:tools
       - name: Parity tracker
         run: pnpm parity check
       # The Claude skill (skills/rl-one): an Owner downloads this artifact and uploads it to

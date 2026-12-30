@@ -64,6 +64,8 @@ pnpm e2e              # boot the stack and run the Playwright tests (args go to 
 pnpm --filter @rl-one/web exec shadcn add <component>
 pnpm routes           # regenerate apps/web/src/routeTree.gen.ts after adding a route file
 pnpm pr status        # the pull request for this branch: its checks, and why one failed
+pnpm pr stack         # before a push: take in the open pull requests that conflict with it
+pnpm test:tools       # tests of the merge tool
 ```
 
 ## Migrations
