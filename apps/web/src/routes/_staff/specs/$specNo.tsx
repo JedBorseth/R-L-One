@@ -1,12 +1,10 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { SalesOrderLine, SpecDetail } from "@rl-one/domain";
 import { isItemNo, itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, HistoryIcon, PencilIcon, SearchXIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { toast } from "sonner";
 import { OriginalQuoteFiles } from "@/components/app/original-quote";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { PriceHistoryPanel } from "@/components/app/price-history";
@@ -76,7 +74,7 @@ import {
   formatMoneyCompact,
 } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
-import { specOrderLinesQuery, specQuery, specSummaryQuery, specsKey } from "@/rpc/specs";
+import { specOrderLinesQuery, specQuery, specSummaryQuery } from "@/rpc/specs";
 
 const tabSearch = searchParams(recordTab);
 
