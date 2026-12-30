@@ -5250,7 +5250,7 @@ on a rack nobody counts, and a job that runs on them books nothing.
 Why: the owner wants usable trim reused and traced like any board, with no cost because the job
 it came from already paid for it (Trello card 100, https://trello.com/c/vfuHOyVV). Migration
 `20270207160000_board_by_sheet_and_trim.sql` (`trim_moves`, `job_rack_trim`, company
-settings `trim_min_*`) and `20270212171106_trim_added_by_hand.sql` (`trim_moves.source` `added`);
+settings `trim_min_*`) and `20270212213927_trim_added_by_hand.sql` (`trim_moves.source` `added`);
 `BoardLotRepo.moveToTrim`, `BoardLotRepo.addTrim`, `apps/web/src/routes/_staff/stock/trim.tsx`.
 
 ## Dies and plates can be flagged for repair
