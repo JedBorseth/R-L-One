@@ -295,7 +295,7 @@ export class AccessRepo extends Context.Service<
         const limit = Math.min(input.limit ?? 200, 500);
         return yield* sql`
           SELECT a.id::int AS id, a.at, a.action, a.role, a.user_id AS "userId",
-                 u.name AS "userName", u.email AS "userEmail", actor.name AS "actorName"
+                 u.name AS "userName", u.email AS "userEmail", said_by(actor.name, a.via_ai) AS "actorName"
           FROM staff_access_audit a
           JOIN auth_user u ON u.id = a.user_id
           LEFT JOIN auth_user actor ON actor.id = a.actor_id

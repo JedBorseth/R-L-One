@@ -89,6 +89,7 @@ function FlutesPage() {
   return (
     <Page
       title="Flutes"
+      history="flutes"
       description="Flute types with their glue flap, thickness, stack height, board flutes, take-up and end cell difference."
       actions={
         canEdit && (

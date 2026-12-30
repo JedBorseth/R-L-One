@@ -2187,7 +2187,7 @@ export class SpecRepo extends Context.Service<
           SELECT e.id, e.kind, e.occurred_at AS "occurredAt", o.item_no AS "otherSpecNo",
                  e.from_customer_code AS "fromCustomerCode",
                  e.to_customer_code AS "toCustomerCode", e.from_item_no AS "fromItemNo",
-                 e.to_item_no AS "toItemNo", e.note, u.name AS "byName"
+                 e.to_item_no AS "toItemNo", e.note, said_by(u.name, e.via_ai) AS "byName"
           FROM spec_events e
           LEFT JOIN specs o ON o.id = e.other_spec_id
           LEFT JOIN auth_user u ON u.id = e.created_by

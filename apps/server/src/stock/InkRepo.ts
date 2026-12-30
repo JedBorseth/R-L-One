@@ -192,7 +192,8 @@ const INK_SELECT = `
   LEFT JOIN supplier_part_prices spp
     ON spp.part_id = i.part_id AND spp.supplier_code = i.supplier_code
   LEFT JOIN LATERAL (
-    SELECT ic.counted_at, cu.name AS counted_by_name FROM ink_counts ic
+    SELECT ic.counted_at, said_by(cu.name, ic.via_ai) AS counted_by_name
+    FROM ink_counts ic
     LEFT JOIN auth_user cu ON cu.id = ic.counted_by
     WHERE ic.part_id = i.part_id ORDER BY ic.counted_at DESC, ic.id DESC LIMIT 1
   ) lc ON true`;

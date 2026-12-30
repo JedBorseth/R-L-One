@@ -103,7 +103,7 @@ export const DATE_MOVE_JSON = (l: string) => `(
     'promisedOn', (CASE WHEN dc.call_off_id IS NULL THEN ${l}.promised_on ELSE co.promised_on END)::text,
     'dueOn', (CASE WHEN dc.call_off_id IS NULL THEN ${l}.due_on ELSE co.due_on END)::text,
     'reason', dc.reason, 'note', dc.note, 'movedOn', ${plantDate("dc.changed_at")},
-    'movedBy', (SELECT coalesce(nullif(mu.name, ''), mu.email) FROM auth_user mu
+    'movedBy', (SELECT said_by(coalesce(nullif(mu.name, ''), mu.email), dc.via_ai) FROM auth_user mu
                 WHERE mu.id = dc.changed_by),
     'customerToldOn', ${plantDate("dc.customer_told_at")},
     'customerToldBy', (SELECT coalesce(nullif(tu.name, ''), tu.email) FROM auth_user tu

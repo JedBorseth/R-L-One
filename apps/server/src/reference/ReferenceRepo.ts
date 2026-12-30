@@ -324,6 +324,13 @@ export class ReferenceRepo extends Context.Service<
           yield* sql`UPDATE number_sequences SET next_value = ${nextValue} WHERE name = ${name}`.pipe(
             Effect.orDie,
           );
+          // Every document takes a number, so the table isn't recorded: only this, by hand, is.
+          if (nextValue !== current.nextValue)
+            yield* sql`
+              SELECT note_change('number_sequences', ${name}, 'update', 'number_sequences', ${name},
+                                 ${name}, jsonb_build_object('next_value', jsonb_build_array(
+                                   ${current.nextValue}::int, ${nextValue}::int)))
+            `.pipe(Effect.orDie);
           return new NumberSequence({ name, nextValue, maxValue: current.maxValue });
         },
         sql.withTransaction,

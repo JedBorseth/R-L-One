@@ -50,6 +50,8 @@ row to change it, or **Supplier rules** to add one for a supplier.
 
 - Tons are short tons of 2,000 lb throughout.
 - Square feet = pounds ÷ basis weight × 1,000; linear feet = square feet ÷ (width in inches ÷ 12).
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Coming from the old system
 

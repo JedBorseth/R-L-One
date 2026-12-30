@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { rpc } from "./print-helpers.ts";
 import { newCustomer } from "./quotes-helpers.ts";
+import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -30,4 +32,30 @@ test("shows who changed a customer, and the field before and after", async ({ pa
   // Made by the signed-in member of staff, not "System".
   await expect(changed).not.toContainText("System");
   await expect(entries.last()).toContainText("Created customer");
+});
+
+test("shows what was changed and removed on a Setup screen", async ({ page }) => {
+  const name = testCode("H", 10);
+  await page.goto("/setup/item-flags");
+  await page.getByRole("button", { name: "New flag" }).click({ timeout: 15_000 });
+  const add = page.getByRole("dialog", { name: "New flag" });
+  await add.getByLabel("Name").fill(name);
+  await add.getByRole("button", { name: "Teal" }).click();
+  await add.getByRole("button", { name: "Add flag" }).click();
+  await expect(add).toBeHidden();
+  // Taken away again, so other tests never see it: History still says it was there.
+  const { flags } = await rpc<{ flags: ReadonlyArray<{ id: number; name: string }> }>(
+    page.request,
+    "listItemFlags",
+    null,
+  );
+  await rpc(page.request, "deleteItemFlag", { id: flags.find((f) => f.name === name)!.id });
+
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  const history = page.getByRole("dialog", { name: "History" });
+  const entries = history.getByTestId("history-entry").filter({ hasText: name });
+  await expect(entries).toHaveCount(2);
+  await expect(entries.first()).toContainText(`Removed item flag ${name}`);
+  await expect(entries.last()).toContainText(`Added item flag ${name}`);
+  await expect(entries.last()).not.toContainText("System");
 });

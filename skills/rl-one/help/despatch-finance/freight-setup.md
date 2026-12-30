@@ -59,6 +59,8 @@ list is refused: edit the one there.
 - Delivery code and zone prices are on Setup → Codes.
 - How RL Packaging charges freight is still the owner's decision; until then leave it at No
   automatic freight.
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Coming from the old system
 

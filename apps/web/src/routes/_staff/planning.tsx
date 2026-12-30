@@ -27,6 +27,7 @@ import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { ConfirmDialog } from "@/components/confirm";
+import { AreaHistoryButton } from "@/components/history/history-sheet";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { ArrearsButton } from "@/components/planning/arrears";
 import { boardCsv } from "@/components/planning/export";
@@ -137,7 +138,12 @@ function PlanningPage() {
       <PageHeader
         title="Planning"
         description="Plan jobs onto machines and days, set the run order, and crew each machine for the week."
-        actions={<FloorNoticesButton />}
+        actions={
+          <>
+            <AreaHistoryButton area="crew" title="Week crew" label="Crew history" />
+            <FloorNoticesButton />
+          </>
+        }
       />
       <RunningTimers />
       <ClientOnly fallback={<PlanningSkeleton />}>

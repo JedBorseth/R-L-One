@@ -4172,6 +4172,7 @@
         "setStaffPreferences",
         "getMyPreferences",
         "listRecordHistory",
+        "listAreaHistory",
         "setMyDashboard",
         "setCompactView",
         "listNotifications",

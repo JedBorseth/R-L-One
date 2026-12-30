@@ -471,8 +471,11 @@ export class SupplierRequests extends Context.Service<
               message: "Enter a price for at least one quantity",
             });
           }
+          // Only those left out, so a price corrected shows in History from what it was.
           yield* sql`
-            UPDATE supplier_request_breaks SET price = NULL WHERE request_no = ${input.requestNo}
+            UPDATE supplier_request_breaks SET price = NULL
+            WHERE request_no = ${input.requestNo}
+              AND seq NOT IN ${sql.in(input.prices.map((p) => p.seq))}
           `.pipe(Effect.orDie);
           for (const p of input.prices) {
             yield* sql`

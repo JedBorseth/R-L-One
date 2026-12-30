@@ -213,7 +213,8 @@ export class SpecDeletionRepo extends Context.Service<
       const list = Effect.fn("SpecDeletionRepo.list")(function* () {
         const rows = yield* decodeDeletions(sql`
           SELECT d.id, d.item_no AS "specNo", d.customer_code AS "customerCode", d.description,
-                 d.versions, d.reason, d.deleted_at AS "deletedAt", u.name AS "deletedBy"
+                 d.versions, d.reason, d.deleted_at AS "deletedAt",
+                 said_by(u.name, d.via_ai) AS "deletedBy"
           FROM spec_deletions d LEFT JOIN auth_user u ON u.id = d.deleted_by
           ORDER BY d.deleted_at DESC, d.id DESC
           LIMIT 200

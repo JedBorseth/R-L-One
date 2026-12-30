@@ -36,6 +36,8 @@ The list shows each type, how many dies in use have it, and whether it is **Acti
 - A type can't be deleted, only retired, so no die loses its type.
 - RL One started with Flatbed, 66" Rotary (the old "Rotary") and Pioneer. Jumbo is retired:
   dies already typed Jumbo keep it.
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Related
 

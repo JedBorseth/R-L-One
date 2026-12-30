@@ -57,6 +57,8 @@ click. Admin and Manager can change it. Orders already entered don't change.
 - A series with a last number refuses to go past it, months before it would collide with the
   next range. Tell the RL One team well ahead if one is getting close.
 - BOLs and invoices are numbered separately; each prints the other's number.
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](record-history.md)).
 
 ## Coming from the old system
 

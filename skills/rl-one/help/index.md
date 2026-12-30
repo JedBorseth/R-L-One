@@ -10,7 +10,7 @@ README: what the area is for, its screens and its words.
 ## Getting started, dashboards, reports and setup
 
 - [Start here](general/README.md): What RL One is, how it is laid out by area, your first steps, and the words used everywhere.
-- [A record's History](general/record-history.md): See who changed a customer, item, quote, order, job, PO, BOL, invoice, goods receipt, supplier invoice, return, trip, CRM task, complaint, stock part, die or plate, when, and each field before and after.
+- [A record's History](general/record-history.md): See who changed a customer, item, quote, order, job, PO, BOL, invoice, goods receipt, supplier invoice, return, trip, CRM task, complaint, stock part, die, plate, supplier quote request, price increase or Setup screen, when, and each field before and after.
 - [A record's tabs](general/record-tabs.md): Documents, comments, history and notes are tabs under a record's header; a tinted tab with a number has something in it.
 - [Access activity log](general/access-activity-log.md): See every role given or taken away and every account disabled or enabled, who did it and when.
 - [Access hours](general/access-hours.md): Restrict someone to set hours of the day (Vancouver time); outside them they see "Outside your access hours".

@@ -187,6 +187,7 @@ function MachinesPage() {
   return (
     <Page
       title="Machines"
+      history="machines"
       description="Machines with speeds, crews, rates, capabilities and the planning resource that carries them."
       actions={
         access.canCall("createMachine") && (

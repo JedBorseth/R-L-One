@@ -75,6 +75,11 @@ An item with no flags shows nothing: no dot and no gap.
 The old system has nothing like it: this follows the coloured labels on the shop's Trello
 boards (Trello card 70).
 
+## Good to know
+
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
+
 ## Related
 
 - [Item page](item-page.md)

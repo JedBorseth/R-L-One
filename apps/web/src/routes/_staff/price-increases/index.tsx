@@ -17,6 +17,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
 import { priceIncreaseCsvColumns } from "@/components/exports/list-columns";
+import { AreaHistoryButton } from "@/components/history/history-sheet";
 import {
   NewCustomerIncreaseDialog,
   SupplierIncreaseDialog,
@@ -127,18 +128,21 @@ function PriceIncreasesPage() {
         title="Price increases"
         description="Record supplier board increases, then raise customer prices with individual exceptions."
         actions={
-          canCreate ? (
-            <>
-              <Button variant="outline" onClick={() => setSupplierOpen(true)}>
-                <PlusIcon />
-                Supplier increase
-              </Button>
-              <Button onClick={() => setCustomerOpen(true)}>
-                <PlusIcon />
-                Customer increase
-              </Button>
-            </>
-          ) : undefined
+          <>
+            <AreaHistoryButton area="priceIncreases" title="Price increases" />
+            {canCreate && (
+              <>
+                <Button variant="outline" onClick={() => setSupplierOpen(true)}>
+                  <PlusIcon />
+                  Supplier increase
+                </Button>
+                <Button onClick={() => setCustomerOpen(true)}>
+                  <PlusIcon />
+                  Customer increase
+                </Button>
+              </>
+            )}
+          </>
         }
       />
       <ClientOnly

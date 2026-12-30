@@ -157,6 +157,7 @@ function SheetLimitsPage() {
   return (
     <Page
       title="Supplier sheet limits"
+      history="sheetLimits"
       description="The smallest and largest sheet each board supplier makes. Edit item checks an item's order sheet against its board supplier's limits, width to width and length to length, and says which suppliers can make it. A change applies from then on; POs already sent keep their sheet."
       actions={
         canEdit && (

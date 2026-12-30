@@ -40,10 +40,11 @@ const WITHOUT: Readonly<Record<string, string>> = {
   "customer-requests/$id": "a request from the website, answered by the quote or order it becomes",
   "despatches/drafts/$draftNo": "a draft that becomes a BOL, which has them",
   "jobs/$woNo": "an old address that forwards to the job",
-  "price-increases/$id": "a worksheet; what it changes is in each item's history",
+  "price-increases/$id": "history only: a worksheet, and what it changes is in each item's history",
   "purchase-orders/$poNo": "an old address that forwards to the purchase order",
-  "purchasing/supplier-requests/$requestNo": "a request for prices, kept as the quotes it brings",
-  "setup/styles/$styleId": "a setting, not a record of business",
+  "purchasing/supplier-requests/$requestNo":
+    "history only: a request for prices, kept as the quotes it brings",
+  "setup/styles/$styleId": "a setting, not a record of business: the Styles screen has its history",
   "stock/$partId": "history only: its files are its item's",
   "stock/stocktakes/$stocktakeId": "a count sheet; what it changes is in the stock movements",
 };

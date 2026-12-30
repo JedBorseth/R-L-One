@@ -67,6 +67,8 @@ export const RPC_PERMISSIONS = {
   // A record's History: the handler refuses kinds the user can't open
   // (HISTORY_KIND_PERMISSIONS) and withholds prices, costs and contact details.
   listRecordHistory: "signedIn",
+  // The same, for a Setup screen or a shared board (HISTORY_AREA_TABLES).
+  listAreaHistory: "signedIn",
 
   // The counts on a record's tabs: the handler leaves out (null) what the user may not see.
   countRecordTabs: "signedIn",

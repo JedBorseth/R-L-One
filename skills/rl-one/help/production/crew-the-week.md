@@ -29,6 +29,8 @@ name. Changing it needs `production.edit`.
 - The [daily tasks](morning-plan.md) sheet starts from this crew.
 - Operators come from Setup → Code tables → Operators.
 - The crew is who is on the machine; bookings still name the operator who ran each job.
+- **Crew history** at the top of Planning lists who was put on or taken off a machine, by whom
+  ([A record's History](../general/record-history.md)).
 
 ## Coming from the old system
 

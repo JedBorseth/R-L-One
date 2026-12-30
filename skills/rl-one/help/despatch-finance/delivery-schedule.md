@@ -47,6 +47,8 @@ and trip ([Delivery board](delivery-board.md)); **Table** comes back here.
 - Zone is the delivery address's, else the zone its post code maps to, else the account's.
 - A post code with a colour in [Freight setup](freight-setup.md) tints its rows.
 - Every line due in the range is listed. **Download CSV** and **Print** wait until all have loaded.
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Coming from the old system
 

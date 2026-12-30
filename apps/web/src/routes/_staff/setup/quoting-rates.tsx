@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, LockIcon } from "lucide-react";
 import { useMemo } from "react";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { AreaHistoryButton } from "@/components/history/history-sheet";
 import { QuotingSettingsCard } from "@/components/quotes/settings/quoting-settings-card";
 import { RatesCard } from "@/components/quotes/settings/rates-card";
 import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
@@ -21,6 +22,7 @@ function QuotingRatesPage() {
       <PageHeader
         title="Quoting rates"
         description="Settings every quote shares, then the rate table of each quote type. Changes price new quotes and recalculations; saved quotes keep their prices until they are recalculated."
+        actions={<AreaHistoryButton area="quotingRates" title="Quoting rates" />}
       />
       <ClientOnly fallback={<LoadingState />}>
         <QuotingRatesContent />

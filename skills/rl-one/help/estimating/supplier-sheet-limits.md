@@ -36,6 +36,8 @@ Setup → Board and styles → **Supplier sheet limits**. Needs `setup.view` to 
   keep the sheet they were sent with.
 - Width runs across the flutes' way, length along: a sheet is never turned round to fit a limit.
 - The list starts empty: add each board supplier you buy sheets from.
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Related
 

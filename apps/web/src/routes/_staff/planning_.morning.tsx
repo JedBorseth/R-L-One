@@ -35,6 +35,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { DateInput } from "@/components/date-input";
+import { AreaHistoryButton } from "@/components/history/history-sheet";
 import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { mondayOf } from "@/components/planning/model";
 import {
@@ -495,6 +496,7 @@ function DailyTasksEditor({
       actions={
         <>
           <DayPicker day={day} />
+          <AreaHistoryButton area="dailyTasks" title="Daily tasks" />
           {canEdit && (
             <ConfirmButton
               variant="outline"

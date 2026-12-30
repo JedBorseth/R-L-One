@@ -99,12 +99,12 @@ const SIZE_SELECT = `
     FROM (${JOB_PALLETS}) j WHERE j.pallet_type_code = c.code
   ) fj
   LEFT JOIN LATERAL (
-    SELECT m.occurred_at AS at, u.name AS by_name,
+    SELECT m.occurred_at AS at, said_by(u.name, m.via_ai) AS by_name,
            (array_agg(m.stock_after ORDER BY m.id DESC))[1] - sum(m.quantity_delta) AS before,
            (array_agg(m.stock_after ORDER BY m.id DESC))[1] AS after
     FROM stock_movements m LEFT JOIN auth_user u ON u.id = m.created_by
     WHERE m.part_id = e.part_id AND m.reference = '${COUNT_REFERENCE}'
-    GROUP BY m.occurred_at, m.created_by, u.name
+    GROUP BY m.occurred_at, m.created_by, u.name, m.via_ai
     ORDER BY m.occurred_at DESC LIMIT 1
   ) lc ON true
   WHERE c.kind = 'pallet_type'`;
@@ -571,14 +571,14 @@ export class EmptyPalletRepo extends Context.Service<
         // One row per change: a change over several lots is one save (one transaction).
         const rows = yield* sql`
           SELECT m.occurred_at AS at, m.type, m.reference, max(m.reason_text) AS reason,
-                 u.name AS "byName",
+                 said_by(u.name, m.via_ai) AS "byName",
                  ((array_agg(m.stock_after ORDER BY m.id DESC))[1]
                   - sum(m.quantity_delta))::float8 AS before,
                  (array_agg(m.stock_after ORDER BY m.id DESC))[1]::float8 AS after
           FROM stock_movements m LEFT JOIN auth_user u ON u.id = m.created_by
           WHERE m.part_id = ${size.id}
             AND m.type NOT IN ('allocation', 'transfer_out', 'transfer_in')
-          GROUP BY m.occurred_at, m.type, m.reference, m.created_by, u.name
+          GROUP BY m.occurred_at, m.type, m.reference, m.created_by, u.name, m.via_ai
           ORDER BY m.occurred_at DESC, max(m.id) DESC
           LIMIT ${limit}
         `.pipe(Effect.flatMap(decodeChanges), Effect.orDie);

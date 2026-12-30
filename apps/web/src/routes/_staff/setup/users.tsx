@@ -89,6 +89,7 @@ function UsersPage() {
   return (
     <Page
       title="Users and roles"
+      history="users"
       description="Everyone who has signed in with their Microsoft 365 account. A new user can't open anything until they have a role; their roles' permissions add up."
     >
       <RolesDialog member={editing} onClose={() => setEditing(null)} />

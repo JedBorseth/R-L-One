@@ -64,6 +64,8 @@ machine's) don't count. 3 to start with. Press **Save board lead**. Needs `produ
 - The normal week is Tuesday to Friday. Monday is a catch-up day.
 - You can't plan work on a closed day.
 - Catch-up days count in OEE only when the machine ran.
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Coming from the old system
 

@@ -77,6 +77,8 @@ items), **Reply by**, **Sent**.
   without naming the item.
 - **Cancel request** keeps it, marked cancelled: tell the supplier if it has gone to them.
 - **Mark as sent again** records a resend.
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Coming from the old system
 

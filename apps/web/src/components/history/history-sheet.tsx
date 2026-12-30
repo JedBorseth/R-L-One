@@ -2,8 +2,10 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type ChangeHistoryEntry,
   type FieldChange,
+  HISTORY_AREA_TABLES,
   HISTORY_KIND_PERMISSIONS,
   HISTORY_ROOT_TABLES,
+  type HistoryArea,
   type HistoryKind,
   historyFieldLabel,
   historyTableLabel,
@@ -25,7 +27,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
-import { recordHistoryAtom } from "@/rpc/history";
+import { type HistorySource, historyAtom } from "@/rpc/history";
 
 /**
  * "History" on a quote's page: who changed it and its lines, when, and each field before
@@ -43,15 +45,47 @@ export function HistoryButton({
   /** The record's name, for the sheet's heading ("Order 1234"). */
   readonly title: string;
 }) {
-  const [open, setOpen] = useState(false);
   const { can } = useAccess();
   if (!can(HISTORY_KIND_PERMISSIONS[kind])) return null;
+  return <HistorySheet source={{ kind, key: String(recordKey) }} title={title} />;
+}
+
+/**
+ * "History" on a Setup screen or a shared board: every change to what it sets, removed rows
+ * included. Hidden from staff who can't open the screen.
+ */
+export function AreaHistoryButton({
+  area,
+  title,
+  label,
+}: {
+  readonly area: HistoryArea;
+  /** The screen's name, for the sheet's heading ("Machines"). */
+  readonly title: string;
+  /** What the button says, on a screen that already has a History of its own. */
+  readonly label?: string;
+}) {
+  const { can } = useAccess();
+  if (!can(HISTORY_AREA_TABLES[area].permission)) return null;
+  return <HistorySheet source={{ area }} title={title} label={label} />;
+}
+
+function HistorySheet({
+  source,
+  title,
+  label = "History",
+}: {
+  readonly source: HistorySource;
+  readonly title: string;
+  readonly label?: string | undefined;
+}) {
+  const [open, setOpen] = useState(false);
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         <Button variant="outline" size="sm">
           <HistoryIcon />
-          History
+          {label}
         </Button>
       </SheetTrigger>
       <SheetContent
@@ -59,11 +93,11 @@ export function HistoryButton({
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <SheetHeader className="border-b px-6 py-5">
-          <SheetTitle>History</SheetTitle>
+          <SheetTitle>{label}</SheetTitle>
           <SheetDescription>{title}: who changed what, newest first.</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-          {open && <RecordHistory kind={kind} recordKey={String(recordKey)} />}
+          {open && <HistoryPage source={source} before={undefined} />}
         </div>
       </SheetContent>
     </Sheet>
@@ -78,19 +112,17 @@ export function RecordHistory({
   readonly kind: HistoryKind;
   readonly recordKey: string;
 }) {
-  return <HistoryPage kind={kind} recordKey={recordKey} before={undefined} />;
+  return <HistoryPage source={{ kind, key: recordKey }} before={undefined} />;
 }
 
 function HistoryPage({
-  kind,
-  recordKey,
+  source,
   before,
 }: {
-  readonly kind: HistoryKind;
-  readonly recordKey: string;
+  readonly source: HistorySource;
   readonly before: number | undefined;
 }) {
-  const result = useAtomValue(recordHistoryAtom(kind, recordKey, before));
+  const result = useAtomValue(historyAtom(source, before));
   const [older, setOlder] = useState(false);
   return AsyncResult.builder(result)
     .onInitial(() => (
@@ -114,13 +146,17 @@ function HistoryPage({
         <>
           <ol className="grid gap-3">
             {page.entries.map((entry) => (
-              <HistoryEntry key={entry.id} entry={entry} rootTable={HISTORY_ROOT_TABLES[kind]} />
+              <HistoryEntry
+                key={entry.id}
+                entry={entry}
+                rootTable={"kind" in source ? HISTORY_ROOT_TABLES[source.kind] : null}
+              />
             ))}
           </ol>
           {page.nextBefore !== null &&
             (older ? (
               <div className="mt-3">
-                <HistoryPage kind={kind} recordKey={recordKey} before={page.nextBefore} />
+                <HistoryPage source={source} before={page.nextBefore} />
               </div>
             ) : (
               <Button
@@ -144,18 +180,20 @@ const verbs = { insert: "Added", update: "Changed", delete: "Removed" } as const
  * "Changed order", "Added line 3", "Removed contact Smith"; a line or job moved to another item
  * (`changeOrderLineItem`) reads "Switched line 3 from ZZ100 to ZZ100.1".
  */
-const summary = (entry: ChangeHistoryEntry, rootTable: string) => {
+const summary = (entry: ChangeHistoryEntry, rootTable: string | null) => {
   const own = entry.table === rootTable;
+  // "Order line", but "BOL" and "PO line" as they are.
+  const thing = historyTableLabel(entry.table).replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase());
+  // A Setup list's row made before its name was kept goes by its code, never a row number.
+  const id = /^(\d+|true)$/.test(entry.recordId) ? "" : entry.recordId;
+  const name = entry.label ?? (rootTable === null ? id : "");
   const item = entry.fields.find((f) => f.field === "part_id");
   if (entry.action === "update" && item && !item.hidden && item.before && item.after) {
-    const what = own
-      ? ""
-      : ` ${historyTableLabel(entry.table).toLowerCase()}${entry.label ? ` ${entry.label}` : ""}`;
+    const what = own ? "" : ` ${thing}${name ? ` ${name}` : ""}`;
     return `Switched${what} from ${item.before} to ${item.after}`;
   }
   const verb = own && entry.action === "insert" ? "Created" : verbs[entry.action];
-  const thing = historyTableLabel(entry.table).toLowerCase();
-  return own ? `${verb} ${thing}` : `${verb} ${thing}${entry.label ? ` ${entry.label}` : ""}`;
+  return own || !name ? `${verb} ${thing}` : `${verb} ${thing} ${name}`;
 };
 
 const actorOf = (entry: ChangeHistoryEntry) => {
@@ -168,7 +206,8 @@ function HistoryEntry({
   rootTable,
 }: {
   readonly entry: ChangeHistoryEntry;
-  readonly rootTable: string;
+  /** The record's own table; null on a Setup screen, where every row is named. */
+  readonly rootTable: string | null;
 }) {
   const fields = entry.fields;
   return (

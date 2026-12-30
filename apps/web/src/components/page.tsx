@@ -1,5 +1,7 @@
+import type { HistoryArea } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import { Page as AppPage, PageHeader, Panel } from "@/components/app/page";
+import { AreaHistoryButton } from "@/components/history/history-sheet";
 import { cn } from "@/lib/utils";
 
 /**
@@ -11,12 +13,15 @@ export function Page({
   title,
   description,
   actions,
+  history,
   tabs,
   children,
 }: {
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
+  /** Whose changes its History button lists, for a Setup screen; needs `title` to be text. */
+  history?: HistoryArea;
   /** A row of tabs above the title, for a screen that is one tab of a page ("To order"). */
   tabs?: ReactNode;
   children: ReactNode;
@@ -24,7 +29,20 @@ export function Page({
   return (
     <AppPage>
       {tabs}
-      <PageHeader title={title} description={description} actions={actions} />
+      <PageHeader
+        title={title}
+        description={description}
+        actions={
+          history === undefined ? (
+            actions
+          ) : (
+            <>
+              <AreaHistoryButton area={history} title={String(title)} />
+              {actions}
+            </>
+          )
+        }
+      />
       {children}
     </AppPage>
   );

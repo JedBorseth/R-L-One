@@ -29,6 +29,8 @@ export const HISTORY_KINDS = [
   "part",
   "tooling",
   "quoteRequest",
+  "supplierRequest",
+  "priceIncrease",
 ] as const;
 export const HistoryKind = Schema.Literals(HISTORY_KINDS);
 export type HistoryKind = typeof HistoryKind.Type;
@@ -54,6 +56,8 @@ export const HISTORY_KIND_PERMISSIONS: { readonly [Kind in HistoryKind]: Permiss
   part: "stock.view",
   tooling: "production.view",
   quoteRequest: "sales.view",
+  supplierRequest: "purchasing.view",
+  priceIncrease: "prices.view",
 };
 
 /** The table each kind's records live in: where their own rows' history is filed. */
@@ -77,6 +81,114 @@ export const HISTORY_ROOT_TABLES: { readonly [Kind in HistoryKind]: string } = {
   part: "parts",
   tooling: "tooling",
   quoteRequest: "quote_requests",
+  supplierRequest: "supplier_requests",
+  priceIncrease: "price_increases",
+};
+
+/**
+ * Setup screens and shared boards whose History lists every change to what they set, removed
+ * rows included: there is no one record to open it from. Each needs what its screen does.
+ */
+export const HISTORY_AREAS = [
+  "codes",
+  "company",
+  "sequences",
+  "flutes",
+  "styles",
+  "itemFlags",
+  "boardGrades",
+  "rollGrades",
+  "sheetLimits",
+  "quotingRates",
+  "machines",
+  "dieTypes",
+  "transport",
+  "freight",
+  "calendar",
+  "boardPrices",
+  "users",
+  "crew",
+  "dailyTasks",
+  "deliveryBoard",
+  "priceIncreases",
+  "accounting",
+] as const;
+export const HistoryArea = Schema.Literals(HISTORY_AREAS);
+export type HistoryArea = typeof HistoryArea.Type;
+
+/** Each area's tables, and what reading their history needs: the same as opening the screen. */
+export const HISTORY_AREA_TABLES: {
+  readonly [Area in HistoryArea]: {
+    readonly permission: Permission;
+    readonly tables: ReadonlyArray<string>;
+  };
+} = {
+  codes: {
+    permission: "setup.view",
+    tables: ["reference_codes", "outside_process_contracts", "operator_accounts"],
+  },
+  company: { permission: "setup.view", tables: ["company_settings"] },
+  sequences: { permission: "setup.view", tables: ["number_sequences", "system_parameters"] },
+  flutes: { permission: "setup.view", tables: ["flutes"] },
+  styles: { permission: "setup.view", tables: ["styles", "style_components", "style_route_ops"] },
+  itemFlags: { permission: "setup.view", tables: ["item_flags", "item_type_flags"] },
+  boardGrades: { permission: "setup.view", tables: ["materials", "board_supplier_rules"] },
+  rollGrades: {
+    permission: "setup.view",
+    tables: ["roll_grades", "roll_grade_widths", "roll_supplier_rules"],
+  },
+  sheetLimits: {
+    permission: "setup.view",
+    tables: ["supplier_sheet_limits", "sheet_size_settings"],
+  },
+  quotingRates: { permission: "setup.view", tables: ["quoting_rates", "quoting_settings"] },
+  machines: {
+    permission: "setup.view",
+    tables: [
+      "machines",
+      "machine_alternates",
+      "floor_problem_machines",
+      "floor_problem_recipients",
+      "sheet_request_machines",
+    ],
+  },
+  dieTypes: { permission: "setup.view", tables: ["die_types"] },
+  transport: { permission: "setup.view", tables: ["trucks", "drivers", "transport_settings"] },
+  freight: { permission: "setup.view", tables: ["freight_settings", "delivery_post_codes"] },
+  calendar: {
+    permission: "setup.view",
+    tables: ["calendar_days", "working_week_days", "planning_settings"],
+  },
+  boardPrices: {
+    permission: "costs.view",
+    tables: ["board_price_books", "board_price_book_scheduled"],
+  },
+  users: { permission: "users.manage", tables: ["staff_preferences"] },
+  crew: { permission: "production.view", tables: ["crew_assignments"] },
+  dailyTasks: { permission: "production.view", tables: ["daily_task_sheets"] },
+  deliveryBoard: {
+    permission: "despatch.view",
+    tables: [
+      "trips",
+      "trip_stops",
+      "trip_order_lines",
+      "trip_pickups",
+      "delivery_board_places",
+      "delivery_board_appointments",
+      "delivery_board_card_tags",
+      "delivery_board_notes",
+      "delivery_board_tags",
+      "delivery_courier_trips",
+    ],
+  },
+  priceIncreases: {
+    permission: "prices.view",
+    tables: ["price_increases", "price_increase_customers"],
+  },
+  accounting: {
+    permission: "invoicing.view",
+    tables: ["accounting_years", "accounting_periods"],
+  },
 };
 
 export const ChangeAction = Schema.Literals(["insert", "update", "delete"]);
@@ -127,7 +239,7 @@ export const ListRecordHistoryInput = Schema.Struct({
   /**
    * The record as its page names it: a customer or supplier code, a spec's item number, or
    * a quote, order, job, purchase order, despatch, invoice, goods received note, return, trip,
-   * complaint or quote request number. A supplier invoice, CRM task, stock part, die or plate is named by its row id.
+   * complaint, quote request or supplier quote request number. A price increase, supplier invoice, CRM task, stock part, die or plate is named by its row id.
    */
   key: Schema.NonEmptyString,
   /** An entry id from `nextBefore`: entries older than it. */
@@ -138,6 +250,13 @@ export const ListRecordHistoryInput = Schema.Struct({
 });
 export type ListRecordHistoryInput = typeof ListRecordHistoryInput.Type;
 
+export const ListAreaHistoryInput = Schema.Struct({
+  area: HistoryArea,
+  before: ListRecordHistoryInput.fields.before,
+  limit: ListRecordHistoryInput.fields.limit,
+});
+export type ListAreaHistoryInput = typeof ListAreaHistoryInput.Type;
+
 export class ChangeHistoryRpcs extends RpcGroup.make(
   /**
    * A record's history and its child rows' (a sales order's lines, a customer's contacts),
@@ -146,6 +265,15 @@ export class ChangeHistoryRpcs extends RpcGroup.make(
    */
   Rpc.make("listRecordHistory", {
     payload: ListRecordHistoryInput,
+    success: ChangeHistoryPage,
+    error: Forbidden,
+  }),
+  /**
+   * Every change to what a Setup screen or a shared board sets, newest first, removed rows
+   * included. Needs the permission that opens the screen (`HISTORY_AREA_TABLES`).
+   */
+  Rpc.make("listAreaHistory", {
+    payload: ListAreaHistoryInput,
     success: ChangeHistoryPage,
     error: Forbidden,
   }),
@@ -212,6 +340,75 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   quote_requests: "Quote request",
   attachments: "File",
   comments: "Comment",
+  supplier_requests: "Supplier quote request",
+  supplier_request_items: "Item",
+  supplier_request_breaks: "Quantity",
+  spec_flags: "Flag",
+  item_run_notes: "Run note for",
+  job_rolls: "Roll",
+  job_rack_trim: "Rack trim",
+  plate_inks: "Ink for",
+  tooling_repairs: "Repair",
+  ink_parts: "Ink settings",
+  empty_pallet_sizes: "Empty pallet settings for",
+  roll_supplier_rules: "Roll rules for",
+  board_supplier_rules: "Board rules for",
+  supplier_sheet_limits: "Sheet limits for",
+  supplier_price_changes: "Price change from",
+  delivery_board_places: "Delivery board place of line",
+  delivery_board_appointments: "Appointment for line",
+  delivery_board_card_tags: "Tag",
+  delivery_problem_resolutions: "Delivery problem answer",
+  trip_stops: "Stop BOL",
+  trip_order_lines: "Order line",
+  trip_collections: "PO line",
+  trip_collection_pallets: "Pallets",
+  trip_pickups: "Collection stop",
+  trip_pickup_lines: "PO line to collect",
+  machines: "Machine",
+  machine_alternates: "Alternate machine",
+  floor_problem_machines: "Floor problems on",
+  floor_problem_recipients: "Told about",
+  sheet_request_machines: "Sheet requests on",
+  materials: "Board grade",
+  flutes: "Flute",
+  styles: "Box style",
+  style_components: "Style component",
+  style_route_ops: "Style route operation",
+  company_settings: "Company settings",
+  system_parameters: "Lead times",
+  number_sequences: "Next number for",
+  reference_codes: "Code",
+  outside_process_contracts: "Contract for",
+  operator_accounts: "Login of operator",
+  item_flags: "Item flag",
+  item_type_flags: "Flag",
+  roll_grades: "Roll grade",
+  roll_grade_widths: "Roll width",
+  sheet_size_settings: "Sheet size settings",
+  quoting_rates: "Quoting rates",
+  quoting_settings: "Quoting settings",
+  die_types: "Die type",
+  trucks: "Truck",
+  drivers: "Driver",
+  transport_settings: "Transport settings",
+  freight_settings: "Freight settings",
+  delivery_post_codes: "Postal code",
+  calendar_days: "Calendar day",
+  working_week_days: "Working day",
+  planning_settings: "Planning settings",
+  board_price_books: "Board price book",
+  board_price_book_scheduled: "Scheduled board price book",
+  staff_preferences: "Preferences of",
+  crew_assignments: "Crew:",
+  daily_task_sheets: "Daily tasks for",
+  delivery_board_notes: "Note",
+  delivery_board_tags: "Delivery board tag",
+  delivery_courier_trips: "Courier trip",
+  price_increases: "Price increase",
+  price_increase_customers: "Customer",
+  accounting_years: "Accounting year",
+  accounting_periods: "Accounting period",
 };
 
 export const historyTableLabel = (table: string): string =>
@@ -255,6 +452,23 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   pallet_price: "Price per pallet",
   credit_note_no: "Credit note",
   return_no: "Return",
+  stop_order: "Order of stops",
+  quote_id: "Quote",
+  sent_method: "Sent by",
+  replied_on: "Reply came",
+  called_at: "Called ahead",
+  not_delivered_id: "Not delivered",
+  courier_trip_id: "Courier trip",
+  call_off_seq: "Call-off",
+  lin_ft: "Linear feet",
+  used_lin_ft: "Linear feet used",
+  week_of: "Week",
+  grade_ids: "Board grades",
+  default_pct: "Increase %",
+  pct: "Increase %",
+  value: "Rates",
+  starts_at: "From",
+  ends_at: "To",
 };
 
 const sentence = (words: string): string => {

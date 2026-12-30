@@ -228,7 +228,8 @@ const PRICE_CHANGES = jsonRows(
 /** An order's line amendments, for `sales_orders h`, newest first. */
 const AMENDMENTS = jsonRows(
   `SELECT a.id, a.sales_order_line_id AS "lineId", l.line_no AS "lineNo",
-          a.amended_at AS "amendedAt", coalesce(nullif(u.name, ''), u.email) AS "amendedBy",
+          a.amended_at AS "amendedAt",
+          said_by(coalesce(nullif(u.name, ''), u.email), a.via_ai) AS "amendedBy",
           a.old_quantity::float8 AS "oldQuantity", a.new_quantity::float8 AS "newQuantity",
           a.old_due_on::text AS "oldDueOn", a.new_due_on::text AS "newDueOn",
           a.old_price::float8 AS "oldPrice", a.new_price::float8 AS "newPrice",

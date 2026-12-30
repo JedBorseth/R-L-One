@@ -72,6 +72,8 @@ version in the history. **Deactivate** / **Activate** switches a book off or on.
   and a board PO's stock sheet line price it from the book linked to that supplier (**Linked
   supplier (for POs)**), one price break per tier (see
   [Re-order stock sheets](../purchasing-stock/reorder-stock-sheets.md)).
+- **All changes** at the top lists every change to a book, scheduled books cancelled included, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Coming from the old system
 

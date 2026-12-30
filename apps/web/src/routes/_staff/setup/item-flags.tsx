@@ -111,6 +111,7 @@ function ItemFlagsPage() {
   return (
     <Page
       title="Item flags"
+      history="itemFlags"
       description="Small coloured flags that show what kind of product an item is, next to items, quotes, order lines and jobs across RL One. Flags may share a colour."
       actions={
         canEdit && (

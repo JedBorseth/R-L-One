@@ -952,7 +952,8 @@ the server names the signed-in user for every call that can write.
 
 | RPC | What |
 | --- | --- |
-| `listRecordHistory` | A customer's, supplier's, spec's, quote's, sales order's, job's, PO's, despatch's, invoice's, goods receipt's, supplier invoice's, return's, trip's, CRM task's, stock part's, die's or plate's history with its child rows' (lines, contacts, versions, bookings), newest first, a page at a time. Needs the permission that opens the record; withholds price, cost and contact values from staff without `prices.view`, `costs.view` or `contacts.view`. |
+| `listRecordHistory` | A customer's, supplier's, spec's, quote's, sales order's, job's, PO's, despatch's, invoice's, goods receipt's, supplier invoice's, return's, trip's, CRM task's, stock part's, die's, plate's, supplier quote request's or price increase's history with its child rows' (lines, contacts, versions, bookings, stops), newest first, a page at a time. Needs the permission that opens the record; withholds price, cost and contact values from staff without `prices.view`, `costs.view` or `contacts.view`. |
+| `listAreaHistory` | Every change to what a Setup screen or a shared board sets (code tables, machines, board grades, trucks and drivers, price books, the delivery board, week crews, daily tasks, price increases, accounting periods), newest first, a page at a time, removed rows included. Needs the permission that opens the screen (`HISTORY_AREA_TABLES`); withholds values as `listRecordHistory` does. |
 
 ### Comments: `CommentRpcs`
 

@@ -32,6 +32,7 @@ function CompanyPage() {
   return (
     <Page
       title="Company"
+      history="company"
       description="RL Packaging's name, address, contact details, tax registrations and payment details, as printed on invoices, credit notes and BOLs, and the overage stock board is issued with."
     >
       <QueryView atom={companySettingsAtom}>

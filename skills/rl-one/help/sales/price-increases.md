@@ -65,6 +65,8 @@ customer letters ([Print price increase letters](price-increase-letters.md)).
   increase, a price edit, or a new item version from a won quote).
 - Record-only increases change no price and send no letter, but count when a reorder shows the
   increases since the last order.
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Coming from the old system
 

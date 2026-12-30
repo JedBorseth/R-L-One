@@ -47,6 +47,7 @@ import { toCollectSql } from "./collectionSql.ts";
 import { SCHEDULE_SELECT } from "./ScheduleRepo.ts";
 import { cameBackSql } from "./stopDeliveries.ts";
 import { TripService } from "./TripService.ts";
+import { notingTripOrder } from "./tripOrder.ts";
 
 const decodeCards = Schema.decodeUnknownEffect(Schema.Array(DeliveryCard));
 const decodeCameBack = Schema.decodeUnknownEffect(Schema.Array(CameBackBol));
@@ -685,7 +686,7 @@ export class DeliveryBoardService extends Context.Service<
                 FROM unnest(${lines.map((r) => r.line!)}::int[],
                             ${lines.map((r) => r.at)}::int[]) AS v(id, seq)
                 WHERE t.trip_no = ${spot.tripNo} AND t.sales_order_line_id = v.id
-              `.pipe(Effect.orDie);
+              `.pipe(Effect.orDie, notingTripOrder(sql, spot.tripNo));
               yield* sql`UPDATE trips SET updated_at = now() WHERE trip_no = ${spot.tripNo}`.pipe(
                 Effect.orDie,
               );

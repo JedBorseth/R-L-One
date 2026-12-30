@@ -57,6 +57,8 @@ A new item copies a standard route step only when its design meets every conditi
 - RL One works the blank out from the FEFCO layout and the flute allowances on Quoting rates,
   the same way a quote does, so an item's blank matches its quote.
 - FEFCO styles the engine doesn't draw yet (such as 0204) have no layout: key their blanks.
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Coming from the old system
 
