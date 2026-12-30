@@ -105,6 +105,7 @@ const NotificationRow = Schema.Struct({
   recordLabel: Schema.String,
   path: Schema.String,
   excerpt: Schema.String,
+  images: Schema.Array(Schema.Number),
   createdAt: Schema.Date,
   readAt: Schema.NullOr(Schema.Date),
 });
@@ -195,6 +196,11 @@ export class NotificationRepo extends Context.Service<
             SELECT n.id::float8 AS id, n.kind, u.name AS "actorName",
                    n.record_kind AS "recordKind", n.record_key AS "recordKey",
                    n.record_label AS "recordLabel", n.path, n.excerpt,
+                   -- An alert's pictures. Compared as text: other kinds' keys aren't numbers.
+                   coalesce((SELECT array_agg(i.id ORDER BY i.position)
+                             FROM staff_alert_images i
+                             WHERE n.kind = 'alert' AND i.alert_id::text = n.record_key),
+                            '{}') AS images,
                    n.created_at AS "createdAt", n.read_at AS "readAt"
             FROM notifications n
             LEFT JOIN auth_user u ON u.id = n.actor_id

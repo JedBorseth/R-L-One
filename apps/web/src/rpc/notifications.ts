@@ -16,7 +16,7 @@ export const subscribePushMutation = RlOneClient.mutation("subscribePush");
 export const unsubscribePushMutation = RlOneClient.mutation("unsubscribePush");
 export const sendTestPushMutation = RlOneClient.mutation("sendTestPush");
 
-/** Alerts admins sent to everyone (Setup > Alerts to everyone). */
+/** Alerts admins sent (Setup > Staff alerts). */
 export const staffAlertsKey = "staffAlerts";
 export const staffAlertsQuery = RlOneClient.query("listStaffAlerts", undefined, {
   reactivityKeys: [staffAlertsKey, notificationsKey],

@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { COMMENT_KINDS } from "./Comment.ts";
 import { RowId, ValidationFailed } from "./Common.ts";
+import { areOutsideRoles, Role } from "./Permissions.ts";
 
 /**
  * Notifications (docs/notifications.md): the bell at the top right of every screen, and the
@@ -19,7 +20,7 @@ import { RowId, ValidationFailed } from "./Common.ts";
  * tablet reported a problem of a kind they are set to hear about (`problem`, docs/floor-problems.md);
  * or a quote waits for their approval, or theirs was answered (`approval`); or somebody raised a
  * job, for Production staff (`newJob`); or a customer sent a quote or order request from their
- * status page (`request`); or an admin sent everyone an alert (`alert`).
+ * status page (`request`); or an admin sent them an alert (`alert`).
  */
 export const NOTIFICATION_KINDS = [
   "mention",
@@ -47,7 +48,7 @@ export const ALWAYS_ON_BELL = [
 export const alwaysOnBell = (kind: NotificationKind): boolean =>
   (ALWAYS_ON_BELL as ReadonlyArray<NotificationKind>).includes(kind);
 
-/** What a notification is about: a record that takes comments, or an alert to everyone. */
+/** What a notification is about: a record that takes comments, or a staff alert. */
 export const NotificationRecordKind = Schema.Literals([...COMMENT_KINDS, "alert"]);
 export type NotificationRecordKind = typeof NotificationRecordKind.Type;
 
@@ -158,6 +159,8 @@ export class Notification extends Schema.Class<Notification>("Notification")({
    * an alert's message.
    */
   excerpt: Schema.String,
+  /** An alert's pictures, in order, each read from `staffAlertImageUrl`; none for the rest. */
+  images: Schema.Array(RowId),
   createdAt: Schema.Date,
   readAt: Schema.NullOr(Schema.Date),
 }) {}
@@ -238,13 +241,83 @@ export const STAFF_ALERT_MAX_LENGTH = 500;
 export const StaffAlertFrom = Schema.Literals(["system", "me"]);
 export type StaffAlertFrom = typeof StaffAlertFrom.Type;
 
+/**
+ * Who an alert is for, when it isn't for everyone: whoever holds one of `roles`, and each of
+ * `userIds` whatever their roles.
+ */
+export const StaffAlertAudience = Schema.Struct({
+  roles: Schema.Array(Role),
+  userIds: Schema.Array(Schema.NonEmptyString),
+});
+export type StaffAlertAudience = typeof StaffAlertAudience.Type;
+
+/**
+ * Who of `staff` (everyone with a role whose account isn't disabled) an alert reaches. To
+ * everyone (`to` undefined) it is company news, so someone outside the company, who holds only
+ * an outside role, gets none; they get one only when their role or they themselves are picked.
+ * The screen shows this list before sending and the server sends to it.
+ */
+export const staffAlertRecipients = <
+  Staff extends { readonly id: string; readonly roles: ReadonlyArray<string> },
+>(
+  staff: ReadonlyArray<Staff>,
+  to: StaffAlertAudience | undefined,
+): ReadonlyArray<Staff> =>
+  staff.filter((person) =>
+    to === undefined
+      ? person.roles.length > 0 && !areOutsideRoles(person.roles as ReadonlyArray<Role>)
+      : to.userIds.includes(person.id) ||
+        person.roles.some((role) => (to.roles as ReadonlyArray<string>).includes(role)),
+  );
+
+/** How many pictures an alert can carry. */
+export const STAFF_ALERT_MAX_IMAGES = 4;
+
+/**
+ * The most an alert's pictures can weigh together. They travel inside the RPC, as a proof of
+ * delivery does, so the screen shrinks a photo before sending it.
+ */
+export const STAFF_ALERT_IMAGES_MAX_BYTES = 5 * 1024 * 1024;
+
+export const StaffAlertImageType = Schema.Literals(["image/jpeg", "image/png", "image/webp"]);
+export type StaffAlertImageType = typeof StaffAlertImageType.Type;
+
+/** A picture to send with an alert. */
+export const StaffAlertImageUpload = Schema.Struct({
+  fileName: Schema.String.check(Schema.isMaxLength(200)),
+  contentType: StaffAlertImageType,
+  /** The picture's bytes (base64 on the wire). */
+  data: Schema.Uint8ArrayFromBase64,
+});
+export type StaffAlertImageUpload = typeof StaffAlertImageUpload.Type;
+
+/** Where the pictures of alerts are read from: `GET /files/alerts/<id>`. */
+export const STAFF_ALERT_IMAGES_PATH = "/files/alerts";
+
+/** Where the browser reads picture `id` of an alert; only those it was sent to, and admins, may. */
+export const staffAlertImageUrl = (id: number): string => `${STAFF_ALERT_IMAGES_PATH}/${id}`;
+
 export const SendStaffAlertInput = Schema.Struct({
   message: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(STAFF_ALERT_MAX_LENGTH)),
   from: StaffAlertFrom,
+  /** Who it is for; left out, everyone. */
+  to: Schema.optionalKey(StaffAlertAudience),
+  /** Pictures shown under the message, at most `STAFF_ALERT_MAX_IMAGES`. */
+  images: Schema.optionalKey(
+    Schema.Array(StaffAlertImageUpload).check(Schema.isMaxLength(STAFF_ALERT_MAX_IMAGES)),
+  ),
 });
 export type SendStaffAlertInput = typeof SendStaffAlertInput.Type;
 
-/** An alert an admin sent to everyone. */
+/** Someone an alert went to. */
+export const StaffAlertRecipient = Schema.Struct({
+  name: Schema.String,
+  /** Whether it has left their unread notifications. */
+  read: Schema.Boolean,
+});
+export type StaffAlertRecipient = typeof StaffAlertRecipient.Type;
+
+/** An alert an admin sent. */
 export class StaffAlert extends Schema.Class<StaffAlert>("StaffAlert")({
   id: RowId,
   message: Schema.String,
@@ -253,9 +326,18 @@ export class StaffAlert extends Schema.Class<StaffAlert>("StaffAlert")({
   /** The admin who sent it, for admins to see even when it was from SYSTEM. */
   sentBy: Schema.String,
   sentAt: Schema.Date,
+  /** Whether it was for everyone; if not, `toRoles` and `toPeople` say who was picked. */
+  toEveryone: Schema.Boolean,
+  toRoles: Schema.Array(Role),
+  /** How many people were picked by name. */
+  toPeople: Schema.Int,
   /** How many people it went to, and how many of them have yet to read it. */
   sentTo: Schema.Int,
   unread: Schema.Int,
+  /** Exactly who it went to, by name. */
+  recipients: Schema.Array(StaffAlertRecipient),
+  /** Its pictures, in order, each read from `staffAlertImageUrl`. */
+  images: Schema.Array(RowId),
 }) {}
 
 export class NotificationRpcs extends RpcGroup.make(
@@ -300,16 +382,18 @@ export class NotificationRpcs extends RpcGroup.make(
     success: Schema.Struct({ delivered: Schema.Boolean }),
     error: ValidationFailed,
   }),
-  /** The latest alerts admins sent to everyone, newest first. */
+  /** The latest alerts admins sent, newest first, with exactly who each went to. */
   Rpc.make("listStaffAlerts", {
     success: Schema.Array(StaffAlert),
   }),
   /**
-   * Sends an alert to everyone who uses RL One (a role, and not disabled), the sender included:
-   * on their bell, and pushed to their devices.
+   * Sends an alert, with any pictures, to everyone who uses RL One (a role, and not disabled),
+   * the sender included, or only to the roles and people picked (`to`): on their bell, and
+   * pushed to their devices. Refused when nobody would get it, or a picture isn't one.
    */
   Rpc.make("sendStaffAlert", {
     payload: SendStaffAlertInput,
     success: StaffAlert,
+    error: ValidationFailed,
   }),
 ).middleware(Authentication) {}

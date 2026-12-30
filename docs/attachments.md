@@ -91,7 +91,8 @@ page lists those under **Quote documents**.
 
 A file's content is kept in a private Cloudflare R2 bucket (`infra/files.ts`,
 `rl-one-files` in production and `rl-one-files-staging` on staging), and its row in Postgres
-keeps everything else. The proof of delivery is stored the same way. R2 storage is cheap (about
+keeps everything else. The proof of delivery is stored the same way. So are the pictures sent with
+a staff alert, under `alerts/` ([notifications.md](notifications.md#staff-alerts)). R2 storage is cheap (about
 $0.015 per GB a month, the first 10 GB free), downloads from it are free, and it keeps file
 content out of the database, its backups and its restore history.
 
