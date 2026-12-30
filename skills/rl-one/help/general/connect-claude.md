@@ -63,8 +63,8 @@ Claude and connect again.
   Prices, costs and contact details are hidden from it exactly where RL One hides them from you.
 - It can look up almost anything you can see in RL One, and do most of what you can do there if
   you let it. What stays on screen is [below](#what-stays-on-screen). It can't delete anything.
-- Claude asks you before each change. The change shows in the record's **History** under your
-  name, as if you had made it on screen.
+- Claude asks you before each change. The change shows in the record's **History** as you,
+  "via AI MCP".
 - If it says the connection "can only read", you unticked **Let it make changes as you** (or
   connected before changes existed): disconnect RL One in Claude and connect again.
 - What it reads from RL One becomes part of your chat with Claude.

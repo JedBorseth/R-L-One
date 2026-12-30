@@ -84,8 +84,8 @@ function ConnectClaudePage() {
               <li>
                 If you let it when you connect, it can do most of what you can: raise a complaint
                 from a customer's email and keep the email on it, comment on a record, enter an
-                order, move the plan. Claude asks you before each change, and History records it
-                under your name.
+                order, move the plan. Claude asks you before each change, and History shows it as
+                you, “via AI MCP”.
               </li>
               <li>
                 Some things stay on screen: deleting, approvals, sending to customers, issuing or

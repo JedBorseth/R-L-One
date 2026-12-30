@@ -48,6 +48,7 @@ const Row = Schema.Struct({
   labelColumn: Schema.NullOr(Schema.String),
   actorId: Schema.NullOr(Schema.String),
   actorName: Schema.NullOr(Schema.String),
+  viaAi: Schema.Boolean,
   changes: Schema.Record(Schema.String, Schema.Tuple([Schema.Unknown, Schema.Unknown])),
 });
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row));
@@ -123,7 +124,7 @@ export class ChangeHistoryRepo extends Context.Service<
         const rows = yield* sql`
           SELECT h.id::float8 AS id, h.at, h.action, h.table_name AS "table",
                  h.record_id AS "recordId", h.label, h.actor AS "actorId",
-                 u.name AS "actorName", h.changes, t.label_column AS "labelColumn"
+                 u.name AS "actorName", h.via_ai AS "viaAi", h.changes, t.label_column AS "labelColumn"
           FROM change_history h
           LEFT JOIN change_history_tables t ON t.table_name = h.table_name
           LEFT JOIN auth_user u ON u.id = h.actor
@@ -172,6 +173,7 @@ export class ChangeHistoryRepo extends Context.Service<
                     : null,
                 actorId: row.actorId,
                 actorName: row.actorName,
+                viaAi: row.viaAi,
                 fields: Object.keys(row.changes)
                   .sort()
                   .map((field) => {

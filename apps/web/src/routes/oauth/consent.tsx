@@ -195,7 +195,7 @@ function Consent({
         {request.asksToWrite ? (
           <Point icon={PencilIcon}>
             It can also make changes as you, if you tick the box below: only what your roles let you
-            change. Claude asks you before each change, and History records it under your name.
+            change. Claude asks you before each change, and History shows it as you, via AI MCP.
           </Point>
         ) : (
           <Point icon={PencilIcon}>It can't change anything.</Point>
