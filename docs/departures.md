@@ -3486,7 +3486,7 @@ to order proposes them, on the same PO when it is the same supplier, or holds fr
 cover them. Unticked, or when one has no supplier or size, they stay on Board to order, which
 goes on listing them after a stock decision. Decisions made before this existed order only the
 first component. "Use stock board" on Board to order is for the first component's line.
-Migration `20270210071403_board_decision_other_components.sql`.
+Migration `20270210083845_board_decision_other_components.sql`.
 
 Not done: the stock sheets are not issued to the job by the decision, nor held on its pallets
 (they are promised to it: see "Stock sheets are promised to one job at a time"), and the order
