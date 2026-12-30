@@ -4,7 +4,6 @@ import { addDays } from "../src/lib/format.ts";
 import { trimTripBoard } from "../src/server/mcp/tools/despatch.ts";
 import { callRpc, callTool, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
 
-// Purchasing / Stores plans despatches (`despatch.edit`); Production only sees them.
 const as = (...roles: ReadonlyArray<Role>) => handlerAs(() => staff(roles));
 // Planning plans deliveries; read-only staff look.
 const planner = as("production");

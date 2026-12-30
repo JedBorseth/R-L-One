@@ -2941,7 +2941,7 @@ a matrix of groups and programs that admins maintain, and permissions in code ca
 at compile time. The roles were resized to the jobs (owner decision, 2026-12-30) after an audit
 found nearly everyone holding Manager or Admin. `packages/domain/src/Permissions.ts` (roles),
 `RpcPermissions.ts` (what each RPC needs), migrations `20261221100000_staff_roles.sql` and
-`20270211084050_roles_fit_jobs.sql`; [auth.md](auth.md) describes it.
+`20270211120406_roles_fit_jobs.sql`; [auth.md](auth.md) describes it.
 
 ## Supplier buyers, nominal codes and order addresses
 
