@@ -14,7 +14,7 @@ import type { BoardLiner } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
 import { ItemFlags } from "@/components/item-flags";
 import { Barcode, PrintSheet, SectionHeading } from "@/components/print/print-page";
-import { dieSheetFacts } from "@/components/production/die-on-sheet";
+import { dieSheetFacts, dieText } from "@/components/production/die-on-sheet";
 import { DocketDrawings, InnerSleeveDrawings } from "@/components/production/docket-drawings";
 import {
   boardLiner,
@@ -622,7 +622,7 @@ function ToolingBands({ sheet }: { readonly sheet: JobSheet }) {
       {sheet.dieCut && (
         <Band label="Die cut">
           <BandFact label="Die">
-            {sheet.dieRef || <Missing>Die ref not on the item</Missing>}
+            {dieText(sheet) || <Missing>Die ref not on the item</Missing>}
           </BandFact>
           <BandFact label="Kept at">
             {sheet.dieLocation ?? <Missing>Location not recorded</Missing>}

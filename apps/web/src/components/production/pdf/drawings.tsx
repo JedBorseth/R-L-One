@@ -17,6 +17,7 @@ import type { DocketType, InnerSleeveGeometry, JobSheet } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import {
   DIE_SHEET_TEXT,
+  dieOnSheet,
   dieSheetDrawing,
   hasDieSheet,
   pieceLabel,
@@ -942,7 +943,7 @@ function DiePerimeter({
 const dieCutBlank = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => {
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
-  if (bl <= 0 || bw <= 0) return null;
+  if (bl <= 0 || bw <= 0 || dieOnSheet(sheet)) return null;
   const perimeter = !hasDieSheet(sheet);
   const p = plan(bl, bw, { left: 32, right: 12, top: perimeter ? 30 : 10, bottom: 28 }, 360, 170);
   const m = DIE_PERIMETER_16THS;
@@ -1017,6 +1018,8 @@ const padDrawing = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => {
   if (l <= 0 || w <= 0) return null;
   const cross = usableParts(sheet.crossScores16ths, l);
   const mill = usableParts(sheet.millScores16ths, w);
+  // Nothing to add to the die on its sheet but scores.
+  if (cross.length === 0 && mill.length === 0 && dieOnSheet(sheet)) return null;
   const perimeter = sheet.dieCut && !hasDieSheet(sheet);
   const p = plan(
     l,
@@ -1212,6 +1215,17 @@ const dieSheetLayout = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => 
           strokeWidth={1.4}
           strokeDasharray="5 3"
         />
+        <PrintedMark sheet={sheet} x={d.die.x} y={d.die.y} w={d.die.w} h={d.die.h} />
+        {d.pieceNote && (
+          <>
+            <Label x={d.pieceNote.x} y={d.pieceNote.y} size={DIM_SMALL} halo>
+              {d.pieceNote.text}
+            </Label>
+            <Label x={d.pieceNote.x} y={d.pieceNote.y + 16} size={DIM_TEXT} weight={600} halo>
+              {d.pieceNote.size}
+            </Label>
+          </>
+        )}
         {d.lines.map((line) => (
           <Line key={Object.values(line).join()} {...line} stroke={INK} strokeWidth={0.9} />
         ))}

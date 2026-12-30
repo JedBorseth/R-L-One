@@ -2,6 +2,7 @@ import type { DocketType, InnerSleeveGeometry, JobSheet } from "@rl-one/domain";
 import { createContext, type ReactNode, useContext, useId } from "react";
 import {
   DIE_SHEET_TEXT,
+  dieOnSheet,
   dieSheetDrawing,
   hasDieSheet,
   pieceLabel,
@@ -987,13 +988,13 @@ function DiePerimeter({
 /**
  * Any other die-cut blank: its outline and size with the die in the middle. A blank with no die
  * size that comes one off its sheet includes its trim, so the 0.5″ perimeter all round it is
- * drawn, with the size inside; any other is the piece alone, its trim on the sheet's drawing.
+ * drawn, with the size inside. Nothing when the die is drawn on its sheet instead.
  */
 export function DieCutBlank({ sheet }: { readonly sheet: JobSheet }) {
   const flute = useFluteFill("vertical");
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
-  if (bl <= 0 || bw <= 0) return null;
+  if (bl <= 0 || bw <= 0 || dieOnSheet(sheet)) return null;
   const top = hasDieSheet(sheet) ? 10 : 30;
   const p = plan(bl, bw, { left: 32, right: 12, top, bottom: 28 }, 360, 170);
   const m = DIE_PERIMETER_16THS;
@@ -1083,6 +1084,8 @@ export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
   if (l <= 0 || w <= 0) return null;
   const cross = usableParts(sheet.crossScores16ths, l);
   const mill = usableParts(sheet.millScores16ths, w);
+  // Nothing to add to the die on its sheet but scores.
+  if (cross.length === 0 && mill.length === 0 && dieOnSheet(sheet)) return null;
   const perimeter = sheet.dieCut && !hasDieSheet(sheet);
   const p = plan(
     l,
@@ -1299,6 +1302,7 @@ export function DieSheetLayout({ sheet }: { readonly sheet: JobSheet }) {
         strokeWidth={1.4}
         strokeDasharray="5 3"
       />
+      <PrintedMark sheet={sheet} x={d.die.x} y={d.die.y} w={d.die.w} h={d.die.h} />
       {d.lines.map((line) => (
         <line key={Object.values(line).join()} {...line} stroke={INK} strokeWidth={0.9} />
       ))}
@@ -1318,6 +1322,33 @@ export function DieSheetLayout({ sheet }: { readonly sheet: JobSheet }) {
           {l.text}
         </text>
       ))}
+      {d.pieceNote && (
+        <>
+          <text
+            x={d.pieceNote.x}
+            y={d.pieceNote.y}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            fontSize={DIM_SMALL}
+            fill={INK}
+            {...halo}
+          >
+            {d.pieceNote.text}
+          </text>
+          <text
+            x={d.pieceNote.x}
+            y={d.pieceNote.y + 16}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            fontSize={DIM_TEXT}
+            fontWeight={600}
+            fill={INK}
+            {...halo}
+          >
+            {d.pieceNote.size}
+          </text>
+        </>
+      )}
     </Figure>
   );
 }

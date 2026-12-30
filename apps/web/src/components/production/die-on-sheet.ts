@@ -4,8 +4,9 @@ import { inchText, sizeInches } from "@/lib/units";
 /**
  * A die cut on its sheet, worked out without React for the browser's docket
  * (docket-drawings.tsx) and the PDF (pdf/drawings.tsx): the finished size (the die, every piece
- * it cuts edge to edge), the trim round it and the sheet size, the words quotes and items use
- * (docs/quoting.md, "Finished size and sheet size"). Sizes are sixteenths; width × length.
+ * it cuts edge to edge), the trim round it and the sheet size (docs/quoting.md, "Finished size
+ * and sheet size"). The docket calls the finished size the die size, as the floor does. Sizes
+ * are sixteenths; width × length.
  */
 export interface DieOnSheet {
   readonly across: number;
@@ -27,10 +28,10 @@ export interface DieOnSheet {
 export const hasDieSheet = (sheet: JobSheet): boolean =>
   sheet.dieCut && (!!sheet.die || sheet.numberOutDeckle * sheet.numberOutChop > 1);
 
-/** What the piece beside the sheet says on it: one of those the die cuts, or the die's number. */
+/** What a piece drawn on its own says on it: that it is one piece, or the die's number. */
 export const pieceLabel = (sheet: JobSheet) => {
   const out = sheet.numberOutDeckle * sheet.numberOutChop;
-  return out > 1 ? `One of ${out}` : sheet.dieRef ? `Die ${sheet.dieRef}` : "Die cut";
+  return out > 1 ? "One piece" : sheet.dieRef ? `Die ${sheet.dieRef}` : "Die cut";
 };
 
 /** Rounding of sizes to the sixteenth. */
@@ -83,6 +84,12 @@ const trimText = (w: number, l: number) =>
       ? `${inchText(w)}″ trim`
       : `${inchText(w)}″ × ${inchText(l)}″ trim`;
 
+/** The die in the DIE CUT band, with how many it cuts when the item has its size. */
+export const dieText = (sheet: JobSheet): string =>
+  sheet.dieRef && sheet.die
+    ? `${sheet.dieRef}, ${sheet.die.numberOutDeckle * sheet.die.numberOutChop} out`
+    : sheet.dieRef;
+
 /** The DIE CUT band's sizes, width × length; inches only, to keep the band to one line. */
 export const dieSheetFacts = (sheet: JobSheet): ReadonlyArray<DieSheetFact> => {
   if (!hasDieSheet(sheet)) return [{ label: "Blank", value: "0.5″ perimeter all round" }];
@@ -91,17 +98,19 @@ export const dieSheetFacts = (sheet: JobSheet): ReadonlyArray<DieSheetFact> => {
   const l = sheet.board?.sheetChop16ths ?? 0;
   return [
     {
-      label: "Finished size (W × L)",
+      label: "Die size (W × L)",
       value: sheet.die ? sizeInches([sheet.die.width16ths, sheet.die.length16ths]) : null,
       missing: "Not on the item",
     },
     ...(w > 0 && l > 0
       ? [
           {
-            label: "Sheet size (W × L)",
-            value: `${sizeInches([w, l])}${
-              lay && sheet.die ? ` (${trimText(w - lay.finishedW, l - lay.finishedL)})` : ""
-            }`,
+            // The trim, known only with the die's size, sits in the label to keep to one line.
+            label:
+              lay && sheet.die
+                ? `Sheet size (${trimText(w - lay.finishedW, l - lay.finishedL)})`
+                : "Sheet size (W × L)",
+            value: sizeInches([w, l]),
           },
         ]
       : []),
@@ -123,6 +132,13 @@ export interface DieSheetDrawing {
   readonly sheet: Box;
   readonly die: Box;
   readonly pieces: ReadonlyArray<Box>;
+  /** One piece's size, written in the first when several come out and it has room. */
+  readonly pieceNote: {
+    readonly x: number;
+    readonly y: number;
+    readonly text: string;
+    readonly size: string;
+  } | null;
   /** The trim, the sheet less the die: an even-odd path. */
   readonly trim: string;
   /** Dimension lines with their end ticks. */
@@ -151,8 +167,9 @@ export const DIE_SHEET_TEXT = 16;
 const MIN_TRIM = 5;
 
 /**
- * The sheet drawn the way the piece beside it is: length across, width down, so the flutes run
- * up both. The sheet size is marked below and on the left, the finished size above and on the
+ * The sheet drawn the way any blank on the docket is: length across, width down, flutes up it.
+ * It takes the place of the piece's own drawing, which read as the die beside a smaller one, so
+ * one piece's size is written in the first piece. The sheet size is marked below and on the left, the finished size above and on the
  * right. To scale, but for a trim too thin to see.
  */
 export const dieSheetDrawing = (sheet: JobSheet): DieSheetDrawing | null => {
@@ -181,6 +198,16 @@ export const dieSheetDrawing = (sheet: JobSheet): DieSheetDrawing | null => {
     w: pw,
     h: ph,
   }));
+  const first = pieces[0];
+  const pieceNote =
+    lay.piece && lay.out > 1 && first && first.w >= 84 && first.h >= 44
+      ? {
+          x: first.x + first.w / 2,
+          y: first.y + 14,
+          text: "One piece",
+          size: `${inchText(lay.piece.w)}″ × ${inchText(lay.piece.l)}″`,
+        }
+      : null;
   const ring = (b: Box) => `M${b.x},${b.y} H${b.x + b.w} V${b.y + b.h} H${b.x} Z`;
   const across = (b: Box, y: number) => [
     { x1: b.x, y1: y, x2: b.x + b.w, y2: y },
@@ -195,7 +222,7 @@ export const dieSheetDrawing = (sheet: JobSheet): DieSheetDrawing | null => {
   const cx = width / 2;
   const cy = height / 2;
   // Without the die's size the pieces are what is measured.
-  const inside = sheet.die ? "Finished" : lay.out > 1 ? "Pieces" : "Piece";
+  const inside = sheet.die ? "Die" : lay.out > 1 ? "Pieces" : "Piece";
   const label = (x: number, y: number, text: string, rotate: boolean, bold: boolean) => ({
     x,
     y,
@@ -210,6 +237,7 @@ export const dieSheetDrawing = (sheet: JobSheet): DieSheetDrawing | null => {
     sheet: s,
     die: d,
     pieces,
+    pieceNote,
     trim: `${ring(s)} ${ring(d)}`,
     lines: [
       ...across(d, s.y - 9),

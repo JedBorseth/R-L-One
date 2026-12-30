@@ -4,6 +4,7 @@ import {
   dieOnSheet,
   dieSheetDrawing,
   dieSheetFacts,
+  dieText,
   hasDieSheet,
 } from "@/components/production/die-on-sheet";
 import * as fx from "../scripts/pdf/production-fixtures.ts";
@@ -13,10 +14,11 @@ const four = fx.dieCutFourOut;
 describe("a die cut on its sheet", () => {
   it("gives the finished size and the sheet size with its trim", () => {
     expect(dieSheetFacts(four)).toMatchObject([
-      { label: "Finished size (W × L)", value: "39″ × 50″" },
-      { label: "Sheet size (W × L)", value: "40″ × 51″ (1″ trim)" },
+      { label: "Die size (W × L)", value: "39″ × 50″" },
+      { label: "Sheet size (1″ trim)", value: "40″ × 51″" },
     ]);
-    expect(dieSheetFacts(fx.dieCutPad)[1]?.value).toBe("21.5″ × 38.5″ (1″ × 1.5″ trim)");
+    expect(dieText(four)).toBe("ZZD-222, 4 out");
+    expect(dieSheetFacts(fx.dieCutPad)[1]?.label).toBe("Sheet size (1″ × 1.5″ trim)");
   });
 
   it("draws every piece inside the finished size, inside the sheet", () => {
@@ -32,6 +34,14 @@ describe("a die cut on its sheet", () => {
       expect(within(d.die, d.sheet)).toBe(true);
       expect(d.pieces.every((p) => within(p, d.die))).toBe(true);
     }
+  });
+
+  it("marks the die's size, and one piece's size in the first piece", () => {
+    const d = dieSheetDrawing(four);
+    expect(d?.labels.map((l) => l.text)).toEqual(["Die 50″", "Die 39″", "Sheet 51″", "Sheet 40″"]);
+    expect(d?.pieceNote?.size).toBe("19.5″ × 25″");
+    // One out, the piece is the die.
+    expect(dieSheetDrawing(fx.dieCutOneOut)?.pieceNote).toBeNull();
   });
 
   it("measures the pieces when several come out and the item has no finished size", () => {

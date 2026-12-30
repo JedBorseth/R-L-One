@@ -287,7 +287,7 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
   await pdfSaying(page, "DIE CUT · BOX DOCKET");
 });
 
-test("a die cut several out prints its finished and sheet size, not a perimeter in each piece", async ({
+test("a die cut several out prints its die and sheet size, not a perimeter in each piece", async ({
   page,
   request,
 }) => {
@@ -311,10 +311,12 @@ test("a die cut several out prints its finished and sheet size, not a perimeter 
   const pdf = await downloadPdf(page);
   expect(pdf.pages).toHaveLength(1);
   const sheet = squashed(pdf.text);
+  expect(sheet).toContain(squashed(`${dieRef}, 4 out`));
   expect(sheet).toContain(squashed("24″ × 40″"));
-  expect(sheet).toContain(squashed("25″ × 41″ (1″ trim)"));
-  expect(sheet).toContain(squashed("One of 4"));
-  expect(sheet).toContain(squashed("Finished 40″"));
+  expect(sheet).toContain(squashed("Sheet size (1″ trim)"));
+  expect(sheet).toContain(squashed("25″ × 41″"));
+  expect(sheet).toContain(squashed("One piece"));
+  expect(sheet).toContain(squashed("Die 40″"));
   expect(sheet).toContain(squashed("Sheet 41″"));
   expect(sheet).not.toContain("perimeter");
 });
