@@ -577,7 +577,9 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     price: fields("revenue_per_labour_hour_target"),
   },
   system_parameters: {
-    open: fields("id sales_lead_days purchase_lead_days send_for_board_decision"),
+    open: fields(
+      "id sales_lead_days purchase_lead_days send_for_board_decision commission_excluded_words",
+    ),
   },
   // `attributes` go through `hiddenAttributes` as well: some kinds have a price in them.
   reference_codes: { open: fields("kind code description attributes sort_order active") },
