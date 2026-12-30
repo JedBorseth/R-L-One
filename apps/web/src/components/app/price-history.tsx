@@ -12,11 +12,8 @@ import {
 } from "@/components/ui/table";
 import { type PriceUnits, usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, linePrice } from "@/lib/format";
-
-/** "$14.689 ea", or "$9.500 USD ea" for a USD price: a USD price is never converted. */
-const quotedPrice = (units: PriceUnits, value: number, unitCode: string, currency: string) =>
-  `$${linePrice(value, units.perValue(unitCode))}${currency === "CAD" ? "" : ` ${currency}`} ${units.label(unitCode)}`;
+import { useCadRates } from "@/lib/cad-rates";
+import { formatDate, formatInteger } from "@/lib/format";
 
 /**
  * The prices an item or an old quote was given at, by date and quantity (old quote letters' dated
@@ -35,6 +32,7 @@ export function PriceHistoryPanel({
 }) {
   const { can } = useAccess();
   const units = usePriceUnits();
+  const { selling } = useCadRates();
   if (of.priceHistory.length === 0) return null;
   const showPrices = can("prices.view");
   // Newest first on screen; the server sends them oldest first.
@@ -67,9 +65,7 @@ export function PriceHistoryPanel({
                 <TableCell className="px-3 text-right">{formatInteger(r.quantity)}</TableCell>
                 {showPrices && (
                   <TableCell className="px-3 text-right font-medium">
-                    {r.price !== null
-                      ? quotedPrice(units, r.price, r.priceUnitCode, r.currencyCode)
-                      : "—"}
+                    {r.price !== null ? units.unitPrice(r.price, r.priceUnitCode, selling(r)) : "—"}
                   </TableCell>
                 )}
                 {showPrices && (
@@ -105,6 +101,7 @@ function LastPricedNote({
   readonly units: PriceUnits;
   readonly showPrices: boolean;
 }) {
+  const { selling } = useCadRates();
   const p = lastPriced;
   const count = p.increasesSince.length;
   const raised = p.breaks.filter((b) => b.priceWithIncreases !== null);
@@ -142,7 +139,7 @@ function LastPricedNote({
                     <span key={`${b.quantity}-${b.currencyCode}`}>
                       {n > 0 && ", "}
                       <span className="text-foreground">
-                        {quotedPrice(units, b.priceWithIncreases!, b.priceUnitCode, b.currencyCode)}
+                        {units.unitPrice(b.priceWithIncreases!, b.priceUnitCode, selling(b))}
                       </span>{" "}
                       at {formatInteger(b.quantity)}
                     </span>

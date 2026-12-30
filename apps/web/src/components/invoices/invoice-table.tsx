@@ -19,7 +19,7 @@ import {
 import { dataTableFeatures } from "@/components/data-table/features";
 import { OneLine } from "@/components/one-line";
 import { Checkbox } from "@/components/ui/checkbox";
-import { formatDate, formatInteger, formatMoney, formatMoneyIn } from "@/lib/format";
+import { formatDate, formatInteger, formatMoney, formatTotals } from "@/lib/format";
 import { isEmailable } from "./email-invoice";
 import { isHeld } from "./invoice-checks";
 import {
@@ -74,6 +74,7 @@ const ColumnMoney = ({
   <SignedMoney
     value={signed(row, value)}
     credit={row.type === "credit_note"}
+    currency={row}
     {...(className === undefined ? {} : { className })}
   />
 );
@@ -393,23 +394,15 @@ export const asDataTable = (table: InvoiceTable) =>
   table as unknown as DataTableInstance<InvoiceSummary>;
 
 /**
- * The signed total of a batch, one for each currency in it ("$500.00 + $200.00 USD"): dollars
+ * The signed total of a batch, one for each currency in it ("$500.00 + $200.00 USD ($276.00 CAD)"): dollars
  * of two currencies never add up. A dash when any total is hidden from the user.
  */
 export const formatBatchValue = (
-  rows: ReadonlyArray<Pick<InvoiceSummary, "type" | "total" | "currencyCode">>,
+  rows: ReadonlyArray<Pick<InvoiceSummary, "type" | "total" | "currencyCode" | "exchangeRate">>,
 ) => {
   if (rows.some((r) => r.total === null)) return formatMoney(null);
-  const totals = new Map<string, number>();
-  for (const r of rows) {
-    const signed = (r.type === "credit_note" ? -1 : 1) * (r.total ?? 0);
-    totals.set(r.currencyCode, (totals.get(r.currencyCode) ?? 0) + signed);
-  }
-  if (totals.size === 0) return formatMoney(0);
-  // Canadian dollars first, then by code.
-  const order = (code: string) => (code === "CAD" ? "" : code);
-  return [...totals]
-    .sort(([a], [b]) => order(a).localeCompare(order(b)))
-    .map(([code, total]) => formatMoneyIn(total, code))
-    .join(" + ");
+  if (rows.length === 0) return formatMoney(0);
+  return formatTotals(
+    rows.map((r) => ({ ...r, value: (r.type === "credit_note" ? -1 : 1) * (r.total ?? 0) })),
+  );
 };

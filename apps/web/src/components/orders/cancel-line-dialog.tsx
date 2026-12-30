@@ -222,7 +222,12 @@ function CancelLine({
           onChange={setMadeStock}
         />
       )}
-      <OtherLines lines={otherLines} reprice={repriceOthers} onReprice={setRepriceOthers} />
+      <OtherLines
+        currency={line}
+        lines={otherLines}
+        reprice={repriceOthers}
+        onReprice={setRepriceOthers}
+      />
       {purchases.element}
       {purchases.blocked && (
         <p role="alert" className="bg-critical-soft text-critical-ink rounded-lg px-4 py-3 text-sm">

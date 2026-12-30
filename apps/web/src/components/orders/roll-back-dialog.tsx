@@ -97,11 +97,11 @@ export function RollBackDialog({
                 Order {l.orderNo} line {l.lineNo} · {l.partNo}
               </span>
               <span className="tabular">
-                {l.price === null ? "—" : unitPrice(l.price, l.priceUnitCode)} →{" "}
+                {l.price === null ? "—" : unitPrice(l.price, l.priceUnitCode, l)} →{" "}
                 <strong>
                   {l.price === null
                     ? "—"
-                    : unitPrice(l.preIncreasePrice ?? l.price, l.priceUnitCode)}
+                    : unitPrice(l.preIncreasePrice ?? l.price, l.priceUnitCode, l)}
                 </strong>
               </span>
             </li>

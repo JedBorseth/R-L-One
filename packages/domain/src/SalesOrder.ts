@@ -673,6 +673,9 @@ export class OutdatedOrderLine extends Schema.Class<OutdatedOrderLine>("Outdated
   partNo: Schema.String,
   specNo: ItemNo,
   versionNo: Schema.Int,
+  /** The order's currency, and its rate to Canadian dollars; null in Canadian dollars. */
+  currencyCode: Code,
+  exchangeRate: Schema.NullOr(Schema.Number),
   /** The latest approved or live version of the item. */
   latestVersionNo: Schema.Int,
   latestPartNo: Schema.String,

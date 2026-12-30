@@ -9,7 +9,8 @@ import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { money, qty } from "@/lib/format";
+import { type RateFor, useCadRates } from "@/lib/cad-rates";
+import { formatMoneyIn, money, qty } from "@/lib/format";
 import { supplierMaterialsAtom } from "@/rpc/estimating";
 
 /** An area band, as a heading: "0–1,000 ft²". */
@@ -25,6 +26,7 @@ const bandsOf = (rows: ReadonlyArray<SupplierMaterial>) => {
 const priceColumns = (
   rows: ReadonlyArray<SupplierMaterial>,
   onEdit: ((price: SupplierMaterial) => void) | undefined,
+  buying: RateFor,
 ): ReadonlyArray<Column<SupplierMaterial>> => [
   { header: "Grade", cell: (m) => m.grade, sort: (m) => m.grade },
   { header: "Supplier ref", priority: 2, cell: (m) => <OneLine text={m.supplierRef} /> },
@@ -32,7 +34,7 @@ const priceColumns = (
   { header: "Contract", priority: 2, cell: (m) => (m.contractPrices ? "Contract prices" : "—") },
   {
     header: "Transport",
-    cell: (m) => money(m.transportCost),
+    cell: (m) => formatMoneyIn(m.transportCost, buying(m), money),
     numeric: true,
     sort: (m) => m.transportCost,
   },
@@ -43,7 +45,7 @@ const priceColumns = (
       header: label,
       priority: 1,
       numeric: true,
-      cell: (m) => money(priceOf(m)),
+      cell: (m) => formatMoneyIn(priceOf(m), buying(m), money),
       sort: priceOf,
     };
   }),
@@ -72,6 +74,7 @@ export function BoardPrices({ code }: { readonly code: string }) {
   const atom = supplierMaterialsAtom({ supplierCode: code, includeInactive: true });
   // undefined: closed; null: adding a grade; a row: editing it.
   const [editing, setEditing] = useState<SupplierMaterial | null | undefined>(undefined);
+  const { buying } = useCadRates();
   const canEdit = useAccess().canCall("upsertSupplierMaterial");
   return (
     <Panel
@@ -90,7 +93,7 @@ export function BoardPrices({ code }: { readonly code: string }) {
         {(rows) => (
           <DataTable
             rows={rows}
-            columns={priceColumns(rows, canEdit ? setEditing : undefined)}
+            columns={priceColumns(rows, canEdit ? setEditing : undefined, buying)}
             rowKey={(m) => m.id}
             onRowClick={canEdit ? setEditing : undefined}
             empty="No board grades from this supplier."

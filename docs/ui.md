@@ -347,6 +347,22 @@ a menu opens it), never `window.confirm` or a bare click. Return the mutation's 
 closes on success (show a `toast.success` there) and shows the error in the dialog on
 failure. Give touch screens 44px targets (`size-11`).
 
+### Money in another currency
+
+A figure or a price that can be in US dollars always shows Canadian dollars too
+([departures.md](departures.md), "A US dollar price shows its Canadian one").
+
+- `useCadRates()` (`lib/cad-rates.ts`) gives the currency and rate to use: `selling(order)` for
+  what customers pay, `buying(po)` for what RL pays. The record's own rate wins, else today's.
+  `useSupplierCurrency(code)`, `useCustomerCurrency(code)` and `useQuoteCurrency(quote)` do it from
+  a code or a quote.
+- Show a figure with `formatMoneyIn(value, currency)`, one kept in Canadian dollars for a US$
+  customer with `formatCadIn`, and a total of several documents with `formatTotals`.
+- Take a price with `PriceInput` (or `twin` on `TextField` and `NumberField`), never a bare
+  `Input`: `cadTwin(currency)` for a price kept in the record's currency, `foreignTwin(currency)`
+  for one kept in Canadian dollars. `decimals={2}` for an amount of money, `stacked` in a table.
+- Documents sent out and CSV files keep to their own currency.
+
 ## Data
 
 - Read through AtomRpc only. Put a screen's atoms in `apps/web/src/rpc/<area>.ts`, importing

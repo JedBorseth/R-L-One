@@ -37,6 +37,8 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { cadTwin } from "@/lib/price-twin";
+import { cn } from "@/lib/utils";
 import { addBoardAtom, addBoardKeys } from "@/rpc/price-books";
 import { suppliersAtom } from "@/rpc/suppliers";
 import { FieldGrid, NumberInput, QField, SelectInput, TextInput } from "./fields";
@@ -309,10 +311,11 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
             <option value={NOT_ON_FILE}>Not on file: type the name</option>
           </select>
         </QField>
-        <div className="flex min-w-0 items-end gap-1">
+        <div className={cn("flex min-w-0 items-end gap-1", currency === "USD" && "sm:col-span-2")}>
           <NumberInput
             label="Price per MSF"
             prefix="$"
+            twin={cadTwin({ currencyCode: currency, exchangeRate: ctx.settings.fxUSDCAD })}
             value={price}
             min={0}
             allowBlank

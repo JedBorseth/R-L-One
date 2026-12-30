@@ -394,6 +394,9 @@ export class QueueRepo extends Context.Service<
                    SELECT json_agg(json_build_object(
                             'supplierCode', su.code, 'supplierName', su.name,
                             'price', spp.price::float8, 'unitCode', spp.unit_code,
+                            'currencyCode', su.currency_code,
+                            'exchangeRate', CASE su.currency_code WHEN 'CAD' THEN 1
+                                            WHEN 'USD' THEN ${usd}::float8 END,
                             'packSize', spp.pack_size::float8, 'supplierRef', spp.supplier_ref)
                           ORDER BY priced_value(t.to_order::numeric, spp.price, spp.unit_code)
                                    * (CASE su.currency_code WHEN 'CAD' THEN 1

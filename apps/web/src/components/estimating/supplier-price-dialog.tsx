@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton, useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,9 +21,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import { formatNumber } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import {
   deleteSupplierMaterialAtom,
   estimatingKey,
@@ -214,6 +217,7 @@ function SupplierPriceFormBody({
 
   // A new price starts in the supplier's own currency, until another is chosen.
   const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []);
+  const pricesIn = useStore(form.store, (s) => s.values.currencyCode);
   const typedSupplier = useStore(form.store, (s) => s.values.supplierCode);
   const theirCurrency = suppliers.find((s) => s.code === typedSupplier)?.currencyCode;
   const filledCurrency = useRef(initialCurrency);
@@ -224,6 +228,8 @@ function SupplierPriceFormBody({
     }
     filledCurrency.current = theirCurrency;
   }, [form, price, theirCurrency]);
+
+  const twin = cadTwin(useCadRates().buying({ currencyCode: pricesIn }));
 
   const materialOptions = materials.map((m) => ({
     value: String(m.id),
@@ -290,7 +296,7 @@ function SupplierPriceFormBody({
           </form.AppField>
           {seeCosts && (
             <form.AppField name="transportCost">
-              {(f) => <f.NumberField label="Transport cost" min={0} step="any" />}
+              {(f) => <f.NumberField label="Transport cost" min={0} step="any" twin={twin} />}
             </form.AppField>
           )}
         </div>
@@ -303,7 +309,7 @@ function SupplierPriceFormBody({
                 <fieldset className="grid gap-2">
                   <legend className="mb-2 text-sm font-medium">Price by order area</legend>
                   {bands.length > 0 && (
-                    <div className="text-muted-foreground grid grid-cols-[1fr_1fr_1fr_2rem] gap-2 text-xs">
+                    <div className="text-muted-foreground grid grid-cols-[1fr_1fr_1.2fr_2rem] gap-2 text-xs">
                       <span>From ft²</span>
                       <span>Up to ft²</span>
                       <span>Price / 1000 ft²</span>
@@ -312,7 +318,7 @@ function SupplierPriceFormBody({
                   )}
                   {bands.map((_, i) => (
                     // Bands have no identity of their own: their position is what they are.
-                    <div key={i} className="grid grid-cols-[1fr_1fr_1fr_2rem] items-center gap-2">
+                    <div key={i} className="grid grid-cols-[1fr_1fr_1.2fr_2rem] items-center gap-2">
                       <span className="tabular text-muted-foreground px-3 text-sm">
                         {formatNumber(bandFrom(bands, i))}
                       </span>
@@ -337,7 +343,9 @@ function SupplierPriceFormBody({
                       </form.Field>
                       <form.Field name={`bands[${i}].pricePerMsf`}>
                         {(f) => (
-                          <Input
+                          <PriceInput
+                            twin={twin}
+                            stacked
                             type="number"
                             inputMode="decimal"
                             min={0}

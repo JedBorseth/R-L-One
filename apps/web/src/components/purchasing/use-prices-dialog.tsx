@@ -28,7 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatMoney, formatNumber, price as priceText } from "@/lib/format";
+import { formatMoney, formatMoneyIn, formatNumber, price as priceText } from "@/lib/format";
 import {
   type BoardPlace,
   boardPlaces,
@@ -498,6 +498,7 @@ function LineFields({
   readonly onChange: (patch: Partial<Line>) => void;
 }) {
   const priced = request.breaks.filter((b) => b.itemSeq === line.itemSeq && b.price !== null);
+  const supplierIn = { currencyCode: currency, exchangeRate: cadPer ?? null };
   const forBoard = line.use === "board";
   const forRoll = line.use === "roll";
   const { unitCode } = breakOf(request, line);
@@ -523,7 +524,7 @@ function LineFields({
           onChange={(seq) => onChange({ seq: Number(seq) })}
           options={priced.map((b) => ({
             value: String(b.seq),
-            label: `${priceText(b.price)} / ${b.unitCode} at ${formatNumber(b.quantity)}`,
+            label: `${formatMoneyIn(b.price, supplierIn, priceText)} / ${b.unitCode} at ${formatNumber(b.quantity)}`,
           }))}
         />
       )}
@@ -577,7 +578,7 @@ function LineFields({
       )}
       {msfPrice !== null && (
         <p className="text-sm" aria-live="polite">
-          {formatMoney(msfPrice)} {currency} per MSF
+          {formatMoneyIn(msfPrice, supplierIn)} per MSF
         </p>
       )}
       {forBoard && places.length > 1 && (

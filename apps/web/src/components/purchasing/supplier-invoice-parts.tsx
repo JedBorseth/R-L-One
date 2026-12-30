@@ -1,7 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ReferenceCode } from "@rl-one/domain";
+import type { PriceCurrency, ReferenceCode } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon, Trash2Icon } from "lucide-react";
+import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -11,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { cadTwin } from "@/lib/price-twin";
 import { taxCodesAtom } from "@/rpc/suppliers";
 
 /**
@@ -93,11 +95,14 @@ export function TaxFields({
   rows,
   onChange,
   base,
+  currency,
 }: {
   readonly rows: ReadonlyArray<TaxRow>;
   readonly onChange: (rows: ReadonlyArray<TaxRow>) => void;
   /** Goods and charges before tax: what a rate is worked out on. */
   readonly base: number;
+  /** What the document is in. */
+  readonly currency: PriceCurrency;
 }) {
   const codes = useTaxCodes();
   const set = (key: number, patch: Partial<TaxRow>) =>
@@ -123,7 +128,9 @@ export function TaxFields({
                 ))}
               </SelectContent>
             </Select>
-            <Input
+            <PriceInput
+              twin={cadTwin(currency)}
+              decimals={2}
               aria-label={`Tax, ${i + 1}`}
               className="w-32 text-right"
               inputMode="decimal"

@@ -34,6 +34,8 @@ const changeable = (line: OutdatedOrderLine): ChangeableLine => ({
   partNo: line.partNo,
   specNo: line.specNo,
   versionNo: line.versionNo,
+  currencyCode: line.currencyCode,
+  exchangeRate: line.exchangeRate,
 });
 
 function useOutdated(
@@ -283,13 +285,19 @@ export function PriceChangeNotices({ order }: { readonly order: SalesOrder }) {
   return (
     <div className="grid gap-2">
       {order.priceChanges.map((change) => (
-        <PriceChangeNotice key={change.id} change={change} />
+        <PriceChangeNotice key={change.id} change={change} order={order} />
       ))}
     </div>
   );
 }
 
-function PriceChangeNotice({ change }: { readonly change: OrderLinePriceChange }) {
+function PriceChangeNotice({
+  change,
+  order,
+}: {
+  readonly change: OrderLinePriceChange;
+  readonly order: SalesOrder;
+}) {
   const { canCall } = useAccess();
   const { unitPrice } = usePriceUnits();
   const decide = useAtomSet(decideOrderLinePriceChangeAtom, { mode: "promiseExit" });
@@ -313,11 +321,11 @@ function PriceChangeNotice({ change }: { readonly change: OrderLinePriceChange }
   };
   const prices =
     change.oldPrice !== null && change.newPrice !== null
-      ? `: ${unitPrice(change.oldPrice, change.priceUnitCode)} now, ${unitPrice(change.newPrice, change.priceUnitCode)} for ${change.toPartNo}`
+      ? `: ${unitPrice(change.oldPrice, change.priceUnitCode, order)} now, ${unitPrice(change.newPrice, change.priceUnitCode, order)} for ${change.toPartNo}`
       : "";
   const pallets =
     change.oldPalletPrice !== change.newPalletPrice
-      ? `. Pallets: ${palletPriceText(change.oldPalletPrice)} now, ${palletPriceText(change.newPalletPrice)} for ${change.toPartNo}`
+      ? `. Pallets: ${palletPriceText(change.oldPalletPrice, order)} now, ${palletPriceText(change.newPalletPrice, order)} for ${change.toPartNo}`
       : "";
   return (
     <div

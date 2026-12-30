@@ -8,8 +8,8 @@ export interface PostingLine {
   readonly name: string;
   readonly date: IsoDate;
   readonly currencyCode: string;
-  /** False: a foreign-currency document with no exchange rate. */
-  readonly hasRate: boolean;
+  /** Canadian dollars to one of it (1 for them); null: another currency with no rate. */
+  readonly rate: number | null;
   /** "" for none. */
   readonly account: string;
   readonly accountName: string;
@@ -31,6 +31,10 @@ export interface DocumentTax extends LineTax {
 }
 
 const cents = (value: number) => Math.round(value * 100);
+/** Cents at a rate, to a hundredth of one. Not a number, and so any sum of it, with no rate. */
+const atRate = (value: number, rate: number | null) =>
+  rate === null ? Number.NaN : Math.round(value * rate * 100) / 100;
+const cadOf = (sum: number) => (Number.isNaN(sum) ? null : Math.round(sum) / 100);
 const order = new Intl.Collator("en", { numeric: true });
 
 /** What one row of a total adds up, in cents. */
@@ -41,6 +45,8 @@ interface Sum {
   readonly documents: Set<number>;
   net: number;
   tax: number;
+  netCad: number;
+  taxCad: number;
 }
 
 /**
@@ -76,10 +82,14 @@ export const postingTotals = <Line extends PostingLine>(
       documents: new Set(),
       net: 0,
       tax: 0,
+      netCad: 0,
+      taxCad: 0,
     };
     sum.documents.add(line.id);
     sum.net += net;
     sum.tax += taxValue;
+    sum.netCad += atRate(net, line.rate);
+    sum.taxCad += atRate(taxValue, line.rate);
     sums.set(at, sum);
   };
 
@@ -130,20 +140,31 @@ export const postingTotals = <Line extends PostingLine>(
 
   const currencies = new Map<
     string,
-    { invoices: number; creditNotes: number; net: number; tax: number }
+    {
+      invoices: number;
+      creditNotes: number;
+      net: number;
+      tax: number;
+      netCad: number;
+      taxCad: number;
+    }
   >();
   for (const { line, net, tax: taxValue } of documents.values()) {
-    if (!line.hasRate) problem(line, "no_rate", line.currencyCode);
+    if (line.rate === null) problem(line, "no_rate", line.currencyCode);
     const sum = currencies.get(line.currencyCode) ?? {
       invoices: 0,
       creditNotes: 0,
       net: 0,
       tax: 0,
+      netCad: 0,
+      taxCad: 0,
     };
     if (line.isCredit) sum.creditNotes += 1;
     else sum.invoices += 1;
     sum.net += net;
     sum.tax += taxValue;
+    sum.netCad += atRate(net, line.rate);
+    sum.taxCad += atRate(taxValue, line.rate);
     currencies.set(line.currencyCode, sum);
   }
 
@@ -158,6 +179,8 @@ export const postingTotals = <Line extends PostingLine>(
           documents: sum.documents.size,
           net: sum.net / 100,
           tax: withTax ? sum.tax / 100 : null,
+          netCad: cadOf(sum.netCad),
+          taxCad: withTax ? cadOf(sum.taxCad) : null,
         }),
       );
   return {
@@ -170,6 +193,9 @@ export const postingTotals = <Line extends PostingLine>(
         net: c.net / 100,
         tax: c.tax / 100,
         total: (c.net + c.tax) / 100,
+        netCad: cadOf(c.netCad),
+        taxCad: cadOf(c.taxCad),
+        totalCad: cadOf(c.netCad + c.taxCad),
       })),
     byDay: rows(days, true),
     byAccount: rows(accounts, false),

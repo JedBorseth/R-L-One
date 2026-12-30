@@ -13,6 +13,8 @@ What a supplier charges is a cost, so these tabs show only to people with `costs
 
 A supplier's page → **Board prices** or **Product prices** tab.
 
+A US dollar supplier's prices show in both currencies, and can be typed in either ([both currencies](../sales/orders-in-us-dollars.md#us-and-canadian-dollars-side-by-side)).
+
 ## Board prices
 
 Grades this supplier sells, with area price bands: **Grade**, **Supplier ref**, **Currency**,

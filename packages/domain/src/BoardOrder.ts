@@ -164,11 +164,21 @@ export const cheapestInCad = <
   return priced.filter((p) => p.value !== null).sort((a, b) => cad(a) - cad(b))[0];
 };
 
-/** A sum in a hint: "$60.00", and "$60.00 USD" when it is not in Canadian dollars. */
-export const moneyText = (v: number, currencyCode = "CAD") =>
-  `$${v.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${
-    currencyCode === "CAD" ? "" : ` ${currencyCode}`
-  }`;
+const dollars = (v: number) =>
+  `$${v.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/**
+ * A sum in a hint: "$60.00", and "$60.00 USD ($82.80 CAD)" when it is not in Canadian dollars
+ * (without the Canadian figure when there is no rate).
+ */
+export const moneyText = (
+  v: number,
+  inCurrency?: Pick<BoardSupplierTerms, "currencyCode" | "exchangeRate">,
+) => {
+  const code = inCurrency?.currencyCode ?? "CAD";
+  if (code === "CAD") return dollars(v);
+  const rate = inCurrency?.exchangeRate;
+  return `${dollars(v)} ${code}${rate ? ` (${dollars(v * rate)} CAD)` : ""}`;
+};
 const count = (v: number) => Math.round(v).toLocaleString("en-CA");
 const msfText = (v: number) =>
   `${round3(v).toLocaleString("en-CA", { maximumFractionDigits: 3 })} MSF`;
@@ -207,7 +217,7 @@ export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint>
   // Its own prices are in the supplier's currency; suppliers and stock compare in Canadian.
   const rate = supplier ? boardRateToCad(supplier) : 1;
   const inCad = (v: number) => (rate === null ? null : round2(v * rate));
-  const own = (v: number) => moneyText(v, supplier?.currencyCode);
+  const own = (v: number) => moneyText(v, supplier ?? undefined);
   const valueCad = value === null ? null : inCad(value);
 
   if (supplier && listPrice === null) {
@@ -300,7 +310,7 @@ export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint>
     }
     if (cheapest && (value === null || (ownCost !== null && cheapest.cost < ownCost - 0.005))) {
       const { terms, price: p, value: v, cost } = cheapest;
-      const theirs = (amount: number) => moneyText(amount, terms.currencyCode);
+      const theirs = (amount: number) => moneyText(amount, terms);
       const premium = premiumOn(terms, msf);
       const at =
         `${theirs(p)}/MSF (${theirs(v)}` +

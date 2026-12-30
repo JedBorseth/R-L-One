@@ -8,6 +8,7 @@ import {
   type BoardUpgradeTable,
   boardLadder,
   boardMoney,
+  boardMoneyIn,
   boardOrderBreaks,
   boardSpecForOrder,
   boardUpgradeTable,
@@ -113,7 +114,8 @@ export function BoardPrices({
       >
         {custom && (
           <p className="text-muted-foreground text-sm">
-            This quote is on a custom board at {boardMoney(custom.perMSF, custom.currency ?? "CAD")}
+            This quote is on a custom board at{" "}
+            {boardMoneyIn(custom.perMSF, custom.currency, ctx.settings.fxUSDCAD)}
             /MSF, price typed; what the suppliers' lists charge for the same board is for
             comparison.
           </p>
@@ -264,7 +266,7 @@ function InsertCharge({
             ? `Once an order, on this board's cost. ${charges
                 .map(
                   ({ book, charge }) =>
-                    `${book.name}: ${formatNumber(charge.pct)}%, at least ${boardMoney(charge.min, book.currency)}`,
+                    `${book.name}: ${formatNumber(charge.pct)}%, at least ${boardMoneyIn(charge.min, book.currency, ctx.settings.fxUSDCAD)}`,
                 )
                 .join("; ")}.`
             : "No supplier that makes this board lists one, so nothing is added."}

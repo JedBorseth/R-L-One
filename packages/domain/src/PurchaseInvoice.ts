@@ -81,6 +81,8 @@ export class UnallocatedReceipt extends Schema.Class<UnallocatedReceipt>("Unallo
    */
   homeValue: Schema.NullOr(Schema.Number),
   currencyCode: Schema.String,
+  /** Canadian dollars per one unit of `currencyCode`; null in Canadian dollars or with no rate. */
+  exchangeRate: Schema.NullOr(Schema.Number),
   /**
    * The expense account its invoice line starts with: the PO line's (sundry and tooling lines),
    * else the supplier's default nominal; "" when neither has one.
@@ -155,6 +157,8 @@ const invoiceFields = {
   invoiceDate: IsoDate,
   dueDate: Schema.NullOr(IsoDate),
   currencyCode: Schema.String,
+  /** Canadian dollars per one unit of `currencyCode`; null in Canadian dollars or with no rate. */
+  exchangeRate: Schema.NullOr(Schema.Number),
   notes: Schema.String,
   status: PurchaseInvoiceStatus,
   postedAt: Schema.NullOr(Schema.Date),
@@ -355,6 +359,8 @@ export const UnbilledPurchaseCharge = Schema.Struct({
   value: Schema.Number,
   nominal: Schema.String,
   currencyCode: Schema.String,
+  /** Canadian dollars per one unit of `currencyCode`; null in Canadian dollars or with no rate. */
+  exchangeRate: Schema.NullOr(Schema.Number),
   /** In home currency, at the PO's exchange rate; null when it is in another and has none. */
   homeValue: Schema.NullOr(Schema.Number),
   /** Some of the PO has come in, so the charge is owed; false while nothing has. */
@@ -422,7 +428,13 @@ const listPurchaseInvoicesFilters = {
 /** What supplier invoices come to with tax, less credit notes, by currency: never added across. */
 export const PurchaseInvoiceTotals = Schema.Struct({
   totals: Schema.Array(
-    Schema.Struct({ currencyCode: Schema.String, count: Schema.Int, total: Schema.Number }),
+    Schema.Struct({
+      currencyCode: Schema.String,
+      count: Schema.Int,
+      total: Schema.Number,
+      /** `total` in home currency, each at its own rate; null when one of them has none. */
+      homeTotal: Schema.NullOr(Schema.Number),
+    }),
   ),
   /** With `dueBy`: invoices the other filters match that have no due date, so are not counted. */
   undated: Schema.Int,

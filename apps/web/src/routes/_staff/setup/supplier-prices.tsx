@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
   IsoDate,
+  PriceCurrency,
   PriceIncreaseRounding,
   SupplierPriceBandValue,
   SupplierPriceChangeMethod,
@@ -19,13 +20,16 @@ import { SelectFilter } from "@/components/filters";
 import { SupplierLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
+import { PriceInput } from "@/components/price-input";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
-import { dateTime, formatDate, price, qty, text, todayIso } from "@/lib/format";
+import { dateTime, formatDate, formatMoneyIn, price, qty, text, todayIso } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { number, searchParams } from "@/lib/search-params";
 import {
   applySupplierPriceChangeMutation,
@@ -60,8 +64,10 @@ const METHODS: ReadonlyArray<readonly [SupplierPriceChangeMethod, string]> = [
   ["amount", "By an amount per MSF"],
 ];
 
-const bandText = (bands: ReadonlyArray<SupplierPriceBandValue>) =>
-  bands.length === 0 ? "—" : bands.map((b) => price(b.pricePerMsf)).join(" · ");
+const bandText = (bands: ReadonlyArray<SupplierPriceBandValue>, currency: PriceCurrency) =>
+  bands.length === 0
+    ? "—"
+    : bands.map((b) => formatMoneyIn(b.pricePerMsf, currency, price)).join(" · ");
 
 function SupplierPricesPage() {
   const search = Route.useSearch();
@@ -88,7 +94,9 @@ function ChangeForm() {
   );
   const previewCall = useAtomSet(previewSupplierPriceChangeLookup, { mode: "promiseExit" });
   const applyCall = useAtomSet(applySupplierPriceChangeMutation, { mode: "promiseExit" });
+  const { buying } = useCadRates();
   const [method, setMethod] = useState<SupplierPriceChangeMethod>("pct");
+  const currency = buying(suppliers.find((s) => s.code === search.supplier));
   const [value, setValue] = useState("");
   const [rounding, setRounding] = useState<PriceIncreaseRounding>("none");
   const [gradeFilter, setGradeFilter] = useState("");
@@ -226,7 +234,8 @@ function ChangeForm() {
           />
           <div className="grid gap-1.5">
             <Label htmlFor="price-change-value">{method === "pct" ? "%" : "Per MSF"}</Label>
-            <Input
+            <PriceInput
+              twin={method === "pct" ? null : cadTwin(currency)}
               id="price-change-value"
               className="w-28"
               inputMode="decimal"
@@ -285,8 +294,11 @@ function ChangeForm() {
                       cell: (l) => l.currencyCode,
                       sort: (l) => l.currencyCode,
                     },
-                    { header: "Now (per MSF, by band)", cell: (l) => bandText(l.oldBands) },
-                    { header: "New", cell: (l) => bandText(l.newBands) },
+                    {
+                      header: "Now (per MSF, by band)",
+                      cell: (l) => bandText(l.oldBands, buying(l)),
+                    },
+                    { header: "New", cell: (l) => bandText(l.newBands, buying(l)) },
                   ]}
                 />
               </section>
@@ -360,6 +372,8 @@ function CancelChange({ id, name }: { readonly id: number; readonly name: string
 
 function PastChanges() {
   const navigate = Route.useNavigate();
+  const { buying } = useCadRates();
+  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []);
   const mayCancel = useAccess().canCall("cancelSupplierPriceChange");
   return (
     <Section title="Changes">
@@ -416,7 +430,7 @@ function PastChanges() {
                   cell: (c) =>
                     c.method === "pct"
                       ? `${c.value > 0 ? "+" : ""}${c.value}%`
-                      : `${c.value > 0 ? "+" : ""}${price(c.value)}/MSF`,
+                      : `${c.value > 0 ? "+" : ""}${formatMoneyIn(c.value, buying(suppliers.find((s) => s.code === c.supplierCode)), price)}/MSF`,
                 },
                 {
                   header: "Grades containing",
@@ -469,6 +483,7 @@ function PastChanges() {
 }
 
 function PriceHistory() {
+  const { buying } = useCadRates();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const query =
@@ -522,8 +537,8 @@ function PriceHistory() {
                     sort: (e) => e.supplierCode,
                   },
                   { header: "Grade", cell: (e) => e.grade, sort: (e) => e.grade },
-                  { header: "Before", cell: (e) => bandText(e.oldBands) },
-                  { header: "After", cell: (e) => bandText(e.newBands) },
+                  { header: "Before", cell: (e) => bandText(e.oldBands, buying(e)) },
+                  { header: "After", cell: (e) => bandText(e.newBands, buying(e)) },
                   {
                     header: "Reason",
                     cell: (e) => <OneLine className="max-w-64">{e.reason}</OneLine>,

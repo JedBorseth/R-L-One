@@ -34,6 +34,7 @@ import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { signOff } from "@/components/email/sign-off";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { PriceInput } from "@/components/price-input";
 import {
   AddressBlock,
   DocumentSkeleton,
@@ -76,8 +77,10 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { useSupplierCurrency } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate, formatNumber, todayIso } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { queryIf } from "@/rpc/allowed";
 import { attachmentsKey, attachmentsQuery, copyAttachmentsMutation } from "@/rpc/attachments";
 import { documentEmailKeys, emailSupplierRequestMutation } from "@/rpc/document-emails";
@@ -635,6 +638,7 @@ const typedPrice = (text: string): number | null => {
 function ReplyForm({ request }: { readonly request: SupplierRequest }) {
   const id = useId();
   const reply = useAtomSet(recordSupplierRequestReplyAtom, { mode: "promiseExit" });
+  const currency = useSupplierCurrency(request.supplierCode);
   const [prices, setPrices] = useState<Record<number, string>>(() =>
     Object.fromEntries(request.breaks.map((b) => [b.seq, b.price === null ? "" : String(b.price)])),
   );
@@ -697,7 +701,8 @@ function ReplyForm({ request }: { readonly request: SupplierRequest }) {
                 <Label htmlFor={`${id}-${b.seq}`}>
                   Price at {formatNumber(b.quantity)} ({b.unitCode})
                 </Label>
-                <Input
+                <PriceInput
+                  twin={cadTwin(currency)}
                   id={`${id}-${b.seq}`}
                   inputMode="decimal"
                   value={prices[b.seq] ?? ""}

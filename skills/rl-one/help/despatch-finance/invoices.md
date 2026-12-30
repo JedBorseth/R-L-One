@@ -72,7 +72,7 @@ credited, or if the line is opened again. Nothing is credited on its own.
 - Tick rows for the batch bar: **Issue**, **Mark posted**, **Email**, **Mark sent** and **Print**
   ([issue and post](issue-and-post-invoices.md)). A posted one can be ticked to email or print it
   again, or to mark it sent. The bar shows the total picked, credit notes
-  taken off, one total for each currency ("$600.00 + $150.00 USD").
+  taken off, one total for each currency ("$600.00 + $150.00 USD ($210.00 CAD)").
 
 ## Email several invoices
 

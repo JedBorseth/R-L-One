@@ -15,6 +15,7 @@ import { Code, Panel, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { PriceInput } from "@/components/price-input";
 import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,8 +28,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
-import { date, formatMoney, qty } from "@/lib/format";
+import { useCadRates } from "@/lib/cad-rates";
+import { date, formatMoneyIn, qty } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
+import { cadTwin } from "@/lib/price-twin";
 import { salesOrdersKey } from "@/rpc/orders";
 import { purchasingKey } from "@/rpc/purchasing";
 import { boughtInLinesToOrderAtom, raiseBoughtInPurchaseOrdersAtom } from "@/rpc/queues";
@@ -78,6 +81,7 @@ export function BoughtInLinesToOrder() {
 
 function BoughtInLinesList() {
   const result = useAtomValue(boughtInLinesToOrderAtom);
+  const { buying } = useCadRates();
   const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []).filter(
     (s) => !s.inactive,
   );
@@ -150,6 +154,13 @@ function BoughtInLinesList() {
     }
   };
 
+  /** The currency of the supplier a line is ordered from, which its price is in. */
+  const currencyOf = (l: BoughtInLineToOrder) => {
+    const code = draft(l).supplierCode;
+    return buying(
+      l.suppliers.find((s) => s.supplierCode === code) ?? suppliers.find((s) => s.code === code),
+    );
+  };
   /** A line's name in the labels of its boxes. */
   const what = (l: BoughtInLineToOrder) => `${l.partNo} on ${orderText(l)}`;
   const columns: ReadonlyArray<Column<BoughtInLineToOrder>> = [
@@ -286,7 +297,7 @@ function BoughtInLinesList() {
               {l.suppliers.map((s) => (
                 <SelectItem key={s.supplierCode} value={s.supplierCode}>
                   {s.supplierName}
-                  {s.price === null ? "" : ` · ${formatMoney(s.price)} / ${s.unitCode}`}
+                  {s.price === null ? "" : ` · ${formatMoneyIn(s.price, s)} / ${s.unitCode}`}
                 </SelectItem>
               ))}
               {others.map((s) => (
@@ -317,7 +328,9 @@ function BoughtInLinesList() {
       header: "Price",
       cell: (l) => (
         <span className="flex items-center gap-1.5">
-          <Input
+          <PriceInput
+            twin={cadTwin(currencyOf(l))}
+            stacked
             type="number"
             min={0}
             step="any"
@@ -363,7 +376,10 @@ function BoughtInLinesList() {
               <span key={po.poNo}>
                 <PurchaseOrderLink poNo={po.poNo}>PO {po.poNo}</PurchaseOrderLink> (
                 {po.supplierName},{" "}
-                {po.totalValue === null ? "value not shown" : formatMoney(po.totalValue)})
+                {po.totalValue === null
+                  ? "value not shown"
+                  : formatMoneyIn(po.totalValue, buying(po))}
+                )
               </span>
             ))}
           </div>

@@ -61,7 +61,7 @@ const lineColumns: ReadonlyArray<Column<SalesOrderLine>> = [
   },
   {
     header: "Price",
-    cell: (l) => <LinePrice price={l.price} unitCode={l.priceUnitCode} />,
+    cell: (l) => <LinePrice price={l.price} unitCode={l.priceUnitCode} currency={l} />,
     numeric: true,
   },
   // New price or Rolled back, and Below minimum: what each means shows on hover.

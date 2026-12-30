@@ -51,6 +51,9 @@ export interface ChangeableLine {
   readonly partNo: string;
   readonly specNo: string | null;
   readonly versionNo: number | null;
+  /** The order's, which the line's prices are in, at its rate. */
+  readonly currencyCode: string;
+  readonly exchangeRate: number | null;
 }
 
 /**
@@ -254,7 +257,7 @@ function VersionPicker({
       {previewing ? (
         <ChangePreview
           id={id}
-          lineId={line.id}
+          line={line}
           itemNo={itemNo}
           versionNo={versionNo}
           useNewPrice={useNewPrice}
@@ -318,7 +321,7 @@ function Footer({
 /** What the change would do, worked out by the server and rolled back. */
 function ChangePreview({
   id,
-  lineId,
+  line,
   itemNo,
   versionNo,
   useNewPrice,
@@ -326,14 +329,14 @@ function ChangePreview({
   children,
 }: {
   readonly id: string;
-  readonly lineId: number;
+  readonly line: ChangeableLine;
   readonly itemNo: string;
   readonly versionNo: number;
   readonly useNewPrice: boolean;
   readonly onUseNewPrice: (use: boolean) => void;
   readonly children: (preview: OrderLineItemChangePreview | null) => ReactNode;
 }) {
-  const result = useAtomValue(orderLineItemChangePreviewQuery(lineId, itemNo, versionNo));
+  const result = useAtomValue(orderLineItemChangePreviewQuery(line.id, itemNo, versionNo));
   const { can } = useAccess();
   const { unitPrice } = usePriceUnits();
   const preview = AsyncResult.isSuccess(result) ? result.value : null;
@@ -376,20 +379,20 @@ function ChangePreview({
                   <tr>
                     <td>Price</td>
                     <td className="text-right">
-                      {unitPrice(preview.price, preview.priceUnitCode)}
+                      {unitPrice(preview.price, preview.priceUnitCode, line)}
                     </td>
                     <td className="text-right">
                       {preview.newPrice === null
                         ? "—"
-                        : unitPrice(preview.newPrice, preview.priceUnitCode)}
+                        : unitPrice(preview.newPrice, preview.priceUnitCode, line)}
                     </td>
                   </tr>
                 )}
                 {(preview.palletPrice !== null || preview.newPalletPrice !== null) && (
                   <tr>
                     <td>Pallets</td>
-                    <td className="text-right">{palletPriceText(preview.palletPrice)}</td>
-                    <td className="text-right">{palletPriceText(preview.newPalletPrice)}</td>
+                    <td className="text-right">{palletPriceText(preview.palletPrice, line)}</td>
+                    <td className="text-right">{palletPriceText(preview.newPalletPrice, line)}</td>
                   </tr>
                 )}
                 {preview.costPrice !== null && (

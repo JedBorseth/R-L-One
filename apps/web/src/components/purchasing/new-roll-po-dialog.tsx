@@ -21,6 +21,7 @@ import { CircleAlertIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { PriceInput } from "@/components/price-input";
 import {
   formatRollWidth,
   isRoll,
@@ -46,11 +47,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useCadRates } from "@/lib/cad-rates";
 import { formatMoneyIn, moneyUnit, todayIso } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { createPurchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
 import { partsOfKindAtom, stockKey } from "@/rpc/stock";
 import { suppliersAtom } from "@/rpc/suppliers";
-import { useBuyingRates } from "./new-po-dialog";
 
 /** What a roll line's quantity is typed in; it is ordered in pounds, priced per ton. */
 type OrderUnit = "t" | "msf" | "linft";
@@ -143,8 +145,8 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
 
   const setLine = (key: number, patch: Partial<DraftLine>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const buyingRates = useBuyingRates();
-  const currency = buyingRates(suppliers.find((s) => s.code === supplierCode)?.currencyCode);
+  const { buying } = useCadRates();
+  const currency = buying(suppliers.find((s) => s.code === supplierCode));
   const priceOf = (l: DraftLine) => perTonOf(l, byId.get(l.partId)?.sheetCost, currency);
   const total = lines.reduce((s, l) => {
     const lbs = poundsOf(l, byId.get(l.partId));
@@ -282,13 +284,16 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
                     ))}
                   </SelectContent>
                 </Select>
-                <Input
+                <PriceInput
+                  twin={cadTwin(currency)}
                   type="number"
                   inputMode="decimal"
                   min={0}
                   step="any"
                   aria-label={`Price per ton on line ${i + 1}`}
-                  placeholder={`${moneyUnit(currency.currencyCode)} / ton`}
+                  placeholder={
+                    cadTwin(currency) ? undefined : `${moneyUnit(currency.currencyCode)} / ton`
+                  }
                   className="tabular"
                   value={perTon ?? ""}
                   onChange={(e) =>
@@ -311,9 +316,9 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
                 {roll && lbs > 0
                   ? `${rollQuantityText(lbs, roll)}${
                       perTon !== undefined
-                        ? ` · ${rollPriceText(perTon, roll.lbPerMsf, currency.currencyCode)} · ${formatMoneyIn(
+                        ? ` · ${rollPriceText(perTon, roll.lbPerMsf, currency)} · ${formatMoneyIn(
                             (lbs / LB_PER_TON) * perTon,
-                            currency.currencyCode,
+                            currency,
                           )}`
                         : ""
                     }`
@@ -357,7 +362,7 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
 
       <DialogFooter className="items-center sm:justify-between">
         <span className="text-muted-foreground text-sm tabular">
-          Order value {formatMoneyIn(total, currency.currencyCode)}
+          Order value {formatMoneyIn(total, currency)}
         </span>
         <div className="flex gap-2">
           <Button type="button" variant="outline" onClick={onDone}>

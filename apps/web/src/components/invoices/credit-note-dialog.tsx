@@ -17,6 +17,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { PriceInput } from "@/components/price-input";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,6 +40,7 @@ import {
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatMoneyIn, formatNumber, linePrice, todayIso } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { createCreditNoteMutation, creditedQuantitiesAtom, invoicesKey } from "@/rpc/invoices";
 import { stockKey } from "@/rpc/stock";
@@ -264,7 +266,7 @@ function CreditNoteBody({
   /** The taxes on the invoice, to credit one of several alone. */
   const taxNames = [...new Set(lines.flatMap((l) => l.taxParts.map((part) => part.name)))];
   const taxed = (invoice.taxTotal ?? 0) > 0;
-  const inCurrency = (value: number | null) => formatMoneyIn(value, invoice.currencyCode);
+  const inCurrency = (value: number | null) => formatMoneyIn(value, invoice);
 
   const form = useAppForm({
     defaultValues: {
@@ -483,7 +485,10 @@ function CreditNoteBody({
                   <OneLine fill>{line.description}</OneLine>
                 </td>
                 <td className="text-muted-foreground text-right whitespace-nowrap tabular">
-                  {linePrice(line.price, line.isCharge ? 0 : perOf(line))}/{line.priceUnitCode}
+                  {formatMoneyIn(line.price, invoice, (v) =>
+                    linePrice(v, line.isCharge ? 0 : perOf(line)),
+                  )}
+                  /{line.priceUnitCode}
                 </td>
                 <td className="text-muted-foreground text-right tabular">
                   {formatNumber(line.quantity)}
@@ -529,7 +534,9 @@ function CreditNoteBody({
                 <td className="text-right">
                   <form.Field name={`prices[${i}]`}>
                     {(field) => (
-                      <Input
+                      <PriceInput
+                        twin={cadTwin(invoice)}
+                        stacked
                         type="number"
                         inputMode="decimal"
                         aria-label={`Price to credit at on line ${line.lineNo}`}
@@ -605,7 +612,10 @@ function CreditNoteBody({
               <td className="text-right">
                 <form.Field name={`taxes[${i}]`}>
                   {(field) => (
-                    <Input
+                    <PriceInput
+                      twin={cadTwin(invoice)}
+                      stacked
+                      decimals={2}
                       type="number"
                       inputMode="decimal"
                       aria-label={`Tax to credit on line ${line.lineNo}`}

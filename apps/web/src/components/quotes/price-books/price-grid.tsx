@@ -3,6 +3,7 @@ import { XIcon } from "lucide-react";
 import { Fragment, memo, useEffect, useRef } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
 import { OneLine } from "@/components/one-line";
+import type { PriceTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { BlurCell, NumCell, SelectCell, TextCell } from "./cells";
 import { type DraftBody, type DraftGrade, parseList } from "./draft";
@@ -18,12 +19,15 @@ const QUOTED_LINER_OPTIONS = [...LINER_OPTIONS, { value: "coated", label: "Coate
 export function PriceGrid({
   body,
   currency,
+  twin,
   onEditGrade,
   onRemoveGrade,
   markedGrade,
 }: {
   readonly body: DraftBody;
   readonly currency: string;
+  /** The Canadian box beside each US$ price; null in a Canadian book. */
+  readonly twin: PriceTwin | null;
   readonly onEditGrade: (index: number, fn: (grade: DraftGrade) => DraftGrade) => void;
   readonly onRemoveGrade: (index: number) => void;
   /** A grade's id: its row is marked and scrolled to. */
@@ -95,6 +99,7 @@ export function PriceGrid({
                   index={i}
                   grade={g}
                   tiers={tiers}
+                  twin={twin}
                   linerInGrades={linerInGrades}
                   quoted={quoted}
                   noted={noted}
@@ -115,6 +120,7 @@ const GradeRow = memo(function GradeRow({
   index,
   grade: g,
   tiers,
+  twin,
   linerInGrades,
   quoted,
   noted,
@@ -125,6 +131,7 @@ const GradeRow = memo(function GradeRow({
   readonly index: number;
   readonly grade: DraftGrade;
   readonly tiers: DraftBody["tiers"];
+  readonly twin: PriceTwin | null;
   readonly linerInGrades: boolean;
   /** Whether any grade's price came from a quote, which gives every row those columns. */
   readonly quoted: boolean;
@@ -161,6 +168,7 @@ const GradeRow = memo(function GradeRow({
           <NumCell
             label={`${g.label} ${t.label}`}
             value={g.prices[j]}
+            twin={twin}
             min={0}
             onChange={(v) =>
               onEdit(index, (cur) => {

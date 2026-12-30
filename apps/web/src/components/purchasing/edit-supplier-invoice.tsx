@@ -197,7 +197,7 @@ function EditForm({
       </Field>
       <div className="grid gap-2">
         <p className="text-sm font-medium">Tax</p>
-        <TaxFields rows={taxes} onChange={setTaxes} base={net} />
+        <TaxFields rows={taxes} onChange={setTaxes} base={net} currency={invoice} />
       </div>
       <div className="grid gap-2">
         <p className="text-sm font-medium">Expense accounts</p>
@@ -211,7 +211,7 @@ function EditForm({
                 : `GRN ${l.grnNo}`}{" "}
               · {l.description}
             </span>
-            <span className="tabular">{formatMoneyIn(l.value, invoice.currencyCode)}</span>
+            <span className="tabular">{formatMoneyIn(l.value, invoice)}</span>
             <Input
               aria-label={`Expense account, line ${i + 1}`}
               className="h-8 w-40"

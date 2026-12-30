@@ -25,7 +25,8 @@ a book whose prices are more than 90 days old. Click one to open it below the li
 ## A book
 
 The top line shows the effective date and age, **Inactive** if it is switched off, and whether it
-is priced in US dollars (converted at the quoting FX) or Canadian dollars. A stale book says to
+is priced in US dollars (converted at the quoting FX) or Canadian dollars. A US dollar book has a C$ box under each
+price: type in either. A stale book says to
 ask the supplier for a current list.
 
 **Supplier details and notes**: Supplier name, Currency, Effective date, **Linked supplier (for

@@ -1,12 +1,15 @@
+import type { PriceCurrency } from "@rl-one/domain";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useId } from "react";
 import { Panel } from "@/components/app/page";
 import { palletsOfLines, RateCardFreight } from "@/components/freight/rate-card-freight";
 import { ChargeTypeSelect } from "@/components/orders/charge-type-select";
+import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cadTwin } from "@/lib/price-twin";
 import { chargeProblem, parseQuantity, quotedChargeNote } from "./line-draft";
 import type { EntryLines } from "./use-entry-lines";
 
@@ -18,12 +21,13 @@ export function ChargesEditor({
   entry,
   customerCode,
   deliveryAddressId,
-  currencyCode,
+  currency,
 }: {
   readonly entry: EntryLines;
   readonly customerCode: string;
   readonly deliveryAddressId: number | null;
-  readonly currencyCode: string;
+  /** The order's, at its rate. */
+  readonly currency: PriceCurrency;
 }) {
   const id = useId();
   const freight = (
@@ -36,7 +40,7 @@ export function ChargesEditor({
           palletQty: entry.priceOf(l.key)?.palletQty ?? null,
         })),
       )}
-      currencyCode={currencyCode}
+      currencyCode={currency.currencyCode}
       exchangeRate={
         entry.lines.map((l) => entry.priceOf(l.key)?.exchangeRate ?? null).find((r) => r) ?? null
       }
@@ -84,7 +88,9 @@ export function ChargesEditor({
                       entry.updateCharge(charge.key, { description: e.target.value })
                     }
                   />
-                  <Input
+                  <PriceInput
+                    twin={cadTwin(currency)}
+                    decimals={2}
                     aria-label={`Charge ${n} value`}
                     inputMode="decimal"
                     className="w-28 text-right tabular"

@@ -193,6 +193,8 @@ export class SupplierPriceHistoryEntry extends Schema.Class<SupplierPriceHistory
   grade: Schema.String,
   /** The supplier price change that made it; null for an edit on the materials screen. */
   changeId: Schema.NullOr(RowId),
+  /** What the prices are in. */
+  currencyCode: Code,
   oldBands: Schema.Array(SupplierPriceBandValue),
   newBands: Schema.Array(SupplierPriceBandValue),
   reason: Schema.String,

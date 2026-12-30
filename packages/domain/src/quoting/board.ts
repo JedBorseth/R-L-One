@@ -365,6 +365,11 @@ export const boardMoney = (n: number, currency: string = "CAD") => {
   const s = money2Format.format(Math.abs(v));
   return `${v < 0 ? "-" : ""}${currency === "USD" ? "US$" : "$"}${s}`;
 };
+/** `boardMoney`, with what US dollars come to at `fx` beside them: "US$61.50 ($84.87 CAD)". */
+export const boardMoneyIn = (n: number, currency: string | undefined, fx: number | null) =>
+  currency === "USD" && fx
+    ? `${boardMoney(n, "USD")} (${boardMoney(n * fx, "CAD")} CAD)`
+    : boardMoney(n, currency);
 const n2 = (n: number) => money2Format.format(Number(n) || 0);
 
 /** "ECT32" → "32 ECT", "200#" → "200# test", "HEX1" → '1" hex', "NT" → "Non-test". */

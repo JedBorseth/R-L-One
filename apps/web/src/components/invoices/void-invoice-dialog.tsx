@@ -97,7 +97,7 @@ export function VoidInvoiceDialog({
           <span className="text-muted-foreground min-w-0 flex-1 truncate">
             {invoice.customerName}
           </span>
-          <span className="tabular">{formatMoneyIn(invoice.total, invoice.currencyCode)}</span>
+          <span className="tabular">{formatMoneyIn(invoice.total, invoice)}</span>
         </div>
 
         <div className="grid gap-2">

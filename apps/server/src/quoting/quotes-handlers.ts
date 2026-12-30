@@ -1,4 +1,4 @@
-import { CurrentUser, Forbidden, type Quote, QuoteEmailed } from "@rl-one/domain";
+import { CurrentUser, ExchangeRates, Forbidden, type Quote, QuoteEmailed } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RouteOps } from "../estimating/RouteOps.ts";
@@ -89,6 +89,7 @@ export const quotesHandlers = Effect.gen(function* () {
     | "getQuotingSetup"
     | "updateQuotingSettings"
     | "latestFxRate"
+    | "getExchangeRates"
     | "refreshFxRate"
     | "countItemPalletCharges"
     | "applyItemPalletCharge"
@@ -140,6 +141,16 @@ export const quotesHandlers = Effect.gen(function* () {
         return redactQuotingSetup(user, s);
       }),
     latestFxRate: () => fx.latest(),
+    getExchangeRates: () =>
+      Effect.gen(function* () {
+        const user = yield* CurrentUser;
+        const rates = yield* fx.today();
+        return new ExchangeRates({
+          buying: user.can("costs.view") ? rates.buying : null,
+          selling: user.can("prices.view") ? rates.selling : null,
+          usdPalletPrice: user.can("prices.view") ? rates.usdPalletPrice : null,
+        });
+      }),
     refreshFxRate: () =>
       Effect.gen(function* () {
         yield* fx.refresh(yield* actorId);

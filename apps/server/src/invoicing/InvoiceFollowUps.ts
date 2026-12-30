@@ -49,7 +49,8 @@ export class InvoiceFollowUps extends Context.Service<
                b.customer_code AS "customerCode", c.name AS "customerName", b.description,
                b.invoice_no AS "invoiceNo", b.status AS "invoiceStatus",
                b.invoice_line_id AS "invoiceLineId", b.quantity::float8 AS quantity,
-               b.goods::float8 AS "goodsValue", b.currency_code AS "currencyCode"
+               b.goods::float8 AS "goodsValue", b.currency_code AS "currencyCode",
+               b.exchange_rate::float8 AS "exchangeRate"
         FROM (${sql.literal(BILLED_NOT_SHIPPED)}) b
         JOIN customers c ON c.code = b.customer_code
         ORDER BY b.invoice_date, b.invoice_no, b.line_no

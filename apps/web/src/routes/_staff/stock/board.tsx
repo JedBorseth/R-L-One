@@ -5,7 +5,9 @@ import {
   boardLineValue,
   boardMsf,
   boardTestLabel,
+  HOME_PRICE_CURRENCY,
   IsoDate,
+  type PriceCurrency,
   type PurchaseOrder,
   type StockBoardLevel,
   type StockBoardLine,
@@ -47,6 +49,7 @@ import { useGrowingRows } from "@/components/data-table/growing";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { PartLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
+import { PriceInput } from "@/components/price-input";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
@@ -74,6 +77,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatInteger, formatMoneyIn, formatNumber, moneyUnit } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import { sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -349,13 +353,14 @@ function BoardStockLoaded({
   const pos = useMemo(() => {
     const bySupplier = new Map<
       string,
-      { name: string; currencyCode: string; lines: number; msf: number; value: number }
+      PriceCurrency & { name: string; lines: number; msf: number; value: number }
     >();
     for (const t of ticked) {
       if (!t.option) continue;
       const po = bySupplier.get(t.option.supplierCode) ?? {
         name: t.option.supplierName,
         currencyCode: t.option.currencyCode,
+        exchangeRate: t.option.exchangeRate,
         lines: 0,
         msf: 0,
         value: 0,
@@ -466,7 +471,7 @@ function BoardStockLoaded({
           {raised.map((po) => (
             <span key={po.poNo}>
               <PurchaseOrderLink poNo={po.poNo}>PO {po.poNo}</PurchaseOrderLink> ({po.supplierName},{" "}
-              {formatMoneyIn(po.totalValue, po.currencyCode)})
+              {formatMoneyIn(po.totalValue, po)})
             </span>
           ))}
         </div>
@@ -554,7 +559,7 @@ function BoardStockLoaded({
                     standard && standard.pricePerMsf !== null
                       ? formatMoneyIn(
                           boardLineValue(standard.sheets, l.sheetFt2, standard.pricePerMsf),
-                          standard.option?.currencyCode ?? "CAD",
+                          standard.option ?? HOME_PRICE_CURRENCY,
                         )
                       : null;
                   // A narrower screen leaves the value and supplier out: they are in the tooltip.
@@ -741,7 +746,7 @@ function BoardStockLoaded({
                   <li key={code}>
                     <span className="font-medium">{po.name}</span>: {po.lines}{" "}
                     {po.lines === 1 ? "line" : "lines"}, {formatNumber(po.msf)} MSF in all,{" "}
-                    {formatMoneyIn(po.value, po.currencyCode)}
+                    {formatMoneyIn(po.value, po)}
                   </li>
                 ))}
               </ul>
@@ -877,7 +882,9 @@ function ReorderTable({
       header: "Price / MSF",
       cell: ({ line, draft, price, option }) => (
         <span className="flex items-center gap-1.5">
-          <Input
+          <PriceInput
+            twin={cadTwin(option ?? HOME_PRICE_CURRENCY)}
+            stacked
             type="number"
             inputMode="decimal"
             min={0}
@@ -954,7 +961,7 @@ function ReorderTable({
                 sheets={draft.sheets ?? 0}
                 sheetFt2={line.sheetFt2}
                 pricePerMsf={price}
-                currencyCode={option?.currencyCode}
+                currency={option ?? HOME_PRICE_CURRENCY}
                 priceBook={draft.price === undefined ? option?.priceBook : undefined}
               />
               <div className="min-w-0 flex-1">

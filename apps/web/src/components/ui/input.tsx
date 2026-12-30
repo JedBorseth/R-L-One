@@ -2,7 +2,7 @@ import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 /** Sets an input's value as typing would, so React's `onChange` sees it. */
-const typeInto = (input: HTMLInputElement, value: string) => {
+export const typeInto = (input: HTMLInputElement, value: string) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
   input.dispatchEvent(new Event("input", { bubbles: true }));
 };

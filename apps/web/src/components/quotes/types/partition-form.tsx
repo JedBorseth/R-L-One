@@ -897,6 +897,7 @@ export function PartitionForm({
                 {h.dies === 2 ? "New die, long pieces" : "New die (one-time)"}
               </span>
               <NumberInput
+                toCustomer
                 aria-label={h.dies === 2 ? "New die, long pieces" : "New die (one-time)"}
                 className="w-24"
                 value={I.dieCost}
@@ -943,6 +944,7 @@ export function PartitionForm({
                     New die, short pieces
                   </span>
                   <NumberInput
+                    toCustomer
                     aria-label="New die, short pieces"
                     className="w-24"
                     value={cut.die2Cost}

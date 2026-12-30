@@ -5,12 +5,13 @@ import type {
   InvoiceStatus,
   InvoiceSummary,
   InvoiceType,
+  PriceCurrency,
 } from "@rl-one/domain";
 import { FileMinusIcon, FilePenLineIcon, FileTextIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
-import { formatMoney, formatNumber } from "@/lib/format";
+import { formatMoneyIn, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** Labels, tones and sign rules shared by the invoice register and the invoice sheet. */
@@ -95,15 +96,18 @@ export const signOf = (invoice: Pick<InvoiceSummary, "type">) =>
 export function SignedMoney({
   value,
   credit,
+  currency,
   className,
 }: {
   readonly value: number | null;
   readonly credit: boolean;
+  readonly currency: PriceCurrency;
   readonly className?: string;
 }) {
   return (
     <span className={cn("tabular", credit && "text-muted-foreground", className)}>
-      {value === null ? "—" : credit && value !== 0 ? `−${formatMoney(value)}` : formatMoney(value)}
+      {credit && value !== null && value !== 0 ? "−" : ""}
+      {formatMoneyIn(value, currency)}
     </span>
   );
 }

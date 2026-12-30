@@ -74,6 +74,7 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { useCustomerCurrency } from "@/lib/customer-currency";
 import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
@@ -131,7 +132,7 @@ import { SameSizeItems } from "./editor/same-size-items";
 import { TargetHourlyField } from "./editor/target-hourly";
 import { QuoteVersions, SentLog } from "./editor/versions";
 import { ZoneFreightFields } from "./editor/zone-freight-fields";
-import { QField, QuoteForm } from "./fields";
+import { CustomerCurrency, QField, QuoteForm } from "./fields";
 import { LostQuoteDialog } from "./lost-dialog";
 import { NotesEditor } from "./notes-editor";
 import { QuoteAiConversion } from "./quote-ai-conversion";
@@ -188,6 +189,7 @@ export function QuoteEditor({
   // Everything below prices at the quote's own exchange rates (docs/quoting.md, "A quote's own
   // exchange rates"), buying board from the suppliers preferred for its customer.
   const { customerCode } = draft.header;
+  const currency = useCustomerCurrency(customerCode, draft.rates.usdSell);
   const ctx = useMemo(
     () => withQuoteRates(forCustomer(setupCtx, customerCode), draft.rates),
     [setupCtx, customerCode, draft.rates],
@@ -646,6 +648,7 @@ export function QuoteEditor({
             <OneTimeFields
               quoteType={quoteType}
               inputs={draft.inputs}
+              currency={currency}
               onChange={setInputs}
               readOnly={readOnly}
             />
@@ -737,7 +740,9 @@ export function QuoteEditor({
         </QuoteForm>
         <div className="border-t pt-2 compact:pt-1">
           <BoardCompareOff off={boardPrices}>
-            <Form {...form} />
+            <CustomerCurrency value={currency}>
+              <Form {...form} />
+            </CustomerCurrency>
           </BoardCompareOff>
         </div>
         <div className="border-t pt-2 compact:pt-1">
@@ -765,6 +770,7 @@ export function QuoteEditor({
         showPrices={seePrices}
         showCosts={seeCosts}
         showMargins={seeMargins}
+        currency={currency}
         remembered={remembered}
         startAt={(mode) => startingColumns(mode, DEFAULT_QTY_COLUMNS, ctx).values}
         onColumnsChange={setColumns}
@@ -796,6 +802,7 @@ export function QuoteEditor({
             {seePrices && (
               <PalletPriceField
                 options={ctx.settings.palletPrices}
+                currency={currency}
                 value={draft.copy}
                 onChange={setCopy}
               />

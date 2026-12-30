@@ -11,16 +11,19 @@ import { condensedTable } from "@/components/data-table/condensed";
 import { JobLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
+import { PriceInput } from "@/components/price-input";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
+import { useSupplierCurrency } from "@/lib/cad-rates";
 import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
-import { formatDate, formatInteger, formatMoney } from "@/lib/format";
+import { formatDate, formatInteger } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
+import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import {
   emptyPalletKeys,
@@ -106,6 +109,7 @@ function SupplierPallets({ proposal }: { readonly proposal: PalletOrderProposal 
   const [skipped, setSkipped] = useState<ReadonlySet<number>>(new Set());
   const [quantities, setQuantities] = useState<Record<number, string>>({});
   const [prices, setPrices] = useState<Record<number, string>>({});
+  const currency = useSupplierCurrency(proposal.supplierCode);
   const [dueOn, setDueOn] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -258,11 +262,13 @@ function SupplierPallets({ proposal }: { readonly proposal: PalletOrderProposal 
                 </td>
                 {seesCosts && canRaise && (
                   <td className="py-2 text-right">
-                    <Input
+                    <PriceInput
+                      twin={cadTwin(currency)}
+                      stacked
                       aria-label={`Cost of ${l.description}`}
                       className="ml-auto h-8 w-24 text-right"
                       inputMode="decimal"
-                      placeholder={l.price === null ? "No price" : formatMoney(l.price)}
+                      placeholder={l.price === null ? "No price" : l.price.toFixed(2)}
                       value={prices[l.partId] ?? ""}
                       onChange={(e) =>
                         setPrices((prev) => ({ ...prev, [l.partId]: e.target.value }))

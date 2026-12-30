@@ -2,6 +2,7 @@ import { useAtomMount, useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import {
   DEFAULT_COVER_WEEKS,
   DEFAULT_MAX_COVER_WEEKS,
+  type PriceCurrency,
   type PurchaseOrderBookLine,
   type PurchaseOrderSummary,
   type Supplier,
@@ -56,11 +57,12 @@ import { SupplierPartPrices } from "@/components/suppliers/supplier-part-prices"
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import {
   formatDate,
   formatInteger,
-  formatMoney,
   formatMoneyCompact,
+  formatMoneyIn,
   formatNumber,
   formatPlace,
   todayIso,
@@ -143,6 +145,7 @@ function SupplierContent({ code }: { readonly code: string }) {
 
 function SupplierView({ supplier }: { readonly supplier: Supplier }) {
   const { can, canCall } = useAccess();
+  const { buying } = useCadRates();
   // Board prices are supplier prices: costs.
   const showPrices = canCall("listSupplierMaterials") && can("costs.view");
   // Product prices are supplier prices too: costs.
@@ -201,7 +204,7 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
           <OrdersSummary
             orders={orders}
             lines={lines}
-            currency={supplier.currencyCode}
+            currency={buying(supplier)}
             showCosts={can("costs.view")}
           />
           <SupplierDeliveriesPanel code={supplier.code} today={todayIso()} />
@@ -244,7 +247,7 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
                       content: (
                         <SupplierPartPrices
                           supplierCode={supplier.code}
-                          currency={supplier.currencyCode}
+                          currency={buying(supplier)}
                         />
                       ),
                     },
@@ -285,7 +288,7 @@ function OrdersSummary({
 }: {
   readonly orders: Loaded<ReadonlyArray<PurchaseOrderSummary>>;
   readonly lines: Loaded<ReadonlyArray<PurchaseOrderBookLine>>;
-  readonly currency: string;
+  readonly currency: PriceCurrency;
   readonly showCosts: boolean;
 }) {
   if (!AsyncResult.isSuccess(orders) || !AsyncResult.isSuccess(lines)) {
@@ -294,6 +297,10 @@ function OrdersSummary({
   const rows = buildPoRows(orders.value, lines.value);
   const open = rows.filter((r) => r.status === "open" || r.status === "part_received");
   const onOrder = open.reduce((s, r) => s + (r.outstandingValue ?? 0), 0);
+  const onOrderCad = open.reduce(
+    (s, r) => s + (r.outstandingValue ?? 0) * (r.exchangeRate ?? currency.exchangeRate ?? 0),
+    0,
+  );
   const overdue = open.reduce((s, r) => s + r.overdueLines, 0);
   const lastOrder = orders.value.reduce<string | null>(
     (latest, o) => (!latest || o.orderDate > latest ? o.orderDate : latest),
@@ -311,7 +318,11 @@ function OrdersSummary({
         <Metric
           label="On order"
           value={formatMoneyCompact(onOrder)}
-          hint={currency !== "CAD" ? currency : undefined}
+          hint={
+            currency.currencyCode !== "CAD"
+              ? `${currency.currencyCode}, ${formatMoneyCompact(onOrderCad)} CAD`
+              : undefined
+          }
         />
       )}
       <Metric
@@ -678,6 +689,7 @@ const addressColumns = (canEdit: boolean): ReadonlyArray<Column<SupplierAddress>
 
 function DetailsPanel({ supplier }: { readonly supplier: Supplier }) {
   const address = [...supplier.addressLines, ...formatPlace(supplier)];
+  const currency = useCadRates().buying(supplier);
   return (
     <Panel title="Details">
       <dl className="divide-border/70 divide-y text-sm">
@@ -716,7 +728,7 @@ function DetailsPanel({ supplier }: { readonly supplier: Supplier }) {
           {`${formatNumber(supplier.boardMinMsf)} MSF minimum${
             supplier.boardSmallOrderPremium === null
               ? ""
-              : ` (${formatMoney(supplier.boardSmallOrderPremium)} under it)`
+              : ` (${formatMoneyIn(supplier.boardSmallOrderPremium, currency)} under it)`
           }, ships ±${formatNumber(supplier.boardTolerancePct)}%${
             supplier.boardLeadDays === null
               ? ""

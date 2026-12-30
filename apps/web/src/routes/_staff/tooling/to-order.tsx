@@ -5,9 +5,7 @@ import {
   type Attachment,
   attachmentFileType,
   canViewAttachments,
-  HOME_CURRENCY,
   IsoDate,
-  type Supplier,
   type ToolingNeed,
   type ToolingNeedState,
   type ToolingRepairNeed,
@@ -42,6 +40,7 @@ import {
   ToolingLink,
 } from "@/components/links";
 import { OneLine } from "@/components/one-line";
+import { PriceInput } from "@/components/price-input";
 import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
@@ -61,8 +60,10 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
+import { useSupplierCurrency } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { date, formatDate, formatMoney } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { literal, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
@@ -73,7 +74,6 @@ import {
   uploadAttachmentFile,
 } from "@/rpc/attachments";
 import { createPurchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
-import { suppliersAtom } from "@/rpc/suppliers";
 import {
   dismissToolingNeedAtom,
   restoreToolingNeedAtom,
@@ -442,10 +442,6 @@ function RaiseBody({
   const ids = { supplier: useId(), due: useId() };
   const navigate = useNavigate();
   const create = useAtomSet(createPurchaseOrderAtom, { mode: "promiseExit" });
-  const suppliers = AsyncResult.getOrElse(
-    useAtomValue(suppliersAtom),
-    () => [] as ReadonlyArray<Supplier>,
-  );
   const onFile = suggestedSupplier(needs);
   const [supplierCode, setSupplierCode] = useState(
     onFile === null ? "" : (needs[0]?.suggestedSupplierCode ?? ""),
@@ -462,7 +458,7 @@ function RaiseBody({
     ticks[`${need.id}:${f.id}`] ?? goesByDefault(need, f);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const currency = suppliers.find((s) => s.code === supplierCode)?.currencyCode ?? HOME_CURRENCY;
+  const currency = useSupplierCurrency(supplierCode);
   const showCharge = needs.some((n) => n.charge !== null);
   const submit = async () => {
     setError(null);
@@ -569,7 +565,7 @@ function RaiseBody({
             <th>Item</th>
             <th>Description</th>
             {showCharge && <th className="text-right">Charged</th>}
-            <th className="w-28">Price ({currency})</th>
+            <th className="w-28">Price ({currency.currencyCode})</th>
           </tr>
         </thead>
         <tbody>
@@ -586,7 +582,9 @@ function RaiseBody({
                 </td>
               )}
               <td>
-                <Input
+                <PriceInput
+                  twin={cadTwin(currency)}
+                  stacked
                   inputMode="decimal"
                   autoComplete="off"
                   aria-label={`Price for ${whatOf(n)} for ${n.specNo}`}
@@ -966,16 +964,12 @@ function RepairPoBody({
   const ids = { supplier: useId(), price: useId(), due: useId() };
   const navigate = useNavigate();
   const create = useAtomSet(createPurchaseOrderAtom, { mode: "promiseExit" });
-  const suppliers = AsyncResult.getOrElse(
-    useAtomValue(suppliersAtom),
-    () => [] as ReadonlyArray<Supplier>,
-  );
   const [supplierCode, setSupplierCode] = useState(need.suggestedSupplierCode ?? "");
   const [price, setPrice] = useState("");
   const [dueOn, setDueOn] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const currency = suppliers.find((s) => s.code === supplierCode)?.currencyCode ?? HOME_CURRENCY;
+  const currency = useSupplierCurrency(supplierCode);
   const what = need.kind === "die" ? "cutting die" : "print plates";
   const submit = async () => {
     setError(null);
@@ -1040,8 +1034,9 @@ function RepairPoBody({
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field>
-          <FieldLabel htmlFor={ids.price}>Price ({currency})</FieldLabel>
-          <Input
+          <FieldLabel htmlFor={ids.price}>Price ({currency.currencyCode})</FieldLabel>
+          <PriceInput
+            twin={cadTwin(currency)}
             id={ids.price}
             inputMode="decimal"
             autoComplete="off"

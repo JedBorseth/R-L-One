@@ -49,6 +49,8 @@ export class SupplierReturn extends Schema.Class<SupplierReturn>("SupplierReturn
   /** The quantity at the PO price, in the PO's currency; `null` without `costs.view`. */
   value: Schema.NullOr(Schema.Number),
   currencyCode: Schema.String,
+  /** Canadian dollars per one unit of `currencyCode`; null in Canadian dollars or with no rate. */
+  exchangeRate: Schema.NullOr(Schema.Number),
   /** How much of `quantity` the supplier had billed: a credit note is due for it. */
   billedQuantity: Schema.Number,
   /** The supplier invoices that billed it, the last matched first; `value` as they billed it. */

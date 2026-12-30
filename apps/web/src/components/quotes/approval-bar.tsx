@@ -20,8 +20,9 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { useQuoteCurrency } from "@/lib/customer-currency";
 import { describeExit } from "@/lib/errors";
-import { dateTime, formatInteger, formatMoney } from "@/lib/format";
+import { dateTime, formatCadIn, formatInteger, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   decideQuoteAtom,
@@ -404,6 +405,7 @@ function SubmitForm({
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
   const noteId = useId();
+  const currency = useQuoteCurrency(quote);
   const noBreaks = quote.breaks.length === 0;
   const noCustomer = quote.customerCode === null;
 
@@ -464,8 +466,10 @@ function SubmitForm({
               {quote.breaks.map((b) => (
                 <tr key={b.seq} className="border-t">
                   <td className="px-3 py-1.5 text-right">{formatInteger(b.quantity)}</td>
-                  <td className="px-3 py-1.5 text-right">{unitPrice(b.unitPrice)}</td>
-                  <td className="px-3 py-1.5 text-right">{formatMoney(b.total)}</td>
+                  <td className="px-3 py-1.5 text-right">
+                    {formatCadIn(b.unitPrice, currency, unitPriceText)}
+                  </td>
+                  <td className="px-3 py-1.5 text-right">{formatCadIn(b.total, currency)}</td>
                 </tr>
               ))}
             </tbody>
@@ -813,6 +817,7 @@ function ApproverPanel({
 function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compact?: boolean }) {
   const setup = useAtomValue(quotingSetupAtom);
   const minMargin = AsyncResult.isSuccess(setup) ? setup.value.settings.approval.minMarginPct : 0;
+  const currency = useQuoteCurrency(quote);
   const breaks = quote.breaks;
   if (breaks.length === 0) {
     return <p className="text-muted-foreground mt-3 text-sm">No price breaks yet.</p>;
@@ -848,7 +853,7 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
                 <td className="px-3 py-1.5 text-right">{unitPrice(b.unitCost)}</td>
                 <td className="px-3 py-1.5 text-right">
                   <span className={cn(cellWithNote, "items-end compact:justify-end")}>
-                    {unitPrice(b.unitPrice)}
+                    {formatCadIn(b.unitPrice, currency, unitPriceText)}
                     {b.priceOverride && (
                       <span className="text-muted-foreground text-xs">typed price</span>
                     )}
@@ -857,7 +862,7 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
                 <td className="px-3 py-1.5 text-right">
                   {formatMoney(b.unitCost === null ? null : b.unitCost * b.quantity)}
                 </td>
-                <td className="px-3 py-1.5 text-right">{formatMoney(b.total)}</td>
+                <td className="px-3 py-1.5 text-right">{formatCadIn(b.total, currency)}</td>
                 <td className="px-3 py-1.5 text-right font-semibold">{pct(b.marginPct)}</td>
               </tr>
             ))}

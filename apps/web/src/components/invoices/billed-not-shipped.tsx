@@ -68,9 +68,7 @@ export function BilledNotShippedPanel({ orderNo }: { readonly orderNo?: number }
               </div>
             </div>
             {can("prices.view") && (
-              <span className="font-medium tabular">
-                {formatMoneyIn(row.goodsValue, row.currencyCode)}
-              </span>
+              <span className="font-medium tabular">{formatMoneyIn(row.goodsValue, row)}</span>
             )}
             {row.invoiceStatus === "pending" ? (
               <span className="text-muted-foreground max-w-48 text-xs">

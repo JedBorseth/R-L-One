@@ -811,14 +811,14 @@ layer(TestLive)("supplier returns and invoices", (it) => {
       const due = { supplierCode: r.supplierCode, dueBy: "2026-02-14" as IsoDate };
       expect((yield* invoices.listPurchaseInvoices(due)).map((i) => i.id)).toEqual([made.id]);
       expect(yield* invoices.purchaseInvoiceTotals(due)).toEqual({
-        totals: [{ currencyCode: made.currencyCode, count: 1, total: 26 }],
+        totals: [{ currencyCode: made.currencyCode, count: 1, total: 26, homeTotal: 26 }],
         undated: 1,
       });
       expect(
         yield* invoices.purchaseInvoiceTotals({ ...due, dueBy: "2026-02-13" as IsoDate }),
       ).toEqual({ totals: [], undated: 1 });
       expect(yield* invoices.purchaseInvoiceTotals({ supplierCode: r.supplierCode })).toEqual({
-        totals: [{ currencyCode: made.currencyCode, count: 2, total: 36 }],
+        totals: [{ currencyCode: made.currencyCode, count: 2, total: 36, homeTotal: 36 }],
         undated: 0,
       });
 

@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { Code, EmptyMessage, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { OneLine } from "@/components/one-line";
+import { PriceInput } from "@/components/price-input";
 import {
   formatLinFt,
   formatMsf,
@@ -38,11 +39,12 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import { formatInteger, moneyUnit, todayIso } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { purchasingKey, raiseRollPurchaseOrderAtom, rollNeedsAtom } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 import { suppliersAtom } from "@/rpc/suppliers";
-import { useBuyingRates } from "./new-po-dialog";
 
 type Source = { readonly quoteNo: number } | { readonly specNo: string };
 
@@ -223,8 +225,8 @@ function RaiseRollPo({
   const [supplierCode, setSupplierCode] = useState("");
   /** The price as typed: null when the box was cleared, undefined until it is touched. */
   const [typedPerTon, setTypedPerTon] = useState<number | null | undefined>(undefined);
-  const buyingRates = useBuyingRates();
-  const currency = buyingRates(suppliers.find((s) => s.code === supplierCode)?.currencyCode);
+  const { buying } = useCadRates();
+  const currency = buying(suppliers.find((s) => s.code === supplierCode));
   // The quote's price is in Canadian dollars, the PO in the supplier's currency.
   const quoted = convertPrice(quotedPerTon, HOME_PRICE_CURRENCY, currency);
   const perTon =
@@ -283,7 +285,9 @@ function RaiseRollPo({
         <FieldLabel htmlFor={ids.price}>
           Price per ton ({moneyUnit(currency.currencyCode)})
         </FieldLabel>
-        <Input
+        <PriceInput
+          twin={cadTwin(currency)}
+          stacked
           id={ids.price}
           type="number"
           inputMode="decimal"
@@ -312,10 +316,8 @@ function RaiseRollPo({
       <FieldDescription className="sm:col-span-4">
         {formatTons(totalLbs / LB_PER_TON)} ({formatInteger(totalLbs)} lb) for{" "}
         {formatInteger(needs.quantity)} off
-        {perTon !== null &&
-          perTon >= 0 &&
-          ` at ${rollPriceText(perTon, lbPerMsf, currency.currencyCode)}`}
-        . Roll parts not yet in stock are added.
+        {perTon !== null && perTon >= 0 && ` at ${rollPriceText(perTon, lbPerMsf, currency)}`}. Roll
+        parts not yet in stock are added.
       </FieldDescription>
       {error && (
         <div

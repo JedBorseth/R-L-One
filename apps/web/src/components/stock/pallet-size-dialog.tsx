@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import { AlertCircleIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -18,7 +19,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
+import { useSupplierCurrency } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
+import { cadTwin } from "@/lib/price-twin";
 import { emptyPalletKeys, upsertPalletSizeAtom } from "@/rpc/empty-pallets";
 
 /** A number as typed; undefined when blank, NaN when unreadable. */
@@ -99,6 +102,7 @@ function PalletSizeForm({
   const [codeTyped, setCodeTyped] = useState(false);
   const [stocked, setStocked] = useState(size?.stocked ?? true);
   const [supplierCode, setSupplierCode] = useState(size?.supplierCode ?? "");
+  const currency = useSupplierCurrency(supplierCode);
   const [price, setPrice] = useState(size?.price == null ? "" : String(size.price));
   const [minStock, setMinStock] = useState(shown(size?.minStock));
   const [orderQty, setOrderQty] = useState(shown(size?.orderQty));
@@ -238,7 +242,8 @@ function PalletSizeForm({
               </Field>
               {seesCosts && (
                 <Field id={`${id}-price`} label="Cost per pallet" hint="On file for the supplier.">
-                  <Input
+                  <PriceInput
+                    twin={cadTwin(currency)}
                     id={`${id}-price`}
                     value={price}
                     inputMode="decimal"

@@ -6,7 +6,7 @@ import { returnKind } from "@/components/purchasing/supplier-returns";
 import { CodeFilter, codeOf, OrderReportPage, rangeText } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { useAccess } from "@/lib/access";
-import { date, formatMoney, formatNumber, todayIso } from "@/lib/format";
+import { date, formatMoneyIn, formatNumber, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { supplierReturnsAtom } from "@/rpc/supplier-invoices";
 
@@ -60,7 +60,7 @@ const baseColumns: ReadonlyArray<ReportColumn<SupplierReturn>> = [
 const valueColumn: ReportColumn<SupplierReturn> = {
   header: "Value",
   value: (r) => r.value ?? "",
-  cell: (r) => (r.value === null ? "—" : `${formatMoney(r.value)} ${r.currencyCode}`),
+  cell: (r) => formatMoneyIn(r.value, r),
   numeric: true,
 };
 

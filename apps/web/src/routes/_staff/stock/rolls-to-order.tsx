@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Code, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { Page, Section } from "@/components/page";
+import { PriceInput } from "@/components/price-input";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";
 import { formatRollWidth, formatTons } from "@/components/stock/roll-figures";
@@ -16,10 +17,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatInteger, formatMoneyIn, moneyUnit } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
+import { cadTwin } from "@/lib/price-twin";
 import { raiseRollStockOrderAtom, rollStockKeys, rollStockToOrderAtom } from "@/rpc/roll-stock";
 
 /**
@@ -78,6 +81,7 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
   const canRaise = useAccess().canCall("raiseRollStockOrder");
   const raise = useAtomSet(raiseRollStockOrderAtom, { mode: "promiseExit" });
   const navigate = useNavigate();
+  const { buying } = useCadRates();
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [price, setPrice] = useState("");
   const [dueOn, setDueOn] = useState("");
@@ -134,6 +138,8 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
     }
   };
 
+  const currency = buying(proposal);
+  const lastPrice = lastPriceOf(proposal);
   const columns: ReadonlyArray<Column<RollOrderLine>> = [
     { header: "Grade", cell: (l) => <Code>{l.grade}</Code>, sort: (l) => l.grade },
     {
@@ -268,14 +274,19 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
                 <Label htmlFor={`${id}-price`}>
                   Price per ton ({moneyUnit(proposal.currencyCode)})
                 </Label>
-                <Input
+                <PriceInput
+                  twin={cadTwin(currency)}
                   id={`${id}-price`}
                   className="h-8 w-36"
                   inputMode="decimal"
-                  placeholder={lastPriceHint(proposal)}
+                  placeholder={lastPrice === null ? undefined : String(lastPrice)}
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
                 />
+                <span className="text-muted-foreground text-xs">
+                  Blank: the last price paid
+                  {lastPrice !== null && `, ${formatMoneyIn(lastPrice, currency)}`}
+                </span>
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor={`${id}-due`}>Due</Label>
@@ -327,12 +338,10 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
   );
 }
 
-/** "Last $1,234.00" when every width's last price is the same, else a general hint. */
-const lastPriceHint = (p: RollOrderProposal) => {
+/** The price per ton last paid, when every width's is the same; else null. */
+const lastPriceOf = (p: RollOrderProposal) => {
   const prices = [
     ...new Set(p.lines.map((l) => l.lastPricePerTon).filter((v): v is number => v !== null)),
   ];
-  return prices.length === 1
-    ? `Last ${formatMoneyIn(prices[0]!, p.currencyCode)}`
-    : "Last price paid";
+  return prices.length === 1 ? prices[0]! : null;
 };

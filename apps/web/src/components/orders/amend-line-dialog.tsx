@@ -22,6 +22,7 @@ import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
 import { OtherLines, repricedText } from "@/components/orders/other-lines";
 import { useCancelPurchases, usePurchaseLineChanges } from "@/components/orders/purchase-lines";
+import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -40,6 +41,7 @@ import { usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { formatDate, each as formatEach, formatInteger } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
 import { despatchKey } from "@/rpc/despatch";
 import { kitsKey } from "@/rpc/kits";
@@ -433,7 +435,7 @@ function AmendForm({
             <PriceChoice id={`${id}-keep`} value="keep">
               {line.price === null
                 ? "Keep the current price"
-                : `Keep ${unitPrice(line.price, line.priceUnitCode)}`}
+                : `Keep ${unitPrice(line.price, line.priceUnitCode, line)}`}
             </PriceChoice>
             <PriceChoice
               id={`${id}-reprice`}
@@ -442,7 +444,7 @@ function AmendForm({
               hint={current?.repriceNote}
             >
               {current?.repricedPrice != null
-                ? `Re-price to ${unitPrice(current.repricedPrice, line.priceUnitCode)}`
+                ? `Re-price to ${unitPrice(current.repricedPrice, line.priceUnitCode, line)}`
                 : "Re-price at the new quantity"}
             </PriceChoice>
             <PriceChoice id={`${id}-set`} value="set">
@@ -455,7 +457,8 @@ function AmendForm({
             <Label htmlFor={`${id}-price`} className="sr-only">
               New price
             </Label>
-            <Input
+            <PriceInput
+              twin={cadTwin(line)}
               id={`${id}-price`}
               inputMode="decimal"
               value={priceText}
@@ -480,13 +483,18 @@ function AmendForm({
         </p>
       </fieldset>
 
-      <OtherLines lines={otherLines} reprice={repriceOthers} onReprice={setOthersAnswer} />
+      <OtherLines
+        currency={line}
+        lines={otherLines}
+        reprice={repriceOthers}
+        onReprice={setOthersAnswer}
+      />
 
       {belowMinimum && newValue !== null && (
         <MinimumWarning
           lineValue={newValue}
           minimum={belowMinimum}
-          currencyCode={line.currencyCode}
+          currency={line}
           accepted={acceptMinimum}
           onAccept={setAcceptMinimum}
         />

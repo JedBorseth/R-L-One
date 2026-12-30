@@ -1,3 +1,4 @@
+import type { PriceCurrency } from "@rl-one/domain";
 import { TriangleAlertIcon } from "lucide-react";
 import { useId } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,14 +12,14 @@ import { formatInteger, formatMoneyIn } from "@/lib/format";
 export function MinimumWarning({
   lineValue,
   minimum,
-  currencyCode,
+  currency,
   accepted,
   onAccept,
 }: {
   readonly lineValue: number;
   readonly minimum: { readonly breakQuantity: number; readonly minOrderValue: number };
   /** The order's: both figures are in it. */
-  readonly currencyCode: string;
+  readonly currency: PriceCurrency;
   readonly accepted: boolean;
   readonly onAccept: (accepted: boolean) => void;
 }) {
@@ -31,8 +32,8 @@ export function MinimumWarning({
       <p className="flex gap-2">
         <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
         <span>
-          {formatMoneyIn(lineValue, currencyCode)} is below the{" "}
-          {formatMoneyIn(minimum.minOrderValue, currencyCode)} minimum order value at{" "}
+          {formatMoneyIn(lineValue, currency)} is below the{" "}
+          {formatMoneyIn(minimum.minOrderValue, currency)} minimum order value at{" "}
           {formatInteger(minimum.breakQuantity)}.
         </span>
       </p>

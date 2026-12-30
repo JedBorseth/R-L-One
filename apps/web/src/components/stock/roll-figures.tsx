@@ -1,4 +1,10 @@
-import { HOME_CURRENCY, LB_PER_TON, perTonToPerMsf, rollFigures } from "@rl-one/domain";
+import {
+  HOME_PRICE_CURRENCY,
+  LB_PER_TON,
+  type PriceCurrency,
+  perTonToPerMsf,
+  rollFigures,
+} from "@rl-one/domain";
 import { formatInteger, formatMoneyIn } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -49,10 +55,10 @@ export const rollQuantityText = (lbs: number, spec: RollSpec) =>
 export const rollPriceText = (
   perTon: number,
   lbPerMsf: number | null,
-  currencyCode: string = HOME_CURRENCY,
+  currency: PriceCurrency = HOME_PRICE_CURRENCY,
 ) =>
-  `${formatMoneyIn(perTon, currencyCode)} / t${
-    lbPerMsf ? ` (${formatMoneyIn(perTonToPerMsf(perTon, lbPerMsf), currencyCode)} / MSF)` : ""
+  `${formatMoneyIn(perTon, currency)} / t${
+    lbPerMsf ? ` (${formatMoneyIn(perTonToPerMsf(perTon, lbPerMsf), currency)} / MSF)` : ""
   }`;
 
 /** A weight of roll stock on one line for a table: tons, with the pounds, MSF and feet in its title. */

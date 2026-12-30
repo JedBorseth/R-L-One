@@ -12,7 +12,8 @@ import { OrderLink, SpecLink } from "@/components/links";
 import { ConvertedSpecWaiting, convertedItem } from "@/components/quotes/converted-spec";
 import { QuoteCustomer } from "@/components/quotes/quote-customer";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, formatMoney } from "@/lib/format";
+import { useQuoteCurrency } from "@/lib/customer-currency";
+import { formatCadIn, formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ApprovalBar } from "./approval-bar";
 import {
@@ -187,7 +188,7 @@ export function QuoteFacts({ quote }: { readonly quote: Quote }) {
 export function QuotePrices({ quote }: { readonly quote: Quote }) {
   const seePrices = useAccess().can("prices.view");
   const breaks = quote.breaks.filter((b) => b.quantity > 0);
-  const unitPrice = (v: number | null) => (v === null ? "—" : unitPriceText(v));
+  const currency = useQuoteCurrency(quote);
   if (breaks.length === 0) {
     return <p className="text-muted-foreground text-sm">No quantities priced yet.</p>;
   }
@@ -211,10 +212,10 @@ export function QuotePrices({ quote }: { readonly quote: Quote }) {
               <td className="px-3 py-1.5 text-right">{formatInteger(b.quantity)}</td>
               {seePrices && (
                 <>
-                  <td className="px-3 py-1.5 text-right">{unitPrice(b.unitPrice)}</td>
                   <td className="px-3 py-1.5 text-right">
-                    {b.total === null ? "—" : formatMoney(b.total)}
+                    {formatCadIn(b.unitPrice, currency, unitPriceText)}
                   </td>
+                  <td className="px-3 py-1.5 text-right">{formatCadIn(b.total, currency)}</td>
                 </>
               )}
             </tr>

@@ -154,6 +154,7 @@ export function LaminationDieCutSection({
               onChange={(number) => set({ die: { ...value.die, number } })}
             />
             <NumberInput
+              toCustomer
               label="New die (one-time)"
               prefix="$"
               min={0}

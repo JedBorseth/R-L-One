@@ -239,7 +239,7 @@ export class InvoiceExportRepo extends Context.Service<
             name: row.customerName,
             date: row.invoiceDate,
             currencyCode: row.currencyCode,
-            hasRate: row.currencyCode === HOME_CURRENCY || row.exchangeRate !== null,
+            rate: row.currencyCode === HOME_CURRENCY ? 1 : row.exchangeRate,
             account: row.incomeAccount,
             accountName: row.incomeAccountName,
             lineName: `${row.lineNo}: ${row.partNo || row.description}`,

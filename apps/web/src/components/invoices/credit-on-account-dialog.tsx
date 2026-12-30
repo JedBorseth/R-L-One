@@ -15,6 +15,7 @@ import {
   useIncomeAccounts,
 } from "@/components/invoices/income-account";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
+import { PriceInput } from "@/components/price-input";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useCadRates } from "@/lib/cad-rates";
 import { formatMoneyIn, todayIso } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import {
   createCreditOnAccountMutation,
@@ -183,7 +186,7 @@ function CreditBody({
     });
     if (Exit.isSuccess(exit)) {
       toast.success(`Credit note ${exit.value.invoiceNo} raised`, {
-        description: `${formatMoneyIn(exit.value.total, exit.value.currencyCode)} on account for ${exit.value.customerName}. It waits for accounting to issue.`,
+        description: `${formatMoneyIn(exit.value.total, exit.value)} on account for ${exit.value.customerName}. It waits for accounting to issue.`,
       });
       onCreated(exit.value.invoiceNo);
     } else {
@@ -324,7 +327,7 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
   const accounts = useIncomeAccounts();
   const defaultAccount = defaultAccountOf(accounts);
   const defaultTax = customer?.taxCode ?? null;
-  const currency = customer?.currencyCode ?? "CAD";
+  const currency = useCadRates().selling(customer);
   // Nothing here has a size or weight, so a price is per a number of pieces, or a lot.
   const pieceUnits = units.filter((u) => isPieceUnit(priceUnitOf(u)));
   const unitOptions = pieceUnits.some((u) => u.code === "EAC")
@@ -390,7 +393,9 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
                           <td key={name}>
                             <form.Field name={`lines[${i}].${name}`}>
                               {(field) => (
-                                <Input
+                                <PriceInput
+                                  twin={name === "price" ? cadTwin(currency) : null}
+                                  stacked
                                   type="number"
                                   inputMode="decimal"
                                   aria-label={`${name === "quantity" ? "Quantity" : "Price"}, line ${n}`}

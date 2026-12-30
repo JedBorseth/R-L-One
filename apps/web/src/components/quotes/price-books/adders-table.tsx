@@ -2,6 +2,7 @@ import { ADDER_ON_OPTIONS } from "@rl-one/domain/quoting";
 import { PlusIcon } from "lucide-react";
 import { condensedTable } from "@/components/data-table/condensed";
 import { Button } from "@/components/ui/button";
+import type { PriceTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { BlurCell, NumCell, SelectCell, TextCell } from "./cells";
 import { applyRule, type DraftBody, newId, parseList, ruleText } from "./draft";
@@ -22,10 +23,13 @@ const WALLS = [
 export function AddersTable({
   body,
   currency,
+  twin,
   edit,
 }: {
   readonly body: DraftBody;
   readonly currency: string;
+  /** The Canadian box beside each US$ price; null in a Canadian book. */
+  readonly twin: PriceTwin | null;
   readonly edit: (fn: (body: DraftBody) => void) => void;
 }) {
   const linerInGrades = body.linerInGrades ?? body.grades.some((g) => g.liner === "white");
@@ -89,6 +93,7 @@ export function AddersTable({
                           <NumCell
                             label={`${a.label} per 1000 lineal ft`}
                             value={a.per1000lf}
+                            twin={twin}
                             blank="0"
                             onChange={(v) =>
                               set((x) => {
@@ -102,6 +107,7 @@ export function AddersTable({
                         <NumCell
                           label={`${a.label} per MSF`}
                           value={a.perMSF}
+                          twin={twin}
                           blank="0"
                           allowBlank={false}
                           onChange={(v) =>
@@ -185,6 +191,7 @@ export function AddersTable({
                       <NumCell
                         label="Set-up charge"
                         value={a.setup}
+                        twin={twin}
                         blank="0"
                         className="w-20"
                         onChange={(v) =>

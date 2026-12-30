@@ -36,6 +36,7 @@ import { palletBreakdown } from "./bol-copy";
 import {
   despatchStatusLabels,
   despatchStatusTones,
+  invoiceIn,
   invoiceStatusLabels,
   invoiceStatusTones,
 } from "./model";
@@ -196,10 +197,7 @@ function DespatchDetailView({
             <Figure label="Lines" value={formatNumber(d.lineCount)} />
             <Figure label="Quantity" value={formatNumber(d.totalQuantity)} />
             {prices && (
-              <Figure
-                label="Invoice total"
-                value={formatMoneyIn(d.invoiceTotal, d.invoiceCurrencyCode)}
-              />
+              <Figure label="Invoice total" value={formatMoneyIn(d.invoiceTotal, invoiceIn(d))} />
             )}
           </dl>
 

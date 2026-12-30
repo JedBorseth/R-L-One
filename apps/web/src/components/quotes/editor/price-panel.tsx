@@ -1,3 +1,4 @@
+import type { PriceCurrency } from "@rl-one/domain";
 import {
   type CalcColumn,
   type CalcResult,
@@ -16,9 +17,10 @@ import {
   useState,
 } from "react";
 import { HelpTip } from "@/components/help-tip";
+import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { formatMoney } from "@/lib/format";
+import { formatCadIn, formatMoney } from "@/lib/format";
+import { foreignTwin, type PriceTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { QUOTE_DENSE, Segmented } from "../fields";
 import { marginTone } from "../price-table";
@@ -57,6 +59,7 @@ export function PricePanel({
   showPrices,
   showCosts,
   showMargins,
+  currency,
   remembered,
   startAt,
   onColumnsChange,
@@ -86,6 +89,8 @@ export function PricePanel({
   readonly showPrices: boolean;
   readonly showCosts: boolean;
   readonly showMargins: boolean;
+  /** What the customer pays in: another currency than Canadian adds its box beside each price. */
+  readonly currency: PriceCurrency;
   /** Where the other mode's quantities are kept while this one is in use. */
   readonly remembered: MutableRefObject<RememberedColumns>;
   /** What a mode starts at when it was not used yet (`startingColumns`). */
@@ -250,6 +255,7 @@ export function PricePanel({
                   showPrices,
                   showCosts,
                   showMargins,
+                  currency,
                   onValueChange,
                   onRemove,
                   onGpChange,
@@ -313,6 +319,7 @@ function PriceRow({
   showPrices,
   showCosts,
   showMargins,
+  currency,
   onValueChange,
   onRemove,
   onGpChange,
@@ -330,6 +337,7 @@ function PriceRow({
   readonly showPrices: boolean;
   readonly showCosts: boolean;
   readonly showMargins: boolean;
+  readonly currency: PriceCurrency;
   readonly onValueChange: (place: BreakPlace, value: number, own: OwnChoices) => void;
   readonly onRemove: (place: BreakPlace) => void;
   readonly onGpChange: (column: CalcColumn, gpPct: number) => void;
@@ -341,6 +349,7 @@ function PriceRow({
   // The break's own choices when its quantity began to be typed (see `withBreakValue`).
   const own = useRef<OwnChoices>({ gpPct: undefined, sent: true });
   const realMargin = showPrices && showMargins;
+  const twin = foreignTwin(currency);
   const costs = showPrices && showCosts;
   // A typed price earns its own, which the calculation did not price.
   const perHour =
@@ -468,7 +477,9 @@ function PriceRow({
               <CellInput
                 cell="price"
                 label={`Price each, ${label}`}
-                shown={unitPriceText(p.unitPrice)}
+                // Two boxes each say their currency, so the first drops its "$".
+                shown={twin ? String(p.unitPrice) : unitPriceText(p.unitPrice)}
+                twin={twin}
                 editing={String(p.unitPrice)}
                 disabled={readOnly || onPriceChange === undefined}
                 className={cn(
@@ -487,10 +498,12 @@ function PriceRow({
                   return ok;
                 }}
               />
-              <span className={cn(note, "@md/prices:hidden")}>total {formatMoney(p.total)}</span>
+              <span className={cn(note, "@md/prices:hidden")}>
+                total {formatCadIn(p.total, currency)}
+              </span>
               {p.priceOverride && (
                 <span className={cn(note, "flex items-center justify-end gap-1")}>
-                  calc {unitPriceText(p.calcUnitPrice)}
+                  calc {formatCadIn(p.calcUnitPrice, currency, unitPriceText)}
                   {!readOnly && onPriceChange && (
                     <button
                       type="button"
@@ -516,6 +529,11 @@ function PriceRow({
           data-testid="break-total"
         >
           {p ? formatMoney(p.total) : none}
+          {p && twin && (
+            <span className={note}>
+              {formatMoney(p.total * twin.per)} {twin.other}
+            </span>
+          )}
         </td>
       )}
       {!readOnly && (
@@ -546,6 +564,7 @@ function CellInput({
   label,
   shown,
   editing = shown,
+  twin = null,
   disabled,
   className,
   onFocus,
@@ -555,6 +574,7 @@ function CellInput({
   readonly label: string;
   readonly shown: string;
   readonly editing?: string | undefined;
+  readonly twin?: PriceTwin | null | undefined;
   readonly disabled: boolean;
   readonly className?: string | undefined;
   readonly onFocus?: (() => void) | undefined;
@@ -563,7 +583,7 @@ function CellInput({
 }) {
   const [text, setText] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement | null>(null);
   const entered = useRef(false);
   // Select the number once the one to type over is in the field.
   useLayoutEffect(() => {
@@ -572,8 +592,9 @@ function CellInput({
     input.current?.select();
   }, [text]);
   return (
-    <Input
-      ref={input}
+    <PriceInput
+      twin={twin}
+      stacked
       inputMode="decimal"
       autoComplete="off"
       aria-label={label}
@@ -581,7 +602,8 @@ function CellInput({
       data-cell={cell}
       disabled={disabled}
       value={text ?? shown}
-      onFocus={() => {
+      onFocus={(e) => {
+        input.current = e.currentTarget;
         onFocus?.();
         entered.current = true;
         setText(editing);

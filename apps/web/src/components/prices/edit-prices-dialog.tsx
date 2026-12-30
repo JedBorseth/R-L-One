@@ -5,6 +5,7 @@ import {
   keptPriceEach,
   shownPriceEach,
 } from "@rl-one/domain";
+import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -12,6 +13,7 @@ import { AlertCircleIcon, MapPinIcon, PencilIcon, PlusIcon, Trash2Icon } from "l
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
+import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -24,7 +26,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -32,7 +33,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
+import { cadTwin, type PriceTwin } from "@/lib/price-twin";
 import {
   customerPricesKey,
   priceCurrenciesAtom,
@@ -238,6 +241,8 @@ export function EditPricesFormBody({
     },
   });
 
+  const { selling } = useCadRates();
+  const currencyCode = useStore(form.store, (s) => s.values.currencyCode);
   const currencyOptions = [
     ...currencies.map((c) => ({
       value: c.code,
@@ -339,6 +344,7 @@ export function EditPricesFormBody({
                         onChange={f.handleChange}
                         step="any"
                         placeholder="0.0000"
+                        twin={cadTwin(selling({ currencyCode }))}
                       />
                     )}
                   </form.Field>
@@ -481,6 +487,7 @@ function NumberInput({
   onChange,
   step,
   placeholder,
+  twin = null,
 }: {
   readonly label: string;
   readonly value: number | undefined;
@@ -489,9 +496,13 @@ function NumberInput({
   readonly onChange: (value: number | undefined) => void;
   readonly step: string;
   readonly placeholder?: string;
+  /** For a price in another currency: its Canadian box. */
+  readonly twin?: PriceTwin | null;
 }) {
   return (
-    <Input
+    <PriceInput
+      twin={twin}
+      stacked
       type="number"
       inputMode="decimal"
       min={0}

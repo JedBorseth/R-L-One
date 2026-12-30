@@ -139,7 +139,14 @@ export function CustomsPage({
             header: "Value",
             align: "right",
             cells: customs.lines.map((l) => [piece(sc, amount(l.value), tabular)]),
-            footer: piece(sc, formatMoneyIn(customs.total, customs.currencyCode), strong),
+            footer: piece(
+              sc,
+              formatMoneyIn(customs.total, {
+                currencyCode: customs.currencyCode,
+                exchangeRate: null,
+              }),
+              strong,
+            ),
           },
         ]}
         closing={

@@ -409,6 +409,9 @@ export const BoughtInSupplierPrice = Schema.Struct({
   supplierName: Schema.String,
   /** Null for staff without `costs.view`. */
   price: Schema.NullOr(Schema.Number),
+  /** The supplier's currency, which `price` is in, and C$ per one unit of it; null without a rate. */
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
   unitCode: Schema.String,
   packSize: Schema.NullOr(Schema.Number),
   supplierRef: Schema.String,

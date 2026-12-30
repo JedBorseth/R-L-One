@@ -623,6 +623,8 @@ export const InvoiceableOrder = Schema.Struct({
   deliveryAddressId: Schema.NullOr(RowId),
   /** The order's currency: its prices and values are in it, and so is an invoice billing it. */
   currencyCode: Schema.String,
+  /** Canadian dollars per one unit of `currencyCode`; null in Canadian dollars or with no rate. */
+  exchangeRate: Schema.NullOr(Schema.Number),
   /** The value of what is left to invoice, charges included; null without `prices.view`. */
   outstandingValue: Schema.NullOr(Schema.Number),
   lines: Schema.Array(InvoiceableOrderLine),
@@ -802,6 +804,8 @@ export const BilledNotShipped = Schema.Struct({
   /** Before tax; null for staff without `prices.view`. */
   goodsValue: Schema.NullOr(Schema.Number),
   currencyCode: Schema.String,
+  /** Canadian dollars per one unit of `currencyCode`; null in Canadian dollars or with no rate. */
+  exchangeRate: Schema.NullOr(Schema.Number),
 });
 export type BilledNotShipped = typeof BilledNotShipped.Type;
 
