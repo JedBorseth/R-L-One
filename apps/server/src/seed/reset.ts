@@ -9,6 +9,7 @@ import {
   sundryPartNos,
   supplierCodes,
 } from "./catalogue.ts";
+import { seedRequestCompany } from "./quoteRequests.ts";
 import { seedPriceBookCodes } from "./quoting.ts";
 
 const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Number })));
@@ -67,6 +68,9 @@ export const resetSeeded = Effect.gen(function* () {
     // Quoting: the seed customers' quotes (before their specs), price-increase lines for them,
     // and the seed's price books with anything raised on them.
     yield* sql`DELETE FROM quotes WHERE customer_code IN ${c}`;
+    yield* sql`
+      DELETE FROM quote_requests WHERE customer_code IN ${c} OR company = ${seedRequestCompany}
+    `;
     yield* sql`DELETE FROM price_increase_changes WHERE customer_code IN ${c}`;
     yield* sql`DELETE FROM price_increase_customers WHERE customer_code IN ${c}`;
     yield* sql`DELETE FROM price_increases WHERE book_code IN ${sql.in(seedPriceBookCodes)}`;

@@ -18,6 +18,7 @@ import { QuickBooksApp, quickBooksAppFromConfig } from "./quickbooks/QuickBooksA
 import { QuickBooksRepo } from "./quickbooks/QuickBooksRepo.ts";
 import { isQuickBooksRoute, quickBooksRoutes } from "./quickbooks/routes.ts";
 import { ApprovalNotices } from "./quoting/ApprovalNotices.ts";
+import { DuePrices } from "./quoting/DuePrices.ts";
 import { FxRateRepo } from "./quoting/FxRateRepo.ts";
 import { serializationFor } from "./RpcWire.ts";
 import { Analytics, analyticsFromConfig } from "./shared/Analytics.ts";
@@ -46,13 +47,20 @@ const QUICKBOOKS_KEEP_ALIVE_CRON = "40 10 * * *";
 const MORNING_REMINDERS_CRON = "0 15 * * MON-FRI";
 
 /**
+ * When prices with a date to come are put in on their day (UTC): 08:10 is just after midnight in
+ * Vancouver, winter and summer. The second run, before the office opens, is for a first one that
+ * failed; with nothing left to do it does nothing.
+ */
+const DUE_PRICES_CRON = "10 8,13 * * *";
+
+/**
  * The backend: an Effect RPC server on a Cloudflare Worker, talking to
  * Postgres through Hyperdrive with `@effect/sql-pg` and keeping file content
  * in an R2 bucket. It has no public URL; the web app reaches it over a private
  * service binding. Besides RPC it streams file content (`/files/…`,
  * `attachments/routes.ts`) and answers Intuit's QuickBooks callback
  * (`quickbooks/routes.ts`). Cron Triggers fetch the Bank of Canada's USD/CAD rate each day
- * (`FX_REFRESH_CRON`), renew the QuickBooks connection (`QUICKBOOKS_KEEP_ALIVE_CRON`) and
+ * (`FX_REFRESH_CRON`), put in prices on their day (`DUE_PRICES_CRON`), renew the QuickBooks connection (`QUICKBOOKS_KEEP_ALIVE_CRON`) and
  * remind staff of their follow-ups and waiting approvals each working morning (`MORNING_REMINDERS_CRON`). Email
  * goes out from orders@rlpackaging.ca through Microsoft Graph (`mail/Mailer.ts`).
  */
@@ -92,6 +100,7 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
       Layer.mergeAll(
         RpcHandlers,
         FxRateRepo.layerLive,
+        DuePrices.live,
         QuickBooksRepo.layerLive,
         TaskNotices.layer,
         ApprovalNotices.layer,
@@ -113,6 +122,20 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
           Effect.logWarning(`Daily Bank of Canada rate not saved: ${error.message}`),
         ),
         Effect.catchCause((cause) => Effect.logError("Daily Bank of Canada fetch failed", cause)),
+        Effect.provideContext(services),
+      ),
+    );
+
+    // Prices saved ahead start on their day (docs/quoting.md, "Prices with a date to come").
+    yield* Cloudflare.Workers.cron(DUE_PRICES_CRON, () =>
+      Effect.gen(function* () {
+        const prices = yield* DuePrices;
+        const done = yield* prices.apply();
+        yield* Effect.logInfo(
+          `Prices started: ${done.books} books, ${done.increases} increases, ${done.supplierChanges} supplier price changes`,
+        );
+      }).pipe(
+        Effect.catchCause((cause) => Effect.logError("Starting prices failed", cause)),
         Effect.provideContext(services),
       ),
     );

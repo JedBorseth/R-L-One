@@ -184,13 +184,20 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       family_id requote_reason win_rating_pct item_no item_version our_ref your_ref join_type
       printed copy_hidden_quantities copy_show_delivered copy_note copy_special_instructions
       copy_approved_by ai_source_file ai_converted_at ai_confidence ai_reviewed_at
-      ai_reviewed_by pallet_size new_die_needed new_plate_needed new_plate_colours length_16ths
+      ai_reviewed_by pallet_size quote_request_id new_die_needed new_plate_needed new_plate_colours length_16ths
       width_16ths depth_16ths priced_by
     `),
     price: fields("price_overrides ai_notes pallet_price usd_sell"),
     costing: fields("results"),
     workings: fields("inputs fx_usdcad"),
     contact: fields("contact_id ship_to_address_id copy_attention"),
+  },
+  quote_requests: {
+    open: fields(`
+      id customer_code company title details due_on assigned_to closed_at closed_by close_note
+      created_by
+    `),
+    contact: fields("contact_id contact_name contact_email contact_phone"),
   },
   quote_breaks: {
     open: fields("quote_id seq quantity labour_hours"),

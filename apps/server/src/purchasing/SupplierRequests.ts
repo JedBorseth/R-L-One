@@ -37,6 +37,7 @@ const decodeState = Schema.decodeUnknownEffect(
 export interface ListSupplierRequestsInput {
   readonly supplierCode?: string;
   readonly specNo?: string;
+  readonly quoteNo?: number;
   readonly status?: SupplierRequestStatus;
   readonly includeClosed?: boolean;
 }
@@ -47,6 +48,7 @@ export interface CreateSupplierRequestInput {
   readonly description?: string;
   readonly notes?: string;
   readonly replyBy?: IsoDate;
+  readonly quoteNo?: number;
   readonly breaks?: ReadonlyArray<SupplierRequestBreakInput>;
   readonly items?: ReadonlyArray<SupplierRequestItemInput>;
 }
@@ -115,6 +117,7 @@ export class SupplierRequests extends Context.Service<
                r.supplier_code AS "supplierCode", s.name AS "supplierName",
                coalesce(s.po_email, '') AS "supplierEmail",
                sp.item_no AS "specNo", sp.customer_code AS "customerCode",
+               q.quote_no AS "quoteNo", q.reference AS "quoteReference",
                r.description, r.notes, r.reply_by::text AS "replyBy",
                coalesce((SELECT json_agg(json_build_object(
                           'seq', i.seq, 'specNo', x.item_no, 'customerCode', x.customer_code,
@@ -137,6 +140,7 @@ export class SupplierRequests extends Context.Service<
         FROM supplier_requests r
         JOIN suppliers s ON s.code = r.supplier_code
         LEFT JOIN specs sp ON sp.id = r.spec_id
+        LEFT JOIN quotes q ON q.id = r.quote_id
       `;
       const decode = (rows: ReadonlyArray<unknown>) =>
         decodeRequests(
@@ -159,6 +163,7 @@ export class SupplierRequests extends Context.Service<
                             WHERE i.request_no = r.request_no AND x.item_no = ${input.specNo})`,
               ]
             : []),
+          ...(input.quoteNo ? [sql`q.quote_no = ${input.quoteNo}`] : []),
           ...(input.status ? [sql`${sql.literal(STATUS)} = ${input.status}`] : []),
           ...(input.includeClosed || input.status
             ? []
@@ -316,6 +321,19 @@ export class SupplierRequests extends Context.Service<
               message: "The supplier is inactive",
             });
           }
+          const { quoteNo } = input;
+          const [quote] =
+            quoteNo === undefined
+              ? []
+              : yield* sql`SELECT id FROM quotes WHERE quote_no = ${quoteNo}`.pipe(
+                  Effect.flatMap(
+                    Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int }))),
+                  ),
+                  Effect.orDie,
+                );
+          if (quoteNo !== undefined && !quote) {
+            return yield* new NotFound({ entity: "Quote", key: String(quoteNo) });
+          }
           const items = yield* resolveItems(yield* itemsOf(input));
           const [row] = yield* sql`
             INSERT INTO supplier_requests ${sql.insert({
@@ -324,6 +342,7 @@ export class SupplierRequests extends Context.Service<
               description: items[0]!.description,
               notes: (input.notes ?? "").trim(),
               reply_by: input.replyBy ?? null,
+              quote_id: quote?.id ?? null,
               created_by: yield* actorId,
             })}
             RETURNING request_no AS "requestNo"

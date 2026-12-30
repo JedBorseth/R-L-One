@@ -27,6 +27,7 @@ const NUMBERED: ReadonlySet<HistoryKind> = new Set([
   "despatch",
   "invoice",
   "complaint",
+  "quoteRequest",
 ]);
 
 const Row = Schema.Struct({

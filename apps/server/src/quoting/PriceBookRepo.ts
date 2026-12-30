@@ -1,9 +1,11 @@
 import {
+  businessDate,
   InvalidState,
   NotFound,
   PriceBook,
   type PriceBookBody,
   PriceBookVersion,
+  ScheduledPriceBook,
   UnknownReference,
   type UpsertPriceBookInput,
   ValidationFailed,
@@ -19,6 +21,9 @@ import { canonical } from "../shared/canonical.ts";
  * Board price books (docs/quoting.md, "Board"): one row per supplier list, its body kept as
  * the supplier prints it. Every update and restore first copies the book's current version
  * into `board_price_book_history`, so any change can be undone.
+ *
+ * Prices saved with a date to come wait in `board_price_book_scheduled`, so nothing prices from
+ * them before their day; `applyDue` then makes them the book (`DuePrices`).
  */
 
 /** Business rules a schema cannot express; the first one broken, or null. */
@@ -60,9 +65,14 @@ export const priceBookProblem = (body: PriceBookBody): string | null => {
   return null;
 };
 
+const scheduledSelect = `
+  id, book_code AS "bookCode", effective_date::text AS "effectiveDate", currency, body, reason,
+  created_at AS "createdAt", created_by AS "createdBy", updated_at AS "updatedAt"
+`;
+
 const bookSelect = `
   code, name, supplier_code AS "supplierCode", currency, effective_date::text AS "effectiveDate",
-  body, active, updated_at AS "updatedAt", updated_by AS "updatedBy"
+  body, active, starts_on::text AS "startsOn", updated_at AS "updatedAt", updated_by AS "updatedBy"
 `;
 
 export class PriceBookRepo extends Context.Service<
@@ -81,6 +91,11 @@ export class PriceBookRepo extends Context.Service<
       versionId: number,
       actor: string | null,
     ) => Effect.Effect<PriceBook, NotFound>;
+    /** Prices waiting for their day, soonest first. */
+    readonly scheduled: (code?: string) => Effect.Effect<ReadonlyArray<ScheduledPriceBook>>;
+    readonly cancelScheduled: (id: number) => Effect.Effect<void, NotFound>;
+    /** Puts in the prices whose day is `day` or earlier; how many books changed. */
+    readonly applyDue: (day: string) => Effect.Effect<number>;
   }
 >()("rl-one/quoting/PriceBookRepo") {
   static readonly layer = Layer.effect(
@@ -89,6 +104,7 @@ export class PriceBookRepo extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const decodeBooks = decodeRows(PriceBook);
       const decodeVersions = decodeRows(PriceBookVersion);
+      const decodeScheduled = decodeRows(ScheduledPriceBook);
 
       const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
@@ -121,6 +137,56 @@ export class PriceBookRepo extends Context.Service<
                   ${reason}, ${actor})
         `.pipe(Effect.orDie);
 
+      const stale = (code: string) =>
+        new InvalidState({
+          entity: "PriceBook",
+          key: code,
+          message:
+            "Someone else saved this price book while you were editing it, so yours was not saved",
+        });
+
+      /** Keeps `input`'s prices for their day, in place of the waiting ones they were edited from. */
+      const schedule = Effect.fn("PriceBookRepo.schedule")(function* (
+        input: UpsertPriceBookInput,
+        what: { readonly effectiveDate: string; readonly currency: string },
+        actor: string | null,
+      ) {
+        const waiting = yield* decodeScheduled(sql`
+          SELECT ${sql.literal(scheduledSelect)} FROM board_price_book_scheduled
+          WHERE book_code = ${input.code} FOR UPDATE
+        `);
+        const other = waiting.find(
+          (w) => w.effectiveDate === what.effectiveDate && w.id !== input.scheduledId,
+        );
+        if (other) {
+          return yield* new InvalidState({
+            entity: "PriceBook",
+            key: input.code,
+            message: `Prices already wait for ${what.effectiveDate}: open those to change them, or pick another date`,
+          });
+        }
+        const values = {
+          effective_date: what.effectiveDate,
+          currency: what.currency,
+          body: JSON.stringify(input.body),
+          reason: input.reason?.trim() || "Price update",
+          created_by: actor,
+        };
+        if (input.scheduledId === undefined) {
+          yield* sql`
+            INSERT INTO board_price_book_scheduled ${sql.insert({
+              ...values,
+              book_code: input.code,
+            })}
+          `.pipe(Effect.orDie);
+        } else {
+          yield* sql`
+            UPDATE board_price_book_scheduled SET ${sql.update(values)}, updated_at = now()
+            WHERE id = ${input.scheduledId}
+          `.pipe(Effect.orDie);
+        }
+      });
+
       const upsert = Effect.fn("PriceBookRepo.upsert")(function* (
         input: UpsertPriceBookInput,
         actor: string | null,
@@ -146,15 +212,78 @@ export class PriceBookRepo extends Context.Service<
                 });
             }
             const existing = yield* find(input.code, true);
+            const ahead =
+              input.effectiveDate !== undefined && input.effectiveDate > businessDate()
+                ? input.effectiveDate
+                : null;
+            if (input.scheduledId !== undefined) {
+              const [edited] = yield* decodeScheduled(sql`
+                SELECT ${sql.literal(scheduledSelect)} FROM board_price_book_scheduled
+                WHERE id = ${input.scheduledId} AND book_code = ${input.code} FOR UPDATE
+              `);
+              // Put in, removed or saved by someone else since it was opened.
+              if (
+                !edited ||
+                (input.seenUpdatedAt !== undefined &&
+                  input.seenUpdatedAt.getTime() !== edited.updatedAt.getTime())
+              ) {
+                return yield* stale(input.code);
+              }
+            }
+            // A date the book already has is not ahead of anything: its own prices change, as do
+            // those of a book that has not started yet.
+            if (
+              existing &&
+              existing.startsOn == null &&
+              ahead !== null &&
+              (ahead !== existing.effectiveDate || input.scheduledId !== undefined)
+            ) {
+              if (
+                input.scheduledId === undefined &&
+                input.seenUpdatedAt !== undefined &&
+                input.seenUpdatedAt.getTime() !== existing.updatedAt.getTime()
+              ) {
+                return yield* stale(input.code);
+              }
+              yield* schedule(
+                input,
+                { effectiveDate: ahead, currency: input.currency ?? existing.currency },
+                actor,
+              );
+              const supplierCode =
+                input.supplierCode === undefined ? existing.supplierCode : input.supplierCode;
+              const active = input.active ?? existing.active;
+              if (
+                name !== existing.name ||
+                supplierCode !== existing.supplierCode ||
+                active !== existing.active
+              ) {
+                yield* sql`
+                  UPDATE board_price_books SET name = ${name}, supplier_code = ${supplierCode},
+                    active = ${active}, updated_at = now(), updated_by = ${actor}
+                  WHERE code = ${input.code}
+                `.pipe(Effect.orDie);
+              }
+              return (yield* find(input.code))!;
+            }
             if (existing) {
+              const active = input.active ?? existing.active;
+              // Still to start: on its new date, unless it is switched on or dated today by hand.
+              const startsOn = existing.startsOn != null && !active ? ahead : null;
               const next = {
                 name,
                 supplierCode:
                   input.supplierCode === undefined ? existing.supplierCode : input.supplierCode,
                 currency: input.currency ?? existing.currency,
                 effectiveDate: input.effectiveDate ?? existing.effectiveDate,
-                active: input.active ?? existing.active,
+                active: active || (existing.startsOn != null && startsOn === null),
               };
+              // Waiting prices moved to today or before: they go in now.
+              if (input.scheduledId !== undefined) {
+                yield* sql`
+                  DELETE FROM board_price_book_scheduled WHERE id = ${input.scheduledId}
+                `.pipe(Effect.orDie);
+              }
               const unchanged =
                 next.name === existing.name &&
                 next.supplierCode === existing.supplierCode &&
@@ -165,15 +294,11 @@ export class PriceBookRepo extends Context.Service<
               // Saving the same book again changes nothing and keeps no history.
               if (unchanged) return existing;
               if (
+                input.scheduledId === undefined &&
                 input.seenUpdatedAt !== undefined &&
                 input.seenUpdatedAt.getTime() !== existing.updatedAt.getTime()
               ) {
-                return yield* new InvalidState({
-                  entity: "PriceBook",
-                  key: input.code,
-                  message:
-                    "Someone else saved this price book while you were editing it, so yours was not saved",
-                });
+                return yield* stale(input.code);
               }
               yield* keepVersion(existing, input.reason?.trim() || "Updated", actor);
               yield* sql`
@@ -184,6 +309,7 @@ export class PriceBookRepo extends Context.Service<
                   effective_date = ${next.effectiveDate},
                   body = ${body}::jsonb,
                   active = ${next.active},
+                  starts_on = ${startsOn},
                   updated_at = now(),
                   updated_by = ${actor}
                 WHERE code = ${input.code}
@@ -191,11 +317,13 @@ export class PriceBookRepo extends Context.Service<
             } else {
               yield* sql`
                 INSERT INTO board_price_books
-                  (code, name, supplier_code, currency, effective_date, body, active, updated_by)
+                  (code, name, supplier_code, currency, effective_date, body, active, starts_on,
+                   updated_by)
                 VALUES (${input.code}, ${name}, ${input.supplierCode ?? null},
                         ${input.currency ?? "CAD"},
                         coalesce(${input.effectiveDate ?? null}::date, current_date),
-                        ${body}::jsonb, ${input.active ?? true}, ${actor})
+                        ${body}::jsonb, ${ahead === null && (input.active ?? true)},
+                        ${input.active === false ? null : ahead}, ${actor})
               `.pipe(Effect.orDie);
             }
             return (yield* find(input.code))!;
@@ -246,7 +374,68 @@ export class PriceBookRepo extends Context.Service<
         );
       });
 
-      return PriceBookRepo.of({ list, get, upsert, history, restore });
+      const scheduled = Effect.fn("PriceBookRepo.scheduled")(function* (code?: string) {
+        return yield* decodeScheduled(sql`
+          SELECT ${sql.literal(scheduledSelect)} FROM board_price_book_scheduled
+          WHERE ${code === undefined ? sql`true` : sql`book_code = ${code}`}
+          ORDER BY effective_date, book_code
+        `);
+      });
+
+      const cancelScheduled = Effect.fn("PriceBookRepo.cancelScheduled")(function* (id: number) {
+        const gone =
+          yield* sql`DELETE FROM board_price_book_scheduled WHERE id = ${id} RETURNING id`.pipe(
+            Effect.orDie,
+          );
+        if (gone.length === 0) {
+          return yield* new NotFound({ entity: "ScheduledPriceBook", key: String(id) });
+        }
+      });
+
+      const applyDue = Effect.fn("PriceBookRepo.applyDue")(function* (day: string) {
+        return yield* transaction(
+          Effect.gen(function* () {
+            // Taken off the waiting list first, so two runs at once never put one in twice.
+            const due = yield* decodeScheduled(sql`
+              DELETE FROM board_price_book_scheduled WHERE effective_date <= ${day}::date
+              RETURNING ${sql.literal(scheduledSelect)}
+            `);
+            const inOrder = [...due].sort((a, b) => (a.effectiveDate < b.effectiveDate ? -1 : 1));
+            for (const next of inOrder) {
+              const book = yield* find(next.bookCode, true);
+              if (!book) continue;
+              yield* keepVersion(
+                book,
+                `Before the prices of ${next.effectiveDate}: ${next.reason}`,
+                next.createdBy,
+              );
+              yield* sql`
+                UPDATE board_price_books SET
+                  effective_date = ${next.effectiveDate}, currency = ${next.currency},
+                  body = ${JSON.stringify(next.body)}::jsonb,
+                  updated_at = now(), updated_by = ${next.createdBy}
+                WHERE code = ${next.bookCode}
+              `.pipe(Effect.orDie);
+            }
+            const started = yield* sql`
+              UPDATE board_price_books SET active = true, starts_on = NULL, updated_at = now()
+              WHERE starts_on <= ${day}::date RETURNING code
+            `.pipe(Effect.orDie);
+            return due.length + started.length;
+          }),
+        );
+      });
+
+      return PriceBookRepo.of({
+        list,
+        get,
+        upsert,
+        history,
+        restore,
+        scheduled,
+        cancelScheduled,
+        applyDue,
+      });
     }),
   );
 }

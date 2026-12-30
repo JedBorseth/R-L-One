@@ -62,7 +62,7 @@ export const excerptOf = (body: string): string => {
   return line.length <= EXCERPT_LENGTH ? line : `${line.slice(0, EXCERPT_LENGTH - 1).trimEnd()}…`;
 };
 
-const titleOf = (n: Pick<NewNotification, "kind" | "actorName" | "recordLabel">) => {
+const titleOf = (n: Pick<NewNotification, "kind" | "actorName" | "recordKind" | "recordLabel">) => {
   switch (n.kind) {
     case "mention":
       return `${n.actorName} mentioned you on ${n.recordLabel}`;
@@ -72,7 +72,9 @@ const titleOf = (n: Pick<NewNotification, "kind" | "actorName" | "recordLabel">)
     case "change":
       return `${n.actorName} updated ${n.recordLabel}`;
     case "assigned":
-      return `${n.actorName} gave you a follow-up on ${n.recordLabel}`;
+      return n.recordKind === "quoteRequest"
+        ? `${n.actorName} gave you ${n.recordLabel}`
+        : `${n.actorName} gave you a follow-up on ${n.recordLabel}`;
     case "due":
       return `Follow-up due: ${n.recordLabel}`;
     case "problem":

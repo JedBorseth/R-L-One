@@ -82,16 +82,20 @@
         "upsertPriceBook",
         "addBoard",
         "listPriceBookHistory",
-        "restorePriceBook"
+        "restorePriceBook",
+        "listScheduledPriceBooks",
+        "cancelScheduledPriceBook",
+        "priceBookImpact"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/board-prices.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/board-prices.spec.ts",
-        "apps/e2e/tests/quote-custom-board.spec.ts"
+        "apps/e2e/tests/quote-custom-board.spec.ts",
+        "apps/e2e/tests/price-dates.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). Board prices are kept as supplier price books (docs/departures.md)."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). Board prices are kept as supplier price books (docs/departures.md). A book saved with a date to come waits and becomes the book on that day, and its Margins tab lists the items and open quotes a price change takes under a target margin (docs/quoting.md)."
     },
     "PCKm007": {
       "area": "stock",
@@ -2683,7 +2687,11 @@
         "latestFxRate",
         "refreshFxRate",
         "countItemPalletCharges",
-        "applyItemPalletCharge"
+        "applyItemPalletCharge",
+        "createQuoteRequest",
+        "updateQuoteRequest",
+        "pageQuoteRequests",
+        "getQuoteRequest"
       ],
       "screens": [
         "apps/web/src/routes/_staff/quotes/index.tsx",
@@ -2691,7 +2699,9 @@
         "apps/web/src/routes/_staff/quotes/$quoteNo.tsx",
         "apps/web/src/routes/_staff/quotes/$quoteNo_.print.tsx",
         "apps/web/src/routes/_staff/setup/quoting-rates.tsx",
-        "apps/web/src/routes/_staff/quotes/print.tsx"
+        "apps/web/src/routes/_staff/quotes/print.tsx",
+        "apps/web/src/routes/_staff/quote-requests/index.tsx",
+        "apps/web/src/routes/_staff/quote-requests/$requestNo.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/quotes.spec.ts",
@@ -2722,7 +2732,8 @@
         "apps/e2e/tests/quote-laminated.spec.ts",
         "apps/e2e/tests/quote-customer-copy.spec.ts",
         "apps/e2e/tests/quote-history.spec.ts",
-        "apps/e2e/tests/quote-email.spec.ts"
+        "apps/e2e/tests/quote-email.spec.ts",
+        "apps/e2e/tests/quote-requests.spec.ts"
       ],
       "gaps": [
         "A quotation can be printed only from a quote: an item with approved prices but no quote of its own (brought over from the old system, entered on the Items screen, or a house stock item) cannot be printed as a quotation, as PCKp004 does for any of a customer's specs; staff key it again as a new quote."
@@ -2843,13 +2854,14 @@
         "apps/web/src/routes/_staff/purchasing/supplier-requests/$requestNo.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/po-documents.spec.ts"
+        "apps/e2e/tests/po-documents.spec.ts",
+        "apps/e2e/tests/quote-requests.spec.ts"
       ],
       "gaps": [
         "RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent.",
         "An item's page does not list the supplier quote requests that ask for it; they are found with the Item no. filter on the request list."
       ],
-      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply. The request list filters by item number: it finds the open requests that ask for the item, wherever it is on a kit list (replied and cancelled ones with the tick)."
+      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply. The request list filters by item number: it finds the open requests that ask for the item, wherever it is on a kit list (replied and cancelled ones with the tick). The Quoting role can ask too, for one of its quotes, and \"Use these prices\" puts a board price from the reply on the quote or the board list."
     },
     "PCKp007": {
       "area": "production",
@@ -3717,7 +3729,8 @@
         "deletePriceIncrease",
         "priceIncreaseImpact",
         "applyPriceIncrease",
-        "undoPriceIncrease"
+        "undoPriceIncrease",
+        "priceBookImpact"
       ],
       "screens": [
         "apps/web/src/routes/_staff/price-increases/index.tsx",
@@ -3740,18 +3753,20 @@
         "previewSupplierPriceChange",
         "applySupplierPriceChange",
         "listSupplierPriceChanges",
-        "listSupplierPriceHistory"
+        "listSupplierPriceHistory",
+        "cancelSupplierPriceChange"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/supplier-prices.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/price-changes.spec.ts"
+        "apps/e2e/tests/price-changes.spec.ts",
+        "apps/e2e/tests/price-dates.spec.ts"
       ],
       "gaps": [
         "The prices a supplier charges for bought-in and stocked products cannot be raised by a % together: RL One keeps them per supplier and part (the supplier's Product prices tab) and changes them one at a time, and Supplier price changes moves board grades only."
       ],
-      "notes": "Built on the user's word (2026-12-15: the programs left for later are built now). Changes a supplier's purchase prices (its supplier materials' area bands) by a % or an amount per MSF over the grades matching a text (the RPC can also limit it to a flute, which the screen does not offer), with rounding, previewed first and kept with each material's old and new bands. RL One's specs carry no bought-in supplier price, and supplier material prices do not cost specs, so Recalc Sell Price, Raise Spec Version and Set as Unapproved have no counterpart (docs/departures.md, \"Bulk price changes and recosts\")."
+      "notes": "Built on the user's word (2026-12-15: the programs left for later are built now). Changes a supplier's purchase prices (its supplier materials' area bands) by a % or an amount per MSF over the grades matching a text (the RPC can also limit it to a flute, which the screen does not offer), with rounding, previewed first and kept with each material's old and new bands. RL One's specs carry no bought-in supplier price, and supplier material prices do not cost specs, so Recalc Sell Price, Raise Spec Version and Set as Unapproved have no counterpart (docs/departures.md, \"Bulk price changes and recosts\"). A change can be dated ahead: it waits, and is worked out from the prices of its day."
     },
     "PCKm009": {
       "area": "estimating",
@@ -3798,12 +3813,13 @@
         "apps/web/src/routes/_staff/price-increases/$id_.letters.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/price-increases.spec.ts"
+        "apps/e2e/tests/price-increases.spec.ts",
+        "apps/e2e/tests/price-dates.spec.ts"
       ],
       "gaps": [
         "The customer list on a price increase does not show when each customer's prices were last updated (the old Last Updated column), so who is due an increase has to be looked up in the past increases one by one."
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A customer increase is drafted, approved and takes effect on its effective date: orders dated before it keep the old prices; a printable letter per customer lists their prices before and after; open order lines can be rolled back to the old price as an exception, recorded on the line (go-live questionnaire Q7, 2026-12-14). An increase changes the prices of approved and live spec versions in place and raises no new version, on the owner's word (go-live questionnaire Q1 and Q5, 2026-12-14; docs/departures.md). A customer increase can be recorded only (`recordOnly`), for one the prices already include such as an increase from before RL One: it changes no price and sends no letter, but counts in the increases since a quote or an item's last order."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A customer increase is drafted, approved and takes effect on its effective date: orders dated before it keep the old prices; a printable letter per customer lists their prices before and after; open order lines can be rolled back to the old price as an exception, recorded on the line (go-live questionnaire Q7, 2026-12-14). An increase changes the prices of approved and live spec versions in place and raises no new version, on the owner's word (go-live questionnaire Q1 and Q5, 2026-12-14; docs/departures.md). A customer increase can be recorded only (`recordOnly`), for one the prices already include such as an increase from before RL One: it changes no price and sends no letter, but counts in the increases since a quote or an item's last order. Single items and board grades can be left out of a customer increase."
     },
     "PCKs004": {
       "area": "estimating",

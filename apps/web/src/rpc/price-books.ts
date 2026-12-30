@@ -1,3 +1,4 @@
+import type { PriceBookImpactInput } from "@rl-one/domain";
 import { estimatingKey } from "@/rpc/estimating";
 import { quotingSetupKey } from "@/rpc/quoting-setup";
 import { RlOneClient } from "@/rpc-client";
@@ -20,6 +21,20 @@ export const priceBooksAtom = RlOneClient.query(
 /** A book's earlier versions, newest first. */
 export const priceBookHistoryAtom = (code: string) =>
   RlOneClient.query("listPriceBookHistory", { code }, { reactivityKeys: [priceBookKey(code)] });
+
+/** Prices of every book waiting for their day (`ScheduledPriceBook`). */
+export const scheduledPriceBooksAtom = RlOneClient.query(
+  "listScheduledPriceBooks",
+  {},
+  { reactivityKeys: [priceBooksKey] },
+);
+export const cancelScheduledPriceBookAtom = RlOneClient.mutation("cancelScheduledPriceBook");
+
+/** The items and open quotes a price change leaves short on margin. */
+export const priceBookImpactAtom = (input: PriceBookImpactInput) =>
+  RlOneClient.query("priceBookImpact", input, {
+    reactivityKeys: [priceBooksKey, priceBookKey(input.code)],
+  });
 
 export const upsertPriceBookAtom = RlOneClient.mutation("upsertPriceBook");
 

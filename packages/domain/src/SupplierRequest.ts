@@ -68,6 +68,9 @@ export class SupplierRequest extends Schema.Class<SupplierRequest>("SupplierRequ
   /** The first item's number; `null` for one described in words only. */
   specNo: Schema.NullOr(ItemNo),
   customerCode: Schema.NullOr(Schema.String),
+  /** The quote the prices are for, if any, and its reference. */
+  quoteNo: Schema.NullOr(PositiveInt),
+  quoteReference: Schema.NullOr(Schema.String),
   /** The first item's description. */
   description: Schema.String,
   notes: Schema.String,
@@ -120,6 +123,8 @@ const Items = Schema.Array(SupplierRequestItemInput).pipe(
 const listSupplierRequestsFilters = {
   supplierCode: Schema.optionalKey(AccountCode),
   specNo: Schema.optionalKey(ItemNo),
+  /** Only those asked for this quote. */
+  quoteNo: Schema.optionalKey(PositiveInt),
   status: Schema.optionalKey(SupplierRequestStatus),
   includeClosed: Schema.optionalKey(Schema.Boolean),
 };
@@ -152,6 +157,8 @@ export class SupplierRequestRpcs extends RpcGroup.make(
       description: Schema.optionalKey(Schema.String),
       notes: Schema.optionalKey(Schema.String),
       replyBy: Schema.optionalKey(IsoDate),
+      /** The quote the prices are for. */
+      quoteNo: Schema.optionalKey(PositiveInt),
       breaks: Schema.optionalKey(Breaks),
       items: Schema.optionalKey(Items),
     },

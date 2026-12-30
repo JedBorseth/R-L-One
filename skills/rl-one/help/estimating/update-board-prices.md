@@ -28,6 +28,25 @@ costing use it. Needs `setup.edit` (Manager, Admin).
 
 Typing instead of pasting works the same way: change the cells on **Base prices** and save.
 
+## Prices that start later
+
+Give the new list a date after today (**New effective date** when you paste, or **Effective date**
+under **Supplier details and notes**) and save. The book keeps today's prices until then, and quotes
+use the new ones from that day by themselves.
+
+- The book shows **Prices waiting for their date**. **Open and edit** shows them in place of
+  today's, to change or to move to another date; **Remove** drops them.
+- Moving them to today or earlier puts them in now.
+- A new book dated ahead reads **Starts** and its date, and is not used until then.
+
+## Which items and quotes it hurts
+
+On the book, the **Margins** tab lists the items and open quotes whose margin falls under a target
+because of the last price change, or, while you have waiting prices open, because of those. Each is
+costed at both prices and shown at its worst quantity, at the price it sells at now. The target
+starts at the margin quotes must reach; type another in **Margin under**, or empty the box to see
+every margin that falls. Needs `costs.view` and `prices.view`.
+
 ## A new supplier
 
 1. Click **New book**.

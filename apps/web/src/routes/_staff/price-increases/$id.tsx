@@ -36,6 +36,7 @@ import {
   pctText,
   roundingOptions,
 } from "@/components/quotes/increases/increase-meta";
+import { MarginImpact } from "@/components/quotes/price-books/margin-impact";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
@@ -135,6 +136,8 @@ function AppliedNote({ increase }: { readonly increase: PriceIncrease }) {
           (increase.inEffect
             ? ` · in effect since ${formatDate(increase.effectiveDate)}`
             : ` · takes effect ${formatDate(increase.effectiveDate)}; orders dated before then keep the old prices`)}
+      {increase.bookPending &&
+        ` · the book keeps its prices until ${formatDate(increase.effectiveDate)}`}
     </span>
   );
 }
@@ -174,7 +177,7 @@ function SupplierIncrease({ increase }: { readonly increase: PriceIncrease }) {
   const [action, setAction] = useState<IncreaseAction | null>(null);
   const [editing, setEditing] = useState(false);
   const afterAction = useAfterAction();
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
   // Price books are supplier prices: users without `costs.view` see just the book's code.
   const books = useAtomValue(queryIf(canCall("listPriceBooks"), () => priceBooksForIncreasesAtom));
   const book = AsyncResult.isSuccess(books)
@@ -251,6 +254,19 @@ function SupplierIncrease({ increase }: { readonly increase: PriceIncrease }) {
         </dl>
       </Panel>
       <ImpactPanel increase={increase} />
+      {canCall("priceBookImpact") &&
+        can("prices.view") &&
+        increase.bookCode !== null &&
+        !increase.recordOnly && (
+          <MarginImpact
+            input={{ code: increase.bookCode, increaseId: increase.id }}
+            description={
+              draft || increase.bookPending
+                ? "Items and open quotes whose margin falls when this increase is in the book, at the prices they sell at now."
+                : "Items and open quotes whose margin fell with this increase, at the prices they sell at now."
+            }
+          />
+        )}
       <SupplierIncreaseDialog open={editing} onOpenChange={setEditing} increase={increase} />
       <IncreaseActionDialog
         increase={increase}
@@ -316,6 +332,8 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
         raisedBefore: draft.raisedBefore as IsoDate | null,
         includeProspects: draft.includeProspects,
         recordOnly: draft.recordOnly,
+        excludeItems: [...draft.excludeItems],
+        excludeGrades: [...draft.excludeGrades],
         customers: draft.customers.map((c) => ({
           customerCode: c.customerCode,
           pct: c.pct,

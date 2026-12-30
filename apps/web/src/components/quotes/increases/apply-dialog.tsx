@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { describeExit } from "@/lib/errors";
-import { formatInteger } from "@/lib/format";
+import { formatInteger, todayIso } from "@/lib/format";
 import {
   applyPriceIncreaseMutation,
   deletePriceIncreaseMutation,
@@ -32,6 +32,9 @@ import {
   pctText,
   roundingOptions,
 } from "./increase-meta";
+
+/** Dated after today: the book keeps its prices until then. */
+const ahead = (increase: PriceIncrease) => increase.effectiveDate > todayIso();
 
 export type IncreaseAction = "apply" | "undo" | "delete";
 
@@ -86,7 +89,9 @@ export function IncreaseActionDialog({
             ? "Increase recorded"
             : increase.kind === "customer"
               ? `Price increase approved; it takes effect ${longDate(increase.effectiveDate)}`
-              : "Price increase applied"
+              : ahead(increase)
+                ? `Price increase set; the book changes ${longDate(increase.effectiveDate)}`
+                : "Price increase applied"
           : action === "undo"
             ? "Price increase undone; it is a draft again"
             : "Draft deleted",
@@ -193,7 +198,9 @@ function SupplierApplyText({ increase }: { readonly increase: PriceIncrease }) {
           ? `Set-up charges go up ${pct} too.`
           : "Set-up charges stay as they are.",
         "Percentage surcharges stay as they are.",
-        `The book's effective date becomes ${longDate(increase.effectiveDate)}. New quotes and recalculations price from the new list right away; saved quotes keep their prices.`,
+        ahead(increase)
+          ? `The book keeps its prices until ${longDate(increase.effectiveDate)}. Quotes price from the new list from that day; saved quotes keep their prices.`
+          : `The book's effective date becomes ${longDate(increase.effectiveDate)}. New quotes and recalculations price from the new list right away; saved quotes keep their prices.`,
         "The previous prices are kept in the book's history, so you can undo it until the book is changed again.",
       ]}
     />
@@ -243,11 +250,16 @@ function UndoText({ increase }: { readonly increase: PriceIncrease }) {
         items={
           increase.recordOnly
             ? ["The record goes back to a draft. No price changes."]
-            : [
-                "The price book goes back to exactly the prices and effective date it had before this increase.",
-                "Refused if the book has been changed since; restore an earlier version from its history instead.",
-                "The increase goes back to a draft.",
-              ]
+            : increase.bookPending
+              ? [
+                  "The price book has not changed yet, and now it won't.",
+                  "The increase goes back to a draft.",
+                ]
+              : [
+                  "The price book goes back to exactly the prices and effective date it had before this increase.",
+                  "Refused if the book has been changed since; restore an earlier version from its history instead.",
+                  "The increase goes back to a draft.",
+                ]
         }
       />
     );

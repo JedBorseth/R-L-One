@@ -54,7 +54,11 @@ const headline = (n: Notification) => {
     case "change":
       return { who, what: "updated", where: n.recordLabel };
     case "assigned":
-      return { who, what: "gave you a follow-up on", where: n.recordLabel };
+      return {
+        who,
+        what: n.recordKind === "quoteRequest" ? "gave you" : "gave you a follow-up on",
+        where: n.recordLabel,
+      };
     case "due":
       return { who: "Follow-up due", what: "on", where: n.recordLabel };
     case "problem":

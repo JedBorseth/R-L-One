@@ -496,7 +496,7 @@ export function CustomerPicker({
 }
 
 /** One of the customer's contacts, or none. */
-function ContactSelect({
+export function ContactSelect({
   customerCode,
   value,
   onChange,

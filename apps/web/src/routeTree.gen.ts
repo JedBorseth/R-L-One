@@ -87,6 +87,8 @@ import { Route as StaffPurchasingBoardOrdersRouteImport } from './routes/_staff/
 import { Route as StaffPurchasingChaseRouteImport } from './routes/_staff/purchasing/chase'
 import { Route as StaffPurchasingDeleteBoardOrdersRouteImport } from './routes/_staff/purchasing/delete-board-orders'
 import { Route as StaffPurchasingPrintRouteImport } from './routes/_staff/purchasing/print'
+import { Route as StaffQuoteRequestsIndexRouteImport } from './routes/_staff/quote-requests/index'
+import { Route as StaffQuoteRequestsRequestNoRouteImport } from './routes/_staff/quote-requests/$requestNo'
 import { Route as StaffQuotesIndexRouteImport } from './routes/_staff/quotes/index'
 import { Route as StaffQuotesQuoteNoRouteImport } from './routes/_staff/quotes/$quoteNo'
 import { Route as StaffQuotesNewRouteImport } from './routes/_staff/quotes/new'
@@ -600,6 +602,17 @@ const StaffPurchasingPrintRoute = StaffPurchasingPrintRouteImport.update({
   path: '/purchasing/print',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffQuoteRequestsIndexRoute = StaffQuoteRequestsIndexRouteImport.update({
+  id: '/quote-requests/',
+  path: '/quote-requests/',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffQuoteRequestsRequestNoRoute =
+  StaffQuoteRequestsRequestNoRouteImport.update({
+    id: '/quote-requests/$requestNo',
+    path: '/quote-requests/$requestNo',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const StaffQuotesIndexRoute = StaffQuotesIndexRouteImport.update({
   id: '/quotes/',
   path: '/quotes/',
@@ -1257,6 +1270,7 @@ export interface FileRoutesByFullPath {
   '/purchasing/chase': typeof StaffPurchasingChaseRoute
   '/purchasing/delete-board-orders': typeof StaffPurchasingDeleteBoardOrdersRoute
   '/purchasing/print': typeof StaffPurchasingPrintRoute
+  '/quote-requests/$requestNo': typeof StaffQuoteRequestsRequestNoRoute
   '/quotes/$quoteNo': typeof StaffQuotesQuoteNoRoute
   '/quotes/new': typeof StaffQuotesNewRoute
   '/quotes/print': typeof StaffQuotesPrintRoute
@@ -1347,6 +1361,7 @@ export interface FileRoutesByFullPath {
   '/production/': typeof StaffProductionIndexRoute
   '/purchase-orders/': typeof StaffPurchaseOrdersIndexRoute
   '/purchasing/': typeof StaffPurchasingIndexRoute
+  '/quote-requests/': typeof StaffQuoteRequestsIndexRoute
   '/quotes/': typeof StaffQuotesIndexRoute
   '/returns/': typeof StaffReturnsIndexRoute
   '/specs/': typeof StaffSpecsIndexRoute
@@ -1446,6 +1461,7 @@ export interface FileRoutesByTo {
   '/purchasing/chase': typeof StaffPurchasingChaseRoute
   '/purchasing/delete-board-orders': typeof StaffPurchasingDeleteBoardOrdersRoute
   '/purchasing/print': typeof StaffPurchasingPrintRoute
+  '/quote-requests/$requestNo': typeof StaffQuoteRequestsRequestNoRoute
   '/quotes/$quoteNo': typeof StaffQuotesQuoteNoRoute
   '/quotes/new': typeof StaffQuotesNewRoute
   '/quotes/print': typeof StaffQuotesPrintRoute
@@ -1536,6 +1552,7 @@ export interface FileRoutesByTo {
   '/production': typeof StaffProductionIndexRoute
   '/purchase-orders': typeof StaffPurchaseOrdersIndexRoute
   '/purchasing': typeof StaffPurchasingIndexRoute
+  '/quote-requests': typeof StaffQuoteRequestsIndexRoute
   '/quotes': typeof StaffQuotesIndexRoute
   '/returns': typeof StaffReturnsIndexRoute
   '/specs': typeof StaffSpecsIndexRoute
@@ -1637,6 +1654,7 @@ export interface FileRoutesById {
   '/_staff/purchasing/chase': typeof StaffPurchasingChaseRoute
   '/_staff/purchasing/delete-board-orders': typeof StaffPurchasingDeleteBoardOrdersRoute
   '/_staff/purchasing/print': typeof StaffPurchasingPrintRoute
+  '/_staff/quote-requests/$requestNo': typeof StaffQuoteRequestsRequestNoRoute
   '/_staff/quotes/$quoteNo': typeof StaffQuotesQuoteNoRoute
   '/_staff/quotes/new': typeof StaffQuotesNewRoute
   '/_staff/quotes/print': typeof StaffQuotesPrintRoute
@@ -1727,6 +1745,7 @@ export interface FileRoutesById {
   '/_staff/production/': typeof StaffProductionIndexRoute
   '/_staff/purchase-orders/': typeof StaffPurchaseOrdersIndexRoute
   '/_staff/purchasing/': typeof StaffPurchasingIndexRoute
+  '/_staff/quote-requests/': typeof StaffQuoteRequestsIndexRoute
   '/_staff/quotes/': typeof StaffQuotesIndexRoute
   '/_staff/returns/': typeof StaffReturnsIndexRoute
   '/_staff/specs/': typeof StaffSpecsIndexRoute
@@ -1828,6 +1847,7 @@ export interface FileRouteTypes {
     | '/purchasing/chase'
     | '/purchasing/delete-board-orders'
     | '/purchasing/print'
+    | '/quote-requests/$requestNo'
     | '/quotes/$quoteNo'
     | '/quotes/new'
     | '/quotes/print'
@@ -1918,6 +1938,7 @@ export interface FileRouteTypes {
     | '/production/'
     | '/purchase-orders/'
     | '/purchasing/'
+    | '/quote-requests/'
     | '/quotes/'
     | '/returns/'
     | '/specs/'
@@ -2017,6 +2038,7 @@ export interface FileRouteTypes {
     | '/purchasing/chase'
     | '/purchasing/delete-board-orders'
     | '/purchasing/print'
+    | '/quote-requests/$requestNo'
     | '/quotes/$quoteNo'
     | '/quotes/new'
     | '/quotes/print'
@@ -2107,6 +2129,7 @@ export interface FileRouteTypes {
     | '/production'
     | '/purchase-orders'
     | '/purchasing'
+    | '/quote-requests'
     | '/quotes'
     | '/returns'
     | '/specs'
@@ -2207,6 +2230,7 @@ export interface FileRouteTypes {
     | '/_staff/purchasing/chase'
     | '/_staff/purchasing/delete-board-orders'
     | '/_staff/purchasing/print'
+    | '/_staff/quote-requests/$requestNo'
     | '/_staff/quotes/$quoteNo'
     | '/_staff/quotes/new'
     | '/_staff/quotes/print'
@@ -2297,6 +2321,7 @@ export interface FileRouteTypes {
     | '/_staff/production/'
     | '/_staff/purchase-orders/'
     | '/_staff/purchasing/'
+    | '/_staff/quote-requests/'
     | '/_staff/quotes/'
     | '/_staff/returns/'
     | '/_staff/specs/'
@@ -2896,6 +2921,20 @@ declare module '@tanstack/react-router' {
       path: '/purchasing/print'
       fullPath: '/purchasing/print'
       preLoaderRoute: typeof StaffPurchasingPrintRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/quote-requests/': {
+      id: '/_staff/quote-requests/'
+      path: '/quote-requests'
+      fullPath: '/quote-requests/'
+      preLoaderRoute: typeof StaffQuoteRequestsIndexRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/quote-requests/$requestNo': {
+      id: '/_staff/quote-requests/$requestNo'
+      path: '/quote-requests/$requestNo'
+      fullPath: '/quote-requests/$requestNo'
+      preLoaderRoute: typeof StaffQuoteRequestsRequestNoRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/quotes/': {
@@ -3724,6 +3763,7 @@ interface StaffRouteChildren {
   StaffPurchasingChaseRoute: typeof StaffPurchasingChaseRoute
   StaffPurchasingDeleteBoardOrdersRoute: typeof StaffPurchasingDeleteBoardOrdersRoute
   StaffPurchasingPrintRoute: typeof StaffPurchasingPrintRoute
+  StaffQuoteRequestsRequestNoRoute: typeof StaffQuoteRequestsRequestNoRoute
   StaffQuotesQuoteNoRoute: typeof StaffQuotesQuoteNoRoute
   StaffQuotesNewRoute: typeof StaffQuotesNewRoute
   StaffQuotesPrintRoute: typeof StaffQuotesPrintRoute
@@ -3812,6 +3852,7 @@ interface StaffRouteChildren {
   StaffProductionIndexRoute: typeof StaffProductionIndexRoute
   StaffPurchaseOrdersIndexRoute: typeof StaffPurchaseOrdersIndexRoute
   StaffPurchasingIndexRoute: typeof StaffPurchasingIndexRoute
+  StaffQuoteRequestsIndexRoute: typeof StaffQuoteRequestsIndexRoute
   StaffQuotesIndexRoute: typeof StaffQuotesIndexRoute
   StaffReturnsIndexRoute: typeof StaffReturnsIndexRoute
   StaffSpecsIndexRoute: typeof StaffSpecsIndexRoute
@@ -3901,6 +3942,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffPurchasingChaseRoute: StaffPurchasingChaseRoute,
   StaffPurchasingDeleteBoardOrdersRoute: StaffPurchasingDeleteBoardOrdersRoute,
   StaffPurchasingPrintRoute: StaffPurchasingPrintRoute,
+  StaffQuoteRequestsRequestNoRoute: StaffQuoteRequestsRequestNoRoute,
   StaffQuotesQuoteNoRoute: StaffQuotesQuoteNoRoute,
   StaffQuotesNewRoute: StaffQuotesNewRoute,
   StaffQuotesPrintRoute: StaffQuotesPrintRoute,
@@ -3997,6 +4039,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffProductionIndexRoute: StaffProductionIndexRoute,
   StaffPurchaseOrdersIndexRoute: StaffPurchaseOrdersIndexRoute,
   StaffPurchasingIndexRoute: StaffPurchasingIndexRoute,
+  StaffQuoteRequestsIndexRoute: StaffQuoteRequestsIndexRoute,
   StaffQuotesIndexRoute: StaffQuotesIndexRoute,
   StaffReturnsIndexRoute: StaffReturnsIndexRoute,
   StaffSpecsIndexRoute: StaffSpecsIndexRoute,

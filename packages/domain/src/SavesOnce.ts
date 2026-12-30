@@ -58,6 +58,7 @@ export const SAVES_ONCE = [
   "createPart",
   "createPurchaseOrder",
   "createQuote",
+  "createQuoteRequest",
   "createSpec",
   "createSpecSample",
   "createStatusLink",

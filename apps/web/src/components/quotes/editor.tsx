@@ -26,6 +26,7 @@ import {
   SaveIcon,
   SendIcon,
   Trash2Icon,
+  TruckIcon,
   UndoIcon,
   XIcon,
 } from "lucide-react";
@@ -877,6 +878,18 @@ export function QuoteEditor({
                     <QuoteCustomer quote={saved} />
                   </>
                 )}
+                {saved.quoteRequestNo !== null && access.canCall("getQuoteRequest") && (
+                  <>
+                    {" · "}
+                    <Link
+                      to="/quote-requests/$requestNo"
+                      params={{ requestNo: String(saved.quoteRequestNo) }}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      Quote request {saved.quoteRequestNo}
+                    </Link>
+                  </>
+                )}
               </span>
             </p>
           </div>
@@ -1208,6 +1221,7 @@ function EditorActions({
     quote.sentAt === null &&
     quote.specNo === null;
   const canDuplicate = access.canCall("duplicateQuote");
+  const canAsk = access.canCall("createSupplierRequest");
   const canPrint = access.can("prices.view");
   const working = busy !== null;
   return (
@@ -1275,7 +1289,7 @@ function EditorActions({
           Print
         </ActionButton>
       )}
-      {(canDuplicate || (canSend && s === "sent") || canDelete) && (
+      {(canDuplicate || canAsk || (canSend && s === "sent") || canDelete) && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="icon-sm" aria-label="More actions" disabled={working}>
@@ -1301,9 +1315,17 @@ function EditorActions({
                 Log another send
               </DropdownMenuItem>
             )}
+            {canAsk && (
+              <DropdownMenuItem asChild>
+                <Link to="/purchasing/supplier-requests" search={{ quote: quote.quoteNo }}>
+                  <TruckIcon />
+                  Ask a supplier for prices
+                </Link>
+              </DropdownMenuItem>
+            )}
             {canDelete && (
               <>
-                {canDuplicate && <DropdownMenuSeparator />}
+                {(canDuplicate || canAsk) && <DropdownMenuSeparator />}
                 <DropdownMenuItem variant="destructive" disabled={locked} onSelect={onDelete}>
                   <Trash2Icon />
                   Delete draft

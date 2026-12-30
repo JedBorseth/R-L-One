@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
+  IsoDate,
   PriceIncreaseRounding,
   SupplierPriceBandValue,
   SupplierPriceChangeMethod,
@@ -24,10 +25,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { dateTime, price, qty, text } from "@/lib/format";
+import { dateTime, formatDate, price, qty, text, todayIso } from "@/lib/format";
 import { number, searchParams } from "@/lib/search-params";
 import {
   applySupplierPriceChangeMutation,
+  cancelSupplierPriceChangeMutation,
   previewSupplierPriceChangeLookup,
   supplierPriceChangesAtom,
   supplierPriceHistoryAtom,
@@ -90,10 +92,13 @@ function ChangeForm() {
   const [value, setValue] = useState("");
   const [rounding, setRounding] = useState<PriceIncreaseRounding>("none");
   const [gradeFilter, setGradeFilter] = useState("");
+  const [startsOn, setStartsOn] = useState("");
   const [reason, setReason] = useState("");
   const [preview, setPreview] = useState<SupplierPriceChangePreview | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const waits = startsOn > todayIso();
 
   const changed = () => {
     setPreview(null);
@@ -142,7 +147,7 @@ function ChangeForm() {
     }
     setPreview(fresh.value);
     setError(
-      "These prices have changed since your preview, so nothing was changed now. Your change may already have gone on, or a colleague made one: look at Past changes. The preview now starts from today's prices.",
+      "These prices have changed since your preview, so nothing was changed now. Your change may already have gone on, or a colleague made one: look at Changes below. The preview now starts from today's prices.",
     );
   };
 
@@ -162,6 +167,7 @@ function ChangeForm() {
       payload: {
         ...payload,
         reason: reason.trim(),
+        ...(startsOn === "" ? {} : { effectiveDate: startsOn as IsoDate }),
         seen: (preview?.lines ?? []).map(({ supplierMaterialId, oldBands }) => ({
           supplierMaterialId,
           oldBands,
@@ -183,10 +189,13 @@ function ChangeForm() {
       return;
     }
     toast.success(
-      `Changed ${exit.value.materials} grade${exit.value.materials === 1 ? "" : "s"} for ${exit.value.supplierName}`,
+      exit.value.appliedAt === null
+        ? `The change for ${exit.value.supplierName} waits for ${formatDate(exit.value.effectiveDate)}`
+        : `Changed ${exit.value.materials} grade${exit.value.materials === 1 ? "" : "s"} for ${exit.value.supplierName}`,
     );
     setPreview(null);
     setReason("");
+    setStartsOn("");
     setValue("");
     void navigate({ search: (prev) => ({ ...prev, change: exit.value.id }), replace: true });
   };
@@ -294,9 +303,25 @@ function ChangeForm() {
                     onChange={(e) => setReason(e.target.value)}
                   />
                 </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="price-change-starts">Starts on</Label>
+                  <Input
+                    id="price-change-starts"
+                    type="date"
+                    min={todayIso()}
+                    value={startsOn}
+                    title="Blank: now"
+                    onChange={(e) => setStartsOn(e.target.value)}
+                  />
+                </div>
                 <Button variant="destructive" disabled={pending} onClick={() => void runApply()}>
-                  {pending ? "Changing…" : "Apply change"}
+                  {pending ? "Changing…" : waits ? "Set change" : "Apply change"}
                 </Button>
+                <p className="text-muted-foreground w-full text-xs">
+                  {waits
+                    ? `Today's prices stay until ${formatDate(startsOn)}. The change is worked out again on that day, from the prices then.`
+                    : "Leave Starts on blank to change the prices now."}
+                </p>
               </div>
             )}
           </div>
@@ -311,15 +336,39 @@ function ChangeForm() {
   );
 }
 
+/** Takes back a change that has not started. */
+function CancelChange({ id, name }: { readonly id: number; readonly name: string }) {
+  const cancel = useAtomSet(cancelSupplierPriceChangeMutation, { mode: "promiseExit" });
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        const exit = await cancel({ payload: { id }, reactivityKeys: supplierPriceKeys });
+        setBusy(false);
+        if (Exit.isSuccess(exit)) toast.success(`The change for ${name} won't happen`);
+        else toast.error(describeExit(exit) ?? "The server did not answer.");
+      }}
+    >
+      Cancel
+    </Button>
+  );
+}
+
 function PastChanges() {
   const navigate = Route.useNavigate();
+  const mayCancel = useAccess().canCall("cancelSupplierPriceChange");
   return (
-    <Section title="Past changes">
+    <Section title="Changes">
       <QueryView atom={supplierPriceChangesAtom}>
         {(changes) => (
           // The last 200 come: with more there may be, a sort would leave some out.
           <MoreRowsToCome value={changes.length >= 200}>
             <DataTable
+              label="Changes"
               rows={changes}
               rowKey={(c) => c.id}
               empty="No supplier price changes yet."
@@ -328,6 +377,23 @@ function PastChanges() {
                   header: "When",
                   cell: (c) => dateTime(c.createdAt),
                   sort: (c) => c.createdAt.getTime(),
+                },
+                {
+                  header: "Starts on",
+                  cell: (c) => (
+                    <span>
+                      {formatDate(c.effectiveDate)}
+                      {c.appliedAt === null && c.problem === "" && (
+                        <span className="text-muted-foreground"> (waiting)</span>
+                      )}
+                      {c.problem !== "" && (
+                        <span className="text-critical-ink block text-xs">
+                          Not made: {c.problem}
+                        </span>
+                      )}
+                    </span>
+                  ),
+                  sort: (c) => c.effectiveDate,
                 },
                 {
                   header: "Supplier",
@@ -373,17 +439,20 @@ function PastChanges() {
                 },
                 {
                   header: "",
-                  cell: (c) => (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        navigate({ search: (prev) => ({ ...prev, change: c.id }), replace: true })
-                      }
-                    >
-                      Show
-                    </Button>
-                  ),
+                  cell: (c) =>
+                    c.appliedAt === null ? (
+                      mayCancel && <CancelChange id={c.id} name={c.supplierName} />
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          navigate({ search: (prev) => ({ ...prev, change: c.id }), replace: true })
+                        }
+                      >
+                        Show
+                      </Button>
+                    ),
                   className: "text-right",
                 },
               ]}

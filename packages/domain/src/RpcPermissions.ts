@@ -516,11 +516,11 @@ export const RPC_PERMISSIONS = {
   listSupplierRequests: "purchasing.view",
   pageSupplierRequests: "purchasing.view",
   getSupplierRequest: "purchasing.view",
-  createSupplierRequest: "purchasing.edit",
-  updateSupplierRequest: "purchasing.edit",
-  recordSupplierRequestSent: "purchasing.edit",
-  recordSupplierRequestReply: "purchasing.edit",
-  cancelSupplierRequest: "purchasing.edit",
+  createSupplierRequest: ["purchasing.edit", "estimating.edit"],
+  updateSupplierRequest: ["purchasing.edit", "estimating.edit"],
+  recordSupplierRequestSent: ["purchasing.edit", "estimating.edit"],
+  recordSupplierRequestReply: ["purchasing.edit", "estimating.edit"],
+  cancelSupplierRequest: ["purchasing.edit", "estimating.edit"],
   // Supplier prices for bought-in products are costs: handlers blank them without `costs.view`.
   listPurchasableParts: "purchasing.view",
   listSupplierPartPrices: "purchasing.view",
@@ -896,6 +896,10 @@ export const RPC_PERMISSIONS = {
   // Makes a grade, a supplier price and a price-book row: what each of those needs.
   addBoard: "setup.edit",
   listPriceBookHistory: "costs.view",
+  listScheduledPriceBooks: "costs.view",
+  cancelScheduledPriceBook: "setup.edit",
+  // Margins: the handler asks for `prices.view` too.
+  priceBookImpact: "costs.view",
   restorePriceBook: "setup.edit",
   listQuotes: "estimating.view",
   // Sorting by a price or the margin needs the permission to see it (its handler).
@@ -906,6 +910,11 @@ export const RPC_PERMISSIONS = {
   summarizeQuotes: "estimating.view",
   listMyQuoteFollowUps: "estimating.view",
   getQuote: "estimating.view",
+  // Quote requests: whoever takes the call writes it down, sales or quoting.
+  createQuoteRequest: ["estimating.edit", "sales.edit"],
+  updateQuoteRequest: ["estimating.edit", "sales.edit"],
+  pageQuoteRequests: "sales.view",
+  getQuoteRequest: "sales.view",
   createQuote: "estimating.edit",
   saveQuote: "estimating.edit",
   rateQuote: "estimating.edit",
@@ -958,6 +967,7 @@ export const RPC_PERMISSIONS = {
   getSpecRecost: "costs.view",
   previewSupplierPriceChange: "costs.view",
   applySupplierPriceChange: "setup.edit",
+  cancelSupplierPriceChange: "setup.edit",
   listSupplierPriceChanges: "costs.view",
   listSupplierPriceHistory: "costs.view",
   // Deleting specs for good (PCKs004): the check is the first step of deleting.

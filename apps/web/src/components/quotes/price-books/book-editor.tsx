@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { PriceBook } from "@rl-one/domain";
+import type { PriceBook, ScheduledPriceBook } from "@rl-one/domain";
 import { BOARD_STALE_DAYS, boardAgeDays } from "@rl-one/domain/quoting";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
 import { useReportEditing } from "@/lib/editing";
 import { formatDate } from "@/lib/format";
 import { priceBookKeys, upsertPriceBookAtom } from "@/rpc/price-books";
@@ -28,14 +29,17 @@ import {
   gridText,
   toDraft,
   toUpsert,
+  waitingDraft,
 } from "./draft";
 import { GradeLimits } from "./grade-limits";
 import { HistoryPanel } from "./history";
+import { MarginImpact } from "./margin-impact";
 import { PasteDialog } from "./paste-dialog";
 import { PriceGrid } from "./price-grid";
 import { RulesEditor } from "./rules";
+import { WaitingPrices } from "./waiting-prices";
 
-export type EditorTab = "grid" | "limits" | "adders" | "rules" | "history";
+export type EditorTab = "grid" | "limits" | "adders" | "rules" | "history" | "margins";
 
 /** A friendly sentence for a failed save. */
 export const saveFailure = (cause: Cause.Cause<unknown>) => {
@@ -104,14 +108,25 @@ export function BookEditor({
   // another screen); a touched one stays with the book it was typed over, which its save names,
   // so the server can refuse to write it over a colleague's.
   const [base, setBase] = useState(book);
-  const baseJson = useMemo(() => JSON.stringify(toDraft(base)), [base]);
+  // Prices waiting for their day, opened in place of today's.
+  const [waiting, setWaiting] = useState<ScheduledPriceBook | null>(null);
+  const baseJson = useMemo(
+    () => JSON.stringify(waiting === null ? toDraft(base) : waitingDraft(base, waiting)),
+    [base, waiting],
+  );
   const follow = useCallback((to: PriceBook) => {
     setBase(to);
+    setWaiting(null);
     setDraft(toDraft(to));
   }, []);
+  const openWaiting = (prices: ScheduledPriceBook) => {
+    setBase(book);
+    setWaiting(prices);
+    setDraft(waitingDraft(book, prices));
+  };
   const dirty = useMemo(() => JSON.stringify(draft) !== baseJson, [draft, baseJson]);
   useReportEditing(dirty && !readOnly);
-  const newer = book.updatedAt.getTime() > base.updatedAt.getTime();
+  const newer = waiting === null && book.updatedAt.getTime() > base.updatedAt.getTime();
   useEffect(() => {
     if (newer && !dirty) follow(book);
   }, [newer, dirty, book, follow]);
@@ -119,6 +134,8 @@ export function BookEditor({
   const [saving, setSaving] = useState(false);
   const upsert = useAtomSet(upsertPriceBookAtom, { mode: "promiseExit" });
   const suppliers = useAtomValue(suppliersAtom);
+  const access = useAccess();
+  const canSeeMargins = access.canCall("priceBookImpact") && access.can("prices.view");
 
   const edit = useCallback(
     (fn: (body: DraftBody) => void) =>
@@ -151,6 +168,12 @@ export function BookEditor({
   );
   const setHead = (patch: Partial<DraftBook>) => setDraft((d) => ({ ...d, ...patch }));
 
+  /** These prices wait for their date; the ones quotes use now stay until then. */
+  const waits = (next: DraftBook) =>
+    next.effectiveDate > today &&
+    base.startsOn == null &&
+    (waiting !== null || next.effectiveDate !== base.effectiveDate);
+
   const save = async (next: DraftBook, reason: string, done: string) => {
     if (!next.name.trim()) {
       toast.error("Give the supplier a name.");
@@ -158,12 +181,14 @@ export function BookEditor({
     }
     setSaving(true);
     const exit = await upsert({
-      payload: toUpsert(next, reason, base.updatedAt),
+      payload: toUpsert(next, reason, (waiting ?? base).updatedAt, waiting?.id),
       reactivityKeys: priceBookKeys(next.code),
     });
     setSaving(false);
     if (Exit.isSuccess(exit)) {
-      toast.success(done);
+      toast.success(
+        waits(next) ? `${next.name} prices wait for ${formatDate(next.effectiveDate)}` : done,
+      );
       setDialog(null);
       follow(exit.value);
     } else toast.error(saveFailure(exit.cause));
@@ -181,6 +206,30 @@ export function BookEditor({
 
   return (
     <div className="flex flex-col gap-6">
+      {waiting !== null && (
+        <div
+          role="status"
+          className="border-border bg-muted flex flex-wrap items-center gap-2 rounded-xl border px-4 py-2.5 text-sm"
+        >
+          <span>
+            You are looking at the prices that start on{" "}
+            <strong>{formatDate(waiting.effectiveDate)}</strong>. Quotes use the current ones until
+            then.
+          </span>
+          <span className="flex-1" />
+          <Button type="button" size="sm" variant="outline" onClick={() => follow(book)}>
+            {dirty ? "Discard and show current prices" : "Show current prices"}
+          </Button>
+        </div>
+      )}
+      {waiting === null && (
+        <WaitingPrices
+          code={book.code}
+          readOnly={readOnly}
+          onOpen={openWaiting}
+          openDisabled={dirty}
+        />
+      )}
       <LeaveGuard
         shouldBlock={() => dirty && !readOnly}
         description={`The prices you changed in ${draft.name || book.name} are not saved. Leaving now throws them away.`}
@@ -201,7 +250,7 @@ export function BookEditor({
             size="sm"
             variant="ghost"
             className="text-background hover:bg-background/10 hover:text-background"
-            onClick={() => follow(book)}
+            onClick={() => (waiting === null ? follow(book) : openWaiting(waiting))}
           >
             Discard
           </Button>
@@ -220,7 +269,11 @@ export function BookEditor({
           <StatusBadge tone={stale ? "critical" : "success"}>
             {ageText(draft.effectiveDate, today)}
           </StatusBadge>
-          {!draft.active && <StatusBadge tone="neutral">Inactive</StatusBadge>}
+          {base.startsOn != null ? (
+            <StatusBadge tone="info">Starts {formatDate(base.startsOn)}</StatusBadge>
+          ) : (
+            !draft.active && <StatusBadge tone="neutral">Inactive</StatusBadge>
+          )}
           <span className="text-muted-foreground text-xs">
             {draft.currency === "USD"
               ? `Priced in US dollars — converted at ${fx} (Quoting rates)`
@@ -350,7 +403,7 @@ export function BookEditor({
             Copy grid
           </Button>
           <span className="flex-1" />
-          {!readOnly && (
+          {!readOnly && waiting === null && (
             <Button
               type="button"
               variant="ghost"
@@ -371,6 +424,7 @@ export function BookEditor({
           <TabsTrigger value="adders">Adders ({draft.body.adders.length})</TabsTrigger>
           <TabsTrigger value="rules">Tiers & rules</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
+          {canSeeMargins && <TabsTrigger value="margins">Margins</TabsTrigger>}
         </TabsList>
         <TabsContent value="grid">
           <Panel
@@ -420,13 +474,32 @@ export function BookEditor({
             <HistoryPanel book={book} onRestored={follow} readOnly={readOnly} />
           </Panel>
         </TabsContent>
+        {canSeeMargins && (
+          <TabsContent value="margins">
+            <MarginImpact
+              input={{
+                code: book.code,
+                ...(waiting === null ? {} : { scheduledId: waiting.id }),
+              }}
+              description={
+                waiting === null
+                  ? "Items and open quotes whose margin fell when this book's prices last changed, at the prices they sell at now."
+                  : `Items and open quotes whose margin falls when these prices start on ${formatDate(waiting.effectiveDate)}, at the prices they sell at now.`
+              }
+            />
+          </TabsContent>
+        )}
       </Tabs>
 
       <SaveDialog
         open={dialog === "save"}
         onOpenChange={(o) => setDialog(o ? "save" : null)}
         title={`Save ${draft.name}`}
-        description="Quotes priced from now on use the new prices. The current version is kept in the history."
+        description={
+          waits(draft)
+            ? `These prices wait until ${formatDate(draft.effectiveDate)}. Quotes use the current prices until then, and the new ones from that day.`
+            : "Quotes priced from now on use the new prices. The current version is kept in the history."
+        }
         defaultReason="Price update"
         confirm="Save prices"
         saving={saving}

@@ -57,6 +57,8 @@ export const limitsText = (i: {
   readonly specStatus: PriceIncreaseSpecStatus;
   readonly stockedOnly: boolean;
   readonly raisedBefore: string | null;
+  readonly excludeItems: ReadonlyArray<string>;
+  readonly excludeGrades: ReadonlyArray<string>;
 }) =>
   [
     i.styleNo ? `style ${i.styleNo}` : null,
@@ -68,6 +70,12 @@ export const limitsText = (i: {
       : specStatusOptions.find((o) => o.value === i.specStatus)?.label.toLowerCase(),
     i.stockedOnly ? "with stock" : null,
     i.raisedBefore ? `raised before ${i.raisedBefore}` : null,
+    i.excludeItems.length === 0
+      ? null
+      : i.excludeItems.length <= 3
+        ? `not ${i.excludeItems.join(", ")}`
+        : `not ${i.excludeItems.length} items left out`,
+    i.excludeGrades.length === 0 ? null : `not made from ${i.excludeGrades.join(", ")}`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -88,7 +96,12 @@ export function IncreaseStatusBadge({ increase }: { readonly increase: PriceIncr
       <StatusBadge tone="info">Approved</StatusBadge>
     );
   }
-  return <StatusBadge tone="success">Applied</StatusBadge>;
+  // Applied ahead of its date: the book keeps its prices until then.
+  return increase.bookPending ? (
+    <StatusBadge tone="info">Waiting</StatusBadge>
+  ) : (
+    <StatusBadge tone="success">Applied</StatusBadge>
+  );
 }
 
 /** What approving or applying is called: a customer increase is approved, then takes effect. */

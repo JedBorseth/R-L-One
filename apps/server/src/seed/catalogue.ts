@@ -10,6 +10,8 @@
 /** mulberry32: a small seeded PRNG, so every run produces the same data. */
 /** The seed's sign-in (`created_by` on what it makes, and how `--reset` finds it). */
 export const seedUserId = "dev-seed";
+/** Its work email. */
+export const seedUserEmail = "dev-seed@rlpackaging.ca";
 
 export const makeRandom = (seed: number) => {
   let state = seed >>> 0;

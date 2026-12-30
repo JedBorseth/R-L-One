@@ -36,6 +36,7 @@ import { StockBoardHandlers } from "./purchasing/stockBoardHandlers.ts";
 import { SupplierRequestHandlers } from "./purchasing/supplierRequestHandlers.ts";
 import { QueueHandlers } from "./queues/handlers.ts";
 import { QuickBooksHandlers } from "./quickbooks/handlers.ts";
+import { QuoteRequestHandlers } from "./quote-requests/handlers.ts";
 import { QuoteHandlers } from "./quoting/handlers.ts";
 import { RecordTabsHandlers } from "./record-tabs/handlers.ts";
 import { ReferenceHandlers } from "./reference/handlers.ts";
@@ -108,6 +109,7 @@ export const RpcHandlers = Layer.mergeAll(
   InvoiceHandlers,
   CompanyHandlers,
   QuoteHandlers,
+  QuoteRequestHandlers,
   ToolingHandlers,
   SummaryHandlers,
   StatusLinkHandlers,

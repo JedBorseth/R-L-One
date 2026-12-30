@@ -1,6 +1,7 @@
 import {
   COMPLAINT_STATUS_LABELS,
   DELIVERY_OUTCOME_LABELS,
+  QUOTE_REQUEST_STATUS_LABELS,
   TRIP_STATUS_LABELS,
 } from "@rl-one/domain";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
@@ -56,6 +57,12 @@ const kinds = {
     not_delivered: "warning",
   }),
   complaint: fromLabels(COMPLAINT_STATUS_LABELS, { open: "warning", closed: "success" }),
+  quoteRequest: fromLabels(QUOTE_REQUEST_STATUS_LABELS, {
+    new: "warning",
+    quoting: "info",
+    quoted: "success",
+    closed: "neutral",
+  }),
   trip: fromLabels(TRIP_STATUS_LABELS, { planned: "warning", dispatched: "info", done: "success" }),
 } satisfies Record<string, Record<string, Meta>>;
 

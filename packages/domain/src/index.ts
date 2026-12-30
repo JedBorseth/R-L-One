@@ -67,6 +67,7 @@ export * from "./Purchasing.ts";
 export * from "./Queues.ts";
 export * from "./QuickBooks.ts";
 export * from "./Quote.ts";
+export * from "./QuoteRequest.ts";
 export * from "./RecordTabs.ts";
 export * from "./Reference.ts";
 export * from "./Roll.ts";

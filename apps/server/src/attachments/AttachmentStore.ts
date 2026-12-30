@@ -126,6 +126,11 @@ const RECORDS: {
     numbered: true,
     lookup: "SELECT id AS value FROM complaints WHERE id = $1",
   },
+  quoteRequest: {
+    column: "quote_request_id",
+    numbered: true,
+    lookup: "SELECT id AS value FROM quote_requests WHERE id = $1",
+  },
 };
 
 /** What `kind`'s `lookup` takes for `key`, or null when no record can have that key. */
@@ -146,13 +151,14 @@ const KIND_SQL = `CASE
   WHEN a.supplier_code IS NOT NULL THEN 'supplier'
   WHEN a.tooling_id IS NOT NULL THEN 'tooling'
   WHEN a.complaint_id IS NOT NULL THEN 'complaint'
+  WHEN a.quote_request_id IS NOT NULL THEN 'quoteRequest'
   ELSE 'despatch' END`;
 
 const COLUMNS = `
   a.id, ${KIND_SQL} AS kind,
   COALESCE(a.customer_code, q.quote_no::text, s.item_no, a.order_no::text, a.wo_no::text,
            a.po_no::text, a.supplier_code, a.despatch_no::text, a.tooling_id::text,
-           a.complaint_id::text) AS key,
+           a.complaint_id::text, a.quote_request_id::text) AS key,
   a.file_name AS "fileName", a.content_type AS "contentType", a.size_bytes AS "sizeBytes",
   a.note, up.name AS "uploadedBy", a.uploaded_at AS "uploadedAt",
   ed.name AS "updatedBy", a.updated_at AS "updatedAt",
