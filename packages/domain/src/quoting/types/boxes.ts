@@ -12,6 +12,7 @@ import {
   normalizeBoxes,
 } from "./boxes/inputs.ts";
 import { BOXES_RATES_KEY, type BoxesRates, boxesRates, defaultBoxesRates } from "./boxes/rates.ts";
+import { calcRollPad, rollPadAtTodaysRates, rollPadToSpec } from "./boxes/roll-pad.ts";
 import { boxesToSpec, describeBoxes } from "./boxes/spec.ts";
 
 /**
@@ -78,6 +79,15 @@ export {
   machineCalc as boxMachineCost,
 } from "./boxes/rates.ts";
 export {
+  firstRollStock,
+  padOffRoll,
+  padOnRollStock,
+  rollPadLayout,
+  rollPadTrim,
+} from "./boxes/roll-pad.ts";
+export type { PadRollLayout, PadRollStock } from "./boxes/roll-stock.ts";
+export { padRollLayout, rollThicknessIn } from "./boxes/roll-stock.ts";
+export {
   BoxBlankOverride,
   BoxScoreOverride,
   blankOverrideChange,
@@ -112,9 +122,15 @@ const boxEngine = (meta: {
   unit: meta.unit,
   defaults: (ctx) => normalizeBoxes(meta.id, boxDefaults(meta.id, ctx), boxesRatesOf(ctx), ctx),
   normalize: (raw, ctx) => normalizeBoxes(meta.id, raw, boxesRatesOf(ctx), ctx),
-  calc: (inputs, ctx) => calcBoxes(inputs, boxesRatesOf(ctx), ctx).result,
+  calc: (inputs, ctx) =>
+    inputs.rollStock
+      ? calcRollPad(inputs, inputs.rollStock, boxesRatesOf(ctx), ctx)
+      : calcBoxes(inputs, boxesRatesOf(ctx), ctx).result,
   describe: (inputs, ctx) => describeBoxes(inputs, boxesRatesOf(ctx), ctx),
-  toSpec: (inputs, column, ctx) => boxesToSpec(inputs, column, boxesRatesOf(ctx), ctx),
+  toSpec: (inputs, column, ctx) =>
+    inputs.rollStock
+      ? rollPadToSpec(inputs, inputs.rollStock, column, boxesRatesOf(ctx), ctx)
+      : boxesToSpec(inputs, column, boxesRatesOf(ctx), ctx),
   defaultRates: defaultBoxesRates,
   rates: boxesRatesOf,
 });
@@ -127,14 +143,17 @@ export const slottedEngine = boxEngine({
   unit: "boxes",
   columnModes: ["qty", "sqft"],
 });
-export const padEngine = boxEngine({
-  id: "pad",
-  title: "Pads",
-  sub: "Cut several up from a stock or custom sheet",
-  order: 20,
-  unit: "pads",
-  columnModes: ["qty", "sqft"],
-});
+export const padEngine: QuoteEngine<BoxesInputs> = {
+  ...boxEngine({
+    id: "pad",
+    title: "Pads",
+    sub: "Cut from a stock or custom sheet, or from a roll",
+    order: 20,
+    unit: "pads",
+    columnModes: ["qty", "sqft"],
+  }),
+  atTodaysRates: rollPadAtTodaysRates,
+};
 export const trayEngine = boxEngine({
   id: "tray",
   title: "Trays",

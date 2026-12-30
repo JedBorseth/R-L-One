@@ -248,7 +248,7 @@ const perPiece = (col: CalcColumn, ...keys: ReadonlyArray<string>) =>
 // biome-ignore lint/suspicious/noExplicitAny: each engine has its own inputs type.
 export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
   slotted: priced(boxHourly(slottedEngine)),
-  pad: priced(boxHourly(padEngine)),
+  pad: priced(withJobPrint(boxHourly(padEngine), (inputs) => inputs.rollStock !== undefined)),
   tray: priced(boxHourly(trayEngine)),
   wrap: priced(boxHourly(wrapEngine)),
   specialty: priced(boxHourly(specialtyEngine)),

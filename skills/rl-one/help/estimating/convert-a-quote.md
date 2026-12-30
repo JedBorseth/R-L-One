@@ -78,8 +78,8 @@ Staff who can't enter orders get the same dialog without the order's details, an
 - **Supply**: Make it here, Buy it in, receive into stock, or Buy it in, the supplier ships it. A
   bought-in item has no board or route and its order line goes to purchasing.
 - **Board**: the board the job is cut from. Matches for the quoted board are listed first.
-- **Roll grade** (chipboard partitions and sheeter quotes): the roll the job is cut from, matched to
-  your [roll grades](../purchasing-stock/roll-grades.md) by name. The job then counts in roll demand
+- **Roll grade** (chipboard partitions, sheeter quotes and pads on roll stock): the roll the job is
+  cut from, matched to your [roll grades](../purchasing-stock/roll-grades.md) by name. The job then counts in roll demand
   and can have a roll planned. If the dialog says the grade is added when it converts, it goes on the
   board list from the roll grade's supplier. If it says no roll grade matches, set one up first or
   pick a board; you can still convert without.
@@ -170,7 +170,7 @@ original quote files and the note of where it was read from and who checked it.
 - Overs are never carried to the job: board is ordered for quantity ÷ number up.
 - A quote whose material has no price at a chosen break (or the ordered one), or with a size
   missing, can't be converted: type it on the quote first.
-- A won chipboard partition or sheeter quote shows its rolls with **Raise roll PO**.
+- A won chipboard partition, sheeter quote or pad on roll stock shows its rolls with **Raise roll PO**.
 
 ## Coming from the old system
 

@@ -89,11 +89,13 @@ export interface QuoteRoll {
   readonly lbPerMsf: number | null;
   /** The sheet cut off it, inches; null when it has none yet. */
   readonly sheet: { readonly width: number; readonly length: number } | null;
+  /** The quote prices the trim off the roll itself, so a price goes on it without. */
+  readonly pricesTrim?: true;
 }
 
 /**
- * The roll stock a quote is made from: a sheeter quote's, or a chipboard partition's; null on
- * every other, which prices board. `chipLbPerMsf` is what Setup says chipboard weighs.
+ * The roll stock a quote is made from: a sheeter quote's, a chipboard partition's, or that of
+ * pads off a roll; null on every other, which prices board. `chipLbPerMsf` is what Setup says chipboard weighs.
  */
 export const quoteRoll = (
   quote: { readonly quoteType: string; readonly inputs: unknown; readonly results: unknown },
@@ -110,6 +112,9 @@ export const quoteRoll = (
       sheet: size(inputs.sheetW, inputs.sheetL),
     };
   }
+  if (quote.quoteType === "pad" && isRecord(inputs.rollStock)) {
+    return { lbPerMsf: positive(inputs.rollStock.weightPerMSF), sheet: null, pricesTrim: true };
+  }
   if (quote.quoteType !== "partition" || inputs.material !== "chip") return null;
   const column = list(isRecord(quote.results) ? quote.results.columns : undefined)[0];
   const sheet = list(column?.orderSheets)[0];
@@ -117,8 +122,8 @@ export const quoteRoll = (
 };
 
 /**
- * The inputs with a supplier's roll price on them, in CAD: a sheeter quote keeps it per ton with
- * what the stock weighs, a chipboard partition per MSF, at every sq ft bracket (the supplier gave
+ * The inputs with a supplier's roll price on them, in CAD: a sheeter quote and pads off a roll
+ * keep it per ton with what the stock weighs, a chipboard partition per MSF, at every sq ft bracket (the supplier gave
  * the one price). Null on a quote not made from roll stock.
  */
 export const withRollPrice = (
@@ -128,13 +133,14 @@ export const withRollPrice = (
   lbPerMsf: number,
 ): Record<string, unknown> | null => {
   const inputs = isRecord(quote.inputs) ? quote.inputs : {};
-  if (quote.quoteType === "sheeter") {
-    return {
-      ...inputs,
-      material: name,
-      costPerTon: round((cadPerMsf * LB_PER_TON) / lbPerMsf),
-      weightPerMSF: lbPerMsf,
-    };
+  const perTon = {
+    material: name,
+    costPerTon: round((cadPerMsf * LB_PER_TON) / lbPerMsf),
+    weightPerMSF: lbPerMsf,
+  };
+  if (quote.quoteType === "sheeter") return { ...inputs, ...perTon };
+  if (quote.quoteType === "pad" && isRecord(inputs.rollStock)) {
+    return { ...inputs, rollStock: { ...inputs.rollStock, ...perTon } };
   }
   if (quote.quoteType !== "partition" || inputs.material !== "chip") return null;
   const price = round(cadPerMsf);

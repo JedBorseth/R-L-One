@@ -94,7 +94,8 @@ whose **Stage** is Lead or Qualified (or a prospect with no stage) moves to **Qu
   (no new ones).
 - A quote with **No board price** at a quantity ticked to send can't be sent or marked won: type
   **Your $/MSF** for the board first ([Quote editor](quote-editor.md)), the chipboard's price on a
-  partition, or the roll's **Cost per ton** and **Weight per MSF** on a sheeter quote.
+  partition, or the roll's **Cost per ton** and **Weight per MSF** on a sheeter quote or a
+  pad on roll stock.
 - A quote with a size missing can't be sent or marked won, on any type but Kitted: a box's length,
   width or depth, a partition's, a sheet's, a laminated quote's blank. The editor says which. A
   Custom quote needs its inside size only when its style is RSC, HSC, FOL or Tray.

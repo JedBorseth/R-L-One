@@ -9,7 +9,7 @@ import type { BaseInputs, JobPrint, QuoteEngine } from "./types.ts";
 
 /**
  * Printing on the types that price none (docs/quoting.md, "Printing on a partition or sheet"):
- * partitions and sheeted board. The colours are recorded, for the customer's copy and the item;
+ * partitions, sheeted board and pads off a roll. The colours are recorded, for the customer's copy and the item;
  * what the printing costs is an extra on the quote, as on a Custom quote.
  */
 
@@ -34,13 +34,19 @@ export const readJobPrint = (raw: unknown): JobPrint | undefined => {
   return inks.length > 0 ? { inks } : undefined;
 };
 
-/** `engine` with the colours a person says the job is printed in. */
-export const withJobPrint = <I extends BaseInputs>(engine: QuoteEngine<I>): QuoteEngine<I> => ({
+/**
+ * `engine` with the colours a person says the job is printed in, on the quotes `applies` to: a
+ * pad is asked for them only off a roll.
+ */
+export const withJobPrint = <I extends BaseInputs>(
+  engine: QuoteEngine<I>,
+  applies: (inputs: I) => boolean = () => true,
+): QuoteEngine<I> => ({
   ...engine,
   normalize: (raw, ctx) => {
     const inputs = engine.normalize(raw, ctx);
     const jobPrint = readJobPrint(isRecord(raw) ? raw.jobPrint : undefined);
-    return jobPrint ? { ...inputs, jobPrint } : inputs;
+    return jobPrint && applies(inputs) ? { ...inputs, jobPrint } : inputs;
   },
   describe: (inputs, ctx) => {
     const d = engine.describe(inputs, ctx);

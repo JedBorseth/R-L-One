@@ -25,7 +25,7 @@ Purchasing → Purchase orders → **New roll PO**. Needs `purchasing.edit`.
 
 ## From a quote or item
 
-A won chipboard partition or sheeter quote shows **Rolls to order** on its quote or item: each roll
+A won chipboard partition, sheeter quote or pad on roll stock shows **Rolls to order** on its quote or item: each roll
 width (the one that trims least), the MSF and linear feet the job takes, in pounds and tons.
 Choose the **Roll supplier**, **Price per ton** and **Due**, and click **Raise roll PO**. The
 price starts as the quote's price a ton, in the supplier's currency: for a US$ supplier the

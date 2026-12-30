@@ -6004,6 +6004,18 @@ Why: staff converting a quote were asked for a style it already had, and its glu
 reached planning. [quoting.md](quoting.md), "The quote's style on its item", "Machines for quoted
 steps", "Steps left off the route".
 
+## Pads are quoted from a roll on the Pads type
+
+**rl-erp** priced a chipboard pad on the partition sheet, always die cut, or as a sheet on the
+sheeter's, with a flat waste percentage whatever the size.
+
+**RL One** has **Roll stock** on a Pads quote, sheeted or die cut. It picks the roll width that
+wastes least and charges the pad for the trim across it. The two older ways still work, and quotes
+saved on them keep their prices.
+
+Why: staff look for a pad under Pads, and a flat percentage misses how much a size wastes (owner,
+2026-12-30). [quoting.md](quoting.md), "Pads from a roll"; `calcRollPad`.
+
 ## A quote can be priced by the hour
 
 **The old system** and **rl-erp** price by a margin on cost.

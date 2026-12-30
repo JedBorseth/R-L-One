@@ -9,6 +9,7 @@ import {
   num,
   numOr,
 } from "../../common.ts";
+import { type SetupFigures, setupFiguresPart } from "../../copied-rates.ts";
 import { toConfirmIf, toolingStatusIf } from "../../one-time.ts";
 import type {
   ColumnsInput,
@@ -30,6 +31,7 @@ import {
 } from "./geometry.ts";
 import { type BoxPrint, normalizePrint } from "./print.ts";
 import { BOXES_RATES_KEY, type BoxesRates, boxesRates } from "./rates.ts";
+import { type PadRollStock, readRollStock } from "./roll-stock.ts";
 import {
   type BoxBlankOverride,
   type BoxScoreOverride,
@@ -187,6 +189,13 @@ export interface BoxesInputs {
    * set by hand.
    */
   readonly dieSheet?: DieSheet;
+  /**
+   * Pads cut from a roll in place of board: the roll stock, its price and how it is cut. Left out
+   * on a pad cut from a sheet, as on every quote saved before pads could come off a roll.
+   */
+  readonly rollStock?: PadRollStock;
+  /** What Setup said the roll stock cost and weighed (`copied-rates.ts`). */
+  readonly setupFigures?: SetupFigures;
   readonly dcMachine: DieCutter;
   readonly dcShape: DieShape;
   /** Die cut: printed on the rotary or the Jumbo. */
@@ -386,6 +395,11 @@ const normalizeBoard = (v: unknown, fallback: BoardSpec): BoardSpec => {
  */
 export const applyStyle = (o: BoxesInputs, R: BoxesRates): BoxesInputs => {
   const st = BOX_STYLES[o.style];
+  if (o.rollStock) {
+    // Off a roll: the sheeter cuts it, and the die cutter when it is die cut. No sheet is bought.
+    const die = o.rollStock.cut === "die" ? { [o.dcMachine]: true } : {};
+    return { ...o, boxType: "pad", machines: { sheeter: true, ...die } };
+  }
   let x = o;
   if (o.style === "slotted") {
     const fs = FLAP_STYLES[o.flaps] ?? FLAP_STYLES.RSC;
@@ -477,6 +491,7 @@ export const normalizeBoxes = (
     if (!("aopack" in machinesRaw)) machinesRaw.aopack = machinesRaw.ritesize;
     delete machinesRaw.ritesize;
   }
+  const rollStock = style === "pad" ? readRollStock(o.rollStock) : undefined;
   const inputs: BoxesInputs = {
     columns: normalizeColumns(o.columns, d.columns),
     style,
@@ -492,7 +507,7 @@ export const normalizeBoxes = (
     perSheet: nullableNum(o.perSheet, d.perSheet),
     board: normalizeBoard(o.board, d.board),
     msfOverride: nullableNum(o.msfOverride, d.msfOverride),
-    ...(o.boardSupplied === true ? { boardSupplied: true as const } : {}),
+    ...(o.boardSupplied === true && !rollStock ? { boardSupplied: true as const } : {}),
     ...(o.twoSheets === true ? { twoSheets: true as const } : {}),
     ...(o.pricedPrint === true && style === "specialty" ? { pricedPrint: true as const } : {}),
     machines: flags(machinesRaw, d.machines),
@@ -530,6 +545,7 @@ export const normalizeBoxes = (
       stockL: Math.max(0, n(ps.stockL, d.padSheet.stockL)),
     },
     ...dieSheetOf(o, sheetMode, d),
+    ...(rollStock ? { rollStock, ...setupFiguresPart(o) } : {}),
     dcMachine: oneOf(o.dcMachine, DIE_CUTTERS, d.dcMachine),
     dcShape: oneOf(o.dcShape, ["flat", "mailer", "rotray"] as const, d.dcShape),
     dcPrinted: o.dcPrinted === true,

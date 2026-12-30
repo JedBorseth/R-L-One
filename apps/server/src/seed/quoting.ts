@@ -351,6 +351,18 @@ const QUOTES: ReadonlyArray<SeedQuote> = [
     status: "sent",
   },
   {
+    type: "pad",
+    customer: "ZZQUILLPR",
+    title: "Chipboard pads 11 × 12, off the roll",
+    daysAgo: 13,
+    inputs: {
+      L: 11,
+      W: 12,
+      rollStock: { material: "40pt chip", costPerTon: 1000, weightPerMSF: 110, cut: "sheeted" },
+    },
+    status: "sent",
+  },
+  {
     type: "custom",
     customer: "ZZFOXGLOV",
     title: "Point-of-sale display",

@@ -50,6 +50,7 @@ Quotes:
 - [Submit a quote for approval, and approve one](approve-a-quote.md)
 - [Use a board that isn't listed](use-a-board-that-isnt-listed.md)
 - [Quote hex from stock](quote-hex-board.md)
+- [Quote a pad from a roll](quote-a-pad-from-a-roll.md)
 - [Send a quote](send-a-quote.md)
 - [Requote](requote.md)
 - [Multi-part quotes](multi-part-quotes.md)

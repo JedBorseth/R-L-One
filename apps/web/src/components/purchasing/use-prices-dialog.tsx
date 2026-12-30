@@ -127,8 +127,12 @@ const sheetOf = (line: Line) =>
 const weightOf = (line: Line, roll: QuoteRoll | null) =>
   line.lbPerMsf === undefined ? (roll?.lbPerMsf ?? null) : line.lbPerMsf;
 
-/** How the job comes off the line's roll; null without a width or a sheet, or when it can't. */
+/**
+ * How the job comes off the line's roll; null without a width or a sheet, when it can't, or when
+ * the quote prices the trim itself.
+ */
 const fitOf = (line: Line, roll: QuoteRoll | null) => {
+  if (roll?.pricesTrim) return null;
   const sheet = sheetOf(line) ?? roll?.sheet ?? null;
   return line.rollWidth !== null && line.rollWidth > 0 && sheet !== null
     ? rollTrimOf(sheet, line.rollWidth)
@@ -199,8 +203,9 @@ export function UsePricesDialog({
   const quote: Quote | undefined = AsyncResult.isSuccess(quoteResult)
     ? (quoteResult.value ?? undefined)
     : undefined;
-  const places = quote ? boardPlaces(quote.inputs) : [];
   const roll = quote ? quoteRoll(quote, partitionRates(ctx).chipRoll.lbPerMSF) : null;
+  // Pads off a roll keep the board they had, but are not made from it.
+  const places = quote && !roll?.pricesTrim ? boardPlaces(quote.inputs) : [];
   const currency: Money =
     AsyncResult.isSuccess(supplier) && supplier.value.currencyCode === "USD" ? "USD" : "CAD";
   // A quote's costs are in CAD: a US$ supplier's price comes in at the quote's buying rate.
@@ -229,7 +234,8 @@ export function UsePricesDialog({
   /** Why a board or roll line can't be used yet; null when it can. */
   const boardProblem = (line: Line) => {
     const { unitCode } = breakOf(request, line);
-    if (line.rollWidth !== null && line.rollWidth > 0 && fitOf(line, roll) === null) {
+    const trimmed = line.rollWidth !== null && line.rollWidth > 0 && !roll?.pricesTrim;
+    if (trimmed && fitOf(line, roll) === null) {
       return (sheetOf(line) ?? roll?.sheet)
         ? "The sheet doesn't fit across that roll. Check the roll width."
         : "The quote has no sheet size yet, so the trim off the roll isn't known. Leave the roll width blank.";
@@ -540,19 +546,21 @@ function LineFields({
             allowBlank
             min={0}
           />
-          <NumberInput
-            label="Roll width"
-            suffix="in"
-            hint={
-              fit
-                ? `${formatNumber(fit.across)} across, ${(fit.wastePct * 100).toFixed(1)}% trim`
-                : "Adds the trim; blank leaves it out"
-            }
-            value={line.rollWidth}
-            onChange={(rollWidth) => onChange({ rollWidth })}
-            allowBlank
-            min={0}
-          />
+          {!roll?.pricesTrim && (
+            <NumberInput
+              label="Roll width"
+              suffix="in"
+              hint={
+                fit
+                  ? `${formatNumber(fit.across)} across, ${(fit.wastePct * 100).toFixed(1)}% trim`
+                  : "Adds the trim; blank leaves it out"
+              }
+              value={line.rollWidth}
+              onChange={(rollWidth) => onChange({ rollWidth })}
+              allowBlank
+              min={0}
+            />
+          )}
         </div>
       )}
       {(((forBoard || forRoll) && pricedBySheet(unitCode)) ||

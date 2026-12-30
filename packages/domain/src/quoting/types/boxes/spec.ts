@@ -29,7 +29,7 @@ import {
   pricesPrint,
   strippedByHand,
 } from "./geometry.ts";
-import { applyStyle, type BoxesInputs, difficultyOf } from "./inputs.ts";
+import { applyStyle, type BoxesInputs, type CuttingDie, difficultyOf } from "./inputs.ts";
 import { coloursLabel, coloursText, inkNamesText, printColours } from "./print.ts";
 import type { BoxesRates } from "./rates.ts";
 import { boxPallet, loadText, perPalletText, shipsText } from "./shipping.ts";
@@ -40,7 +40,7 @@ export const describeBoxes = (
   R: BoxesRates,
   ctx: QuotingContext,
 ): QuoteDescription => {
-  const boardLabel = ctx.board.label(inputs.board);
+  const boardLabel = inputs.rollStock?.material.trim() ?? ctx.board.label(inputs.board);
   const g = boxGeometry(inputs, R, ctx.settings, boardLabel);
   const inp = g.inp;
   const st = BOX_STYLES[inp.style];
@@ -71,7 +71,8 @@ export const describeBoxes = (
       `${name} · ${typed.map(inchesText).join(" × ")} in ${hasD ? "(L × W × D)" : "(L × W)"}`,
     );
   }
-  if (st.dieCut) {
+  const dieCut = st.dieCut || inp.rollStock?.cut === "die";
+  if (dieCut) {
     lines.push(`${DIE_CUTTER_LABELS[inp.dcMachine]} die cut`);
   }
   if (g.blanks > 1) lines.push("Made in two pieces, joined");
@@ -86,10 +87,10 @@ export const describeBoxes = (
   if (st.dieCut) {
     if (inp.dcPrinted && !strippedByHand(inp.dcMachine)) lines.push(printedText);
     if (inp.machines.gluing) lines.push("Glued");
-    if (isExistingDie(inp.die)) lines.push("Uses your existing cutting die");
   } else if (inp.machines.jumboprint) {
     lines.push(priced ? printedText : "Printed");
   }
+  if (dieCut && isExistingDie(inp.die)) lines.push("Uses your existing cutting die");
   // The sheet we buy and how many come out of it are ours, not the customer's: the quote's
   // Sheets to order shows them to staff, and the copy leaves them off.
   if (st.extras) {
@@ -141,6 +142,19 @@ export const BOX_ROUTE_ORDER: ReadonlyArray<string> = [
 const routeIndex = (key: string) => {
   const i = BOX_ROUTE_ORDER.indexOf(key);
   return i < 0 ? BOX_ROUTE_ORDER.length : i;
+};
+
+/** The job note about the die: whose it is, or that one has to be made. */
+export const dieNote = (die: CuttingDie): string => {
+  const { number, status, toConfirm } = die;
+  const named = number ? `${number}, ` : "";
+  return status === "customer"
+    ? `Die: ${named}the customer's own, to come from them`
+    : isExistingDie(die) || (number && isFreeTooling(status))
+      ? `Die: ${number}`
+      : isFreeTooling(status)
+        ? "Die: on file, its number still to be entered"
+        : `Die: ${named}new die needed${num(die.cost) > 0 && !toConfirm ? ` (quoted ${money(num(die.cost))})` : ""}`;
 };
 
 /**
@@ -282,17 +296,7 @@ export const boxesToSpec = (
       `${inp.style === "pad" ? "Scores / slots" : "Extra scores"} (tell the sheet supplier): ${note}`,
     );
   if (st.dieCut) {
-    const { number, status, toConfirm } = inp.die;
-    const named = number ? `${number}, ` : "";
-    notes.push(
-      status === "customer"
-        ? `Die: ${named}the customer's own, to come from them`
-        : isExistingDie(inp.die) || (number && isFreeTooling(status))
-          ? `Die: ${number}`
-          : isFreeTooling(status)
-            ? "Die: on file, its number still to be entered"
-            : `Die: ${named}new die needed${num(inp.die.cost) > 0 && !toConfirm ? ` (quoted ${money(num(inp.die.cost))})` : ""}`,
-    );
+    notes.push(dieNote(inp.die));
   }
   if (inp.style === "pad" && inp.band) notes.push("Count and band");
   // The quantity per pallet in use: typed, else worked out from the pallet pattern.

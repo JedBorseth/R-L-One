@@ -4,6 +4,7 @@ import {
   type Alternative,
   type BaseInputs,
   type ColumnsInput,
+  cutsFromRoll,
   DEFAULT_QTY_COLUMNS,
   forCustomer,
   overrideKey,
@@ -1190,7 +1191,7 @@ export function QuoteEditor({
                 stockSheets={StockSheets && <StockSheets {...form} />}
                 rollNeeds={
                   saved.status === "won" &&
-                  (saved.quoteType === "partition" || saved.quoteType === "sheeter") &&
+                  cutsFromRoll(saved.quoteType, draft.inputs) &&
                   access.canCall("rollNeeds") && (
                     <RollNeedsPanel source={{ quoteNo: saved.quoteNo }} />
                   )

@@ -216,6 +216,19 @@ const gen = (r: Rng) => {
           stockL: pick([80, 96, 72, 60]),
         },
         machines: oneOf3(["guillotine", "aopack", "sheeter", "jumboprint"]),
+        ...(rnd() < 0.3
+          ? {
+              rollStock: {
+                material: pick(["40pt chip", "ZZ liner"]),
+                costPerTon: pick([800, 1200]),
+                weightPerMSF: pick([50, 110]),
+                cut: pick(["sheeted", "die"]),
+                rollW: pick([null, null, 48]),
+                numberOut: pick([null, null, 4]),
+              },
+              dcMachine: pick(["rotary", "flatbed"]),
+            }
+          : {}),
         ...(m === "jumboprint" ? { print: print() } : {}),
       };
     },

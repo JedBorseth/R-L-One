@@ -22,6 +22,7 @@ import {
   unitPriceText,
 } from "../../common.ts";
 import { oneTimeAmountText, oneTimeCharge } from "../../one-time.ts";
+import type { PalletFacts } from "../../pallet.ts";
 import type {
   Alternative,
   CalcColumn,
@@ -83,7 +84,7 @@ import { boxPallet, loadText, perPalletText, shipsText } from "./shipping.ts";
 // Text
 
 const fixedFormats = new Map<number, Intl.NumberFormat>();
-const fixed = (v: number, dp: number) => {
+export const fixed = (v: number, dp: number) => {
   let nf = fixedFormats.get(dp);
   if (!nf) {
     nf = new Intl.NumberFormat("en-CA", { minimumFractionDigits: 0, maximumFractionDigits: dp });
@@ -97,7 +98,7 @@ const money2Format = new Intl.NumberFormat("en-CA", {
 });
 export const money = (v: number) => `$${money2Format.format(v)}`;
 const dimsText3 = (d: Dims) => [d.L, d.W, d.D].map(inchesText).join(" × ");
-const sizeText = (w: number, l: number) =>
+export const sizeText = (w: number, l: number) =>
   w > 0 && l > 0 ? `${inchesText(w)} × ${inchesText(l)}` : "—";
 const upText = (u: number) =>
   `${Math.abs(u - Math.round(u)) < 1e-9 ? String(Math.round(u)) : String(Math.round(u * 100) / 100)} up`;
@@ -371,7 +372,7 @@ export const quoteMachines = (
 // ---------------------------------------------------------------------------------------
 // Calc
 
-interface PlanColumn {
+export interface PlanColumn {
   readonly key: string;
   readonly label: string;
   readonly qty: number;
@@ -379,7 +380,7 @@ interface PlanColumn {
   readonly bracket: number | null;
 }
 
-const planColumns = (
+export const planColumns = (
   inp: BoxesInputs,
   sqftBox: number,
   R: BoxesRates,
@@ -421,6 +422,71 @@ const planColumns = (
     });
   }
   return out;
+};
+
+/** Truck freight on one piece: over the order quantity typed, else the trucks the quantity takes. */
+export const freightPerPiece = (
+  fr: BoxesInputs["freight"],
+  qty: number,
+  perTruck: number,
+): number => {
+  const truck = num(fr.truck);
+  const orderQty = num(fr.orderQty);
+  if (!(qty > 0 && truck > 0)) return 0;
+  if (orderQty > 0) return truck / orderQty;
+  return perTruck > 0 ? (Math.ceil(qty / perTruck) * truck) / qty : truck / qty;
+};
+
+/** The table's pallets and truck loads, for a pallet with a quantity on it. */
+export const palletRows = (pallet: PalletFacts): ReadonlyArray<CalcRow> => [
+  {
+    key: "pallets",
+    label: `Pallets (${intText(pallet.perPallet)} per pallet)`,
+    fmt: "int",
+    section: "Shipping",
+  },
+  {
+    key: "truckLoads",
+    label: `Truck loads (${intText(pallet.perTruck)} a truck)`,
+    fmt: "num",
+  },
+];
+
+/** How the job ships, for the summary, and what to check about it. */
+export const palletSummary = (
+  pallet: PalletFacts,
+  one: string,
+  many: string,
+): {
+  readonly summary: ReadonlyArray<{ readonly label: string; readonly value: string }>;
+  readonly warnings: ReadonlyArray<string>;
+} => {
+  const on = pallet.perPallet > 0;
+  const t = pallet.truck;
+  return {
+    summary: [
+      {
+        label: "Per pallet",
+        value: on
+          ? `${perPalletText(pallet)} · ${shipsText(pallet)} · load ${loadText(pallet)}`
+          : "—",
+      },
+      ...(on
+        ? [
+            {
+              label: "Truck",
+              value: `${intText(t.pallets)} pallets (${t.across} across × ${t.along}${t.high > 1 ? ` × ${t.high} high` : ""}) · ${intText(pallet.perTruck)} ${many} a truck`,
+            },
+          ]
+        : []),
+    ],
+    warnings:
+      pallet.load.oversize && !pallet.typed
+        ? [
+            `The ${one} ships ${inchesText(pallet.piece.w)} × ${inchesText(pallet.piece.l)}, bigger than the ${inchesText(pallet.load.pallet.w)} × ${inchesText(pallet.load.pallet.l)} pallet with ${inchesText(pallet.load.allowed)} overhang: worked out at one a layer. Check the pallet or type the quantity per pallet.`,
+          ]
+        : [],
+  };
 };
 
 interface Built {
@@ -668,15 +734,7 @@ export const calcBoxes = (
     const printAdd = print ? (material * num(R.printMaterialPct)) / 100 : 0;
     const band = st.padSheet && !dc && inp.band ? num(R.bandPerPc) : 0;
     const price = qty > 0 ? cost / (1 - gp / 100) + printAdd + band : 0;
-    const orderQty = num(fr.orderQty);
-    const freightPc =
-      qty > 0 && truck > 0
-        ? orderQty > 0
-          ? truck / orderQty
-          : boxesPerTruck > 0
-            ? (Math.ceil(qty / boxesPerTruck) * truck) / qty
-            : truck / qty
-        : 0;
+    const freightPc = freightPerPiece(fr, qty, boxesPerTruck);
     let hrs = 0;
     for (const m of ticked) {
       if (m.hourly > 0 && num(m.pcsPerHr) > 0) {
@@ -847,19 +905,7 @@ export const calcBoxes = (
     { key: "labourHrs", label: "Labour hrs", fmt: "num" },
   );
   if (showPallet && perPallet > 0) {
-    rows.push(
-      {
-        key: "pallets",
-        label: `Pallets (${intText(perPallet)} per pallet)`,
-        fmt: "int",
-        section: "Shipping",
-      },
-      {
-        key: "truckLoads",
-        label: `Truck loads (${intText(boxesPerTruck)} a truck)`,
-        fmt: "num",
-      },
-    );
+    rows.push(...palletRows(pallet));
   }
 
   // Summary beside the table.
@@ -914,25 +960,9 @@ export const calcBoxes = (
     });
   }
   if (showPallet && g.sqftBlank > 0) {
-    summary.push({
-      label: "Per pallet",
-      value:
-        perPallet > 0
-          ? `${perPalletText(pallet)} · ${shipsText(pallet)} · load ${loadText(pallet)}`
-          : "—",
-    });
-    if (perPallet > 0) {
-      const t = pallet.truck;
-      summary.push({
-        label: "Truck",
-        value: `${intText(t.pallets)} pallets (${t.across} across × ${t.along}${t.high > 1 ? ` × ${t.high} high` : ""}) · ${intText(boxesPerTruck)} ${unitWord} a truck`,
-      });
-    }
-    if (pallet.load.oversize && !pallet.typed) {
-      warnings.push(
-        `The ${one} ships ${inchesText(pallet.piece.w)} × ${inchesText(pallet.piece.l)}, bigger than the ${inchesText(pallet.load.pallet.w)} × ${inchesText(pallet.load.pallet.l)} pallet with ${inchesText(pallet.load.allowed)} overhang: worked out at one a layer. Check the pallet or type the quantity per pallet.`,
-      );
-    }
+    const ships = palletSummary(pallet, one, unitWord);
+    summary.push(...ships.summary);
+    warnings.push(...ships.warnings);
   }
   const oneTime: Array<OneTimeCharge> = [];
   const plates = oneTimeCharge(
