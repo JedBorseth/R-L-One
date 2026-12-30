@@ -507,6 +507,8 @@ interface NewLine {
   /** A ship-to of its own (null inside is the account's address); omitted follows the order. */
   readonly shipTo?: { readonly deliveryAddressId: number | null } | undefined;
   readonly flags: LineFlags;
+  /** As `ChosenPrice.palletPrice`. */
+  readonly palletPrice?: number | null | undefined;
   /** A kit: hold free component stock for it before raising component jobs. */
   readonly useComponentStock?: boolean | undefined;
 }
@@ -536,6 +538,11 @@ export interface ChosenPrice {
   readonly pricing: LinePricing;
   /** What the minimum order value is checked at, when the line is then rolled back to it. */
   readonly finalPrice?: number | undefined;
+  /**
+   * The line's price per pallet, in the order's currency, null for no pallet charge; omitted
+   * takes the item's.
+   */
+  readonly palletPrice?: number | null | undefined;
 }
 
 type LineError =
@@ -1114,10 +1121,14 @@ export class SalesOrderRepo extends Context.Service<
             disposable_pallets: input.flags.disposablePallets,
             v_on_flats: input.flags.vOnFlats,
             rush: input.flags.rush,
-            // The item's price per pallet as it is now, in the order's currency: later changes
-            // to the item leave it be.
+            // The one given, else the item's price per pallet as it is now, in the order's
+            // currency: later changes to the item leave it be.
             pallet_price:
-              item?.palletPrice == null ? null : amountIn(item.palletPrice, input.currency),
+              input.palletPrice !== undefined
+                ? input.palletPrice
+                : item?.palletPrice == null
+                  ? null
+                  : amountIn(item.palletPrice, input.currency),
             created_by: yield* actorId,
           })}
           RETURNING id
@@ -1472,6 +1483,7 @@ export class SalesOrderRepo extends Context.Service<
           customerPo: input.customerPo ?? "",
           deliveryRef: input.deliveryRef ?? "",
           shipTo,
+          palletPrice: chosen?.palletPrice,
           flags: flagsOf(input),
           useComponentStock: input.useComponentStock,
         });

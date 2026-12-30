@@ -7,6 +7,7 @@ import type {
   PreviewOrderLineInput,
   SalesOrderEntryType,
 } from "@rl-one/domain";
+import { palletEstimate } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -32,7 +33,15 @@ import {
 import { type PriceUnits, usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatExchangeRate, formatInteger, formatMoneyIn } from "@/lib/format";
+import {
+  formatDate,
+  formatExchangeRate,
+  formatInteger,
+  formatMoney,
+  formatMoneyIn,
+  moneyUnit,
+} from "@/lib/format";
+import { countPallets, palletPriceText, readPalletPrice } from "@/lib/pallet-charge";
 import { cn } from "@/lib/utils";
 import { orderLinePreviewQuery } from "@/rpc/order-entry";
 import { itemSize, StockItemBadge } from "./item-picker";
@@ -99,8 +108,8 @@ export function LineCard({
   const id = useId();
   const units = usePriceUnits();
   const { unitPrice } = units;
-  /** Rolling an increase back changes a selling price on file, so it needs `prices.edit`. */
-  const canRollBack = useAccess().can("prices.edit");
+  /** Rolling an increase back and setting a price per pallet need `prices.edit`. */
+  const canEditPrices = useAccess().can("prices.edit");
   const { item, key } = line;
   const change = (patch: Partial<LineDraft>) => onChange(key, patch);
   const [more, setMore] = useState(false);
@@ -352,7 +361,7 @@ export function LineCard({
                   Use {optionLabel(o).toLowerCase()}: {unitPrice(o.price, item.priceUnitCode)}
                 </LinkButton>
               ))}
-            {option?.increase && canRollBack && (
+            {option?.increase && canEditPrices && (
               <LinkButton
                 onClick={() =>
                   change({
@@ -405,6 +414,16 @@ export function LineCard({
             currencyCode={shown.currencyCode}
             accepted={line.acceptBelowMinimum}
             onAccept={(acceptBelowMinimum) => change({ acceptBelowMinimum })}
+          />
+        )}
+
+        {shown && line.orderType !== "works_only" && (
+          <PalletCharge
+            line={line}
+            preview={shown}
+            quantity={quantity}
+            canEdit={canEditPrices}
+            onChange={change}
           />
         )}
 
@@ -536,6 +555,80 @@ function PriceSourceNote({
         ? "Not a quoted quantity, so there is no price to propose."
         : "The customer has no price for this quantity."}
     </span>
+  );
+}
+
+/**
+ * What the line charges for pallets, in the order's currency: the item's price converted, or the
+ * one typed here for this order only, and what the pallets should come to.
+ */
+function PalletCharge({
+  line,
+  preview,
+  quantity,
+  canEdit,
+  onChange,
+}: {
+  readonly line: LineDraft;
+  readonly preview: OrderLinePreview;
+  readonly quantity: number | null;
+  readonly canEdit: boolean;
+  readonly onChange: (patch: Partial<LineDraft>) => void;
+}) {
+  const id = useId();
+  const { currencyCode, exchangeRate, palletPriceCad } = preview;
+  const typed = line.palletText === null ? undefined : readPalletPrice(line.palletText);
+  const price = line.palletText === null ? preview.palletPrice : (typed ?? null);
+  if (!canEdit && price === null) return null;
+  const estimate = palletEstimate({
+    quantity: quantity ?? 0,
+    palletPrice: price,
+    palletQty: preview.palletQty,
+  });
+  const rate = formatExchangeRate(currencyCode, exchangeRate);
+  return (
+    <fieldset
+      aria-label="Pallet charge"
+      className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+    >
+      {canEdit ? (
+        <div className="flex items-center gap-2">
+          <Label htmlFor={`${id}-pallet`} className="text-xs font-normal">
+            Price per pallet ({moneyUnit(currencyCode)})
+          </Label>
+          <Input
+            id={`${id}-pallet`}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="None"
+            className="w-20 text-right tabular"
+            aria-invalid={(line.palletText !== null && typed === undefined) || undefined}
+            value={
+              line.palletText ?? (preview.palletPrice === null ? "" : String(preview.palletPrice))
+            }
+            onChange={(e) => onChange({ palletText: e.target.value })}
+          />
+        </div>
+      ) : (
+        <span>Pallets: {palletPriceText(price, currencyCode)}</span>
+      )}
+      {estimate !== null && estimate.pallets !== null && (
+        <span className="tabular">
+          About {countPallets(estimate.pallets)}, {formatMoneyIn(estimate.total, currencyCode)}
+        </span>
+      )}
+      {rate !== null && palletPriceCad !== null && palletPriceCad > 0 && (
+        <span>
+          The item's {formatMoney(palletPriceCad)} CAD is{" "}
+          {formatMoneyIn(preview.palletPrice, currencyCode)} at {rate}
+        </span>
+      )}
+      {line.palletText !== null && (
+        <LinkButton onClick={() => onChange({ palletText: null })}>
+          Back to the item's ({palletPriceText(preview.palletPrice, currencyCode)})
+        </LinkButton>
+      )}
+    </fieldset>
   );
 }
 

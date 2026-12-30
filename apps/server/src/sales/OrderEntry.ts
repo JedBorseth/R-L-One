@@ -52,6 +52,9 @@ const SpecRow = Schema.Struct({
   asOf: Schema.String,
   /** The currency of `customerCode`'s account. */
   accountCurrency: Schema.String,
+  /** The item's price per pallet, in Canadian dollars. */
+  palletPriceCad: Schema.NullOr(Schema.Number),
+  palletQty: Schema.NullOr(Schema.Number),
 });
 const decodeSpecs = Schema.decodeUnknownEffect(Schema.Array(SpecRow));
 
@@ -283,6 +286,8 @@ export class OrderEntry extends Context.Service<
                         THEN coalesce(${orderedBy ?? null}::text, s.customer_code)
                         ELSE s.customer_code END AS "customerCode",
                    v.price_unit_code AS "priceUnitCode", p.id AS "partId",
+                   v.pallet_price::float8 AS "palletPriceCad",
+                   nullif(v.pallet_qty, 0) AS "palletQty",
                    coalesce(${orderDate ?? null}::date, current_date)::text AS "asOf"
             FROM specs s
             JOIN spec_versions v ON v.spec_id = s.id
@@ -349,6 +354,10 @@ export class OrderEntry extends Context.Service<
           lineValue,
           minimum,
           belowMinimum: minimum !== null && lineValue !== null && lineValue < minimum.minOrderValue,
+          palletPrice:
+            spec.palletPriceCad === null ? null : amountIn(spec.palletPriceCad, currency),
+          palletPriceCad: spec.palletPriceCad,
+          palletQty: spec.palletQty,
           lastOrder: yield* lastOrderOf(sql, input.specNo, spec.asOf, spec.customerCode),
         });
       });
@@ -425,6 +434,7 @@ export class OrderEntry extends Context.Service<
             callOffs: schedule,
             rollBackReason,
             price: _,
+            palletPrice,
             boardRequiredOn: _boardOn,
             orderBoard: _orderBoard,
             sendForBoardDecision: _sendForDecision,
@@ -436,7 +446,7 @@ export class OrderEntry extends Context.Service<
             const chosen = yield* choosePrice(line, order);
             const { lineId } = yield* orders.placeLine(
               { ...rest, orderNo: order.orderNo, customerPo: line.customerPo ?? order.customerPo },
-              chosen,
+              palletPrice === undefined ? chosen : { ...chosen, palletPrice },
               undefined,
               deliveryAddressId,
             );

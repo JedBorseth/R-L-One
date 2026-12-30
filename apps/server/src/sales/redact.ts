@@ -138,6 +138,8 @@ export const redactLinePreview = (user: StaffUser, preview: OrderLinePreview): O
         price: null,
         lineValue: null,
         minimum: null,
+        palletPrice: null,
+        palletPriceCad: null,
         lastOrder: redactLastOrder(preview.lastOrder),
       });
 

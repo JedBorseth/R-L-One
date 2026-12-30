@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { moneyUnit } from "@/lib/format";
 import { readPalletPrice } from "@/lib/pallet-charge";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey, updateOrderLineAtom } from "@/rpc/orders";
@@ -174,7 +175,7 @@ function DetailsForm({
       </div>
       {canPrice && (
         <div className="grid gap-2">
-          <Label htmlFor={`${id}-pallet`}>Price per pallet ($)</Label>
+          <Label htmlFor={`${id}-pallet`}>Price per pallet ({moneyUnit(line.currencyCode)})</Label>
           <Input
             id={`${id}-pallet`}
             value={palletText}

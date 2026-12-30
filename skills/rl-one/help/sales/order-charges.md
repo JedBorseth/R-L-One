@@ -24,10 +24,16 @@ whole pallets the line's quantity takes × the price. It is an estimate. Each sh
 bills the pallets that really shipped, as its own **Pallets** line, so don't add a pallet charge
 by hand as well: it would bill twice. With no quantity per pallet on the item, only the price shows.
 
-The line keeps the price it was entered with. To change it, click the line, choose **Edit PO,
-reference or description…** and type **Price per pallet** (needs `orders.edit` and
-`prices.edit`: Order desk, Manager, Admin). 0 is free; blank is no pallet
-charge.
+The line keeps the price it was entered with. To change it, press **Edit pallet price** on the
+panel, type the new price for each line and press **Save**. No need to cancel the order or change
+the item: it is for this order only, and the item keeps its own price. It is in the order's
+currency, so on a US dollar order type US dollars: nothing you type is converted. 0 is free;
+blank is no pallet charge. Shipments already invoiced keep the price they had. If the
+acknowledgement was already sent, send it again.
+
+You can also set it before saving: while entering an order, each line shows **Price per pallet**
+under it ([Enter a sales order](enter-a-sales-order.md)). Both need `orders.edit` and
+`prices.edit` (Order desk, Manager, Admin).
 
 ## Steps
 

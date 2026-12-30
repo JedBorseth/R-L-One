@@ -226,6 +226,11 @@ editor.
   the break below is offered but never proposed. What is on screen is what is saved: a price that
   matches one on file keeps its source, any other is "manual". Staff who may change prices
   (`prices.edit`) can roll an increase back on the line, with a reason.
+- **Pallets.** Each line shows its price per pallet in the order's currency, with the item's own
+  Canadian price and the rate beside it on a US$ order, before anything is saved. With
+  `prices.edit` it can be typed over (`NewOrderLineInput.palletPrice`), in the order's currency
+  and never converted. On a saved order **Edit pallet price** on the Charges panel changes it for
+  each open line. Both are for that order only: the item keeps its price.
 - **Charges.** One-time charges, filled in from the quote's plates, dies and tooling on the
   spec's first order, and editable. A charge with amounts per quantity break is offered at the
   amount for the break the line's quantity falls in (below the first break, its price), and

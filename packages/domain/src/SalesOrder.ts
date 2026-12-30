@@ -1046,7 +1046,7 @@ export const UpdateOrderLineInput = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   /** Take the new quantity or price although the line is below its minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
-  /** The price per pallet (needs `prices.edit`); despatches already invoiced keep theirs. */
+  /** The price per pallet, in the order's currency (needs `prices.edit`); despatches already invoiced keep theirs. */
   palletPrice: Schema.optionalKey(PalletPrice),
   ...OrderLineFlagsInput,
 });
