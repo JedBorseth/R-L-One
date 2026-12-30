@@ -150,7 +150,7 @@ Whatever your role, do these in RL One yourself:
 - Sending to a customer: emailing a quote or proof of delivery, order-status links, declining their
   request, recording a trip's delivery.
 - Issuing, voiding, crediting, amending or posting invoices; accounting periods.
-- Sending an alert to everyone.
+- Sending a staff alert.
 - Users and roles, company settings, the QuickBooks connection.
 - Posting a stocktake, archiving old items and re-costing items.
 

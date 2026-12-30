@@ -77,8 +77,8 @@ const KINDS: { readonly [Kind in NotificationKind]: { label: string; hint: strin
     hint: "One of your customers asks for a quote or a repeat order from their status page. Sales staff with no rep code hear of every customer's.",
   },
   alert: {
-    label: "Alerts to everyone",
-    hint: "An admin tells everybody something. Always on in the bell.",
+    label: "Staff alerts",
+    hint: "An admin tells everybody, or you among some, something. Always on in the bell.",
   },
 };
 

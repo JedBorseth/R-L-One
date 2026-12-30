@@ -3,7 +3,6 @@ import {
   InvalidState,
   NotFound,
   PROOF_MAX_BYTES,
-  type ProofContentType,
   ProofOfDelivery,
   type ProofOfDeliveryFile,
   type UploadProofOfDeliveryPayload,
@@ -15,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { forgetOnError, keepBytes, purgeDueFiles, readBytes } from "../files/FileStorage.ts";
+import { looksLike } from "../files/fileTypes.ts";
 import { actorId } from "../shared/Actor.ts";
 import { receiptName } from "../transport/DeliveryRecords.ts";
 
@@ -31,28 +31,6 @@ const decodeFiles = Schema.decodeUnknownEffect(
 const decodeStatus = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ status: Schema.String })),
 );
-
-/** The first bytes each accepted file type starts with, so a mislabelled file is refused. */
-const looksLike = (contentType: ProofContentType, data: Uint8Array): boolean => {
-  const starts = (...bytes: ReadonlyArray<number>) => bytes.every((b, i) => data[i] === b);
-  switch (contentType) {
-    case "application/pdf":
-      return starts(0x25, 0x50, 0x44, 0x46); // %PDF
-    case "image/jpeg":
-      return starts(0xff, 0xd8, 0xff);
-    case "image/png":
-      return starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
-    case "image/webp":
-      // RIFF....WEBP
-      return (
-        starts(0x52, 0x49, 0x46, 0x46) &&
-        data[8] === 0x57 &&
-        data[9] === 0x45 &&
-        data[10] === 0x42 &&
-        data[11] === 0x50
-      );
-  }
-};
 
 const PROOF_COLUMNS = `
   p.file_name AS "fileName", p.content_type AS "contentType", p.size_bytes AS "sizeBytes",

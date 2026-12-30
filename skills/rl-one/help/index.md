@@ -14,7 +14,6 @@ README: what the area is for, its screens and its words.
 - [A record's tabs](general/record-tabs.md): Documents, comments, history and notes are tabs under a record's header; a tinted tab with a number has something in it.
 - [Access activity log](general/access-activity-log.md): See every role given or taken away and every account disabled or enabled, who did it and when.
 - [Access hours](general/access-hours.md): Restrict someone to set hours of the day (Vancouver time); outside them they see "Outside your access hours".
-- [Alerts to everyone](general/alerts-to-everyone.md): Send a message to everybody who uses RL One, from yourself or from SYSTEM, and see how many have read it.
 - [Code tables](general/code-tables.md): Add, change, retire and restore the small code lists other records refer to (reps, areas, units, tax codes, reasons, stock locations…).
 - [Command menu (⌘K)](general/command-menu.md): Press ⌘K or Ctrl+K to open any screen, find a record by number or name, start a new one, or run an action.
 - [Comments, @mentions and notifications](general/comments-and-notifications.md): Talk about a quote, order, trip or any record on the record itself, @mention someone to tell them, watch a record to hear of its comments and changes, and choose what the bell and your phone tell you.
@@ -49,6 +48,7 @@ README: what the area is for, its screens and its words.
 - [Roles and permissions](general/roles-and-permissions.md): The thirteen roles in RL One, what each can see and do, and how roles add up when you hold more than one.
 - [Screens update themselves](general/live-updates.md): Every screen refreshes on its own within a second or two when anyone changes something, and shows who else is editing the page you are on.
 - [Sign in and sign out](general/sign-in-and-out.md): Sign in with your @rlpackaging.ca Microsoft 365 account, and sign out when you're done.
+- [Staff alerts](general/staff-alerts.md): Send a message, with pictures if you like, to everybody who uses RL One or only to the roles and people you pick, and see who has read it.
 - [User preferences](general/user-preferences.md): Set a user's default stock location, sales rep, rows to load at a time, print immediately and access hours.
 - [Users and roles](general/users-and-roles.md): The admin screen listing everyone who has signed in, with their roles and status, and the Roles and Activity tabs.
 - [Waiting for access, disabled, or outside your hours](general/waiting-for-access.md): The three pages you see instead of RL One when you have no role yet, are disabled, or are outside your access hours.

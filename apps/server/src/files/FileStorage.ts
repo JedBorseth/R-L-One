@@ -98,9 +98,11 @@ export class FileStorage extends Context.Service<
   });
 }
 
-/** A new, unique key for a file of `kind` ("attachments", "proofs"). */
-export const newStorageKey = (kind: "attachments" | "proofs"): string =>
-  `${kind}/${crypto.randomUUID()}`;
+/** A kind of stored file: the first part of its key. */
+export type StoredKind = "attachments" | "proofs" | "alerts";
+
+/** A new, unique key for a file of `kind`. */
+export const newStorageKey = (kind: StoredKind): string => `${kind}/${crypto.randomUUID()}`;
 
 /** Reads a whole stored file into memory: only for small files (proofs of delivery). */
 export const readAll = (file: StoredFile): Effect.Effect<Uint8Array> =>
@@ -144,7 +146,7 @@ export interface KeptBytes {
  * in storage when there is one, else in the row. Pair with `forgetOnError`.
  */
 export const keepBytes = Effect.fn("FileStorage.keepBytes")(function* (
-  kind: "attachments" | "proofs",
+  kind: StoredKind,
   data: Uint8Array,
 ) {
   const storage = yield* Effect.serviceOption(FileStorage);

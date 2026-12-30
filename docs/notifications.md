@@ -9,7 +9,7 @@ each phone or computer where they turned notifications on. RL One can be install
 else is told, and each working morning everyone is reminded of the follow-ups that fell due
 ([Follow-ups](#follow-ups)). Anyone can also [watch](#watching) a record, to hear of every
 comment and key change on it, and each person chooses [what they are told](#settings). An admin can send
-[an alert to everyone](#alerts-to-everyone).
+[a staff alert](#staff-alerts), to everyone or to the roles and people they pick.
 
 ## Comments
 
@@ -170,7 +170,7 @@ Never whoever did it, never a disabled account, and never anyone who can't open 
 Each person sets what they are told about, for themselves: **Notification settings**, from the
 gear on the bell, their name at the bottom of the sidebar, or ⌘K. One row for each kind of
 notification (mentions, replies, comments on records you watch, changes to records you watch,
-follow-ups given, follow-ups due, problems, quote approvals, new jobs, customer requests, alerts to everyone), each with two switches: the **bell**, and **push** to their
+follow-ups given, follow-ups due, problems, quote approvals, new jobs, customer requests, staff alerts), each with two switches: the **bell**, and **push** to their
 devices, which needs the bell on. Everything starts on. Mentions and alerts always reach the bell and only
 their push turns off (`ALWAYS_ON_BELL`), so nobody misses being asked something directly or what
 everyone should see.
@@ -275,26 +275,43 @@ Only people who may accept that kind of request are told (`estimating.edit` for 
 or declines it, the unread notices go. **Customer requests** is its own row in the settings.
 `apps/server/src/portal-requests/RequestNotices.ts`.
 
-## Alerts to everyone
+## Staff alerts
 
-An admin tells everybody something on **Setup › Alerts to everyone** (`/setup/alerts`,
-`users.manage`): a message of up to 500 characters, from their own name or from **SYSTEM**.
+An admin tells everybody, or some people, something on **Setup › Staff alerts** (`/setup/alerts`,
+`users.manage`): a message of up to 500 characters, from their own name or from **SYSTEM**, with
+up to 4 pictures.
 
-- **Who gets it.** Everyone with a role whose account isn't disabled, whatever their roles, and
-  the sender too, so they see what everyone else sees. Someone outside the company, who holds
-  only an outside role (Outside designer), gets none: it is company news.
+- **Who gets it.** By default everyone with a role whose account isn't disabled, whatever their
+  roles, the sender too, so they see what everyone else sees. Someone outside the company, who
+  holds only an outside role (Outside designer), gets none: it is company news.
+- **Only some.** The admin can instead tick roles (all managers, the shop floor) and people. It
+  then goes to whoever holds one of those roles, and to each person ticked whatever their roles;
+  an outside designer too, once their role or they themselves are ticked. The sender gets it only
+  when they are among them. One rule decides both what the screen lists under "Goes to" before
+  sending and who the server sends to (`staffAlertRecipients`, `packages/domain/src/Notification.ts`);
+  an alert nobody would get is refused.
+- **Who got it** is kept (`staff_alert_recipients`), since read notifications are deleted in time.
+  The list of alerts sent shows who each was for and, from **Read by**, every name with whether
+  they have read it: unread while their notification is. Alerts sent before the names were kept
+  list whoever still had the notification then.
+- **Pictures** (JPEG, PNG or WebP) travel inside `sendStaffAlert`, as a proof of delivery does, so
+  the screen shrinks a photo first (1,600 px on its longest side) and together they are capped at
+  5 MB (`STAFF_ALERT_IMAGES_MAX_BYTES`). They are kept in file storage under `alerts/`
+  (`staff_alert_images`; in the row where there is no bucket) and never deleted, as alerts aren't.
+  The bell shows them under the message, read from `GET /files/alerts/<id>`
+  (`apps/server/src/notifications/alertImageRoutes.ts`), which answers only the people the alert
+  went to and admins; anyone else gets "Not found". The push shows the message alone.
 - **From SYSTEM**, the notification has no actor, so nothing anybody gets says who sent it. The
   alert itself keeps that (`staff_alerts.sent_by`), and admins see it in the list of alerts sent.
 - **It has no page.** The bell and the push show the whole message, its `path` is empty, and
   clicking it only marks it read; clicking the push brings RL One to the front where it was. The
   toast in an open RL One stays until it is closed, or the alert is read anywhere.
-- **It can't be taken back**, so the screen asks first, and Claude can't send one
-  ([mcp.md](mcp.md#left-to-the-screens)).
-- **Read by** counts from the unread notifications left, since read ones are deleted in time.
+- **It can't be taken back**, so the screen asks first, naming everyone it goes to, and Claude
+  can't send one ([mcp.md](mcp.md#left-to-the-screens)).
 
-`apps/server/src/notifications/StaffAlerts.ts`. Tests roll their alerts back: one that was saved
-would reach the staff of every other test. A message for the machines' tablets alone is a notice
-to the floor (`sendFloorNotice`).
+`apps/server/src/notifications/StaffAlerts.ts`. Tests roll back an alert to everyone: one that
+was saved would reach the staff of every other test. A message for the machines' tablets alone is
+a notice to the floor (`sendFloorNotice`).
 
 ## The bell
 
@@ -366,8 +383,8 @@ The service worker caches nothing: RL One always needs the network.
 | Follow-ups given and due | `apps/server/src/notifications/TaskNotices.ts`; the morning run is a Cron Trigger in `apps/server/src/worker.ts` |
 | Quote approvals | `apps/server/src/quoting/ApprovalNotices.ts`, on the same morning run |
 | Customer requests | `apps/server/src/portal-requests/RequestNotices.ts` |
-| Alerts to everyone | `apps/server/src/notifications/StaffAlerts.ts`, `apps/web/src/routes/_staff/setup/alerts.tsx` |
-| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql`, `20270210033243_quote_approval_notices.sql`, `20270211014032_customer_merge_and_notices.sql`, `20270211080012_staff_alerts.sql` |
+| Staff alerts | `apps/server/src/notifications/StaffAlerts.ts`, `alertImageRoutes.ts`, `apps/web/src/routes/_staff/setup/alerts.tsx` |
+| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql`, `20270210033243_quote_approval_notices.sql`, `20270211014032_customer_merge_and_notices.sql`, `20270211080012_staff_alerts.sql`, `20270211125306_alert_audience_and_pictures.sql` |
 | Comment thread, mention box, buttons | `apps/web/src/components/comments/` |
 | Watch button, stars on lists, settings | `apps/web/src/components/watching/`, `components/app/notification-settings.tsx` |
 | Bell, PWA start-up | `apps/web/src/components/app/notification-bell.tsx`, `use-pwa.ts` |

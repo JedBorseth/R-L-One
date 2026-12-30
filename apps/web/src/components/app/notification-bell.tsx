@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { type Notification, READ_NOTIFICATION_DAYS } from "@rl-one/domain";
+import { type Notification, READ_NOTIFICATION_DAYS, staffAlertImageUrl } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -81,7 +81,7 @@ const headline = (n: Notification) => {
  * the latest of them. Clicking one marks it read and opens the record at the comment; a read
  * one leaves the list `READ_NOTIFICATION_DAYS` later. The gear opens what they are notified
  * about; below the list, notifications can be turned on for this device. A notification that arrives while
- * RL One is open also shows as a toast. An alert to everyone has no page: clicking it only marks
+ * RL One is open also shows as a toast. A staff alert has no page: clicking it only marks
  * it read, and its toast stays until it is closed.
  */
 export function NotificationBell() {
@@ -237,6 +237,26 @@ export function NotificationBell() {
                         />
                       )}
                     </button>
+                    {n.images.length > 0 && (
+                      // Outside the button: each opens full size, without marking the alert read.
+                      <div className="flex flex-wrap gap-2 px-4 pb-3 pl-14">
+                        {n.images.map((id, index) => (
+                          <a
+                            key={id}
+                            href={staffAlertImageUrl(id)}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <img
+                              src={staffAlertImageUrl(id)}
+                              alt={`Sent with the alert, ${index + 1}`}
+                              loading="lazy"
+                              className="max-h-40 max-w-full rounded-md border object-contain"
+                            />
+                          </a>
+                        ))}
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -277,7 +297,10 @@ function useArrivalToasts(
       const { who, what, where } = headline(n);
       toast(`${who} ${what} ${where}`, {
         id: toastId(n),
-        description: n.excerpt,
+        description:
+          n.images.length === 0
+            ? n.excerpt
+            : `${n.excerpt} (${n.images.length === 1 ? "A picture is" : `${n.images.length} pictures are`} on the bell.)`,
         action: {
           label: n.path === "" ? "Mark read" : "Open",
           onClick: () => openRef.current(n),

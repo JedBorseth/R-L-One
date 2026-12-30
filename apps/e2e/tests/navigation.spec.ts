@@ -100,7 +100,7 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/setup/machines", "Machines"],
   ["/setup/calendar", "Production calendar"],
   ["/setup/users", "Users and roles"],
-  ["/setup/alerts", "Alerts to everyone"],
+  ["/setup/alerts", "Staff alerts"],
 ];
 
 /** Pages that moved: the old address lands on the new one. */
