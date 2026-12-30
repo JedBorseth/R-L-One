@@ -60,6 +60,9 @@ export const quoteQuery = (quoteNo: number) =>
 
 export const createQuoteMutation = RlOneClient.mutation("createQuote");
 export const saveQuoteMutation = RlOneClient.mutation("saveQuote");
+/** Changes nothing: what `changeQuoteType` would do. Asked again each time, never cached. */
+export const previewQuoteTypeChangeMutation = RlOneClient.mutation("previewQuoteTypeChange");
+export const changeQuoteTypeMutation = RlOneClient.mutation("changeQuoteType");
 export const duplicateQuoteMutation = RlOneClient.mutation("duplicateQuote");
 export const deleteQuoteMutation = RlOneClient.mutation("deleteQuote");
 export const setQuoteStatusMutation = RlOneClient.mutation("setQuoteStatus");

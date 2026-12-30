@@ -18,6 +18,7 @@ import {
   customFluteListed,
   customOutsOnSheet,
   customRates,
+  customRatesInUse,
   customSuggestBlank,
   defaultBoardSpec,
   inchesText,
@@ -26,6 +27,7 @@ import {
   mergeRates,
   newCustomBoardLine,
   newCustomOp,
+  noCentreRate,
   stockSheetOnLine,
   unitPriceText,
 } from "@rl-one/domain/quoting";
@@ -102,7 +104,7 @@ export function CustomForm({
         }}
         costing="cost the printing as an operation, the ink as an extra and the plates as tooling"
       />
-      <OpsSection inputs={inputs} set={set} R={R} top={top} />
+      <OpsSection inputs={inputs} set={set} R={customRatesInUse(ctx)} top={top} />
       {inputs.extras.length > 0 && <OwnExtrasSection inputs={inputs} set={set} top={top} />}
       <ToolingSection inputs={inputs} set={set} onChange={onChange} />
     </QuoteForm>
@@ -541,8 +543,10 @@ function OpsSection({
       hint={top ? `labour and machine hours at ${formatInteger(top.qty)}` : "labour and machine"}
       help={
         <p>
-          Rates are burdened for the work centre's standard crew. Only fill crew to change it (3
-          people on a 2-person table = 1.5× the rate).
+          Every machine is listed: the Custom rates' work centres, the Boxes rates' machines at the
+          same rates, then any other machine in Setup. One with no rate yet says so. Rates are
+          burdened for the work centre's standard crew. Only fill crew to change it (3 people on a
+          2-person table = 1.5× the rate).
         </p>
       }
     >
@@ -648,9 +652,13 @@ function OpRow({
   readonly onRemove: () => void;
 }) {
   const w = all.find((x) => x.key === op.workcenterId);
+  const unrated = w ? noCentreRate(w) : null;
   const wcOptions = [
     { value: "", label: "— Work centre —" },
-    ...wcs.map((x) => ({ value: x.key, label: `${x.name} · ${formatMoney(x.ratePerHr)}/h` })),
+    ...wcs.map((x) => ({
+      value: x.key,
+      label: `${x.name} · ${x.ratePerHr > 0 ? `${formatMoney(x.ratePerHr)}/h` : "no rate yet"}`,
+    })),
     ...(op.workcenterId && !wcs.some((x) => x.key === op.workcenterId)
       ? [{ value: op.workcenterId, label: w ? `${w.name} (inactive)` : "(missing work centre)" }]
       : []),
@@ -674,9 +682,11 @@ function OpRow({
   const v = top?.values ?? {};
   const hrs = v[`ops.${i}.hrs`];
   const hint =
-    typeof hrs === "number"
-      ? `${formatNumber(hrs)} h · ${formatMoney(n(v[`ops.${i}.cost`]))} @ ${formatMoney(n(v[`ops.${i}.rate`]))}/h`
-      : undefined;
+    typeof hrs === "number" && unrated !== null
+      ? `${formatNumber(hrs)} h · no rate yet`
+      : typeof hrs === "number"
+        ? `${formatNumber(hrs)} h · ${formatMoney(n(v[`ops.${i}.cost`]))} @ ${formatMoney(n(v[`ops.${i}.rate`]))}/h`
+        : undefined;
   return (
     <LineItem
       title={op.desc || w?.name || `Step ${i + 1}`}
@@ -737,6 +747,7 @@ function OpRow({
           hint={op.crew === null ? `Standard ${w?.crew ?? 1}` : undefined}
         />
       </FieldGrid>
+      {unrated !== null && <p className="text-warning-ink text-xs">{unrated}</p>}
     </LineItem>
   );
 }

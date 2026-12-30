@@ -177,6 +177,10 @@ const calls: {
       .previewOrderLineItemChange({ lineId: s.line.id, specNo: s.specNo, versionNo: 2 })
       .pipe(Effect.map((r) => r.refusal === null && r.jobFollows && r.priceDiffers)),
   previewQuoteConversion: (client, s) => client.previewQuoteConversion({ quoteNo: s.quoteNo }),
+  previewQuoteTypeChange: (client, s) =>
+    client
+      .previewQuoteTypeChange({ quoteNos: [s.quoteNo], to: "tray" })
+      .pipe(Effect.map((r) => r[0]?.breaks.length)),
   previewSpecArchive: (client, s) =>
     client
       .previewSpecArchive({ customerCode: s.customerCode, notOrderedSince: day("2099-01-01") })

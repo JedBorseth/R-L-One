@@ -122,6 +122,11 @@ describe("seedSpecCosting machines", () => {
     expect(ticked({ blankLayout: "pad", routeMachineCodes: ["ZZSLIT"] }).machines).toEqual([
       "guillotine",
     ]);
+    // A box or a tray slit on it takes the slitter's own row.
+    expect(ticked({ routeMachineCodes: ["ZZSLIT", "ZZGLUE"] }).machines).toEqual([
+      "gluing",
+      "slitter",
+    ]);
     // A die-cut piece still takes its die cutter.
     expect(
       ticked({

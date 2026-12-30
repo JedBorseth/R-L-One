@@ -44,7 +44,7 @@ Buttons, each only when it applies and your role allows it:
 | **Lost** | Marks it lost with a reason ([Mark a quote lost](mark-a-quote-lost.md)). |
 | **Requote** | New version of a sent, won or lost quote ([Requote](requote.md)). |
 | **Print** | The [customer's copy](quote-customers-copy.md). Needs `prices.view`. |
-| **⋯** More actions | **Duplicate** (a copy as a new quote and number, at the quoting settings' exchange rates; **Duplicate at this quote's exchange rates** keeps the quote's own, offered when they differ; the files come with it; **Duplicate for quote request 12**, on a quote that answers a [quote request](../sales/quote-requests.md), makes the copy another answer to it), **Log another send** (sent quotes), **Submit for approval** (a draft that needs no approval, such as an approver's own: [holds it until it is approved](approve-a-quote.md#submit-a-quote-that-needs-no-approval)), **Ask a supplier for prices** ([Supplier quote requests](../purchasing-stock/supplier-quote-requests.md)), **Delete draft** (a draft never sent or converted; can't be undone). |
+| **⋯** More actions | **Duplicate** (a copy as a new quote and number, at the quoting settings' exchange rates; **Duplicate at this quote's exchange rates** keeps the quote's own, offered when they differ; the files come with it; **Duplicate for quote request 12**, on a quote that answers a [quote request](../sales/quote-requests.md), makes the copy another answer to it), **Change quote type** (a Custom draft: [below](#change-a-custom-quote-to-its-right-type)), **Log another send** (sent quotes), **Submit for approval** (a draft that needs no approval, such as an approver's own: [holds it until it is approved](approve-a-quote.md#submit-a-quote-that-needs-no-approval)), **Ask a supplier for prices** ([Supplier quote requests](../purchasing-stock/supplier-quote-requests.md)), **Delete draft** (a draft never sent or converted; can't be undone). |
 
 Send, Convert to order and Print are greyed with a tooltip while the quote needs approval
 ("Needs approval first") or was converted by AI and not checked.
@@ -151,6 +151,12 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
 - **Choose from stock…** (custom quotes, on a board line priced from **Price books**): the same
   list; **Use** fills in the sheet size. Check **Outs / sheet** after: it is worked out only for
   the first line, once the quote has a blank (**Suggest blank**).
+- **Operations** (custom quotes): one row a step. **Work centre** lists every machine: the Custom
+  rates' work centres, then the Boxes rates' machines (AOpack, Guillotine, Jumbo, Sheeter,
+  Laminator…) at the same rates, then any other active machine in Setup › Machines. One marked
+  **no rate yet** can be picked, but its step adds nothing to the price: the row and the warnings
+  say so, and where to enter its rate ([Quoting rates](quoting-rates.md)). When the quote is won
+  each step goes on the item's route on that machine.
 - **Ink colours** (custom, partition and sheeter quotes): pick how many colours in **Printed** and name each. They print on the
   customer's copy and go on the item, but add nothing to the price. On a custom quote, cost the
   printing as an operation, the ink as an extra and the plates as tooling; on a partition or
@@ -279,6 +285,28 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     ref, Join, Printed, Attention and notes
     ([Customer's copy](quote-customers-copy.md)).
   - **Notes**: for the customer (on the quote), and internal (never shown to the customer).
+
+## Change a Custom quote to its right type
+
+A tray, box, pad or die-cut job quoted as **Custom (free-form)** can be moved to its own type, so it
+is priced from sizes and shows under that type. Drafts only; needs `estimating.edit` (Sales / CSR,
+Order desk, Quoting, Manager, Admin).
+
+1. Save the quote, then **⋯** More actions → **Change quote type**.
+2. **Move to** starts on **What its style says**: a Tray goes to Trays, RSC, HSC and FOL to Slotted
+   boxes, a Pad to Pads, Die-cut to Die cut. One with a die or a die-cutting step goes to Die cut.
+   For any other style, or a telescopic box or tray (two pieces), pick the type.
+3. Read **What changes**. **Does not carry across** names everything the new type has no place for,
+   such as a second board line or a step on a machine it does not run. **Check after** names what the
+   quote never said, such as which board or machine.
+4. Click **Change type**, then check the board, machines and sizes on the new form.
+
+The number, customer, title, notes, files, comments and History stay. **Prices somebody typed stay
+to the cent**; worked-out ones are worked out again, and the dialog shows them before and after.
+If the quote was approved, it may need approving again. History keeps what did not carry across.
+It can't be changed back: **Duplicate** the quote first if you want to keep the Custom one.
+
+To move many at once, tick them on the [quotes list](quotes-list.md#move-custom-quotes-to-their-type).
 
 ## Quote tab: quantities and prices
 

@@ -115,6 +115,12 @@ lost: click **Discard** to see it, then make your change again.
 A box marked red holds something it can't take (0 days, a minus, letters): put it right before
 saving. Leaving the page with changes not saved asks first.
 
+A Custom quote's steps offer more than the Custom table: the box table's machines too (AOpack,
+Guillotine, Jumbo, Sheeter, Laminator…), at the box table's rates, and then any other active
+machine on Setup › Machines, at its rate there. Enter each rate once, where it lives; don't add a
+box machine to the Custom table as well. A machine with no rate shows as **no rate yet**, and a
+quote that uses it warns that the price leaves it out.
+
 On the Custom table, a work centre of kind **Outside** also takes the **Outside process**: a won
 custom quote's step on it then goes on the item's route as outwork. It needs both the process and an
 **RL One machine**: with either missing the table says so, and so does a quote that uses it.
@@ -184,7 +190,8 @@ pallets**:
 - Saved quotes keep their prices until recalculated; items keep theirs until
   [recosted](recost-items.md).
 - Machine rates on Setup › Machines are for planning and stock valuation; quotes and items cost
-  from the machine rows here.
+  from the machine rows here. The one exception is a Custom quote's step on a machine no row here
+  names: it costs at the machine's own rate in Setup.
 - Route steps on a quote whose rate row names no RL One machine are listed when converting.
 - **History** at the top lists every change made here, by whom, with the old values
   ([A record's History](../general/record-history.md)).
