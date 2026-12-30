@@ -3307,19 +3307,18 @@ the address and terms on a reprint are the invoice's own or the account's of tha
 
 **RL One** keeps them with the invoice when it is issued: the billing and delivery address, the
 payment terms (so the due date), the customer's tax number and its rep (`rep_code`). Changing the
-account later changes no invoice already issued. A pending invoice follows the account. Issued on the wrong details, an
-invoice takes the account's again with **Amend** and a reason (`accountDetails`), kept in its
-history, until it is posted; its rep stays. A credit note takes the rep of the invoice it credits, so
-it comes off the sales of whoever had them. The register and the export file still name the customer as it is
-called now.
+account later changes no invoice already issued. A pending invoice follows the account. Issued on
+the wrong details, an invoice takes the account's again with **Amend** and a reason
+(`accountDetails`), kept in its history, until it is posted; its rep stays. A credit note takes the
+rep of the invoice it credits, so it comes off the sales of whoever had them. The register and the
+export file still name the customer as it is called now.
 
 Why: moving a new customer from prepaid to 30 days gave every old invoice a new due date, and a
-reprint for an auditor no longer matched what was sent. Decided
-2026-12-30 (owner delegated the choice): the rep is kept too, because moving an account to another
-rep must not move its past sales. The sales by rep report comes later. The database keeps them, whatever issues
-the invoice (the `keep_invoice_account` trigger). Migration
-`20270211040411_invoice_account_snapshot.sql`, which gave the invoices already issued the details
-they showed that day: nothing older was on file.
+reprint for an auditor no longer matched what was sent. Decided 2026-12-30 (owner delegated the
+choice): the rep is kept too, because moving an account to another rep must not move its past sales.
+The sales by rep report comes later. The database keeps them, whatever issues the invoice (the
+`keep_invoice_account` trigger). Migration `20270211040411_invoice_account_snapshot.sql`, which gave
+the invoices already issued the details they showed that day: nothing older was on file.
 
 ## A forgotten charge is added to a pending invoice
 
