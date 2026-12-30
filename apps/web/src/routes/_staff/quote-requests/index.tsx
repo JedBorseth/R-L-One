@@ -1,4 +1,4 @@
-import type { QuoteRequestStatus } from "@rl-one/domain";
+import type { IsoDate, QuoteRequestStatus } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -17,6 +17,7 @@ import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
+import { todayIso } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { quoteRequestsList } from "@/rpc/quote-requests";
 
@@ -26,6 +27,8 @@ const requestsSearch = searchParams({
   customer: string,
   assignedTo: string,
   unassigned: boolean,
+  /** Only those past the day the price was due. */
+  late: boolean,
   search: string,
 });
 
@@ -58,6 +61,7 @@ function QuoteRequestsPage() {
     ...(customerCode ? { customerCode } : {}),
     ...(search.assignedTo ? { assignedTo: search.assignedTo } : {}),
     ...(search.unassigned ? { unassigned: true } : {}),
+    ...(search.late ? { dueBefore: todayIso() as IsoDate } : {}),
     ...(search.search ? { search: search.search } : {}),
   });
   return (
@@ -114,6 +118,11 @@ function QuoteRequestsPage() {
               label="Assigned to nobody"
               checked={search.unassigned === true}
               onChange={(checked) => setSearch({ unassigned: checked || undefined })}
+            />
+            <CheckboxFilter
+              label="Late"
+              checked={search.late === true}
+              onChange={(checked) => setSearch({ late: checked || undefined })}
             />
           </FilterBar>
           <PagedView query={list} noun="requests">

@@ -23,6 +23,7 @@ import {
   type SpecQtyBreakInput,
   type SpecRouteOpInput,
   sameCombination,
+  sameQuantity,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -81,7 +82,7 @@ import { holdNumbers } from "../shared/Sequences.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { rollGradeNamed, supplierMaterialOf } from "../stock/rollGrades.ts";
 import { type EngineRun, QuoteEngines } from "./QuoteEngines.ts";
-import { QuoteRepo } from "./QuoteRepo.ts";
+import { QuoteRepo, refusedQuantities } from "./QuoteRepo.ts";
 
 /** A spec holds at most this many quantity breaks. */
 const MAX_SPEC_BREAKS = 10;
@@ -883,9 +884,25 @@ export class ConvertQuote extends Context.Service<
               ? Math.max(0, unitPrice)
               : roundUnitPrice(Math.max(0, unitPrice) * since.factor);
 
+          // A price an approver did not approve is not the customer's to order.
+          const refused = refusedQuantities(locked);
+          const offered = locked.breaks.filter(
+            (b) => !refused.some((q) => sameQuantity(q, b.quantity)),
+          );
+          const asked = [
+            ...(input.breakSeqs ?? []),
+            ...(input.order ? [input.order.breakSeq] : []),
+          ];
+          const barred = locked.breaks.find((b) => asked.includes(b.seq) && !offered.includes(b));
+          if (barred) {
+            return yield* refuse(
+              `The price at ${intText(barred.quantity)} was not approved; convert the others, or have it approved first`,
+            );
+          }
+
           // The breaks the spec carries, in quantity order.
-          const bySeq = new Map(locked.breaks.map((b) => [b.seq, b]));
-          const seqs = input.breakSeqs ?? locked.breaks.map((b) => b.seq);
+          const bySeq = new Map(offered.map((b) => [b.seq, b]));
+          const seqs = input.breakSeqs ?? offered.map((b) => b.seq);
           const chosen = [];
           for (const seq of new Set(seqs)) {
             const b = bySeq.get(seq);
@@ -947,11 +964,11 @@ export class ConvertQuote extends Context.Service<
           // Priced as order entry prices it (docs/sales.md): a quantity the quote priced takes
           // its price; one between breaks takes the break below only when whoever converts
           // chose it (`priceBreakSeq`), never the break picked above it.
-          const quoted = orderQty === undefined ? null : quotedPriceFor(locked.breaks, orderQty);
+          const quoted = orderQty === undefined ? null : quotedPriceFor(offered, orderQty);
           const priceBreak = quoted?.exact ?? quoted?.below;
           if (orderQty !== undefined && priceBreak === undefined) {
             const smallest = Math.min(
-              ...locked.breaks.filter((b) => b.quantity > 0).map((b) => b.quantity),
+              ...offered.filter((b) => b.quantity > 0).map((b) => b.quantity),
             );
             return yield* new ValidationFailed({
               message: `The quote has no price for ${orderQty}: its smallest break is ${smallest}. Order at least ${smallest}, or requote for this quantity`,
@@ -1610,6 +1627,7 @@ export class ConvertQuote extends Context.Service<
 
           yield* quotes.recordConverted(row, {
             specId: specRow!.id,
+            versionNo: spec.versionNo,
             item: itemNumber(spec.specNo, spec.versionNo),
             orderNo,
           });

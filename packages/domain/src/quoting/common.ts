@@ -1,6 +1,8 @@
+import { type BoardSupplierPreference, boardSupplierRuleFor } from "../BoardSupplierRules.ts";
 import { inchesText } from "../Inches.ts";
 import type { Benefits, PriceBook, QuotingSettingsValue } from "../Quote.ts";
-import { makeBoardPricer } from "./board.ts";
+import { makeBoardPricer, type PreferSupplier } from "./board.ts";
+import { parseStockGrade, stockBoardMatches, stockBoardQuery } from "./stock-grades.ts";
 import type {
   CalcColumn,
   CalcResult,
@@ -144,6 +146,7 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
   ],
   printApprovalLine: false,
   printValidUntil: true,
+  startingMargins: [],
 };
 
 /** A deep copy of plain JSON data. */
@@ -264,17 +267,75 @@ export interface QuotingSetupData {
   readonly settings: unknown;
   readonly rates: Readonly<Record<string, unknown>>;
   readonly books: ReadonlyArray<PriceBook>;
+  /** Who board is bought from first; none prices every "auto" board at the cheapest book. */
+  readonly supplierRules?: ReadonlyArray<BoardSupplierPreference>;
 }
 
+/** The preferred suppliers as the pricer asks for them, for one customer's quotes. */
+const preferSupplier = (
+  rules: ReadonlyArray<BoardSupplierPreference>,
+  customerCode: string | null,
+): PreferSupplier => {
+  const read = rules.flatMap((rule) => {
+    const board = parseStockGrade(rule.grade, rule.fluteCode);
+    return board === null ? [] : [{ ...rule, board }];
+  });
+  return (spec, msf, sells) => {
+    const query = stockBoardQuery(spec);
+    return (
+      boardSupplierRuleFor(
+        read.filter((r) => stockBoardMatches(query, r.board)),
+        {
+          width16ths: Math.round((spec.sheetW ?? 0) * 16),
+          length16ths: Math.round((spec.sheetL ?? 0) * 16),
+          msf,
+          customerCode,
+        },
+        sells,
+      )?.supplierCode ?? null
+    );
+  };
+};
+
 export const makeQuotingContext = (setup: QuotingSetupData, today: string): QuotingContext => {
-  const make = (settings: QuotingSettingsValue): QuotingContext => ({
+  const rules = setup.supplierRules ?? [];
+  const make = (settings: QuotingSettingsValue, customerCode: string | null): QuotingContext => ({
     settings,
     savedRates: (key) => setup.rates[key],
-    board: makeBoardPricer(setup.books, settings, today),
+    board: makeBoardPricer(
+      setup.books,
+      settings,
+      today,
+      rules.length === 0 ? undefined : preferSupplier(rules, customerCode),
+    ),
     today,
-    withRates: (rates) => make({ ...settings, fxUSDCAD: rates.fxUSDCAD, usdSell: rates.usdSell }),
+    withRates: (rates) =>
+      make({ ...settings, fxUSDCAD: rates.fxUSDCAD, usdSell: rates.usdSell }, customerCode),
+    ...(rules.some((r) => r.customerCode !== null)
+      ? { forCustomer: (code: string | null) => make(settings, code) }
+      : {}),
   });
-  return make(quotingSettings(setup.settings));
+  return make(quotingSettings(setup.settings), null);
+};
+
+/**
+ * `ctx` for one customer's quote: board with no supplier picked comes from the supplier Setup
+ * prefers for them.
+ */
+export const forCustomer = (ctx: QuotingContext, customerCode: string | null): QuotingContext =>
+  ctx.forCustomer?.(customerCode) ?? ctx;
+
+/**
+ * A new quote's inputs starting at `marginPct` where its type has a margin: `gpPct` or
+ * `marginPct`, or the markup that makes it (a sheeter quote).
+ */
+export const withStartingMargin = (raw: unknown, marginPct: number | null): unknown => {
+  if (marginPct === null || !isRecord(raw)) return raw;
+  const gp = clamp(marginPct, 0, 95);
+  if ("gpPct" in raw) return { ...raw, gpPct: gp };
+  if ("marginPct" in raw) return { ...raw, marginPct: gp };
+  if ("markupPct" in raw) return { ...raw, markupPct: r2((gp / (100 - gp)) * 100) };
+  return raw;
 };
 
 // ---------------------------------------------------------------------------------------

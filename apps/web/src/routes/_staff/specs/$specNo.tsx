@@ -45,6 +45,7 @@ import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
 import { SpecJobs } from "@/components/specs/spec-jobs";
 import { SpecLamination } from "@/components/specs/spec-lamination";
+import { SpecOrdering } from "@/components/specs/spec-ordering";
 import {
   QtyBreaksDialog,
   SpecChargesDialog,
@@ -347,6 +348,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           {can("prices.view") && (
             <SpecPotentialValue spec={spec} canEdit={canCall("setSpecPotentialValue")} />
           )}
+          <SpecOrdering spec={spec} canEdit={canCall("setSpecOrdering")} />
           <SpecCustoms spec={spec} canEdit={canCall("setSpecCustoms")} />
           <Panel
             title="Route"

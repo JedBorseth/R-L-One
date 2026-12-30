@@ -71,7 +71,10 @@ export interface DashboardDefinition {
 /** Every hand-off from quote to invoice, in the order a job meets them. */
 const HAND_OFFS: ReadonlyArray<keyof WorkQueues> = [
   "customerRequests",
+  "quoteRequestsToPrice",
+  "quoteRequestsLate",
   "quotesToApprove",
+  "quotesToConvert",
   "specsToApprove",
   "ordersToAcknowledge",
   "boardDecisionsAwaiting",
@@ -120,9 +123,11 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     description: "Your follow-ups, the orders to confirm and what customers are waiting for.",
     queues: [
       "customerRequests",
+      "quoteRequestsLate",
       "myCrmTasksDue",
       "quotesAwaitingReply",
       "quotesToApprove",
+      "quotesToConvert",
       "specsToApprove",
       "ordersToAcknowledge",
       "boardDecisionsReturned",
@@ -149,6 +154,9 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     description: "Quotes and items waiting on you, and how the pipeline looks.",
     queues: [
       "quotesToApprove",
+      "quotesToConvert",
+      "quoteRequestsToPrice",
+      "quoteRequestsLate",
       "customerRequests",
       "specsToApprove",
       "samplesPending",

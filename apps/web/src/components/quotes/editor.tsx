@@ -1,10 +1,11 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { ConvertQuoteResult, Quote } from "@rl-one/domain";
+import { awaitsConversion, type ConvertQuoteResult, partLetter, type Quote } from "@rl-one/domain";
 import {
   type Alternative,
   type BaseInputs,
   type ColumnsInput,
   DEFAULT_QTY_COLUMNS,
+  forCustomer,
   overrideKey,
   type QuoteRates,
   type QuotingContext,
@@ -30,6 +31,7 @@ import {
   SaveIcon,
   SendIcon,
   Trash2Icon,
+  TrophyIcon,
   TruckIcon,
   UndoIcon,
   XIcon,
@@ -77,6 +79,7 @@ import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { quoteRequestsKey } from "@/rpc/quote-requests";
 import {
   deleteQuoteMutation,
   duplicateQuoteMutation,
@@ -127,12 +130,15 @@ import { NotesEditor } from "./notes-editor";
 import { QuoteAiConversion } from "./quote-ai-conversion";
 import { printedText } from "./quote-copy";
 import { JobSection, type QuoteHeaderValue } from "./quote-header";
+import { QuoteSamples } from "./quote-samples";
+import { QuoteSetPanel } from "./quote-set";
 import { QuoteTimeline } from "./quote-timeline";
 import { forgetQuote, RecentQuotes } from "./recent-quotes";
 import { RequoteDialog } from "./requote-dialog";
 import { SendQuoteDialog } from "./send-dialog";
 import { QUOTE_TYPE_UI } from "./types";
 import { FollowUpNote, WinRatingSelect } from "./win-rating";
+import { AwaitingConversion, WonQuoteDialog } from "./won-dialog";
 
 /** Whether a quote can become an item and order, by this user. */
 const mayConvert = (access: ReturnType<typeof useAccess>, quote: Quote) =>
@@ -163,7 +169,7 @@ export function QuoteEditor({
   /** The signed-in staff member: whether they wrote the quote or approve quotes. */
   readonly viewer?: { readonly id: string; readonly email: string } | undefined;
   /** A dialog to start with, for whoever may use it (`?do=` on the page). */
-  readonly opens?: "requote" | "convert" | undefined;
+  readonly opens?: "requote" | "won" | "convert" | undefined;
 }) {
   const navigate = useNavigate();
   const access = useAccess();
@@ -174,8 +180,12 @@ export function QuoteEditor({
   const baseline = useMemo(() => draftOf(saved, setupCtx), [saved, setupCtx]);
   const [draft, setDraft] = useState<QuoteDraft>(baseline);
   // Everything below prices at the quote's own exchange rates (docs/quoting.md, "A quote's own
-  // exchange rates").
-  const ctx = useMemo(() => withQuoteRates(setupCtx, draft.rates), [setupCtx, draft.rates]);
+  // exchange rates"), buying board from the suppliers preferred for its customer.
+  const { customerCode } = draft.header;
+  const ctx = useMemo(
+    () => withQuoteRates(forCustomer(setupCtx, customerCode), draft.rates),
+    [setupCtx, customerCode, draft.rates],
+  );
   /** The saved quote's rates when they are not Setup's: a requote or copy may keep them. */
   const ownRates =
     baseline.rates.fxUSDCAD !== setupCtx.settings.fxUSDCAD ||
@@ -186,10 +196,17 @@ export function QuoteEditor({
   const [conflict, setConflict] = useState<Quote | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [dialog, setDialog] = useState<
-    "lost" | "convert" | "delete" | "send" | "requote" | "submit" | null
+    "won" | "lost" | "convert" | "delete" | "send" | "requote" | "submit" | null
   >(() => {
     if (opens === "requote") {
       return access.canCall("requoteQuote") && quote.status !== "draft" && !quote.replacedBy
+        ? opens
+        : null;
+    }
+    if (opens === "won") {
+      return access.canCall("setQuoteStatus") &&
+        (quote.status === "draft" || quote.status === "sent") &&
+        !quote.replacedBy
         ? opens
         : null;
     }
@@ -390,19 +407,23 @@ export function QuoteEditor({
 
   const [requoteWithIncrease, setRequoteWithIncrease] = useState(false);
   const openDialog = async (
-    which: "lost" | "convert" | "send" | "requote" | "submit",
+    which: "won" | "lost" | "convert" | "send" | "requote" | "submit",
     withIncrease = false,
   ) => {
     setRequoteWithIncrease(withIncrease);
     if (await ensureSaved()) setDialog(which);
   };
 
-  const duplicate = async (keepRates: boolean) => {
+  const duplicate = async (keepRates: boolean, requestNo?: number) => {
     if (!(await ensureSaved())) return;
     setBusy("duplicate");
     const exit = await duplicateQuote({
-      payload: { quoteNo, ...(keepRates ? { keepRates } : {}) },
-      reactivityKeys: [quotesKey],
+      payload: {
+        quoteNo,
+        ...(keepRates ? { keepRates } : {}),
+        ...(requestNo === undefined ? {} : { requestNo }),
+      },
+      reactivityKeys: requestNo === undefined ? [quotesKey] : [quotesKey, quoteRequestsKey],
     });
     setBusy(null);
     if (Exit.isSuccess(exit)) {
@@ -540,6 +561,8 @@ export function QuoteEditor({
     draft.copy.approvedBy,
     draft.copy.note,
     draft.copy.specialInstructions,
+    draft.ownTerms ?? "",
+    draft.ordering.reorderFrequency,
   ].some((t) => t.trim() !== "");
   const priceExtras = draft.inputs.priceExtras?.length ?? 0;
   const extraCharges = draft.inputs.oneTimeCharges?.length ?? 0;
@@ -616,6 +639,12 @@ export function QuoteEditor({
           )}
           printedDefault={printedText(run.description)}
           approvalLine={ctx.settings.printApprovalLine}
+          ordering={draft.ordering}
+          onOrderingChange={(ordering) => edit((d) => ({ ...d, ordering }))}
+          ownTerms={draft.ownTerms}
+          onOwnTermsChange={(ownTerms) => edit((d) => ({ ...d, ownTerms }))}
+          setupTerms={ctx.settings.terms}
+          sentTerms={saved.sentTerms}
           readOnly={readOnly}
         />
       ),
@@ -855,7 +884,7 @@ export function QuoteEditor({
               </h1>
               <RecordNav list="pageQuotes" current={String(quoteNo)} />
               {viewer && <RecentQuotes quote={saved} userId={viewer.id} iconOnly />}
-              <QuoteStatusBadge status={saved.status} />
+              <QuoteStatusBadge status={saved.status} toConvert={awaitsConversion(saved)} />
               {(saved.needsApproval || saved.approvalStatus !== "none") && (
                 <ApprovalBadge
                   approvalStatus={saved.approvalStatus}
@@ -919,6 +948,7 @@ export function QuoteEditor({
               onDiscard={discard}
               onSend={() => openDialog("send")}
               onRequote={() => openDialog("requote")}
+              onWon={() => openDialog("won")}
               onLost={() => openDialog("lost")}
               onConvert={() => openDialog("convert")}
               onSubmit={maySubmitAnyway ? () => void openDialog("submit") : undefined}
@@ -1000,6 +1030,29 @@ export function QuoteEditor({
           </span>
         </Banner>
       )}
+      {saved.set !== null && saved.set.parts.length > 1 && (
+        <Banner tone="info">
+          <span className="flex-1">
+            Part {partLetter(saved.set.parts.find((p) => p.quoteNo === quoteNo)?.seq ?? 1)} of a
+            multi-part quote{saved.set.name && ` (${saved.set.name})`}, sent and printed with{" "}
+            {saved.set.parts
+              .filter((p) => p.quoteNo !== quoteNo)
+              .map((p, i) => (
+                <span key={p.quoteNo}>
+                  {i > 0 && ", "}
+                  <Link
+                    to="/quotes/$quoteNo"
+                    params={{ quoteNo: String(p.quoteNo) }}
+                    className="font-medium underline"
+                  >
+                    {partLetter(p.seq)}: {p.reference}
+                  </Link>
+                </span>
+              ))}
+            .
+          </span>
+        </Banner>
+      )}
       <IncreaseBanner
         quote={saved}
         canRequote={access.canCall("requoteQuote")}
@@ -1015,7 +1068,13 @@ export function QuoteEditor({
           </span>
         </Banner>
       )}
+      {awaitsConversion(saved) && (
+        <Banner tone="success">
+          <AwaitingConversion quote={saved} onChanged={(q) => accept(q)} />
+        </Banner>
+      )}
       {(saved.status === "won" || saved.status === "lost") &&
+        !awaitsConversion(saved) &&
         saved.specNo === null &&
         !replacement && (
           <Banner tone="neutral">
@@ -1093,6 +1152,22 @@ export function QuoteEditor({
             ),
           },
           {
+            value: "parts",
+            label: "Parts",
+            count: saved.set?.parts.length ?? 0,
+            content: <QuoteSetPanel quote={saved} />,
+          },
+          ...(access.canCall("listSpecSamples")
+            ? [
+                {
+                  value: "samples",
+                  label: "Samples",
+                  afterDocuments: true,
+                  content: <QuoteSamples quote={saved} />,
+                },
+              ]
+            : []),
+          {
             value: "requirements",
             label: "Customer requirements",
             count: requirements,
@@ -1118,6 +1193,15 @@ export function QuoteEditor({
         history={history}
       />
 
+      <WonQuoteDialog
+        quote={saved}
+        open={dialog === "won"}
+        onOpenChange={(o) => setDialog(o ? "won" : null)}
+        onDone={(q) => {
+          accept(q);
+          setDialog(null);
+        }}
+      />
       <LostQuoteDialog
         quote={saved}
         open={dialog === "lost"}
@@ -1190,8 +1274,8 @@ export function QuoteEditor({
 /**
  * Save (and Discard while there are changes), the steps the quote can take next, print, and
  * the rarer actions in a menu; each only when the user may call its RPC, and printing the
- * customer's copy needs `prices.view`. As in rl-erp there is no separate "Won": converting the
- * quote to a spec (and order) is what wins it. A sent quote is never edited back: Requote
+ * customer's copy needs `prices.view`. Converting the quote to a spec (and order) is what
+ * finishes it; Won marks one the customer said yes to for whoever converts it. A sent quote is never edited back: Requote
  * makes the next version.
  */
 function EditorActions({
@@ -1205,6 +1289,7 @@ function EditorActions({
   onDiscard,
   onSend,
   onRequote,
+  onWon,
   onLost,
   onConvert,
   onSubmit,
@@ -1225,13 +1310,17 @@ function EditorActions({
   readonly onDiscard: () => void;
   readonly onSend: () => void;
   readonly onRequote: () => void;
+  readonly onWon: () => void;
   readonly onLost: () => void;
   readonly onConvert: () => void;
   /** Submits for approval a quote that needs none; undefined when that is not offered. */
   readonly onSubmit: (() => void) | undefined;
   readonly onPrint: () => void;
-  /** Copies the quote: at Setup's exchange rates, or keeping its own. */
-  readonly onDuplicate: (keepRates: boolean) => void;
+  /**
+   * Copies the quote: at Setup's exchange rates, or keeping its own; and as another answer to
+   * the quote request named.
+   */
+  readonly onDuplicate: (keepRates: boolean, requestNo?: number) => void;
   /** The saved quote's exchange rates when they are not Setup's; null when they are. */
   readonly ownRates: QuoteRates | null;
   readonly onDelete: () => void;
@@ -1298,7 +1387,17 @@ function EditorActions({
           Convert to order
         </ActionButton>
       )}
-      {canStatus && (s === "draft" || s === "sent") && (
+      {canStatus && (s === "draft" || s === "sent") && quote.replacedBy === null && (
+        <ActionButton
+          icon={<TrophyIcon />}
+          disabled={working || gated || locked}
+          title={gateTitle ?? "The customer said yes: leave it for whoever converts it"}
+          onClick={onWon}
+        >
+          Won
+        </ActionButton>
+      )}
+      {canStatus && (s === "draft" || s === "sent" || awaitsConversion(quote)) && (
         <ActionButton icon={<XIcon />} disabled={working || locked} onClick={onLost}>
           Lost
         </ActionButton>
@@ -1330,6 +1429,14 @@ function EditorActions({
               <DropdownMenuItem onSelect={() => onDuplicate(false)}>
                 <CopyIcon />
                 Duplicate
+              </DropdownMenuItem>
+            )}
+            {canDuplicate && quote.quoteRequestNo !== null && (
+              <DropdownMenuItem
+                onSelect={() => onDuplicate(false, quote.quoteRequestNo ?? undefined)}
+              >
+                <CopyIcon />
+                Duplicate for quote request {quote.quoteRequestNo}
               </DropdownMenuItem>
             )}
             {canDuplicate && ownRates !== null && (

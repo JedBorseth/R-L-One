@@ -34,6 +34,8 @@ import {
   updateQuoteRequestAtom,
 } from "@/rpc/quote-requests";
 
+import { type IntakeDraft, IntakeFields, intakeDraftOf, intakeOf } from "./intake-fields";
+
 const isStaffEmail = Schema.is(StaffEmail);
 
 interface Draft {
@@ -45,6 +47,7 @@ interface Draft {
   readonly contactPhone: string;
   readonly title: string;
   readonly details: string;
+  readonly intake: IntakeDraft;
   readonly dueOn: string;
   readonly assignedTo: string;
 }
@@ -58,6 +61,7 @@ const draftOf = (r: QuoteRequest | undefined, customerCode: string | null): Draf
   contactPhone: r?.contactPhone ?? "",
   title: r?.title ?? "",
   details: r?.details ?? "",
+  intake: intakeDraftOf(r?.intake ?? {}),
   dueOn: r?.dueOn ?? "",
   assignedTo: r?.assignedTo ?? "",
 });
@@ -85,7 +89,11 @@ export function QuoteRequestDialog({
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
   const opened = draftOf(request, customerCode);
-  const changed = (Object.keys(opened) as Array<keyof Draft>).filter((k) => draft[k] !== opened[k]);
+  const changed = (Object.keys(opened) as Array<keyof Draft>).filter((k) =>
+    k === "intake"
+      ? JSON.stringify(draft.intake) !== JSON.stringify(opened.intake)
+      : draft[k] !== opened[k],
+  );
 
   // Opened again: from the request as it is now, not as it was typed last time.
   useEffect(() => {
@@ -99,6 +107,8 @@ export function QuoteRequestDialog({
       return setError("Pick the customer, or type the company's name.");
     if (assignedTo !== "" && !isStaffEmail(assignedTo))
       return setError("Assign it to one of our own people, by work email, or leave it blank.");
+    const asked = intakeOf(draft.intake);
+    if ("error" in asked) return setError(asked.error);
     const all = {
       customerCode: draft.customerCode as QuoteRequest["customerCode"],
       company: draft.customerCode === null ? draft.company.trim() : "",
@@ -108,6 +118,7 @@ export function QuoteRequestDialog({
       contactPhone: draft.contactPhone.trim(),
       title: draft.title.trim(),
       details: draft.details.trim(),
+      intake: asked.intake,
       dueOn: draft.dueOn === "" ? null : (draft.dueOn as IsoDate),
       assignedTo: assignedTo === "" ? null : assignedTo,
     };
@@ -235,10 +246,16 @@ export function QuoteRequestDialog({
               rows={5}
               value={draft.details}
               maxLength={QUOTE_REQUEST_DETAILS_MAX}
-              placeholder="Sizes, quantities, board, print, delivery: whatever they said"
+              placeholder="Anything else they said"
               onChange={(e) => set({ details: e.target.value })}
             />
           </Field>
+          <IntakeFields
+            value={draft.intake}
+            onChange={(patch) =>
+              setDraft((prev) => ({ ...prev, intake: { ...prev.intake, ...patch } }))
+            }
+          />
           <div className="grid gap-3 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor={`${id}-assigned`}>Assigned to</FieldLabel>

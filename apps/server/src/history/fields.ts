@@ -127,6 +127,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     open: fields(`
       id spec_no customer_code latest_version archived created_by item_no ai_source_file
       ai_converted_at ai_confidence ai_reviewed_at ai_reviewed_by hs_code origin_country
+      min_order_qty reorder_frequency lead_time_days
     `),
     price: fields("potential_value ai_notes"),
   },
@@ -161,7 +162,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   spec_samples: {
     open: fields(`
       id spec_id sample_no version_no requested_on due_on quantity notes status replied_on
-      reply_notes requester_id sent_on sent_via sent_reference
+      reply_notes quote_id requester_id sent_on sent_via sent_reference
     `),
     contact: fields("requested_by replied_by sent_to"),
   },
@@ -197,17 +198,25 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       printed copy_hidden_quantities copy_show_delivered copy_note copy_special_instructions
       copy_approved_by ai_source_file ai_converted_at ai_confidence ai_reviewed_at
       ai_reviewed_by pallet_size quote_request_id new_die_needed new_plate_needed new_plate_colours length_16ths
-      width_16ths depth_16ths priced_by
+      width_16ths depth_16ths priced_by own_terms sent_terms min_order_qty reorder_frequency
+      lead_time_days
     `),
     price: fields("price_overrides ai_notes pallet_price usd_sell"),
     costing: fields("results"),
     workings: fields("inputs fx_usdcad"),
     contact: fields("contact_id ship_to_address_id copy_attention"),
   },
+  quote_price_approvals: {
+    open: fields("quantity approved"),
+    price: fields("unit_price min_unit_price"),
+  },
+  quote_set_parts: { open: fields("set_id seq per_set included_in") },
+  quote_sets: { open: fields("name price_by") },
+  quoting_terms_versions: { open: fields("version terms closing print_valid_until") },
   quote_requests: {
     open: fields(`
       id customer_code company title details due_on assigned_to closed_at closed_by close_note
-      created_by
+      created_by reminded_due_on intake
     `),
     contact: fields("contact_id contact_name contact_email contact_phone"),
   },
@@ -482,7 +491,9 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   job_rack_trim: { open: fields("po_ref note") },
   roll_supplier_rules: { open: fields("min_rolls max_rolls max_lbs") },
   board_supplier_rules: {
-    open: fields("min_width_16ths max_width_16ths min_length_16ths max_length_16ths notes"),
+    open: fields(
+      "min_width_16ths max_width_16ths min_length_16ths max_length_16ths notes min_msf max_msf customer_code",
+    ),
   },
   supplier_sheet_limits: {
     open: fields("min_width_16ths min_length_16ths max_width_16ths max_length_16ths"),
@@ -494,7 +505,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   supplier_requests: {
     open: fields(`
       supplier_code spec_id description notes reply_by sent_at sent_method replied_on reply_note
-      cancelled_at quote_id
+      cancelled_at quote_id reminded_reply_by
     `),
     contact: fields("sent_to"),
   },
@@ -611,7 +622,8 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   sheet_size_settings: {
     open: fields("target_width_16ths target_length_16ths die_trim_16ths"),
   },
-  quoting_rates: { open: fields("rates_key"), cost: fields("value") },
+  quoting_rates: { open: fields("rates_key effective_date"), cost: fields("value") },
+  quoting_rates_scheduled: { open: fields("rates_key effective_date"), cost: fields("changes") },
   quoting_settings: { open: fields("id"), costing: fields("value") },
   die_types: { open: fields("name retired_at") },
   trucks: {

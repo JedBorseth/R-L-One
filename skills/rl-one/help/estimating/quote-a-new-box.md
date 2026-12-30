@@ -37,7 +37,7 @@ Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
 4. Choose the **Board**: the **Flute** (every flute is a button in one row, single wall's such as
    B, C and E first, then double wall's such as BC: the flute you click sets the wall; a new
    board starts in C), **Grade**, **Liner** and any **Upgrades**. Leave
-   **Supplier** on **Auto — cheapest**, or pick a supplier's book. A board no book has:
+   **Supplier** on **Auto — preferred, or cheapest**, or pick a supplier's book. A board no book has:
    **+ Add a board that isn't listed** ([how](use-a-board-that-isnt-listed.md)).
 5. Under **Making it**, tick the machines (printing shows its fields under **Printing** when Jumbo
    printing is ticked), extras and gluing difficulty. Give each ink colour a row: its name, and
@@ -67,7 +67,7 @@ Then, if the Approval panel says it needs approval, **Submit for approval**
   **Your $/MSF**; the price then reads "Your price" instead of "Price book".
 - To cut the box from stock, set **Order as** (under **Sheets**) to **A stock sheet** and click
   **Use** on one of the sheets on hand. The **Board and costing** tab lists them too.
-- **Duplicate** (⋯ menu) copies a quote as a new quote and number, for a similar box.
+- **Duplicate** (⋯ menu) copies a quote, with its files, as a new quote and number, for a similar box.
 
 ## Coming from the old system
 

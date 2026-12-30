@@ -161,7 +161,8 @@ export function BoardPrices({
             <h3 className="text-sm font-semibold">Every supplier's prices</h3>
             {spec.supplier === "auto" && (
               <p className="text-muted-foreground text-xs">
-                Supplier is Auto: the quote takes the cheapest at each quantity.
+                Supplier is Auto: the quote takes the board's preferred supplier (Setup, Board
+                grades), or the cheapest at each quantity where it has none.
               </p>
             )}
             {canMake.map((b) => (

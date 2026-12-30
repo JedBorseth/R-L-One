@@ -239,6 +239,7 @@ export const RPC_PERMISSIONS = {
   // price: Sales sets it (seeing it needs `prices.view`; the handlers blank it).
   setSpecPotentialValue: ["sales.edit", "prices.edit"],
   setSpecCustoms: "estimating.edit",
+  setSpecOrdering: "estimating.edit",
   moveSpec: "estimating.edit",
   // A new item number reaches every record that names the item, and paperwork already out
   // carries the old one: managers and admins only, like changing an account code.
@@ -984,6 +985,10 @@ export const RPC_PERMISSIONS = {
   countItemPalletCharges: "prices.view",
   applyItemPalletCharge: "setup.edit",
   setQuotingRates: "rates.edit",
+  listScheduledQuotingRates: "costs.view",
+  cancelScheduledQuotingRates: "rates.edit",
+  // And `prices.view`, which the handler checks: it shows selling prices beside costs.
+  quotingRatesImpact: "costs.view",
   listPriceBooks: "costs.view",
   upsertPriceBook: "rates.edit",
   // Makes a grade, a supplier price and a price-book row: what each of those needs.
@@ -1021,7 +1026,10 @@ export const RPC_PERMISSIONS = {
   markQuoteAiReviewed: "estimating.edit",
   withdrawQuote: "estimating.edit",
   decideQuote: "quotes.approve",
+  takeBackQuoteApproval: "quotes.approve",
   previewQuoteConversion: "estimating.edit",
+  saveQuoteSet: "estimating.edit",
+  deleteQuoteSet: "estimating.edit",
   convertQuote: "estimating.edit",
   listStockSheets: "estimating.view",
   listPriceIncreases: "prices.view",

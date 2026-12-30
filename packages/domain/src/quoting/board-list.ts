@@ -2,7 +2,7 @@ import { boardGradeName } from "../BoardGrades.ts";
 import type { AddBoardInput, BoardSpec, PriceBook, PriceBookBody, PriceGrade } from "../Quote.ts";
 import { makeBoardPricer } from "./board.ts";
 import { DEFAULT_SETTINGS } from "./common.ts";
-import { parseStockGrade } from "./stock-sheets.ts";
+import { parseStockGrade } from "./stock-grades.ts";
 
 /**
  * Putting a board on the board list for everyone (docs/quoting.md, "A board that isn't

@@ -1,13 +1,18 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { BoardSpec, Quote, SupplierRequest } from "@rl-one/domain";
-import { boardSpecOf } from "@rl-one/domain/quoting";
+import {
+  boardSpecOf,
+  ONE_TIME_LABEL_MAX,
+  type QuotingContext,
+  ratesOfQuote,
+} from "@rl-one/domain/quoting";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { AddBoardDialog } from "@/components/quotes/add-board-dialog";
-import { NumberInput, SelectInput } from "@/components/quotes/fields";
+import { CheckChip, NumberInput, SelectInput, TextInput } from "@/components/quotes/fields";
 import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,15 +28,106 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatMoney, formatNumber, price as priceText } from "@/lib/format";
-import { boardPlaces, perMsf, pricedBySheet, withBoardAt } from "@/lib/supplier-price";
+import {
+  type BoardPlace,
+  boardPlaces,
+  fieldsToConfirm,
+  guessPriceUse,
+  type PriceUse,
+  perMsf,
+  pricedBySheet,
+  type SupplierCost,
+  supplierCost,
+  withBoardAt,
+  withSupplierCost,
+} from "@/lib/supplier-price";
 import { queryIf } from "@/rpc/allowed";
 import { quoteKeys, quoteQuery, saveQuoteMutation } from "@/rpc/quotes";
 import { supplierAtom } from "@/rpc/suppliers";
 
+const USES: ReadonlyArray<{ readonly value: PriceUse; readonly label: string }> = [
+  { value: "board", label: "Board" },
+  { value: "outside", label: "Outside work" },
+  { value: "bought_in", label: "A bought-in part" },
+  { value: "one_time", label: "A die, plates or tooling" },
+];
+
+/** One thing the supplier priced, and what its price is to go on the quote as. */
+interface Line {
+  readonly itemSeq: number;
+  readonly item: string;
+  /** The quantity whose price is taken (`breaks[].seq`). */
+  readonly seq: number;
+  readonly use: PriceUse | "skip";
+  /** What the cost is called on the quote. */
+  readonly name: string;
+  readonly markup: boolean;
+  /** The sheet a board price is for, in inches, when it is not per MSF. */
+  readonly width: number | null;
+  readonly length: number | null;
+  /** Which of the quote's boards it prices. */
+  readonly place: number;
+}
+
+type Money = "CAD" | "USD";
+
+/** A line per item with a price on the reply. */
+const linesOf = (request: SupplierRequest): ReadonlyArray<Line> => {
+  let boards = 0;
+  return request.items.flatMap((item): ReadonlyArray<Line> => {
+    const first = request.breaks.find((b) => b.itemSeq === item.seq && b.price !== null);
+    if (first === undefined) return [];
+    const use = guessPriceUse(item.description, first.unitCode);
+    return [
+      {
+        itemSeq: item.seq,
+        item: item.description,
+        seq: first.seq,
+        use,
+        name: item.description.slice(0, ONE_TIME_LABEL_MAX),
+        markup: true,
+        width: null,
+        length: null,
+        place: use === "board" ? boards++ : 0,
+      },
+    ];
+  });
+};
+
+const breakOf = (request: SupplierRequest, line: Line) => {
+  const found = request.breaks.find((b) => b.seq === line.seq);
+  return {
+    price: found?.price ?? 0,
+    unitCode: found?.unitCode ?? "",
+    quantity: found?.quantity ?? 0,
+  };
+};
+
+/** A board line's price per MSF, in the supplier's currency; null until it can be worked out. */
+const msfOf = (request: SupplierRequest, line: Line) =>
+  perMsf(
+    breakOf(request, line),
+    line.width !== null && line.length !== null ? { width: line.width, length: line.length } : null,
+  );
+
+/** Any other line's cost in CAD. */
+const costOf = (request: SupplierRequest, line: Line, cadPer: number): SupplierCost | null =>
+  line.use === "board" || line.use === "skip"
+    ? null
+    : supplierCost(breakOf(request, line), line.use, cadPer);
+
+/** The board step: the inputs so far, and the board lines still to check. */
+interface Boards {
+  readonly to: "quote" | "list";
+  readonly inputs: unknown;
+  readonly left: ReadonlyArray<Line>;
+}
+
 /**
- * "Use these prices" on a supplier's reply: takes one of its prices as the board price of a
- * draft quote, or puts it on the board list for everyone (staff who may change the list). The
- * second step is the quote's own "Add a board" form, filled in from the reply.
+ * "Use these prices" on a supplier's reply: puts everything the supplier priced on a draft
+ * quote at once, each as a board price, outside work, a bought-in part or a one-time charge. A
+ * board price is checked on the quote's own "Add a board" form first, and can go on the board
+ * list for everyone instead (staff who may change the list).
  */
 export function UsePricesDialog({
   request,
@@ -49,13 +145,13 @@ export function UsePricesDialog({
   const setup = useQuotingSetup();
   const ctx = useQuotingContextFor(AsyncResult.isSuccess(setup) ? setup.value : undefined);
   const supplier = useAtomValue(supplierAtom(request.supplierCode));
-  const priced = request.breaks.filter((b) => b.price !== null);
-  const [seq, setSeq] = useState(String(priced[0]?.seq ?? ""));
-  const [width, setWidth] = useState<number | null>(null);
-  const [length, setLength] = useState<number | null>(null);
+  const [lines, setLines] = useState(() =>
+    // Without quotes to put them on, a price can only go on the board list.
+    linesOf(request).map((line) => (mayQuote ? line : { ...line, use: "board" as const })),
+  );
   const [typedQuote, setTypedQuote] = useState(request.quoteNo ? String(request.quoteNo) : "");
-  const [place, setPlace] = useState("0");
-  const [target, setTarget] = useState<"quote" | "list" | null>(null);
+  const [boards, setBoards] = useState<Boards | null>(null);
+  const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const quoteNo = /^\d+$/.test(typedQuote.trim()) ? Number(typedQuote.trim()) : 0;
@@ -64,87 +160,155 @@ export function UsePricesDialog({
     ? (quoteResult.value ?? undefined)
     : undefined;
   const places = quote ? boardPlaces(quote.inputs) : [];
-  const chosen = priced.find((b) => String(b.seq) === seq);
-  const needsSheet = chosen !== undefined && pricedBySheet(chosen.unitCode);
-  const msfPrice =
-    chosen === undefined || chosen.price === null
-      ? null
-      : perMsf(
-          { price: chosen.price, unitCode: chosen.unitCode, quantity: chosen.quantity },
-          width !== null && length !== null ? { width, length } : null,
-        );
-  const currency =
+  const currency: Money =
     AsyncResult.isSuccess(supplier) && supplier.value.currencyCode === "USD" ? "USD" : "CAD";
+  // A quote's costs are in CAD: a US$ supplier's price comes in at the quote's buying rate.
+  const cadPer = currency === "CAD" ? 1 : quote && ratesOfQuote(quote, ctx.settings).fxUSDCAD;
+  const many = lines.length > 1;
+  const used = lines.filter((line) => line.use !== "skip");
+  const forBoard = used.filter((line) => line.use === "board");
 
-  const next = (to: "quote" | "list") => {
-    if (msfPrice === null || !(msfPrice > 0)) {
-      return setProblem(
-        needsSheet
-          ? "Type the size of the sheet it is a price for."
-          : "That price can't be turned into a price per MSF.",
-      );
-    }
-    if (to === "quote") {
-      if (quoteNo === 0) return setProblem("Type the quote's number.");
-      if (AsyncResult.isFailure(quoteResult)) return setProblem(`Quote ${quoteNo} was not found.`);
-      if (!quote) return setProblem("The quote is still loading. Try again.");
-      if (quote.status !== "draft") {
-        return setProblem(
-          `Quote ${quote.reference} is ${quote.status}: requote it first, then use the price on the new draft.`,
-        );
-      }
-      if (places.length === 0) {
-        return setProblem(
-          `Quote ${quote.reference} has no board to price. Open it and type the price where it belongs.`,
-        );
-      }
-    }
+  const change = (itemSeq: number, patch: Partial<Line>) => {
     setProblem(null);
-    setTarget(to);
+    setLines((now) => now.map((line) => (line.itemSeq === itemSeq ? { ...line, ...patch } : line)));
   };
 
-  const base: BoardSpec =
-    (target === "quote" ? places[Number(place)]?.board : undefined) ??
-    boardSpecOf({ ect: 32, wall: "SW", flute: "C", liner: "kraft" });
-  const board: BoardSpec = {
-    ...base,
-    custom: {
-      perMSF: msfPrice ?? 0,
-      ...(currency === "USD" ? { currency } : {}),
-      supplierCode: request.supplierCode as NonNullable<BoardSpec["custom"]>["supplierCode"] &
-        string,
-      supplierName: request.supplierName,
-    },
+  /** Why the quote can't take a price now; null when it can. */
+  const quoteProblem = () => {
+    if (quoteNo === 0) return "Type the quote's number.";
+    if (AsyncResult.isFailure(quoteResult)) return `Quote ${quoteNo} was not found.`;
+    if (!quote || !AsyncResult.isSuccess(supplier)) {
+      return "The quote is still loading. Try again.";
+    }
+    return quote.status === "draft"
+      ? null
+      : `Quote ${quote.reference} is ${quote.status}: requote it first, then use the price on the new draft.`;
   };
 
-  const putOnQuote = async (used: BoardSpec) => {
-    const at = places[Number(place)];
-    if (!quote || !at) return;
+  /** Why a board line can't be used yet; null when it can. */
+  const boardProblem = (line: Line) =>
+    (msfOf(request, line) ?? 0) > 0
+      ? null
+      : pricedBySheet(breakOf(request, line).unitCode)
+        ? "Type the size of the sheet it is a price for."
+        : "That price can't be turned into a price per MSF.";
+
+  const named = (line: Line, text: string) => (many ? `${line.item}: ${text}` : text);
+
+  const saveInputs = async (inputs: unknown) => {
+    if (!quote) return;
+    setSaving(true);
     const exit = await save({
-      payload: {
-        quoteNo: quote.quoteNo,
-        inputs: withBoardAt(quote.inputs, at.path, used) as Quote["inputs"],
-      },
+      payload: { quoteNo: quote.quoteNo, inputs: inputs as Quote["inputs"] },
       reactivityKeys: quoteKeys(quote.quoteNo),
     });
+    setSaving(false);
     if (Exit.isFailure(exit)) {
       toast.error("Couldn't put the price on the quote", { description: describeExit(exit) });
       return;
     }
-    toast.success(`Quote ${quote.reference} now uses the price`);
+    toast.success(
+      `Quote ${quote.reference} now uses the ${used.length === 1 ? "price" : `${used.length} prices`}`,
+    );
     onClose();
     void navigate({ to: "/quotes/$quoteNo", params: { quoteNo: String(quote.quoteNo) } });
   };
 
-  if (target !== null) {
+  const useOnQuote = () => {
+    if (used.length === 0) return setProblem("Pick what at least one price is for.");
+    const refused = quoteProblem();
+    if (refused !== null || !quote || cadPer === undefined) return setProblem(refused);
+    let inputs: unknown = quote.inputs;
+    for (const line of used) {
+      if (line.use === "board") {
+        const wrong = boardProblem(line);
+        if (wrong !== null) return setProblem(named(line, wrong));
+        if (places.length === 0) {
+          return setProblem(
+            named(
+              line,
+              `Quote ${quote.reference} has no board to price: pick what else it is for.`,
+            ),
+          );
+        }
+        if (places[line.place] === undefined) {
+          return setProblem(
+            named(line, "The quote has fewer boards than this: pick what else it is for."),
+          );
+        }
+        if (forBoard.some((other) => other !== line && other.place === line.place)) {
+          return setProblem(named(line, "Two prices are for the same board. Pick another."));
+        }
+        continue;
+      }
+      const cost = costOf(request, line, cadPer);
+      if (cost === null || line.use === "skip" || !(cost.amount > 0)) {
+        return setProblem(
+          named(
+            line,
+            `A price per ${breakOf(request, line).unitCode} doesn't say what one piece costs. Type it on the quote yourself.`,
+          ),
+        );
+      }
+      const name = line.name.trim();
+      if (name === "") return setProblem(named(line, "Say what it is."));
+      inputs = withSupplierCost(
+        { quoteType: quote.quoteType, inputs },
+        line.use,
+        name,
+        cost,
+        line.markup,
+      );
+      if (inputs === null) {
+        return setProblem(
+          named(line, `Quote ${quote.reference} has no room for another: remove one first.`),
+        );
+      }
+    }
+    setProblem(null);
+    if (forBoard.length > 0) setBoards({ to: "quote", inputs, left: forBoard });
+    else void saveInputs(inputs);
+  };
+
+  const addToList = () => {
+    const [line, another] = forBoard;
+    if (!line || another) return setProblem("Leave one board price to add to the board list.");
+    const wrong = boardProblem(line);
+    if (wrong !== null) return setProblem(named(line, wrong));
+    setProblem(null);
+    setBoards({ to: "list", inputs: null, left: [line] });
+  };
+
+  const checking = boards?.left[0];
+  if (boards !== null && checking !== undefined) {
+    const at = boards.to === "quote" ? places[checking.place] : undefined;
+    const board: BoardSpec = {
+      ...(at?.board ?? boardSpecOf({ ect: 32, wall: "SW", flute: "C", liner: "kraft" })),
+      custom: {
+        perMSF: msfOf(request, checking) ?? 0,
+        ...(currency === "USD" ? { currency } : {}),
+        supplierCode: request.supplierCode as NonNullable<BoardSpec["custom"]>["supplierCode"] &
+          string,
+        supplierName: request.supplierName,
+      },
+    };
+    const checked = (spec: BoardSpec) => {
+      if (at === undefined) return;
+      const inputs = withBoardAt(boards.inputs, at.path, spec);
+      const left = boards.left.slice(1);
+      if (left.length > 0) return setBoards({ ...boards, inputs, left });
+      setBoards(null);
+      void saveInputs(inputs);
+    };
     return (
       <AddBoardDialog
+        key={checking.itemSeq}
         open
-        onOpenChange={(open) => !open && setTarget(null)}
+        onOpenChange={(open) => !open && setBoards(null)}
         board={board}
         ctx={ctx}
-        {...(target === "quote"
-          ? { onUse: (used: BoardSpec) => void putOnQuote(used) }
+        {...(boards.to === "quote"
+          ? { onUse: checked }
           : {
               listOnly: (added: { readonly bookName: string }) => {
                 toast.success(`Added to ${added.bookName}`);
@@ -157,53 +321,17 @@ export function UsePricesDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Use these prices</DialogTitle>
           <DialogDescription>
-            Takes one of {request.supplierName}'s prices as a board price
-            {mayList ? ", on a quote or on the board list for everyone" : " on a quote"}. You check
-            the board on the next step.
+            {mayQuote
+              ? `Puts ${request.supplierName}'s ${many ? "prices" : "price"} on a quote: for board, work done outside, a bought-in part, or a die or plates.`
+              : `Puts ${request.supplierName}'s board price on the board list for everyone.`}
+            {mayQuote && mayList && " A board price can go on the board list for everyone instead."}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
-          <SelectInput
-            label="Price"
-            value={seq}
-            onChange={setSeq}
-            options={priced.map((b) => {
-              const item = request.items.find((i) => i.seq === b.itemSeq);
-              return {
-                value: String(b.seq),
-                label: `${request.items.length > 1 && item ? `${item.description}: ` : ""}${priceText(b.price)} / ${b.unitCode} at ${formatNumber(b.quantity)}`,
-              };
-            })}
-          />
-          {needsSheet && (
-            <div className="grid grid-cols-2 gap-3">
-              <NumberInput
-                label="Sheet width"
-                suffix="in"
-                value={width}
-                onChange={setWidth}
-                allowBlank
-                min={0}
-              />
-              <NumberInput
-                label="Sheet length"
-                suffix="in"
-                value={length}
-                onChange={setLength}
-                allowBlank
-                min={0}
-              />
-            </div>
-          )}
-          {msfPrice !== null && (
-            <p className="text-sm" aria-live="polite">
-              {formatMoney(msfPrice)} {currency} per MSF
-            </p>
-          )}
           {mayQuote && (
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-quote`}>Quote number</Label>
@@ -214,7 +342,7 @@ export function UsePricesDialog({
                 value={typedQuote}
                 onChange={(e) => {
                   setTypedQuote(e.target.value);
-                  setPlace("0");
+                  setProblem(null);
                 }}
               />
               {quote && (
@@ -225,17 +353,23 @@ export function UsePricesDialog({
               )}
             </div>
           )}
-          {places.length > 1 && (
-            <SelectInput
-              label="Which of its boards"
-              value={place}
-              onChange={setPlace}
-              options={places.map((p, i) => ({
-                value: String(i),
-                label: ctx.board.label(p.board),
-              }))}
-            />
-          )}
+          {lines.map((line) => (
+            <fieldset key={line.itemSeq} className="grid min-w-0 gap-3 rounded-lg border p-3">
+              <legend className="px-1 text-sm font-medium">{line.item}</legend>
+              <LineFields
+                request={request}
+                line={line}
+                many={many}
+                mayQuote={mayQuote}
+                quote={quote}
+                places={places}
+                ctx={ctx}
+                currency={currency}
+                cadPer={cadPer}
+                onChange={(patch) => change(line.itemSeq, patch)}
+              />
+            </fieldset>
+          ))}
           {problem && (
             <p role="alert" className="text-destructive text-sm">
               {problem}
@@ -246,18 +380,139 @@ export function UsePricesDialog({
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          {mayList && (
-            <Button type="button" variant="outline" onClick={() => next("list")}>
+          {mayList && forBoard.length === 1 && (
+            <Button type="button" variant="outline" onClick={addToList}>
               Add to the board list
             </Button>
           )}
           {mayQuote && (
-            <Button type="button" onClick={() => next("quote")}>
-              Use on the quote
+            <Button type="button" disabled={saving} onClick={useOnQuote}>
+              {saving ? "Saving…" : "Use on the quote"}
             </Button>
           )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Which of an item's prices is taken, what it is for, and what it comes to. */
+function LineFields({
+  request,
+  line,
+  many,
+  mayQuote,
+  quote,
+  places,
+  ctx,
+  currency,
+  cadPer,
+  onChange,
+}: {
+  readonly request: SupplierRequest;
+  readonly line: Line;
+  readonly many: boolean;
+  readonly mayQuote: boolean;
+  readonly quote: Quote | undefined;
+  readonly places: ReadonlyArray<BoardPlace>;
+  readonly ctx: QuotingContext;
+  readonly currency: Money;
+  /** The CAD one unit of the supplier's currency costs; undefined until the quote loads. */
+  readonly cadPer: number | undefined;
+  readonly onChange: (patch: Partial<Line>) => void;
+}) {
+  const priced = request.breaks.filter((b) => b.itemSeq === line.itemSeq && b.price !== null);
+  const forBoard = line.use === "board";
+  const msfPrice = forBoard ? msfOf(request, line) : null;
+  const cost = cadPer === undefined ? null : costOf(request, line, cadPer);
+  const toConfirm = line.use === "one_time" && quote ? fieldsToConfirm(quote.results) : [];
+  return (
+    <>
+      {mayQuote && (
+        <SelectInput
+          label="What it is for"
+          value={line.use}
+          onChange={(use) => onChange({ use })}
+          options={many ? [...USES, { value: "skip" as const, label: "Leave it out" }] : USES}
+        />
+      )}
+      {line.use !== "skip" && (
+        <SelectInput
+          label="Price"
+          value={String(line.seq)}
+          onChange={(seq) => onChange({ seq: Number(seq) })}
+          options={priced.map((b) => ({
+            value: String(b.seq),
+            label: `${priceText(b.price)} / ${b.unitCode} at ${formatNumber(b.quantity)}`,
+          }))}
+        />
+      )}
+      {forBoard && pricedBySheet(breakOf(request, line).unitCode) && (
+        <div className="grid grid-cols-2 gap-3">
+          <NumberInput
+            label="Sheet width"
+            suffix="in"
+            value={line.width}
+            onChange={(width) => onChange({ width })}
+            allowBlank
+            min={0}
+          />
+          <NumberInput
+            label="Sheet length"
+            suffix="in"
+            value={line.length}
+            onChange={(length) => onChange({ length })}
+            allowBlank
+            min={0}
+          />
+        </div>
+      )}
+      {msfPrice !== null && (
+        <p className="text-sm" aria-live="polite">
+          {formatMoney(msfPrice)} {currency} per MSF
+        </p>
+      )}
+      {forBoard && places.length > 1 && (
+        <SelectInput
+          label="Which of its boards"
+          value={String(line.place)}
+          onChange={(place) => onChange({ place: Number(place) })}
+          options={places.map((p, i) => ({ value: String(i), label: ctx.board.label(p.board) }))}
+        />
+      )}
+      {!forBoard && line.use !== "skip" && (
+        <>
+          <TextInput
+            label="What it is"
+            value={line.name}
+            onChange={(name) => onChange({ name: name.slice(0, ONE_TIME_LABEL_MAX) })}
+            hint={
+              line.use === "one_time"
+                ? "Prints on the customer's copy. A charge with this name on the quote is replaced."
+                : "Staff see it on the quote. A line with this name on the quote is replaced."
+            }
+          />
+          {line.use !== "one_time" && quote?.quoteType !== "kitting" && (
+            <CheckChip checked={line.markup} onChange={(markup) => onChange({ markup })}>
+              Price it at the quote's margin
+            </CheckChip>
+          )}
+          {cost !== null && (
+            <p className="text-sm" aria-live="polite">
+              {cost.per === "piece"
+                ? `$${priceText(cost.amount)} CAD a piece`
+                : `${formatMoney(cost.amount)} CAD ${cost.per === "order" ? "for the order, whatever the quantity" : "charged once, not in the unit price"}`}
+              {currency === "USD" && `, at the quote's rate of ${formatNumber(cadPer ?? 1)}`}
+            </p>
+          )}
+          {toConfirm.length > 0 && (
+            <p className="text-warning-ink text-sm">
+              This quote's own {toConfirm.join(" and ")} is still to be confirmed. If this price is
+              for it, type the price there instead, or the customer sees both.
+            </p>
+          )}
+        </>
+      )}
+    </>
   );
 }

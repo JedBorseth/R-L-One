@@ -162,6 +162,11 @@ const RECORDS: {
     numbered: true,
     lookup: "SELECT id AS value FROM quote_requests WHERE id = $1",
   },
+  supplierRequest: {
+    column: "supplier_request_no",
+    numbered: true,
+    lookup: "SELECT request_no AS value FROM supplier_requests WHERE request_no = $1",
+  },
 };
 
 /** What `kind`'s `lookup` takes for `key`, or null when no record can have that key. */

@@ -179,6 +179,7 @@ export class OrderEntry extends Context.Service<
           WITH item AS (
             SELECT v.id AS version_id, s.id AS spec_id, s.item_no AS "specNo",
                    v.version_no AS "versionNo", s.latest_version AS "latestVersion",
+                   s.min_order_qty AS min_qty, s.reorder_frequency, s.lead_time_days,
                    p.id AS "partId",
                    item_number(s.item_no, v.version_no) AS "partNo",
                    v.status, v.description, v.customer_ref AS "customerRef",
@@ -209,6 +210,9 @@ export class OrderEntry extends Context.Service<
                       i.status, i.description, i."customerRef", i."length16ths", i."width16ths",
                       i."depth16ths", i."priceUnitCode", i."boughtIn", i."deliveryAddressId",
                       i.house AS "stockItem", i.ordered_on AS "lastOrderedOn",
+                      json_build_object('minQty', i.min_qty,
+                                        'reorderFrequency', i.reorder_frequency,
+                                        'leadTimeDays', i.lead_time_days) AS ordering,
                       EXISTS (SELECT 1 FROM spec_components c
                               WHERE c.spec_version_id = i.version_id) AS kit,
                       coalesce((SELECT sum(pl.quantity) FROM pallets pl

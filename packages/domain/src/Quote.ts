@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { AiConversion, AiConversionInput } from "./AiConversion.ts";
 import { Authentication, Forbidden } from "./Auth.ts";
 import { BoardCombination } from "./BoardCombination.ts";
+import { BoardSupplierPreference } from "./BoardSupplierRules.ts";
 import {
   AccountCode,
   AlreadyExists,
@@ -29,6 +30,7 @@ import {
 } from "./Common.ts";
 import { EctValue } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
+import { ItemOrdering } from "./ItemOrdering.ts";
 import { SpecComponentInput } from "./Kit.ts";
 import {
   AppliedItemPalletCharge,
@@ -39,6 +41,7 @@ import {
   PalletSize,
 } from "./PalletCharge.ts";
 import type { Permission } from "./Permissions.ts";
+import { QuoteSet, SaveQuoteSetInput } from "./QuoteSet.ts";
 import { LastPriced, SpecPriceHistoryRow } from "./SpecPriceHistory.ts";
 
 /**
@@ -302,6 +305,46 @@ export class PriceBookImpact extends Schema.Class<PriceBookImpact>("PriceBookImp
   itemsNotCosted: NonNegativeInt,
 }) {}
 
+/** Changes to a rate table, saved ahead: they go in on `effectiveDate`. */
+export class ScheduledQuotingRates extends Schema.Class<ScheduledQuotingRates>(
+  "ScheduledQuotingRates",
+)({
+  id: RowId,
+  ratesKey: Schema.String,
+  effectiveDate: IsoDate,
+  /** The figures that change, by their name in the table; the rest stay as they are that day. */
+  changes: Schema.Record(Schema.String, Json),
+  createdAt: Schema.Date,
+  createdByName: Schema.NullOr(Schema.String),
+}) {}
+
+/** What a change to one rate table does to the margins of items and open quotes. */
+export class QuotingRatesImpact extends Schema.Class<QuotingRatesImpact>("QuotingRatesImpact")({
+  ratesKey: Schema.String,
+  /** When the rates compared start; null when the table has had no change to compare with. */
+  effectiveDate: Schema.NullOr(IsoDate),
+  /** Only margins under this are listed; null lists every margin that falls. */
+  targetMarginPct: Schema.NullOr(Schema.Number),
+  /** Lowest new margin first. */
+  rows: Schema.Array(PriceImpactRow),
+  /** How many items and open quotes of the table's quote types were costed at both rates. */
+  itemsChecked: NonNegativeInt,
+  quotesChecked: NonNegativeInt,
+  /** Current items never costed on the quote engine: nothing says which rates they use. */
+  itemsNotCosted: NonNegativeInt,
+}) {}
+
+export const QuotingRatesImpactInput = Schema.Struct({
+  ratesKey: Schema.String,
+  /** A table not saved yet, to compare with today's. */
+  value: Schema.optionalKey(Json),
+  /** Waiting changes to compare with today's. With neither, the table's last change. */
+  scheduledId: Schema.optionalKey(RowId),
+  /** Defaults to the margin quotes must reach (Quoting rates, Approval); null for no limit. */
+  targetMarginPct: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+});
+export type QuotingRatesImpactInput = typeof QuotingRatesImpactInput.Type;
+
 export const PriceBookImpactInput = Schema.Struct({
   code: PriceBookCode,
   /** The waiting prices to compare with today's. */
@@ -448,12 +491,61 @@ export const ApprovalSettings = Schema.Struct({
   required: Schema.Literals(["all", "off"]),
   /** Staff who may approve. Their own quotes need no approval; empty = nothing needs approval. */
   approvers: Schema.Array(StaffEmail),
-  /** Quotes whose largest break total is under this (CAD) approve themselves; 0 = never. */
+  /**
+   * Quotes whose largest break total is under this (CAD) approve themselves, unless a margin is
+   * under `minMarginPct`; 0 = never.
+   */
   autoApproveUnder: NonNegative,
-  /** Warn approvers when any break's margin is below this %. */
+  /** A quote with any price's margin below this % needs approval at any size; 0 = no minimum. */
   minMarginPct: NonNegative,
 });
 export type ApprovalSettings = typeof ApprovalSettings.Type;
+
+/**
+ * The margin a new quote starts at for one type of customer (their classification, Setup >
+ * Codes), on one quote type or on every one.
+ */
+export const StartingMargin = Schema.Struct({
+  classificationCode: Code,
+  /** Null for every quote type. */
+  quoteType: Schema.NullOr(
+    Schema.Literals([
+      "slotted",
+      "pad",
+      "tray",
+      "wrap",
+      "specialty",
+      "diecut",
+      "partition",
+      "sheeter",
+      "lamination",
+      "custom_lamination",
+      "kitting",
+      "custom",
+    ]),
+  ),
+  marginPct: Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 95 }))),
+});
+export type StartingMargin = typeof StartingMargin.Type;
+
+/**
+ * The margin a new `quoteType` quote starts at for a customer of `classificationCode`: the one
+ * set for that quote type, else the one for every type; null when neither is set, and the quote
+ * type's own rate table says.
+ */
+export const startingMarginFor = (
+  margins: ReadonlyArray<StartingMargin>,
+  classificationCode: string | null,
+  quoteType: string,
+): number | null => {
+  const theirs = margins.filter((m) => m.classificationCode === classificationCode);
+  const found =
+    theirs.find((m) => m.quoteType === quoteType) ?? theirs.find((m) => m.quoteType === null);
+  return found?.marginPct ?? null;
+};
+
+/** The longest terms or closing on a quote. */
+export const QUOTE_TERMS_MAX = 8000;
 
 /** Shared quoting settings. Every key has a default (`quoting/common.ts`). */
 export const QuotingSettingsValue = Schema.Struct({
@@ -538,6 +630,15 @@ export const QuotingSettingsValue = Schema.Struct({
   printApprovalLine: Schema.Boolean,
   /** Print "Prices are valid until ..." after the terms. */
   printValidUntil: Schema.Boolean,
+  /** What margin a new quote starts at, by type of customer; empty follows the rate tables. */
+  startingMargins: Schema.Array(StartingMargin).check(
+    Schema.isMaxLength(200),
+    Schema.makeFilter((list) =>
+      new Set(list.map((m) => `${m.classificationCode}|${m.quoteType ?? ""}`)).size < list.length
+        ? "a customer type has two starting margins for the same quotes"
+        : undefined,
+    ),
+  ),
 });
 export type QuotingSettingsValue = typeof QuotingSettingsValue.Type;
 
@@ -567,6 +668,11 @@ export class QuotingSetup extends Schema.Class<QuotingSetup>("QuotingSetup")({
   books: Schema.Array(PriceBook),
   /** The latest Bank of Canada USD/CAD rate RL One has saved; null before the first fetch. */
   fx: Schema.NullOr(FxRate),
+  /**
+   * Who board is bought from first (Setup > Board grades > Preferred suppliers): a quote whose
+   * board has no supplier picked is priced from them. Goes with the price books.
+   */
+  supplierRules: Schema.Array(BoardSupplierPreference),
 }) {}
 
 /**
@@ -618,6 +724,8 @@ export const QuoteEventAction = Schema.Literals([
   "approved",
   "changes",
   "rejected",
+  /** An approver put an approved quote back to waiting for approval. */
+  "approval_taken_back",
   "edited_after_approval",
   "sent",
   "won",
@@ -804,6 +912,61 @@ export class QuoteBreak extends Schema.Class<QuoteBreak>("QuoteBreak")({
   deliveredUnitPrice: Schema.NullOr(Schema.Number),
 }) {}
 
+/**
+ * An approver's answer to one price of a quote, kept by its quantity: approved at the price it
+ * had, with or without a lowest price it may be sold at, or not approved.
+ */
+export class QuotePriceApproval extends Schema.Class<QuotePriceApproval>("QuotePriceApproval")({
+  quantity: NonNegative,
+  approved: Schema.Boolean,
+  /** The unit price it was given on; null for staff without `prices.view`, as is the minimum. */
+  unitPrice: Schema.NullOr(Schema.Number),
+  /**
+   * The least it may be sold at: a price changed later that stays at or above it needs no new
+   * approval. Null when none was set: any change goes back for approval.
+   */
+  minUnitPrice: Schema.NullOr(Schema.Number),
+  decidedBy: Schema.NullOr(Schema.String),
+  decidedAt: Schema.Date,
+}) {}
+
+/** An approver's decision on one price, as `decideQuote` takes it. */
+export const QuotePriceDecision = Schema.Struct({
+  quantity: NonNegative,
+  approved: Schema.Boolean,
+  minUnitPrice: Schema.optionalKey(Schema.NullOr(Positive)),
+});
+export type QuotePriceDecision = typeof QuotePriceDecision.Type;
+
+/** Whether two quantities are the same price break: they are kept to two decimals. */
+export const sameQuantity = (a: number, b: number): boolean =>
+  Math.round(a * 100) === Math.round(b * 100);
+
+/**
+ * Whether the prices of an approved quote still stand as approved after a change of price: each
+ * one is an approved quantity at its approved price, or at or above its minimum. A price that was
+ * refused stands only while it is not sent (`sent`).
+ */
+export const pricesStayApproved = (
+  approvals: ReadonlyArray<
+    Pick<QuotePriceApproval, "quantity" | "approved" | "minUnitPrice"> & {
+      readonly unitPrice: number;
+    }
+  >,
+  breaks: ReadonlyArray<{ readonly quantity: number; readonly unitPrice: number }>,
+  sent: (quantity: number) => boolean,
+): boolean =>
+  approvals.length > 0 &&
+  breaks.every((b) => {
+    const given = approvals.find((a) => sameQuantity(a.quantity, b.quantity));
+    if (!given) return false;
+    if (!given.approved) return !sent(b.quantity);
+    return (
+      b.unitPrice === given.unitPrice ||
+      (given.minUnitPrice !== null && b.unitPrice >= given.minUnitPrice)
+    );
+  });
+
 /** How the customer's copy prints a price: each, per thousand (per M), or per set (a set is one piece quoted). */
 export const QuotePriceUnit = Schema.Literals(["each", "per_m", "per_set"]);
 export type QuotePriceUnit = typeof QuotePriceUnit.Type;
@@ -883,6 +1046,22 @@ export const QuoteCopyPatch = Schema.Struct({
 });
 export type QuoteCopyPatch = typeof QuoteCopyPatch.Type;
 
+/**
+ * The terms a quote went to its customer with, kept when it was sent so a reprint shows the same
+ * ones whatever Setup says later.
+ */
+export class QuoteSentTerms extends Schema.Class<QuoteSentTerms>("QuoteSentTerms")({
+  /** The number of Setup's wording it followed (or started from, when `changed`). */
+  version: PositiveInt,
+  /** The day that wording was put in Setup. */
+  versionDate: IsoDate,
+  /** The terms were changed for this quote. */
+  changed: Schema.Boolean,
+  terms: Schema.String,
+  closing: Schema.String,
+  printValidUntil: Schema.Boolean,
+}) {}
+
 export class QuoteEvent extends Schema.Class<QuoteEvent>("QuoteEvent")({
   id: RowId,
   action: QuoteEventAction,
@@ -951,6 +1130,18 @@ const QuoteSummaryFields = {
   /** Item flags (Setup > Item flags): its quote sheet type's, and its item's own. */
   flagIds: Schema.optionalKey(FlagIds),
 };
+
+/**
+ * "Won, waiting for conversion": the customer said yes and nobody has made the item yet. It is
+ * a won quote with no item, and converting it is what finishes it. One a requote replaced waits
+ * for nothing: its newer version is the one to convert.
+ */
+export const awaitsConversion = (quote: {
+  readonly status: QuoteStatus;
+  readonly specNo: string | null;
+  readonly replacedBy?: string | null;
+}): boolean =>
+  quote.status === "won" && quote.specNo === null && (quote.replacedBy ?? null) === null;
 
 export class QuoteSummary extends Schema.Class<QuoteSummary>("QuoteSummary")(QuoteSummaryFields) {}
 
@@ -1049,6 +1240,14 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   tooling: QuoteTooling,
   /** What the customer's copy carries besides the prices. */
   copy: QuoteCopy,
+  /** The terms typed for this quote alone; null follows Setup's. */
+  ownTerms: Schema.NullOr(Schema.String),
+  /** The terms it went out with; null until it is sent, and on quotes sent before they were kept. */
+  sentTerms: Schema.NullOr(QuoteSentTerms),
+  /** The item's minimum, how often it is ordered and its lead time; the item takes them. */
+  ordering: ItemOrdering,
+  /** The multi-part quote it is a part of; null on its own. */
+  set: Schema.NullOr(QuoteSet),
   events: Schema.Array(QuoteEvent),
   /** The quote this one requotes, and every version of the family (this one included). */
   requoteOf: Schema.NullOr(Schema.String),
@@ -1067,6 +1266,13 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   followUp: Schema.NullOr(QuoteFollowUp),
   /** The quote request it answers, if it was started from one. */
   quoteRequestNo: Schema.NullOr(RowId),
+  /**
+   * The approver's answer to each price, on an approved quote; empty on one not approved, and on
+   * one approved as a whole before prices were answered one by one.
+   */
+  priceApprovals: Schema.Array(QuotePriceApproval),
+  /** The signed-in user may put its approval back to waiting (`takeBackQuoteApproval`). */
+  canTakeBackApproval: Schema.Boolean,
   /** Who may decide its approval now (empty when nobody needs to). */
   canApprove: Schema.Boolean,
   /**
@@ -1118,6 +1324,8 @@ export const QuoteFilter = Schema.Struct({
    * approved or not needing approval under today's rules.
    */
   readyToSend: Schema.optionalKey(Schema.Boolean),
+  /** Only quotes won and waiting to be made into items (`awaitsConversion`). */
+  awaitingConversion: Schema.optionalKey(Schema.Boolean),
 });
 export type QuoteFilter = typeof QuoteFilter.Type;
 
@@ -1236,7 +1444,10 @@ export class QuoteListSummary extends Schema.Class<QuoteListSummary>("QuoteListS
   sentCount: NonNegativeInt,
   sentValue: Schema.Number,
   expiredCount: NonNegativeInt,
+  /** Every won quote, those still to be converted included. */
   wonCount: NonNegativeInt,
+  /** Won and waiting to be made into items (`awaitsConversion`). */
+  toConvertCount: NonNegativeInt,
   openCount: NonNegativeInt,
   openValue: Schema.Number,
   weightedValue: Schema.Number,
@@ -1291,6 +1502,12 @@ export const SaveQuoteInput = Schema.Struct({
   tooling: Schema.optionalKey(QuoteTooling),
   /** The customer's copy fields to change (kept as sent once the quote is sent). */
   copy: Schema.optionalKey(QuoteCopyPatch),
+  /** Terms for this quote alone; null goes back to Setup's. */
+  ownTerms: Schema.optionalKey(
+    Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isMaxLength(QUOTE_TERMS_MAX)))),
+  ),
+  /** Replaces all three. */
+  ordering: Schema.optionalKey(ItemOrdering),
 });
 export type SaveQuoteInput = typeof SaveQuoteInput.Type;
 
@@ -1934,16 +2151,41 @@ export class QuoteRpcs extends RpcGroup.make(
   }),
   /**
    * Replaces a rate table. With `seen` (the table saved when the edit started, null for none)
-   * it is refused (`InvalidState`) when someone has saved it since.
+   * it is refused (`InvalidState`) when someone has saved it since. With an `effectiveDate` to
+   * come, what differs from today's table waits in `listScheduledQuotingRates` and goes in on
+   * that day; `scheduledId` names the waiting changes this was edited from, which the save
+   * replaces. One set of changes waits per table and day (`InvalidState`).
    */
   Rpc.make("setQuotingRates", {
     payload: {
       ratesKey: Schema.String,
       value: Json,
       seen: Schema.optionalKey(Schema.NullOr(Json)),
+      effectiveDate: Schema.optionalKey(IsoDate),
+      scheduledId: Schema.optionalKey(RowId),
     },
     success: QuotingSetup,
-    error: Schema.Union([InvalidState, ValidationFailed]),
+    error: Schema.Union([InvalidState, NotFound, ValidationFailed]),
+  }),
+  /** Rate changes waiting for their day, soonest first. */
+  Rpc.make("listScheduledQuotingRates", {
+    payload: {},
+    success: Schema.Array(ScheduledQuotingRates),
+  }),
+  /** Drops waiting changes: the rate table stays as it is. */
+  Rpc.make("cancelScheduledQuotingRates", {
+    payload: { id: RowId },
+    error: NotFound,
+  }),
+  /**
+   * The items and open quotes whose margin a rate change takes under a target: a table not
+   * saved yet or waiting changes against today's table, or else the table's last change. Each is
+   * costed at both rates with its saved costing; its selling price stays.
+   */
+  Rpc.make("quotingRatesImpact", {
+    payload: QuotingRatesImpactInput,
+    success: QuotingRatesImpact,
+    error: Schema.Union([NotFound, Forbidden, ValidationFailed]),
   }),
 
   Rpc.make("listPriceBooks", {
@@ -2060,14 +2302,21 @@ export class QuoteRpcs extends RpcGroup.make(
       customerCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
       /** Keep the quote's exchange rates; by default the copy takes Setup's current ones. */
       keepRates: Schema.optionalKey(Schema.Boolean),
+      /** The quote request the copy answers too (`ValidationFailed` when it is closed). */
+      requestNo: Schema.optionalKey(RowId),
     },
     success: Quote,
-    error: Schema.Union([NotFound, UnknownReference]),
+    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
   }),
   Rpc.make("deleteQuote", {
     payload: QuoteRef,
     error: Schema.Union([NotFound, InvalidState]),
   }),
+  /**
+   * Moves a quote on. `won` before it is converted is "won, waiting for conversion": whoever
+   * converts finds it in To convert, and until then it can go back to `sent` (or `draft`, when it
+   * was never sent) or be lost after all.
+   */
   Rpc.make("setQuoteStatus", {
     payload: {
       ...QuoteRef,
@@ -2110,18 +2359,35 @@ export class QuoteRpcs extends RpcGroup.make(
     success: Quote,
     error: Schema.Union([NotFound, InvalidState]),
   }),
+  /**
+   * An approver's answer. Approving can answer price by price (`prices`): a price left out is
+   * approved with no minimum, and one not approved is taken off what the customer gets and cannot
+   * be sent or converted until it is approved. Not every price can be refused: that is
+   * `rejected`, or `changes`.
+   */
   Rpc.make("decideQuote", {
     payload: {
       ...QuoteRef,
       decision: Schema.Literals(["approved", "changes", "rejected"]),
+      prices: Schema.optionalKey(Schema.Array(QuotePriceDecision)),
       note: Schema.optionalKey(Schema.String),
     },
+    success: Quote,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * An approver puts an approved quote, not won or converted, back to waiting for approval. Its
+   * prices can be decided again, and until then it cannot go to the customer.
+   */
+  Rpc.make("takeBackQuoteApproval", {
+    payload: { ...QuoteRef, note: Schema.optionalKey(Schema.String) },
     success: Quote,
     error: Schema.Union([NotFound, InvalidState]),
   }),
   /**
    * Records that the quote went to the customer: to whom, with a note and the prices as sent.
-   * A draft becomes sent (as setQuoteStatus); a sent quote records another send.
+   * A draft becomes sent (as setQuoteStatus); a sent quote records another send. A part of a
+   * multi-part quote goes with the others: each open part is recorded as sent, or none is.
    */
   Rpc.make("sendQuote", {
     payload: {
@@ -2180,6 +2446,22 @@ export class QuoteRpcs extends RpcGroup.make(
       keepRates: Schema.optionalKey(Schema.Boolean),
     },
     success: Quote,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Makes a multi-part quote of one customer's quotes, or changes one: its name, whether it is
+   * priced by part or by set, and its parts in order. Refused once a part has gone to the
+   * customer (requote the parts to change it), or when a quote is in another set or another
+   * customer's.
+   */
+  Rpc.make("saveQuoteSet", {
+    payload: SaveQuoteSetInput,
+    success: QuoteSet,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** Takes a set apart: its quotes stay, each on its own. Refused once a part has been sent. */
+  Rpc.make("deleteQuoteSet", {
+    payload: { id: RowId },
     error: Schema.Union([NotFound, InvalidState]),
   }),
   /**

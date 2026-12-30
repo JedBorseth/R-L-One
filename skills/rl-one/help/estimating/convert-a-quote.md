@@ -8,7 +8,8 @@ roles: [sales, estimating, manager, admin]
 # Turn a won quote into an item and order
 
 When the customer accepts, convert the quote. That marks it **Won**, makes the item the factory
-works to, and can raise the customer's order in the same step.
+works to, and can raise the customer's order in the same step. Quotes a colleague
+[marked won](mark-a-quote-won.md) wait for you on the Quotes list's **To convert** tab.
 
 ## Where
 
@@ -52,7 +53,8 @@ requote. Greyed while the quote still needs approval or AI checking.
    - A partition becomes one item. Cut separately, its long pieces are the item's blank and its
      short pieces its second component, each with its own sheet, so Board to order proposes the
      right sheets for each; the item page lists them under **Partition pieces**.
-   - **Kit components** (kitted quotes): list the items and bought-in parts in one kit.
+   - **Kit components** (kitted quotes): list the items and bought-in parts in one kit. In a
+     [multi-part quote](multi-part-quotes.md) the list starts from the items the other parts became.
    - **Charges to be confirmed**: plates or tooling quoted without an amount. Type what each costs
      the customer, or leave it blank: it isn't charged until someone adds it to the order's
      charges, and the item's internal notes say so.
@@ -100,6 +102,10 @@ It also gets:
 
 - **The quote's costing.** The **Costing** panel says when it was costed, and **Recost** opens it
   ([Cost an item](cost-an-item.md)).
+- **How it is ordered**: the quote's **Minimum order**, **Lead time** and **How often they order**,
+  shown when the item is put on an order.
+- **The quote's samples**: those asked for from the quote are on the item's **Samples**, and a job
+  can be raised for them.
 - **The quote's files**: artwork, CAD and pictures under **Files**, for the job too. Other documents
   (the customer's PO, letters, emails) are under **Quote documents**, hidden from the shop floor
   because they can show prices.

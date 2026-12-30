@@ -61,6 +61,7 @@ const ON_SCREEN_ONLY: { readonly [Name in RpcName]?: string } = {
   disconnectQuickBooks: ACCESS,
 
   decideQuote: SIGN_OFF,
+  takeBackQuoteApproval: SIGN_OFF,
   approveDeliverToPrices: SIGN_OFF,
   decideOrderLinePriceChange: SIGN_OFF,
   createCreditOverride: SIGN_OFF,

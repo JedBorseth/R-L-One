@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  awaitsConversion,
   type QuoteApprovalState,
   type QuoteFilter,
   type QuoteSort,
@@ -82,6 +83,7 @@ const tabLabel: Record<QuoteTab, string> = {
   ai: "AI, not checked",
   draft: "Drafts",
   sent: "Sent",
+  convert: "To convert",
   won: "Won",
   lost: "Lost",
 };
@@ -93,6 +95,7 @@ const tabFilter: Record<QuoteTab, QuoteFilter> = {
   // What AI read waits on its own tab until someone checks it: it is nobody's draft yet.
   draft: { status: "draft", aiUnreviewed: false },
   sent: { status: "sent" },
+  convert: { awaitingConversion: true },
   won: { status: "won" },
   lost: { status: "lost" },
 };
@@ -103,6 +106,7 @@ const tabEmpty: Record<QuoteTab, string> = {
   ai: "No quotes converted by AI are waiting to be checked.",
   draft: "No drafts in progress.",
   sent: "No quotes are waiting on a customer.",
+  convert: "No won quote is waiting to be converted.",
   won: "No quotes won yet.",
   lost: "No quotes lost.",
 };
@@ -271,7 +275,7 @@ const columns = columnHelper.columns([
       const q = info.row.original;
       return (
         <div className="grid justify-items-start gap-0.5 compact:flex compact:items-center compact:gap-1.5">
-          <QuoteStatusBadge status={info.getValue()} />
+          <QuoteStatusBadge status={info.getValue()} toConvert={awaitsConversion(q)} />
           {/* Where it stands with the approvers, while that decides whether it can go out. */}
           {(q.status === "draft" || q.status === "sent") &&
             approvalKey(q) !== null &&
@@ -582,7 +586,10 @@ export function QuoteList({
         {tab === "lost" && (
           <LostReasons selected={lostReason} onSelect={(code) => onLostReasonChange?.(code)} />
         )}
-        <DataTableToolbar table={table} searchPlaceholder="Search quotes, customers, refs…">
+        <DataTableToolbar
+          table={table}
+          searchPlaceholder="Search quotes, customers, refs, dies, notes…"
+        >
           <ExportCsvButton
             table={table}
             columns={quoteCsvColumns}

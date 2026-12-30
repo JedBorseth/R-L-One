@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { SpecComponentInput } from "@rl-one/domain";
+import type { Quote, SpecComponentInput } from "@rl-one/domain";
 import { isItemNo } from "@rl-one/domain/literals";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon, Trash2Icon } from "lucide-react";
@@ -27,6 +27,20 @@ export const newComponentRow = (kind: ComponentRow["kind"] = "spec"): ComponentR
   qtyPerKit: "1",
   unitCost: "",
 });
+
+/**
+ * What a kitted quote starts with: when it is a part of a multi-part quote, the items its other
+ * parts became, with how many go in one. A part with no item yet is left to add.
+ */
+export const kitRowsOf = (quote: Pick<Quote, "quoteNo" | "set">): ReadonlyArray<ComponentRow> => {
+  const perKit = quote.set?.parts.find((p) => p.quoteNo === quote.quoteNo)?.perSet ?? 1;
+  const rows = (quote.set?.parts ?? []).flatMap((p) =>
+    p.quoteNo === quote.quoteNo || p.specNo === null
+      ? []
+      : [{ ...newComponentRow(), specNo: p.specNo, qtyPerKit: String(p.perSet / perKit) }],
+  );
+  return rows.length > 0 ? rows : [newComponentRow()];
+};
 
 /**
  * The rows as the server takes them, skipping empty ones; or what is wrong with a row. A

@@ -51,6 +51,8 @@ Quotes:
 - [Quote hex from stock](quote-hex-board.md)
 - [Send a quote](send-a-quote.md)
 - [Requote](requote.md)
+- [Multi-part quotes](multi-part-quotes.md)
+- [Mark a quote won, for somebody else to convert](mark-a-quote-won.md)
 - [Mark a quote lost](mark-a-quote-lost.md)
 - [Turn a won quote into an item and order](convert-a-quote.md)
 

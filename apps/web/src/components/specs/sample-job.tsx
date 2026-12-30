@@ -1,6 +1,10 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { SpecSample, SpecSampleJob, SpecSampleMaking } from "@rl-one/domain";
-import { itemNumber } from "@rl-one/domain/literals";
+import {
+  type SpecSample,
+  type SpecSampleJob,
+  type SpecSampleMaking,
+  sampleSubject,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { FactoryIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
@@ -53,7 +57,7 @@ export function MakeSampleButton({ sample }: { readonly sample: SpecSample }) {
     setBusy(false);
     if (Exit.isSuccess(exit) && exit.value.job !== null) {
       toast.success(`Job ${exit.value.job.woNo} raised for sample ${sample.sampleNo}`, {
-        description: `Item ${itemNumber(sample.specNo, sample.versionNo)}, due ${date(exit.value.job.dueOn)}`,
+        description: `For ${sampleSubject(sample)}, due ${date(exit.value.job.dueOn)}`,
       });
     } else if (Exit.isFailure(exit)) {
       // Often a list of what the item still needs, so it stays up long enough to read.
@@ -71,7 +75,7 @@ export function MakeSampleButton({ sample }: { readonly sample: SpecSample }) {
       className="h-7 compact:h-6 compact:px-2 compact:text-xs"
       disabled={busy}
       onClick={onMake}
-      aria-label={`Make sample ${sample.sampleNo} of item ${sample.specNo}`}
+      aria-label={`Make sample ${sample.sampleNo} of ${sampleSubject(sample)}`}
     >
       {busy ? <Loader2Icon className="animate-spin" /> : <FactoryIcon />}
       Make sample

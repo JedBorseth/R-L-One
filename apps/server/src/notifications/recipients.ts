@@ -3,6 +3,7 @@ import {
   type CommentKind,
   CurrentUser,
   Forbidden,
+  NOTIFICATION_RECORD_PERMISSIONS,
   type Permission,
   permissionsFor,
   ROLES,
@@ -51,8 +52,8 @@ export const staffWhere = (sql: SqlClient.SqlClient, where: Statement.Fragment) 
   staffRows(sql, where).pipe(Effect.flatMap(decodeStaff), Effect.orDie);
 
 /** Whether someone's roles open records of `kind`. */
-export const canOpen = (kind: CommentKind, staff: StaffRow) =>
-  permissionsFor(staff.roles.filter(isRole)).includes(COMMENT_KIND_PERMISSIONS[kind]);
+export const canOpen = (kind: keyof typeof NOTIFICATION_RECORD_PERMISSIONS, staff: StaffRow) =>
+  permissionsFor(staff.roles.filter(isRole)).includes(NOTIFICATION_RECORD_PERMISSIONS[kind]);
 
 /** The signed-in user; fails unless they may open records of `kind`. */
 export const mayOpen = (kind: CommentKind) =>

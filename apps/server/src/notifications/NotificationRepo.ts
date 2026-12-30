@@ -77,7 +77,13 @@ const titleOf = (n: Pick<NewNotification, "kind" | "actorName" | "recordKind" | 
         ? `${n.actorName} gave you ${n.recordLabel}`
         : `${n.actorName} gave you a follow-up on ${n.recordLabel}`;
     case "due":
-      return `Follow-up due: ${n.recordLabel}`;
+      return `${
+        n.recordKind === "quoteRequest"
+          ? "Quote due"
+          : n.recordKind === "supplierRequest"
+            ? "Reply due"
+            : "Follow-up due"
+      }: ${n.recordLabel}`;
     case "problem":
       return `Problem reported: ${n.recordLabel}`;
     case "approval":
@@ -85,7 +91,10 @@ const titleOf = (n: Pick<NewNotification, "kind" | "actorName" | "recordKind" | 
     case "newJob":
       return `${n.actorName} raised ${n.recordLabel}`;
     case "request":
-      return `Customer request: ${n.recordLabel}`;
+      // The news of a quote request or a supplier's reply is in the excerpt.
+      return n.recordKind === "quoteRequest" || n.recordKind === "supplierRequest"
+        ? n.recordLabel
+        : `Customer request: ${n.recordLabel}`;
     case "alert":
       return `Alert from ${n.recordLabel}`;
   }

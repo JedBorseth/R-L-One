@@ -1,4 +1,4 @@
-import type { Quote } from "@rl-one/domain";
+import { awaitsConversion, type Quote } from "@rl-one/domain";
 import { unitPriceText } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
@@ -53,7 +53,7 @@ export function QuoteOverview({
         }
         description={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <QuoteStatusBadge status={quote.status} />
+            <QuoteStatusBadge status={quote.status} toConvert={awaitsConversion(quote)} />
             {(quote.needsApproval || quote.approvalStatus !== "none") && (
               <ApprovalBadge
                 approvalStatus={quote.approvalStatus}

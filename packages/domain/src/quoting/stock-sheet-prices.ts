@@ -1,6 +1,6 @@
 import type { BoardSpec } from "../Quote.ts";
 import type { BoardPricer } from "./board.ts";
-import { parseStockGrade } from "./stock-sheets.ts";
+import { parseStockGrade } from "./stock-grades.ts";
 
 /**
  * A stock sheet's buying price from its supplier's board price book (Trello card 66: the price

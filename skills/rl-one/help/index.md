@@ -131,6 +131,8 @@ README: what the area is for, its screens and its words.
 - [Linerboard combination](estimating/linerboard-combination.md): Tell the mill exactly what a board is made of (each liner and medium, its weight and paper, and the flutes), once on the board grade or on one item for a special board; every board purchase order, the job sheet and the item print it.
 - [Make an item a kit](estimating/make-a-kit.md): List the items and bought-in parts that go into one kit, so ordering the kit makes or buys each component.
 - [Mark a quote lost](estimating/mark-a-quote-lost.md): Record that the customer said no, with a lost reason, so win/loss figures stay honest.
+- [Mark a quote won, for somebody else to convert](estimating/mark-a-quote-won.md): Say the customer accepted a quote before anybody makes the item and the order, find the won quotes waiting to be converted, and undo it.
+- [Multi-part quotes](estimating/multi-part-quotes.md): Quote several items together as parts A, B and C, each at its own price, one price for the set, or one part's price included in another's, on one copy and one email.
 - [Quote a laminated box or sheet](estimating/quote-a-laminated-box.md): Price a laminated box from its outer's and inner's own sizes or by their blanks (octagons), or a laminated sheet of several layers.
 - [Quote a new box](estimating/quote-a-new-box.md): Start a quote, enter the box size, board and print, set the quantities and check the prices.
 - [Quote editor](estimating/quote-editor.md): The quote screen: the inputs, quantities and prices side by side, setting a margin or a price, which prices are sent, the cost breakdown and board prices, documents, requirements, comments, history and every action.
@@ -145,7 +147,7 @@ README: what the area is for, its screens and its words.
 - [Set an item's price breaks, minimums and charges](estimating/set-item-prices.md): Type an item's quantity breaks and prices, set a minimum order value per break, and add plates, dies and other charges.
 - [Set an item's route](estimating/set-an-item-route.md): List the machine steps an item's jobs run through, with set-up, speed and crew, and steps a supplier does.
 - [Styles](estimating/styles.md): Box styles per flute, with their FEFCO blank layout, components and the standard route new items copy.
-- [Submit a quote for approval, and approve one](estimating/approve-a-quote.md): When a quote needs approval, how the author submits it, and how an approver approves, sends back or rejects it.
+- [Submit a quote for approval, and approve one](estimating/approve-a-quote.md): When a quote needs approval, how the author submits it, and how an approver approves it (all of it or price by price), sends it back, rejects it, or takes an approval back.
 - [Supplier price changes](estimating/supplier-price-changes.md): Move one supplier's board purchase prices together by a % or an amount per MSF, preview every band, apply with a reason, now or from a later day, and look back at past changes.
 - [Supplier sheet limits](estimating/supplier-sheet-limits.md): Keep each board supplier's smallest and largest sheet, the order sheet size to aim for (40 x 48) and the trim a full die cut starts with; Edit item checks order sheets against them.
 - [Turn a won quote into an item and order](estimating/convert-a-quote.md): Convert a quote the customer accepted into an item with its board, style, route and price breaks, and optionally raise the sales order.

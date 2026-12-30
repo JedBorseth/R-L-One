@@ -5,6 +5,7 @@ import {
   InvalidState,
   type IsoDate,
   ItemNo,
+  type ItemOrdering,
   type ItemPrefixTaken,
   itemNumber,
   NotFound,
@@ -159,6 +160,7 @@ export interface SpecRenumber {
 
 export interface SampleListQuery {
   readonly specNo?: string;
+  readonly quoteNo?: number;
   readonly customerCode?: string;
   readonly status?: SpecSampleStatus;
   readonly making?: SpecSampleMaking;
@@ -166,7 +168,11 @@ export interface SampleListQuery {
   readonly offset?: number;
 }
 
-export interface SampleRequest extends SpecRef {
+export interface SampleRequest {
+  /** The item (and its version, else the latest) or the quote it is of: one of the two. */
+  readonly specNo?: string;
+  readonly versionNo?: number;
+  readonly quoteNo?: number;
   readonly requestedBy?: string;
   readonly requestedOn?: IsoDate;
   readonly dueOn?: IsoDate;
@@ -513,6 +519,11 @@ export class SpecRepo extends Context.Service<
       readonly hsCode: string;
       readonly originCountry: string | null;
     }) => Effect.Effect<SpecDetail, NotFound>;
+    /** Sets how the item is ordered (`setSpecOrdering`). */
+    readonly setOrdering: (
+      specNo: string,
+      ordering: ItemOrdering,
+    ) => Effect.Effect<SpecDetail, NotFound>;
     /** Marks an item converted by AI as checked; recorded in its history. */
     readonly markAiReviewed: (
       specNo: string,
@@ -566,7 +577,7 @@ export class SpecRepo extends Context.Service<
     readonly getSample: (id: number) => Effect.Effect<SpecSample, NotFound>;
     readonly createSample: (
       input: SampleRequest,
-    ) => Effect.Effect<SpecSample, NotFound | InvalidState>;
+    ) => Effect.Effect<SpecSample, NotFound | InvalidState | ValidationFailed>;
     readonly updateSample: (
       input: SampleChange,
     ) => Effect.Effect<SpecSample, NotFound | InvalidState>;
@@ -599,6 +610,17 @@ export class SpecRepo extends Context.Service<
       const decodeSummaries = decodeRows(SpecSummary);
       const decodeSizeMatches = decodeRows(SizeMatchRow);
       const decodeSamples = decodeRows(SpecSample);
+      const decodeSampleQuotes = decodeRows(
+        Schema.Struct({
+          id: Schema.Int,
+          familyId: Schema.Int,
+          reference: Schema.String,
+          customerCode: Schema.NullOr(Schema.String),
+          status: Schema.String,
+          specNo: Schema.NullOr(Schema.String),
+          versionNo: Schema.Int,
+        }),
+      );
       const decodeSlipFacts = Schema.decodeUnknownEffect(
         Schema.Array(Schema.Struct({ customerName: Schema.String, description: Schema.String })),
       );
@@ -746,6 +768,8 @@ export class SpecRepo extends Context.Service<
                    v.lost_reason_code AS "lostReasonCode",
                    s.potential_value::float8 AS "potentialValue",
                    s.hs_code AS "hsCode", s.origin_country AS "originCountry",
+                   json_build_object('minQty', s.min_order_qty, 'reorderFrequency', s.reorder_frequency,
+                                     'leadTimeDays', s.lead_time_days) AS ordering,
                    s.spec_no AS "legacySpecNo", ${sql.literal(aiSelect("s"))},
                    ARRAY(SELECT f.former_item_no FROM spec_former_item_nos f
                          WHERE f.spec_id = s.id
@@ -2219,10 +2243,14 @@ export class SpecRepo extends Context.Service<
 
       const sampleSelect = sql`
         SELECT sa.id, s.item_no AS "specNo", sa.sample_no AS "sampleNo",
-               sa.version_no AS "versionNo", s.customer_code AS "customerCode",
-               v.customer_ref AS "customerRef", st.style_no AS "styleNo",
-               coalesce(m.grade, bm.grade) AS grade, v.length_16ths AS "length16ths",
-               v.width_16ths AS "width16ths", v.depth_16ths AS "depth16ths",
+               sa.version_no AS "versionNo", q.quote_no AS "quoteNo",
+               q.reference AS "quoteReference",
+               coalesce(s.customer_code, q.customer_code) AS "customerCode",
+               coalesce(v.customer_ref, q.your_ref, '') AS "customerRef", st.style_no AS "styleNo",
+               coalesce(m.grade, bm.grade) AS grade,
+               coalesce(v.length_16ths, q.length_16ths, 0) AS "length16ths",
+               coalesce(v.width_16ths, q.width_16ths, 0) AS "width16ths",
+               coalesce(v.depth_16ths, q.depth_16ths, 0) AS "depth16ths",
                sa.requested_by AS "requestedBy", sa.requested_on::text AS "requestedOn",
                sa.due_on::text AS "dueOn", sa.quantity, sa.notes, sa.status,
                sa.replied_by AS "repliedBy", sa.replied_on::text AS "repliedOn",
@@ -2234,9 +2262,10 @@ export class SpecRepo extends Context.Service<
                  'dueOn', w.due_on::text, 'madeQty', ${sql.literal(MADE_QTY)},
                  'nextMachineCode', ${sql.literal(NEXT_PLACE)}) END AS job,
                ${sampleMaking} AS making
-        FROM spec_samples sa JOIN specs s ON s.id = sa.spec_id
+        FROM spec_samples sa LEFT JOIN specs s ON s.id = sa.spec_id
+        LEFT JOIN quotes q ON q.id = sa.quote_id
         LEFT JOIN works_orders w ON w.spec_sample_id = sa.id AND w.status <> 'cancelled'
-        JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = sa.version_no
+        LEFT JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = sa.version_no
         LEFT JOIN styles st ON st.id = v.style_id
         LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
         LEFT JOIN materials m ON m.id = sm.material_id
@@ -2254,9 +2283,13 @@ export class SpecRepo extends Context.Service<
         const page = pageOf(query);
         const where = sql.and([
           query.specNo === undefined ? sql`true` : sql`s.item_no = ${query.specNo}`,
+          query.quoteNo === undefined
+            ? sql`true`
+            : sql`coalesce(q.family_id, q.id) = (
+                SELECT coalesce(f.family_id, f.id) FROM quotes f WHERE f.quote_no = ${query.quoteNo})`,
           query.customerCode === undefined
             ? sql`true`
-            : sql`s.customer_code = ${query.customerCode}`,
+            : sql`coalesce(s.customer_code, q.customer_code) = ${query.customerCode}`,
           query.status === undefined ? sql`true` : sql`sa.status = ${query.status}`,
           query.making === undefined ? sql`true` : sql`${sampleMaking} = ${query.making}`,
         ]);
@@ -2268,24 +2301,67 @@ export class SpecRepo extends Context.Service<
       });
 
       const createSample = Effect.fn("SpecRepo.createSample")(function* (input: SampleRequest) {
+        const { specNo, quoteNo } = input;
+        if ((specNo === undefined) === (quoteNo === undefined)) {
+          return yield* new ValidationFailed({
+            message: "Say what the sample is of: an item or a quote, one of the two",
+          });
+        }
         const id = yield* transaction(
           Effect.gen(function* () {
-            const found = yield* findVersion(input, true);
-            if (found.archived) {
+            // A quote's sample: numbered along its versions, and on the item once there is one.
+            const quote =
+              quoteNo === undefined
+                ? undefined
+                : (yield* decodeSampleQuotes(sql`
+                    SELECT q.id, coalesce(q.family_id, q.id) AS "familyId", q.reference,
+                           q.customer_code AS "customerCode", q.status, s.item_no AS "specNo",
+                           q.item_version AS "versionNo"
+                    FROM quotes q LEFT JOIN specs s ON s.id = q.spec_id
+                    WHERE q.quote_no = ${quoteNo} FOR UPDATE OF q
+                  `))[0];
+            if (quoteNo !== undefined && quote === undefined) {
+              return yield* new NotFound({ entity: "Quote", key: String(quoteNo) });
+            }
+            if (quote !== undefined) {
+              const refuse = (message: string) =>
+                new InvalidState({ entity: "Quote", key: quote.reference, message });
+              if (quote.customerCode === null) {
+                return yield* refuse("Pick the quote's customer before asking for a sample");
+              }
+              if (quote.status === "lost") {
+                return yield* refuse("The quote is lost; reopen it to have a sample made");
+              }
+            }
+            const item = specNo ?? quote?.specNo ?? null;
+            const found =
+              item === null
+                ? null
+                : yield* findVersion(
+                    specNo === undefined ? { specNo: item } : { ...input, specNo: item },
+                    true,
+                  );
+            if (found?.archived) {
               return yield* new InvalidState({
                 entity: "Spec",
                 key: itemNumber(found.specNo, found.versionNo),
                 message: "The item is archived; restore it to have a sample made",
               });
             }
+            const siblings =
+              found === null
+                ? sql`quote_id IN (SELECT f.id FROM quotes f
+                                   WHERE coalesce(f.family_id, f.id) = ${quote!.familyId})`
+                : sql`spec_id = ${found.specId}`;
             const [row] = yield* decodeIds(sql`
-              INSERT INTO spec_samples (spec_id, sample_no, version_no, requested_by,
+              INSERT INTO spec_samples (spec_id, sample_no, version_no, quote_id, requested_by,
                                         requester_id, requested_on, due_on, quantity, notes)
-              SELECT ${found.specId}, coalesce(max(sample_no), 0) + 1, ${found.versionNo},
+              SELECT ${found?.specId ?? null}::int, coalesce(max(sample_no), 0) + 1,
+                     ${found?.versionNo ?? null}::int, ${quote?.id ?? null}::int,
                      ${input.requestedBy ?? ""}, ${requesterOf(input.requestedBy ?? "")},
                      coalesce(${input.requestedOn ?? null}::date, CURRENT_DATE),
                      ${input.dueOn ?? null}::date, ${input.quantity ?? 0}, ${input.notes ?? ""}
-              FROM spec_samples WHERE spec_id = ${found.specId}
+              FROM spec_samples WHERE ${siblings}
               RETURNING id
             `);
             return row!.id;
@@ -2382,10 +2458,12 @@ export class SpecRepo extends Context.Service<
           return yield* sampleState(id, "The sample is not marked as sent yet");
         }
         const [facts] = yield* sql`
-          SELECT c.name AS "customerName", v.description
-          FROM spec_samples sa JOIN specs s ON s.id = sa.spec_id
-          JOIN customers c ON c.code = s.customer_code
-          JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = sa.version_no
+          SELECT coalesce(c.name, '') AS "customerName",
+                 coalesce(v.description, nullif(q.title, ''), q.description, '') AS description
+          FROM spec_samples sa LEFT JOIN specs s ON s.id = sa.spec_id
+          LEFT JOIN quotes q ON q.id = sa.quote_id
+          LEFT JOIN customers c ON c.code = coalesce(s.customer_code, q.customer_code)
+          LEFT JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = sa.version_no
           WHERE sa.id = ${id}
         `.pipe(Effect.flatMap(decodeSlipFacts), Effect.orDie);
         return new SamplePackingSlip({ sample, ...facts! });
@@ -2458,6 +2536,20 @@ export class SpecRepo extends Context.Service<
         return yield* get({ specNo: input.specNo });
       });
 
+      const setOrdering = Effect.fn("SpecRepo.setOrdering")(function* (
+        specNo: string,
+        ordering: ItemOrdering,
+      ) {
+        const updated = yield* decodeIds(sql`
+          UPDATE specs SET min_order_qty = ${ordering.minQty},
+                 reorder_frequency = ${ordering.reorderFrequency.trim()},
+                 lead_time_days = ${ordering.leadTimeDays}
+          WHERE item_no = ${specNo} RETURNING id
+        `);
+        if (updated.length === 0) return yield* new NotFound({ entity: "Spec", key: specNo });
+        return yield* get({ specNo });
+      });
+
       /**
        * Where a die or plate is kept, kept on its entry in the tooling register (matched by
        * number as the register matches specs: kind, case and spaces ignored). A reference not
@@ -2488,6 +2580,7 @@ export class SpecRepo extends Context.Service<
         page,
         setPotentialValue,
         setCustoms,
+        setOrdering,
         markAiReviewed,
         searchBySize,
         get,

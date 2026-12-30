@@ -105,7 +105,13 @@ function MarkSentForm({
     setProblems([]);
     setPending(true);
     const failed: Array<string> = [];
+    const sentSets = new Set<number>();
     for (const q of drafts) {
+      // One send covers every part of a multi-part quote.
+      if (q.set !== null) {
+        if (sentSets.has(q.set.id)) continue;
+        sentSets.add(q.set.id);
+      }
       const exit = await send({
         payload: {
           quoteNo: q.quoteNo,
@@ -113,7 +119,7 @@ function MarkSentForm({
           recipients: recipientsOf(sentTo(how, contact)),
           ...(note.trim() === "" ? {} : { note: note.trim() }),
         },
-        reactivityKeys: quoteKeys(q.quoteNo),
+        reactivityKeys: [q, ...(q.set?.parts ?? [])].flatMap((p) => quoteKeys(p.quoteNo)),
       });
       if (Exit.isFailure(exit)) failed.push(`${q.reference}: ${describeExit(exit)}`);
     }

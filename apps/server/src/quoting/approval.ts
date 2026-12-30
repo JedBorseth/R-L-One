@@ -13,6 +13,8 @@ export interface ApprovalRules {
   readonly required: "all" | "off";
   readonly approvers: ReadonlyArray<string>;
   readonly autoApproveUnder: number;
+  /** A quote with a margin under this needs approval whatever it is worth; 0 = no minimum. */
+  readonly minMarginPct: number;
   /**
    * Approvers are named but none of them can approve (their roles lack `quotes.approve`, their
    * account is disabled, or they never signed in): anyone holding `quotes.approve` then may, so
@@ -29,6 +31,7 @@ export const approvalRules = (
   required: settings.approval.required,
   approvers: settings.approval.approvers.map((e) => e.trim().toLowerCase()),
   autoApproveUnder: settings.approval.autoApproveUnder,
+  minMarginPct: settings.approval.minMarginPct,
   anyoneMayApprove: settings.approval.approvers.length > 0 && !approverAble,
 });
 
@@ -50,19 +53,43 @@ export const actsAsApprover = (
 export const approvalOn = (rules: ApprovalRules) =>
   rules.required === "all" && rules.approvers.length > 0;
 
+/** What a quote's breaks say to the rules. */
+export interface QuoteWorth {
+  /** The largest break total; 0 with no prices. */
+  readonly topTotal: number;
+  /** The lowest margin of its priced breaks; null with none. */
+  readonly lowestMargin: number | null;
+}
+
+export const worthOf = (
+  breaks: ReadonlyArray<{ readonly total: number; readonly marginPct: number }>,
+): QuoteWorth => {
+  const priced = breaks.filter((b) => b.total > 0);
+  return {
+    topTotal: Math.max(0, ...priced.map((b) => b.total)),
+    lowestMargin: priced.length === 0 ? null : Math.min(...priced.map((b) => b.marginPct)),
+  };
+};
+
 /**
  * Whether the rules send a quote to an approver: approval is on, whoever priced it
- * (`pricedByEmail`) is not an approver, and its largest break total is not under the
- * auto-approve limit.
+ * (`pricedByEmail`) is not an approver, and it is not one that approves itself: largest break
+ * total under the auto-approve limit, with no margin under the minimum (docs/departures.md,
+ * "A quote under the minimum margin").
  */
 export const approvalApplies = (
   rules: ApprovalRules,
   pricedByEmail: string | null,
-  topTotal: number,
+  { topTotal, lowestMargin }: QuoteWorth,
 ) =>
   approvalOn(rules) &&
   !isApprover(rules, pricedByEmail) &&
-  !(rules.autoApproveUnder > 0 && topTotal > 0 && topTotal < rules.autoApproveUnder);
+  !(
+    rules.autoApproveUnder > 0 &&
+    topTotal > 0 &&
+    topTotal < rules.autoApproveUnder &&
+    !(rules.minMarginPct > 0 && lowestMargin !== null && lowestMargin < rules.minMarginPct)
+  );
 
 /**
  * Approval applies, or was asked for on a quote the rules let through (`approvalAsked`), and has
@@ -76,13 +103,12 @@ export const needsApproval = (
     readonly approvalStatus: ApprovalStatus;
     readonly approvalAsked: boolean;
     readonly pricedByEmail: string | null;
-    readonly topTotal: number;
-  },
+  } & QuoteWorth,
 ) =>
   (q.status === "draft" || q.status === "sent") &&
   q.approvalStatus !== "approved" &&
   ((approvalOn(rules) && q.approvalAsked && q.approvalStatus !== "none") ||
-    approvalApplies(rules, q.pricedByEmail, q.topTotal));
+    approvalApplies(rules, q.pricedByEmail, q));
 
 /** SQL for a quote `q`'s largest break total. */
 export const topTotalSql = (sql: SqlClient.SqlClient) =>
@@ -101,7 +127,15 @@ export const needsApprovalSql = (sql: SqlClient.SqlClient, rules: ApprovalRules)
                  ${
                    rules.autoApproveUnder > 0
                      ? sql`AND NOT (${topTotalSql(sql)} > 0
-                                    AND ${topTotalSql(sql)} < ${rules.autoApproveUnder}::numeric)`
+                                    AND ${topTotalSql(sql)} < ${rules.autoApproveUnder}::numeric
+                                    ${
+                                      rules.minMarginPct > 0
+                                        ? sql`AND NOT EXISTS (
+                                            SELECT 1 FROM quote_breaks qb
+                                            WHERE qb.quote_id = q.id AND qb.total > 0
+                                              AND qb.margin_pct < ${rules.minMarginPct}::numeric)`
+                                        : sql``
+                                    })`
                      : sql``
                  })))`;
 

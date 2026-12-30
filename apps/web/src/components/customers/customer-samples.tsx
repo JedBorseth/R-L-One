@@ -1,16 +1,15 @@
 import type { CustomerCode, SpecSample } from "@rl-one/domain";
-import { itemNumber } from "@rl-one/domain/literals";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
-import { SpecLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { PagedView } from "@/components/paged-view";
 import { useSampleActions } from "@/components/specs/sample-actions";
 import {
   sampleMakingColumns,
   sampleNotesColumn,
+  sampleOfColumn,
   sampleRequestedColumns,
   sampleStatusColumn,
 } from "@/components/specs/sample-columns";
@@ -21,11 +20,7 @@ import { date, qty } from "@/lib/format";
 import { specSamplesList } from "@/rpc/specs";
 
 const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
-  {
-    header: "Item",
-    cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} />,
-    sort: (s) => itemNumber(s.specNo, s.versionNo),
-  },
+  sampleOfColumn,
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true, sort: (s) => s.sampleNo },
   {
     header: "Ref",

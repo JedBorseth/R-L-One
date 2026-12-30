@@ -51,6 +51,7 @@ export const MOVED_TABLES = [
  * the log of which account an item was on. `customers` is `merged_into_code` itself.
  */
 export const HANDLED = [
+  "board_supplier_rules",
   "customer_prices",
   "customers",
   "delivery_addresses",
@@ -291,6 +292,22 @@ export class CustomerMerge extends Context.Service<
         `;
       });
 
+      /** Preferred board suppliers: where both have one for a grade, the survivor's stand. */
+      const moveBoardSuppliers = Effect.fn("CustomerMerge.moveBoardSuppliers")(function* (
+        from: string,
+        into: string,
+      ) {
+        yield* sql`
+          DELETE FROM board_supplier_rules r
+          WHERE r.customer_code = ${from}
+            AND EXISTS (SELECT 1 FROM board_supplier_rules t
+                        WHERE t.customer_code = ${into} AND t.material_id = r.material_id)
+        `;
+        yield* sql`
+          UPDATE board_supplier_rules SET customer_code = ${into} WHERE customer_code = ${from}
+        `;
+      });
+
       /** What names the account by its code as text: comments, watches, stock locations, History. */
       const moveMentions = Effect.fn("CustomerMerge.moveMentions")(function* (
         from: string,
@@ -350,6 +367,7 @@ export class CustomerMerge extends Context.Service<
           `;
           yield* moveAddresses(from, into);
           yield* movePrices(from.code, into.code);
+          yield* moveBoardSuppliers(from.code, into.code);
           for (const table of MOVED_TABLES) {
             yield* sql`
               UPDATE ${sql.literal(table)} SET customer_code = ${into.code}

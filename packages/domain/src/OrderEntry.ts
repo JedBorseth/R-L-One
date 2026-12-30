@@ -16,6 +16,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
+import { ItemOrdering } from "./ItemOrdering.ts";
 import { LastOrder } from "./LastOrder.ts";
 import { PalletPrice } from "./PalletCharge.ts";
 import {
@@ -91,6 +92,8 @@ export class OrderItem extends Schema.Class<OrderItem>("OrderItem")({
   /** Where the spec is usually delivered; null for a stock item. */
   deliveryAddressId: Schema.NullOr(RowId),
   lastOrderedOn: Schema.NullOr(IsoDate),
+  /** The least of it an order takes, how often it is ordered and its lead time. */
+  ordering: ItemOrdering,
   /** Finished stock not held for a job. */
   freeStockQty: Schema.Number,
   breaks: Schema.Array(OrderItemBreak),

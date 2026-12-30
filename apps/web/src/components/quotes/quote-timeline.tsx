@@ -37,6 +37,7 @@ export const QUOTE_EVENT_LABELS: Record<QuoteEventAction, ActionLook> = {
   approved: { label: "Approved", icon: CheckCircle2Icon, tone: "success" },
   changes: { label: "Sent back with comments", icon: Undo2Icon, tone: "warning" },
   rejected: { label: "Rejected", icon: XCircleIcon, tone: "critical" },
+  approval_taken_back: { label: "Approval taken back", icon: Undo2Icon, tone: "warning" },
   edited_after_approval: { label: "Changed after approval", icon: PencilIcon, tone: "warning" },
   sent: { label: "Sent", icon: SendIcon, tone: "info" },
   won: { label: "Won", icon: TrophyIcon, tone: "success" },

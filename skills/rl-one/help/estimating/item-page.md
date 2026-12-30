@@ -60,6 +60,9 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   "Last priced 1 Nov 2026 · 2 increases since (+8.2%) → $19.226 ea at 50", or "no increase
   since". Use it to tell a customer what an old quote is worth today. Without `prices.view` it
   shows the dates, quantities and sources only.
+- **Ordering**: the item's **Minimum order**, **Lead time** (working days) and **How often they
+  order**, from its quote or typed with **Edit** (`estimating.edit`). Every version has the same.
+  Order entry shows them.
 - **Kit components** ([Make an item a kit](make-a-kit.md)).
 - **Open orders still on an older version** (only when there are any): open order lines, and
   their jobs, on an earlier version than the item's latest approved or live one. **Switch** on a

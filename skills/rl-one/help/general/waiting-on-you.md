@@ -21,8 +21,11 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
 | Queue | Means | Opens | On dashboards | Held by |
 | --- | --- | --- | --- | --- |
 | Customer requests | quotes and orders asked for by customers | Customer requests, new ones | Overview, Sales, Quoting | Sales, Order desk, Quoting |
+| Quote requests to price | no quote sent for them yet | Quote requests | Overview, Quoting | Sales, Order desk, Quoting |
+| Quote requests late | past the day the price was due | Quote requests, late | Overview, Sales, Quoting | Sales, Order desk, Quoting |
 | My follow-ups due | your CRM tasks due today or overdue | CRM tasks, yours | Sales | Sales, Order desk, Quoting, Accounts |
 | Quotes out | sent, waiting for the customer | Quotes, sent | Sales, Quoting | Sales, Order desk, Quoting |
+| Quotes to convert | won, waiting for an item and order | Quotes, to convert | Overview, Sales, Quoting | Sales, Order desk, Quoting |
 | Quotes to approve | waiting for your approval | Quotes, approval | Overview, Sales, Quoting | Quoting |
 | Items to approve | pending or unapproved | Items, awaiting | Overview, Sales, Quoting | Sales, Order desk, Quoting |
 | Samples pending | waiting for the customer's verdict | Samples, pending | Quoting | Sales, Order desk, Quoting |

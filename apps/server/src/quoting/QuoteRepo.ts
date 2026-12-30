@@ -9,9 +9,12 @@ import {
   EmailOutcome,
   InvalidState,
   ItemNo,
+  type ItemOrdering,
   NO_CUSTOMER_PREFIX,
   NotFound,
+  openParts,
   type PageQuotesInput,
+  pricesStayApproved,
   QUOTE_LIST_LIMIT,
   Quote,
   type QuoteCopyPatch,
@@ -21,7 +24,9 @@ import {
   QuoteFollowUps,
   QuoteListSummary,
   type QuoteNoteBlock,
+  type QuotePriceDecision,
   QuoteSendMethod,
+  QuoteSet,
   QuoteSizeMatch,
   type QuoteSort,
   type QuoteStatus,
@@ -33,13 +38,20 @@ import {
   type SaveQuoteInput,
   SPEC_SIZE_TOLERANCE_16THS,
   StaffEmail,
+  type StaffUser,
+  sameQuantity,
+  setPriceProblem,
+  startingMarginFor,
   UnknownReference,
   ValidationFailed,
+  withIntake,
 } from "@rl-one/domain";
 import {
   blankOverrideChange,
   type CalcResult,
   clamp,
+  forCustomer,
+  intText,
   missingQuoteSize,
   type PricedBreak,
   priceBreaks,
@@ -53,6 +65,7 @@ import {
   setupRates,
   unpricedBoardMessage,
   withQuoteRates,
+  withStartingMargin,
 } from "@rl-one/domain/quoting";
 import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
@@ -67,6 +80,7 @@ import { checkedMessage, cleanRecipients, emailDocument, pdfFile } from "../mail
 import { TaskNotices } from "../notifications/TaskNotices.ts";
 import { IMPORT_USER } from "../quote-import/importUser.ts";
 import type { OldQuoteShape } from "../quote-import/OldQuote.ts";
+import { QuoteRequestNotices } from "../quote-requests/QuoteRequestNotices.ts";
 import { requestForQuote } from "../quote-requests/QuoteRequestRepo.ts";
 import { customerIncreasesSince } from "../sales/lastOrder.ts";
 import {
@@ -76,6 +90,7 @@ import {
   aiSelect,
   aiUnreviewedSql,
 } from "../shared/AiConversions.ts";
+import { seesContacts } from "../shared/Contacts.ts";
 import { ItemNumbers, References, Sequences } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
@@ -95,8 +110,11 @@ import {
   rulesFrom,
   SETTINGS_VALUE,
   topTotalSql,
+  worthOf,
 } from "./approval.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
+import { QUOTE_SET_JSON } from "./QuoteSets.ts";
+import { termsToSend } from "./QuoteTerms.ts";
 import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
 
 // ---------------------------------------------------------------------------------------
@@ -242,6 +260,12 @@ const QuoteRowSchema = Schema.Struct({
   approvedBy: Schema.String,
   palletPrice: Schema.NullOr(Schema.Number),
   palletSize: Schema.String,
+  classificationCode: Schema.NullOr(Schema.String),
+  ownTerms: Schema.NullOr(Schema.String),
+  sentTerms: Schema.Unknown,
+  minOrderQty: Schema.NullOr(Schema.Int),
+  reorderFrequency: Schema.String,
+  leadTimeDays: Schema.NullOr(Schema.Int),
   ...AiRowFields,
 });
 /** A quote as stored, with its customer, spec number and author joined. */
@@ -318,6 +342,26 @@ const EmailRow = Schema.Struct({
   sentByName: Schema.NullOr(Schema.String),
 });
 const decodeJsonEmails = decodeJsonRows(EmailRow);
+/** An approver's answer to each price of quote `q` (`quote_price_approvals`), as a JSON column. */
+const PriceApprovalRow = Schema.Struct({
+  quantity: Schema.Number,
+  approved: Schema.Boolean,
+  unitPrice: Schema.Number,
+  minUnitPrice: Schema.NullOr(Schema.Number),
+  decidedBy: Schema.NullOr(Schema.String),
+  decidedAt: Schema.Date,
+});
+type PriceApprovalRow = typeof PriceApprovalRow.Type;
+const decodeJsonPriceApprovals = decodeJsonRows(PriceApprovalRow);
+const PRICE_APPROVALS_JSON = jsonRows(
+  `SELECT pa.quantity::float8 AS quantity, pa.approved, pa.unit_price::float8 AS "unitPrice",
+          pa.min_unit_price::float8 AS "minUnitPrice", pu2.name AS "decidedBy",
+          pa.decided_at AS "decidedAt"
+   FROM quote_price_approvals pa LEFT JOIN auth_user pu2 ON pu2.id = pa.decided_by
+   WHERE pa.quote_id = q.id`,
+  "x.quantity",
+);
+
 /** Every email of quote `q` from orders@, sent or tried, as a JSON column. */
 const EMAILS_JSON = jsonRows(
   `SELECT es.id, es.send_id AS "sendId", es.recipients, es.cc, es.withheld, es.subject,
@@ -376,6 +420,7 @@ const sizeColumns = (dims: QuoteDescription["dims"]) => {
   };
   return size.length > 0 && size.width > 0 ? size : none;
 };
+const decodeSet = Schema.decodeUnknownEffect(QuoteSet);
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const OwnerRow = Schema.Struct({ customerCode: Schema.NullOr(Schema.String) });
 const decodeOwners = Schema.decodeUnknownEffect(Schema.Array(OwnerRow));
@@ -407,6 +452,7 @@ const SummaryRow = Schema.Struct({
   value: Schema.Number,
   weighted: Schema.Number,
   unrated: Schema.Int,
+  toConvert: Schema.Int,
   expired: Schema.Int,
   awaiting: Schema.Int,
   ai: Schema.Int,
@@ -456,7 +502,10 @@ const QUOTE_SELECT = `
   q.copy_show_delivered AS "showDelivered", q.copy_note AS "copyNote",
   q.copy_attention AS attention, q.copy_special_instructions AS "specialInstructions",
   q.copy_approved_by AS "approvedBy", q.pallet_price::float8 AS "palletPrice",
-  q.pallet_size AS "palletSize", ${aiSelect("q")}`;
+  q.pallet_size AS "palletSize", c.classification_code AS "classificationCode",
+  q.own_terms AS "ownTerms", q.sent_terms AS "sentTerms", q.min_order_qty AS "minOrderQty",
+  q.reorder_frequency AS "reorderFrequency", q.lead_time_days AS "leadTimeDays",
+  ${aiSelect("q")}`;
 
 const QUOTE_FROM = `
   quotes q
@@ -469,6 +518,13 @@ const QUOTE_FROM = `
 const QUOTE_ROW_FROM = `${QUOTE_FROM}
   LEFT JOIN staff_preferences ap ON ap.user_id = q.created_by
   LEFT JOIN reference_codes ar ON ar.kind = 'rep' AND ar.code = ap.rep_code`;
+
+/**
+ * Quote `q` is won and waits for somebody to make its item (domain `awaitsConversion`). One a
+ * requote replaced waits for nothing: the newer version is converted.
+ */
+export const AWAITS_CONVERSION = `(q.status = 'won' AND q.spec_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM quotes nq WHERE nq.requote_of_id = q.id))`;
 
 /** The price a closed row of the list shows: the one at the smallest quantity. */
 const MIN_BREAK_JOIN = `
@@ -601,6 +657,18 @@ const copyOf = (row: QuoteRow) => ({
   palletSize: row.palletSize,
 });
 
+/** How often and in what quantity the item is ordered, as the quote has it. */
+const orderingOf = (row: QuoteRow): ItemOrdering => ({
+  minQty: row.minOrderQty,
+  reorderFrequency: row.reorderFrequency,
+  leadTimeDays: row.leadTimeDays,
+});
+const orderingColumns = (o: ItemOrdering) => ({
+  min_order_qty: o.minQty,
+  reorder_frequency: o.reorderFrequency.trim(),
+  lead_time_days: o.leadTimeDays,
+});
+
 /** The AI conversion a copy of `row` carries: its own while nobody has checked it, else none. */
 const uncheckedAiOf = (row: QuoteRow): Record<string, unknown> =>
   row.aiSourceFile === null || row.aiReviewedAt !== null
@@ -701,18 +769,23 @@ const priceSignature = (
 export interface SavedRates {
   readonly fxUSDCAD: number | null;
   readonly usdSell: number | null;
+  /** Whose quote it is, for the board supplier preferred for them. */
+  readonly customerCode?: string | null;
 }
 
 /** The rates a quote saved (`price` saves both), or null when it saved none (it follows Setup's). */
 const savedRatesOf = (q: SavedRates): QuoteRates | null =>
   q.fxUSDCAD === null || q.usdSell === null ? null : { fxUSDCAD: q.fxUSDCAD, usdSell: q.usdSell };
 
-/** Allowed status moves; a converted quote stays won. */
+/**
+ * Allowed status moves. A won quote waits for conversion, and may still turn out not to be won;
+ * once converted it stays won.
+ */
 const transitions: Record<QuoteStatus, ReadonlyArray<QuoteStatus>> = {
   draft: ["sent", "won", "lost"],
   sent: ["won", "lost", "draft"],
   lost: ["draft"],
-  won: ["draft"],
+  won: ["sent", "lost", "draft"],
 };
 
 type QuoteEventAction =
@@ -722,6 +795,7 @@ type QuoteEventAction =
   | "approved"
   | "changes"
   | "rejected"
+  | "approval_taken_back"
   | "edited_after_approval"
   | "sent"
   | "won"
@@ -772,7 +846,14 @@ export interface LockedQuote {
   readonly breaks: ReadonlyArray<BreakRow>;
   readonly rules: ApprovalRules;
   readonly needsApproval: boolean;
+  /** The approver's answer to each price; empty unless it was approved price by price. */
+  readonly priceApprovals: ReadonlyArray<PriceApprovalRow>;
 }
+
+/** The quantities an approver did not approve the price of: not to be sent, won or converted. */
+export const refusedQuantities = (
+  locked: Pick<LockedQuote, "priceApprovals">,
+): ReadonlyArray<number> => locked.priceApprovals.filter((a) => !a.approved).map((a) => a.quantity);
 
 /**
  * Quotes: numbering, pricing on the server with the engine, price breaks, statuses, approval
@@ -843,7 +924,9 @@ export class QuoteRepo extends Context.Service<
       quoteNo: number,
       customerCode: string | null | undefined,
       keepRates?: boolean,
-    ) => Effect.Effect<Quote, NotFound | UnknownReference, CurrentUser>;
+      /** The quote request the copy answers. */
+      requestNo?: number,
+    ) => Effect.Effect<Quote, NotFound | UnknownReference | ValidationFailed, CurrentUser>;
     readonly remove: (quoteNo: number) => Effect.Effect<void, NotFound | InvalidState, CurrentUser>;
     /** Logs a send (and marks a draft sent): how, who to, a note and the prices as sent. */
     readonly send: (input: {
@@ -899,6 +982,12 @@ export class QuoteRepo extends Context.Service<
       quoteNo: number,
       decision: "approved" | "changes" | "rejected",
       note: string | undefined,
+      prices?: ReadonlyArray<QuotePriceDecision>,
+    ) => Effect.Effect<Quote, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    /** An approver puts an approved quote back to waiting for approval. */
+    readonly takeBackApproval: (
+      quoteNo: number,
+      note: string | undefined,
     ) => Effect.Effect<Quote, NotFound | InvalidState, CurrentUser>;
     /**
      * Takes every submitted quote that today's rules no longer send to an approver out of
@@ -918,6 +1007,7 @@ export class QuoteRepo extends Context.Service<
       row: QuoteRow,
       result: {
         readonly specId: number;
+        readonly versionNo: number;
         /** The item version it became, as shown (CPP1001.1). */
         readonly item: string;
         readonly orderNo: number | null;
@@ -941,6 +1031,7 @@ export class QuoteRepo extends Context.Service<
       const setup = yield* QuotingSetupRepo;
       const notices = yield* TaskNotices;
       const approvals = yield* ApprovalNotices;
+      const requestNotices = yield* QuoteRequestNotices;
 
       const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
@@ -990,7 +1081,7 @@ export class QuoteRepo extends Context.Service<
           validUntil: row.validUntil,
           status: row.status,
           approvalStatus: row.approvalStatus,
-          needsApproval: needsApproval(rules, { ...row, topTotal }),
+          needsApproval: needsApproval(rules, { ...row, ...worthOf(breaks) }),
           breaks: breaks.map(({ quoteId, ...b }) => b),
           topTotal,
           minMarginPct: breaks.length === 0 ? null : Math.min(...breaks.map((b) => b.marginPct)),
@@ -1053,6 +1144,8 @@ export class QuoteRepo extends Context.Service<
                  ${sql.literal(SENDS_JSON)} AS sends,
                  ${sql.literal(EMAILS_JSON)} AS emails,
                  ${sql.literal(NEXT_FOLLOW_UP_JSON)} AS "nextFollowUp",
+                 ${sql.literal(PRICE_APPROVALS_JSON)} AS "priceApprovals",
+                 ${sql.literal(QUOTE_SET_JSON)} AS "set",
                  ${sql.literal(priceHistoryJson("q.id"))} AS "priceHistory"
           FROM ${rowFrom} WHERE q.quote_no = ${quoteNo}
         `.pipe(Effect.orDie);
@@ -1065,6 +1158,7 @@ export class QuoteRepo extends Context.Service<
         const sends = yield* decodeJsonSends(found.sends);
         const emails = yield* decodeJsonEmails(found.emails);
         const [followUp] = yield* decodeJsonFollowUps(found.nextFollowUp);
+        const priceApprovals = yield* decodeJsonPriceApprovals(found.priceApprovals);
         const summary = summaryFields(row!, breaks, rules);
         const priceHistory = yield* decodeJsonPriceHistory(found.priceHistory);
         // A draft is priced at today's costs, except an old quote read in from its letter: it
@@ -1099,6 +1193,10 @@ export class QuoteRepo extends Context.Service<
           notesDoc: Array.isArray(row!.notesDoc) ? row!.notesDoc : [],
           tooling: toolingOf(row!),
           copy: copyOf(row!),
+          ownTerms: row!.ownTerms,
+          sentTerms: row!.status === "draft" ? null : row!.sentTerms,
+          ordering: orderingOf(row!),
+          set: found.set ?? null,
           events,
           requoteOf: row!.requoteOf,
           versions: versions.map(({ id, hiddenQuantities, breaks: priced, ...v }) => ({
@@ -1116,6 +1214,15 @@ export class QuoteRepo extends Context.Service<
               }
             : null,
           quoteRequestNo: row!.quoteRequestNo,
+          priceApprovals: row!.approvalStatus === "approved" ? priceApprovals : [],
+          canTakeBackApproval:
+            row!.approvalStatus === "approved" &&
+            needsApproval(rules, {
+              ...row!,
+              ...worthOf(breaks),
+              approvalStatus: "submitted",
+            }) &&
+            actsAsApprover(rules, user),
           canApprove: summary.needsApproval && actsAsApprover(rules, user),
           pricedBy: row!.pricedBy,
           updatedBy: row!.updatedBy,
@@ -1126,11 +1233,31 @@ export class QuoteRepo extends Context.Service<
       });
 
       /**
+       * Whether the die a quote names, its notes or, for staff who see contacts, the person it
+       * is for match `pattern`. Each type keeps its die in one of three places in its inputs.
+       */
+      const writtenOn = (pattern: string, contacts: boolean) =>
+        sql.or([
+          sql`q.inputs ->> 'dieRef' ILIKE ${pattern}`,
+          sql`q.inputs -> 'die' ->> 'existingId' ILIKE ${pattern}`,
+          sql`q.inputs -> 'dieCut' -> 'die' ->> 'existingId' ILIKE ${pattern}`,
+          sql`q.customer_notes ILIKE ${pattern}`,
+          sql`q.internal_notes ILIKE ${pattern}`,
+          ...(contacts
+            ? [
+                sql`q.copy_attention ILIKE ${pattern}`,
+                sql`q.contact_id IN (SELECT ct.id FROM contacts ct
+                                     WHERE concat_ws(' ', ct.forename, ct.surname) ILIKE ${pattern})`,
+              ]
+            : []),
+        ]);
+
+      /**
        * The filter's conditions on `QUOTE_FROM`, and the exact-number match for ordering. With
        * today's approval `rules`, the filters that turn on them are conditions too; without,
        * the caller checks each row.
        */
-      const filterWhere = (filter: QuoteFilter, userId: string, rules?: ApprovalRules) => {
+      const filterWhere = (filter: QuoteFilter, user: StaffUser, rules?: ApprovalRules) => {
         const search = filter.search?.trim();
         // A quote number as typed: CPP1001.1, CPP1001, or 1001 (the letters are optional).
         const number = search ? /^([A-Za-z]{2,5})?0*(\d{1,9})(\.\d{1,3})?$/.exec(search) : null;
@@ -1149,7 +1276,7 @@ export class QuoteRepo extends Context.Service<
             ? sql`true`
             : sql`q.customer_code = ${filter.customerCode}`,
           filter.quoteType === undefined ? sql`true` : sql`q.quote_type = ${filter.quoteType}`,
-          filter.mine ? sql`q.created_by = ${userId}` : sql`true`,
+          filter.mine ? sql`q.created_by = ${user.id}` : sql`true`,
           filter.awaitingMyApproval
             ? sql`q.approval_status = 'submitted' AND q.status IN ('draft', 'sent')`
             : sql`true`,
@@ -1176,6 +1303,7 @@ export class QuoteRepo extends Context.Service<
             : sql`true`,
           // Under today's rules: still waiting on an approver, and approved or not needing it.
           rules && filter.awaitingMyApproval ? needsApprovalSql(rules) : sql`true`,
+          filter.awaitingConversion ? sql.literal(AWAITS_CONVERSION) : sql`true`,
           rules && filter.readyToSend
             ? sql`(NOT ${needsApprovalSql(rules)} AND ${TOP_TOTAL} > 0)`
             : sql`true`,
@@ -1186,6 +1314,7 @@ export class QuoteRepo extends Context.Service<
                    OR ${containsSized(sql, "q.title", search)}
                    OR ${containsSized(sql, "q.description", search)}
                    OR q.your_ref ILIKE ${containsPattern(search)}
+                   OR ${writtenOn(containsPattern(search), seesContacts(user))}
                    OR ${customerMatches(sql, "q.customer_code", containsPattern(search))})`,
         ]);
         return { where, number, exact };
@@ -1194,7 +1323,7 @@ export class QuoteRepo extends Context.Service<
       /** Quotes with their breaks and today's approval rules, in one statement. */
       const list = Effect.fn("QuoteRepo.list")(function* (filter: QuoteFilter) {
         const user = yield* CurrentUser;
-        const { where, number, exact } = filterWhere(filter, user.id);
+        const { where, number, exact } = filterWhere(filter, user);
         const order = sql`${number ? sql`${exact} DESC,` : sql``} q.id DESC`;
         const [found] = yield* sql`
           SELECT ${sql.literal(SETTINGS_VALUE)} AS "settingsValue",
@@ -1279,7 +1408,7 @@ export class QuoteRepo extends Context.Service<
         if (input.awaitingMyApproval && rules && !actsAsApprover(rules, user)) {
           return { rows: [], next: null };
         }
-        const { where, number, exact } = filterWhere(input, user.id, rules);
+        const { where, number, exact } = filterWhere(input, user, rules);
         const needs = rules ? needsApprovalSql(rules) : sql`false`;
         const keys = sort ? quoteSortKeys[sort.by] : number ? exactFirst : newestFirst;
         const paging = keysetPage(sql, keys, {
@@ -1368,7 +1497,7 @@ export class QuoteRepo extends Context.Service<
             ? yield* rulesNow
             : undefined;
         const approver = rules !== undefined && actsAsApprover(rules, user);
-        const { where: matches } = filterWhere(filter, user.id, rules);
+        const { where: matches } = filterWhere(filter, user, rules);
         const where = filter.awaitingMyApproval && !approver ? sql`false` : matches;
         const awaiting = approver
           ? sql`(q.approval_status = 'submitted' AND ${needsApprovalSql(rules)})`
@@ -1382,6 +1511,7 @@ export class QuoteRepo extends Context.Service<
                    coalesce((SELECT max(qb.total) FROM quote_breaks qb WHERE qb.quote_id = q.id),
                             0)::float8 AS top,
                    EXISTS (SELECT 1 FROM quotes r WHERE r.requote_of_id = q.id) AS replaced,
+                   ${sql.literal(AWAITS_CONVERSION)} AS convert,
                    q.quote_date + q.valid_days < ${businessDate()}::date AS expired,
                    ${awaiting} AS awaiting, ${sql.literal(aiUnreviewedSql("q"))} AS ai
             FROM ${from} WHERE ${where}
@@ -1389,16 +1519,17 @@ export class QuoteRepo extends Context.Service<
           SELECT 'open' AS kind, NULL::text AS code, '' AS description, count(*)::int AS count,
                  coalesce(sum(top), 0)::float8 AS value,
                  coalesce(sum(top * rating / 100.0), 0)::float8 AS weighted,
-                 (count(*) FILTER (WHERE rating IS NULL))::int AS unrated, 0 AS expired,
+                 (count(*) FILTER (WHERE rating IS NULL))::int AS unrated, 0 AS "toConvert", 0 AS expired,
                  0 AS awaiting, 0 AS ai
           FROM m WHERE status = 'sent' AND NOT replaced
           UNION ALL
           SELECT 'lost', code, coalesce(nullif(max("codeDescription"), ''), code, 'No reason given'),
-                 count(*)::int, coalesce(sum(top), 0)::float8, 0, 0, 0, 0, 0
+                 count(*)::int, coalesce(sum(top), 0)::float8, 0, 0, 0, 0, 0, 0
           FROM m WHERE status = 'lost'
           GROUP BY code
           UNION ALL
           SELECT 'status', status, '', count(*)::int, coalesce(sum(top), 0)::float8, 0, 0,
+                 (count(*) FILTER (WHERE convert))::int,
                  (count(*) FILTER (WHERE expired))::int,
                  (count(*) FILTER (WHERE awaiting))::int, (count(*) FILTER (WHERE ai))::int
           FROM m
@@ -1419,6 +1550,7 @@ export class QuoteRepo extends Context.Service<
           sentValue: byStatus("sent")?.value ?? 0,
           expiredCount: byStatus("sent")?.expired ?? 0,
           wonCount: byStatus("won")?.count ?? 0,
+          toConvertCount: byStatus("won")?.toConvert ?? 0,
           openCount: open?.count ?? 0,
           openValue: open?.value ?? 0,
           weightedValue: open?.weighted ?? 0,
@@ -1667,8 +1799,10 @@ export class QuoteRepo extends Context.Service<
         setupCtx: QuotingContext,
         /** The quote's own exchange rates; null follows Setup's (a quote from before). */
         rates: QuoteRates | null,
+        /** Whose quote it is: board may come from a supplier preferred for them alone. */
+        customerCode: string | null,
       ) {
-        const ctx = withQuoteRates(setupCtx, rates);
+        const ctx = withQuoteRates(forCustomer(setupCtx, customerCode), rates);
         const run = engines.run(quoteType, rawInputs, ctx);
         const breaks = priceBreaks(run.result, overrides);
         const description = [run.description.title, run.description.boardLabel]
@@ -1759,6 +1893,9 @@ export class QuoteRepo extends Context.Service<
         readonly itemNo?: string;
         /** The quote request it answers. */
         readonly requestNo?: number | null;
+        /** Terms typed for this quote alone. */
+        readonly ownTerms?: string | null;
+        readonly ordering?: ItemOrdering;
       }) {
         const user = yield* CurrentUser;
         // The quote's key, past any number a quote from before item numbers holds.
@@ -1788,6 +1925,8 @@ export class QuoteRepo extends Context.Service<
             ...aiInsertColumns(fields.aiConversion),
             ...(fields.copyOf === undefined ? {} : uncheckedAiOf(fields.copyOf)),
             quote_request_id: fields.requestNo ?? fields.requoteOf?.quoteRequestNo ?? null,
+            own_terms: fields.ownTerms ?? null,
+            ...(fields.ordering === undefined ? {} : orderingColumns(fields.ordering)),
             created_by: user.id,
             updated_by: user.id,
           })}
@@ -1795,6 +1934,24 @@ export class QuoteRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
         return { id: row!.id, quoteNo };
       });
+
+      /**
+       * Every file of quote `from` on quote `to`, its next version or its copy, sharing the
+       * stored content: an item takes the files of the version it is made from
+       * (docs/attachments.md, "A quote's files on its next version").
+       */
+      const copyQuoteFiles = (from: number, to: number) =>
+        sql`
+          INSERT INTO attachments (quote_id, file_name, content_type, size_bytes, content,
+                                   storage_key, note, uploaded_by, uploaded_at, original_quote,
+                                   source_path, drawing, revision, approved_at, approved_by,
+                                   copied_from_id)
+          SELECT ${to}::int, a.file_name, a.content_type, a.size_bytes, a.content, a.storage_key,
+                 a.note, a.uploaded_by, a.uploaded_at, a.original_quote, a.source_path, a.drawing,
+                 a.revision, a.approved_at, a.approved_by, a.id
+          FROM attachments a WHERE a.quote_id = ${from}
+          ORDER BY a.uploaded_at, a.id
+        `.pipe(Effect.orDie);
 
       const quoteKey = (row: QuoteRow) => row.reference;
 
@@ -1845,15 +2002,38 @@ export class QuoteRepo extends Context.Service<
             );
       };
 
+      /** Refuses to send a price an approver did not approve; it is off the quote until ticked. */
+      const refuseRefusedPrices = (locked: LockedQuote, doing: string) => {
+        const refused = breaksSent(locked.breaks, locked.row.hiddenQuantities).filter((b) =>
+          refusedQuantities(locked).some((q) => sameQuantity(q, b.quantity)),
+        );
+        return refused.length === 0
+          ? Effect.void
+          : Effect.fail(
+              new InvalidState({
+                entity: "Quote",
+                key: quoteKey(locked.row),
+                message: `The price at ${refused.map((b) => intText(b.quantity)).join(", ")} was not approved: ${locked.row.status === "draft" ? "untick it" : "requote without it"}, or have it approved, before the quote is ${doing}`,
+              }),
+            );
+      };
+
       const lock = Effect.fn("QuoteRepo.lock")(function* (quoteNo: number) {
         const row = yield* findRow(quoteNo, true);
         const breaks = yield* breaksOf([row.id]);
         const rules = yield* rulesNow;
+        const [approvalRow] = yield* sql`
+          SELECT ${sql.literal(PRICE_APPROVALS_JSON)} AS rows FROM quotes q WHERE q.id = ${row.id}
+        `.pipe(Effect.orDie);
         return {
           row,
           breaks,
           rules,
-          needsApproval: needsApproval(rules, { ...row, topTotal: topTotalOf(breaks) }),
+          priceApprovals:
+            row.approvalStatus === "approved"
+              ? yield* decodeJsonPriceApprovals(approvalRow!.rows)
+              : [],
+          needsApproval: needsApproval(rules, { ...row, ...worthOf(breaks) }),
         } satisfies LockedQuote;
       });
 
@@ -1901,10 +2081,40 @@ export class QuoteRepo extends Context.Service<
           row: mine,
           needsApproval: needsApproval(locked.rules, {
             ...mine,
-            topTotal: topTotalOf(locked.breaks),
+            ...worthOf(locked.breaks),
           }),
         } satisfies LockedQuote;
       });
+
+      /** The multi-part quote it is in; null on its own. */
+      const setOf = (quoteId: number) =>
+        sql<{ setId: number }>`
+          SELECT set_id AS "setId" FROM quote_set_parts WHERE quote_id = ${quoteId}
+        `.pipe(
+          Effect.map((rows) => rows[0]?.setId ?? null),
+          Effect.orDie,
+        );
+
+      const classificationOf = (customerCode: string | null) =>
+        customerCode === null
+          ? Effect.succeed(null)
+          : sql<{ code: string | null }>`
+              SELECT classification_code AS code FROM customers WHERE code = ${customerCode}
+            `.pipe(
+              Effect.map((rows) => rows[0]?.code ?? null),
+              Effect.orDie,
+            );
+
+      /** Keeps the terms the quote is going out with, for its reprints (`Quote.sentTerms`). */
+      const keepTerms = Effect.fn("QuoteRepo.keepTerms")(function* (row: QuoteRow) {
+        const terms = yield* termsToSend(sql, yield* setup.settings(), row.ownTerms);
+        yield* sql`
+          UPDATE quotes SET sent_terms = ${JSON.stringify(terms)}::jsonb WHERE id = ${row.id}
+        `.pipe(Effect.orDie);
+      });
+
+      const clearPriceApprovals = (quoteId: number) =>
+        sql`DELETE FROM quote_price_approvals WHERE quote_id = ${quoteId}`.pipe(Effect.orDie);
 
       /** Who submitted the quote for approval last. */
       const submitterOf = (quoteId: number) =>
@@ -1924,7 +2134,9 @@ export class QuoteRepo extends Context.Service<
 
       const context = Effect.fn("QuoteRepo.context")(function* (quote?: SavedRates) {
         const { ctx } = yield* setup.context();
-        return quote === undefined ? ctx : withQuoteRates(ctx, savedRatesOf(quote));
+        return quote === undefined
+          ? ctx
+          : withQuoteRates(forCustomer(ctx, quote.customerCode ?? null), savedRatesOf(quote));
       });
 
       // -- Writing ----------------------------------------------------------------------
@@ -1959,9 +2171,14 @@ export class QuoteRepo extends Context.Service<
               validDays: ctx.settings.defaultValidDays,
               ...(request === null
                 ? {}
-                : { internalNotes: request.internalNotes, requestNo: input.requestNo }),
+                : {
+                    internalNotes: request.internalNotes,
+                    requestNo: input.requestNo,
+                    ordering: request.ordering,
+                  }),
               copy: {
                 ...(input.yourRef === undefined ? {} : { yourRef: input.yourRef }),
+                ...(request?.intake.print === undefined ? {} : { printed: request.intake.print }),
                 // A quote read from an old file keeps what was offered: no charge it never named.
                 ...(input.aiConversion === undefined
                   ? {
@@ -1972,18 +2189,36 @@ export class QuoteRepo extends Context.Service<
               },
               ...(input.aiConversion === undefined ? {} : { aiConversion: input.aiConversion }),
             });
+            const classification = yield* classificationOf(customerCode);
             const raw =
               input.inputs === undefined
                 ? (() => {
                     try {
-                      return engines.engine(input.quoteType).defaults(ctx);
+                      const defaults = engines.engine(input.quoteType).defaults(ctx);
+                      return withStartingMargin(
+                        request === null ? defaults : withIntake(defaults, request.intake),
+                        startingMarginFor(
+                          ctx.settings.startingMargins,
+                          classification,
+                          input.quoteType,
+                        ),
+                      );
                     } catch {
                       return undefined;
                     }
                   })()
                 : input.inputs;
-            yield* price(created.id, input.quoteType, raw, {}, ctx, setupRates(ctx.settings));
+            yield* price(
+              created.id,
+              input.quoteType,
+              raw,
+              {},
+              ctx,
+              setupRates(ctx.settings),
+              customerCode,
+            );
             if (input.requestNo !== undefined) {
+              yield* requestNotices.started(input.requestNo);
               // What was sent with the request comes too: drawings, samples, their email.
               yield* sql
                 .unsafe(copyFilesSql("quote_id", "int", "a.quote_request_id = $3::int"), [
@@ -2031,6 +2266,7 @@ export class QuoteRepo extends Context.Service<
           shape.priceOverrides,
           ctx,
           setupRates(ctx.settings),
+          input.customerCode,
         );
         yield* event(created.id, "created", `Read from ${input.aiConversion.sourceFile}`);
         return created;
@@ -2057,6 +2293,8 @@ export class QuoteRepo extends Context.Service<
                 input.fxUSDCAD,
                 input.usdSell,
                 input.copy,
+                input.ownTerms,
+                input.ordering,
               ].some((v) => v !== undefined);
               if (keptAsSent) {
                 return yield* new InvalidState({
@@ -2086,6 +2324,12 @@ export class QuoteRepo extends Context.Service<
               contactId = null;
             }
             yield* checkParty(customerCode, contactId);
+            if (customerCode !== row.customerCode && (yield* setOf(row.id)) !== null) {
+              return yield* new ValidationFailed({
+                message:
+                  "The quote is a part of a multi-part quote: take it out before giving it to another customer",
+              });
+            }
 
             // A typed price of $0 would give the goods away (the editor refuses it too).
             const zero = Object.entries(input.priceOverrides ?? {}).find(([, v]) => !(v > 0));
@@ -2116,6 +2360,7 @@ export class QuoteRepo extends Context.Service<
               overrides,
               ctx,
               rates,
+              customerCode,
             );
 
             const patch: Record<string, unknown> = {
@@ -2132,6 +2377,10 @@ export class QuoteRepo extends Context.Service<
             if (input.notesDoc !== undefined) patch.notes_doc = JSON.stringify(input.notesDoc);
             if (input.tooling !== undefined) Object.assign(patch, toolingColumns(input.tooling));
             if (input.copy !== undefined) Object.assign(patch, copyColumns(input.copy));
+            if (input.ownTerms !== undefined) patch.own_terms = input.ownTerms;
+            if (input.ordering !== undefined) {
+              Object.assign(patch, orderingColumns(input.ordering));
+            }
             // Ship to is one of the customer's delivery addresses; a new customer drops the
             // old customer's.
             const shipTo =
@@ -2147,7 +2396,7 @@ export class QuoteRepo extends Context.Service<
               patch.ship_to_address_id = null;
             }
 
-            // A non-approver's change to customer, inputs or prices makes the prices theirs, and
+            // A non-approver's change to customer, inputs or any price makes the prices theirs, and
             // clears an approval already given. An approver's leaves whose they are, so a quote
             // that needed approval still gets it from an approver.
             const changed =
@@ -2157,7 +2406,25 @@ export class QuoteRepo extends Context.Service<
                 overridesOf(row.priceOverrides),
                 locked.breaks,
                 savedRatesOf(row),
-              ) !== priceSignature(priced.inputs, overrides, priced.breaks, rates);
+              ) !== priceSignature(priced.inputs, overrides, priced.breaks, rates) ||
+              // What a pallet is charged at is a price the customer is quoted too.
+              ("pallet_price" in patch && patch.pallet_price !== row.palletPrice);
+            // Only prices changed, each still at its approved price or at or above the minimum an
+            // approver gave it: the approval stands.
+            const hidden =
+              (patch.copy_hidden_quantities as ReadonlyArray<string> | undefined)?.map(Number) ??
+              row.hiddenQuantities;
+            const withinApproval =
+              changed &&
+              customerCode === row.customerCode &&
+              !("pallet_price" in patch && patch.pallet_price !== row.palletPrice) &&
+              stable(row.inputs) === stable(priced.inputs) &&
+              stable(savedRatesOf(row)) === stable(rates) &&
+              pricesStayApproved(
+                locked.priceApprovals,
+                priced.breaks,
+                (quantity) => !hidden.some((q) => sameQuantity(q, quantity)),
+              );
             const reprices =
               changed &&
               !isApprover(locked.rules, user.email) &&
@@ -2166,19 +2433,22 @@ export class QuoteRepo extends Context.Service<
             if (
               row.approvalStatus === "approved" &&
               changed &&
+              !withinApproval &&
               !actsAsApprover(locked.rules, user) &&
               !isApprover(locked.rules, reprices ? user.email : row.pricedByEmail)
             ) {
               patch.approval_status = "none";
               yield* event(row.id, "edited_after_approval", "Changed after approval");
+              yield* clearPriceApprovals(row.id);
             }
-            // An approver's change can take it under the auto-approve limit while it waits.
+            // An approver's change can take it under the auto-approve limit, or its margins over the
+            // minimum, while it waits.
             if (
               row.approvalStatus === "submitted" &&
               !needsApproval(locked.rules, {
                 ...row,
                 pricedByEmail: reprices ? user.email : row.pricedByEmail,
-                topTotal: topTotalOf(priced.breaks),
+                ...worthOf(priced.breaks),
               })
             ) {
               patch.approval_status = "none";
@@ -2201,9 +2471,15 @@ export class QuoteRepo extends Context.Service<
         quoteNo: number,
         customerCode: string | null | undefined,
         keepRates = false,
+        requestNo?: number,
       ) {
         const newNo = yield* transaction(
           Effect.gen(function* () {
+            if (requestNo !== undefined) {
+              yield* requestForQuote(requestNo).pipe(
+                Effect.provideService(SqlClient.SqlClient, sql),
+              );
+            }
             const source = yield* findRow(quoteNo);
             const customer = customerCode === undefined ? source.customerCode : customerCode;
             if (customer !== null) {
@@ -2233,6 +2509,11 @@ export class QuoteRepo extends Context.Service<
                   ? copyOf(source)
                   : { ...copyOf(source), shipToAddressId: null, attention: "" },
               copyOf: source,
+              requestNo: requestNo ?? null,
+              // What was agreed with one customer stays with them.
+              ...(customer === source.customerCode
+                ? { ownTerms: source.ownTerms, ordering: orderingOf(source) }
+                : {}),
             });
             // Manual prices stay with the original (rl-erp): the copy is priced afresh.
             yield* price(
@@ -2242,7 +2523,11 @@ export class QuoteRepo extends Context.Service<
               {},
               ctx,
               keepRates ? ratesOfQuote(source, ctx.settings) : setupRates(ctx.settings),
+              customer,
             );
+            // Another customer's artwork and letters stay with them.
+            if (customer === source.customerCode) yield* copyQuoteFiles(source.id, created.id);
+            if (requestNo !== undefined) yield* requestNotices.started(requestNo);
             yield* event(created.id, "duplicated", `Copied from quote ${source.reference}`);
             return created.quoteNo;
           }),
@@ -2264,18 +2549,35 @@ export class QuoteRepo extends Context.Service<
               });
             }
             yield* refuseWhileSubmitted(locked, user, "delete");
+            const samples = yield* sql`
+              SELECT 1 FROM spec_samples WHERE quote_id = ${row.id} LIMIT 1
+            `.pipe(Effect.orDie);
+            if (samples.length > 0) {
+              return yield* new InvalidState({
+                entity: "Quote",
+                key: quoteKey(row),
+                message: "A sample was asked for from this quote; mark it lost instead",
+              });
+            }
+            const set = yield* setOf(row.id);
             yield* sql`DELETE FROM quotes WHERE id = ${row.id}`.pipe(Effect.orDie);
+            if (set !== null) {
+              yield* sql`
+                DELETE FROM quote_sets s WHERE s.id = ${set}
+                  AND NOT EXISTS (SELECT 1 FROM quote_set_parts sp WHERE sp.set_id = s.id)
+              `.pipe(Effect.orDie);
+            }
           }),
         );
       });
 
       /**
-       * The one way a quote is sent, however it went: after every check a send makes, marks a
+       * Sends one quote, however it went: after every check a send makes, marks a
        * draft sent, raises its follow-ups, logs the send with its prices, adds the customer's
        * contact log entry and moves a lead or prospect to Quoted, in the caller's transaction.
        * Returns the quote's id and the `quote_sends` row.
        */
-      const recordSend = (input: {
+      const recordOne = (input: {
         readonly quoteNo: number;
         readonly method: QuoteSendMethod;
         readonly recipients: ReadonlyArray<string>;
@@ -2316,8 +2618,11 @@ export class QuoteRepo extends Context.Service<
             yield* refuseUnchecked(row, "sent");
             yield* refuseUnsized(row);
             yield* refuseUnpriced(locked, "sent");
+            yield* refuseRefusedPrices(locked, "sent");
             yield* refuseWhileSubmitted(locked, user, "send");
             yield* touch(row.id);
+            // A quote sent before its terms were kept has them from this send on.
+            if (row.sentTerms === null) yield* keepTerms(row);
             yield* event(row.id, "sent", said ? `Sent again. ${said}` : "Sent again");
             yield* raiseFollowUp(row);
           }
@@ -2339,6 +2644,41 @@ export class QuoteRepo extends Context.Service<
           return { quoteId: row.id, sendId: inserted!.id, reference: row.reference };
         });
       };
+
+      /**
+       * The one way a quote is sent (`recordOne`). The parts of a multi-part quote go together:
+       * each one still open is sent the same way, all or none. Returns the quote's own send.
+       */
+      const recordSend = Effect.fn("QuoteRepo.recordSend")(function* (
+        input: Parameters<typeof recordOne>[0],
+      ) {
+        const quoteId = yield* quoteIdOf(input.quoteNo);
+        const [found] = yield* sql`
+          SELECT ${sql.literal(QUOTE_SET_JSON)} AS "set" FROM quotes q WHERE q.id = ${quoteId}
+        `.pipe(Effect.orDie);
+        if (found?.set == null) return yield* recordOne(input);
+        const set = yield* decodeSet(found.set).pipe(Effect.orDie);
+        // In one order, so two people sending two parts don't wait for each other.
+        yield* sql`
+          SELECT q.id FROM quotes q JOIN quote_set_parts sp ON sp.quote_id = q.id
+          WHERE sp.set_id = ${set.id} ORDER BY q.id FOR UPDATE OF q
+        `.pipe(Effect.orDie);
+        const problem = setPriceProblem({ priceBy: set.priceBy, parts: openParts(set.parts) });
+        if (problem !== null) {
+          return yield* new InvalidState({
+            entity: "Quote",
+            key: String(input.quoteNo),
+            message: problem,
+          });
+        }
+        const sent = yield* recordOne(input);
+        for (const part of set.parts) {
+          if (part.quoteNo === input.quoteNo) continue;
+          if (part.status !== "draft" && part.status !== "sent") continue;
+          yield* recordOne({ ...input, quoteNo: part.quoteNo });
+        }
+        return sent;
+      });
 
       /** The send in the customer's contact log. Email addresses stay in the sent log. */
       const logContact = (
@@ -2507,6 +2847,8 @@ export class QuoteRepo extends Context.Service<
                     : ((yield* itemPalletPrice(source.specId)) ?? source.palletPrice),
               },
               copyOf: source,
+              ownTerms: source.ownTerms,
+              ordering: orderingOf(source),
             });
             // "As sent": the sent prices become manual prices, so today's calculated price
             // shows beneath each one. "With the increase": those prices raised by the
@@ -2545,13 +2887,19 @@ export class QuoteRepo extends Context.Service<
               input.keepRates === true
                 ? ratesOfQuote(source, ctx.settings)
                 : setupRates(ctx.settings),
+              source.customerCode,
             );
+            // The new version takes its place in a multi-part quote.
+            yield* sql`
+              UPDATE quote_set_parts SET quote_id = ${created.id} WHERE quote_id = ${source.id}
+            `.pipe(Effect.orDie);
             yield* sql`
               UPDATE quotes
               SET requote_of_id = ${source.id}, family_id = ${source.familyId ?? source.id},
                   requote_reason = ${reason}, win_rating_pct = ${source.winRatingPct}
               WHERE id = ${created.id}
             `.pipe(Effect.orDie);
+            yield* copyQuoteFiles(source.id, created.id);
             const [made] = yield* sql`SELECT reference FROM quotes WHERE id = ${created.id}`.pipe(
               Effect.flatMap(decodeReferences),
               Effect.orDie,
@@ -2621,10 +2969,27 @@ export class QuoteRepo extends Context.Service<
               });
             }
             yield* refuseWhileSubmitted(locked, user, "change");
-            if (to === "sent" || to === "won") {
+            // Won by mistake: back to where it was, out with the customer.
+            const backToSent = row.status === "won" && to === "sent";
+            if (row.status === "won" && row.specId !== null) {
+              return yield* new InvalidState({
+                entity: "Quote",
+                key,
+                message: "The quote has been converted to an item and stays won",
+              });
+            }
+            if (backToSent && row.sentAt === null) {
+              return yield* new InvalidState({
+                entity: "Quote",
+                key,
+                message: "The quote was never sent; reopen it as a draft",
+              });
+            }
+            if (!backToSent && (to === "sent" || to === "won")) {
               yield* refuseUnchecked(row, `marked ${to}`);
               if (to === "sent") yield* refuseUnsized(row);
               yield* refuseUnpriced(locked, `marked ${to}`);
+              yield* refuseRefusedPrices(locked, `marked ${to}`);
               if (row.customerCode === null) {
                 return yield* new InvalidState({
                   entity: "Quote",
@@ -2640,24 +3005,29 @@ export class QuoteRepo extends Context.Service<
                 });
               }
             }
-            if (to === "draft" && row.specId !== null) {
-              return yield* new InvalidState({
-                entity: "Quote",
-                key,
-                message: "The quote has been converted to an item and stays won",
-              });
-            }
 
-            if (to === "sent") {
+            if (backToSent) {
+              yield* touch(row.id, { status: "sent" });
+              yield* sql`UPDATE quotes SET decided_at = NULL WHERE id = ${row.id}`.pipe(
+                Effect.orDie,
+              );
+              yield* event(row.id, "reopened", ["Not won yet", note].filter(Boolean).join(": "));
+              yield* raiseFollowUp(row);
+            } else if (to === "sent") {
               yield* touch(row.id, { status: "sent" });
               yield* sql`UPDATE quotes SET sent_at = now() WHERE id = ${row.id}`.pipe(Effect.orDie);
+              yield* keepTerms(row);
               yield* event(row.id, "sent", note);
               yield* raiseFollowUp(row);
+              if (row.quoteRequestNo !== null) {
+                yield* requestNotices.quoted(row.quoteRequestNo, row.reference);
+              }
             } else if (to === "won") {
               yield* touch(row.id, { status: "won" });
               yield* sql`UPDATE quotes SET decided_at = now() WHERE id = ${row.id}`.pipe(
                 Effect.orDie,
               );
+              if (row.sentTerms === null) yield* keepTerms(row);
               yield* event(row.id, "won", note);
               yield* closeOnWin(row);
             } else if (to === "lost") {
@@ -2692,8 +3062,9 @@ export class QuoteRepo extends Context.Service<
                 reason = found?.description || input.lostReasonCode;
               }
               yield* event(row.id, "lost", [reason, note].filter(Boolean).join(": "));
+              // The versions it replaced are chased no more either; a newer one still is.
               yield* closeFollowUps(
-                [row.id],
+                (yield* familyIds(row)).filter((id) => id <= row.id),
                 [`Quote ${row.reference} lost`, reason].filter(Boolean).join(": "),
               );
             } else {
@@ -2702,9 +3073,10 @@ export class QuoteRepo extends Context.Service<
                 lost_reason_code: null,
                 lost_note: "",
               });
-              yield* sql`UPDATE quotes SET decided_at = NULL WHERE id = ${row.id}`.pipe(
-                Effect.orDie,
-              );
+              // Its terms can change again until it is sent.
+              yield* sql`
+                UPDATE quotes SET decided_at = NULL, sent_terms = NULL WHERE id = ${row.id}
+              `.pipe(Effect.orDie);
               yield* event(row.id, "reopened", note);
             }
           }),
@@ -2749,7 +3121,7 @@ export class QuoteRepo extends Context.Service<
               approval_asked: !approvalApplies(
                 locked.rules,
                 row.pricedByEmail,
-                topTotalOf(locked.breaks),
+                worthOf(locked.breaks),
               ),
             });
             const said = note?.trim() ?? "";
@@ -2802,6 +3174,7 @@ export class QuoteRepo extends Context.Service<
         quoteNo: number,
         decision: "approved" | "changes" | "rejected",
         note: string | undefined,
+        prices: ReadonlyArray<QuotePriceDecision> = [],
       ) {
         yield* transaction(
           Effect.gen(function* () {
@@ -2835,9 +3208,132 @@ export class QuoteRepo extends Context.Service<
                 );
               }
             }
-            yield* touch(row.id, { approval_status: decision });
-            yield* event(row.id, decision, comment);
-            yield* tellOwners(row, answerText(DECISIONS[decision], user, comment));
+            if (decision !== "approved") {
+              if (prices.length > 0) {
+                return yield* new ValidationFailed({
+                  message: "Prices are answered one by one only when the quote is approved",
+                });
+              }
+              yield* clearPriceApprovals(row.id);
+              yield* touch(row.id, { approval_status: decision });
+              yield* event(row.id, decision, comment);
+              yield* tellOwners(row, answerText(DECISIONS[decision], user, comment));
+              return;
+            }
+            const unknown = prices.find(
+              (p) => !locked.breaks.some((b) => sameQuantity(b.quantity, p.quantity)),
+            );
+            if (unknown) {
+              return yield* new ValidationFailed({
+                message: `The quote has no price for ${intText(unknown.quantity)} any more: look at its prices again`,
+              });
+            }
+            const answers = locked.breaks.map((b) => {
+              const given = prices.find((p) => sameQuantity(p.quantity, b.quantity));
+              const approved = given?.approved ?? true;
+              return {
+                quote_id: row.id,
+                quantity: r2(b.quantity),
+                approved,
+                unit_price: b.unitPrice,
+                min_unit_price: approved ? (given?.minUnitPrice ?? null) : null,
+                decided_by: user.id,
+              };
+            });
+            if (!answers.some((a) => a.approved)) {
+              return yield* new ValidationFailed({
+                message: "No price is approved: send the quote back or reject it instead",
+              });
+            }
+            const over = answers.find(
+              (a) => a.min_unit_price !== null && a.min_unit_price > a.unit_price,
+            );
+            if (over) {
+              return yield* new ValidationFailed({
+                message: `The minimum at ${intText(over.quantity)} is over the price being approved`,
+              });
+            }
+            yield* clearPriceApprovals(row.id);
+            for (const answer of answers) {
+              yield* sql`INSERT INTO quote_price_approvals ${sql.insert(answer)}`.pipe(
+                Effect.orDie,
+              );
+            }
+            // A price that is not approved comes off what the customer gets.
+            const refused = answers.filter((a) => !a.approved).map((a) => a.quantity);
+            const hidden = [
+              ...row.hiddenQuantities,
+              ...refused.filter((q) => !row.hiddenQuantities.some((h) => sameQuantity(h, q))),
+            ];
+            yield* touch(row.id, {
+              approval_status: decision,
+              ...(refused.length === 0 || row.status !== "draft"
+                ? {}
+                : copyColumns({ hiddenQuantities: hidden })),
+            });
+            const minimums = answers.filter((a) => a.min_unit_price !== null);
+            const detail = [
+              refused.length > 0 ? `not at ${refused.map((q) => intText(q)).join(", ")}` : "",
+              minimums.length > 0
+                ? `with a minimum price at ${minimums.map((a) => intText(a.quantity)).join(", ")}`
+                : "",
+            ]
+              .filter((s) => s !== "")
+              .join("; ");
+            const said = [detail === "" ? "" : `Approved ${detail}`, comment]
+              .filter((s) => s !== "")
+              .join(". ");
+            yield* event(row.id, decision, said);
+            yield* tellOwners(
+              row,
+              answerText(
+                detail === "" ? DECISIONS.approved : `Approved, ${detail},`,
+                user,
+                comment,
+              ),
+            );
+          }),
+        );
+        return yield* get(quoteNo);
+      });
+
+      const takeBackApproval = Effect.fn("QuoteRepo.takeBackApproval")(function* (
+        quoteNo: number,
+        note: string | undefined,
+      ) {
+        yield* transaction(
+          Effect.gen(function* () {
+            const user = yield* CurrentUser;
+            const locked = yield* lock(quoteNo);
+            const { row } = locked;
+            const refuse = (message: string) =>
+              Effect.fail(new InvalidState({ entity: "Quote", key: quoteKey(row), message }));
+            if (!actsAsApprover(locked.rules, user)) {
+              return yield* refuse("Only an approver can take a quote's approval back");
+            }
+            if (row.approvalStatus !== "approved") {
+              return yield* refuse("The quote is not approved");
+            }
+            if (row.status !== "draft" && row.status !== "sent") {
+              return yield* refuse(`The quote is ${row.status}; its approval stays`);
+            }
+            // Waiting again, it would have to be held: by the rules, or because it was asked for.
+            if (
+              !needsApproval(locked.rules, {
+                ...row,
+                ...worthOf(locked.breaks),
+                approvalStatus: "submitted",
+              })
+            ) {
+              return yield* refuse(
+                "The quote does not need approval, so there is none to take back",
+              );
+            }
+            const said = note?.trim() ?? "";
+            yield* clearPriceApprovals(row.id);
+            yield* touch(row.id, { approval_status: "submitted" });
+            yield* event(row.id, "approval_taken_back", said);
+            yield* tellOwners(row, answerText("Approval taken back", user, said));
           }),
         );
         return yield* get(quoteNo);
@@ -2883,10 +3379,32 @@ export class QuoteRepo extends Context.Service<
         return yield* get(quoteNo);
       });
 
+      /**
+       * The samples asked for from any version of the quote go on the item it became, numbered on
+       * from the ones the item has. They were of what was quoted, so of the version just made.
+       */
+      const linkSamples = (
+        row: QuoteRow,
+        result: { readonly specId: number; readonly versionNo: number },
+      ) =>
+        sql`
+          UPDATE spec_samples sa
+          SET spec_id = ${result.specId}, version_no = ${result.versionNo}, sample_no = n.sample_no
+          FROM (
+            SELECT w.id, row_number() OVER (ORDER BY w.sample_no, w.id)
+                         + coalesce((SELECT max(x.sample_no) FROM spec_samples x
+                                     WHERE x.spec_id = ${result.specId}), 0) AS sample_no
+            FROM spec_samples w JOIN quotes f ON f.id = w.quote_id
+            WHERE w.spec_id IS NULL AND coalesce(f.family_id, f.id) = ${row.familyId ?? row.id}
+          ) n
+          WHERE sa.id = n.id
+        `.pipe(Effect.orDie);
+
       const recordConverted = Effect.fn("QuoteRepo.recordConverted")(function* (
         row: QuoteRow,
         result: {
           readonly specId: number;
+          readonly versionNo: number;
           readonly item: string;
           readonly orderNo: number | null;
         },
@@ -2901,6 +3419,14 @@ export class QuoteRepo extends Context.Service<
           yield* event(row.id, "won");
         }
         yield* closeOnWin(row);
+        yield* linkSamples(row, result);
+        // What the quote says of how it is ordered goes on the item; blanks leave the item's own.
+        yield* sql`
+          UPDATE specs SET min_order_qty = coalesce(${row.minOrderQty}, min_order_qty),
+                 reorder_frequency = coalesce(nullif(${row.reorderFrequency}, ''), reorder_frequency),
+                 lead_time_days = coalesce(${row.leadTimeDays}, lead_time_days)
+          WHERE id = ${result.specId}
+        `.pipe(Effect.orDie);
         yield* event(
           row.id,
           "converted",
@@ -2931,6 +3457,7 @@ export class QuoteRepo extends Context.Service<
         submit,
         withdraw,
         decide,
+        takeBackApproval,
         releaseUnneeded,
         markAiReviewed,
         lock,
@@ -2938,5 +3465,5 @@ export class QuoteRepo extends Context.Service<
         context,
       });
     }),
-  ).pipe(Layer.provide([TaskNotices.layer, ApprovalNotices.layer]));
+  ).pipe(Layer.provide([TaskNotices.layer, ApprovalNotices.layer, QuoteRequestNotices.layer]));
 }

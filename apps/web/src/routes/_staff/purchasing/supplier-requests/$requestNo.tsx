@@ -1,7 +1,10 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  type Attachment,
   businessDate,
   type CompanySettings,
+  canEditAttachments,
+  canViewAttachments,
   type IsoDate,
   type PurchaseOrderSendMethod,
   type SupplierRequest,
@@ -23,6 +26,7 @@ import {
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { RecordFiles } from "@/components/app/record-files";
 import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
@@ -40,6 +44,7 @@ import {
   SectionHeading,
 } from "@/components/print/print-page";
 import { sendMethodLabels } from "@/components/purchasing/po-actions";
+import { filesToSend } from "@/components/purchasing/po-wording";
 import { SupplierDetails } from "@/components/purchasing/supplier-details";
 import {
   draftsOf,
@@ -71,6 +76,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate, formatNumber, todayIso } from "@/lib/format";
+import { queryIf } from "@/rpc/allowed";
+import { attachmentsKey, attachmentsQuery, copyAttachmentsMutation } from "@/rpc/attachments";
 import { documentEmailKeys, emailSupplierRequestMutation } from "@/rpc/document-emails";
 import { companySettingsAtom } from "@/rpc/invoices";
 import {
@@ -135,8 +142,11 @@ const itemsWithBreaks = (r: SupplierRequest) =>
 const itemName = (item: SupplierRequestItem) =>
   `${item.specNo ? `${item.specNo} ` : ""}${item.description}`;
 
-/** The request as plain text, for an email: every item, each with its quantities, then `end`. */
-const requestText = (r: SupplierRequest, end: string) =>
+/**
+ * The request as plain text, for an email: every item, each with its quantities, the files that
+ * go with it, then `end`.
+ */
+const requestText = (r: SupplierRequest, files: ReadonlyArray<string>, end: string) =>
   [
     `Request for quotation ${r.requestNo}`,
     "",
@@ -153,6 +163,7 @@ const requestText = (r: SupplierRequest, end: string) =>
             ...breaks.map((b) => `   - ${formatNumber(b.quantity)} ${b.unitCode}`),
           ]),
         ]),
+    ...(files.length > 0 ? ["", `Drawings and files with this request: ${files.join(", ")}.`] : []),
     ...(r.replyBy ? ["", `Please reply by ${formatDate(r.replyBy)}.`] : []),
     ...(r.notes ? ["", r.notes] : []),
     "",
@@ -162,7 +173,13 @@ const requestText = (r: SupplierRequest, end: string) =>
 function RequestView({ requestNo }: { readonly requestNo: number }) {
   const result = useAtomValue(supplierRequestAtom(requestNo));
   const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
+  const attached = useAtomValue(
+    queryIf(canViewAttachments("supplierRequest", can), () =>
+      attachmentsQuery("supplierRequest", String(requestNo)),
+    ),
+  );
+  const files = filesToSend(AsyncResult.isSuccess(attached) ? (attached.value ?? []) : []);
   const [dialog, setDialog] = useState<"sent" | "edit" | "cancel" | "use" | null>(null);
   const title = `Quote request ${requestNo}`;
   const back = <BackToRequests />;
@@ -207,8 +224,15 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
                 variant="outline"
                 onClick={async () => {
                   try {
-                    await navigator.clipboard.writeText(requestText(request, company?.name ?? ""));
-                    toast.success("Request copied: paste it into an email");
+                    await navigator.clipboard.writeText(
+                      requestText(request, files.map(fileName), company?.name ?? ""),
+                    );
+                    toast.success("Request copied: paste it into an email", {
+                      description:
+                        files.length > 0
+                          ? `Attach ${files.length === 1 ? "its file" : `its ${files.length} files`} to it too.`
+                          : undefined,
+                    });
                   } catch {
                     toast.error("Couldn't copy: your browser blocked the clipboard");
                   }
@@ -217,7 +241,7 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
                 <ClipboardCopyIcon />
                 Copy text
               </Button>
-              {open && <EmailRequestButton request={request} company={company} />}
+              {open && <EmailRequestButton request={request} files={files} company={company} />}
               {open && canCall("recordSupplierRequestSent") && (
                 <Button variant="outline" onClick={() => setDialog("sent")}>
                   <MailCheckIcon />
@@ -238,11 +262,13 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
     >
       <RequestStatus request={request} onCancel={() => setDialog("cancel")} />
       <RequestEmails requestNo={requestNo} />
+      <RequestFiles request={request} />
       <SupplierDetails supplierCode={request.supplierCode}>
         {(supplier) => (
           <RequestDocument
             request={request}
             company={company}
+            files={files.map(fileName)}
             supplierAddress={
               supplier && {
                 name: supplier.name,
@@ -265,12 +291,17 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
   );
 }
 
-/** Email the request to the supplier: the text itself, no PDF. Once it has gone it is sent. */
+/**
+ * Email the request to the supplier: the text itself, no PDF, with the request's files. Once it
+ * has gone it is sent.
+ */
 function EmailRequestButton({
   request,
+  files,
   company,
 }: {
   readonly request: SupplierRequest;
+  readonly files: ReadonlyArray<Attachment>;
   readonly company: CompanySettings | null;
 }) {
   const mayEmail = useMayEmail("supplier_request");
@@ -294,10 +325,18 @@ function EmailRequestButton({
         numbers={[requestNo]}
         name={`quote request ${requestNo}`}
         subject={`Request for quotation ${requestNo}`}
-        body={`Hello,\n\n${requestText(request, signOff(user.name, company))}`}
-        send={({ recipients, subject, body }) =>
+        body={`Hello,\n\n${requestText(request, files.map(fileName), signOff(user.name, company))}`}
+        files={files}
+        send={({ recipients, subject, body, site }) =>
           send({
-            payload: { requestNo, recipients, subject, body },
+            payload: {
+              requestNo,
+              recipients,
+              subject,
+              body,
+              attachmentIds: files.map((f) => f.id),
+              site,
+            },
             reactivityKeys: documentEmailKeys("supplier_request", [requestNo]),
           })
         }
@@ -316,13 +355,97 @@ function RequestEmails({ requestNo }: { readonly requestNo: number }) {
   );
 }
 
+/** A file as the supplier reads it: its name, with a drawing's revision. */
+const fileName = (file: Attachment) =>
+  file.revision ? `${file.fileName} (revision ${file.revision})` : file.fileName;
+
+/** The drawings and samples that go with the request, and the quote's to take from. */
+function RequestFiles({ request }: { readonly request: SupplierRequest }) {
+  const { can } = useAccess();
+  const key = String(request.requestNo);
+  const canAdd = canEditAttachments("supplierRequest", can);
+  return (
+    <div className="grid gap-4 print:hidden">
+      <RecordFiles
+        kind="supplierRequest"
+        recordKey={key}
+        title="Files for the supplier"
+        description="Drawings and photos that go with the request. The request names them, and Email supplier attaches them."
+      />
+      {canAdd && request.quoteNo !== null && canViewAttachments("quote", can) && (
+        <QuoteFiles requestKey={key} quoteNo={request.quoteNo} />
+      )}
+    </div>
+  );
+}
+
+/** The quote's files not on the request yet, each with a button that copies it over. */
+function QuoteFiles({
+  requestKey,
+  quoteNo,
+}: {
+  readonly requestKey: string;
+  readonly quoteNo: number;
+}) {
+  const copy = useAtomSet(copyAttachmentsMutation, { mode: "promiseExit" });
+  const [busy, setBusy] = useState<number | null>(null);
+  const none = () => [] as ReadonlyArray<Attachment>;
+  const onQuote = AsyncResult.getOrElse(
+    useAtomValue(attachmentsQuery("quote", String(quoteNo))),
+    none,
+  );
+  const onRequest = AsyncResult.getOrElse(
+    useAtomValue(attachmentsQuery("supplierRequest", requestKey)),
+    none,
+  );
+  // Original quote files show costs and addresses: they never go to a supplier.
+  const left = onQuote.filter(
+    (f) =>
+      !f.originalQuote &&
+      !onRequest.some((r) => r.fileName === f.fileName && r.revision === f.revision),
+  );
+  if (left.length === 0) return null;
+  const add = async (file: Attachment) => {
+    setBusy(file.id);
+    const exit = await copy({
+      payload: { kind: "supplierRequest", key: requestKey, ids: [file.id] },
+      reactivityKeys: [attachmentsKey],
+    });
+    setBusy(null);
+    if (Exit.isSuccess(exit)) toast.success(`${file.fileName} added to the request`);
+    else toast.error(describeExit(exit));
+  };
+  return (
+    <Panel title="Files on the quote" description="Add the ones the supplier needs.">
+      <ul aria-label="Files on the quote" className="divide-y rounded-lg border">
+        {left.map((f) => (
+          <li key={f.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+            <span className="min-w-0 flex-1 truncate">{fileName(f)}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy !== null}
+              aria-label={`Add ${f.fileName} to the request`}
+              onClick={() => void add(f)}
+            >
+              {busy === f.id ? "Adding…" : "Add"}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 function RequestDocument({
   request,
   company,
+  files,
   supplierAddress,
 }: {
   readonly request: SupplierRequest;
   readonly company: CompanySettings | null;
+  readonly files: ReadonlyArray<string>;
   readonly supplierAddress: Parameters<typeof AddressBlock>[0]["address"];
 }) {
   const from = {
@@ -409,6 +532,12 @@ function RequestDocument({
         <div>
           <SectionHeading>Notes</SectionHeading>
           <p className="whitespace-pre-line">{request.notes}</p>
+        </div>
+      )}
+      {files.length > 0 && (
+        <div>
+          <SectionHeading>Drawings and files with this request</SectionHeading>
+          <p>{files.join(", ")}</p>
         </div>
       )}
       <p className="text-muted-foreground border-foreground/30 border-t pt-2 text-[11px]">

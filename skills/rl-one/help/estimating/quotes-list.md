@@ -37,13 +37,14 @@ away.
 | All | Every quote, old ones read by an AI included. |
 | Needs my approval | Quotes submitted to you as an approver, your own included if you submitted them. |
 | AI, not checked | Old quotes an AI read from the Excel files that nobody has checked ([how](check-an-ai-conversion.md)). Only appears while there are some. |
+| To convert | [Won](mark-a-quote-won.md), waiting for somebody to make the item and the order. |
 | Drafts, Sent, Won, Lost | By status. Drafts leaves out the AI ones not checked. |
 
 Beside the tabs, two switches narrow any tab:
 
 - **Mine**: quotes you started, and old ones the import brought in that you were the first to work
   on. **Mine** with **Sent** is what you are waiting to hear about.
-- **Expired**: drafts and sent quotes past their valid-to date. Not on **Won** or **Lost**.
+- **Expired**: drafts and sent quotes past their valid-to date. Not on **To convert**, **Won** or **Lost**.
 
 On **Lost**, chips under the tabs count lost quotes by reason; click one to see only those.
 
@@ -78,9 +79,10 @@ as columns of their own.
 ## Find and sort
 
 
-Search with **Search quotes, customers, refs…**: it matches the quote number, customer,
+Search with **Search quotes, customers, refs, dies, notes…**: it matches the quote number, customer,
 title and the customer's name for the item, so typing what the customer calls the item
-("box32") finds its quotes. The filters narrow by customer, rep, type, status, approval and author,
+("box32") finds its quotes. It also finds a die number on the quote, words in the customer or
+internal notes, and the contact it is for (if you may see contacts). The filters narrow by customer, rep, type, status, approval and author,
 and a column heading sorts. All of them cover every quote on file, however old: the list has no
 limit, and more rows load as you scroll. Click a row to open the quote.
 

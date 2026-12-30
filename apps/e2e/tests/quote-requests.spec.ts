@@ -22,6 +22,11 @@ test("records a quote request and starts the quote from it", async ({ page }) =>
   await add.getByLabel("What is wanted").fill("ZZ gift mailer");
   await add.getByLabel("Company").fill(company);
   await add.getByLabel("Details").fill("ZZ 250 to start, printed inside");
+  await add.getByLabel("Length (in)").fill("12.5");
+  await add.getByLabel("Width (in)").fill("10");
+  await add.getByLabel("Depth (in)").fill("8");
+  await add.getByLabel("First quantity").fill("250");
+  await add.getByLabel("Budget").fill("ZZ under a dollar");
   await add.getByLabel("Price due by").fill("2020-01-06");
   await add.getByRole("button", { name: "Record request" }).click();
   await expect(page).toHaveURL(/\/quote-requests\/\d+$/);
@@ -29,7 +34,7 @@ test("records a quote request and starts the quote from it", async ({ page }) =>
   await expect(page.getByText("ZZ 250 to start, printed inside")).toBeVisible();
 
   const row = page.getByRole("row").filter({ hasText: company });
-  await page.goto(`/quote-requests?search=${encodeURIComponent(company)}`);
+  await page.goto(`/quote-requests?late=true&search=${encodeURIComponent(company)}`);
   await expect(row).toContainText("(late)", { timeout: 30_000 });
   await row.getByRole("link", { name: requestNo, exact: true }).click();
 
@@ -39,6 +44,15 @@ test("records a quote request and starts the quote from it", async ({ page }) =>
   });
   await page.getByRole("button", { name: /^Slotted boxes/ }).click();
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
+  const quoteNo = Number(page.url().split("/").pop());
+  const started = await rpc<{ inputs: Record<string, unknown>; internalNotes: string }>(
+    page.request,
+    "getQuote",
+    { quoteNo },
+  );
+  expect(started.inputs).toMatchObject({ L: 12.5, W: 10, D: 8 });
+  expect(started.inputs.columns).toMatchObject({ values: [250] });
+  expect(started.internalNotes).toContain("ZZ under a dollar");
 
   // The request moves along by itself, and closes by hand.
   await page.goto(`/quote-requests/${requestNo}`);
@@ -79,4 +93,54 @@ test("puts a supplier's reply on the quote it was asked for", async ({ page, req
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
   await openQuote(page, quote);
   await expect(page.getByText("$91.25/MSF").first()).toBeVisible({ timeout: 30_000 });
+});
+
+test("puts a whole reply on the quote: outside work and a die, with the drawing sent", async ({
+  page,
+  request,
+}) => {
+  const shop = testCode(10);
+  await rpc(request, "createSupplier", { code: shop, name: `ZZ Shop ${shop}` });
+  const quote = await newQuote(request, { quoteType: "partition" });
+  const { requestNo } = await rpc<{ requestNo: number }>(request, "createSupplierRequest", {
+    supplierCode: shop,
+    quoteNo: quote.quoteNo,
+    items: [
+      { description: "ZZ wax coating", breaks: [{ quantity: 1000, unitCode: "THO" }] },
+      { description: "ZZ cutting die", breaks: [{ quantity: 1, unitCode: "EAC" }] },
+    ],
+  });
+  await rpc(request, "recordSupplierRequestReply", {
+    requestNo,
+    prices: [
+      { seq: 1, price: 120 },
+      { seq: 2, price: 450 },
+    ],
+  });
+
+  await page.goto(`/purchasing/supplier-requests/${requestNo}`);
+  await page.getByLabel("Files to upload").setInputFiles({
+    name: "zz-drawing.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%ZZ made-up drawing\n%%EOF\n"),
+  });
+  await expect(page.getByRole("article")).toContainText("zz-drawing.pdf", { timeout: 30_000 });
+
+  await page.getByRole("button", { name: "Use these prices" }).click();
+  const use = page.getByRole("dialog", { name: "Use these prices" });
+  const coating = use.getByRole("group", { name: "ZZ wax coating" });
+  await coating.getByLabel("What it is for").selectOption({ label: "Outside work" });
+  await expect(coating).toContainText(/\$0\.120* CAD a piece/);
+  await expect(use.getByRole("group", { name: "ZZ cutting die" })).toContainText(
+    "$450.00 CAD charged once",
+  );
+  await use.getByRole("button", { name: "Use on the quote" }).click();
+  await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
+  const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+    quoteNo: quote.quoteNo,
+  });
+  expect(inputs.priceExtras).toEqual([
+    { kind: "outside", label: "ZZ wax coating", cost: 0.12, per: "piece", markup: true },
+  ]);
+  expect(inputs.oneTimeCharges).toEqual([{ label: "ZZ cutting die", amount: 450 }]);
 });

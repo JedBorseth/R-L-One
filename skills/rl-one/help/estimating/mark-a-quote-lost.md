@@ -28,9 +28,11 @@ On a draft or sent quote, **Lost**. Or as you complete its follow-up
 
 - A reason is required while any lost reason is set up. The list is kept on Setup → Code
   tables, "Lost reason".
-- The quote's open CRM follow-up is completed, noting the reason.
+- The quote's open CRM follow-ups are completed, noting the reason, and so are those of the versions
+  it replaced.
 - To quote the customer again, [Requote](requote.md) the lost quote. It is never reopened.
-- There is no **Won** button: [converting](convert-a-quote.md) a quote is what marks it won.
+- The customer said yes instead? [Convert](convert-a-quote.md) the quote, or
+  [mark it won](mark-a-quote-won.md) for somebody else to convert.
 
 ## Related
 

@@ -3,5 +3,14 @@
  * `quote-list.tsx` because the quotes route's search parser, which ships in the entry chunk,
  * reads them.
  */
-export const quoteTabs = ["all", "approval", "ai", "draft", "sent", "won", "lost"] as const;
+export const quoteTabs = [
+  "all",
+  "approval",
+  "ai",
+  "draft",
+  "sent",
+  "convert",
+  "won",
+  "lost",
+] as const;
 export type QuoteTab = (typeof quoteTabs)[number];

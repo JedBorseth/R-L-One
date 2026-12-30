@@ -126,7 +126,8 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "What people asked us to price: who (customerCode is null for a company not on file), " +
       "what is wanted, when the price is due, who it is assigned to and the quotes started from " +
       "it. status is new, quoting, quoted or closed; open is new and quoting, what is still to " +
-      "be priced. Filter by customerCode, assignedTo (a work email), unassigned or search. " +
+      "be priced. Filter by customerCode, assignedTo (a work email), unassigned, dueBefore (with " +
+      "today, the late ones) or search. " +
       "Soonest due first. If next isn't null there are more: pass it as after.",
     defaults: { limit: PAGE },
   }),
@@ -199,9 +200,11 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Records what somebody asked us to price, from an email or a call, for a person to quote. " +
       "title says it in a line; details holds everything they gave: sizes, board, print, " +
-      "quantities, delivery, the date they need it. customerCode for an account on file, with " +
+      "quantities, delivery, the date they need it. intake holds the same as fields, whichever they " +
+      "gave (sizes in inches), and the quote started from it takes them. customerCode for an account on file, with " +
       "contactId from listContacts; else company, contactName, contactEmail and contactPhone. " +
-      "assignedTo is who is to price it, a staff email, and tells them; dueOn is when by. Look in " +
+      "assignedTo is who is to price it, a staff email, and tells them; left out, everyone who " +
+      "quotes is told; dueOn is when by. Look in " +
       "listQuoteRequests first. Then keep the email and drawings with addFile or " +
       "createUploadLink (kind quoteRequest). It prices nothing and replies to nobody." +
       CONFIRM,
@@ -223,7 +226,8 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Adds a sample request to an item (specNo, and versionNo unless the latest): quantity, dueOn " +
       "and notes on what the customer wants to see; requestedOn is today unless given. Its job is " +
-      "raised separately (makeSpecSample, with runChange)." +
+      "raised separately (makeSpecSample, with runChange). For a quote with no item yet give " +
+      "quoteNo in place of specNo: converting the quote puts the sample on its item." +
       CONFIRM,
     destructive: false,
     idempotent: false,

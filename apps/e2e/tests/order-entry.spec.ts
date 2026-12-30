@@ -237,7 +237,21 @@ test("takes a line below the minimum order value only once it is accepted", asyn
   request,
 }) => {
   const { code } = await newAccount(request);
-  await approvedSpec(request, code, "ZZ small carton", 1200);
+  const specNo = await approvedSpec(request, code, "ZZ small carton", 1200);
+
+  // How the item is ordered is set on the item, and shows on its line.
+  await page.goto(`/specs/${specNo}`);
+  const ordering = page.getByRole("button", { name: "Edit ordering" });
+  const minimum = page.getByRole("textbox", { name: "Minimum order" });
+  // The page is server-rendered: retry until the click lands after hydration.
+  await expect(async () => {
+    if (!(await minimum.isVisible())) await ordering.click();
+    await expect(minimum).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  await minimum.fill("600");
+  await page.getByRole("textbox", { name: "How often they order" }).fill("ZZ monthly");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(`Ordering saved for item ${specNo}`)).toBeVisible();
 
   // From the customer's record.
   await page.goto(`/customers/${code}`);
@@ -247,6 +261,8 @@ test("takes a line below the minimum order value only once it is accepted", asyn
   await expect(line(page, 1)).toContainText(
     "$1,000.00 is below the $1,200.00 minimum order value at 500.",
   );
+  await expect(line(page, 1)).toContainText("500 is under the item's minimum order of 600.");
+  await expect(line(page, 1)).toContainText("Ordered: ZZ monthly");
   await page.getByRole("button", { name: "Enter order" }).click();
   await expect(line(page, 1).getByRole("alert")).toContainText("below its minimum order value");
   await expect(page).toHaveURL(/\/orders\/new/);

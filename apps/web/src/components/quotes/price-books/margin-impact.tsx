@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { PriceBookImpact, PriceBookImpactInput, PriceImpactRow } from "@rl-one/domain";
+import type { PriceBookImpact, PriceImpactRow, QuotingRatesImpact } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon } from "lucide-react";
@@ -13,7 +13,8 @@ import { StatusBadge } from "@/components/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSettled } from "@/hooks/use-settled";
 import { formatDate, formatInteger, formatNumber, price } from "@/lib/format";
-import { priceBookImpactAtom } from "@/rpc/price-books";
+import type { priceBookImpactAtom } from "@/rpc/price-books";
+import type { quotingRatesImpactAtom } from "@/rpc/quoting-setup";
 
 const pct = (v: number) => `${formatNumber(Math.round(v * 10) / 10)}%`;
 
@@ -88,27 +89,36 @@ const columns: ReadonlyArray<Column<PriceImpactRow>> = [
   },
 ];
 
+/** What a change to a price book, or to a rate table, does to margins. */
+type Impact = PriceBookImpact | QuotingRatesImpact;
+type ImpactAtom =
+  | ReturnType<typeof priceBookImpactAtom>
+  | ReturnType<typeof quotingRatesImpactAtom>;
+
 /**
  * "Affected by this price change" (docs/quoting.md, "What a price change does to margins"): the
- * items and open quotes whose margin it takes under a target, worst first.
+ * items and open quotes whose margin it takes under a target, worst first. `query` asks for them
+ * under a target of its own, or the one from Setup when it is given nothing.
  */
 export function MarginImpact({
-  input,
+  query,
   description,
+  of = "price",
 }: {
-  readonly input: PriceBookImpactInput;
+  readonly query: (target?: { readonly targetMarginPct: number | null }) => ImpactAtom;
   readonly description: string;
+  readonly of?: "price" | "rate";
 }) {
   // Undefined: the target from Setup; null: every margin that falls.
   const [target, setTarget] = useState<number | null | undefined>(undefined);
   // Every item and open quote is costed twice for an answer, so not on each key typed.
   const settled = useSettled(target);
-  const result = useAtomValue(
-    priceBookImpactAtom(settled === undefined ? input : { ...input, targetMarginPct: settled }),
-  );
+  const result: AsyncResult.AsyncResult<Impact, unknown> = useAtomValue<
+    AsyncResult.AsyncResult<Impact, unknown>
+  >(query(settled === undefined ? undefined : { targetMarginPct: settled }));
   const loaded = AsyncResult.isSuccess(result) ? result.value : undefined;
   return (
-    <Panel title="Affected by this price change" description={description}>
+    <Panel title={`Affected by this ${of} change`} description={description}>
       <div className="mb-3 max-w-48">
         <NumberInput
           label="Margin under"
@@ -124,20 +134,22 @@ export function MarginImpact({
         .onFailure(() => (
           <EmptyMessage icon={CircleAlertIcon} title="Couldn't work out the margins" />
         ))
-        .onSuccess((impact) => <Rows impact={impact} />)
+        .onSuccess((impact) => <Rows impact={impact} of={of} />)
         .render()}
     </Panel>
   );
 }
 
-function Rows({ impact }: { readonly impact: PriceBookImpact }) {
+function Rows({ impact, of }: { readonly impact: Impact; readonly of: "price" | "rate" }) {
   if (impact.effectiveDate === null) {
-    return <EmptyMessage title="These prices have never changed, so there is nothing to compare" />;
+    return (
+      <EmptyMessage title={`These ${of}s have never changed, so there is nothing to compare`} />
+    );
   }
   return (
     <div className="grid gap-3">
       <DataTable
-        label="Affected by this price change"
+        label={`Affected by this ${of} change`}
         rows={impact.rows}
         columns={columns}
         rowKey={(r) => `${r.kind}:${r.key}`}
@@ -148,11 +160,12 @@ function Rows({ impact }: { readonly impact: PriceBookImpact }) {
         }
       />
       <p className="text-muted-foreground text-xs">
-        Prices of {formatDate(impact.effectiveDate)}. Checked {formatInteger(impact.itemsChecked)}{" "}
-        items and {formatInteger(impact.quotesChecked)} open quotes at both prices; each shows its
-        worst quantity. Empty the box to see every margin that falls.
+        {of === "price" ? "Prices" : "Rates"} of {formatDate(impact.effectiveDate)}. Checked{" "}
+        {formatInteger(impact.itemsChecked)} items and {formatInteger(impact.quotesChecked)} open
+        quotes at both {of}s; each shows its worst quantity. Empty the box to see every margin that
+        falls.
         {impact.itemsNotCosted > 0 &&
-          ` ${formatInteger(impact.itemsNotCosted)} items have no costing, so nothing says which board prices they use: they are not in this list.`}
+          ` ${formatInteger(impact.itemsNotCosted)} items have no costing, so nothing says which ${of === "price" ? "board prices" : "rates"} they use: they are not in this list.`}
       </p>
     </div>
   );

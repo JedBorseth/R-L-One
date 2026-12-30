@@ -8,7 +8,9 @@ import {
   QuoteEmail,
   QuoteEmailed,
   QuoteListSummary,
+  QuotePriceApproval,
   QuoteSend,
+  QuoteSet,
   QuoteSummary,
   QuoteVersion,
   QuotingSetup,
@@ -128,6 +130,18 @@ const redactEmail = (contacts: boolean, e: QuoteEmail): QuoteEmail =>
         detail: withoutContacts(e.detail),
       });
 
+/** A multi-part quote: its parts' prices need `prices.view`. */
+export const redactQuoteSet = (user: StaffUser, set: QuoteSet): QuoteSet =>
+  user.can("prices.view")
+    ? set
+    : new QuoteSet({
+        ...set,
+        parts: set.parts.map((p) => ({
+          ...p,
+          prices: p.prices.map((b) => ({ ...b, unitPrice: null })),
+        })),
+      });
+
 /**
  * A quote as `user` may see it: the break fields as in a summary, the inputs and results
  * only to staff who see the workings (`seesQuoteWorkings`), the results trimmed to their
@@ -144,7 +158,10 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
   const workings = seesQuoteWorkings((p) => user.can(p));
   const canApprove = q.canApprove && user.can("quotes.approve");
   const whole = sight.margins && sight.costs && contacts && workings;
-  if (whole && canApprove === q.canApprove) return q;
+  const canTakeBackApproval = q.canTakeBackApproval && user.can("quotes.approve");
+  if (whole && canApprove === q.canApprove && canTakeBackApproval === q.canTakeBackApproval) {
+    return q;
+  }
   return new Quote({
     ...q,
     breaks: q.breaks.map((b) => redactBreak(b, sight)),
@@ -167,6 +184,7 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
         }),
     ),
     emails: q.emails.map((e) => redactEmail(contacts, e)),
+    set: q.set === null ? null : redactQuoteSet(user, q.set),
     versions: sight.prices
       ? q.versions
       : q.versions.map((v) => new QuoteVersion({ ...v, prices: [] })),
@@ -188,6 +206,12 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
           }),
     }),
     canApprove,
+    canTakeBackApproval,
+    priceApprovals: sight.prices
+      ? q.priceApprovals
+      : q.priceApprovals.map(
+          (a) => new QuotePriceApproval({ ...a, unitPrice: null, minUnitPrice: null }),
+        ),
   });
 };
 
@@ -222,6 +246,8 @@ export const redactQuotingSetup = (user: StaffUser, setup: QuotingSetup): Quotin
     : {
         ...setup.settings,
         palletPrices: setup.settings.palletPrices.map((o) => ({ ...o, price: null })),
+        // A margin is one too, on prices they don't see.
+        startingMargins: [],
       };
   if (user.can("costs.view") || seesQuoteWorkings((p) => user.can(p))) {
     return new QuotingSetup({ ...setup, settings });
@@ -236,6 +262,7 @@ export const redactQuotingSetup = (user: StaffUser, setup: QuotingSetup): Quotin
     },
     rates: {},
     books: [],
+    supplierRules: [],
     fx: null,
   });
 };

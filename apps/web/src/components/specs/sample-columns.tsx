@@ -1,9 +1,8 @@
-import type { SpecSample } from "@rl-one/domain";
-import { itemNumber } from "@rl-one/domain/literals";
+import { type SpecSample, sampleSubject } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { MoreHorizontalIcon } from "lucide-react";
 import type { Column } from "@/components/data-table";
-import { JobLink } from "@/components/links";
+import { JobLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +26,26 @@ import {
 type SampleColumn = Column<SpecSample>;
 
 const statusLabel = { pending: "Pending", approved: "Approved", rejected: "Rejected" } as const;
+
+/** What it is a sample of: the item, or the quote that is no item yet. */
+export const sampleOfColumn: SampleColumn = {
+  header: "Item",
+  cell: (s) =>
+    s.specNo !== null && s.versionNo !== null ? (
+      <SpecLink specNo={s.specNo} versionNo={s.versionNo} />
+    ) : s.quoteNo !== null ? (
+      <Link
+        to="/quotes/$quoteNo"
+        params={{ quoteNo: String(s.quoteNo) }}
+        className="whitespace-nowrap underline-offset-4 hover:underline"
+      >
+        Quote {s.quoteReference}
+      </Link>
+    ) : (
+      "—"
+    ),
+  sort: (s) => sampleSubject(s),
+};
 
 /** The customer's answer. */
 export const sampleStatusColumn: SampleColumn = {
@@ -165,13 +184,15 @@ function SampleActions({
   onSend,
   canMake,
 }: SampleActionsFor & { readonly sample: SpecSample }) {
-  const name = `sample ${sample.sampleNo} of item ${itemNumber(sample.specNo, sample.versionNo)}`;
+  const name = `sample ${sample.sampleNo} of ${sampleSubject(sample)}`;
   const pending = sample.status === "pending";
   const mayChange = pending && onEdit !== undefined;
   const mayCorrect = sample.sentOn !== null && onSend !== undefined;
   return (
     <div className="flex items-center justify-end gap-1">
-      {sample.making === "to_make" && canMake && <MakeSampleButton sample={sample} />}
+      {sample.making === "to_make" && sample.specNo !== null && canMake && (
+        <MakeSampleButton sample={sample} />
+      )}
       {onSend && canBeSent(sample) && (
         <Button
           type="button"

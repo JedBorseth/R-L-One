@@ -26,7 +26,8 @@ import {
 import { SpecCustomsFields } from "./Customs.ts";
 import { ApproveDeliverToPricesInput, DeliverToPricing } from "./DeliverToPricing.ts";
 import { MachineCode } from "./Estimating.ts";
-import { ItemNo, ItemPrefixTaken } from "./ItemNumber.ts";
+import { ItemNo, ItemPrefixTaken, itemNumber } from "./ItemNumber.ts";
+import { ItemOrdering } from "./ItemOrdering.ts";
 import { LastOrder } from "./LastOrder.ts";
 import { specSampleMakings, specSampleStatuses } from "./literals.ts";
 import { PalletPrice } from "./PalletCharge.ts";
@@ -430,6 +431,8 @@ const SpecVersionFields = {
   potentialValue: Schema.NullOr(NonNegative),
   /** For the commercial invoice when it ships abroad (the item's, not the version's). */
   ...SpecCustomsFields,
+  /** The least of it an order takes, how often it is ordered and its lead time (the item's). */
+  ordering: ItemOrdering,
   /** What the old system called it (200247); null for an item made in RL One. */
   legacySpecNo: Schema.NullOr(PositiveInt),
   /** The numbers the item had before it was renumbered (`renumberSpec`), newest first. */
@@ -732,11 +735,17 @@ export class JobSample extends Schema.Class<JobSample>("JobSample")({
 
 export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
   id: RowId,
-  specNo: ItemNo,
+  /** Null for a sample of a quote that is no item yet: converting the quote fills it in. */
+  specNo: Schema.NullOr(ItemNo),
   sampleNo: PositiveInt,
-  versionNo: PositiveInt,
-  customerCode: AccountCode,
-  /** The sample's spec version, as OrderlineBOX's Samples List shows it. */
+  /** Null with no item. */
+  versionNo: Schema.NullOr(PositiveInt),
+  /** The quote it was asked for from, its key and its number as shown; null for an item's own. */
+  quoteNo: Schema.NullOr(PositiveInt),
+  quoteReference: Schema.NullOr(Schema.String),
+  /** Null only for a sample of a quote whose customer was taken off. */
+  customerCode: Schema.NullOr(AccountCode),
+  /** The sample's spec version, as OrderlineBOX's Samples List shows it; else the quote's. */
   customerRef: Schema.String,
   styleNo: Schema.NullOr(Schema.String),
   /** Board grade, from the supplier material or the stock board. */
@@ -766,6 +775,18 @@ export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
   /** The name and address on its packing slip, a line each. */
   sentTo: Schema.String,
 }) {}
+
+type SampleOf = Pick<SpecSample, "specNo" | "versionNo" | "quoteReference">;
+
+/** The number a sample goes by: its item's (CPP1001.1), or its quote's until there is one. */
+export const sampleOfNumber = (sample: SampleOf): string =>
+  sample.specNo !== null && sample.versionNo !== null
+    ? itemNumber(sample.specNo, sample.versionNo)
+    : (sample.quoteReference ?? "");
+
+/** What a sample is of, as staff read it: "item CPP1001.1", or "quote CPP1001" before that. */
+export const sampleSubject = (sample: SampleOf): string =>
+  `${sample.specNo === null ? "quote" : "item"} ${sampleOfNumber(sample)}`;
 
 /** What a sent sample's packing slip prints. */
 export class SamplePackingSlip extends Schema.Class<SamplePackingSlip>("SamplePackingSlip")({
@@ -878,6 +899,8 @@ const searchSpecsBySizeFilters = {
 /** What `listSpecSamples` and `pageSpecSamples` filter by. */
 const listSpecSamplesFilters = {
   specNo: Schema.optionalKey(ItemNo),
+  /** Those asked for from any version of this quote. */
+  quoteNo: Schema.optionalKey(PositiveInt),
   customerCode: Schema.optionalKey(AccountCode),
   status: Schema.optionalKey(SpecSampleStatus),
   /** Only samples at this stage of being made, the earliest due first. */
@@ -1076,6 +1099,15 @@ export class SpecRpcs extends RpcGroup.make(
     error: NotFound,
   }),
   /**
+   * Sets the item's minimum order quantity, how often the customer orders it and its lead time.
+   * Kept on the item, so every version has them. Order entry shows them.
+   */
+  Rpc.make("setSpecOrdering", {
+    payload: { specNo: ItemNo, ordering: ItemOrdering },
+    success: SpecDetail,
+    error: NotFound,
+  }),
+  /**
    * Marks an item converted by AI as checked: someone has compared it with its source file
    * and corrected it. Its versions can then be approved. Recorded in the item's history.
    */
@@ -1189,9 +1221,16 @@ export class SpecRpcs extends RpcGroup.make(
     payload: { ...listSpecSamplesFilters, ...PageRequest },
     success: ListPage(SpecSample),
   }),
+  /**
+   * Asks for a sample of an item version (`specNo`) or of a quote (`quoteNo`), one of the two.
+   * A quote needs no item yet: its samples go on the item it becomes when it is converted, and a
+   * job can be raised for them then.
+   */
   Rpc.make("createSpecSample", {
     payload: {
       ...SpecRef,
+      specNo: Schema.optionalKey(ItemNo),
+      quoteNo: Schema.optionalKey(PositiveInt),
       requestedBy: Schema.optionalKey(Schema.String),
       /** Defaults to today. */
       requestedOn: Schema.optionalKey(IsoDate),
@@ -1200,7 +1239,7 @@ export class SpecRpcs extends RpcGroup.make(
       notes: Schema.optionalKey(Schema.String),
     },
     success: SpecSample,
-    error: Schema.Union([NotFound, InvalidState]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**
    * Change a sample request still waiting for the customer's reply. Its job follows a new

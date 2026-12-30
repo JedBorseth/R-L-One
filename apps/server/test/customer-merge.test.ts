@@ -97,6 +97,18 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("merging customers", (it) => 
         DO UPDATE SET description = excluded.description
       `;
 
+      // Both prefer a board supplier for one grade; the duplicate has another grade's as well.
+      const mill = yield* fixtures.supplier();
+      const [shared, alone] = (yield* sql<{ id: number }>`
+        INSERT INTO materials (grade, description)
+        VALUES (${zz("G")}, 'ZZ board'), (${zz("G")}, 'ZZ board') RETURNING id
+      `).map((m) => m.id) as [number, number];
+      yield* sql`
+        INSERT INTO board_supplier_rules (material_id, supplier_code, customer_code, notes)
+        VALUES (${shared}, ${mill}, ${from}, 'ZZ theirs'), (${shared}, ${mill}, ${into}, 'ZZ kept'),
+               (${alone}, ${mill}, ${from}, 'ZZ moved')
+      `;
+
       const preview = yield* client.previewCustomerMerge({ code: from, intoCode: into });
       expect(preview.refusals).toEqual([]);
       expect(preview.intoName).toBe("ZZ Twice Limited");
@@ -158,6 +170,15 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("merging customers", (it) => 
         { code: into, description: "ZZ 1" },
         { code: from, description: "ZZ 2" },
         { code: into, description: "ZZ 3" },
+      ]);
+
+      const rules = yield* sql<{ code: string; notes: string }>`
+        SELECT customer_code AS code, notes FROM board_supplier_rules
+        WHERE material_id IN (${shared}, ${alone}) ORDER BY notes
+      `;
+      expect(rules).toEqual([
+        { code: into, notes: "ZZ kept" },
+        { code: into, notes: "ZZ moved" },
       ]);
 
       // Searching finds the moved order under the survivor.

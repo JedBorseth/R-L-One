@@ -29,6 +29,13 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
 }) => {
   const customer = await newCustomer(request);
   const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  const { inputs } = await rpc<{ inputs: object }>(request, "getQuote", {
+    quoteNo: quote.quoteNo,
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: { ...inputs, oneTimeCharges: [{ label: "ZZ cutting die", amount: 450 }] },
+  });
   await openQuote(page, quote);
 
   await sendButton(page).click();
@@ -52,6 +59,7 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
   const message = send.getByRole("textbox", { name: "Message" });
   await expect(message).toHaveValue(new RegExp(`^Quote ${quote.reference}`));
   await expect(message).toHaveValue(/Prices in CAD, valid until/);
+  await expect(message).toHaveValue(/One-time charges[^\n]*\nZZ cutting die: \$450\.00/);
   await message.fill(`${await message.inputValue()}\n\nZZ thanks for asking`);
   // The customer's copy goes too, as the PDF the print page shows.
   await expect(send).toContainText("The customer's copy goes with it as a PDF.");

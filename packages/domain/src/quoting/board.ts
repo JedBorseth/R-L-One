@@ -24,7 +24,9 @@ import type {
  *   CAD     = per MSF × settings.fxUSDCAD for USD books
  *
  * `supplier: "auto"` prices every active book and takes the cheapest in CAD (set-up spread
- * over the order's MSF), preferring books whose lowest tier the order reaches. Pure: no I/O,
+ * over the order's MSF), preferring books whose lowest tier the order reaches; a preferred
+ * supplier for the board (Setup > Board grades, `PreferSupplier`) goes before the cheapest while
+ * its book can make it, as purchasing proposes it. Pure: no I/O,
  * no clock (stale-list warnings use the `today` passed in).
  *
  * A board the books don't list can be typed on the quote (`BoardSpec.custom`): `resolve` then
@@ -133,6 +135,10 @@ export interface BoardResolution {
   readonly auto?: boolean;
   /** Books that could make it, when Auto picked. */
   readonly candidates?: number;
+  /** Auto took the preferred supplier (Setup > Board grades), not the cheapest. */
+  readonly preferred?: boolean;
+  /** The book that would charge less than the preferred supplier's, in CAD per MSF. */
+  readonly cheaper?: { readonly supplier: string; readonly perMSFCAD: number };
   /** The order is below the book's lowest tier (priced at that tier). */
   readonly belowMin?: boolean;
   /** Priced from the quote's own typed board (`BoardSpec.custom`), not from a book. */
@@ -1016,15 +1022,27 @@ const priceLineText = (r: {
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
+/**
+ * The supplier board of `spec` is bought from first for an order of `msf`, of those `sells` says
+ * can make it; null when there is no rule for it.
+ */
+export type PreferSupplier = (
+  spec: BoardSpec,
+  msf: number,
+  sells: (supplierCode: string) => boolean,
+) => string | null;
+
 export const makeBoardPricer = (
   books: ReadonlyArray<PriceBook>,
   settings: QuotingSettingsValue,
   /** "YYYY-MM-DD", for stale-list warnings. */
   today?: string,
+  prefer?: PreferSupplier,
 ): BoardPricer => {
   const all = books.map(toBook);
   const active = all.filter((b) => b.active);
   const byCode = new Map(all.map((b) => [b.code, b]));
+  const supplierOf = new Map(books.map((b) => [b.code, b.supplierCode]));
   const ageByCode = new Map(all.map((b) => [b.code, boardAgeDays(b.effective, today)]));
   const fxRate = Number(settings?.fxUSDCAD) > 0 ? Number(settings.fxUSDCAD) : 1.38;
 
@@ -1346,9 +1364,19 @@ export const makeBoardPricer = (
     const list = compareAll(s, msf);
     const ok = list.filter((x) => x.ok);
     if (ok.length) {
-      const r = ok[0]!;
+      const cheapest = ok[0]!;
+      const from = (code: string) =>
+        ok.find((x) => x.bookCode !== null && supplierOf.get(x.bookCode) === code);
+      const first = prefer?.(s, msf, (code) => from(code) !== undefined) ?? null;
+      const r = (first === null ? undefined : from(first)) ?? cheapest;
       r.auto = true;
       r.candidates = ok.length;
+      if (first !== null) {
+        r.preferred = true;
+        if (rankCAD(cheapest, msf) < rankCAD(r, msf) - 1e-9) {
+          r.cheaper = { supplier: cheapest.supplier, perMSFCAD: cheapest.perMSFCAD };
+        }
+      }
       return withNextTier(r, { ...s, supplier: r.bookCode ?? "auto" }, msf);
     }
     const first = list[0];

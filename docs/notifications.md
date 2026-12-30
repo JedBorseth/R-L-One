@@ -300,8 +300,41 @@ request:
 
 Only people who may accept that kind of request are told (`estimating.edit` for a quote,
 `orders.edit` for an order). While that is nobody, managers and admins are. Once someone accepts
-or declines it, the unread notices go. **Customer requests** is its own row in the settings.
+or declines it, the unread notices go. **Customer and quote requests** is their row in the settings.
 `apps/server/src/portal-requests/RequestNotices.ts`.
+
+## Quote requests
+
+What somebody asked us to price ([quoting.md](quoting.md), docs/departures.md, "Quote requests are
+records") tells people without anybody watching it:
+
+- **Waiting.** Whoever it is assigned to. While nobody has it, everyone in Quoting who can quote;
+  while that is nobody, managers and admins. Handing it to somebody else takes back what nobody
+  has read.
+- **Due.** On the same morning run as the follow-ups, on the day the price is due (or the next
+  working day), its estimator, or the Quoting staff. Each due date is reminded once
+  (`quote_requests.reminded_due_on`); moving the request to another day reminds again.
+- **Answered.** Whoever logged it hears that a colleague sent a quote for it, or closed it and why.
+
+Never whoever did it, never a disabled account. The notices use the switches **Work given to
+you**, **Follow-ups and prices due** and **Customer and quote requests**. Starting a quote takes the
+unread ones back from the others. `apps/server/src/quote-requests/QuoteRequestNotices.ts`.
+
+## Supplier quote requests
+
+What we asked a supplier to price ([quoting.md](quoting.md)) tells whoever asked for it, and
+the author of the quote it is for when that is somebody else:
+
+- **The reply has come in**, when a colleague types it. Correcting a reply already entered is no
+  news.
+- **The reply is due**, on the morning run of the day it was asked for by (or the next working
+  day), while the request is still waiting. Each day is reminded once
+  (`supplier_requests.reminded_reply_by`); moving it to another day reminds again. A reply typed,
+  or a request cancelled, needs no reminder.
+
+Never whoever did it, never a disabled account, and only those who may open the request
+(`purchasing.view`). They use the switches **Customer and quote requests** and **Follow-ups and
+prices due**. `apps/server/src/purchasing/SupplierRequestNotices.ts`.
 
 ## Staff alerts
 
@@ -412,9 +445,11 @@ The service worker caches nothing: RL One always needs the network.
 | Quote approvals | `apps/server/src/quoting/ApprovalNotices.ts`, on the same morning run |
 | Customer requests | `apps/server/src/portal-requests/RequestNotices.ts` |
 | Staff alerts | `apps/server/src/notifications/StaffAlerts.ts`, `alertImageRoutes.ts`, `apps/web/src/routes/_staff/setup/alerts.tsx` |
-| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql`, `20270210033243_quote_approval_notices.sql`, `20270211014032_customer_merge_and_notices.sql`, `20270211080012_staff_alerts.sql`, `20270211125306_alert_audience_and_pictures.sql` |
+| Quote requests | `apps/server/src/quote-requests/QuoteRequestNotices.ts`, reminders on the same morning run |
+| Supplier quote requests | `apps/server/src/purchasing/SupplierRequestNotices.ts`, reminders on the same morning run |
+| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql`, `20270210033243_quote_approval_notices.sql`, `20270211014032_customer_merge_and_notices.sql`, `20270211080012_staff_alerts.sql`, `20270211125306_alert_audience_and_pictures.sql`, `20270212113648_quote_flow_gaps.sql` |
 | Comment thread, mention box, buttons | `apps/web/src/components/comments/` |
 | Watch button, stars on lists, settings | `apps/web/src/components/watching/`, `components/app/notification-settings.tsx` |
 | Bell, PWA start-up | `apps/web/src/components/app/notification-bell.tsx`, `use-pwa.ts` |
 | Browser push | `apps/web/src/lib/push.ts`, `apps/web/public/sw.js` |
-| Tests | `apps/server/test/notifications.test.ts`, `follow-up-reminders.test.ts`, `watching.test.ts`, `order-following.test.ts`, `quote-approvals.test.ts`, `portal-requests.test.ts`, `staff-alerts.test.ts`, `apps/e2e/tests/comments.spec.ts`, `watching.spec.ts`, `order-following.spec.ts`, `staff-alerts.spec.ts` |
+| Tests | `apps/server/test/notifications.test.ts`, `follow-up-reminders.test.ts`, `watching.test.ts`, `order-following.test.ts`, `quote-approvals.test.ts`, `portal-requests.test.ts`, `staff-alerts.test.ts`, `quote-flow.test.ts`, `quote-decisions.test.ts`, `apps/e2e/tests/comments.spec.ts`, `watching.spec.ts`, `order-following.spec.ts`, `staff-alerts.spec.ts` |

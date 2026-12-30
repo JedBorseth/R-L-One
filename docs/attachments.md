@@ -2,7 +2,7 @@
 
 Staff attach files to records: artwork, dielines and drawings, customer POs, letters, photos
 and PDFs. Every customer, quote, item (spec), sales order, job, purchase order, supplier,
-despatch (BOL), goods receipt, supplier invoice, customer return, collection trip, complaint and quote request page has a
+despatch (BOL), goods receipt, supplier invoice, customer return, collection trip, complaint, quote request and supplier quote request page has a
 **Files** panel on the record's Documents tab ([ui.md](ui.md#record-pages)). Delivery trips, CRM
 tasks and returns to suppliers have no page: theirs opens from the paperclip on the trip's card or
 the row. Dies and printing plates have no
@@ -42,6 +42,7 @@ can't see the files, and its buttons from staff who can't change them.
 | Despatch | `despatch.view` + `contacts.view` | `despatch.edit` |
 | Die or plate | `tooling.view` | `tooling.edit` |
 | Goods receipt, return to a supplier | `purchasing.view` | `purchasing.edit`; `goods.receive` may also upload |
+| Supplier quote request | `purchasing.view` | `purchasing.edit` or `estimating.edit` |
 | Supplier invoice | `purchasing.view` + `costs.view` | `purchasing.edit`; `invoices.issue` may also upload |
 | Customer return, trip | `despatch.view` + `contacts.view` | `despatch.edit` |
 | CRM task | `sales.view` + `contacts.view` | `sales.edit` |
@@ -87,6 +88,19 @@ too. Any other document (a PDF not marked as a drawing, an office file, an email
 prices or contacts, so on the item it is marked `original_quote` and has the rules above; the item
 page lists those under **Quote documents**.
 
+## A quote's files on its next version
+
+A requote, and a duplicate for the same customer, start with copies of the quote's files, the
+original quote's included, with their drawing, revision and approval (`copyQuoteFiles` in
+`QuoteRepo.ts`): the item takes the files of the version it is made from. A duplicate for another
+customer takes none, because the artwork and letters are the first customer's.
+
+## Files for a supplier
+
+A supplier quote request takes the drawings that go with it, uploaded or added from its quote's
+files. The printed request and the copied text name them; staff attach them to their own email.
+An original quote's files are never offered: they show costs and addresses.
+
 ## Storage
 
 A file's content is kept in a private Cloudflare R2 bucket (`infra/files.ts`,
@@ -101,7 +115,7 @@ content out of the database, its backups and its restore history.
 through its own foreign key (`customer_code`, `quote_id`, `spec_id`, `order_no`, `wo_no`,
 `po_no`, `supplier_code`, `despatch_no`, `tooling_id`, `purchase_invoice_id`, `grn_no`,
 `supplier_return_id`, `customer_return_id`, `trip_no`, `crm_task_id`, `complaint_id`,
-`quote_request_id`; a CHECK allows one). A die or plate is
+`quote_request_id`, `supplier_request_no`; a CHECK allows one). A die or plate is
 keyed by its row id, not its number, because a retired tool frees its number for a new one. A renamed customer or supplier
 code carries its files along, and a deleted record takes its files with it. `storage_key` names
 the object in the bucket (`attachments/<uuid>`, `proofs/<uuid>`); a new upload always gets a
