@@ -228,7 +228,7 @@ function StockSheetPicker({
   readonly blankL: number;
   readonly onPick: (layout: SheetLayout) => void;
 }) {
-  const sheets = AsyncResult.getOrElse(useAtomValue(stockBoardSheetsAtom), () => []);
+  const sheets = AsyncResult.getOrElse(useAtomValue(stockBoardSheetsAtom(null)), () => []);
   const options = sheets
     .map((s) => {
       const layout = layOutOnSheet(

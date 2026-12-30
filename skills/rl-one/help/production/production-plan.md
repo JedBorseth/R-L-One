@@ -48,6 +48,9 @@ every step is done.
   is listed under that account, so use **Sales order** to see a whole kit.
 - The printed plan says which customer or order it was narrowed to.
 - Sheets count every component of a two-piece box.
+- **Board in** says Yes for a job cut from stock sheets only when enough are left after the jobs
+  promised them first: the same free sheets never show as in stock for two jobs. See
+  [Decide where a job's board comes from](../purchasing-stock/decide-where-board-comes-from.md).
 - For buying the board, use Board to order (see the Purchasing help).
 
 ## Coming from the old system

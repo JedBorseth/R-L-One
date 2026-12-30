@@ -32,6 +32,11 @@ board** needs `purchasing.decide`.
   sheet's size, and quantity ÷ number up ÷ press sheets per order sheet. Its mill scores are
   left off when more than one press sheet sits across it
   ([Die-cut sheet sizes](../estimating/die-cut-sheet-sizes.md)).
+- **Free sheets of this size are in stock** (green): sheets of exactly the job's grade and size
+  left over from another job. They come off **Sheets**, and raising the PO holds them for the job.
+  When they cover the job there is nothing to order and the line can't be ticked: click **Hold for
+  the job** (with `purchasing.edit`) and it leaves the list. Until then another job can take them.
+  Stock sheets and trim are not counted here: use **Use stock board**.
 - Editable: **Supplier** (the item's supplier is marked "(item's supplier)"), **Sheets**,
   **$ / MSF** (blank = the supplier's band price) and **Due**. The MSF and value update as you type.
 - **With mill scores (…)**, ticked, when the sheet has the item's mill scores: untick it to
@@ -59,7 +64,8 @@ board** needs `purchasing.decide`.
 The job leaves Board to order at once. It is a [board decision](decide-where-board-comes-from.md)
 like any other: the office processes it on Board decisions and the job sheet prints the stock
 sheet. The chosen sheet is issued to the job as its own board, not as a substitute. Only the
-item's first component's line offers it.
+item's first component's line offers it; a second component or inner sleeve stays on the list to
+order. Stock sheets promised to another job are not free to this one.
 
 ## Steps
 

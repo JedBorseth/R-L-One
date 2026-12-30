@@ -29,8 +29,10 @@ export type JobBoardState = typeof JobBoardState.Type;
  * machines' work-to lists (OrderlineBOX PCKe026, PCKe012, PCKt037). The outer board only; a
  * laminated box's inner sleeve is on the job sheet.
  *
- * It says where the board is and reserves nothing (reserving board for a job waits on the
- * owner): free stock board shows as free, so the same sheets can show against several jobs.
+ * It says where the board is and reserves nothing: stock sheets stay free stock until they are
+ * issued. But free sheets show against one job at a time, in the order the jobs were given them
+ * (the board decision, or the job being raised for an item on a stock sheet), so two jobs never
+ * both count the same ones as in stock.
  */
 export class JobBoard extends Schema.Class<JobBoard>("JobBoard")({
   state: JobBoardState,
@@ -65,16 +67,21 @@ export class JobBoard extends Schema.Class<JobBoard>("JobBoard")({
   heldQty: Schema.Number,
   /** Sheets issued to the job, net of returns. */
   issuedQty: Schema.Number,
-  /** Free stock of the stock board part (held for no job); 0 for a mill board. */
+  /**
+   * Free stock of the stock board part (held for no job) left for this job, once the jobs
+   * promised it earlier have theirs; 0 for a mill board.
+   */
   stockQty: Schema.Number,
+  /** Free stock of it promised to those earlier jobs. */
+  promisedQty: Schema.Number,
   /**
    * Where the board is: the locations of the pallets held for the job, else, for a stock
    * sheet, of the stock board part's free pallets, most sheets first.
    */
   locations: Schema.Array(Schema.String),
   /**
-   * The board the job still needs is here: issued, held for it, or in free stock of its
-   * stock sheet. False is OrderlineBOX's "board short" (red cross). True when none is needed.
+   * The board the job still needs is here: issued, held for it, or in the free stock of its
+   * stock sheet left for it (`stockQty`). False is OrderlineBOX's "board short" (red cross). True when none is needed.
    */
   inStock: Schema.Boolean,
 }) {}

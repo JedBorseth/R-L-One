@@ -18,7 +18,11 @@ test.use({ storageState: STAFF_STATE });
  * jobs for 700 off a spec on it: an 18 5/16" x 46" blank two out across a 37 5/8" x 46" sheet
  * (350 sheets), or four up on the stock sheet (175 sheets).
  */
-async function twoJobsOnOneGrade(request: APIRequestContext) {
+async function twoJobsOnOneGrade(
+  request: APIRequestContext,
+  /** More of the spec's design, e.g. a second component's blank. */
+  design: Record<string, unknown> = {},
+) {
   const code = testCode(8);
   const mill = { code: testCode(10), name: `ZZ Mill ${code}` };
   await rpc(request, "createSupplier", mill);
@@ -59,6 +63,7 @@ async function twoJobsOnOneGrade(request: APIRequestContext) {
     numberOutDeckle: 2,
     trimDeckle16ths: 16,
     supplierMaterialId: price.id,
+    ...design,
   });
   await rpc(request, "setSpecQtyBreaks", {
     specNo: spec.specNo,
@@ -75,7 +80,7 @@ async function twoJobsOnOneGrade(request: APIRequestContext) {
     if (woNo === null) throw new Error("the order line raised no works order");
     return woNo;
   };
-  return { mill, stockPartNo, stockJob: await job(), orderJob: await job() };
+  return { mill, stockPartNo, stockPartId: stock.id, stockJob: await job(), orderJob: await job() };
 }
 
 const decisionCard = (page: Page, woNo: number) =>
@@ -173,6 +178,55 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   await expect(
     history.getByRole("list", { name: `History of the board decision for job ${orderJob}` }),
   ).toContainText("Sent for a decision");
+});
+
+test("shows stock sheets promised to another job, and orders the second component with the first", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  // The item's insert: a 12 1/2" x 18 3/4" blank, 3 x 2 out, so 117 sheets of 37 1/2" square.
+  const { mill, stockPartNo, stockPartId, stockJob, orderJob } = await twoJobsOnOneGrade(request, {
+    blank2Width16ths: 200,
+    blank2Length16ths: 300,
+    numberOutDeckle2: 3,
+    numberOutChop2: 2,
+  });
+  await rpc(request, "useStockBoardForJob", { woNo: stockJob, stockPartId, sheets: 400 });
+  await rpc(request, "sendForBoardDecision", { woNo: orderJob });
+
+  // 400 of the 500 sheets are the first job's: 100 are left for this one.
+  await page.goto("/board-decisions?view=decide");
+  await decisionCard(page, orderJob).getByRole("button", { name: "Decide" }).click();
+  const decide = page.getByRole("dialog", { name: `Board for job ${orderJob}` });
+  await decide.getByRole("radio", { name: "Use stock sheets" }).click();
+  await expect(decide.getByTestId(`stock-sheet-${stockPartNo}`)).toContainText("400 promised");
+
+  // The insert is named, and ordered on the same PO unless the decider unticks it.
+  await decide.getByRole("radio", { name: "Order board" }).click();
+  const others = decide.getByRole("region", { name: "The job's other components" });
+  await expect(others).toContainText("Component 2: 117 sheets of 37.5 × 37.5 in");
+  await expect(others).toContainText(`117 to order from ${mill.name}`);
+  await expect(
+    others.getByRole("checkbox", { name: "Order this too when the office processes it" }),
+  ).toBeChecked();
+  await decide.getByRole("button", { name: "Order board" }).click();
+  await expect(decide).toBeHidden();
+
+  await page.goto("/board-decisions?view=process");
+  const ordered = decisionCard(page, orderJob);
+  await expect(ordered.getByTestId(`decision-${orderJob}`)).toContainText(
+    "its other components' board is ordered too",
+    { timeout: 30_000 },
+  );
+  await ordered.getByRole("button", { name: "Raise board PO" }).click();
+  await expect(ordered).toHaveCount(0, { timeout: 30_000 });
+  await page.goto(`/production/${orderJob}`);
+  await expect(
+    decisionCard(page, orderJob).getByRole("list", {
+      name: `History of the board decision for job ${orderJob}`,
+    }),
+  ).toContainText(/Board PO (\d+) raised; component 2 on board PO \1/, { timeout: 30_000 });
 });
 
 test("sends a job back with a question, the office answers it from the dashboard, and the decider sees it", async ({

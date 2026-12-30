@@ -96,6 +96,8 @@ export const jobsWithoutBoardInRangeAtom = (range: {
 }) => RlOneClient.query("listJobsWithoutBoard", range, { reactivityKeys: [purchasingKey] });
 
 export const raiseJobBoardPurchaseOrdersAtom = RlOneClient.mutation("raiseJobBoardPurchaseOrders");
+/** Holds free sheets of a job's own size for it, instead of buying them. */
+export const holdFreeBoardForJobAtom = RlOneClient.mutation("holdFreeBoardForJob");
 
 /** Bought-in components open kit jobs are short of, each with a proposed PO line. */
 export const kitPartProposalsAtom = RlOneClient.query(

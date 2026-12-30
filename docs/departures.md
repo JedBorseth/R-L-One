@@ -1545,6 +1545,11 @@ one board PO per supplier, each line for its job, adding the board part of that 
 when there is none. A spec with a second component's blank has a second line for that
 component's sheet (marked "Component 2"), raised the same way and with the order alike.
 Board POs raised by hand also take the supplier's band price by default.
+Free sheets of exactly a job's grade and size (left over from another job, not a stock sheet nor
+trim) come off what the line orders, each counted for one job, the soonest wanted first. Raising
+the PO holds them for the job. A job they cover stays on the list with nothing to order until
+someone presses "Hold for the job", so another job cannot take them unnoticed; "Order the board
+now" on an order line holds them at once.
 A job's board required date (`works_orders.board_required_on`, set at order entry) is the
 date Board to order asks for, ahead of the first planned operation and the due date.
 
@@ -3442,11 +3447,19 @@ the sheets the job needs with no overs; any overage is added when the board is i
 costing, a decided sheet of another grade still costs the job as board other than the item's
 (see "Board issued costs the job").
 
-Not done: the stock sheets are not reserved or issued to the job by the decision (what the owner
-asked to reserve is board bought for a job, go-live questionnaire U4; stock sheets stay free
-stock until they are issued), and the order takes the item's grade and sheet size:
-changing either means changing the item. A decision covers the item's first component;
-"Use stock board" is offered only on that line. Who processes a stock decision is
+The choice is for the item's first component. The dialog names each other component still short
+of board (a second component, a laminated item's inner sleeve) with its sheets, and "Order this
+too when the office processes it" is ticked to start with: processing then orders them as Board
+to order proposes them, on the same PO when it is the same supplier, or holds free sheets that
+cover them. Unticked, or when one has no supplier or size, they stay on Board to order, which
+goes on listing them after a stock decision. Decisions made before this existed order only the
+first component. "Use stock board" on Board to order is for the first component's line.
+Migration `20270210033252_board_decision_other_components.sql`.
+
+Not done: the stock sheets are not issued to the job by the decision, nor held on its pallets
+(they are promised to it: see "Stock sheets are promised to one job at a time"), and the order
+takes the item's grade and sheet size:
+changing either means changing the item. Who processes a stock decision is
 `purchasing.edit`, as for a board order.
 
 **Sent back** (Trello card 113): the question is required (refused on the server too, as
@@ -3461,6 +3474,31 @@ print the docket. The decider asked for the % of the sheet used to choose the be
 sheet, for every stock board with flute and ECT filters, and to switch a job to stock board
 from Board to order (Trello cards 16 and 18). Migration `20270104200000_board_decisions.sql`; `BoardDecisionRpcs`
 (packages/domain/src/BoardDecision.ts).
+
+## Stock sheets are promised to one job at a time
+
+**The old system** nets stock board by grade and size on Board Shortages (`PCKe009`), by required
+date as far as the screen shows; nothing found in it stops one order being put on sheets another
+is counting on.
+
+**RL One** promises free stock sheets to a job when a board decision chooses them, or when a job
+is raised for an item cut from that stock sheet. The sheets stay free stock until they are issued
+(what the owner asked to reserve is board bought for a job, go-live questionnaire U4), but they
+count for one job only:
+
+- A decision is refused past what is free less what other open jobs are promised, and the message
+  names the jobs. The stock board picker shows the free sheets left and how many are promised.
+- A job shows its board in stock (production plan, machine schedule, job list, order stage, stock
+  on order) only from what the jobs promised before it leave. The order is when each was promised:
+  the decision's time, or the job's raising for an item on a stock sheet. A due date does not
+  move a job in it, so a rush job does not silently take another's board: change the other job's
+  decision to free its sheets.
+- A promise is what the job still needs of the sheet, less any issued to it, held for it or on
+  order for it. It ends when its board issue is complete, or the job is completed or cancelled.
+
+A job whose item names the stock sheet is never refused for being short of it: the sheet is
+re-ordered against its minimum. Issuing board is not blocked by another job's promise either: the
+floor may have to run what is there. `apps/server/src/production/boardPromises.ts`.
 
 ## Gaps between invoice lines
 

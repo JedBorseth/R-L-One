@@ -16,7 +16,12 @@ import {
 import { ItemNo } from "./ItemNumber.ts";
 import type { Permission } from "./Permissions.ts";
 import { WorksOrderStatus } from "./Production.ts";
-import { BoardProposal, PurchaseOrder } from "./Purchasing.ts";
+import {
+  BoardComponent,
+  BoardProposal,
+  INNER_SLEEVE_COMPONENT,
+  PurchaseOrder,
+} from "./Purchasing.ts";
 import { gradeLabel } from "./quoting/board.ts";
 import { parseStockGrade, stockGradeKey, stockSheetFit } from "./quoting/stock-sheets.ts";
 
@@ -145,6 +150,11 @@ export class BoardDecision extends Schema.Class<BoardDecision>("BoardDecision")(
    * nothing when the item has none, or on a stock decision.
    */
   withMillScores: Schema.Boolean,
+  /**
+   * Processing it also orders what the job's other components are short of (a second component,
+   * a laminated item's inner sleeve), as Board to order proposes them.
+   */
+  withOtherComponents: Schema.Boolean,
   decisionNote: Schema.String,
   decidedAt: Schema.NullOr(Schema.Date),
   decidedByName: Schema.NullOr(Schema.String),
@@ -163,6 +173,33 @@ export class BoardDecision extends Schema.Class<BoardDecision>("BoardDecision")(
 }) {}
 
 /**
+ * Another component of a job sent for a decision that is short of board: a second component or
+ * an inner sleeve. The decision's choice is for the first component; these are ordered with it
+ * (`withOtherComponents`) or left on Board to order.
+ */
+export class BoardOtherComponent extends Schema.Class<BoardOtherComponent>("BoardOtherComponent")({
+  component: BoardComponent,
+  grade: Schema.String,
+  fluteCode: Schema.NullOr(Schema.String),
+  sheetDeckle16ths: Schema.Int,
+  sheetChop16ths: Schema.Int,
+  neededSheets: Schema.Int,
+  /** Free sheets of its own size that are held for the job instead of buying them. */
+  freeSheets: Schema.Int,
+  /** Sheets left to order; 0 when the free sheets cover it. */
+  sheets: Schema.Int,
+  /** Who it is ordered from; null when nobody sells it (`problem`). */
+  supplierCode: Schema.NullOr(Schema.String),
+  supplierName: Schema.NullOr(Schema.String),
+  /** Why it can't be ordered with the decision; null when it can. */
+  problem: Schema.NullOr(Schema.String),
+}) {}
+
+/** A board component other than the first, in words: "component 2", "inner sleeve". */
+export const otherComponentName = (component: BoardComponent): string =>
+  component === INNER_SLEEVE_COMPONENT ? "inner sleeve" : `component ${component}`;
+
+/**
  * What the decider chooses from for one decision: Board to order's proposal for the job (its
  * sheet size, the sheets still needed, each supplier that sells the grade with its price,
  * free stock sheets of the grade and the hints), worked out even when the job's board is
@@ -174,6 +211,8 @@ export class BoardDecisionOptions extends Schema.Class<BoardDecisionOptions>(
 )({
   decision: BoardDecision,
   proposal: Schema.NullOr(BoardProposal),
+  /** The job's other components still short of board; empty for a one-piece item. */
+  others: Schema.Array(BoardOtherComponent),
   /** Blanks the job takes: its quantity times the blanks a box takes. */
   blanks: Schema.Number,
   problem: Schema.NullOr(Schema.String),
@@ -235,8 +274,10 @@ export class StockBoardSheet extends Schema.Class<StockBoardSheet>("StockBoardSh
   /** Deckle and chop, inches. */
   sheetW: Schema.Number,
   sheetL: Schema.Number,
-  /** Sheets on pallets not held for any job. */
+  /** Sheets on pallets not held for any job, less those promised to other open jobs. */
   free: Schema.Number,
+  /** Free sheets promised to other open jobs: decided onto it, or their item is cut from it. */
+  promised: Schema.Number,
   /** What a free sheet cost (pallet cost, else the part's sheet cost); 0 without `costs.view`. */
   unitCost: Schema.Number,
   /** Tracked trim (`moveToTrim`): free at $0, so it is offered first. */
@@ -301,6 +342,8 @@ export const DecideBoardSourcingInput = Schema.Struct({
   dueOn: Schema.optionalKey(IsoDate),
   /** Order, when the item has mill scores: order the sheets with them (the default) or plain. */
   withMillScores: Schema.optionalKey(Schema.Boolean),
+  /** Also order what the job's other components are short of when it is processed. */
+  withOtherComponents: Schema.optionalKey(Schema.Boolean),
   note: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(1000)))),
   /**
    * The decision's `decidedAt` when the decider opened it, null if it had none: refused if
@@ -340,7 +383,10 @@ export class BoardDecisionRpcs extends RpcGroup.make(
     success: BoardDecisionOptions,
     error: NotFound,
   }),
-  /** Decides, or changes a decision the office has not processed yet. */
+  /**
+   * Decides, or changes a decision the office has not processed yet. Stock sheets are refused
+   * past what is free and not promised to another open job.
+   */
   Rpc.make("decideBoardSourcing", {
     payload: DecideBoardSourcingInput,
     success: BoardDecision,
@@ -348,10 +394,11 @@ export class BoardDecisionRpcs extends RpcGroup.make(
   }),
   /**
    * Every stock board sheet with free stock, of any grade, for the stock board picker on
-   * Board decisions and Board to order. Costs are blanked without `costs.view`.
+   * Board decisions and Board to order. With `woNo`, what that job itself is promised counts as
+   * free: it is picking its own sheets. Costs are blanked without `costs.view`.
    */
   Rpc.make("listStockBoardSheets", {
-    payload: {},
+    payload: { woNo: Schema.optionalKey(PositiveInt) },
     success: Schema.Array(StockBoardSheet),
   }),
   /**
@@ -372,13 +419,17 @@ export class BoardDecisionRpcs extends RpcGroup.make(
   /**
    * Processes a decision. An order raises the job's board PO from it, as Board to order
    * would, and links it; refused when the job's board is already covered. Stock sheets mark
-   * it processed: the job sheet then prints the stock sheet.
+   * it processed: the job sheet then prints the stock sheet. When the decision says so, what the
+   * job's other components are short of is ordered too, on the same PO when one supplier has both.
    */
   Rpc.make("processBoardDecision", {
     payload: { id: RowId },
     success: Schema.Struct({
       decision: BoardDecision,
+      /** The first component's board PO; null for stock sheets. */
       purchaseOrder: Schema.NullOr(PurchaseOrder),
+      /** Other POs raised for the job's other components. */
+      otherOrders: Schema.Array(PurchaseOrder),
     }),
     error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
   }),

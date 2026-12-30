@@ -202,6 +202,9 @@ export const DECIDED_STOCK_PART = DECIDED_STOCK("stock_part_id");
 /** The sheets of it decided for job `w`'s first component, else null. */
 export const DECIDED_STOCK_SHEETS = DECIDED_STOCK("sheets");
 
+/** When that decision was made, else null. */
+export const DECIDED_STOCK_AT = DECIDED_STOCK("decided_at");
+
 /**
  * The job's own board part: the stock sheet its spec names, else the one a board decision
  * chose for it.
