@@ -1078,7 +1078,9 @@ knows how it ships; a despatch note is reprinted later by other people, so the c
 with the despatch so that a reprint never puts RL Packaging's name on a blind shipment. The
 customer's own name is left off too, since the end customer receiving the goods may not know
 who the customer buys from; the customer's PO identifies the order to them. Migration
-`20261220920000_despatch_blind_and_proofs.sql`; `despatch-note-document.tsx`.
+`20261220920000_despatch_blind_and_proofs.sql`; `apps/web/src/components/despatch/bol-copy.ts` and
+`pdf/bol-pdf.tsx`. The blind PDF's metadata (author, creator, producer) is left empty and its
+file is named "Packing slip <no>", so nothing in the file names RL Packaging either.
 
 ## Closing a line short, and a missing PO, while shipping
 
@@ -4386,6 +4388,32 @@ PDF engine, and the email can attach exactly what staff saw. Code:
 `apps/web/src/components/pdf/kit/` (its README has the rules and react-pdf's quirks),
 `apps/web/src/components/quotes/pdf/`, `apps/web/src/components/orders/pdf/` and
 `apps/web/src/components/invoices/pdf/`.
+
+## BOLs are PDFs that fit their pages
+
+**The old system** spools the despatch note as a PDF on its server at a fixed size (`PCKt004`;
+`SOPe018` reprints a batch), and a long one runs onto more pages wherever it happens to break.
+
+**RL One** makes the BOL, a batch of BOLs and the draft BOL as PDFs in the browser, as it does
+the quote ("Customer documents are PDFs that fit their pages"): `/despatches/$despatchNo/print`,
+`/despatches/print` and `/despatches/drafts/$draftNo/print` show the PDF, with **Print** and
+**Download PDF**. The layout is the HTML BOL's; what changed is how it meets the page:
+
+- A BOL follows the customer document rule: one page at full size; else tightened; else shrunk
+  to no less than 6.5 pt body text (0.73).
+- A BOL of ten lines or fewer is always one page, shrinking further if it must.
+- A longer one prints at full size over several pages. The table's headings repeat on every
+  page, and a line never splits. The last lines (up to three) travel with the total and the
+  signature boxes, so the signatures never stand alone. The footer reads "BOL 30002 · Page 2 of
+  3", or "Packing slip 30002 · …" on a blind one.
+- In a batch each BOL is fitted on its own and starts a new page; a cancelled one is left out.
+- The draft BOL is floor paperwork, always one page: it tightens and shrinks as far as it takes,
+  with the sign-off at the foot. The HTML draft was sized taller than the page and spilled onto
+  a second.
+
+Why: the owner's page rules for documents (2026-12-29): customer documents readable and on as
+few pages as stay readable, floor paperwork always one page. Code:
+`apps/web/src/components/despatch/pdf/` (`bol-pdf-fit.tsx` has the rule).
 
 ## Reports and lists are PDFs that run over pages
 

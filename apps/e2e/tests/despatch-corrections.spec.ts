@@ -277,8 +277,9 @@ test("prints each line's order and PO on a shipment of two orders, the due date 
 
   // The despatch note says where the goods came from.
   await page.goto(`/despatches/${despatchNo}/print`);
-  const note = page.getByRole("article", { name: `BOL ${despatchNo}` });
-  await expect(note.getByTestId("shipped-from")).toContainText(company.name);
+  expect(between((await downloadPdf(page)).text, "SHIPPED FROM", "SOLD TO")).toContain(
+    company.name,
+  );
 });
 
 test("warns before shipping to an account put on stop after the list loaded", async ({

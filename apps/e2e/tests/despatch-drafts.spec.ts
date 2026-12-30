@@ -64,14 +64,14 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
 
   // The draft note prints for picking.
   await page.goto(`/despatches/drafts/${draftNo}/print`);
-  const note = page.getByRole("article", { name: "Draft BOL" });
-  await expect(note).toContainText("Not a BOL");
-  await expect(note).toContainText(ref);
-  // The line's job, so the pickers can find its pallets.
-  await expect(note.getByRole("columnheader", { name: "Job #" })).toBeVisible();
-  await expect(note.getByRole("row").filter({ hasText: ref }).getByRole("cell").nth(1)).toHaveText(
-    String(woNo),
-  );
+  const draftPdf = await downloadPdf(page);
+  // Shop-floor paperwork: one page.
+  expect(draftPdf.pages).toHaveLength(1);
+  expect(draftPdf.text).toContain("Not a BOL");
+  expect(draftPdf.text).toContain(ref);
+  // The line's job, so the pickers can find its pallets: right after its order and line.
+  expect(draftPdf.text).toContain("Job #");
+  expect(draftPdf.text).toContain(`${ref} ${woNo} `);
 
   // Confirm with what was loaded: 380 of the 400.
   await page.goto(`/despatches/drafts/${draftNo}`);
