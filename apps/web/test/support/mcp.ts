@@ -23,8 +23,8 @@ import { WRITE_SCOPE } from "../../src/server/auth-options.ts";
 import { type BackendFetch, callBackend } from "../../src/server/mcp/backend.ts";
 import { type McpAuthentication, makeMcpHandler } from "../../src/server/mcp/server.ts";
 
-// Runs against DATABASE_URL (CI), or locally this checkout's migrated database, like the
-// server tests. The backend is the real one, in process: every handler, the file routes and the
+// Runs against DATABASE_URL, like the server tests: CI's database, or locally the one made for
+// this run (vitest.config.ts). The backend is the real one, in process: every handler, the file routes and the
 // real `Authentication` middleware, so permissions are enforced as on the deployed worker. It has
 // no bucket, so files are kept in their rows (docs/attachments.md).
 const connectionString =

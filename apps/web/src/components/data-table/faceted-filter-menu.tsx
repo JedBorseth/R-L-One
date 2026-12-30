@@ -41,7 +41,14 @@ export default function FacetedFilterMenu({
             const isSelected = selected.has(option.value);
             const Icon = option.icon;
             return (
-              <CommandItem key={option.value} onSelect={() => onToggle(option.value)}>
+              // Named by `value`, not by its text: cmdk reads the text off the row once it is
+              // drawn, and draws no row that arrives while something is typed. Choices that
+              // loaded after the first key (a list's customers) then never showed.
+              <CommandItem
+                key={option.value}
+                value={option.label}
+                onSelect={() => onToggle(option.value)}
+              >
                 <div
                   className={cn(
                     "flex size-4 items-center justify-center rounded-[4px] border",

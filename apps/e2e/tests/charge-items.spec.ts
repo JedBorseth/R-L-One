@@ -19,17 +19,22 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   await page.getByLabel("Code", { exact: true }).fill(accountCode);
   await page.getByLabel("Description").fill("ZZ tariff income");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("row").filter({ hasText: accountCode })).toContainText(
-    "ZZ tariff income",
-  );
+  // The row whose Code is the account. On a database with no income account yet (CI's), this one
+  // becomes the default, and every row of the table below then reads "The default (<code>)".
+  const accountRow = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("cell", { name: accountCode, exact: true }) });
+  await expect(accountRow).toContainText("ZZ tariff income");
 
-  // Pallets charged go to it from now on, until another is picked.
+  // Pallets charged go to it from now on, until another is picked. Its description shows only
+  // when it is the one picked: "The default (<code>)" has the code too.
+  const picked = `${accountCode} · ZZ tariff income`;
   const pallets = page.getByRole("combobox", { name: "Income account for Pallets charged" });
   await pallets.click();
-  await page.getByRole("option", { name: `${accountCode} · ZZ tariff income` }).click();
-  await expect(pallets).toContainText(accountCode);
+  await page.getByRole("option", { name: picked }).click();
+  await expect(pallets).toContainText(picked);
   await page.reload();
-  await expect(pallets).toContainText(accountCode, { timeout: 20_000 });
+  await expect(pallets).toContainText(picked, { timeout: 20_000 });
   await pallets.click();
   await page.getByRole("option", { name: /^The default/ }).click();
   await expect(pallets).toContainText("The default");

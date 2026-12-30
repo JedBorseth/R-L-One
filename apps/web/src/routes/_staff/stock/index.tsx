@@ -99,15 +99,63 @@ export const Route = createFileRoute("/_staff/stock/")({
   component: StockPage,
 });
 
+/** The dialogs the header's buttons open: the page holds them and the screen under it shows them. */
+interface HeaderDialogs {
+  readonly adjusting: { readonly part: StockRow | null } | null;
+  readonly setAdjusting: (adjusting: { readonly part: StockRow | null } | null) => void;
+  readonly partForm: PartFormMode | null;
+  readonly setPartForm: (mode: PartFormMode | null) => void;
+}
+
 function StockPage() {
+  // The header is drawn once, here, and stays while the screen takes the skeleton's place. When
+  // the skeleton and the screen each drew their own, the links were swapped for new ones as the
+  // page started up: a press on Board inventory or Valuation and minimums that began on the old
+  // link and ended on the new one was not a click, and went nowhere.
+  const [adjusting, setAdjusting] = useState<HeaderDialogs["adjusting"]>(null);
+  const [partForm, setPartForm] = useState<PartFormMode | null>(null);
   return (
-    <ClientOnly fallback={<StockSkeleton />}>
-      <StockScreen />
-    </ClientOnly>
+    <Page>
+      <PageHeader
+        title="Inventory"
+        description="Everything on every open pallet, by type: stock sheets, finish stock (RL's own generic boxes), rolls, trim, overrun, custom sheets, customers' own product and other items, plus the parts used in our own warehouse. Board inventory re-orders stock sheets by size."
+        actions={
+          <>
+            <Button variant="outline" asChild>
+              <Link to="/stock/board">
+                <LayersIcon />
+                Board inventory
+              </Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link to="/stock/valuation">
+                <CoinsIcon />
+                Valuation and minimums
+              </Link>
+            </Button>
+            <ClientOnly fallback={<HeaderButtons />}>
+              <LiveHeaderButtons
+                onAdjust={() => setAdjusting({ part: null })}
+                onNewPart={() => setPartForm({ kind: "new" })}
+              />
+            </ClientOnly>
+          </>
+        }
+      />
+      <ClientOnly fallback={<StockSkeleton />}>
+        <StockScreen
+          adjusting={adjusting}
+          setAdjusting={setAdjusting}
+          partForm={partForm}
+          setPartForm={setPartForm}
+        />
+      </ClientOnly>
+    </Page>
   );
 }
 
-function Header({
+/** New part and Adjust stock, for those who may. Each waits until it is given something to do. */
+function HeaderButtons({
   onAdjust,
   onNewPart,
 }: {
@@ -116,47 +164,40 @@ function Header({
 }) {
   const { canCall } = useAccess();
   return (
-    <PageHeader
-      title="Inventory"
-      description="Everything on every open pallet, by type: stock sheets, finish stock (RL's own generic boxes), rolls, trim, overrun, custom sheets, customers' own product and other items, plus the parts used in our own warehouse. Board inventory re-orders stock sheets by size."
-      actions={
-        <>
-          <Button variant="outline" asChild>
-            <Link to="/stock/board">
-              <LayersIcon />
-              Board inventory
-            </Link>
-          </Button>
-          <Button variant="outline" asChild>
-            <Link to="/stock/valuation">
-              <CoinsIcon />
-              Valuation and minimums
-            </Link>
-          </Button>
-          {canCall("createPart") && (
-            <Button variant="outline" onClick={onNewPart} disabled={!onNewPart}>
-              <PlusIcon />
-              New part
-            </Button>
-          )}
-          {canCall("adjustStock") ? (
-            <Button onClick={onAdjust} disabled={!onAdjust}>
-              <SlidersHorizontalIcon />
-              Adjust stock
-            </Button>
-          ) : (
-            <AdjustStockNotAllowed />
-          )}
-        </>
-      }
-    />
+    <>
+      {canCall("createPart") && (
+        <Button variant="outline" onClick={onNewPart} disabled={!onNewPart}>
+          <PlusIcon />
+          New part
+        </Button>
+      )}
+      {canCall("adjustStock") ? (
+        <Button onClick={onAdjust} disabled={!onAdjust}>
+          <SlidersHorizontalIcon />
+          Adjust stock
+        </Button>
+      ) : (
+        <AdjustStockNotAllowed />
+      )}
+    </>
   );
+}
+
+/** The header's buttons in the browser: Adjust stock waits for the parts it chooses from. */
+function LiveHeaderButtons({
+  onAdjust,
+  onNewPart,
+}: {
+  readonly onAdjust: () => void;
+  readonly onNewPart: () => void;
+}) {
+  const loaded = AsyncResult.isSuccess(useAtomValue(stockPartsAtom));
+  return <HeaderButtons onNewPart={onNewPart} onAdjust={loaded ? onAdjust : undefined} />;
 }
 
 function StockSkeleton() {
   return (
-    <Page>
-      <Header />
+    <>
       <PageFigures page="/stock">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
@@ -167,7 +208,7 @@ function StockSkeleton() {
       <Panel>
         <DataTableSkeleton columns={8} />
       </Panel>
-    </Page>
+    </>
   );
 }
 
@@ -350,7 +391,7 @@ const rollColumnIds = ["onHandLb", "onHandMsf", "onHandLinFt"];
 
 /* -------------------------------------------------------------------------------------------- */
 
-function StockScreen() {
+function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderDialogs) {
   const { can, canCall } = useAccess();
   const showCosts = can("costs.view");
   const partsResult = useAtomValue(stockPartsAtom);
@@ -421,11 +462,9 @@ function StockScreen() {
   });
 
   const [openPartId, setOpenPartId] = useState<number | null>(null);
-  const [adjusting, setAdjusting] = useState<{ part: StockRow | null } | null>(null);
   const [usingInWarehouse, setUsingInWarehouse] = useState<StockRow | null>(null);
   const [transferring, setTransferring] = useState<StockRow | null>(null);
   const [allocating, setAllocating] = useState<StockRow | null>(null);
-  const [partForm, setPartForm] = useState<PartFormMode | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
 
   // Look the open part up in the latest rows, so the sheet shows fresh figures after an adjustment.
@@ -437,12 +476,7 @@ function StockScreen() {
   };
 
   return (
-    <Page>
-      <Header
-        onAdjust={partRows ? () => setAdjusting({ part: null }) : undefined}
-        onNewPart={() => setPartForm({ kind: "new" })}
-      />
-
+    <>
       <PageFigures page="/stock">
         <StockFigures
           rows={partRows}
@@ -556,7 +590,7 @@ function StockScreen() {
         onOpenChange={(open) => !open && setPartForm(null)}
         onCreated={(part) => setOpenPartId(part.id)}
       />
-    </Page>
+    </>
   );
 }
 

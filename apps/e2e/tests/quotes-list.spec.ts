@@ -337,6 +337,36 @@ test("the list has no cap: it loads as you scroll, and search, sort and export c
   await expect(page).toHaveURL(new RegExp(`customer(:|%3A)${customer.code}`));
 });
 
+test("a customer typed into the filter before the customers have loaded is still found", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  await newQuote(request, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    title: "ZZ late filter",
+  });
+  // Holds the filter's choices until the customer's name has been typed.
+  let arrive = () => {};
+  const typed = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
+    if (route.request().postData()?.includes('"listQuoteFilterOptions"')) await typed;
+    await route.continue();
+  });
+
+  await page.goto("/quotes");
+  await page.getByRole("button", { name: "Filter by Customer" }).click();
+  await page.getByPlaceholder("Customer", { exact: true }).fill(customer.name);
+  // Nothing to choose from yet: the choices really were held.
+  await expect(page.getByText("No results.", { exact: true })).toBeVisible();
+  arrive();
+  await page.getByRole("option", { name: customer.name }).click();
+  await expect(count(page)).toHaveText("1 quote");
+});
+
 test("goes back and forth between the quotes opened last", async ({ page, request }) => {
   const customer = await newCustomer(request);
   const quote = (title: string) =>

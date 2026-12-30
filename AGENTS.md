@@ -65,7 +65,7 @@ Nothing fails locally when one of these is missed; CI fails, one push at a time.
 | Typecheck | `pnpm typecheck` |
 | Parity with the old system | `pnpm parity` (`next`, `show <program>`, `check`) |
 | User guide (Claude skill) | `pnpm skill index` after editing a help page; `pnpm skill zip` builds the upload |
-| Tests | `pnpm test` (needs the migrated local database). It runs every package even when one fails, so read the whole output; one package alone is `pnpm --filter @rl-one/web test` |
+| Tests | `pnpm test` (needs the local Postgres server, `pnpm db:up`; each run makes an empty database of its own and drops it). It runs every package even when one fails, so read the whole output; one package alone is `pnpm --filter @rl-one/web test` |
 | Generated route tree | `pnpm routes` after adding, renaming or removing a file under `apps/web/src/routes` |
 | Pull request | `pnpm pr status`, `pnpm pr wait`, `pnpm pr merge`, `pnpm pr landed` (the ship-pr skill says when) |
 | Browser tests | GitHub Actions runs the whole suite on every pull request; don't run it locally before you push. `pnpm e2e <spec files>` boots the stack to write or debug a test |
@@ -120,8 +120,11 @@ Every checkout, worktree, and agent on a machine shares one Postgres server on
 `localhost:5432` (user and password `rlone`). `pnpm db:up` starts it if nothing answers on
 that port and otherwise does nothing; it falls back to Podman when the Docker socket is not
 reachable. Each checkout gets its own database on that server, `rlone_<checkout directory>`,
-which `pnpm db:migrate` creates; tests and `pnpm dev` use it, so branches never see each
-other's migrations. Leave `DATABASE_URL` unset unless you mean to point somewhere else. Do
+which `pnpm db:migrate` creates; `pnpm dev` uses it, so branches never see each other's
+migrations. Tests do not touch it: every Vitest run copies a new, empty database with this
+checkout's migrations (`rlone_<checkout directory>_testrun_…`) and drops it when it ends, so a
+run starts as empty as CI does and leftover test records cannot slow the next one
+(`tools/test-database.ts`). Leave `DATABASE_URL` unset unless you mean to point somewhere else. Do
 not start another Postgres container, use another port, or run `pnpm db:down`: other
 sessions are using the server.
 
@@ -129,8 +132,7 @@ After a rebase, or after a migration is renamed, `pnpm db:migrate` refuses the d
 (`NonLinearMigrationHistoryError`, or a migration it applied that no longer exists). Run
 `pnpm db:reset`: it drops, re-creates and migrates this checkout's database only. Do not type
 `DROP DATABASE` yourself, through Docker or otherwise; the server holds every other
-checkout's database under a similar name. Tests expect a database without the demo data, so
-reset it too if `pnpm db:seed` has been run and tests fail on rows they did not make.
+checkout's database under a similar name.
 
 ## Database changes
 

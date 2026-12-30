@@ -59,7 +59,7 @@ against the local database, and state stays in `.alchemy/` (`ALCHEMY_STATE=local
 
 ```sh
 pnpm typecheck
-pnpm test             # RPC integration tests against this checkout's database
+pnpm test             # RPC integration tests, each run on a new, empty database of its own
 pnpm e2e              # boot the stack and run the Playwright tests (args go to playwright)
 pnpm --filter @rl-one/web exec shadcn add <component>
 pnpm routes           # regenerate apps/web/src/routeTree.gen.ts after adding a route file
