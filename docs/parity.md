@@ -23,8 +23,8 @@ Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm006` | Prospect Details | `phase-1` | `done` | 13 |  |
-| `SLPm010` | Customer Details | `phase-1` | `e2e` | 17 | The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later).; "Last quote" on the customer's record is the date the account's last item version was made, not its last quote: writing or sending a quote in Quotes does not move it, and importing or revising an item does. |
+| `PCKm006` | Prospect Details | `phase-1` | `done` | 15 |  |
+| `SLPm010` | Customer Details | `phase-1` | `e2e` | 19 | The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later).; "Last quote" on the customer's record is the date the account's last item version was made, not its last quote: writing or sending a quote in Quotes does not move it, and importing or revising an item does. |
 | `SLPm001` | Reps / Sales Coordinators | `phase-1` | `done` | 3 |  |
 | `SLPm002` | Areas | `phase-1` | `done` | 3 |  |
 | `PCKm018` | Classification Types | `phase-1` | `done` | 3 |  |

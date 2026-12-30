@@ -42,7 +42,7 @@ import { formatAddressLine, formatDate, formatInteger, initials, todayIso } from
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { useRememberRecordList } from "@/lib/record-list";
 import { cn } from "@/lib/utils";
-import { customerListPaging, customerListSummaryAtom } from "@/rpc/customers";
+import { accountCodesAtom, customerListPaging, customerListSummaryAtom } from "@/rpc/customers";
 
 export const Route = createFileRoute("/_staff/customers/")({
   validateSearch: (search): TableSearch => {
@@ -191,11 +191,39 @@ function CustomerStats() {
 
 const columnHelper = createDataTableColumns<CustomerSummary>();
 
+/** The analysis codes an account is filed under, each a filter with no column of its own. */
+const analysisFilters = [
+  { id: "area", label: "Area", field: "areaCode" },
+  { id: "classification", label: "Classification", field: "classificationCode" },
+  { id: "market", label: "Market", field: "marketCode" },
+  { id: "sector", label: "Sector", field: "sectorCode" },
+] as const;
+type AnalysisFilter = (typeof analysisFilters)[number]["id"];
+
+/** The choices of one analysis filter: the live codes of its table, then "None". */
+function useAnalysisOptions(kind: AnalysisFilter): ReadonlyArray<FacetOption> {
+  const result = useAtomValue(accountCodesAtom(kind));
+  const codes = AsyncResult.isSuccess(result) ? result.value : undefined;
+  return useMemo(
+    () => [
+      ...(codes ?? []).map((c) => ({
+        value: c.code,
+        label: c.description ? `${c.code} · ${c.description}` : c.code,
+      })),
+      { value: "", label: "None" },
+    ],
+    [codes],
+  );
+}
+
 /**
- * The list's columns; the rep filter offers the reps in the code table. On a narrow screen Type is
- * left out first and Address never is (`priority`).
+ * The list's columns; the rep and analysis filters offer the codes in their code tables. On a
+ * narrow screen Type is left out first and Address never is (`priority`).
  */
-const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
+const makeColumns = (
+  reps: ReadonlyArray<FacetOption>,
+  analysis: Readonly<Record<AnalysisFilter, ReadonlyArray<FacetOption>>>,
+) =>
   columnHelper.columns([
     columnHelper.accessor("code", {
       header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
@@ -283,6 +311,16 @@ const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
       meta: { label: "Credit", facet: { options: creditStatusOptions } },
       enableHiding: false,
     }),
+    // Never shown, like Credit: each gives the toolbar one of the analysis filters.
+    ...analysisFilters.map(({ id, label, field }) =>
+      columnHelper.accessor((row) => row[field] ?? "", {
+        id,
+        header: label,
+        filterFn: "oneOf",
+        meta: { label, facet: { options: analysis[id] } },
+        enableHiding: false,
+      }),
+    ),
     columnHelper.accessor("phone", {
       header: ({ column }) => <DataTableColumnHeader column={column} title="Phone" />,
       cell: (info) => (
@@ -347,24 +385,45 @@ function DateOrDash({ on, due = false }: { readonly on: string; readonly due?: b
 
 function CustomerTable() {
   const repNames = useRepNames();
+  const area = useAnalysisOptions("area");
+  const classification = useAnalysisOptions("classification");
+  const market = useAnalysisOptions("market");
+  const sector = useAnalysisOptions("sector");
   const columns = useMemo(
     () =>
-      makeColumns([
-        ...[...repNames].map(([value, label]) => ({ value, label })),
-        { value: "", label: "No rep" },
-      ]),
-    [repNames],
+      makeColumns(
+        [
+          ...[...repNames].map(([value, label]) => ({ value, label })),
+          { value: "", label: "No rep" },
+        ],
+        { area, classification, market, sector },
+      ),
+    [repNames, area, classification, market, sector],
   );
-  const initialState = { columnVisibility: { status: false, creditStatus: false } };
+  const initialState = {
+    columnVisibility: {
+      status: false,
+      creditStatus: false,
+      area: false,
+      classification: false,
+      market: false,
+      sector: false,
+    },
+  };
   const query = useServerListQuery();
   const payload = useMemo((): PagedPayload<"pageCustomers"> => {
-    const { accountType, stage, rep, creditStatus, status } = query.filters;
+    const { accountType, stage, rep, creditStatus, status, area, classification, market, sector } =
+      query.filters;
     return {
       ...(query.search ? { search: query.search } : {}),
       ...(accountType ? { accountTypes: accountType as ReadonlyArray<CustomerAccountType> } : {}),
       ...(stage ? { pipelineStages: stage as ReadonlyArray<PipelineStage | ""> } : {}),
       ...(rep ? { repCodes: rep } : {}),
       ...(creditStatus ? { creditStatuses: creditStatus as ReadonlyArray<CreditStatus> } : {}),
+      ...(area ? { areaCodes: area } : {}),
+      ...(classification ? { classificationCodes: classification } : {}),
+      ...(market ? { marketCodes: market } : {}),
+      ...(sector ? { sectorCodes: sector } : {}),
       ...(status?.length === 1 ? { inactive: status[0] === "inactive" } : {}),
       ...(query.sort && serverSorts.includes(query.sort.by)
         ? { sort: query.sort as { by: (typeof customerSorts)[number]; desc: boolean } }

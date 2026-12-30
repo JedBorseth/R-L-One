@@ -42,6 +42,7 @@ import {
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { EditCustomerDialog } from "@/components/customers/edit-customer-dialog";
 import { LogActivityDialog } from "@/components/customers/log-activity-dialog";
+import { MergeCustomerDialog, MergedNotice } from "@/components/customers/merge-customer-dialog";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { StandingInstructionsPanel } from "@/components/customers/standing-instructions";
 import { Button } from "@/components/ui/button";
@@ -298,6 +299,7 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
   return (
     <>
       <RecordHeader customer={customer} actions={addContact} />
+      <MergedNotice customer={customer} />
       <div className="@container grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
         <Highlights orders={orders} invoices={invoices} openTasks={openTasks} />
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -330,6 +332,8 @@ function RecordHeader({
   readonly actions: ReactNode;
 }) {
   const credit = creditStatusMeta[customer.creditStatus];
+  // A merged account is kept to look back at: nothing more is entered on it.
+  const merged = customer.mergedInto !== null;
   const { canCall } = useAccess();
   return (
     <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -347,7 +351,7 @@ function RecordHeader({
           </h1>
           <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-[13px]">
             <Code className="bg-muted rounded px-1.5 py-0.5">{customer.code}</Code>
-            {canCall("renameCustomer") && <ChangeCodeDialog customer={customer} />}
+            {canCall("renameCustomer") && !merged && <ChangeCodeDialog customer={customer} />}
             <AccountTypeBadge type={customer.accountType} />
             {customer.pipelineStage && <PipelineStageBadge stage={customer.pipelineStage} />}
             <Tooltip>
@@ -369,7 +373,7 @@ function RecordHeader({
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <RecordNav list="pageCustomers" current={customer.code} />
-        {canCall("enterSalesOrder") && !customer.houseAccount && (
+        {canCall("enterSalesOrder") && !customer.houseAccount && !merged && (
           <Button size="sm" variant="outline" className="h-8" asChild>
             <Link to="/orders/new" search={{ customer: customer.code }}>
               <ShoppingCartIcon />
@@ -377,9 +381,12 @@ function RecordHeader({
             </Link>
           </Button>
         )}
-        {actions}
-        {canCall("updateCustomer") && <EditCustomerDialog customer={customer} />}
-        {customer.accountType === "prospect" && canCall("convertProspect") && (
+        {!merged && actions}
+        {canCall("mergeCustomers") && !customer.houseAccount && !merged && (
+          <MergeCustomerDialog customer={customer} />
+        )}
+        {canCall("updateCustomer") && !merged && <EditCustomerDialog customer={customer} />}
+        {customer.accountType === "prospect" && canCall("convertProspect") && !merged && (
           <ConvertProspectDialog customer={customer} />
         )}
       </div>

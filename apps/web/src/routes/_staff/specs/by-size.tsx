@@ -1,10 +1,12 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { QuoteSizeMatch, SpecSizeMatch } from "@rl-one/domain";
 import { SPEC_SIZE_TOLERANCE_16THS } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
-import { type ReactNode, useId } from "react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { type ReactNode, useId, useMemo } from "react";
 import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { type Column, DataTable } from "@/components/data-table";
-import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
+import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -18,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { date, formatDate, inches, qty, size, text } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { boolean, searchParams, string } from "@/lib/search-params";
+import { stylesAtom } from "@/rpc/estimating";
 
 /** In inches, as the screen writes it. */
 const DEFAULT_TOLERANCE = String(SPEC_SIZE_TOLERANCE_16THS / 16);
@@ -32,6 +35,7 @@ const bySizeSearch = searchParams({
   d: sizeText,
   tol: sizeText,
   customer: string,
+  style: sizeText,
   archived: boolean,
 });
 
@@ -229,6 +233,22 @@ function SizeInput({
   );
 }
 
+/** Each style once (a style is set up per flute), with the one in the link even if it is gone. */
+function useStyleOptions(chosen: string | undefined): ReadonlyArray<readonly [string, string]> {
+  const result = useAtomValue(stylesAtom({ includeRetired: true }));
+  const styles = AsyncResult.isSuccess(result) ? result.value : undefined;
+  return useMemo(() => {
+    const byNo = new Map<string, string>();
+    for (const s of styles ?? []) {
+      if (!byNo.has(s.styleNo)) {
+        byNo.set(s.styleNo, s.description ? `${s.styleNo} · ${s.description}` : s.styleNo);
+      }
+    }
+    if (chosen !== undefined && !byNo.has(chosen)) byNo.set(chosen, chosen);
+    return [...byNo].sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }));
+  }, [styles, chosen]);
+}
+
 function BySizePage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -239,6 +259,7 @@ function BySizePage() {
   const w = parseInches(search.w);
   const d = parseInches(search.d);
   const tolerance = parseInches(search.tol);
+  const styles = useStyleOptions(search.style);
 
   return (
     <Page
@@ -284,6 +305,13 @@ function BySizePage() {
               value={search.customer ?? ""}
               onChange={(customer) => setSearch({ customer: customer || undefined })}
             />
+            <SelectFilter
+              label="Style"
+              allLabel="Any style"
+              value={search.style}
+              options={styles}
+              onChange={(style) => setSearch({ style })}
+            />
             <CheckboxFilter
               label="Include archived"
               checked={search.archived ?? false}
@@ -301,6 +329,7 @@ function BySizePage() {
               d={d}
               tolerance={tolerance}
               customer={search.customer}
+              style={search.style}
               archived={search.archived ?? false}
             />
           )}
@@ -316,6 +345,7 @@ function Matches({
   d,
   tolerance,
   customer,
+  style,
   archived,
 }: {
   l: number;
@@ -323,6 +353,7 @@ function Matches({
   d: number;
   tolerance: number | null;
   customer: string | undefined;
+  style: string | undefined;
   archived: boolean;
 }) {
   const items = pagedQuery(
@@ -333,6 +364,7 @@ function Matches({
       depth16ths: d,
       ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
       ...(customer ? { customerCode: typedCustomerCode(customer) } : {}),
+      ...(style ? { styleNo: style } : {}),
       ...(archived ? { includeArchived: true } : {}),
     },
     { rowKey: (m) => m.spec.specNo },
@@ -364,16 +396,23 @@ function Matches({
           </PagedView>
         </MatchList>
         <MatchList title="Quotes not yet made into items">
-          <PagedView query={quotes} noun="quotes">
-            {(rows) => (
-              <DataTable
-                rows={rows}
-                columns={quoteColumns}
-                rowKey={(m) => String(m.quoteNo)}
-                empty="No quotes within the tolerance."
-              />
-            )}
-          </PagedView>
+          {style ? (
+            <p className="text-muted-foreground text-sm">
+              A quote has no item style until it is made into an item. Choose “Any style” to see
+              quotes too.
+            </p>
+          ) : (
+            <PagedView query={quotes} noun="quotes">
+              {(rows) => (
+                <DataTable
+                  rows={rows}
+                  columns={quoteColumns}
+                  rowKey={(m) => String(m.quoteNo)}
+                  empty="No quotes within the tolerance."
+                />
+              )}
+            </PagedView>
+          )}
         </MatchList>
       </div>
     </CustomerCodeQuery>

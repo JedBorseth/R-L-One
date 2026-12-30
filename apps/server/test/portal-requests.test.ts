@@ -22,7 +22,7 @@ import { CustomerRequestHandlers, PortalRequestHandlers } from "../src/portal-re
 import { QueueHandlers } from "../src/queues/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { OrderStatusHandlers, StatusLinkHandlers } from "../src/status-links/handlers.ts";
-import { as, asRoles, fixtures, testLayer, testUser } from "./support.ts";
+import { as, asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 const WANTED = day("2034-05-02");
@@ -221,6 +221,49 @@ layer(
         reply: "We'll send the quote this week.",
         quoteNo: accepted.quoteNo,
       });
+    }),
+  );
+
+  it.effect("tells the account's rep and the order desk of a request, until it is decided", () =>
+    Effect.gen(function* () {
+      const { portal, staff } = yield* clients;
+      const sql = yield* SqlClient.SqlClient;
+      const { customerCode, token } = yield* customerWithLink;
+      const person = (name: string, role: string, rep: string | null) =>
+        Effect.gen(function* () {
+          const id = `zz-${zz("Q").toLowerCase()}`;
+          yield* sql`
+            INSERT INTO auth_user (id, name, email, email_verified)
+            VALUES (${id}, ${name}, ${`${id}@rlpackaging.ca`}, true)
+          `;
+          yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
+          if (rep !== null) {
+            yield* sql`INSERT INTO staff_preferences (user_id, rep_code) VALUES (${id}, ${rep})`;
+          }
+          return id;
+        });
+      const rep = yield* fixtures.referenceCode("rep", zz("R"));
+      const otherRep = yield* fixtures.referenceCode("rep", zz("R"));
+      yield* sql`UPDATE customers SET rep_code = ${rep} WHERE code = ${customerCode}`;
+      const theirs = yield* person("ZZ Their rep", "sales", rep);
+      const another = yield* person("ZZ Other rep", "sales", otherRep);
+      const desk = yield* person("ZZ Order desk", "sales", null);
+      const floor = yield* person("ZZ Operator", "production", null);
+
+      const request = yield* portal.requestQuote(quoteRequest(token));
+      const told = sql<{ id: string; excerpt: string; path: string }>`
+        SELECT user_id AS id, excerpt, path FROM notifications
+        WHERE kind = 'request' AND record_key = ${customerCode}
+          AND user_id IN (${theirs}, ${another}, ${desk}, ${floor})
+      `;
+      const notices = yield* told;
+      expect(notices.map((n) => n.id).sort()).toEqual([theirs, desk].sort());
+      expect(notices[0]!.excerpt).toContain("Asks for a quote");
+      expect(notices[0]!.path).toBe(`/customer-requests/${request.id}`);
+
+      // Someone declines it: whoever hasn't looked yet has nothing left to do.
+      yield* staff.declineCustomerRequest({ id: request.id, reply: "ZZ too small" });
+      expect(yield* told).toEqual([]);
     }),
   );
 

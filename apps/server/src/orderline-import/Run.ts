@@ -75,6 +75,8 @@ export interface Run {
   readonly keys: Map<string, number>;
   /** OrderlineBOX's code -> RL One's, for accounts renamed in RL One since they were imported. */
   readonly formerCodes: Record<AccountKind, Map<string, string>>;
+  /** Duplicate customers merged into another in RL One: their records go to that account. */
+  readonly mergedCustomers: Set<string>;
   /** Caches of ids by natural key, filled as steps go. */
   readonly ids: {
     readonly flutes: Set<string>;
@@ -179,6 +181,7 @@ export const newRun = (
     warnings: new Map(),
     keys: map(),
     formerCodes: { customer: new Map(), supplier: new Map() },
+    mergedCustomers: new Set(),
     ids: {
       flutes: set(),
       machines: set(),
@@ -238,6 +241,10 @@ export const loadKeys = (run: Run) =>
       SELECT kind, former_code, code FROM account_former_codes
     `.pipe(Effect.flatMap(decodeFormerCodes), Effect.orDie);
     for (const r of former) run.formerCodes[r.kind].set(r.former_code, r.code);
+    const merged = yield* run.sql<{ code: string }>`
+      SELECT code FROM customers WHERE merged_into_code IS NOT NULL
+    `.pipe(Effect.orDie);
+    for (const r of merged) run.mergedCustomers.add(r.code);
   });
 
 /**
@@ -249,6 +256,9 @@ export const currentCode = (run: Run, kind: AccountKind, code: string) =>
   run.formerCodes[kind].get(code) ?? code;
 
 export const RENAMED_WARNING = "Accounts renamed in RL One (imported under their new code)";
+
+export const MERGED_WARNING =
+  "Duplicate accounts merged in RL One (left as they are; their records go to the account kept)";
 
 /**
  * Note that OrderlineBOX knows an account made in RL One by this code. The import leaves such

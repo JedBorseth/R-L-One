@@ -44,7 +44,14 @@ const RECORD_CHANGES: { readonly [Kind in CommentKind]: Readonly<Record<string, 
     reopened: "Reopened",
   },
   spec: { approved: "Approved", dead: "Marked dead" },
-  purchaseOrder: { complete: "Completed", cancelled: "Cancelled", reopened: "Reopened" },
+  purchaseOrder: {
+    received: "Goods received",
+    all_received: "Goods received. Completed",
+    receipt_cancelled: "Goods receipt cancelled",
+    complete: "Completed",
+    cancelled: "Cancelled",
+    reopened: "Reopened",
+  },
   despatch: {
     delivered: "Delivered",
     short: "Delivered short",
@@ -62,7 +69,8 @@ const RECORD_CHANGES: { readonly [Kind in CommentKind]: Readonly<Record<string, 
 
 /**
  * What happens in the plant to an order someone watches, told of the order itself: one of its
- * jobs or BOLs changed (`note_order_change`, migration `20270116400000`).
+ * jobs or BOLs changed (`note_order_change`, migration `20270116400000`), or goods bought for it
+ * arrived (`note_goods_received`).
  */
 const ORDER_CHANGES: Readonly<
   Record<string, { readonly by: CommentKind; readonly say: (key: string) => string }>
@@ -76,6 +84,8 @@ const ORDER_CHANGES: Readonly<
   refused: { by: "despatch", say: (key) => `Refused at the door: BOL ${key}` },
   not_delivered: { by: "despatch", say: (key) => `Came back, not delivered: BOL ${key}` },
   despatch_cancelled: { by: "despatch", say: (key) => `BOL ${key} cancelled: it did not ship` },
+  goods_received: { by: "purchaseOrder", say: (key) => `Goods arrived on PO ${key}` },
+  receipt_cancelled: { by: "purchaseOrder", say: (key) => `Goods receipt cancelled on PO ${key}` },
 };
 
 /** Which record leads a notification about several, most telling first. */
@@ -207,15 +217,31 @@ export class ChangeNotices extends Context.Service<
         );
         // A record changed twice in one go (a job started and completed by one booking) is told
         // as it ended up.
-        const last = new Map(
-          lines.map(([kind, key, code, by, byKey]) => {
-            const about = by === undefined ? undefined : `${by}:${byKey}`;
-            return [
-              `${kind}:${key} ${about ?? ""}`,
-              { kind, key, code, ...(about === undefined ? {} : { about, aboutKey: byKey }) },
-            ];
-          }),
-        );
+        const last = new Map<
+          string,
+          {
+            readonly kind: CommentKind;
+            readonly key: string;
+            readonly code: string;
+            readonly about?: string;
+            readonly aboutKey?: string | undefined;
+          }
+        >();
+        for (const [kind, key, noted, by, byKey] of lines) {
+          const about = by === undefined ? undefined : `${by}:${byKey}`;
+          const id = `${kind}:${key} ${about ?? ""}`;
+          // The receipt that finishes a PO says both.
+          const code =
+            kind === "purchaseOrder" && noted === "complete" && last.get(id)?.code === "received"
+              ? "all_received"
+              : noted;
+          last.set(id, {
+            kind,
+            key,
+            code,
+            ...(about === undefined ? {} : { about, aboutKey: byKey }),
+          });
+        }
         const byUser = new Map<string, Array<Change>>();
         for (const kind of COMMENT_KINDS) {
           const mine = [...last.values()].filter((c) => c.kind === kind);
