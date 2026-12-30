@@ -34,8 +34,8 @@ const PortalRequests = preloadable<{ readonly token: string }>(
 /**
  * The customer's order-status page (docs/auth.md, "Customer pages"): outside the staff
  * layout, no sign-in, opened by the token in the link staff sent. Minimal:
- * order number, their PO, and for each line what was ordered and shipped, its progress and
- * the ETA, and, on a customer's link that takes them, their quote and order requests.
+ * order number, their PO, and for each line their part number, what was ordered and shipped (by
+ * BOL, with the signed proof), its progress and the ETA, and, on a customer's link that takes them, their quote and order requests.
  *
  * The order is in the page's HTML, so it shows on a slow phone before any JavaScript arrives,
  * and without it. The browser then only counts the view and adds the requests. A token
@@ -116,7 +116,7 @@ function StatusView({ token }: { readonly token: string }) {
       {view.orders.length === 0 ? (
         <Notice title="No open orders">There are no open orders to show right now.</Notice>
       ) : (
-        view.orders.map((order) => <OrderCard key={order.orderNo} order={order} />)
+        view.orders.map((order) => <OrderCard key={order.orderNo} order={order} token={token} />)
       )}
       <p className="text-muted-foreground text-xs">As of {date(view.asOf)}.</p>
       {view.requests && <Requests token={token} />}
@@ -162,6 +162,7 @@ function Notice({ title, children }: { readonly title: string; readonly children
 }
 
 const progressLabel: Record<OrderProgress, string> = {
+  on_order: "On order",
   in_production: "In production",
   ready: "Ready to ship",
   part_shipped: "Part shipped",
@@ -169,13 +170,14 @@ const progressLabel: Record<OrderProgress, string> = {
 };
 
 const progressClass: Record<OrderProgress, string> = {
+  on_order: "bg-info-soft text-info-ink",
   in_production: "bg-info-soft text-info-ink",
   ready: "bg-brand-soft text-foreground",
   part_shipped: "bg-warning-soft text-warning-ink",
   shipped: "bg-success-soft text-success-ink",
 };
 
-function OrderCard({ order }: { readonly order: OrderStatusOrder }) {
+function OrderCard({ order, token }: { readonly order: OrderStatusOrder; readonly token: string }) {
   return (
     <section
       className="bg-card text-card-foreground shadow-card rounded-xl"
@@ -211,7 +213,7 @@ function OrderCard({ order }: { readonly order: OrderStatusOrder }) {
       ) : (
         <ul className="divide-y">
           {order.lines.map((line) => (
-            <LineRow key={line.lineNo} line={line} />
+            <LineRow key={line.lineNo} line={line} token={token} />
           ))}
         </ul>
       )}
@@ -273,7 +275,42 @@ function CallOffRow({ callOff: c }: { readonly callOff: OrderStatusCallOff }) {
   );
 }
 
-function LineRow({ line }: { readonly line: OrderStatusLine }) {
+/** One BOL's share of a line: when it left, and, once our driver delivered it, who signed. */
+function Shipment({
+  shipment: s,
+  token,
+}: {
+  readonly shipment: OrderStatusLine["shipments"][number];
+  readonly token: string;
+}) {
+  return (
+    <li>
+      Shipped {qty(s.quantity)} on {date(s.date)}, BOL{" "}
+      <span className="font-mono">{s.despatchNo}</span>
+      {s.deliveredOn && (
+        <>
+          . Delivered {date(s.deliveredOn)}
+          {s.receivedBy && `, signed for by ${s.receivedBy}`}
+        </>
+      )}
+      {s.hasProof && (
+        <>
+          {" "}
+          <a
+            className="text-foreground underline underline-offset-4"
+            href={`/s/${token}/proof/${s.despatchNo}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Proof of delivery
+          </a>
+        </>
+      )}
+    </li>
+  );
+}
+
+function LineRow({ line, token }: { readonly line: OrderStatusLine; readonly token: string }) {
   const next = line.callOffs.find((c) => c.progress !== "shipped");
   return (
     <li className="grid gap-3 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
@@ -282,15 +319,18 @@ function LineRow({ line }: { readonly line: OrderStatusLine }) {
           <span className="font-medium">{line.description || `Item ${line.lineNo}`}</span>
           <ProgressPill progress={line.progress} />
         </div>
+        {line.customerPartNo && (
+          <p className="text-muted-foreground text-sm">
+            Your part no. <span className="text-foreground">{line.customerPartNo}</span>
+          </p>
+        )}
         <p className="text-muted-foreground text-sm tabular">
           {qty(line.despatchedQty)} of {qty(line.quantity)} shipped
         </p>
         {line.shipments.length > 0 && (
           <ul className="text-muted-foreground text-xs" aria-label="Shipments">
             {line.shipments.map((s) => (
-              <li key={s.date}>
-                Shipped {qty(s.quantity)} on {date(s.date)}
-              </li>
+              <Shipment key={s.despatchNo} shipment={s} token={token} />
             ))}
           </ul>
         )}

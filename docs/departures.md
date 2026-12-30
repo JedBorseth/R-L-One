@@ -183,7 +183,7 @@ like a change of code, and can't be undone.
   the house account, and an account already merged.
 
 Why: the same customer gets keyed twice, and half its orders are then missing wherever someone
-looks. Migration `20270210134114_customer_merge_and_notices.sql`; `CustomerMerge.ts`. A test
+looks. Migration `20270211014032_customer_merge_and_notices.sql`; `CustomerMerge.ts`. A test
 (`customer-merge.test.ts`, "deals with every table that names a customer") fails when a new table
 names a customer and the merge doesn't say what happens to it.
 
@@ -2355,7 +2355,7 @@ off (`portalinuse=N`).
 **RL One** gives customers no logons at all: only `@rlpackaging.ca` staff sign in. Staff create
 an order-status link from a sales order, or one per customer for all their open orders, and
 email it themselves. The link opens a read-only page under `/s/<token>` with each line's
-progress, shipments, call-offs and ETA, and no prices; staff can revoke it or give it a last day.
+progress, shipments (with BOL number and signed proof of delivery), call-offs and ETA, and no prices; staff can revoke it or give it a last day.
 The full link is shown only when it is made, because only a hash of its token is kept; a lost
 link is replaced (the old one revoked and a new one shown, in one step), never shown again.
 [auth.md](auth.md), "Customer pages", has the token and ETA rules.
@@ -4124,11 +4124,17 @@ booked like any other, with these differences:
 - **The version's design holds while its sample is being made**, so what the customer approves is
   what the item says.
 
+- **Sending is recorded on the request**: when, by whom or what courier, the tracking number and
+  where to, with a packing slip to put in the parcel. A sample is not shipped on a BOL: it is on
+  no order, nothing is invoiced and no stock leaves. One made elsewhere (a bought-in item's, or
+  one cut by hand) can be marked as sent with no job.
+- **Whoever asked for it is told when it is made** ([notifications.md](notifications.md)).
+
 Raising the job takes `estimating.edit`, as the rest of the request does: whoever asks for the
 sample raises its job, as whoever enters an order raises the order's.
 
 Why: staff asked for a way to produce samples. `SampleJobs`, `makeSpecSample`,
-`components/specs/sample-job.tsx`.
+`sendSpecSample`, `components/specs/sample-job.tsx`, `components/specs/send-sample-dialog.tsx`.
 
 ## One stock by location screen
 
@@ -4657,6 +4663,23 @@ own unless staff pick who placed them (**Ordered by**), so "the order's contact"
 else the contact on the item ordered (the spec's contact).
 Migration `20270210000556_proof_of_delivery_emails.sql`; `apps/server/src/despatch/ProofEmails.ts`,
 [transport.md](transport.md) ("Emailing the proof of delivery"), [email.md](email.md).
+
+## An invoice can wait for the signed BOL
+
+**The old system** keeps no proof of delivery and issues an invoice whether or not the signed
+bill of lading came back; staff who must send both keep a pile of paper.
+
+**RL One** has a switch on the customer, **Signed BOL required to invoice** (off by default,
+`customers.signed_bol_required`). With it on, a shipment's invoice can't be issued until the BOL
+has its proof of delivery, whether a scan or our driver's receipt; a batch leaves it out and says
+so. Manual invoices and credit notes, which bill no shipment, never wait. The invoice's print page
+puts the signed BOL after the invoice in one PDF; a driver's receipt goes in as the customer's
+copy, with no photo, location or note, as for the emailed proof.
+
+Why: some customers don't pay an invoice without the signed BOL. Emailing the two together waits
+on the open question about email beyond quotes. Migration
+`20270211024033_signed_bol_required.sql`; `InvoiceService.issue`,
+`apps/web/src/components/invoices/pdf/append-proof.ts`.
 
 ## Customer documents are PDFs that fit their pages
 

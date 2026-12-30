@@ -182,6 +182,11 @@ export class Customer extends Schema.Class<Customer>("Customer")({
    * default: only customers switched on are ever emailed one.
    */
   emailProofOfDelivery: Schema.Boolean,
+  /**
+   * It wants the signed BOL with each invoice: a shipment's invoice can't be issued until the
+   * BOL has its proof of delivery (docs/departures.md, "An invoice can wait for the signed BOL").
+   */
+  signedBolRequired: Schema.Boolean,
   /** Where the account's own address is on the map; null until set. */
   location: Schema.NullOr(GeoPoint),
   creditLimit: Schema.Number,
@@ -262,6 +267,7 @@ const CustomerFields = {
   deliveryRestrictions: Schema.optionalKey(DeliveryRestrictions),
   ...DeliveryTermsInput,
   emailProofOfDelivery: Schema.optionalKey(Schema.Boolean),
+  signedBolRequired: Schema.optionalKey(Schema.Boolean),
   location: Schema.optionalKey(Schema.NullOr(GeoPoint)),
   creditLimit: Schema.optionalKey(NonNegative),
   creditStatus: Schema.optionalKey(CreditStatus),

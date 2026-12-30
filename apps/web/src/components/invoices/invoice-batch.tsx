@@ -36,6 +36,7 @@ import { isHeld } from "./invoice-checks";
 import { BatchDeliveryWarning } from "./invoice-delivery-warning";
 import { formatBatchValue } from "./invoice-table";
 import { BatchTaxWarning } from "./invoice-tax-warning";
+import { LeftOutForSignedBol, waitsForSignedBol } from "./signed-bol";
 
 type BatchError =
   | { readonly _tag: "InvalidState"; entity: string; key: string; message: string }
@@ -146,7 +147,7 @@ export function InvoiceBatchBar({
 
 export function ConfirmBatchDialog({
   action,
-  rows,
+  rows: chosen,
   onClose,
   onDone,
 }: {
@@ -155,6 +156,9 @@ export function ConfirmBatchDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }) {
+  // One that can't be issued yet would refuse the whole batch, so it is left out and named.
+  const waiting = action === "issue" ? chosen.filter(waitsForSignedBol) : [];
+  const rows = waiting.length === 0 ? chosen : chosen.filter((r) => !waitsForSignedBol(r));
   const issue = useAtomSet(issueInvoicesMutation, { mode: "promiseExit" });
   const markPosted = useAtomSet(markInvoicesPostedMutation, { mode: "promiseExit" });
   const exportLines = useAtomSet(exportInvoiceLinesLookup, { mode: "promiseExit" });
@@ -284,6 +288,7 @@ export function ConfirmBatchDialog({
           </div>
         </div>
 
+        <LeftOutForSignedBol rows={waiting} />
         {action === "issue" && <BatchTaxWarning rows={rows} />}
         {held.length > 0 && (
           <p

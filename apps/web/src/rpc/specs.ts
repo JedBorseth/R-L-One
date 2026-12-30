@@ -77,6 +77,11 @@ export const createSpecSampleMutation = RlOneClient.mutation("createSpecSample")
 export const updateSpecSampleMutation = RlOneClient.mutation("updateSpecSample");
 export const makeSpecSampleMutation = RlOneClient.mutation("makeSpecSample");
 export const replySpecSampleMutation = RlOneClient.mutation("replySpecSample");
+export const sendSpecSampleMutation = RlOneClient.mutation("sendSpecSample");
+
+/** A sent sample's packing slip. */
+export const samplePackingSlipQuery = (id: number) =>
+  RlOneClient.query("getSamplePackingSlip", { id }, { reactivityKeys: [specSamplesKey] });
 
 /** A spec's history: copies, moves, archiving and restoring. */
 export const specEventsQuery = (specNo: string) =>

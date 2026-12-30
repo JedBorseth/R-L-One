@@ -9,6 +9,7 @@ import {
   itemNumber,
   NotFound,
   type PageSpecsInput,
+  SamplePackingSlip,
   SPEC_SIZE_TOLERANCE_16THS,
   SpecArchiveCandidate,
   SpecArchivePreview,
@@ -187,6 +188,15 @@ export interface SampleReply {
   readonly repliedBy?: string;
   readonly repliedOn?: IsoDate;
   readonly replyNotes?: string;
+}
+
+export interface SampleSending {
+  readonly id: number;
+  /** Null: it has not gone. */
+  readonly sentOn: IsoDate | null;
+  readonly sentVia?: string;
+  readonly sentReference?: string;
+  readonly sentTo?: string;
 }
 
 /** Spec design fields and their `spec_versions` columns. */
@@ -556,6 +566,13 @@ export class SpecRepo extends Context.Service<
     readonly replySample: (
       input: SampleReply,
     ) => Effect.Effect<SpecSample, NotFound | InvalidState>;
+    /** Records when and how a sample went to the customer, or that it has not. */
+    readonly sendSample: (
+      input: SampleSending,
+    ) => Effect.Effect<SpecSample, NotFound | InvalidState>;
+    readonly samplePackingSlip: (
+      id: number,
+    ) => Effect.Effect<SamplePackingSlip, NotFound | InvalidState>;
   }
 >()("rl-one/specs/SpecRepo") {
   static readonly layer = Layer.effect(
@@ -575,6 +592,9 @@ export class SpecRepo extends Context.Service<
       const decodeSummaries = decodeRows(SpecSummary);
       const decodeSizeMatches = decodeRows(SizeMatchRow);
       const decodeSamples = decodeRows(SpecSample);
+      const decodeSlipFacts = Schema.decodeUnknownEffect(
+        Schema.Array(Schema.Struct({ customerName: Schema.String, description: Schema.String })),
+      );
       const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
       const decodeCustomers = decodeRows(Schema.Struct({ customerCode: Schema.String }));
       const decodeArchiveRows = decodeRows(ArchiveRow);
@@ -2171,8 +2191,20 @@ export class SpecRepo extends Context.Service<
 
       // -- Samples ----------------------------------------------------------------------
 
+      /**
+       * Who to tell when a sample is made: the one active member of staff `name` names, else
+       * whoever is saving the request.
+       */
+      const requesterOf = (name: string) => sql`coalesce(
+        (SELECT min(u.id) FROM auth_user u
+         WHERE u.name = ${name} AND u.name <> ''
+           AND NOT EXISTS (SELECT 1 FROM staff_disabled d WHERE d.user_id = u.id)
+         HAVING count(*) = 1),
+        (SELECT u.id FROM auth_user u WHERE u.id = current_setting('rlone.user_id', true)))`;
+
       /** How far making sample `sa` has got, from its job `w` (domain `SpecSampleMaking`). */
       const sampleMaking = sql`CASE
+        WHEN sa.sent_on IS NOT NULL THEN 'sent'
         WHEN w.status = 'complete' THEN 'made'
         WHEN w.wo_no IS NOT NULL THEN 'being_made'
         WHEN sa.status = 'pending' THEN 'to_make' END`;
@@ -2186,7 +2218,9 @@ export class SpecRepo extends Context.Service<
                sa.requested_by AS "requestedBy", sa.requested_on::text AS "requestedOn",
                sa.due_on::text AS "dueOn", sa.quantity, sa.notes, sa.status,
                sa.replied_by AS "repliedBy", sa.replied_on::text AS "repliedOn",
-               sa.reply_notes AS "replyNotes",
+               sa.reply_notes AS "replyNotes", sa.sent_on::text AS "sentOn",
+               sa.sent_via AS "sentVia", sa.sent_reference AS "sentReference",
+               sa.sent_to AS "sentTo",
                CASE WHEN w.wo_no IS NOT NULL THEN json_build_object(
                  'woNo', w.wo_no, 'status', w.status, 'quantity', w.quantity::float8,
                  'dueOn', w.due_on::text, 'madeQty', ${sql.literal(MADE_QTY)},
@@ -2237,10 +2271,10 @@ export class SpecRepo extends Context.Service<
               });
             }
             const [row] = yield* decodeIds(sql`
-              INSERT INTO spec_samples (spec_id, sample_no, version_no, requested_by, requested_on,
-                                        due_on, quantity, notes)
+              INSERT INTO spec_samples (spec_id, sample_no, version_no, requested_by,
+                                        requester_id, requested_on, due_on, quantity, notes)
               SELECT ${found.specId}, coalesce(max(sample_no), 0) + 1, ${found.versionNo},
-                     ${input.requestedBy ?? ""},
+                     ${input.requestedBy ?? ""}, ${requesterOf(input.requestedBy ?? "")},
                      coalesce(${input.requestedOn ?? null}::date, CURRENT_DATE),
                      ${input.dueOn ?? null}::date, ${input.quantity ?? 0}, ${input.notes ?? ""}
               FROM spec_samples WHERE spec_id = ${found.specId}
@@ -2265,6 +2299,11 @@ export class SpecRepo extends Context.Service<
         const rows = yield* sql`
           UPDATE spec_samples
           SET requested_by = ${input.requestedBy ?? sample.requestedBy},
+              requester_id = ${
+                input.requestedBy === undefined || input.requestedBy === sample.requestedBy
+                  ? sql`requester_id`
+                  : requesterOf(input.requestedBy)
+              },
               due_on = ${dueOn}::date,
               quantity = ${input.quantity ?? sample.quantity},
               notes = ${input.notes ?? sample.notes}
@@ -2298,6 +2337,50 @@ export class SpecRepo extends Context.Service<
           WHERE id = ${input.id} AND status = 'pending'
         `.pipe(Effect.orDie);
         return yield* getSample(input.id);
+      });
+
+      const sampleState = (id: number, message: string) =>
+        new InvalidState({ entity: "SpecSample", key: String(id), message });
+
+      const sendSample = Effect.fn("SpecRepo.sendSample")(function* (input: SampleSending) {
+        const sample = yield* getSample(input.id);
+        if (input.sentOn !== null) {
+          if (sample.job !== null && sample.job.status !== "complete") {
+            return yield* sampleState(
+              input.id,
+              `Job ${sample.job.woNo} is still making the sample; complete it first`,
+            );
+          }
+          if (input.sentOn < sample.requestedOn) {
+            return yield* sampleState(
+              input.id,
+              "The date it was sent is before the sample was asked for",
+            );
+          }
+        }
+        yield* sql`
+          UPDATE spec_samples
+          SET sent_on = ${input.sentOn}::date, sent_via = ${input.sentVia ?? sample.sentVia},
+              sent_reference = ${input.sentReference ?? sample.sentReference},
+              sent_to = ${input.sentTo ?? sample.sentTo}
+          WHERE id = ${input.id}
+        `.pipe(Effect.orDie);
+        return yield* getSample(input.id);
+      });
+
+      const samplePackingSlip = Effect.fn("SpecRepo.samplePackingSlip")(function* (id: number) {
+        const sample = yield* getSample(id);
+        if (sample.sentOn === null) {
+          return yield* sampleState(id, "The sample is not marked as sent yet");
+        }
+        const [facts] = yield* sql`
+          SELECT c.name AS "customerName", v.description
+          FROM spec_samples sa JOIN specs s ON s.id = sa.spec_id
+          JOIN customers c ON c.code = s.customer_code
+          JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = sa.version_no
+          WHERE sa.id = ${id}
+        `.pipe(Effect.flatMap(decodeSlipFacts), Effect.orDie);
+        return new SamplePackingSlip({ sample, ...facts! });
       });
 
       const markAiReviewed = Effect.fn("SpecRepo.markAiReviewed")(function* (specNo: string) {
@@ -2409,6 +2492,8 @@ export class SpecRepo extends Context.Service<
         createSample,
         updateSample,
         replySample,
+        sendSample,
+        samplePackingSlip,
       });
     }),
   );

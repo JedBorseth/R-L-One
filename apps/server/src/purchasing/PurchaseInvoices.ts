@@ -1,10 +1,12 @@
 import {
+  BUSINESS_TIME_ZONE,
   type CurrentUser,
   InvalidState,
   type IsoDate,
   NotFound,
   PURCHASE_INVOICE_TOLERANCE,
   PurchaseInvoice,
+  PurchaseInvoiceExportRow,
   PurchaseInvoiceLine,
   type PurchaseInvoiceStatus,
   PurchaseInvoiceSummary,
@@ -19,6 +21,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { containsPattern } from "../customers/sqlHelpers.ts";
+import { EXPORT_ROW_LIMIT } from "../finance/InvoiceExportRepo.ts";
 import { HOME_CURRENCY } from "../sales/currency.ts";
 import { actorId } from "../shared/Actor.ts";
 import { purchaseValueSql } from "./purchaseValues.ts";
@@ -104,6 +107,7 @@ const decodeUnallocated = rowsOf(UnallocatedReceipt);
 const decodeVariances = rowsOf(PurchaseVariance);
 const decodeSummaries = rowsOf(PurchaseInvoiceSummary);
 const decodeLines = rowsOf(PurchaseInvoiceLine);
+const decodeExport = rowsOf(PurchaseInvoiceExportRow);
 
 /** A quantity or an amount to 2 decimals, as stored. */
 const round2 = (value: number) => Math.round(value * 100) / 100;
@@ -132,6 +136,10 @@ export class PurchaseInvoices extends Context.Service<
     readonly list: (
       input: ListPurchaseInvoicesInput,
     ) => Effect.Effect<ReadonlyArray<PurchaseInvoiceSummary>>;
+    /** Every line of the invoices `list` finds, with the invoice's values, oldest first. */
+    readonly exportLines: (
+      input: ListPurchaseInvoicesInput,
+    ) => Effect.Effect<ReadonlyArray<PurchaseInvoiceExportRow>, ValidationFailed>;
     readonly get: (id: number) => Effect.Effect<PurchaseInvoice, NotFound>;
     readonly markPosted: (
       ids: ReadonlyArray<number>,
@@ -287,14 +295,15 @@ export class PurchaseInvoices extends Context.Service<
         ) t
       `;
 
-      const list = Effect.fn("PurchaseInvoices.list")(function* (input: ListPurchaseInvoicesInput) {
+      /** The filters of `list`, on purchase invoice `pi`. */
+      const matching = (input: ListPurchaseInvoicesInput) => {
         const billing = (filter: Statement.Fragment) => sql`EXISTS (
           SELECT 1 FROM purchase_invoice_lines il
           JOIN goods_receipt_lines gl ON gl.id = il.grn_line_id
           JOIN purchase_order_lines l ON l.id = gl.po_line_id
           WHERE il.invoice_id = pi.id AND ${filter})`;
         const search = input.search?.trim();
-        const where = [
+        return sql.and([
           ...(input.supplierCode ? [sql`pi.supplier_code = ${input.supplierCode}`] : []),
           ...(input.status ? [sql`pi.status = ${input.status}`] : []),
           ...(input.invoicedFrom ? [sql`pi.invoice_date >= ${input.invoicedFrom}::date`] : []),
@@ -302,12 +311,59 @@ export class PurchaseInvoices extends Context.Service<
           ...(input.poLineId ? [billing(sql`l.id = ${input.poLineId}`)] : []),
           ...(input.poNo ? [billing(sql`l.po_no = ${input.poNo}`)] : []),
           ...(search ? [sql`pi.invoice_no ILIKE ${containsPattern(search)}`] : []),
-        ];
+        ]);
+      };
+
+      const list = Effect.fn("PurchaseInvoices.list")(function* (input: ListPurchaseInvoicesInput) {
         return yield* sql`
-          ${summarySelect} WHERE ${sql.and(where)}
+          ${summarySelect} WHERE ${matching(input)}
           ORDER BY pi.invoice_date DESC, pi.id DESC
           LIMIT ${Math.min(input.limit ?? 200, 500)} OFFSET ${input.offset ?? 0}
         `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
+      });
+
+      const exportLines = Effect.fn("PurchaseInvoices.exportLines")(function* (
+        input: ListPurchaseInvoicesInput,
+      ) {
+        const rows = yield* sql`
+          SELECT pi.id AS "invoiceId", pi.invoice_no AS "invoiceNo", pi.status,
+                 pi.supplier_code AS "supplierCode", s.name AS "supplierName",
+                 pi.invoice_date::text AS "invoiceDate", pi.due_date::text AS "dueDate",
+                 (pi.posted_at AT TIME ZONE ${sql.literal(`'${BUSINESS_TIME_ZONE}'`)})::date::text
+                   AS "postedOn",
+                 pi.posting_ref AS "postingRef", pi.internal_ref AS "internalRef",
+                 pi.currency_code AS "currencyCode", po.exchange_rate::float8 AS "exchangeRate",
+                 (row_number() OVER (
+                   PARTITION BY pi.id
+                   ORDER BY (il.grn_line_id IS NULL), g.received_on, gl.grn_no, l.line_no, il.id
+                 ))::int AS "lineNo",
+                 il.grn_line_id IS NULL AS "isCharge", gl.grn_no AS "grnNo",
+                 g.received_on::text AS "receivedOn",
+                 coalesce(g.supplier_advice_no, '') AS "supplierAdviceNo", l.po_no AS "poNo",
+                 l.line_no AS "poLineNo", coalesce(pt.part_no, '') AS "partNo",
+                 coalesce(nullif(il.description, ''), l.description, '') AS description,
+                 il.quantity::float8 AS quantity, coalesce(l.unit_code, '') AS "unitCode",
+                 il.nominal, il.receipt_value::float8 AS "receiptValue",
+                 il.value::float8 AS value,
+                 (sum(il.value) OVER (PARTITION BY pi.id))::float8 AS "invoiceTotal", pi.notes
+          FROM purchase_invoices pi
+          JOIN suppliers s ON s.code = pi.supplier_code
+          JOIN purchase_invoice_lines il ON il.invoice_id = pi.id
+          LEFT JOIN goods_receipt_lines gl ON gl.id = il.grn_line_id
+          LEFT JOIN goods_receipts g ON g.grn_no = gl.grn_no
+          LEFT JOIN purchase_order_lines l ON l.id = gl.po_line_id
+          LEFT JOIN purchase_orders po ON po.po_no = l.po_no
+          LEFT JOIN parts pt ON pt.id = l.part_id
+          WHERE ${matching(input)}
+          ORDER BY pi.invoice_date, pi.id, "lineNo"
+          LIMIT ${EXPORT_ROW_LIMIT + 1}
+        `.pipe(Effect.flatMap(decodeExport), Effect.orDie);
+        if (rows.length > EXPORT_ROW_LIMIT) {
+          return yield* new ValidationFailed({
+            message: `More than ${EXPORT_ROW_LIMIT.toLocaleString("en-CA")} lines: export a shorter date range`,
+          });
+        }
+        return rows;
       });
 
       const get = Effect.fn("PurchaseInvoices.get")(function* (id: number) {
@@ -633,6 +689,7 @@ export class PurchaseInvoices extends Context.Service<
         allocate,
         removeLine,
         list,
+        exportLines,
         get,
         markPosted,
       });

@@ -687,6 +687,7 @@
         "revokeStatusLink",
         "replaceStatusLink",
         "getOrderStatus",
+        "getOrderStatusProof",
         "countOrderStatusView"
       ],
       "screens": [
@@ -1018,12 +1019,15 @@
         "createSpecSample",
         "replySpecSample",
         "updateSpecSample",
-        "makeSpecSample"
+        "makeSpecSample",
+        "sendSpecSample",
+        "getSamplePackingSlip"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/samples.tsx"
+        "apps/web/src/routes/_staff/samples.tsx",
+        "apps/web/src/routes/_staff/samples_.$id.packing-slip.tsx"
       ],
-      "notes": "Staff request a sample and record the customer's reply from the samples list and from the Samples panel on a spec's page (the spec's samples sub-screen, PCKt001x). From the list, the item picker offers items not approved yet until staff tick Include approved items; a spec's page takes a sample at any status. Make sample raises the job that makes it, for an item at any status, and the list shows how far that job has got (docs/departures.md, \"Samples are made on a job of their own\"). Owner, 2026-12-18: issuing a sample's board looks like Board decisions' stock choice, as a sample is nearly always cut from a sheet in the building: the sheet it needs on top, then the same stock board picker on the same list (listStockBoardSheets), with Send for board decision for board not in stock.",
+      "notes": "Staff request a sample and record the customer's reply from the samples list and from the Samples panel on a spec's page (the spec's samples sub-screen, PCKt001x). From the list, the item picker offers items not approved yet until staff tick Include approved items; a spec's page takes a sample at any status. Make sample raises the job that makes it, for an item at any status, and the list shows how far that job has got (docs/departures.md, \"Samples are made on a job of their own\"). Owner, 2026-12-18: issuing a sample's board looks like Board decisions' stock choice, as a sample is nearly always cut from a sheet in the building: the sheet it needs on top, then the same stock board picker on the same list (listStockBoardSheets), with Send for board decision for board not in stock. Whoever asked for a sample is told when it is made; Mark sent records when it went, how, the tracking number and where to, and prints a packing slip; a customer's page lists its samples on a Samples tab.",
       "e2e": [
         "apps/e2e/tests/samples.spec.ts",
         "apps/e2e/tests/sample-board.spec.ts"
@@ -2133,7 +2137,7 @@
         "invoiceRegister"
       ],
       "gaps": [
-        "Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser on its own."
+        "Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser, with the shipment's signed BOL after it in one PDF when there is one."
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -2148,7 +2152,7 @@
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/order-desk.spec.ts"
       ],
-      "notes": "Issuing gives each line with no tax code the delivery address's or customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/departures.md, \"Invoices need a tax code\"). The printed invoice leaves a blank gap above a line marked `spaceBefore`: a new invoice marks its first charge after goods, and staff move, add or remove gaps with Edit while it is pending (updatePendingInvoice; docs/departures.md, \"Gaps between invoice lines\"). It also refuses an invoice held for a price dispute, or billing an order that is, and one without the PO its customer requires unless a reason is given (docs/departures.md, \"Price disputes hold the invoice\" and \"An invoice without a required PO needs a reason\")."
+      "notes": "Issuing gives each line with no tax code the delivery address's or customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/departures.md, \"Invoices need a tax code\"). The printed invoice leaves a blank gap above a line marked `spaceBefore`: a new invoice marks its first charge after goods, and staff move, add or remove gaps with Edit while it is pending (updatePendingInvoice; docs/departures.md, \"Gaps between invoice lines\"). It also refuses an invoice held for a price dispute, or billing an order that is, and one without the PO its customer requires unless a reason is given (docs/departures.md, \"Price disputes hold the invoice\" and \"An invoice without a required PO needs a reason\"). A customer can be set to need the signed BOL: its shipment invoices can't be issued until the BOL has a proof of delivery (docs/departures.md, \"An invoice can wait for the signed BOL\")."
     },
     "PCKt007": {
       "area": "finance",
@@ -2511,6 +2515,7 @@
         "removePurchaseInvoiceLine",
         "listPurchaseInvoices",
         "pagePurchaseInvoices",
+        "exportPurchaseInvoiceLines",
         "getPurchaseInvoice",
         "markPurchaseInvoicesPosted",
         "listPurchaseVariances"
@@ -2527,7 +2532,7 @@
       "e2e": [
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged). Where matching finally happens, RL One or QuickBooks Online, is open (go-live questionnaire A5). Allocating needs purchasing.edit and costs.view; marking posted needs invoices.issue. Supplier price differences lists what was billed off the PO price, and charges, by supplier, PO or job."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Export CSV gives accounting the lines as a file, and Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged). Where matching finally happens, RL One or QuickBooks Online, is open (go-live questionnaire A5). Allocating needs purchasing.edit and costs.view; marking posted needs invoices.issue. Supplier price differences lists what was billed off the PO price, and charges, by supplier, PO or job."
     },
     "SAGEpops001": {
       "area": "finance",
@@ -2544,7 +2549,7 @@
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
       "gaps": [
-        "Supplier invoices are not sent to the accounting system and have no export file: the old system's Update can write them to it (PO invoices are N/A at RL), and RL One only marks one posted once accounting has keyed it (what goes to QuickBooks Online is open, A3)."
+        "Supplier invoices are not sent to the accounting system: Export CSV on Supplier invoices downloads their lines for accounting to key or import, but the old system's Update can write them to it (PO invoices are N/A at RL), and RL One only marks one posted once accounting has keyed it (what goes to QuickBooks Online is open, A3)."
       ]
     },
     "PCKt020": {

@@ -142,6 +142,8 @@ Edge show an install button in the address bar.
   was short, damaged or refused, and anyone watching the BOL or the order. With none of those,
   everyone in Sales / CSR is told. See
   [Deliveries with a problem](../despatch-finance/deliveries-with-a-problem.md).
+- **A sample you asked for** reaches the bell when its job is completed, without watching the item.
+  See [Request a sample](../estimating/request-a-sample.md).
 - Notifications show up in an open RL One tab within a second or two, as a pop-up at the bottom
   right as well as on the bell.
 - Turned off notifications in the browser's settings? Switch them back on there, then use the

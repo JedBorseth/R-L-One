@@ -119,6 +119,14 @@ export const emailProofOfDeliveryAtom = RlOneClient.mutation("emailProofOfDelive
 export const proofOfDeliveryAtom = (despatchNo: number) =>
   RlOneClient.query("getProofOfDelivery", { despatchNo }, { ...keys, timeToLive: "1 minute" });
 
+/** The same as the customer may be sent it (no driver's photo or note), to go with an invoice. */
+export const customerProofAtom = (despatchNo: number) =>
+  RlOneClient.query(
+    "getProofOfDelivery",
+    { despatchNo, forCustomer: true },
+    { ...keys, timeToLive: "1 minute" },
+  );
+
 /** The signed receipt of a delivery record that was changed since; loaded only when opened. */
 export const pastReceiptAtom = (despatchNo: number, pastDeliveryId: number) =>
   RlOneClient.query(

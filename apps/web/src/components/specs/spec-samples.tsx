@@ -8,14 +8,14 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, qty } from "@/lib/format";
 import { specSamplesQuery } from "@/rpc/specs";
+import { useSampleActions } from "./sample-actions";
 import {
   sampleMakingColumns,
   sampleNotesColumn,
-  sampleReplyColumns,
   sampleRequestedColumns,
   sampleStatusColumn,
 } from "./sample-columns";
-import { EditSampleDialog, NewSampleDialog, SampleReplyDialog } from "./sample-dialogs";
+import { NewSampleDialog } from "./sample-dialogs";
 
 const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true, sort: (s) => s.sampleNo },
@@ -44,11 +44,8 @@ export function SpecSamples({
   readonly archived: boolean;
 }) {
   const [creating, setCreating] = useState(false);
-  const [replying, setReplying] = useState<SpecSample | null>(null);
-  const [editing, setEditing] = useState<SpecSample | null>(null);
   const { canCall } = useAccess();
-  const canReply = canCall("replySpecSample");
-  const canEdit = canCall("updateSpecSample");
+  const actions = useSampleActions();
   const atom = specSamplesQuery({ specNo });
   return (
     <Panel
@@ -68,21 +65,12 @@ export function SpecSamples({
         onOpenChange={setCreating}
         spec={{ specNo, versionNo, versions }}
       />
-      <SampleReplyDialog sample={replying} onOpenChange={(open) => !open && setReplying(null)} />
-      <EditSampleDialog sample={editing} onOpenChange={(open) => !open && setEditing(null)} />
+      {actions.dialogs}
       <QueryView atom={atom}>
         {(rows) => (
           <DataTable
             rows={rows}
-            columns={[
-              ...sampleColumns,
-              ...sampleReplyColumns(
-                rows,
-                canEdit ? setEditing : undefined,
-                canReply ? setReplying : undefined,
-                canCall("makeSpecSample"),
-              ),
-            ]}
+            columns={[...sampleColumns, ...actions.columns(rows)]}
             rowKey={(s) => s.id}
             empty="No samples."
           />

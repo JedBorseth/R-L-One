@@ -44,7 +44,7 @@ it, its groups side by side. Needs `sales.edit` (Sales / CSR, Manager, Admin).
      carrier the goods go by, from Setup → Codes; freight can be priced by it; a code retired
      since stays on the account until you choose another), **Zone** (shown once Setup → Codes
      has zones), **Email proof of delivery** (email the customer the signed proof when our driver
-     delivers; see below) and **Delivery restrictions** (40ft trailer, Short vehicle, Tail lift,
+     delivers; see below), **Signed BOL required to invoice** (see below) and **Delivery restrictions** (40ft trailer, Short vehicle, Tail lift,
      Pallet truck, 24h booking).
    - **Instructions and notes**: **Standing instructions**, what applies to every order and
      delivery (see below), and Account notes.
@@ -84,6 +84,10 @@ it, its groups side by side. Needs `sales.edit` (Sales / CSR, Manager, Admin).
   the customer is emailed the signed proof (the signature, never the photo) at the delivery
   address's contact email, else the order's contact. Short, damaged or refused deliveries are
   sent by hand from the BOL. See [Email proof of delivery](../despatch-finance/email-proof-of-delivery.md).
+- **Signed BOL required to invoice** (off until ticked): for a customer who won't pay without the
+  signed bill of lading. An invoice for a shipment to them can't be issued until its BOL has a
+  [proof of delivery](../despatch-finance/proof-of-delivery.md). It holds their invoices that are
+  still To issue too.
 - **Delivery restrictions** here are for deliveries to the billing address; each delivery
   address has its own ([Delivery addresses](delivery-addresses.md)). A trip warns when its truck
   doesn't meet a tail lift or short vehicle restriction.

@@ -16,12 +16,22 @@ const view = {
         {
           lineNo: 1,
           description: "ZZ carton",
+          customerPartNo: "ZZ-PART-1",
           quantity: 1000,
           despatchedQty: 400,
           progress: "part_shipped",
           eta: "2033-03-04",
           callOffs: [],
-          shipments: [{ date: "2033-02-20", quantity: 400 }],
+          shipments: [
+            {
+              despatchNo: 900002,
+              date: "2033-02-20",
+              quantity: 400,
+              deliveredOn: "2033-02-21",
+              receivedBy: "ZZ Receiver",
+              hasProof: true,
+            },
+          ],
         },
       ],
     },

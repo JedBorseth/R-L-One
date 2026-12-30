@@ -25,6 +25,7 @@ export const OrderStatusHandlers = OrderStatusRpcs.toLayer(
     const links = yield* StatusLinkRepo;
     return {
       getOrderStatus: ({ token }) => links.view(token),
+      getOrderStatusProof: ({ token, despatchNo }) => links.proof(token, despatchNo),
       countOrderStatusView: ({ token }) => links.countView(token),
     };
   }),

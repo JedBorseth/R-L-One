@@ -212,6 +212,7 @@ export class CustomerRepo extends Context.Service<
                freight_terms AS "freightTerms", call_ahead AS "callAhead",
                call_ahead_note AS "callAheadNote",
                email_proof_of_delivery AS "emailProofOfDelivery",
+               signed_bol_required AS "signedBolRequired",
                CASE WHEN latitude IS NULL THEN NULL
                     ELSE json_build_object('lat', latitude::float8, 'lng', longitude::float8)
                END AS location,

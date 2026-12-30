@@ -36,6 +36,15 @@ Each goes into an accounting period: the open period its date falls in, or the c
 if that period is closed. From now on a change needs an [amendment](amend-an-issued-invoice.md)
 or a [credit note](raise-a-credit-note.md).
 
+## An invoice that needs the signed BOL
+
+Some customers want the signed bill of lading with each invoice (**Signed BOL required to
+invoice** on [the customer](../sales/edit-a-customer.md)). Until the BOL has a proof of delivery,
+their invoice shows **Needs signed BOL** and can't be issued; in a batch it is left out and named.
+Upload the signed BOL on the BOL's page ([Proof of delivery](proof-of-delivery.md)), or wait for
+the driver's receipt, then issue it. **With signed BOL** on the invoice's print page puts both in
+one PDF to send ([Print invoices](print-invoices.md)).
+
 ## Post
 
 1. Key the invoices into QuickBooks.

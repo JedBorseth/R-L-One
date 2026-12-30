@@ -234,6 +234,7 @@ export const RPC_PERMISSIONS = {
   listSpecEvents: "estimating.view",
   listSpecSamples: "estimating.view",
   pageSpecSamples: "estimating.view",
+  getSamplePackingSlip: "estimating.view",
   // Documents attached to a spec: kept with it, like its samples.
   listSpecDocuments: "estimating.view",
   addSpecDocument: "estimating.edit",
@@ -242,6 +243,7 @@ export const RPC_PERMISSIONS = {
   createSpecSample: "estimating.edit",
   updateSpecSample: "estimating.edit",
   replySpecSample: "estimating.edit",
+  sendSpecSample: "estimating.edit",
   // Whoever asks for a sample raises its job, as whoever enters an order raises the order's:
   // `production.edit` is for jobs raised with no request behind them.
   makeSpecSample: "estimating.edit",
@@ -559,6 +561,7 @@ export const RPC_PERMISSIONS = {
   removePurchaseInvoiceLine: "purchasing.edit",
   listPurchaseInvoices: "purchasing.view",
   pagePurchaseInvoices: "purchasing.view",
+  exportPurchaseInvoiceLines: "purchasing.view",
   getPurchaseInvoice: "purchasing.view",
   markPurchaseInvoicesPosted: "invoices.issue",
   // Roll needs carry the quoted $ per ton, a cost.

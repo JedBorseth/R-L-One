@@ -684,6 +684,11 @@ export const loadSeed = Effect.gen(function* () {
       notes: "Plain samples for fit test",
     });
     if (random.chance(0.5)) {
+      yield* client.sendSpecSample({
+        id: sample.id,
+        sentOn: iso(addWorkingDays(requestedOn, 4)),
+        sentVia: "Courier",
+      });
       yield* client.replySpecSample({
         id: sample.id,
         status: "approved",

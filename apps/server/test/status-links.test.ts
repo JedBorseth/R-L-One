@@ -366,8 +366,15 @@ layer(
       const part = (yield* status.getOrderStatus({ token })).orders[0]!.lines[0]!;
       expect(part.progress).toBe("part_shipped");
       expect(part.despatchedQty).toBe(400);
-      expect(part.shipments.map((s) => ({ date: s.date, quantity: s.quantity }))).toEqual([
-        { date: "2033-02-20", quantity: 400 },
+      expect(part.shipments.map((s) => ({ ...s }))).toEqual([
+        {
+          despatchNo: note!.despatchNo,
+          date: "2033-02-20",
+          quantity: 400,
+          deliveredOn: null,
+          receivedBy: null,
+          hasProof: false,
+        },
       ]);
       expect(part.eta).toBe("2033-03-08");
 
@@ -379,6 +386,85 @@ layer(
       const done = (yield* status.getOrderStatus({ token })).orders[0]!.lines[0]!;
       expect(done.progress).toBe("shipped");
       expect(done.eta).toBeNull();
+    }),
+  );
+
+  it.effect("shows who signed for a BOL and opens the proof, on that order's link only", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const links = yield* RpcTest.makeClient(StatusLinkRpcs);
+      const status = yield* RpcTest.makeClient(OrderStatusRpcs);
+      const { orderNo, customerCode, line } = yield* orderFor();
+      const { token } = yield* links.createStatusLink({ orderNo });
+      const [note] = yield* rows(sql<{ despatchNo: number }>`
+        INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date)
+        VALUES (next_number('bol'), ${customerCode}, '2033-02-20')
+        RETURNING despatch_no AS "despatchNo"
+      `);
+      const despatchNo = note!.despatchNo;
+      yield* sql`
+        INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity)
+        VALUES (${despatchNo}, ${line.id}, ${line.partId}, 400)
+      `;
+      yield* sql`
+        INSERT INTO stop_deliveries (despatch_no, outcome, receiver_name, note, captured_at,
+                                     idempotency_key)
+        VALUES (${despatchNo}, 'short', 'ZZ Receiver', 'ZZ private remark',
+                '2033-02-21T18:00:00Z', ${`zz-proof-${despatchNo}`})
+      `;
+      const shipment = Effect.map(
+        status.getOrderStatus({ token }),
+        (view) => view.orders[0]!.lines[0]!.shipments[0]!,
+      );
+      expect(yield* shipment).toMatchObject({
+        deliveredOn: "2033-02-21",
+        receivedBy: "ZZ Receiver",
+        hasProof: false,
+      });
+      expect(JSON.stringify(yield* status.getOrderStatus({ token }))).not.toContain("remark");
+      // No customer's copy: nothing to open.
+      const none = yield* status.getOrderStatusProof({ token, despatchNo }).pipe(Effect.flip);
+      expect(none._tag).toBe("StatusLinkInvalid");
+
+      const picture = new Uint8Array([0xff, 0xd8, 0xff, 0x01]);
+      yield* sql`
+        INSERT INTO delivery_customer_copies (despatch_no, size_bytes, content)
+        VALUES (${despatchNo}, 4, ${picture})
+      `;
+      expect((yield* shipment).hasProof).toBe(true);
+      const proof = yield* status.getOrderStatusProof({ token, despatchNo });
+      expect([...proof.data]).toEqual([...picture]);
+
+      // Another order's link, of the same customer, doesn't open it; nor does a refused delivery.
+      const other = yield* orderFor(customerCode);
+      const forOther = yield* links.createStatusLink({ orderNo: other.orderNo });
+      const refused = yield* status
+        .getOrderStatusProof({ token: forOther.token, despatchNo })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("StatusLinkInvalid");
+      yield* sql`UPDATE stop_deliveries SET outcome = 'refused' WHERE despatch_no = ${despatchNo}`;
+      expect(yield* shipment).toMatchObject({ deliveredOn: null, receivedBy: null });
+      expect(
+        (yield* status.getOrderStatusProof({ token, despatchNo }).pipe(Effect.flip))._tag,
+      ).toBe("StatusLinkInvalid");
+    }),
+  );
+
+  it.effect("says goods we buy in are on order, with the customer's part number", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const links = yield* RpcTest.makeClient(StatusLinkRpcs);
+      const status = yield* RpcTest.makeClient(OrderStatusRpcs);
+      const { orderNo, line } = yield* orderFor();
+      const { token } = yield* links.createStatusLink({ orderNo });
+      yield* sql`
+        UPDATE spec_versions SET bought_in = true, customer_ref = 'ZZ-PART-9'
+        WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${line.partId})
+      `;
+      expect((yield* status.getOrderStatus({ token })).orders[0]!.lines[0]).toMatchObject({
+        progress: "on_order",
+        customerPartNo: "ZZ-PART-9",
+      });
     }),
   );
 
@@ -494,6 +580,7 @@ describe("order-status progress and ETA", () => {
     status: "open",
     dueOn: day("2033-03-04"),
     jobStatus: "open",
+    boughtIn: false,
     readyOn: null,
     stockOnHand: 0,
     callOffs: [],
@@ -529,6 +616,9 @@ describe("order-status progress and ETA", () => {
     expect(progress({ jobStatus: "complete" })).toBe("ready");
     expect(progress({ jobStatus: null, stockOnHand: 1000 })).toBe("ready");
     expect(progress({ stockOnHand: 999 })).toBe("in_production");
+    // Goods we buy in are never "in production": on order until enough of them are here.
+    expect(progress({ boughtIn: true, jobStatus: null, stockOnHand: 999 })).toBe("on_order");
+    expect(progress({ boughtIn: true, jobStatus: null, stockOnHand: 1000 })).toBe("ready");
     expect(progress({ despatchedQty: 1 })).toBe("part_shipped");
     expect(progress({ despatchedQty: 1000 })).toBe("shipped");
     // Closed short: shipped.

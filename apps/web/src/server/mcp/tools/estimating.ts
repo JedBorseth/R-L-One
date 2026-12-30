@@ -70,7 +70,8 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "answer with who gave it and their notes. status pending means still waiting for the " +
       "customer's answer; a pending one whose dueOn has passed is late. job is the job making it " +
       "(woNo, status, made quantity, next machine); making is to_make (pending, no job raised " +
-      "yet), being_made or made, and filters on it too. Also by specNo or customerCode.",
+      "yet), being_made, made or sent (it has gone to the customer: sentOn, sentVia, the " +
+      "tracking number in sentReference), and filters on it too. Also by specNo or customerCode.",
     defaults: { limit: PAGE },
   }),
   writeTool("replySpecSample", {
@@ -106,6 +107,17 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "history, each time it was sent and to whom, its other versions, why it was lost, and " +
       "its open follow-up task. quoteNo is the plain number listQuotes returns, not the " +
       "reference people use (ZZ1001): find it by searching listQuotes for the reference.",
+  }),
+  readTool("listQuotes", {
+    name: "listQuoteApprovals",
+    title: "List quotes waiting for approval",
+    description:
+      "Every quote submitted and waiting for an approver, whoever that is, newest first: " +
+      "customer, title, who wrote it, date and the price at each quantity. For only those the " +
+      "signed-in person may approve, pass awaitingMyApproval true. getQuote says why each needs " +
+      "approval and what was said when it was submitted (its history). Reading only: approving, " +
+      "sending back or rejecting is done in RL One, on the quote.",
+    fixed: { approvalStatus: "submitted" },
   }),
   readTool("summarizeQuotes", {
     title: "Summarize quotes",

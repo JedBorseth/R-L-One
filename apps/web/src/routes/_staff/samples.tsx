@@ -10,18 +10,14 @@ import { CustomerLink, SpecLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
+import { useSampleActions } from "@/components/specs/sample-actions";
 import {
   sampleMakingColumns,
   sampleNotesColumn,
-  sampleReplyColumns,
   sampleRequestedColumns,
   sampleStatusColumn,
 } from "@/components/specs/sample-columns";
-import {
-  EditSampleDialog,
-  NewSampleDialog,
-  SampleReplyDialog,
-} from "@/components/specs/sample-dialogs";
+import { NewSampleDialog } from "@/components/specs/sample-dialogs";
 import { sampleMakingLabel } from "@/components/specs/sample-job";
 import { formatDimensions } from "@/components/specs/spec-format";
 import { Button } from "@/components/ui/button";
@@ -88,11 +84,8 @@ function SamplesPage() {
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
   const [creating, setCreating] = useState(false);
-  const [replying, setReplying] = useState<SpecSample | null>(null);
-  const [editing, setEditing] = useState<SpecSample | null>(null);
   const { canCall } = useAccess();
-  const onEdit = canCall("updateSpecSample") ? setEditing : undefined;
-  const onReply = canCall("replySpecSample") ? setReplying : undefined;
+  const actions = useSampleActions();
 
   const list = specSamplesList({
     ...(search.status ? { status: search.status } : {}),
@@ -103,7 +96,7 @@ function SamplesPage() {
   return (
     <Page
       title="Samples"
-      description="Sample requests, the job making each, and the customer's reply."
+      description="Sample requests, the job making each, when it was sent, and the customer's reply."
       actions={
         canCall("createSpecSample") ? (
           <Button onClick={() => setCreating(true)}>
@@ -114,8 +107,7 @@ function SamplesPage() {
       }
     >
       <NewSampleDialog open={creating} onOpenChange={setCreating} />
-      <SampleReplyDialog sample={replying} onOpenChange={(open) => !open && setReplying(null)} />
-      <EditSampleDialog sample={editing} onOpenChange={(open) => !open && setEditing(null)} />
+      {actions.dialogs}
       <Section title="Sample requests">
         <div className="space-y-4">
           <FilterBar>
@@ -143,10 +135,7 @@ function SamplesPage() {
               {(rows) => (
                 <DataTable
                   rows={rows}
-                  columns={[
-                    ...sampleColumns,
-                    ...sampleReplyColumns(rows, onEdit, onReply, canCall("makeSpecSample")),
-                  ]}
+                  columns={[...sampleColumns, ...actions.columns(rows)]}
                   rowKey={(s) => s.id}
                   empty="No samples match."
                 />

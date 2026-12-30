@@ -221,7 +221,11 @@ export const SUMMARY_COLUMNS = `
            OR ho.order_no IN (SELECT hl.sales_order_no FROM invoice_lines hl
                               WHERE hl.invoice_id = i.id))
   ) ELSE '[]'::json END AS "heldOrderNos",
-  ${INVOICE_PROBLEM_JSON} AS "deliveryProblem"`;
+  ${INVOICE_PROBLEM_JSON} AS "deliveryProblem",
+  CASE WHEN i.type = 'credit_note' OR i.despatch_no IS NULL THEN NULL
+       WHEN EXISTS (SELECT 1 FROM despatch_proofs sp WHERE sp.despatch_no = i.despatch_no)
+         THEN 'kept'
+       WHEN i.status = 'pending' AND c.signed_bol_required THEN 'required' END AS "signedBol"`;
 
 export const SUMMARY_FROM = `
   invoices i

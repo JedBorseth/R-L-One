@@ -29,6 +29,7 @@ import {
 } from "@/components/customers/customer-meta";
 import { CustomerPrices } from "@/components/customers/customer-prices";
 import { CustomerQuotes } from "@/components/customers/customer-quotes";
+import { CustomerSamples } from "@/components/customers/customer-samples";
 import { CustomerSpecs } from "@/components/customers/customer-specs";
 import {
   AddressesTab,
@@ -174,6 +175,7 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
   const seeOrders = canCall("listSalesOrders");
   const seeInvoices = canCall("listInvoices");
   const seeSpecs = canCall("listSpecs");
+  const seeSamples = canCall("pageSpecSamples");
   const seePrices = canCall("listCustomerPrices");
   const seeQuotes = canCall("listQuotes");
   const quotes = useAtomValue(queryIf(seeQuotes, () => customerQuotesQuery(code)));
@@ -236,6 +238,9 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
       : []),
     ...(seeSpecs
       ? [{ value: "specs", label: "Items", content: <CustomerSpecs code={code} /> }]
+      : []),
+    ...(seeSamples
+      ? [{ value: "samples", label: "Samples", content: <CustomerSamples code={code} /> }]
       : []),
     ...(seePrices
       ? [{ value: "prices", label: "Prices", content: <CustomerPrices code={code} /> }]

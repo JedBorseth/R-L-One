@@ -991,8 +991,13 @@ export class DespatchRpcs extends RpcGroup.make(
     success: ProofOfDeliveryFile,
     error: NotFound,
   }),
+  /**
+   * `forCustomer`: the proof as the customer may be sent it, to go with an invoice. A scan is
+   * the same; our driver's receipt becomes the customer's copy (the signature, without the
+   * photo, the location or the driver's note), and `NotFound` when the phone drew none.
+   */
   Rpc.make("getProofOfDelivery", {
-    payload: { despatchNo: DespatchNo },
+    payload: { despatchNo: DespatchNo, forCustomer: Schema.optionalKey(Schema.Boolean) },
     success: ProofOfDeliveryFile,
     error: NotFound,
   }),

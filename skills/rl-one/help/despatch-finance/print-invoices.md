@@ -27,6 +27,14 @@ Needs `invoicing.view`.
    each starting a new page.
 5. Click **Print**, or **Download PDF** to keep or attach the file.
 
+## Print an invoice with its signed BOL
+
+On one invoice's print page, tick **With signed BOL**. The PDF then has the signed BOL after the
+invoice, ready to send as one file. The tick shows only when the invoice is for a shipment whose
+BOL has a [proof of delivery](proof-of-delivery.md), and for staff with `contacts.view`. A
+delivery our driver recorded goes in as the customer's copy: the signature, never the photo or the
+driver's note.
+
 ## Good to know
 
 - The print page shows the PDF itself, made in your browser, with **Print** and **Download PDF**.

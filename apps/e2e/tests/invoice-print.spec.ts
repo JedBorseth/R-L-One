@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { rpc, testCode } from "./print-helpers.ts";
+import { delivery, testDate } from "./transport-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -122,4 +123,49 @@ test("prints a credit note and several documents in one run", async ({ page, req
   expect(note).toContain("10.50");
   expect(note).toContain("168.00 CAD");
   expect(note).toContain("Total credit");
+});
+
+test("holds an invoice for the signed BOL, then prints the two as one PDF", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const { code, despatchNo } = await delivery(request, testDate(), { lat: 49.1, lng: -122.3 });
+  const taxCode = `ZZX${code.slice(-5)}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "tax_code",
+    code: taxCode,
+    description: "ZZ no tax",
+    attributes: { ratePct: 0 },
+  });
+  await rpc(request, "updateCustomer", { code, taxCode });
+  const { invoiceNo } = await rpc<{ invoiceNo: number }>(request, "getDespatch", { despatchNo });
+
+  await page.goto(`/customers/${code}?tab=details`);
+  await page.getByRole("button", { name: "Edit" }).click();
+  const sheet = page.getByRole("dialog", { name: /^Edit ZZ Print/ });
+  await sheet.getByLabel("Signed BOL required to invoice").check();
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toBeHidden();
+
+  await page.goto(`/invoices/${invoiceNo}`);
+  await expect(page.getByText(/wants the signed BOL with the invoice/)).toBeVisible();
+  await page.goto(`/invoices/${invoiceNo}/print`);
+  const alone = await downloadPdf(page);
+  await expect(page.getByRole("checkbox", { name: "With signed BOL" })).toBeHidden();
+
+  // Any PDF will do for the scan: the invoice's own.
+  await rpc(request, "uploadProofOfDelivery", {
+    despatchNo,
+    fileName: "zz-signed-bol.pdf",
+    contentType: "application/pdf",
+    data: Buffer.from(alone.bytes).toString("base64"),
+  });
+  await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
+  await page.reload();
+  await page.getByRole("checkbox", { name: "With signed BOL" }).check();
+  await expect(page).toHaveURL(/signedBol=/);
+  await expect
+    .poll(async () => (await downloadPdf(page)).pages.length, { timeout: 60_000 })
+    .toBe(alone.pages.length * 2);
 });

@@ -540,6 +540,44 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
     }),
   );
 
+  it.effect("tells whoever asked for a sample that it is made", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* makeClient;
+      const name = zz("Asker ");
+      const asker = yield* staff(name);
+      const watcher = yield* staff("ZZ Watcher");
+      const code = yield* customerOf(null);
+      const { specNo } = yield* fixtures.spec(code, { status: "pending" });
+      yield* star(client, watcher, "spec", specNo);
+      /** Asks for a sample and gives it a job, returning the job. */
+      const request = (requestedBy: string) =>
+        Effect.gen(function* () {
+          const sample = yield* client.createSpecSample({ specNo: specNo as never, requestedBy });
+          const { partId } = yield* makeOrder(client, code);
+          const [job] = yield* sql<{ woNo: number }>`
+            INSERT INTO works_orders (wo_no, part_id, quantity, due_on, spec_sample_id, status)
+            VALUES (next_number('job'), ${partId}, 5, '2027-06-20', ${sample.id}, 'in_progress')
+            RETURNING wo_no AS "woNo"
+          `;
+          return job!.woNo;
+        });
+      const finish = (woNo: number) =>
+        call(sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${woNo}`);
+
+      const mine = yield* request(name);
+      yield* finish(mine);
+      const notice = expect.stringContaining(`Sample made on job ${mine}`);
+      expect(yield* bell(client, asker)).toEqual([notice]);
+      expect(yield* bell(client, watcher)).toEqual([notice]);
+
+      // One a customer asked for names nobody here: only the item's watchers hear.
+      yield* finish(yield* request("ZZ Somebody Else"));
+      expect(yield* bell(client, asker)).toHaveLength(1);
+      expect(yield* bell(client, watcher)).toHaveLength(2);
+    }),
+  );
+
   it.effect("watches new orders of a rep's customers, only if they asked", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

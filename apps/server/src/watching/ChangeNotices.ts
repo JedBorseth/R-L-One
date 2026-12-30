@@ -9,7 +9,7 @@ import {
   type NewNotification,
   NotificationRepo,
 } from "../notifications/NotificationRepo.ts";
-import { canOpen } from "../notifications/recipients.ts";
+import { canOpen, type StaffRow, staffWhere } from "../notifications/recipients.ts";
 import { findRecords, RECORD_PAGES, type RecordRef } from "../shared/recordNames.ts";
 import { newJobNotices } from "./newJobs.ts";
 import { WatchRepo } from "./WatchRepo.ts";
@@ -70,7 +70,7 @@ const RECORD_CHANGES: { readonly [Kind in CommentKind]: Readonly<Record<string, 
 /**
  * What happens in the plant to an order someone watches, told of the order itself: one of its
  * jobs or BOLs changed (`note_order_change`, migration `20270116400000`), or goods bought for it
- * arrived (`note_goods_received`).
+ * arrived (`note_goods_received`). An item's sample made reads the same way (`sample_made_noted`).
  */
 const ORDER_CHANGES: Readonly<
   Record<string, { readonly by: CommentKind; readonly say: (key: string) => string }>
@@ -86,6 +86,7 @@ const ORDER_CHANGES: Readonly<
   despatch_cancelled: { by: "despatch", say: (key) => `BOL ${key} cancelled: it did not ship` },
   goods_received: { by: "purchaseOrder", say: (key) => `Goods arrived on PO ${key}` },
   receipt_cancelled: { by: "purchaseOrder", say: (key) => `Goods receipt cancelled on PO ${key}` },
+  sample_made: { by: "spec", say: (key) => `Sample made on job ${key}` },
 };
 
 /** Which record leads a notification about several, most telling first. */
@@ -130,6 +131,9 @@ const decodeChange = Schema.decodeUnknownEffect(
       Schema.optionalKey(Schema.String),
     ]),
   ),
+);
+const decodeRequesters = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ job: Schema.String, userId: Schema.String })),
 );
 const decodeUsers = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ userId: Schema.String })),
@@ -210,6 +214,29 @@ export class ChangeNotices extends Context.Service<
       const notifications = yield* NotificationRepo;
       const watches = yield* WatchRepo;
 
+      /** Who asked for the samples `jobs` made, by job, when they may open the item. */
+      const requestersOf = Effect.fn("ChangeNotices.requestersOf")(function* (
+        jobs: ReadonlyArray<string>,
+      ) {
+        const found = new Map<string, StaffRow>();
+        if (jobs.length === 0) return found;
+        const rows = yield* sql`
+          SELECT w.wo_no::text AS job, sa.requester_id AS "userId"
+          FROM works_orders w JOIN spec_samples sa ON sa.id = w.spec_sample_id
+          WHERE w.wo_no IN ${sql.in(jobs.map(Number))} AND sa.requester_id IS NOT NULL
+        `.pipe(Effect.flatMap(decodeRequesters));
+        if (rows.length === 0) return found;
+        const staff = yield* staffWhere(
+          sql,
+          sql`u.id IN ${sql.in([...new Set(rows.map((row) => row.userId))])}`,
+        );
+        for (const { job, userId } of rows) {
+          const person = staff.find((s) => s.id === userId);
+          if (person && canOpen("spec", person)) found.set(job, person);
+        }
+        return found;
+      });
+
       const tell = Effect.fn("ChangeNotices.tell")(function* (user: StaffUser, noted: string) {
         const lines = yield* Effect.forEach(
           noted.split("\n").filter((line) => line !== ""),
@@ -248,14 +275,22 @@ export class ChangeNotices extends Context.Service<
           const keys = mine.map((c) => c.key);
           // Most changed records have no watchers: then their names are never read.
           const watchers = yield* watches.watchersOf(kind, keys);
-          if (watchers.size === 0) continue;
+          // Whoever asked for a sample is told it is made without watching its item.
+          const requesters = yield* requestersOf(
+            mine.flatMap((c) => (c.code === "sample_made" && c.aboutKey ? [c.aboutKey] : [])),
+          );
+          if (watchers.size === 0 && requesters.size === 0) continue;
           const records = yield* findRecords(sql, kind, keys);
           for (const { key, code, about, aboutKey } of mine) {
             const record = records.get(key);
             const inPlant = about === undefined ? undefined : ORDER_CHANGES[code];
             const what = inPlant ? inPlant.say(aboutKey ?? "") : RECORD_CHANGES[kind][code];
             if (record === undefined || what === undefined) continue;
-            for (const person of watchers.get(key) ?? []) {
+            const watching = watchers.get(key) ?? [];
+            const asked = code === "sample_made" ? requesters.get(aboutKey ?? "") : undefined;
+            for (const person of asked && !watching.some((w) => w.id === asked.id)
+              ? [...watching, asked]
+              : watching) {
               if (person.id === user.id || (inPlant && !canOpen(inPlant.by, person))) continue;
               byUser.set(person.id, [
                 ...(byUser.get(person.id) ?? []),

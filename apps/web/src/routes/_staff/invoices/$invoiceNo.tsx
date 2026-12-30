@@ -17,6 +17,7 @@ import {
   shipmentFacts,
 } from "@/components/invoices/invoice-meta";
 import { InvoiceTaxWarning } from "@/components/invoices/invoice-tax-warning";
+import { SignedBolNote } from "@/components/invoices/signed-bol";
 import { CustomerLink, DespatchLink, InvoiceLink, ItemLink, OrderLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
@@ -240,6 +241,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           }
         >
           <InvoiceChecks invoice={inv} />
+          <SignedBolNote invoice={inv} />
           <InvoiceTaxWarning invoice={inv} />
           <InvoiceDeliveryWarning invoice={inv} />
           <RecordTabs

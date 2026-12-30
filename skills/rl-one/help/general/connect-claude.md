@@ -81,7 +81,8 @@ Or ask about one thing:
 | About | For example |
 | --- | --- |
 | Customers | What follow-ups do I have? When did we last talk to ZZACME, and who do I call? |
-| Quotes and samples | Which quotes are waiting for an answer? Why do we lose quotes? |
+| Quotes and samples | Which quotes are waiting for an answer? Which are waiting for approval, and why? Why do we lose quotes? |
+| Any record | Who changed the due date on order 10234, and when? What did we say about this quote in the comments? |
 | Orders and invoices | Which order lines are late? Which orders still need acknowledging? What's waiting to be invoiced? |
 | Production | Where is job 10234? Which days are over capacity? What does a machine have to run? Why did machines stand last week? |
 | Purchasing and stock | What's late from a supplier? Which jobs are short of board? What should we re-order? Where is this part? |
@@ -100,7 +101,7 @@ Or ask about one thing:
 - Move delivery dates, put order lines on a trip, make a trip or change its truck, driver and stops.
 - Tax codes and other codes, dies and plates, a supplier board price change (after a preview).
 
-Do the rest in RL One: entering or cancelling orders, raising or sending POs, receiving goods,
+Do the rest in RL One: pricing, sending or approving quotes, entering or cancelling orders, raising or sending POs, receiving goods,
 booking production or stock, shipping, issuing or crediting invoices, and anything about users.
 
 ## Disconnecting

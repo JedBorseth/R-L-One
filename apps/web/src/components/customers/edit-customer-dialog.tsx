@@ -126,6 +126,7 @@ const EditCustomerForm = Schema.Struct({
   cashAccount: Schema.Boolean,
   applyDeliveryCharge: Schema.Boolean,
   emailProofOfDelivery: Schema.Boolean,
+  signedBolRequired: Schema.Boolean,
   deliveryCode: Schema.String,
   houseAccount: Schema.Boolean,
   itemPrefix: Schema.String.pipe(
@@ -189,6 +190,10 @@ const HELP = {
   ],
   delivery: [
     ["Call ahead", "the driver phones before arriving."],
+    [
+      "Signed BOL required to invoice",
+      "a shipment's invoice can't be issued until its BOL has a proof of delivery.",
+    ],
     [
       "Delivery code",
       "the area or carrier the goods go by (Setup > Codes). Freight can be priced by it.",
@@ -337,6 +342,7 @@ function EditCustomerFields({
     cashAccount: customer.cashAccount,
     applyDeliveryCharge: customer.applyDeliveryCharge,
     emailProofOfDelivery: customer.emailProofOfDelivery,
+    signedBolRequired: customer.signedBolRequired,
     deliveryCode: customer.deliveryCode ?? NO_DELIVERY_CODE,
     houseAccount: customer.houseAccount,
     itemPrefix: customer.itemPrefix ?? "",
@@ -388,6 +394,7 @@ function EditCustomerFields({
     cashAccount: value.cashAccount,
     applyDeliveryCharge: value.applyDeliveryCharge,
     emailProofOfDelivery: value.emailProofOfDelivery,
+    signedBolRequired: value.signedBolRequired,
     deliveryCode: value.deliveryCode === NO_DELIVERY_CODE ? null : value.deliveryCode,
     ...(canSetHouse ? { houseAccount: value.houseAccount } : {}),
     itemPrefix: value.itemPrefix.trim() === "" ? null : value.itemPrefix.trim().toUpperCase(),
@@ -744,6 +751,9 @@ function EditCustomerFields({
             </div>
             <form.AppField name="emailProofOfDelivery">
               {(f) => <f.CheckboxField label="Email proof of delivery" />}
+            </form.AppField>
+            <form.AppField name="signedBolRequired">
+              {(f) => <f.CheckboxField label="Signed BOL required to invoice" />}
             </form.AppField>
             <fieldset>
               <legend className="mb-1.5 text-sm font-medium">Delivery restrictions</legend>

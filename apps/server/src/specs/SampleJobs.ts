@@ -107,6 +107,12 @@ export class SampleJobs extends Context.Service<
             yield* sql`SELECT id FROM spec_samples WHERE id = ${id} FOR UPDATE`;
             const sample = yield* specs.getSample(id);
             if (sample.job !== null) return sample;
+            if (sample.sentOn !== null) {
+              return yield* sampleState(
+                sample,
+                "The sample was already sent; request another to have one made",
+              );
+            }
             if (sample.status !== "pending") {
               return yield* sampleState(
                 sample,
