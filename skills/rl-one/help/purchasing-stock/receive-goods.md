@@ -2,7 +2,7 @@
 title: Receive goods against a purchase order
 summary: Book what arrived on a PO, including part deliveries, closing a line short, over-deliveries, damage, splitting a line over pallets, and rolls.
 screens: ["/purchasing/$poNo"]
-roles: [purchasing, manager, admin]
+roles: [purchasing, orderdesk, manager, admin]
 ---
 
 # Receive goods against a purchase order
@@ -14,8 +14,9 @@ pallets, split over as many pallets as it came on.
 ## Where
 
 The PO's page → **Receive goods** (shown while a line is still to come or complete; not on a
-cancelled PO). Needs `goods.receive` (Purchasing, Warehouse / Shipping, Manager, Admin). For one
-delivery note covering several POs, use [Receive by supplier](receive-by-supplier.md).
+cancelled PO). Needs `goods.receive` (Purchasing, Warehouse / Shipping, Manager, Admin). Order desk
+has the button only on a PO that delivers to the customer
+([below](#goods-the-supplier-sent-straight-to-the-customer)). For one delivery note covering several POs, use [Receive by supplier](receive-by-supplier.md).
 
 ## Steps
 
@@ -42,6 +43,19 @@ delivery note covering several POs, use [Receive by supplier](receive-by-supplie
 Book only what arrived. The line stays **Part received** and the rest is still expected; book
 the next delivery or collection as another receipt later. Tick **Close** only when no more is
 coming.
+
+## Goods the supplier sent straight to the customer
+
+On a PO that delivers to the customer, **Delivered straight to the customer** starts ticked. Type
+what the customer was sent and click **Book receipt**: the lines close and the supplier's invoice
+has a receipt to match, but nothing goes into stock and no pallets are asked for. Untick it if the
+goods came here after all.
+
+Order desk can record this too (`purchasing.edit`). Without `goods.receive` the tick can't come off:
+goods that came here are booked by someone who receives goods, and so is cancelling a receipt.
+
+The receipt says **Delivered to: The customer, by the supplier**. See
+[Ship direct from the supplier](../despatch-finance/ship-direct-from-supplier.md).
 
 ## Over and short
 

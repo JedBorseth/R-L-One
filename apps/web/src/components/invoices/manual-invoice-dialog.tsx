@@ -487,7 +487,7 @@ function ManualInvoiceBody({
           <form.AppField name="haulier">
             {(f) => (
               <f.TextField
-                label="Haulier"
+                label="Carrier"
                 placeholder="Optional"
                 autoComplete="off"
                 maxLength={200}

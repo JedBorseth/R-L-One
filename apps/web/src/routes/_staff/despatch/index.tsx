@@ -39,9 +39,11 @@ import {
   buildReadyRows,
   draftLabel,
   dueBucketLabels,
+  isStopped,
   type ReadyRow,
   startOfWeek,
 } from "@/components/despatch/model";
+import { ShippingStopBadges } from "@/components/despatch/shipping-stops";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, OrderLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -154,8 +156,11 @@ interface Selection {
 
 /** Why `row` cannot join the selection anchored on `anchor`, if it cannot. */
 const blockedReason = (anchor: ReadyRow | null, row: ReadyRow): string | null => {
-  // The server refuses to despatch to an account on stop; say so before anyone tries.
-  if (row.line.creditStatus === "on_stop") return "The customer is on stop: shipping is refused";
+  // The server refuses to despatch to an account on stop without a credit override; say so
+  // before anyone tries.
+  if (isStopped(row.line)) {
+    return "The customer is on stop: shipping needs a credit override";
+  }
   if (!anchor) return null;
   if (anchor.customerCode !== row.customerCode) return "One customer per BOL";
   if (anchor.line.deliveryAddressId !== row.line.deliveryAddressId) {
@@ -247,7 +252,7 @@ const readyColumns = readyHelper.columns([
   readyHelper.accessor("customerName", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
     cell: (info) => {
-      const credit = info.row.original.line.creditStatus;
+      const { creditStatus: credit, stopOverriddenBy } = info.row.original.line;
       return (
         <span className="flex items-center gap-2">
           <OneLine fill className="min-w-24 flex-1 font-medium">
@@ -267,6 +272,15 @@ const readyColumns = readyHelper.columns([
               <CreditStatusBadge status={credit} />
             </span>
           )}
+          {stopOverriddenBy != null && (
+            <span
+              className="text-muted-foreground shrink-0 text-xs"
+              title="A credit override lets one shipment through"
+            >
+              Let through{stopOverriddenBy && ` by ${stopOverriddenBy}`}
+            </span>
+          )}
+          <ShippingStopBadges rules={info.row.original.line} />
         </span>
       );
     },

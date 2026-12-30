@@ -117,6 +117,101 @@ export const CarrierDetailsInput = {
   ),
 };
 
+/**
+ * How a customer's or a ship-to's goods usually go when a carrier takes them: copied onto each
+ * new BOL that goes by carrier, so nobody types them again (docs/transport.md, "Carrier BOLs").
+ * A blank on a ship-to takes the customer's.
+ */
+export const CarrierDefaults = Schema.Struct({
+  /** The carrier it usually goes with, as the BOL names it. */
+  carrierName: Schema.String,
+  /** Who the carrier bills, with their account number, as it prints. */
+  freightBillTo: Schema.String,
+  freightClass: Schema.String,
+});
+export type CarrierDefaults = typeof CarrierDefaults.Type;
+
+/** The same fields, each optional, to set some of them. */
+export const CarrierDefaultsInput = {
+  carrierName: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+  freightBillTo: CarrierDetailsInput.freightBillTo,
+  freightClass: CarrierDetailsInput.freightClass,
+};
+
+/** What a new carrier BOL starts with: the ship-to's own, else the customer's. */
+export const carrierDefaultsFor = (
+  customer: CarrierDefaults | null,
+  address: CarrierDefaults | null,
+): CarrierDefaults => {
+  const pick = (key: keyof CarrierDefaults) =>
+    (address?.[key].trim() ?? "") || (customer?.[key].trim() ?? "");
+  return {
+    carrierName: pick("carrierName"),
+    freightBillTo: pick("freightBillTo"),
+    freightClass: pick("freightClass"),
+  };
+};
+
+/**
+ * What has to happen before a customer's goods leave, and what their driver should know, kept on
+ * the customer and on a ship-to (docs/transport.md, "Before it ships").
+ */
+export const ShippingRules = Schema.Struct({
+  /** Tell the customer before the goods leave: Create BOL asks whether they were told. */
+  notifyBeforeShipping: Schema.Boolean,
+  /**
+   * The customer needs the invoice before the goods leave (to clear them through customs, say):
+   * Create BOL asks whether it was sent.
+   */
+  invoiceBeforeShipping: Schema.Boolean,
+  /**
+   * For the driver alone: on the trip sheet and in driver mode, never on the BOL, which the
+   * receiver keeps, nor on the invoice. May hold a phone number.
+   */
+  driverNote: Schema.String,
+});
+export type ShippingRules = typeof ShippingRules.Type;
+
+export const DriverNoteInput = Schema.String.check(Schema.isMaxLength(500));
+
+/** The same fields, each optional, to set some of them. */
+export const ShippingRulesInput = {
+  notifyBeforeShipping: Schema.optionalKey(Schema.Boolean),
+  invoiceBeforeShipping: Schema.optionalKey(Schema.Boolean),
+  driverNote: Schema.optionalKey(DriverNoteInput),
+};
+
+/** The rules for one shipment: asked for by the customer or the ship-to; the ship-to's note wins. */
+export const shippingRulesFor = (
+  customer: ShippingRules | null,
+  address: ShippingRules | null,
+): ShippingRules => ({
+  notifyBeforeShipping:
+    (customer?.notifyBeforeShipping ?? false) || (address?.notifyBeforeShipping ?? false),
+  invoiceBeforeShipping:
+    (customer?.invoiceBeforeShipping ?? false) || (address?.invoiceBeforeShipping ?? false),
+  driverNote: (address?.driverNote.trim() ?? "") || (customer?.driverNote.trim() ?? ""),
+});
+
+/** What whoever ships says was done first, for a customer who asks for it. */
+export const ShippingAnswers = {
+  /** The customer was told the goods are leaving. */
+  customerNotified: Schema.optionalKey(Schema.Boolean),
+  /** The customer was sent the invoice. */
+  invoiceSentFirst: Schema.optionalKey(Schema.Boolean),
+};
+
+/** What still has to be done before the goods leave, in words; null when nothing does. */
+export const shippingStop = (
+  rules: Pick<ShippingRules, "notifyBeforeShipping" | "invoiceBeforeShipping">,
+  answers: { readonly customerNotified?: boolean; readonly invoiceSentFirst?: boolean },
+): string | null =>
+  rules.notifyBeforeShipping && answers.customerNotified !== true
+    ? "Tell the customer before this ships, then tick “Customer told”"
+    : rules.invoiceBeforeShipping && answers.invoiceSentFirst !== true
+      ? "Send the customer the invoice before this ships, then tick “Invoice sent”"
+      : null;
+
 /** An order's special instructions ("before 10, tail lift"), for whoever ships or drives it. */
 export const OrderInstructions = Schema.Struct({
   orderNo: Schema.Int,

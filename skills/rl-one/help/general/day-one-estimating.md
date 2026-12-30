@@ -16,8 +16,8 @@ costs, and can view every other area.
 
 The **Quoting** dashboard: "Quotes and items waiting on you, and how the pipeline looks."
 
-- **Waiting on you**: Quotes to approve, Customer requests, Items to approve, Samples pending,
-  Quotes out.
+- **Waiting on you**: Quotes to approve, Customer requests, Items to approve, Samples to make,
+  Samples to send, Samples out, Quotes out.
 - Quote figures (drafts, waiting on customer, weighted pipeline, win rate, needs my approval),
   Orders taken, Order intake, Recent orders.
 - Buttons for **Items** and **Quotes**.

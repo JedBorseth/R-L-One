@@ -28,7 +28,9 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
 | Quotes to convert | won, waiting for an item and order | Quotes, to convert | Overview, Sales, Quoting | Sales, Order desk, Quoting |
 | Quotes to approve | waiting for your approval | Quotes, approval | Overview, Sales, Quoting | Quoting |
 | Items to approve | pending or unapproved | Items, awaiting | Overview, Sales, Quoting | Sales, Order desk, Quoting |
-| Samples pending | waiting for the customer's verdict | Samples, pending | Quoting | Sales, Order desk, Quoting |
+| Samples to make | asked for, no job yet | Samples, pending and to make | Quoting | Sales, Order desk, Quoting |
+| Samples to send | made, not sent to the customer | Samples, pending and made | Quoting | Sales, Order desk, Quoting |
+| Samples out | sent, waiting for the customer's verdict | Samples, pending and sent | Quoting | Sales, Order desk, Quoting |
 | Orders to acknowledge | not sent, or changed since | Sales orders, to acknowledge | Overview, Sales | Sales, Order desk |
 | Overdue steps | steps planned before today, not done | Planning | Production | Order desk, Production |
 | Jobs with no route | on no machine's plan | Planning | Production | Order desk, Production |
@@ -48,13 +50,14 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
 | Shop floor problems | reported from the tablets, not fixed | Shop floor problems | Overview, Production, Shop floor, Purchasing | Order desk, Production, Shop floor, Purchasing |
 | Tooling to repair | dies and plates needing repair that orders need, no repair PO yet | Tooling to order, Repairs | Overview, Production, Purchasing | Order desk, Purchasing |
 | Sundry POs not sent | raised, not marked as sent | Purchase orders, open sundry POs not sent | Purchasing | Order desk, Purchasing |
-| Goods due in today | PO lines due today | PO order book, today | Purchasing | Purchasing, Warehouse |
-| PO lines overdue | due date passed, not received | PO order book, overdue | Overview, Purchasing | Order desk, Purchasing |
+| Goods due in today | PO lines expected today | Expected deliveries | Purchasing | Purchasing, Warehouse |
+| PO lines overdue | expected before today (the supplier's last date, else the due date), not received | PO chase list, overdue | Overview, Purchasing | Order desk, Purchasing |
 | Supplier follow-ups | raised at goods in, not cleared | Goods received | Purchasing | Order desk, Purchasing |
 | Board in, not issued | jobs with board waiting for them | Pallets, board to issue | Overview, Production, Shop floor | Production, Shop floor, Purchasing, Warehouse |
 | Jobs to book to stock | finished, nothing in stock yet | Production, to stock | Overview, Production, Shop floor | Production, Shop floor |
 | Lines ready to ship | open order lines with stock | Shipping | Overview, Production, Purchasing | Order desk, Production, Warehouse |
 | Trips today | planned or on the road | Trips, today | Purchasing | Order desk, Production, Warehouse |
+| Pickups waiting | ready, not collected | BOLs, pickups ready and not collected | Overview, Sales, Purchasing | Sales, Order desk, Production, Warehouse |
 | Proofs of delivery missing | shipped, not signed for | BOLs, proof missing | Overview, Purchasing | Order desk, Production, Warehouse |
 | Deliveries with a problem | short, damaged or refused, not dealt with | BOLs, delivery problem to deal with | Overview, Sales, Purchasing, Accounts | Sales, Order desk, Production, Warehouse, Accounts |
 | Orders waiting for payment | can't ship until it is recorded | Sales orders, waiting for payment | Overview, Accounts | Accounts |

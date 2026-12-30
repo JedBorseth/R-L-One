@@ -97,6 +97,9 @@ export const despatchAddressesAtom = (code: string) =>
 /** Print a despatch note blind (without RL Packaging's details), or not. */
 export const setDespatchBlindAtom = RlOneClient.mutation("setDespatchBlind");
 
+/** Fix a BOL's ship date, pallets, weights, volume or notes without cancelling it. */
+export const correctDespatchAtom = RlOneClient.mutation("correctDespatch");
+
 /** Change how a despatch goes: its delivery method, window, freight terms, call-ahead, carrier. */
 export const setDespatchDeliveryAtom = RlOneClient.mutation("setDespatchDelivery");
 
@@ -109,6 +112,9 @@ export const setReadyForPickupAtom = RlOneClient.mutation("setReadyForPickup");
 
 /** Upload (or replace) a despatch's signed proof of delivery. */
 export const uploadProofOfDeliveryAtom = RlOneClient.mutation("uploadProofOfDelivery");
+
+/** Show an uploaded proof of delivery on the customer's order-status page, or take it off. */
+export const setProofForCustomerAtom = RlOneClient.mutation("setProofForCustomer");
 
 /**
  * Email the customer's copy of a proof of delivery from orders@ now (docs/email.md, "Proof of

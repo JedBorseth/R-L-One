@@ -24,6 +24,10 @@ Setup → Company and access → **Company**. Anyone who can view setup can look
   registration number (on [Code tables](code-tables.md) → Tax codes) wins for that tax.
 - **Payment details**: **How to pay**, printed on invoices under "Remit to", after the address,
   with the due date from the customer's terms.
+- **Invoices to the United States**: **Origin** ("Product of Canada") and **Maker**
+  ("Manufactured by …"), printed on every invoice whose goods ship to a United States address
+  ([what prints](../despatch-finance/print-invoices.md#goods-for-the-united-states)). Empty, that
+  line isn't printed.
 - **Issuing stock board**: **Stock board overage (%)**, 5 unless changed. A job cut from stock
   sheets is issued this many percent more sheets than it needs, rounded up, unless whoever
   issues it chooses another percent for the job. Board bought for a job gets none. 0 issues

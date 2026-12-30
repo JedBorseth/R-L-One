@@ -123,12 +123,12 @@ test("late jobs and orders taken lead to the lists behind them", async ({ page, 
   await expect(page.getByRole("row").filter({ hasText: `${orderNo}/1` })).toBeVisible();
 });
 
-test("the At risk panel lists the jobs that are late", async ({ page, request }) => {
+test("the At risk panel lists the jobs and orders that are late", async ({ page, request }) => {
   await lateOrderToday(request);
   await openDashboard(page);
   const late = page.getByRole("table", { name: "Already late" });
-  // The most overdue first: the new job may be past the ones it shows, so any job will do.
+  // The most overdue first: the new job may be past the ones it shows, so any row will do.
   await expect(late.getByRole("link").first()).toBeVisible();
   await late.getByRole("link").first().click();
-  await expect(page).toHaveURL(/\/production\/\d+$/);
+  await expect(page).toHaveURL(/\/(production|orders)\/\d+$/);
 });

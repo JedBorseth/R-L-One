@@ -24,7 +24,9 @@ needs `prices.view`.
    to**, which print on the BOL.
 3. **Save**. RL One says "Delivery saved". Reprint the BOL if it already went out.
 
-Only this BOL changes; the customer's usual terms stay as they are. A BOL on a planned trip
+Only this BOL changes; the customer's usual terms stay as they are. A carrier, freight class or
+**Bill freight to** you type every time can be kept on the [customer](../sales/edit-a-customer.md) or
+on the [delivery address](../sales/delivery-addresses.md): new BOLs then start with it. A BOL on a planned trip
 that is moved to a carrier or pickup comes off the trip.
 
 ## Change freight

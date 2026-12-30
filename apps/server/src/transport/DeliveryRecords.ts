@@ -79,6 +79,13 @@ const decodeStanding = Schema.decodeUnknownEffect(Schema.Array(Standing));
 /** The file name a receipt from driver mode is stored under; a later receipt replaces it. */
 export const receiptName = (despatchNo: number) => `delivery-${despatchNo}.jpg`;
 
+/**
+ * Proof `alias` is our driver's own receipt, not a file staff uploaded. It holds the photo and
+ * the driver's note, so the customer never sees it: they get `delivery_customer_copies`.
+ */
+export const IS_DRIVERS_RECEIPT = (alias: string) =>
+  `${alias}.file_name = 'delivery-' || ${alias}.despatch_no || '.jpg'`;
+
 /** A delivery someone signed for. `tripNo` is null for one that went on no trip of ours. */
 export interface SignedDelivery {
   readonly despatchNo: number;

@@ -127,6 +127,9 @@ export function StopSummary({
         instructions={stop.orderInstructions}
         className="text-info-ink text-xs"
       />
+      {stop.driverNote && (
+        <p className="text-info-ink text-xs whitespace-pre-line">Driver only: {stop.driverNote}</p>
+      )}
     </div>
   );
 }

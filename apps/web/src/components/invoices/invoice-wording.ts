@@ -5,6 +5,7 @@ import type {
   InvoicePriceUnit,
   InvoiceTax,
 } from "@rl-one/domain";
+import { palletBreakdown } from "@/components/despatch/bol-copy";
 import { companyAddressLines } from "@/lib/company-address";
 import { fileNameOf, namedInFile } from "@/lib/file-name";
 import { amount, formatDate, formatInteger, formatNumber, formatRate } from "@/lib/format";
@@ -68,20 +69,41 @@ export const statusBanner = (inv: InvoiceDetail) => {
 
 /**
  * What the invoice says about the shipment and its references (SOPe002): despatch date,
- * haulier, note number, weights, volume, stillages and a credit note's own reference. Only
+ * carrier, note number, weights, volume, pallets (with what each weighs, on an invoice for goods
+ * going to the United States) and a credit note's own reference. Only
  * the facts it has.
  */
 export const shipmentFacts = (inv: InvoiceDetail): ReadonlyArray<readonly [string, string]> => {
   const facts: Array<readonly [string, string]> = [];
   if (inv.despatchedOn) facts.push(["Shipped on", formatDate(inv.despatchedOn)]);
-  if (inv.haulier) facts.push(["Haulier", inv.haulier]);
+  if (inv.haulier) facts.push(["Carrier", inv.haulier]);
   if (inv.noteNo) facts.push(["Note no.", inv.noteNo]);
   if (inv.creditRef) facts.push(["Credit ref.", inv.creditRef]);
   if (inv.grossWeight !== null) facts.push(["Gross weight", `${formatNumber(inv.grossWeight)} lb`]);
   if (inv.netWeight !== null) facts.push(["Net weight", `${formatNumber(inv.netWeight)} lb`]);
   if (inv.volume !== null) facts.push(["Volume", `${formatNumber(inv.volume)} ft³`]);
-  if (inv.stillages !== null) facts.push(["Stillages", formatInteger(inv.stillages)]);
+  if (inv.stillages !== null) facts.push(["Pallets", formatInteger(inv.stillages)]);
+  if (inv.weightPerPallet !== null) {
+    facts.push([
+      "Weight per pallet",
+      `${formatNumber(inv.weightPerPallet)} lb${inv.stillages === 1 ? "" : " average"}`,
+    ]);
+  }
   return facts;
+};
+
+/**
+ * What the whole invoice says of where its goods were made and by whom, when every line of goods
+ * says the same ("Product of Canada", "Manufactured by …"); else empty, and each line says its
+ * own (`lineRefText`).
+ */
+export const invoiceOriginMarks = (inv: InvoiceDetail): ReadonlyArray<string> => {
+  const goods = inv.lines.filter((l) => !l.isCharge && l.partId !== null);
+  const [first] = goods;
+  const said = (l: InvoiceLine) => JSON.stringify(l.originMarks);
+  return first !== undefined && goods.every((l) => said(l) === said(first))
+    ? first.originMarks
+    : [];
 };
 
 /** A tax credit's taxes and amounts: "PST 7.00". */
@@ -144,7 +166,8 @@ export const lineTaxText = (inv: InvoiceDetail, l: InvoiceLine) => {
 
 /**
  * The references a line names of its own: theirs, its PO when it differs from the invoice's,
- * its delivery reference, and our order when the invoice covers several. "" when none.
+ * its delivery reference, and our order when the invoice covers several; then how the goods sit
+ * on their pallets, and where they were made when the lines differ. "" when none.
  */
 export const lineRefText = (inv: InvoiceDetail, l: InvoiceLine) =>
   [
@@ -152,6 +175,8 @@ export const lineRefText = (inv: InvoiceDetail, l: InvoiceLine) =>
     l.customerPo && l.customerPo !== inv.customerPo && `Your PO ${l.customerPo}`,
     l.deliveryRef && `Your delivery ref ${l.deliveryRef}`,
     inv.salesOrderNo === null && l.orderNo !== null && `Our order ${l.orderNo}`,
+    l.palletGroups.length > 0 && `Pallets: ${palletBreakdown(l)}`,
+    ...(invoiceOriginMarks(inv).length > 0 ? [] : l.originMarks),
   ]
     .filter(Boolean)
     .join(" · ");

@@ -36,7 +36,7 @@ import { ReceiveButton } from "./receive-button";
  */
 export function ForkliftScreen() {
   const access = useAccess();
-  const canReceive = access.canCall("receiveGoods") && access.canCall("getPurchaseOrder");
+  const canReceive = access.can("goods.receive") && access.canCall("getPurchaseOrder");
   const today = todayIso();
   const tomorrow = addDays(today, 1);
   const atom = expectedDeliveriesAtom({ to: tomorrow as IsoDate });

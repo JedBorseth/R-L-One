@@ -1,8 +1,11 @@
 import {
+  CarrierDefaults,
   type ConfirmDraftDespatchPayload,
   type CreateDespatchPayload,
   type CreateDraftDespatchPayload,
   type CurrentUser,
+  carrierDefaultsFor,
+  DeliveryMethod,
   DespatchAddress,
   type DespatchDetail,
   DraftDespatch,
@@ -15,6 +18,8 @@ import {
   OverShipment,
   PalletGroup,
   PrintedAddress,
+  ShippingRules,
+  shippingRulesFor,
   ValidationFailed,
 } from "@rl-one/domain";
 import { quotingSettings } from "@rl-one/domain/quoting";
@@ -42,6 +47,7 @@ import {
 } from "./DespatchService.ts";
 import { fillCustomerPo } from "./fillCustomerPo.ts";
 import { notOpenMessage } from "./notOpenMessage.ts";
+import { groupedPallets, linePalletsProblem } from "./palletGroups.ts";
 
 /** A draft's summary columns over `dd` (draft_despatches) and `c` (its customer). */
 const SUMMARY_COLUMNS = `
@@ -79,6 +85,9 @@ const decodeHeads = Schema.decodeUnknownEffect(
       netWeight: Schema.NullOr(Schema.Number),
       volume: Schema.NullOr(Schema.Number),
       palletGroups: Schema.Array(PalletGroup),
+      driverNote: Schema.String,
+      notifyBeforeShipping: Schema.Boolean,
+      invoiceBeforeShipping: Schema.Boolean,
       cancelReason: Schema.String,
       closedAt: Schema.NullOr(Schema.Date),
       deliveryAddress: Schema.NullOr(DespatchAddress),
@@ -96,6 +105,7 @@ const DraftLineRow = Schema.Struct({
   callOffNamed: Schema.Boolean,
   quantity: Schema.Number,
   palletCount: Schema.NullOr(Schema.Int),
+  palletGroups: Schema.Array(PalletGroup),
   completeLine: Schema.Boolean,
   dropShip: Schema.Boolean,
 });
@@ -117,7 +127,15 @@ const OrderLineRow = Schema.Struct({
 const decodeOrderLines = Schema.decodeUnknownEffect(Schema.Array(OrderLineRow));
 
 const decodeCustomers = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ code: Schema.String, creditStatus: Schema.String })),
+  Schema.Array(
+    Schema.Struct({
+      code: Schema.String,
+      creditStatus: Schema.String,
+      deliveryMethod: DeliveryMethod,
+      ...CarrierDefaults.fields,
+      ...ShippingRules.fields,
+    }),
+  ),
 );
 const decodeAddresses = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -125,6 +143,8 @@ const decodeAddresses = Schema.decodeUnknownEffect(
       customerCode: Schema.String,
       name: Schema.String,
       alwaysBlind: Schema.Boolean,
+      ...CarrierDefaults.fields,
+      ...ShippingRules.fields,
     }),
   ),
 );
@@ -228,6 +248,11 @@ export class DraftDespatches extends Context.Service<
                  dd.carrier_details AS "carrierDetails",
                  dd.gross_weight::float8 AS "grossWeight", dd.net_weight::float8 AS "netWeight",
                  dd.volume::float8 AS volume, dd.pallet_groups AS "palletGroups",
+                 dd.driver_note AS "driverNote",
+                 (c.notify_before_shipping OR coalesce(da.notify_before_shipping, false))
+                   AS "notifyBeforeShipping",
+                 (c.invoice_before_shipping OR coalesce(da.invoice_before_shipping, false))
+                   AS "invoiceBeforeShipping",
                  dd.cancel_reason AS "cancelReason", dd.closed_at AS "closedAt",
                  CASE WHEN da.id IS NULL THEN NULL
                       ELSE json_build_object('id', da.id, 'number', da.number, 'name', da.name,
@@ -267,6 +292,7 @@ export class DraftDespatches extends Context.Service<
                  co.reference AS "callOffReference",
                  (ddl.call_off_named AND ddl.call_off_id IS NULL) AS unscheduled,
                  ddl.quantity::float8 AS quantity, ddl.pallet_count AS "palletCount",
+                 ddl.pallet_groups AS "palletGroups",
                  ddl.complete_line AS "completeLine", ddl.drop_ship AS "dropShip",
                  greatest(sol.quantity - sol.despatched_qty, 0)::float8 AS outstanding,
                  greatest(${sql.literal(BILLED_AHEAD_LEFT("sol.id"))}, 0)::float8
@@ -296,7 +322,13 @@ export class DraftDespatches extends Context.Service<
             Effect.gen(function* () {
               yield* holdNumbers(sql, "draft_despatch");
               const [customer] = yield* sql`
-                SELECT code, credit_status AS "creditStatus" FROM customers
+                SELECT code, credit_status AS "creditStatus", delivery_method AS "deliveryMethod",
+                       carrier_name AS "carrierName", freight_bill_to AS "freightBillTo",
+                       freight_class AS "freightClass",
+                       notify_before_shipping AS "notifyBeforeShipping",
+                       invoice_before_shipping AS "invoiceBeforeShipping",
+                       driver_note AS "driverNote"
+                FROM customers
                 WHERE code = ${input.customerCode}
               `.pipe(Effect.flatMap(decodeCustomers), Effect.orDie);
               if (!customer) {
@@ -353,6 +385,8 @@ export class DraftDespatches extends Context.Service<
                     overUnderPct: linePct,
                   });
                 }
+                const wrong = linePalletsProblem(`${line.orderNo}/${line.lineNo}`, request);
+                if (wrong !== null) return yield* new ValidationFailed({ message: wrong });
                 if (request.dropShip === true && line.dropShipPoNo === null) {
                   return yield* new ValidationFailed({
                     message: `Order line ${line.orderNo}/${line.lineNo} is not on a back-to-back PO delivered to the customer, so the supplier can't ship it direct`,
@@ -392,9 +426,15 @@ export class DraftDespatches extends Context.Service<
               const deliveryAddressId = input.deliveryAddressId ?? lineAddress;
               let addressName = "";
               let blind = input.blind ?? false;
+              let shipTo: (CarrierDefaults & ShippingRules) | null = null;
               if (deliveryAddressId !== null) {
                 const [address] = yield* sql`
-                  SELECT customer_code AS "customerCode", name, always_blind AS "alwaysBlind"
+                  SELECT customer_code AS "customerCode", name, always_blind AS "alwaysBlind",
+                         carrier_name AS "carrierName", freight_bill_to AS "freightBillTo",
+                         freight_class AS "freightClass",
+                         notify_before_shipping AS "notifyBeforeShipping",
+                         invoice_before_shipping AS "invoiceBeforeShipping",
+                         driver_note AS "driverNote"
                   FROM delivery_addresses
                   WHERE id = ${deliveryAddressId}
                 `.pipe(Effect.flatMap(decodeAddresses), Effect.orDie);
@@ -404,6 +444,7 @@ export class DraftDespatches extends Context.Service<
                   });
                 }
                 addressName = address.name.trim();
+                shipTo = address;
                 blind = input.blind ?? (address.alwaysBlind && addressName !== "");
               }
               if (blind && addressName === "") {
@@ -493,20 +534,32 @@ export class DraftDespatches extends Context.Service<
                   ] as const
                 ).flatMap((key) => (input[key] === undefined ? [] : [[key, input[key]]])),
               );
+              // Kept with the draft, not left for the confirm: the draft shows what the BOL will
+              // say, and a blank typed here stays blank.
+              const usual =
+                (input.deliveryMethod ?? customer.deliveryMethod) === "carrier"
+                  ? carrierDefaultsFor(customer, shipTo)
+                  : null;
+              const haulier = input.haulier?.trim() ?? usual?.carrierName ?? "";
+              const details = {
+                proNumber: input.proNumber,
+                freightBillTo: input.freightBillTo ?? usual?.freightBillTo,
+                freightClass: input.freightClass ?? usual?.freightClass,
+                declaredValue: input.declaredValue,
+              };
               const carrier = Object.fromEntries(
-                (["proNumber", "freightBillTo", "freightClass", "declaredValue"] as const).flatMap(
-                  (key) => (input[key] === undefined ? [] : [[key, input[key]]]),
-                ),
+                Object.entries(details).filter(([, value]) => value !== undefined),
               );
-              const linePallets = input.lines.flatMap((l) =>
-                l.palletCount === undefined ? [] : [l.palletCount],
-              );
+              const palletsOf = (line: (typeof input.lines)[number]) =>
+                line.palletCount ??
+                ((line.palletGroups ?? []).length > 0 ? groupedPallets(line.palletGroups!) : null);
+              const linePallets = input.lines.map(palletsOf).filter((n) => n !== null);
               // A line left blank goes on pallets nobody has counted yet, so the lines only add
               // up to the note's count when every one has its own.
               const palletCount =
                 input.palletCount ??
                 (groups.length > 0
-                  ? groups.reduce((sum, g) => sum + g.pallets, 0)
+                  ? groupedPallets(groups)
                   : linePallets.length === input.lines.length
                     ? linePallets.reduce((sum, n) => sum + n, 0)
                     : null);
@@ -518,25 +571,29 @@ export class DraftDespatches extends Context.Service<
                                               move_orders_to_address, despatch_date, narrative,
                                               haulier, blind, delivery_terms,
                                               carrier_details, gross_weight, net_weight, volume, pallet_count, pallet_groups,
-                                              trip_no, created_by)
+                                              trip_no, driver_note, created_by)
                 VALUES (${draftNo}, ${customer.code}, ${deliveryAddressId}, ${moving},
                         coalesce(${input.despatchDate ?? null}::date, current_date),
-                        ${input.narrative?.trim() ?? ""}, ${input.haulier?.trim() ?? ""},
+                        ${input.narrative?.trim() ?? ""}, ${haulier},
                         ${blind}, ${JSON.stringify(terms)}::jsonb, ${JSON.stringify(carrier)}::jsonb,
                         ${input.grossWeight ?? null}, ${input.netWeight ?? null},
                         ${input.volume ?? null}, ${palletCount},
-                        ${JSON.stringify(groups)}::jsonb, ${input.tripNo ?? null}, ${createdBy})
+                        ${JSON.stringify(groups)}::jsonb, ${input.tripNo ?? null},
+                        ${input.driverNote?.trim() ?? shippingRulesFor(customer, shipTo).driverNote},
+                        ${createdBy})
               `.pipe(Effect.orDie);
               let seq = 0;
               for (const line of input.lines) {
                 yield* sql`
                   INSERT INTO draft_despatch_lines (draft_no, seq, sales_order_line_id,
                                                     call_off_id, call_off_named, quantity,
-                                                    pallet_count, complete_line, drop_ship)
+                                                    pallet_count, complete_line, drop_ship,
+                                                    pallet_groups)
                   VALUES (${draftNo}, ${++seq}, ${line.salesOrderLineId},
                           ${line.callOffId ?? null}, ${line.callOffId !== undefined},
-                          ${line.quantity}, ${line.palletCount ?? null},
-                          ${line.completeLine ?? false}, ${line.dropShip ?? false})
+                          ${line.quantity}, ${palletsOf(line)},
+                          ${line.completeLine ?? false}, ${line.dropShip ?? false},
+                          ${JSON.stringify(line.palletGroups ?? [])}::jsonb)
                 `.pipe(Effect.orDie);
               }
               return draftNo;
@@ -594,7 +651,8 @@ export class DraftDespatches extends Context.Service<
               const draftLines = yield* sql`
                 SELECT sales_order_line_id AS "salesOrderLineId", call_off_id AS "callOffId",
                        call_off_named AS "callOffNamed", quantity::float8 AS quantity,
-                       pallet_count AS "palletCount", complete_line AS "completeLine",
+                       pallet_count AS "palletCount", pallet_groups AS "palletGroups",
+                       complete_line AS "completeLine",
                        drop_ship AS "dropShip"
                 FROM draft_despatch_lines WHERE draft_no = ${input.draftNo}
                 ORDER BY seq
@@ -613,6 +671,12 @@ export class DraftDespatches extends Context.Service<
                 )!;
                 const palletCount = line.palletCount ?? drafted.palletCount;
                 const completeLine = line.completeLine ?? drafted.completeLine;
+                // As drafted only while the quantity and pallets loaded are.
+                const palletGroups =
+                  cents(line.quantity) === cents(drafted.quantity) &&
+                  palletCount === drafted.palletCount
+                    ? drafted.palletGroups
+                    : [];
                 return {
                   salesOrderLineId: line.salesOrderLineId,
                   quantity: line.quantity,
@@ -622,6 +686,7 @@ export class DraftDespatches extends Context.Service<
                     : {}),
                   ...(drafted.callOffNamed ? { callOffId: drafted.callOffId } : {}),
                   ...(palletCount === null || palletCount === undefined ? {} : { palletCount }),
+                  ...(palletGroups.length > 0 ? { palletGroups } : {}),
                   ...(drafted.dropShip ? { dropShip: true } : {}),
                 };
               });
@@ -650,7 +715,7 @@ export class DraftDespatches extends Context.Service<
                 ...(input.despatchNo === undefined ? {} : { despatchNo: input.despatchNo }),
                 despatchDate: input.despatchDate ?? draft.despatchDate,
                 ...(draft.narrative === "" ? {} : { narrative: draft.narrative }),
-                ...(draft.haulier === "" ? {} : { haulier: draft.haulier }),
+                haulier: draft.haulier,
                 ...draft.deliveryTerms,
                 ...draft.carrierDetails,
                 blind: draft.blind,
@@ -666,6 +731,13 @@ export class DraftDespatches extends Context.Service<
                     : { palletCount }
                   : {}),
                 ...(draft.tripNo === null ? {} : { tripNo: draft.tripNo }),
+                driverNote: draft.driverNote,
+                ...(input.customerNotified === undefined
+                  ? {}
+                  : { customerNotified: input.customerNotified }),
+                ...(input.invoiceSentFirst === undefined
+                  ? {}
+                  : { invoiceSentFirst: input.invoiceSentFirst }),
                 ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
                 lines: lines as CreateDespatchPayload["lines"],
               });

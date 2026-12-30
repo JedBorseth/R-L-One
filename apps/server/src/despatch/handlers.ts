@@ -84,6 +84,7 @@ const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDeta
         deliveryInstructions: withoutContacts(d.deliveryInstructions),
         orderInstructions: instructionsWithoutContacts(d.orderInstructions),
         freightBillTo: withoutContacts(d.freightBillTo),
+        driverNote: withoutContacts(d.driverNote),
         callAheadNote: withoutContacts(d.callAheadNote),
         deliveryProblem: problemWithoutContacts(d.deliveryProblem),
         delivery: d.delivery && deliveryWithoutContacts(d.delivery),
@@ -133,6 +134,7 @@ const visibleDraft = <E, R>(effect: Effect.Effect<DraftDespatch, E, R>) =>
       },
       invoiceAddress: nameOnly(draft.invoiceAddress),
       deliveryInstructions: withoutContacts(draft.deliveryInstructions),
+      driverNote: withoutContacts(draft.driverNote),
       orderInstructions: instructionsWithoutContacts(draft.orderInstructions),
       carrierDetails: {
         ...draft.carrierDetails,
@@ -167,6 +169,7 @@ const visibleLines = <E, R>(effect: Effect.Effect<ReadonlyArray<DespatchableLine
         ? {}
         : {
             creditStatus: null,
+            stopOverriddenBy: null,
             deliveryAddressCity: l.deliveryAddressCity === null ? null : "",
             city: "",
             postcode: "",
@@ -227,6 +230,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
       pageDespatches: (input) => onRows(despatches.page(input), visibleAll),
       getDespatch: ({ despatchNo }) => visible(despatches.get(despatchNo)),
       setDespatchBlind: ({ despatchNo, blind }) => visible(despatches.setBlind(despatchNo, blind)),
+      correctDespatch: (input) => visible(despatches.correct(input)),
       setDespatchDelivery: (input) => visible(despatches.setDelivery(input)),
       setDespatchFreight: ({ despatchNo, freight }) =>
         visible(despatches.setFreight(despatchNo, freight)),
@@ -235,6 +239,8 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
       setReadyForPickup: ({ despatchNo, ready }) =>
         visible(followUps.setReady(despatchNo, ready).pipe(Effect.andThen(found(despatchNo)))),
       uploadProofOfDelivery: (input) => proofs.upload(input),
+      setProofForCustomer: ({ despatchNo, customerMaySee }) =>
+        proofs.setForCustomer(despatchNo, customerMaySee),
       /** The despatch with the record of the email just sent or tried (docs/email.md). */
       emailProofOfDelivery: ({ despatchNo }) =>
         Effect.gen(function* () {

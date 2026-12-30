@@ -18,6 +18,7 @@ import {
   PRESS_PER_ORDER_SHEET,
   TWO_SHEETS,
 } from "../production/rows.ts";
+import { EXPECTED_ON } from "../purchasing/expectedOn.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 
 /**
@@ -131,11 +132,11 @@ export class StockOnOrderRepo extends Context.Service<
         // lines listed.
         const [row] = yield* sql`
           WITH x AS MATERIALIZED (
-            SELECT l.id, l.po_no, l.line_no, l.part_id, l.due_on, w.wo_no, w.status,
+            SELECT l.id, l.po_no, l.line_no, l.part_id, ex.due_on, w.wo_no, w.status,
                    wt.waiting, st.machine_code, st.planned_on,
                    wt.waiting AND st.planned_on IS NOT NULL
-                     AND (l.due_on IS NULL OR st.planned_on < l.due_on
-                          OR (l.due_on < ${asOf}::date AND st.planned_on <= ${asOf}::date))
+                     AND (ex.due_on IS NULL OR st.planned_on < ex.due_on
+                          OR (ex.due_on < ${asOf}::date AND st.planned_on <= ${asOf}::date))
                      AS runs_before
             FROM purchase_order_lines l
             JOIN purchase_orders po ON po.po_no = l.po_no
@@ -149,6 +150,7 @@ export class StockOnOrderRepo extends Context.Service<
             LEFT JOIN spec_versions v ON v.id = jp.spec_version_id
             ${sql.literal(NEED_JOINS)}
             CROSS JOIN LATERAL (SELECT ${sql.literal(WAITING)} AS waiting) wt
+            CROSS JOIN LATERAL (SELECT ${sql.literal(EXPECTED_ON("l"))} AS due_on) ex
             LEFT JOIN LATERAL (
               SELECT o.machine_code, o.planned_on FROM job_operations o
               WHERE o.wo_no = w.wo_no AND w.status IN ('open', 'in_progress')

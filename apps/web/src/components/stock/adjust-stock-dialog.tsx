@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { isSharedStock } from "@rl-one/domain";
+import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -118,6 +119,7 @@ function AdjustStockFormBody({
   readonly onDone: () => void;
 }) {
   const showCosts = useAccess().can("costs.view");
+  const navigate = useNavigate();
   const adjust = useAtomSet(adjustStockAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -177,6 +179,19 @@ function AdjustStockFormBody({
       const verb = value.direction === "add" ? "Added" : "Removed";
       toast.success(`${verb} ${formatNumber(quantity)} ${target ? `× ${target.partNo}` : ""}`, {
         description: `Pallet #${exit.value.id} now holds ${formatNumber(exit.value.quantity)}.`,
+        // Its tag still says the old count, or it has none yet.
+        ...(exit.value.partKind !== "board" && exit.value.quantity > 0
+          ? {
+              action: {
+                label: "Load tag",
+                onClick: () =>
+                  void navigate({
+                    to: "/stock/load-tags",
+                    search: { pallets: String(exit.value.id) },
+                  }),
+              },
+            }
+          : {}),
       });
       onDone();
     } else {

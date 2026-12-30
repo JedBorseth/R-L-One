@@ -31,6 +31,11 @@ import { describeCustomerError, failureOf } from "./customer-meta";
  * A customer's standing instructions are its `deliveryInstructions`: what holds for every
  * order and delivery, printed on every BOL and shown on its orders and to the driver.
  */
+/** A note only the driver sees: the trip sheet and the driver's screen, never the BOL. */
+export const DRIVER_NOTE_HINT =
+  "On the trip sheet and the driver's screen, and copied to each new BOL. Never printed on the BOL, so the receiver doesn't see it.";
+export const DRIVER_NOTE_PLACEHOLDER = "e.g. Back in on the left, watch the low wire";
+
 export const STANDING_INSTRUCTIONS_HINT =
   "Apply to every order and delivery: shown on the customer's orders, printed on every BOL and shown to the driver. Something for one item only (overhang, pallet quantity, straps) goes on the item's Packing.";
 

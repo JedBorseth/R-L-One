@@ -25,7 +25,8 @@ dates, which stay as you switch.
 (Confirmed or Cancelled) and Proof of delivery. **Search** finds part of a BOL, invoice,
 customer PO or carrier's PRO number, or a customer's code or name. Also filters by **Status** and **Proof of delivery: Missing**, for
 confirmed BOLs with no signed proof yet, and **Delivery problem: To deal with**, for
-[deliveries that went wrong](deliveries-with-a-problem.md), which adds a **Problem** column. More
+[deliveries that went wrong](deliveries-with-a-problem.md), which adds a **Problem** column, and **Customer pickup: Ready, not collected**, for
+[pickups still waiting](customer-pickup.md), which adds a **Waiting** column. More
 rows load as you scroll. Click a row to open
 [its page](bol-page.md).
 

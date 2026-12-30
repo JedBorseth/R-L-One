@@ -13,6 +13,7 @@ import {
   OrderStatusShipment,
   OrderStatusView,
   PositiveInt,
+  ProofContentType,
   SalesOrderStatus,
   StatusLink,
   StatusLinkCreated,
@@ -32,6 +33,7 @@ import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { IS_DRIVERS_RECEIPT } from "../transport/DeliveryRecords.ts";
 import { describeLine, latest, plannedReadyOn } from "./progress.ts";
 import { hashToken, isTokenShaped, newToken, TOKEN_HINT_LENGTH } from "./token.ts";
 
@@ -131,6 +133,7 @@ const OrderRow = Schema.Struct({
 const decodeProof = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
+      contentType: ProofContentType,
       storageKey: Schema.NullOr(Schema.String),
       content: Schema.NullOr(Schema.Uint8Array),
     }),
@@ -151,6 +154,12 @@ const BOUGHT_IN = `(coalesce(v.bought_in, false)
 
 /** Our driver's record `sd` says the customer took the goods: all, short or damaged. */
 const TAKEN = "sd.outcome <> 'refused'";
+
+/**
+ * Uploaded proof `sp` may be opened by the customer: staff said so, and it is not our driver's
+ * own receipt, which has the photo and the driver's note.
+ */
+const SHOWN_SCAN = `sp.customer_may_see AND NOT (${IS_DRIVERS_RECEIPT("sp")})`;
 
 /**
  * The order-status page's query: each order's lines that are not cancelled, with what the
@@ -191,8 +200,15 @@ const linesJson = jsonRows(
                     (sd.captured_at AT TIME ZONE '${BUSINESS_TIME_ZONE}')::date::text
                       AS "deliveredOn",
                     sd.receiver_name AS "receivedBy",
-                    EXISTS (SELECT 1 FROM delivery_customer_copies cc
-                            WHERE cc.despatch_no = sd.despatch_no) AS "hasProof"
+                    (EXISTS (SELECT 1 FROM delivery_customer_copies cc
+                             WHERE cc.despatch_no = sd.despatch_no)
+                     OR EXISTS (SELECT 1 FROM despatch_proofs sp
+                                WHERE sp.despatch_no = dn.despatch_no AND ${SHOWN_SCAN}))
+                      AS "hasProof",
+                    CASE WHEN dn.delivery_method = 'carrier' THEN dn.haulier ELSE '' END
+                      AS carrier,
+                    CASE WHEN dn.delivery_method = 'carrier' THEN dn.pro_number ELSE '' END
+                      AS "proNumber"
              FROM despatch_lines dl
              JOIN despatch_notes dn ON dn.despatch_no = dl.despatch_no
              LEFT JOIN stop_deliveries sd ON sd.despatch_no = dn.despatch_no AND ${TAKEN}
@@ -422,19 +438,32 @@ export class StatusLinkRepo extends Context.Service<
         despatchNo: number,
       ) {
         const { where } = yield* grantOf(token);
+        // Our driver's delivery comes first: the customer's copy of it, never the receipt kept
+        // for staff. A scan is only read when staff let the customer see it.
         const [file] = yield* sql`
-          SELECT cc.storage_key AS "storageKey", cc.content
-          FROM delivery_customer_copies cc
-          JOIN stop_deliveries sd ON sd.despatch_no = cc.despatch_no AND ${sql.literal(TAKEN)}
-          JOIN despatch_notes dn ON dn.despatch_no = cc.despatch_no AND dn.status = 'confirmed'
-          WHERE cc.despatch_no = ${despatchNo} AND EXISTS (
+          SELECT f."contentType", f."storageKey", f.content
+          FROM (
+            SELECT 1 AS place, cc.despatch_no, 'image/jpeg' AS "contentType",
+                   cc.storage_key AS "storageKey", cc.content
+            FROM delivery_customer_copies cc
+            JOIN stop_deliveries sd ON sd.despatch_no = cc.despatch_no AND ${sql.literal(TAKEN)}
+            UNION ALL
+            SELECT 2, sp.despatch_no, sp.content_type, sp.storage_key, sp.content
+            FROM despatch_proofs sp WHERE ${sql.literal(SHOWN_SCAN)}
+          ) f
+          JOIN despatch_notes dn ON dn.despatch_no = f.despatch_no AND dn.status = 'confirmed'
+          WHERE f.despatch_no = ${despatchNo} AND EXISTS (
             SELECT 1 FROM despatch_lines dl
             JOIN sales_order_lines l ON l.id = dl.sales_order_line_id
             JOIN sales_orders so ON so.order_no = l.order_no
-            WHERE dl.despatch_no = cc.despatch_no AND l.status <> 'cancelled' AND ${where})
+            WHERE dl.despatch_no = f.despatch_no AND l.status <> 'cancelled' AND ${where})
+          ORDER BY f.place
+          LIMIT 1
         `.pipe(Effect.flatMap(decodeProof), Effect.orDie);
         const data = file ? yield* readBytes(file) : undefined;
-        return data ? new OrderStatusProof({ data }) : yield* invalid;
+        return file && data
+          ? new OrderStatusProof({ contentType: file.contentType, data })
+          : yield* invalid;
       });
 
       const view = Effect.fn("StatusLinkRepo.view")(function* (token: string) {

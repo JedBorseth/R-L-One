@@ -22,7 +22,7 @@ Delivery and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
    else at today's US$ selling divisor
    ([Orders in US dollars](../sales/orders-in-us-dollars.md)).
 2. **Invoice date**, **Customer PO** (optional), **Our order no.** (optional; see
-   [Invoice from an open order](#invoice-from-an-open-order)), **Haulier** and **Delivery note
+   [Invoice from an open order](#invoice-from-an-open-order)), **Carrier** and **Delivery note
    no.** (optional).
 3. **Delivered to**: Account address or a delivery address. It shows once the customer has a
    delivery address; until then the invoice goes to the account address. Tax follows

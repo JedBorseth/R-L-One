@@ -94,6 +94,7 @@ const line = (n: number, o: Partial<Mutable<Line>> = {}): Line =>
       { palletId: 88011 + n * 2, quantity: 1000 + n * 125 },
     ],
     palletCount: null,
+    palletGroups: [],
     dropShip: false,
     ...o,
   }) as unknown as Line;
@@ -195,7 +196,13 @@ export const standardBol = despatch({
       callOff: { id: 1, seq: 3, dueOn: "2026-12-29", reference: "WK52" },
     } as Partial<Mutable<Line>>),
     line(1, { shippedBefore: 1500, toFollow: 750, deliveryRef: "ZZ-DOCK-8841" }),
-    line(2, { palletCount: 3 }),
+    line(2, {
+      palletCount: 3,
+      palletGroups: [
+        { pallets: 2, quantity: 1000 },
+        { pallets: 1, quantity: 500 },
+      ],
+    }),
     line(3, { pallets: [], palletCount: 1, customerPo: "" }),
   ],
 });
@@ -388,6 +395,7 @@ const draftLine = (n: number, o: Partial<Mutable<DraftLine>> = {}): DraftLine =>
     unscheduled: false,
     quantity: 2000 + n * 250,
     palletCount: n % 3 === 2 ? null : 2,
+    palletGroups: [],
     completeLine: true,
     dropShip: false,
     deliveryRef: "",
@@ -425,6 +433,9 @@ const draft = (o: Partial<Mutable<DraftDespatch>>): DraftDespatch => {
     netWeight: null,
     volume: null,
     palletGroups: [],
+    driverNote: "",
+    notifyBeforeShipping: false,
+    invoiceBeforeShipping: false,
     cancelReason: "",
     closedAt: null,
     deliveryAddress: null,

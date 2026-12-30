@@ -51,6 +51,8 @@ all of it.
 
 ## Good to know
 
+- The dashboard counts pending samples in three queues: **Samples to make**, **Samples to send**
+  (made, not gone yet) and **Samples out** (with the customer).
 - **Making** and **Status** are separate. Production looks at **Making: To make** for samples
   nobody has started; a sample can be **Made** and still **Pending**, waiting for the customer.
 - A pending request from before **Make sample** existed shows as **To make** until it is answered,

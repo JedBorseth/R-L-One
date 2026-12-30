@@ -142,6 +142,7 @@ function PreferencesForm({
   const save = useAtomSet(setStaffPreferencesMutation, { mode: "promiseExit" });
   const [location, setLocation] = useState(preferences.defaultLocationCode ?? "");
   const [rep, setRep] = useState(preferences.repCode ?? "");
+  const [orderDesk, setOrderDesk] = useState(preferences.orderDesk);
   const [printImmediately, setPrintImmediately] = useState(preferences.printImmediately);
   const [pageSize, setPageSize] = useState<ListPageSize | null>(preferences.listPageSize);
   const [restricted, setRestricted] = useState(preferences.accessHours !== null);
@@ -163,6 +164,7 @@ function PreferencesForm({
         userId: member.id,
         defaultLocationCode: location === "" ? null : location,
         repCode: rep === "" ? null : rep,
+        orderDesk,
         printImmediately,
         listPageSize: pageSize,
         accessHours: restricted ? { from, until } : null,
@@ -225,6 +227,21 @@ function PreferencesForm({
             longest lists (orders, customers, items) always load 100.
           </p>
         </div>
+      </div>
+      <div className="flex items-start gap-3">
+        <Checkbox
+          id="pref-order-desk"
+          className="mt-0.5"
+          checked={orderDesk}
+          onCheckedChange={(next) => setOrderDesk(next === true)}
+        />
+        <label htmlFor="pref-order-desk" className="grid cursor-pointer gap-0.5">
+          <span className="text-sm font-medium">Order desk</span>
+          <span className="text-muted-foreground text-xs">
+            Told of every customer request they can answer, and of delivery problems nobody else is
+            told of, whatever their roles.
+          </span>
+        </label>
       </div>
       <div className="flex items-start gap-3">
         <Checkbox

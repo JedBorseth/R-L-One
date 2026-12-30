@@ -92,6 +92,8 @@ only).
 
 - **Date** is the day it happened, today unless you change it, never ahead. The stock value at a date
   goes by it, so stock used in December and keyed in January still counts in December.
+- After a pallet's count changes (not board), the message offers **Load tag** to print its new tag
+  ([Print load tags](load-tags.md)).
 - The reason is typed, not picked from a list; it must say why (at least a few words).
 - Damaged goods recorded at goods in stay in stock until you adjust them out (or
   [return them](return-goods-to-supplier.md)).

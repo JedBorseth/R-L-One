@@ -41,6 +41,10 @@ export const partMovementsAtom = (partId: number, limit = 30) =>
 /** Customers, to show names next to account codes: the customer list's own atom, shared. */
 export { customerListAtom as stockCustomersAtom } from "@/rpc/customers";
 
+/** What the load tags of these pallets say. */
+export const loadTagsAtom = (palletIds: ReadonlyArray<number>) =>
+  RlOneClient.query("listLoadTags", { palletIds: [...palletIds] }, keys);
+
 /** Reason codes and locations for the adjustment form. */
 export const reasonCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "reason" });
 export const locationCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "location" });

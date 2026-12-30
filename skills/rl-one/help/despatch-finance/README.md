@@ -119,7 +119,7 @@ Setup and reports:
 - **Call-off**: an order line delivered in dated instalments; each ships on its own.
 - **Delivery terms**: method (Our truck, Carrier, Customer pickup), window, freight terms
   (Prepaid, Collect, Third party) and call ahead. Copied from the customer onto each BOL.
-- **Haulier / carrier**: the freight company, when a carrier takes it.
+- **Carrier**: the freight company, when a carrier takes it.
 - **Blind BOL**: a packing slip with no RL Packaging name, logo or address.
 - **Drop-ship / direct**: a back-to-back line the supplier ships straight to the customer.
 - **Trip** (RT-101…): one run of a truck, with a driver and stops. **Planned**, **Out** or **Done**.

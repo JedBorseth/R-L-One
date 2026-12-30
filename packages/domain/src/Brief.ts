@@ -14,7 +14,7 @@ import { PurchaseOrderCategory } from "./Purchasing.ts";
 /**
  * The operations brief: what needs attention on a day, worked out on the server with the
  * screens' own rules, so everyone who asks (on screen or through Claude) gets one answer. It
- * carries no money and no contact details.
+ * carries no money, and no contact details but whom to tell of a moved date (`BriefMovedLine`).
  */
 
 /** The most rows a list in the brief holds; its `count` counts them all. */
@@ -127,14 +127,67 @@ export const BriefFinishingLate = Schema.Struct({
 });
 export type BriefFinishingLate = typeof BriefFinishingLate.Type;
 
-/** An open or in-progress job due later than we first promised. */
-export const BriefMovedJob = Schema.Struct({
-  ...JobFields,
+/**
+ * An open order line nobody is making, past its due date or bought in for after it: bought
+ * goods, stock, or made and not shipped yet. Its next delivery decides, a call-off's or its own.
+ */
+export const BriefLateLine = Schema.Struct({
+  orderNo: Schema.Int,
+  lineNo: Schema.Int,
+  salesOrderLineId: RowId,
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  customerPo: Schema.String,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** Still to ship of the whole line. */
+  outstanding: Schema.Number,
+  /** Its next delivery's date. */
+  dueOn: IsoDate,
+  rush: Schema.Boolean,
+  /** As on a job: the line a new date would move; null with call-offs. */
+  movableLineId: Schema.NullOr(RowId),
+  /** Days past due on `asOf` when overdue; else the days after due its goods are expected. */
+  daysLate: Schema.Int,
+  /** The PO still to bring its goods, and the last day one is expected; null with none. */
+  poNo: Schema.NullOr(Schema.Int),
+  expectedOn: Schema.NullOr(IsoDate),
+  /** Its job, made and not shipped yet; null for goods we don't make. */
+  madeWoNo: Schema.NullOr(Schema.Int),
+});
+export type BriefLateLine = typeof BriefLateLine.Type;
+
+/** An open order line, or a call-off of one still to ship, due later than we first promised. */
+export const BriefMovedLine = Schema.Struct({
+  orderNo: Schema.Int,
+  lineNo: Schema.Int,
+  salesOrderLineId: RowId,
+  /** The call-off that moved; null for the line's own date. */
+  callOffSeq: Schema.NullOr(Schema.Int),
+  /** The job making it; null for goods bought in or shipped from stock. */
+  woNo: Schema.NullOr(Schema.Int),
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  customerPo: Schema.String,
+  partNo: Schema.String,
+  description: Schema.String,
   dateMove: OrderDateMove,
   /** Days from the day first promised to the day it is due now. */
   daysPastPromise: Schema.Int,
+  /**
+   * Who ordered it, to tell them: "" when the order names nobody. The phone and email are "" too
+   * for staff without `contacts.view`.
+   */
+  contactName: Schema.String,
+  contactPhone: Schema.String,
+  contactEmail: Schema.String,
+  /** What happens next, "" when nobody has said, and whose job it is (`setLateOrderStep`). */
+  nextStep: Schema.String,
+  owner: Schema.NullOr(Schema.String),
+  /** The owner's name; null when nobody of that email has signed in. */
+  ownerName: Schema.NullOr(Schema.String),
 });
-export type BriefMovedJob = typeof BriefMovedJob.Type;
+export type BriefMovedLine = typeof BriefMovedLine.Type;
 
 /**
  * A machine on a day with more work planned than it has hours, as the planning board's row
@@ -289,8 +342,20 @@ export const JobsAtRisk = Schema.Struct({
   willBeLate: BriefList(BriefFinishingLate),
   /** Due before `asOf`. Most days late first. */
   overdue: BriefList(BriefOverdueJob),
-  /** Due later than we first promised, on whatever date they are due now. Soonest due first. */
-  moved: Schema.optionalKey(BriefList(BriefMovedJob)),
+  /** The same two lists of open order lines with no job being made: `BriefLateLine`. */
+  willBeLateLines: Schema.optionalKey(BriefList(BriefLateLine)),
+  overdueLines: Schema.optionalKey(BriefList(BriefLateLine)),
+  /**
+   * Open order lines and call-offs due later than we first promised, made here or not, on
+   * whatever date they are due now. Those whose customer isn't told yet first, then soonest due.
+   */
+  moved: Schema.optionalKey(
+    Schema.Struct({
+      ...BriefList(BriefMovedLine).fields,
+      /** How many of them the customer hasn't been told of. */
+      untold: Schema.Int,
+    }),
+  ),
 });
 export type JobsAtRisk = typeof JobsAtRisk.Type;
 

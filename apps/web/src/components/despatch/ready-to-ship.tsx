@@ -9,7 +9,7 @@ import { useAccess } from "@/lib/access";
 import { formatInteger, todayIso } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
 import { orderDespatchableLinesAtom } from "@/rpc/orders";
-import { buildReadyRows, draftLabel } from "./model";
+import { buildReadyRows, draftLabel, isStopped } from "./model";
 
 /** What an order could ship now. */
 export interface ReadyToShip {
@@ -17,7 +17,7 @@ export interface ReadyToShip {
   /** Order lines with something to ship. */
   readonly lines: number;
   readonly quantity: number;
-  /** The account is on stop, so shipping is refused. */
+  /** The account is on stop with no credit override, so shipping is refused. */
   readonly onStop: boolean;
   /** The customer pays for the order before it ships, and no payment is recorded. */
   readonly unpaid: boolean;
@@ -47,7 +47,7 @@ export const readyToShip = (
     orderNo,
     lines: byLine.size,
     quantity: [...byLine.values()].reduce((sum, quantity) => sum + quantity, 0),
-    onStop: lines.some((line) => line.creditStatus === "on_stop"),
+    onStop: lines.some(isStopped),
     unpaid: lines.some((line) => line.prepaymentDue),
     draftNo: drafts.size === 1 ? (draftNo ?? null) : null,
   };

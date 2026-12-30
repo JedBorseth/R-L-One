@@ -19,9 +19,12 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { boardLineItemNo } from "./boardLineItem.ts";
+import { EXPECTED_ON } from "./expectedOn.ts";
 
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(ExpectedDelivery));
 const decodeChanges = Schema.decodeUnknownEffect(Schema.Array(ExpectedDeliveryChange));
+const LateGoods = Schema.Struct({ id: Schema.Int, orderNo: Schema.Int, poNo: Schema.Int });
+const decodeLate = Schema.decodeUnknownEffect(Schema.Array(LateGoods));
 const decodeStates = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, status: Schema.String })),
 );
@@ -42,6 +45,9 @@ export interface ListInput {
   /** These lines only (what a write returns). */
   readonly ids?: ReadonlyArray<number>;
 }
+
+/** Drop-shipped to a customer: it never comes here, so the screen leaves it out. */
+const COMES_HERE = `po.deliver_to <> 'customer'`;
 
 /**
  * The collection trip that fetches PO line `l` (our pickups): the one still to collect it,
@@ -197,8 +203,9 @@ export class ExpectedDeliveries extends Context.Service<
               LIMIT 1
             ) ch ON true
             WHERE ${sql.literal(STILL_TO_COME)}
-              -- Drop-shipped to a customer: it never comes here.
-              AND po.deliver_to <> 'customer'
+              -- Lines asked for by name come either way: a supplier's new date for goods going
+              -- straight to the customer is set from the PO chase list.
+              AND ${input.ids ? sql`true` : sql.literal(COMES_HERE)}
           ) x
           WHERE ${sql.and(where)}
           ORDER BY x."etaOn" NULLS LAST,
@@ -234,6 +241,38 @@ export class ExpectedDeliveries extends Context.Service<
           }
         });
 
+      /**
+       * Of lines `ids`, those bought for an order that a move to `etaOn` makes later than before
+       * and later than the order is due.
+       */
+      const newlyLate = (ids: ReadonlyArray<number>, etaOn: IsoDate) =>
+        sql`
+          SELECT l.id, so.order_no AS "orderNo", l.po_no AS "poNo"
+          FROM purchase_order_lines l
+          JOIN purchase_orders po ON po.po_no = l.po_no
+          LEFT JOIN works_orders w ON w.wo_no = l.works_order_no
+          LEFT JOIN sales_order_lines sol ON sol.id = coalesce(
+            l.sales_order_line_id, job_line_id(w.sales_order_line_id, w.split_from_wo_no))
+          JOIN sales_orders so ON so.order_no = coalesce(sol.order_no, po.sales_order_no)
+          WHERE l.id IN ${sql.in([...ids])} AND so.status = 'open'
+            AND ${sql.literal(EXPECTED_ON("l"))} IS DISTINCT FROM ${etaOn}::date
+            AND coalesce(${sql.literal(EXPECTED_ON("l"))} < ${etaOn}::date, true)
+            AND ${etaOn}::date > coalesce(sol.due_on, (
+              SELECT min(ol.due_on) FROM sales_order_lines ol
+              WHERE ol.order_no = so.order_no AND ol.status = 'open'))
+        `.pipe(Effect.flatMap(decodeLate), Effect.orDie);
+
+      /** Tells whoever watches the orders that goods for them come after the orders are due. */
+      const tellOfLateGoods = (late: ReadonlyArray<typeof LateGoods.Type>) =>
+        Effect.forEach(
+          new Map(late.map((l) => [`${l.orderNo} ${l.poNo}`, l])).values(),
+          (l) =>
+            sql`SELECT note_order_change(${l.orderNo}::int, 'goods_late', 'purchaseOrder', ${String(l.poNo)})`.pipe(
+              Effect.orDie,
+            ),
+          { discard: true },
+        );
+
       const setEta = Effect.fn("ExpectedDeliveries.setEta")(function* (input: {
         readonly poLineIds: ReadonlyArray<number>;
         readonly etaOn: IsoDate;
@@ -247,6 +286,7 @@ export class ExpectedDeliveries extends Context.Service<
         const confirmed = input.confirmed ?? null;
         yield* Effect.gen(function* () {
           yield* lockStillToCome(ids);
+          const late = yield* newlyLate(ids, input.etaOn);
           // What each line was expected on before (the ETA set, else its trip day, else its
           // due date), recorded with the change, then the new ETA.
           yield* sql`
@@ -277,6 +317,7 @@ export class ExpectedDeliveries extends Context.Service<
               confirmed = EXCLUDED.confirmed, updated_by = EXCLUDED.updated_by,
               updated_at = now()
           `.pipe(Effect.orDie);
+          yield* tellOfLateGoods(late);
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* list({ ids });
       });

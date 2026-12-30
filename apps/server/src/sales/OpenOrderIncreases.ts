@@ -193,6 +193,14 @@ export class OpenOrderIncreases extends Context.Service<
       lineIds: ReadonlyArray<number>,
       shipDate: string,
     ) => Effect.Effect<ReadonlyMap<number, number>>;
+    /**
+     * The first increase to take effect after one of two ship dates and by the other that prices
+     * something BOL `despatchNo` shipped; null when both dates bill the same.
+     */
+    readonly between: (
+      despatchNo: number,
+      dates: readonly [string, string],
+    ) => Effect.Effect<{ readonly name: string; readonly effectiveDate: string } | null>;
   }
 >()("rl-one/sales/OpenOrderIncreases") {
   static readonly layer = Layer.effect(
@@ -447,7 +455,42 @@ export class OpenOrderIncreases extends Context.Service<
         return prices;
       });
 
-      return OpenOrderIncreases.of({ list, raise: raiseLines, keep, ship });
+      const between = Effect.fn("OpenOrderIncreases.between")(function* (
+        despatchNo: number,
+        [one, other]: readonly [string, string],
+      ) {
+        const [row] = yield* sql`
+          SELECT i.kind, i.status, i.name, i.effective_date::text AS "effectiveDate"
+          FROM despatch_lines dl
+          JOIN sales_order_lines l ON l.id = dl.sales_order_line_id
+          JOIN sales_orders so ON so.order_no = l.order_no
+          JOIN parts p ON p.id = l.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          JOIN price_increases i ON i.kind = 'customer' AND i.status = 'applied'
+                                AND NOT i.record_only
+                                AND i.effective_date > least(${one}::date, ${other}::date)
+                                AND i.effective_date <= greatest(${one}::date, ${other}::date)
+          JOIN price_increase_customers c
+            ON c.increase_id = i.id AND c.customer_code = so.customer_code AND c.pct <> 0
+          WHERE dl.despatch_no = ${despatchNo} AND l.price > 0 AND ${enteredBefore}
+            -- Kept back from it: the agreed price holds on either day.
+            AND NOT EXISTS (SELECT 1 FROM price_increases d
+                            WHERE d.id = l.rolled_back_increase_id
+                              AND (d.effective_date, d.id) >= (i.effective_date, i.id))
+            AND EXISTS (SELECT 1 FROM price_increase_changes ch
+                        LEFT JOIN spec_versions cv ON cv.id = ch.spec_version_id
+                        LEFT JOIN customer_prices cp ON cp.id = ch.customer_price_id
+                        WHERE ch.increase_id = i.id
+                          AND (cv.spec_id = v.spec_id
+                               OR cp.part_id = l.part_id
+                                 AND cp.customer_code = so.customer_code))
+          ORDER BY i.effective_date, i.id
+          LIMIT 1
+        `.pipe(Effect.flatMap(decodeHeaders), Effect.orDie);
+        return row ?? null;
+      });
+
+      return OpenOrderIncreases.of({ list, raise: raiseLines, keep, ship, between });
     }),
   );
 }

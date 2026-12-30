@@ -36,7 +36,9 @@ export const sizeText = (d: Pick<ExpectedDelivery, "width16ths" | "length16ths">
       : `${inches(d.width16ths)} × ${inches(d.length16ths)}`;
 
 /** What is coming, in a few words: size and grade for board, else the line's description. */
-export const whatText = (d: ExpectedDelivery) =>
+export const whatText = (
+  d: Pick<ExpectedDelivery, "kind" | "width16ths" | "length16ths" | "boardGrade" | "description">,
+) =>
   d.kind === "sheets" || d.kind === "rolls"
     ? [sizeText(d), d.boardGrade ?? ""].filter((s) => s !== "").join(" · ") || d.description
     : d.description;

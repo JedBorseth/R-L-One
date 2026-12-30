@@ -1,4 +1,4 @@
-import type { DespatchDetail, DraftDespatch } from "@rl-one/domain";
+import type { DespatchDetail, DraftDespatch, PalletGroup } from "@rl-one/domain";
 import type { AddressLike } from "@/components/print/print-page";
 import { fileNameOf, namedInFile } from "@/lib/file-name";
 import { formatInteger, formatNumber } from "@/lib/format";
@@ -63,8 +63,8 @@ export const palletCount = (d: DespatchDetail) =>
 export const linePallets = (l: DespatchDetail["lines"][number]) =>
   l.palletCount ?? l.pallets.length;
 
-/** "3 × 500, 1 × 120": the consignment's pallets by size. */
-export const palletBreakdown = (d: DespatchDetail) =>
+/** "3 × 500, 1 × 120": the pallets by size, of a consignment or of one of its lines. */
+export const palletBreakdown = (d: { readonly palletGroups: ReadonlyArray<PalletGroup> }) =>
   d.palletGroups.map((g) => `${formatInteger(g.pallets)} × ${formatNumber(g.quantity)}`).join(", ");
 
 /**

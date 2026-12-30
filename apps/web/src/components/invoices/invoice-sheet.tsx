@@ -17,6 +17,7 @@ import { type ReactNode, useState } from "react";
 import { LinePrice } from "@/components/app/line-price";
 import { Code, EmptyMessage } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
+import { palletBreakdown } from "@/components/despatch/bol-copy";
 import { DespatchLink, ItemLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,7 @@ import {
   typeMeta,
 } from "./invoice-meta";
 import { InvoiceTaxWarning } from "./invoice-tax-warning";
+import { invoiceOriginMarks } from "./invoice-wording";
 import { sendText } from "./mark-sent";
 import { SignedBolNote, waitsForSignedBol } from "./signed-bol";
 
@@ -116,6 +118,7 @@ function InvoiceView({
   const [action, setAction] = useState<"issue" | "post" | null>(null);
   const { canCall } = useAccess();
   const credit = invoice.type === "credit_note";
+  const originMarks = invoiceOriginMarks(invoice);
   const docLabel = typeMeta[invoice.type].label;
 
   return (
@@ -255,6 +258,12 @@ function InvoiceView({
           <div className="bg-muted/40 rounded-lg border px-4 py-3 text-sm whitespace-pre-line">
             {invoice.narrative}
           </div>
+        )}
+
+        {originMarks.length > 0 && (
+          <p className="text-muted-foreground text-sm">
+            Prints on this invoice to the United States: {originMarks.join(" · ")}
+          </p>
         )}
 
         <Lines lines={invoice.lines} credit={credit} />
@@ -449,6 +458,7 @@ function LineDescription({ line }: { readonly line: InvoiceLine }) {
     lineAdjustments(line),
     linePallets(line),
     line.deliveryRef ? `delivery ref ${line.deliveryRef}` : null,
+    line.palletGroups.length > 0 ? `Pallets: ${palletBreakdown(line)}` : null,
   ].filter((note) => note !== null);
   const description = line.description || "—";
   return (

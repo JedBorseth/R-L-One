@@ -171,6 +171,40 @@ export class StockPallet extends Schema.Class<StockPallet>("StockPallet")({
   closedAt: Schema.NullOr(Schema.Date),
 }) {}
 
+/** The most pallets one run of load tags prints. */
+export const MAX_LOAD_TAGS = 200;
+
+/**
+ * What a pallet's load tag says, whatever the pallet came from: made, bought in, counted or
+ * adjusted in. The order is its job's, or the one its goods were bought for; the customer that
+ * order's, else the one the item is made for. No costs and no address, only its name.
+ */
+export const LoadTag = Schema.Struct({
+  palletId: RowId,
+  quantity: Schema.Number,
+  createdAt: Schema.Date,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** The job that made it; null for goods we don't make, and stock counted or adjusted in. */
+  woNo: Schema.NullOr(Schema.Int),
+  orderNo: Schema.NullOr(Schema.Int),
+  lineNo: Schema.NullOr(Schema.Int),
+  /** Null for stock nobody in particular is to have. */
+  customerName: Schema.NullOr(Schema.String),
+  customerPo: Schema.String,
+  /** The customer's own name for the item. */
+  customerRef: Schema.String,
+  /** The name of the delivery address the order goes to; "" for the account's own. */
+  deliverTo: Schema.String,
+  /** The box's inside size, in 16ths of an inch; 0 when it has none. */
+  length16ths: Schema.Int,
+  width16ths: Schema.Int,
+  depth16ths: Schema.Int,
+  bundled: Schema.Boolean,
+  bundleQty: Schema.Int,
+});
+export type LoadTag = typeof LoadTag.Type;
+
 /** A part with its open pallets. */
 export class StockPartDetail extends Schema.Class<StockPartDetail>("StockPartDetail")({
   ...stockPartFields,
@@ -649,6 +683,16 @@ export class StockRpcs extends RpcGroup.make(
     payload: { palletId: RowId, quantity: Positive },
     success: StockTransferResult,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, InsufficientStock]),
+  }),
+  /** What the load tags of these pallets say, in the order asked; one that is gone is left out. */
+  Rpc.make("listLoadTags", {
+    payload: {
+      palletIds: Schema.Array(RowId).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(MAX_LOAD_TAGS),
+      ),
+    },
+    success: Schema.Array(LoadTag),
   }),
   Rpc.make("allocatePallet", {
     payload: {

@@ -31,6 +31,7 @@ What you do depends on what is wrong and how far the invoice has got.
 | Customer return recorded by mistake | [Cancel return](record-a-customer-return.md#recorded-by-mistake) | `despatch.edit` |
 | Supplier return recorded by mistake | [Cancel](../purchasing-stock/return-goods-to-supplier.md#recorded-by-mistake) on the receipt | `purchasing.edit` |
 | The customer complained | Raise a [complaint](../sales/complaints.md) and link what you did about it | `orders.edit` |
+| Ship date, pallets, weights or notes on the BOL wrong | [Correct BOL](bol-page.md#correct-a-bol); the ship date only until the invoice is issued | `despatch.edit` |
 | Freight wrong, invoice **To issue** | [Change freight](change-delivery-or-freight.md) on the BOL | `despatch.edit` |
 | Carrier, method or window wrong | [Change delivery](change-delivery-or-freight.md) on the BOL | `despatch.edit` |
 

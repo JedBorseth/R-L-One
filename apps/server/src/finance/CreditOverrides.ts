@@ -56,6 +56,14 @@ export const claimCreditOverride = (
     return claimed.length > 0;
   }).pipe(Effect.orDie, Effect.withSpan("finance.claimCreditOverride"));
 
+/** Who gave the override the next order or despatch of customer `code` would use, by name. */
+export const OPEN_OVERRIDE_BY = (code: string, kind: CreditOverrideKind) => `
+  SELECT coalesce(nullif(ou.name, ''), ou.email, '')
+  FROM credit_overrides cro LEFT JOIN auth_user ou ON ou.id = cro.created_by
+  WHERE cro.customer_code = ${code} AND cro.kind = '${kind}'
+    AND cro.used_at IS NULL AND cro.cancelled_at IS NULL
+  ORDER BY cro.id LIMIT 1`;
+
 /** Records `ref` (the new order or BOL) on the override this transaction claimed for it. */
 export const bindCreditOverrides = (
   sql: SqlClient.SqlClient,

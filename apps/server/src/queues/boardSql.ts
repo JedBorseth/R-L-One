@@ -6,6 +6,7 @@ import {
   OUTER_BOARD_ISSUED,
   RACK_TRIM,
 } from "../production/rows.ts";
+import { EXPECTED_ON } from "../purchasing/expectedOn.ts";
 
 export { DECIDED_STOCK_PART };
 
@@ -37,7 +38,7 @@ export const OPEN_BOARD_LINES = `
 export const BOARD_ON_ORDER = `coalesce((
     SELECT sum(greatest(bol.quantity - bol.received_qty, 0)) ${OPEN_BOARD_LINES}), 0)::float8`;
 
-export const BOARD_DUE_ON = `(SELECT min(bol.due_on) ${OPEN_BOARD_LINES})`;
+export const BOARD_DUE_ON = `(SELECT min(${EXPECTED_ON("bol")}) ${OPEN_BOARD_LINES})`;
 
 /**
  * The purchase orders with board for job `w`, as `OPEN_BOARD_LINES` counts them but received

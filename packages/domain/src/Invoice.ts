@@ -51,6 +51,9 @@ export const InvoiceLinePallet = Schema.Struct({
 });
 export type InvoiceLinePallet = typeof InvoiceLinePallet.Type;
 
+/** Pallets of one size: `pallets` pallets of `quantity` each (`PalletGroup` on the BOL). */
+const InvoicePalletGroup = Schema.Struct({ pallets: Schema.Int, quantity: Schema.Number });
+
 /**
  * One line of an invoice or credit note. Money on credit notes is positive; the type gives
  * the sign. Price, goods and tax are null for staff without `prices.view`; the cost without
@@ -142,6 +145,14 @@ export const InvoiceLine = Schema.Struct({
    * from them, a credit note that returns goods puts them on a new pallet. Empty otherwise.
    */
   pallets: Schema.Array(InvoiceLinePallet),
+  /** Goods a BOL shipped: how they sit on their pallets, as on the BOL's line. */
+  palletGroups: Schema.Array(InvoicePalletGroup),
+  /**
+   * What an invoice for goods going to the United States says of the line's goods: where they
+   * were made and by whom (`CompanySettings.usInvoiceOrigin`, `usInvoiceMaker`). Empty on every
+   * other, and when neither is known.
+   */
+  originMarks: Schema.Array(Schema.String),
 });
 export type InvoiceLine = typeof InvoiceLine.Type;
 
@@ -430,8 +441,16 @@ export const InvoiceDetail = Schema.Struct({
   grossWeight: Schema.NullOr(Schema.Number),
   netWeight: Schema.NullOr(Schema.Number),
   volume: Schema.NullOr(Schema.Number),
-  /** Pallets (stillages) on the despatch; null without a despatch. */
+  /**
+   * Pallets (stillages) the despatch went on: the count on its BOL, else the stock pallets it
+   * was taken from; null without a despatch.
+   */
   stillages: Schema.NullOr(Schema.Int),
+  /**
+   * An invoice for goods going to the United States prints each pallet's weight: the gross
+   * weight over the pallets, lb. Null on every other, and when either is not recorded.
+   */
+  weightPerPallet: Schema.NullOr(Schema.Number),
   lines: Schema.Array(InvoiceLine),
   /** Credit notes raised against this invoice (any status). */
   creditNotes: Schema.Array(InvoiceSummary),

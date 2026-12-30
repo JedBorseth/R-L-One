@@ -155,6 +155,7 @@ import { Route as StaffStockCustomerLocationsRouteImport } from './routes/_staff
 import { Route as StaffStockEmptyPalletsRouteImport } from './routes/_staff/stock/empty-pallets'
 import { Route as StaffStockInkRouteImport } from './routes/_staff/stock/ink'
 import { Route as StaffStockInkToOrderRouteImport } from './routes/_staff/stock/ink-to-order'
+import { Route as StaffStockLoadTagsRouteImport } from './routes/_staff/stock/load-tags'
 import { Route as StaffStockLocatedRouteImport } from './routes/_staff/stock/located'
 import { Route as StaffStockLocationsRouteImport } from './routes/_staff/stock/locations'
 import { Route as StaffStockMovementsRouteImport } from './routes/_staff/stock/movements'
@@ -973,6 +974,11 @@ const StaffStockInkToOrderRoute = StaffStockInkToOrderRouteImport.update({
   path: '/stock/ink-to-order',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffStockLoadTagsRoute = StaffStockLoadTagsRouteImport.update({
+  id: '/stock/load-tags',
+  path: '/stock/load-tags',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffStockLocatedRoute = StaffStockLocatedRouteImport.update({
   id: '/stock/located',
   path: '/stock/located',
@@ -1406,6 +1412,7 @@ export interface FileRoutesByFullPath {
   '/stock/empty-pallets': typeof StaffStockEmptyPalletsRoute
   '/stock/ink': typeof StaffStockInkRoute
   '/stock/ink-to-order': typeof StaffStockInkToOrderRoute
+  '/stock/load-tags': typeof StaffStockLoadTagsRoute
   '/stock/located': typeof StaffStockLocatedRoute
   '/stock/locations': typeof StaffStockLocationsRoute
   '/stock/movements': typeof StaffStockMovementsRoute
@@ -1609,6 +1616,7 @@ export interface FileRoutesByTo {
   '/stock/empty-pallets': typeof StaffStockEmptyPalletsRoute
   '/stock/ink': typeof StaffStockInkRoute
   '/stock/ink-to-order': typeof StaffStockInkToOrderRoute
+  '/stock/load-tags': typeof StaffStockLoadTagsRoute
   '/stock/located': typeof StaffStockLocatedRoute
   '/stock/locations': typeof StaffStockLocationsRoute
   '/stock/movements': typeof StaffStockMovementsRoute
@@ -1814,6 +1822,7 @@ export interface FileRoutesById {
   '/_staff/stock/empty-pallets': typeof StaffStockEmptyPalletsRoute
   '/_staff/stock/ink': typeof StaffStockInkRoute
   '/_staff/stock/ink-to-order': typeof StaffStockInkToOrderRoute
+  '/_staff/stock/load-tags': typeof StaffStockLoadTagsRoute
   '/_staff/stock/located': typeof StaffStockLocatedRoute
   '/_staff/stock/locations': typeof StaffStockLocationsRoute
   '/_staff/stock/movements': typeof StaffStockMovementsRoute
@@ -2019,6 +2028,7 @@ export interface FileRouteTypes {
     | '/stock/empty-pallets'
     | '/stock/ink'
     | '/stock/ink-to-order'
+    | '/stock/load-tags'
     | '/stock/located'
     | '/stock/locations'
     | '/stock/movements'
@@ -2222,6 +2232,7 @@ export interface FileRouteTypes {
     | '/stock/empty-pallets'
     | '/stock/ink'
     | '/stock/ink-to-order'
+    | '/stock/load-tags'
     | '/stock/located'
     | '/stock/locations'
     | '/stock/movements'
@@ -2426,6 +2437,7 @@ export interface FileRouteTypes {
     | '/_staff/stock/empty-pallets'
     | '/_staff/stock/ink'
     | '/_staff/stock/ink-to-order'
+    | '/_staff/stock/load-tags'
     | '/_staff/stock/located'
     | '/_staff/stock/locations'
     | '/_staff/stock/movements'
@@ -3547,6 +3559,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffStockInkToOrderRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/stock/load-tags': {
+      id: '/_staff/stock/load-tags'
+      path: '/stock/load-tags'
+      fullPath: '/stock/load-tags'
+      preLoaderRoute: typeof StaffStockLoadTagsRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/stock/located': {
       id: '/_staff/stock/located'
       path: '/stock/located'
@@ -4058,6 +4077,7 @@ interface StaffRouteChildren {
   StaffStockEmptyPalletsRoute: typeof StaffStockEmptyPalletsRoute
   StaffStockInkRoute: typeof StaffStockInkRoute
   StaffStockInkToOrderRoute: typeof StaffStockInkToOrderRoute
+  StaffStockLoadTagsRoute: typeof StaffStockLoadTagsRoute
   StaffStockLocatedRoute: typeof StaffStockLocatedRoute
   StaffStockLocationsRoute: typeof StaffStockLocationsRoute
   StaffStockMovementsRoute: typeof StaffStockMovementsRoute
@@ -4254,6 +4274,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffStockEmptyPalletsRoute: StaffStockEmptyPalletsRoute,
   StaffStockInkRoute: StaffStockInkRoute,
   StaffStockInkToOrderRoute: StaffStockInkToOrderRoute,
+  StaffStockLoadTagsRoute: StaffStockLoadTagsRoute,
   StaffStockLocatedRoute: StaffStockLocatedRoute,
   StaffStockLocationsRoute: StaffStockLocationsRoute,
   StaffStockMovementsRoute: StaffStockMovementsRoute,

@@ -43,6 +43,24 @@ const errorText = {
   UnknownReference: () => "That machine isn't set up.",
 };
 
+/** What the ETA dialog says of a line: an expected delivery, or a line of the PO chase list. */
+export type EtaLine = Pick<
+  ExpectedDelivery,
+  | "poLineId"
+  | "poNo"
+  | "lineNo"
+  | "supplierCode"
+  | "kind"
+  | "width16ths"
+  | "length16ths"
+  | "boardGrade"
+  | "description"
+  | "dueOn"
+  | "etaOn"
+  | "etaPart"
+  | "confirmed"
+>;
+
 /**
  * Change the ETA of one line or several at once: the day, morning or afternoon, whether the
  * supplier confirmed it, and a short note. The PO's due date is not touched.
@@ -54,7 +72,7 @@ export function EtaDialog({
   onSaved,
 }: {
   /** The lines to move; the dialog is open while there are any. */
-  readonly lines: ReadonlyArray<ExpectedDelivery>;
+  readonly lines: ReadonlyArray<EtaLine>;
   /** The day to start from (a calendar drop); else the lines' current ETA. */
   readonly day?: string | undefined;
   readonly onClose: () => void;
@@ -89,7 +107,7 @@ function EtaForm({
   onCancel,
   onSaved,
 }: {
-  readonly lines: ReadonlyArray<ExpectedDelivery>;
+  readonly lines: ReadonlyArray<EtaLine>;
   readonly day?: string | undefined;
   readonly onCancel: () => void;
   readonly onSaved: () => void;

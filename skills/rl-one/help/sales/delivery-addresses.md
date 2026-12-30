@@ -40,14 +40,23 @@ customer](add-a-customer.md)).
 8. **Delivery code** and **Zone** (shown once Setup → Codes has delivery codes or zones): leave
    them at the customer's, or pick this site's own. They price freight when Setup → Freight
    works it out by delivery code or zone.
-9. **Delivery restrictions**: tick any of 40ft trailer, Short vehicle, Tail lift, Pallet truck,
+   **Driver only** (optional): a note for the driver at this site, on the trip's drop list and in
+   driver mode, never on the BOL. Left empty, the customer's note is used.
+9. **Usual carrier**, **Freight class** and **Bill freight to** (all optional): what a BOL that goes
+   to this address by carrier starts with, such as the third party that pays the freight. Left
+   empty, the customer's are used.
+10. **Delivery restrictions**: tick any of 40ft trailer, Short vehicle, Tail lift, Pallet truck,
    24h booking.
-10. **Trade delivery** if it applies.
-11. **Always ship blind** when goods to this address must never show RL Packaging: every BOL to it
+11. **Trade delivery** if it applies.
+12. **Always ship blind** when goods to this address must never show RL Packaging: every BOL to it
     starts [blind](../despatch-finance/blind-bol.md). The address needs a name.
-12. **Default address**: new orders and quotes for this customer go here unless changed, and
+13. **Notify before shipping** and **Invoice before shipping**: a BOL to this address can't ship until
+    whoever ships it ticks that the customer was told, or was sent the invoice
+    ([how it works](../despatch-finance/despatch-order-lines.md#notify-first-and-invoice-before-shipping)).
+    They add to what the customer itself asks for.
+14. **Default address**: new orders and quotes for this customer go here unless changed, and
     freight is priced to it.
-13. Press **Add address**.
+15. Press **Add address**.
 
 ## Change an address
 

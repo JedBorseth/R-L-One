@@ -40,7 +40,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `done` | 6 |  |
 | `PCKe008d` | My CRM | `phase-1` | `done` | 23 |  |
 | `PCKt030` | Batch Order Entry | `phase-1` | `done` | 7 |  |
-| `PCKt014` | Sales Order | `phase-1` | `e2e` | 37 | The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open). |
+| `PCKt014` | Sales Order | `phase-1` | `e2e` | 38 | The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open). |
 | `PCKt022` | Customer Quote Requests | `phase-1` | `e2e` | 7 | Accepting, declining or replying to a quote request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
 | `PCKt023` | Customer Order Requests | `phase-1` | `e2e` | 7 | Accepting, declining or replying to an order request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
 | `PCKp033` | Order Acknowledgements | `phase-1` | `done` | 6 |  |
@@ -97,7 +97,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |
 | `PCKt035` | Quality Reporting | `wont-build` | `none` | 0 | RL Packaging does no formal quality checks (go-live questionnaire P6, 2026-12-14). |
 | `PCKt020` | Works Order Plan | `phase-1` | `e2e` | 27 | A job's start time within the day (`PCKt020za`, start hours and minutes) cannot be set; RL One plans a step by day and run order only. |
-| `PCKp007` | Pallet Labels | `phase-1` | `done` | 1 |  |
+| `PCKp007` | Pallet Labels | `phase-1` | `done` | 2 |  |
 
 ## purchasing
 
@@ -107,7 +107,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `POPm004` | Supplier Details | `phase-1` | `done` | 17 |  |
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 6 |  |
 | `PCKe009` | Board Shortages | `phase-1` | `done` | 19 |  |
-| `PCKe011` | PO Progress Chase List | `phase-1` | `done` | 2 |  |
+| `PCKe011` | PO Progress Chase List | `phase-1` | `done` | 3 |  |
 | `PCKt018` | Back to Back Order | `phase-1` | `done` | 21 |  |
 | `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 21 | Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt.; A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner. |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 15 |  |
@@ -154,8 +154,8 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKm019` | Default Delivery Costs | `phase-1` | `e2e` | 4 | The default delivery costs do not feed spec costing (transport per pallet), as the old system's do. |
 | `SOPe018` | Despatch History | `phase-1` | `e2e` | 6 | The Collect action is not built: what it does is undocumented (probably the collected flag on customer-collected notes). |
 | `SOPe017` | Delivery Requirements | `phase-1` | `done` | 8 |  |
-| `PCKt004` | Despatch Order | `phase-1` | `e2e` | 13 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
-| `PCKt009` | Despatch By Customer | `phase-1` | `e2e` | 8 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
+| `PCKt004` | Despatch Order | `phase-1` | `e2e` | 15 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
+| `PCKt009` | Despatch By Customer | `phase-1` | `e2e` | 9 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
 | `PCKt027` | Draft Despatch | `phase-1` | `done` | 8 |  |
 | `PCKt028` | Confirm Draft Despatch | `phase-1` | `done` | 4 |  |
 | `PCKt031` | Balance List | `phase-1` | `done` | 3 |  |

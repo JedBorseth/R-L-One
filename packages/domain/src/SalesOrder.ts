@@ -19,6 +19,7 @@ import {
   PositiveInt,
   PrintedAddress,
   RowId,
+  StaffEmail,
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
@@ -1356,6 +1357,18 @@ export class SalesOrderRpcs extends RpcGroup.make(
       BelowMinimumOrderValue,
       BoardOnOrder,
     ]),
+  }),
+  /**
+   * What happens next about an order line due later than promised, and whose job it is (Later
+   * than promised, in the At risk panel). An empty step with nobody's name takes them off.
+   */
+  Rpc.make("setLateOrderStep", {
+    payload: {
+      salesOrderLineId: RowId,
+      nextStep: Schema.String.pipe(Schema.check(Schema.isMaxLength(200))),
+      owner: Schema.NullOr(StaffEmail),
+    },
+    error: NotFound,
   }),
   /** The customer has been told of the date a move left (`OrderDateMove.changeId`). */
   Rpc.make("recordCustomerTold", {

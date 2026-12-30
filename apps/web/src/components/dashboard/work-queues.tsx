@@ -44,7 +44,7 @@ import {
 } from "lucide-react";
 import { Panel } from "@/components/app/page";
 import { Skeleton } from "@/components/ui/skeleton";
-import { addDays, formatInteger } from "@/lib/format";
+import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { workQueuesQuery } from "@/rpc/queues";
 
@@ -231,9 +231,9 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
   {
     key: "latePurchaseOrderLines",
     label: "PO lines overdue",
-    detail: "due date passed, not received",
+    detail: "expected before today, not received",
     icon: TimerOffIcon,
-    link: { to: "/po-lines", search: { dueTo: addDays(today, -1) } },
+    link: { to: "/purchasing/chase", search: { days: 0 } },
   },
   {
     key: "boardToIssue",
@@ -292,6 +292,13 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     link: { to: "/finance/pallets" },
   },
   {
+    key: "pickupsWaiting",
+    label: "Pickups waiting",
+    detail: "ready, not collected",
+    icon: PackageOpenIcon,
+    link: { to: "/despatches", search: { pickup: "waiting" } },
+  },
+  {
     key: "myCrmTasksDue",
     label: "My follow-ups due",
     detail: "CRM tasks due today or overdue",
@@ -306,11 +313,25 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     link: { to: "/quotes", search: { tab: "sent" } },
   },
   {
-    key: "samplesPending",
-    label: "Samples pending",
-    detail: "waiting for the customer's verdict",
+    key: "samplesToMake",
+    label: "Samples to make",
+    detail: "asked for, no job yet",
     icon: FlaskConicalIcon,
-    link: { to: "/samples", search: { status: "pending" } },
+    link: { to: "/samples", search: { status: "pending", making: "to_make" } },
+  },
+  {
+    key: "samplesToSend",
+    label: "Samples to send",
+    detail: "made, not sent to the customer",
+    icon: FlaskConicalIcon,
+    link: { to: "/samples", search: { status: "pending", making: "made" } },
+  },
+  {
+    key: "samplesAwaitingReply",
+    label: "Samples out",
+    detail: "sent, waiting for the customer's verdict",
+    icon: FlaskConicalIcon,
+    link: { to: "/samples", search: { status: "pending", making: "sent" } },
   },
   {
     key: "planArrears",
@@ -329,9 +350,12 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
   {
     key: "goodsDueToday",
     label: "Goods due in today",
-    detail: "PO lines due today",
+    detail: "PO lines expected today",
     icon: PackageCheckIcon,
-    link: { to: "/po-lines", search: { dueFrom: today, dueTo: today } },
+    link: {
+      to: "/expected-deliveries",
+      search: { kinds: "sheets,rolls,boxes,tooling,other" },
+    },
   },
   {
     key: "supplierFollowUps",

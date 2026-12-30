@@ -63,11 +63,27 @@ export const carrierChanges = (draft: CarrierDraft, saved: CarrierDetails) => {
   };
 };
 
-/** The carrier's details, for a form field holding a `CarrierDraft`. */
-export function CarrierDetailsField() {
-  const field = useFieldContext<CarrierDraft>();
-  const value = field.state.value;
-  const set = (change: Partial<CarrierDraft>) => field.handleChange({ ...value, ...change });
+/** What was typed of a new BOL's carrier details; the server fills in the usual ones for the rest. */
+export const typedCarrierDetails = (typed: Partial<CarrierDraft>) => {
+  const all = carrierDetailsOf({ ...NO_CARRIER_DETAILS, ...typed });
+  return Object.fromEntries(Object.entries(all).filter(([key]) => key in typed)) as Partial<
+    typeof all
+  >;
+};
+
+/**
+ * The carrier's details, for a form field holding a `CarrierDraft`, or only what was typed of it:
+ * the boxes show `usual` for the rest, and keep following it.
+ */
+export function CarrierDetailsField({
+  usual,
+}: {
+  readonly usual?: Pick<CarrierDraft, "freightBillTo" | "freightClass">;
+}) {
+  const field = useFieldContext<Partial<CarrierDraft>>();
+  const typed = field.state.value;
+  const value: CarrierDraft = { ...NO_CARRIER_DETAILS, ...usual, ...typed };
+  const set = (change: Partial<CarrierDraft>) => field.handleChange({ ...typed, ...change });
   const id = (name: string) => `${field.name}-${name}`;
   return (
     <fieldset className="grid gap-3 rounded-lg border px-3.5 py-3">

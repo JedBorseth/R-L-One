@@ -276,7 +276,7 @@ function ReceiveGoodsBody({
 }) {
   const receiveGoods = useAtomSet(receiveGoodsAtom, { mode: "promiseExit" });
   // What each line is for, as the PO's page says it: the order line and the customer.
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
   const booked = useAtomValue(
     queryIf(canCall("listPurchaseOrderLines"), () => purchaseOrderBookLinesAtom(order.poNo)),
   );
@@ -307,6 +307,14 @@ function ReceiveGoodsBody({
   const [palletRows, setPalletRows] = useState<Readonly<Record<number, ReadonlyArray<PalletRow>>>>(
     {},
   );
+  // A PO that delivers to the customer: the supplier takes the goods straight there, so the
+  // receipt closes the PO and waits for the supplier's bill without adding stock (D-19).
+  const toCustomer = order.deliverTo === "customer";
+  const [wentDirect, setWentDirect] = useState(toCustomer);
+  // Putting goods into stock takes `goods.receive`: without it, this is the only receipt to make.
+  const onlyDirect = toCustomer && !can("goods.receive");
+  const direct = toCustomer && (wentDirect || onlyDirect);
+  const splits = (line: PurchaseOrderLine) => !direct && takesPallets(order.type, line);
   // What the receiver checked on each die or plate line (Trello card 114), by PO line id.
   const [toolChecks, setToolChecks] = useState<Readonly<Record<number, ToolCheck>>>(() =>
     Object.fromEntries(opened.filter((l) => l.tooling !== null).map((l) => [l.id, toolCheckOf(l)])),
@@ -399,7 +407,7 @@ function ReceiveGoodsBody({
             setServerError(`Line ${poLine.lineNo}: enter how much is damaged.`);
             return;
           }
-          const rows = takesPallets(order.type, poLine) ? palletRows[poLine.id] : undefined;
+          const rows = splits(poLine) ? palletRows[poLine.id] : undefined;
           let pallets: ReadonlyArray<{ quantity: number }> | undefined;
           if (rows !== undefined) {
             const typed = typedPallets(receipt.quantity, rows);
@@ -432,7 +440,8 @@ function ReceiveGoodsBody({
           lines.push({
             poLineId: l.poLineId,
             markComplete: l.markComplete,
-            ...receipt,
+            // Goods that never came here go on no pallets, rolls included.
+            ...(direct ? { quantity: receipt.quantity } : receipt),
             ...(pallets ? { pallets } : {}),
             ...(check.kind === "over" ? { acceptOverReceipt: true } : {}),
             ...(wasComplete ? { acceptCompleteLine: true } : {}),
@@ -459,6 +468,7 @@ function ReceiveGoodsBody({
           receivedOn: toIsoDate(value.receivedOn),
           idempotencyKey,
           lines,
+          ...(direct ? { directToCustomer: true } : {}),
           ...(value.supplierAdviceNo.trim()
             ? { supplierAdviceNo: value.supplierAdviceNo.trim() }
             : {}),
@@ -521,7 +531,7 @@ function ReceiveGoodsBody({
           arrived, or press “Receive all” if everything did; tick “Close” to finish a line that came
           in short. Up to {tolerancePct}% over the ordered quantity can be received; whole rolls can
           go over once you confirm.
-          {formLines.some((l) => l.shown && takesPallets(order.type, l.line)) &&
+          {formLines.some((l) => l.shown && splits(l.line)) &&
             " An item goes in on pallets of its usual quantity, anything else stocked as one pallet; you can change that under the line."}
         </DialogDescription>
       </DialogHeader>
@@ -540,6 +550,30 @@ function ReceiveGoodsBody({
           {(f) => <f.TextField label="Received on" type="date" max={todayIso()} />}
         </form.AppField>
       </div>
+
+      {toCustomer && (
+        <div className="flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-sm">
+          <Checkbox
+            id="receive-direct"
+            className="mt-0.5"
+            checked={direct}
+            disabled={onlyDirect}
+            onCheckedChange={(v) => {
+              clearMessages();
+              setWentDirect(v === true);
+            }}
+          />
+          <label htmlFor="receive-direct" className="grid gap-0.5">
+            <span className="font-medium">Delivered straight to the customer</span>
+            <span className="text-muted-foreground text-xs">
+              {onlyDirect && "If they came here instead, someone who receives goods books them. "}
+              {direct
+                ? "Nothing goes into stock. The receipt closes the lines and is matched to the supplier's invoice. Enter what the customer was sent."
+                : "The goods came here first, so they go into stock."}
+            </span>
+          </label>
+        </div>
+      )}
 
       {allComplete && (
         <p className="text-muted-foreground text-sm">
@@ -716,7 +750,7 @@ function ReceiveGoodsBody({
                       onChange={(check) => setToolCheck(line.id, check)}
                     />
                   )}
-                  {takesPallets(order.type, line) && (
+                  {splits(line) && (
                     <form.Subscribe selector={(s) => s.values.lines[index]?.quantity ?? 0}>
                       {(quantity) => {
                         const rows = palletRows[line.id];

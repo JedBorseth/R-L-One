@@ -290,7 +290,8 @@ export const PANELS: Record<PanelId, PanelDefinition> = {
   },
   atRisk: {
     label: "At risk",
-    description: "Jobs planned to finish after they are due, and jobs already late",
+    description:
+      "Jobs late or about to be, and orders due later than promised, with who tells the customer",
     size: "half",
     allowed: ({ canCall }) => canCall("jobsAtRisk"),
     render: ({ today }) => <AtRiskPanel today={today} />,

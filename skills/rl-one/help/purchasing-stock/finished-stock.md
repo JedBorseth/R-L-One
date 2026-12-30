@@ -63,14 +63,20 @@ The new pallet keeps the job, location, type and cost. The part's movements show
 sheets. Shipping part of a pallet on a BOL already leaves the rest on it; the BOL page then
 offers **Print its new load tag**.
 
+## Load tags
+
+**Load tag** on a pallet prints its tag, whatever it came from: bought in, counted, adjusted in or
+made. **Load tag by hand**, at the top, is for a pallet that isn't in RL One. See
+[Print load tags](load-tags.md).
+
 ## Good to know
 
 - **Inventory by location** jumps to [Inventory by location](stock-by-location.md), which sums
   pallets per part and location, or per warehouse bin.
 - **Adjust stock** corrects a pallet ([Adjust stock](adjust-stock.md)).
 - Each pallet keeps the cost it came in at; valuations use it.
-- Pallet labels (load tags) are printed from the job (see the [production
-  area](../production/README.md)).
+- A job's own pallets can all be labelled at once from the job
+  ([Print pallet labels](../production/pallet-labels.md)).
 
 ## Related
 

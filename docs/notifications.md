@@ -98,7 +98,10 @@ opening it: "Job 1001 started", "Job 1001 completed", "Shipped on BOL 34", then 
 "Delivered short", "Delivered damaged" or "Refused at the door", and "BOL 34 cancelled" when it did
 not ship after all. A kit's component jobs are its order's too. Goods bought for the order, or for
 one of its jobs, are "Goods arrived on PO 56", and "Goods receipt cancelled on PO 56" if that is
-taken back.
+taken back. A sundry PO entered for the order counts too. Goods the supplier took straight to the
+customer are "The supplier delivered PO 56 to the customer", and a supplier's new date after the day
+the order is due is "Goods on PO 56 are now expected after the order is due" (when the ETA is set,
+`ExpectedDeliveries.ts`).
 
 - Still one notification a call: the despatch that finishes an order is "Shipped on BOL 34.
   Complete: nothing left to despatch".
@@ -109,7 +112,7 @@ taken back.
   (`RecordWatch.throughOrderNo`); stopping there stops the order.
 
 The triggers are `order_changes_noted` (migration `20270116400000`) and, for goods received,
-`goods_received_noted` (`20270211014032`); they call `note_order_change`, which adds the job or BOL to what `note_record_change` keeps. The words are
+`goods_received_noted` (`20270212135123`); they call `note_order_change`, which adds the job or BOL to what `note_record_change` keeps. The words are
 in `ORDER_CHANGES` (`ChangeNotices.ts`).
 
 ### A sample made
@@ -296,7 +299,9 @@ When a customer asks for a quote or orders again from their status page
 request:
 
 - **The account's rep**: whoever an admin linked to the customer's rep code.
-- **The order desk**: everyone in Sales or Order desk who isn't linked to a rep code.
+- **The order desk**: everyone in Sales or Order desk who isn't linked to a rep code, and anyone an admin ticked
+  **Order desk** for in their preferences (`staff_preferences.order_desk`), whatever their roles, as
+  long as they may answer the request.
 
 Only people who may accept that kind of request are told (`estimating.edit` for a quote,
 `orders.edit` for an order). While that is nobody, managers and admins are. Once someone accepts

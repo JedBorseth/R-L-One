@@ -120,6 +120,28 @@ function DeliveryPanel({ customer: c }: { readonly customer: Customer }) {
           {c.emailProofOfDelivery ? "Emailed when our driver delivers" : "Not emailed"}
         </Fact>
         {c.signedBolRequired && <Fact label="Signed BOL">Required before invoicing</Fact>}
+        {(c.notifyBeforeShipping || c.invoiceBeforeShipping) && (
+          <Fact label="Before shipping">
+            {[
+              c.notifyBeforeShipping && "Tell the customer",
+              c.invoiceBeforeShipping && "Send the invoice",
+            ]
+              .filter(Boolean)
+              .join(", ")}
+          </Fact>
+        )}
+        {c.driverNote && (
+          <Fact label="Driver only">
+            <span className="whitespace-pre-line">{c.driverNote}</span>
+          </Fact>
+        )}
+        {c.carrierName && <Fact label="Usual carrier">{c.carrierName}</Fact>}
+        {c.freightBillTo && (
+          <Fact label="Bill freight to">
+            <span className="whitespace-pre-line">{c.freightBillTo}</span>
+          </Fact>
+        )}
+        {c.freightClass && <Fact label="Freight class">{c.freightClass}</Fact>}
         <Fact label="Delivery charge">{c.applyDeliveryCharge ? "Applies" : "No"}</Fact>
         {c.deliveryCode && (
           <Fact label="Delivery code">

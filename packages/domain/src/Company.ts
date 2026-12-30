@@ -34,6 +34,9 @@ const companyFields = {
 /** How customers pay: bank details, who cheques are payable to. Printed under "Remit to". */
 const PaymentInstructions = Schema.String.check(Schema.isMaxLength(500));
 
+/** A line printed on invoices for goods going to the United States; "" prints nothing. */
+const InvoiceMark = Schema.String.check(Schema.isMaxLength(200));
+
 /** Invoiced goods per labour hour the plant aims for (the morning numbers), CAD. */
 const RevenueTarget = Schema.Number.check(Schema.isBetween({ minimum: 1, maximum: 100_000 }));
 
@@ -48,6 +51,13 @@ export const BoardOveragePct = Schema.Number.check(
 export const CompanySettings = Schema.Struct({
   ...companyFields,
   paymentInstructions: Schema.String,
+  /**
+   * Printed by themselves on an invoice for goods going to the United States: where they were
+   * made ("Product of Canada"), for goods whose origin is Canada, and by whom ("Manufactured
+   * by …"), for goods made here (docs/departures.md, "Invoices to the United States").
+   */
+  usInvoiceOrigin: Schema.String,
+  usInvoiceMaker: Schema.String,
   /** Null until set, and for staff without `prices.view`. */
   revenuePerLabourHourTarget: Schema.NullOr(Schema.Number),
   /**
@@ -82,6 +92,8 @@ export type CompanySettings = typeof CompanySettings.Type;
 export const UpdateCompanySettingsPayload = Schema.Struct({
   ...companyFields,
   paymentInstructions: PaymentInstructions,
+  usInvoiceOrigin: InvoiceMark,
+  usInvoiceMaker: InvoiceMark,
   /** Null clears it. */
   revenuePerLabourHourTarget: Schema.NullOr(RevenueTarget),
   stockBoardOveragePct: BoardOveragePct,

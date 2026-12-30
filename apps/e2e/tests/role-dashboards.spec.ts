@@ -117,8 +117,8 @@ test("purchasing sees the goods due in today and what to order", async ({ browse
     ).toBeVisible();
 
     await due.click();
-    const today = businessToday();
-    await expect(page).toHaveURL(new RegExp(`/po-lines\\?dueFrom=${today}&dueTo=${today}$`));
+    await expect(page).toHaveURL(/\/expected-deliveries\?/);
+    await expect(page.getByRole("heading", { name: "Expected deliveries" })).toBeVisible();
   } finally {
     await page.context().close();
   }
@@ -183,5 +183,5 @@ test("an admin can open any role's dashboard", async ({ page }) => {
   await page.goto("/?dashboard=estimating");
   await expect(tabs.getByRole("tab", { name: "Quoting" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("Weighted pipeline", { exact: true })).toBeVisible();
-  await expect(queues(page).getByRole("link", { name: /^Samples pending: / })).toBeVisible();
+  await expect(queues(page).getByRole("link", { name: /^Samples to make: / })).toBeVisible();
 });

@@ -299,6 +299,7 @@ export const RPC_PERMISSIONS = {
   previewOrderLineAmendment: "orders.edit",
   amendOrderLine: "orders.edit",
   recordCustomerTold: ["orders.edit", "despatch.edit", "production.edit"],
+  setLateOrderStep: ["orders.edit", "despatch.edit", "production.edit"],
   // Call-off schedules: delivery instalments of an order line.
   listCallOffs: "orders.view",
   setCallOffs: "orders.edit",
@@ -573,7 +574,9 @@ export const RPC_PERMISSIONS = {
   setExpectedDeliveryEta: "purchasing.edit",
   setExpectedDeliveryDetails: "purchasing.edit",
   // Receiving is the dock's work as well as the buyer's, so it has its own permission.
-  receiveGoods: "goods.receive",
+  // Goods the supplier took straight to the customer add no stock: whoever keeps the PO may record
+  // them too. The handler refuses `purchasing.edit` alone any other receipt.
+  receiveGoods: ["goods.receive", "purchasing.edit"],
   receiveSupplierDelivery: "goods.receive",
   // Makes a sales order too: the handler also needs `orders.edit`.
   enterBackToBackOrder: "purchasing.edit",
@@ -657,6 +660,7 @@ export const RPC_PERMISSIONS = {
   allocatePallet: "stock.edit",
   // Splitting a finished pallet moves no stock off the book: it is stock work, like a transfer.
   splitPallet: "stock.edit",
+  listLoadTags: "stock.view",
   // Board by the sheet, traced by PO, and trim (docs/departures.md).
   listBoardLots: "stock.view",
   traceBoardPo: "stock.view",
@@ -759,6 +763,7 @@ export const RPC_PERMISSIONS = {
   pageDespatches: "despatch.view",
   getDespatch: "despatch.view",
   setDespatchBlind: "despatch.edit",
+  correctDespatch: "despatch.edit",
   setDespatchDelivery: "despatch.edit",
   // Customer returns: despatch records what came back; crediting it is a credit note.
   recordCustomerReturn: "despatch.edit",
@@ -886,6 +891,7 @@ export const RPC_PERMISSIONS = {
   markQuickStopDone: "signedIn",
   // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
+  setProofForCustomer: "despatch.edit",
   emailProofOfDelivery: "despatch.edit",
   // Documents staff email (docs/email.md). The handlers also need the sender to see what the
   // document prints (EMAILED_DOCUMENT_SIGHT) and the reader to open the record

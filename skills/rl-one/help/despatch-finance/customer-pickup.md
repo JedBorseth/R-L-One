@@ -38,6 +38,13 @@ Click **Record delivery** and have the customer sign on the screen
 ([Record a delivery from the office](record-delivery-from-the-office.md)). The signature becomes the
 proof of delivery.
 
+## See what is still waiting
+
+**Pickups waiting** on the dashboard, or **BOLs** with **Customer pickup: Ready, not collected**,
+lists every pickup marked ready that nobody has collected. **Waiting** says for how long ("Today",
+"3 days"), so you know whom to call. A pickup leaves the list when its delivery is recorded or a
+proof of delivery is uploaded.
+
 ## Good to know
 
 - Changing the BOL to our truck or a carrier takes the ready mark off.

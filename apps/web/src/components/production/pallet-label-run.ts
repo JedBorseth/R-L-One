@@ -9,26 +9,30 @@ import type { JobSheet } from "@rl-one/domain";
 /** The address a label prints, besides the logo: RL Packaging's or the customer's. */
 export type LabelAddress = "company" | "customer";
 
-/** What a label says besides its pallet: a job's sheet, or goods received that may have no job. */
+/**
+ * What a label says besides its pallet: of a job, its whole sheet; of goods received or any other
+ * pallet, what is known of them (`GoodsReceiptTag`, `LoadTag`); of a tag typed by hand, what was typed.
+ */
 export interface LabelSheet
   extends Pick<
     JobSheet,
+    | "customerName"
+    | "customerPo"
+    | "customerRef"
     | "partNo"
     | "description"
-    | "customerName"
-    | "customerRef"
-    | "customerPo"
-    | "orderNo"
-    | "lineNo"
-    | "sample"
-    | "deliveryAddress"
-    | "invoiceAddress"
     | "length16ths"
     | "width16ths"
     | "depth16ths"
     | "bundled"
     | "bundleQty"
+    | "orderNo"
+    | "lineNo"
+    | "sample"
+    | "deliveryAddress"
+    | "invoiceAddress"
   > {
+  /** Null for goods no job made: the label names its pallet instead. */
   readonly woNo: number | null;
   /** The goods were bought: the date on the label is the day they came in, not were made. */
   readonly received?: boolean;
@@ -42,10 +46,15 @@ export interface LabelPallet {
   readonly quantity: number;
   /** When the pallet was made, or came in; null ahead of production (the floor writes it in). */
   readonly createdAt: Date | null;
+  /** Printed as a barcode over the box, for a customer or a scanner that wants one. */
+  readonly barcode?: string | undefined;
 }
 
 /** Copies of each label, at most. */
 export const MAX_COPIES = 4;
+
+/** What a barcode can hold: printable ASCII, short enough to scan off a label. */
+export const canBarcode = (value: string) => /^[ -~]{1,24}$/.test(value);
 
 /** Labels printed ahead of production in one run, at most (OrderlineBOX crashed at 100). */
 export const MAX_AHEAD_LABELS = 99;

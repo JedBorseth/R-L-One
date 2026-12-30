@@ -63,6 +63,10 @@ export class DeliveryAddressRepo extends Context.Service<
                always_blind AS "alwaysBlind",
                delivery_restrictions AS "deliveryRestrictions", delivery_code AS "deliveryCode",
                zone_code AS "zoneCode", tax_code AS "taxCode", active,
+               carrier_name AS "carrierName", freight_bill_to AS "freightBillTo",
+               freight_class AS "freightClass",
+               notify_before_shipping AS "notifyBeforeShipping",
+               invoice_before_shipping AS "invoiceBeforeShipping", driver_note AS "driverNote",
                CASE WHEN latitude IS NULL THEN NULL
                     ELSE json_build_object('lat', latitude::float8, 'lng', longitude::float8)
                END AS location

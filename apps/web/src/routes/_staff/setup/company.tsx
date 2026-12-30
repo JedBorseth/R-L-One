@@ -53,6 +53,8 @@ interface CompanyValues {
   email: string;
   taxRegistrations: Array<{ name: string; number: string }>;
   paymentInstructions: string;
+  usInvoiceOrigin: string;
+  usInvoiceMaker: string;
   revenueTarget: string;
   overagePct: string;
   yieldTolerancePct: string;
@@ -73,6 +75,8 @@ const valuesOf = (settings: CompanySettings): CompanyValues => ({
   email: settings.email,
   taxRegistrations: settings.taxRegistrations.map((r) => ({ ...r })),
   paymentInstructions: settings.paymentInstructions,
+  usInvoiceOrigin: settings.usInvoiceOrigin,
+  usInvoiceMaker: settings.usInvoiceMaker,
   revenueTarget:
     settings.revenuePerLabourHourTarget === null ? "" : String(settings.revenuePerLabourHourTarget),
   overagePct: String(settings.stockBoardOveragePct),
@@ -143,6 +147,8 @@ const companyFields = (value: CompanyValues, showTarget: boolean) => {
       email: value.email,
       taxRegistrations: registrations as CompanySettings["taxRegistrations"],
       paymentInstructions: value.paymentInstructions.trim(),
+      usInvoiceOrigin: value.usInvoiceOrigin.trim(),
+      usInvoiceMaker: value.usInvoiceMaker.trim(),
       ...(showTarget ? { revenuePerLabourHourTarget: target } : {}),
       stockBoardOveragePct: overagePct,
       yieldTolerancePct,
@@ -285,6 +291,24 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
                   placeholder="e.g. Cheques payable to RL Packaging, or EFT to account …"
                   rows={3}
                 />
+              )}
+            </form.AppField>
+          </div>
+        </Section>
+
+        <Section
+          title="Invoices to the United States"
+          description="Printed on every invoice whose goods ship to a United States address, with the weight per pallet. The origin is for goods of Canadian origin; goods from elsewhere say their own country. The maker is for goods made here. Left empty, that line isn't printed."
+        >
+          <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+            <form.AppField name="usInvoiceOrigin">
+              {(f) => (
+                <f.TextField label="Origin" placeholder="Product of Canada" autoComplete="off" />
+              )}
+            </form.AppField>
+            <form.AppField name="usInvoiceMaker">
+              {(f) => (
+                <f.TextField label="Maker" placeholder="Manufactured by …" autoComplete="off" />
               )}
             </form.AppField>
           </div>

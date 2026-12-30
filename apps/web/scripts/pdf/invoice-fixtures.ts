@@ -34,6 +34,8 @@ export const company: CompanySettings = {
   yieldTolerancePct: 5,
   inkCountDays: 30,
   prepayOrdersDefault: 2,
+  usInvoiceOrigin: "Product of Canada",
+  usInvoiceMaker: "Manufactured by ZZ Packaging",
   updatedAt: new Date("2026-12-01T00:00:00Z"),
 };
 
@@ -90,6 +92,8 @@ const line = (over: Partial<Line> & Pick<Line, "description" | "quantity">): Lin
     discountPct: 0,
     priceCredit: false,
     pallets: [],
+    palletGroups: [],
+    originMarks: [],
     ...over,
   } as Line;
 };
@@ -206,6 +210,7 @@ const base = (
     netWeight: 1690,
     volume: null,
     stillages: 4,
+    weightPerPallet: null,
     creditNotes: [],
     amendedOn: null,
     ...over,
@@ -320,6 +325,15 @@ for (let i = 0; i < 42; i++) {
       customerPo: i % 9 === 4 ? "PO-ZZ-77810-B" : "",
       orderNo: charge ? null : 900200 + Math.floor(i / 10),
       isCharge: charge,
+      // How the first lines sit on their pallets, and what the border asks of every one.
+      palletGroups:
+        i < 3
+          ? [
+              { pallets: 3, quantity: 320 },
+              { pallets: 1, quantity: 40 + i * 250 },
+            ]
+          : [],
+      originMarks: charge ? [] : ["Product of Canada", "Manufactured by ZZ Packaging"],
       spaceBefore: i === 40,
       quantity: charge ? (i === 40 ? 1 : 12) : 1000 + i * 250,
       price: charge ? (i === 40 ? 685 : 16.5) : 300 + i * 17.125,
@@ -332,6 +346,7 @@ for (let i = 0; i < 42; i++) {
 
 export const usdInvoice = base({
   invoiceNo: 500124,
+  weightPerPallet: 460,
   customerCode: "ZZNORTHWEST",
   customerName: "ZZ Northwest Berries Inc.",
   currencyCode: "USD",

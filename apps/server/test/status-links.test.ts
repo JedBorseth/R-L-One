@@ -370,6 +370,8 @@ layer(
           deliveredOn: null,
           receivedBy: null,
           hasProof: false,
+          carrier: "",
+          proNumber: "",
         },
       ]);
       expect(part.eta).toBe("2033-03-08");

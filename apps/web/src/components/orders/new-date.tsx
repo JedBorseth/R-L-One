@@ -219,10 +219,13 @@ export const moveReasonText = (move: OrderDateMove) =>
 export function CustomerTold({
   move,
   short = false,
+  tight = false,
 }: {
   readonly move: OrderDateMove;
   /** Under a "Customer told" heading, which says the rest. */
   readonly short?: boolean;
+  /** In a narrow `@container`, the button alone says the customer has not been told. */
+  readonly tight?: boolean;
 }) {
   const tell = useAtomSet(recordCustomerToldAtom, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
@@ -238,7 +241,9 @@ export function CustomerTold({
   }
   return (
     <span className={cn("inline-flex items-center gap-2", !short && "flex-wrap")}>
-      <span className="text-critical-ink font-medium">
+      <span
+        className={cn("text-critical-ink font-medium", tight && mayTell && "hidden @2xl:inline")}
+      >
         {short ? "Not told" : "Customer not told"}
       </span>
       {mayTell && (

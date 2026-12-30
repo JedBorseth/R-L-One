@@ -51,6 +51,7 @@ import {
 import { COUNTRY_OPTIONS, NO_CODE, useAccountCodeOptions, useTaxCodeOptions } from "./code-choices";
 import { describeCustomerError, failureOf } from "./customer-meta";
 import { restrictionLabels } from "./delivery-restrictions";
+import { DRIVER_NOTE_HINT, DRIVER_NOTE_PLACEHOLDER } from "./standing-instructions";
 import { AddressTaxNote } from "./tax-warning";
 
 export { restrictionLabels } from "./delivery-restrictions";
@@ -89,6 +90,12 @@ const AddressForm = Schema.Struct({
   isDefault: Schema.Boolean,
   tradeDelivery: Schema.Boolean,
   alwaysBlind: Schema.Boolean,
+  notifyBeforeShipping: Schema.Boolean,
+  invoiceBeforeShipping: Schema.Boolean,
+  driverNote: Schema.String,
+  carrierName: Schema.String,
+  freightBillTo: Schema.String,
+  freightClass: Schema.String,
   trailer_40ft: Schema.Boolean,
   short_vehicle: Schema.Boolean,
   tail_lift: Schema.Boolean,
@@ -121,6 +128,12 @@ const valuesOf = (a: DeliveryAddress | undefined): AddressForm => ({
   isDefault: a?.isDefault ?? false,
   tradeDelivery: a?.tradeDelivery ?? false,
   alwaysBlind: a?.alwaysBlind ?? false,
+  notifyBeforeShipping: a?.notifyBeforeShipping ?? false,
+  invoiceBeforeShipping: a?.invoiceBeforeShipping ?? false,
+  driverNote: a?.driverNote ?? "",
+  carrierName: a?.carrierName ?? "",
+  freightBillTo: a?.freightBillTo ?? "",
+  freightClass: a?.freightClass ?? "",
   trailer_40ft: a?.deliveryRestrictions.includes("trailer_40ft") ?? false,
   short_vehicle: a?.deliveryRestrictions.includes("short_vehicle") ?? false,
   tail_lift: a?.deliveryRestrictions.includes("tail_lift") ?? false,
@@ -150,6 +163,12 @@ const fieldsOf = (value: AddressForm) => ({
   isDefault: value.isDefault,
   tradeDelivery: value.tradeDelivery,
   alwaysBlind: value.alwaysBlind,
+  notifyBeforeShipping: value.notifyBeforeShipping,
+  invoiceBeforeShipping: value.invoiceBeforeShipping,
+  driverNote: value.driverNote.trim(),
+  carrierName: value.carrierName.trim(),
+  freightBillTo: value.freightBillTo.trim(),
+  freightClass: value.freightClass.trim(),
   deliveryRestrictions: restrictions.filter((r) => value[r]),
 });
 
@@ -443,6 +462,42 @@ function AddressFields({
           )}
         </div>
       )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <form.AppField name="carrierName">
+          {(f) => (
+            <f.TextField
+              label="Usual carrier"
+              autoComplete="off"
+              maxLength={200}
+              description="Left empty, the customer's."
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="freightClass">
+          {(f) => <f.TextField label="Freight class" autoComplete="off" maxLength={50} />}
+        </form.AppField>
+        <div className="sm:col-span-2">
+          <form.AppField name="freightBillTo">
+            {(f) => (
+              <f.TextareaField
+                label="Bill freight to"
+                rows={2}
+                placeholder="Third party's name, address and account number"
+              />
+            )}
+          </form.AppField>
+        </div>
+      </div>
+      <form.AppField name="driverNote">
+        {(f) => (
+          <f.TextareaField
+            label="Driver only"
+            rows={2}
+            placeholder={DRIVER_NOTE_PLACEHOLDER}
+            description={`${DRIVER_NOTE_HINT} Left empty, the customer's.`}
+          />
+        )}
+      </form.AppField>
       <form.AppField name="location">{() => <LocationField />}</form.AppField>
       <fieldset className="grid gap-3">
         <legend className="mb-2 text-sm font-medium">Delivery restrictions</legend>
@@ -463,6 +518,22 @@ function AddressFields({
             <f.CheckboxField
               label="Always ship blind"
               description="BOLs to this address start blind (no RL Packaging details). It needs a name."
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="notifyBeforeShipping">
+          {(f) => (
+            <f.CheckboxField
+              label="Notify before shipping"
+              description="A BOL here can't ship until someone ticks that the customer was told."
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="invoiceBeforeShipping">
+          {(f) => (
+            <f.CheckboxField
+              label="Invoice before shipping"
+              description="A BOL here can't ship until someone ticks that the invoice was sent."
             />
           )}
         </form.AppField>

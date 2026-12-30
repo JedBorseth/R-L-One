@@ -68,7 +68,7 @@ test("raises a manual invoice from a part at its item price, then reprints it as
   await dialog.getByRole("button", { name: "Create invoice" }).click();
   await expect(dialog.getByRole("alert")).toContainText("no cost price");
   await dialog.getByLabel("Cost, line 1").fill("1.1");
-  await dialog.getByLabel("Haulier").fill("ZZ Freight");
+  await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Freight");
   await dialog.getByRole("button", { name: "Create invoice" }).click();
   await expect(dialog).toBeHidden({ timeout: 15_000 });
 

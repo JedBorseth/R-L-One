@@ -1,10 +1,13 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type Customer,
+  carrierDefaultsFor,
   type DeliveryAddress,
   type IsoDate,
   MAX_SHIPMENT_MEASURE,
   type PalletGroup,
+  shippingRulesFor,
+  shippingStop,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -26,9 +29,10 @@ import { creditStatusMeta } from "@/components/customers/customer-meta";
 import { condensedTable } from "@/components/data-table/condensed";
 import {
   CarrierDetailsField,
+  type CarrierDraft,
   CarrierDraftSchema,
-  carrierDetailsOf,
   NO_CARRIER_DETAILS,
+  typedCarrierDetails,
 } from "@/components/delivery/carrier-details";
 import {
   type DeliveryTermsDraft,
@@ -69,6 +73,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatMoneyIn, formatNumber, todayIso } from "@/lib/format";
@@ -85,6 +90,7 @@ import { RlOneClient } from "@/rpc-client";
 import { BilledAheadShort } from "./billed-ahead-short";
 import { canShipBlind, deliverToLabel, draftLabel, type ReadyRow } from "./model";
 import { despatchPalletCount, grossWeightEstimate, palletWeightHint } from "./pallet-weight";
+import { answersFor, NOT_ANSWERED, ShippingStops } from "./shipping-stops";
 import { useDespatchCustomer } from "./use-despatch-customer";
 
 /** Pallet types and what each weighs empty, for the gross weight hint. */
@@ -94,12 +100,11 @@ const palletTypeCodesAtom = RlOneClient.query(
   { timeToLive: "5 minutes" },
 );
 
+/** Only the date: whatever this refuses is told as "Pick the ship date". */
 const CreateDespatchForm = Schema.Struct({
   despatchDate: Schema.String.check(
     Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Pick the ship date" }),
   ),
-  haulier: Schema.String,
-  narrative: Schema.String,
 });
 
 const wholeOrBlank = (value: number | undefined) =>
@@ -245,7 +250,21 @@ export function CreateDespatchBody({
   const [shipTo, setShipTo] = useState<number | null>(deliveryAddressId);
   const [moveOrders, setMoveOrders] = useState(false);
   const shipToAddress = addresses.find((a) => a.id === shipTo) ?? null;
+  /** What a carrier BOL starts with: the address's usual carrier details, else the customer's. */
+  const usual = carrierDefaultsFor(customer ?? null, shipToAddress);
   const elsewhere = shipTo !== null && shipTo !== deliveryAddressId;
+  /** What has to happen first, and the note for the driver: the customer's and the address's. */
+  const rules = {
+    ...shippingRulesFor(customer ?? null, shipToAddress),
+    // The line knows too, for someone who may not open the customer; not once it goes elsewhere.
+    ...(!elsewhere && first !== undefined
+      ? {
+          notifyBeforeShipping: first.line.notifyBeforeShipping,
+          invoiceBeforeShipping: first.line.invoiceBeforeShipping,
+        }
+      : {}),
+  };
+  const [answers, setAnswers] = useState(NOT_ANSWERED);
   // What the shipper ticked; until then, the address's "Always ship blind".
   const [blindTicked, setBlindTicked] = useState<boolean | null>(null);
   const blind = blindTicked ?? shipToAddress?.alwaysBlind ?? false;
@@ -255,8 +274,26 @@ export function CreateDespatchBody({
     ? (shipToAddress?.name.trim() ?? "") !== ""
     : first !== undefined && canShipBlind(first.line);
   const [palletGroups, setPalletGroups] = useState<
-    Array<{ pallets: number | undefined; quantity: number | undefined }>
+    Array<{
+      pallets: number | undefined;
+      quantity: number | undefined;
+      /** The line (its row's id) they carry; "" for the whole shipment. */
+      line: string;
+    }>
   >([]);
+  /** The breakdown of the whole shipment, and that of one line. */
+  const groupsFor = (line: string) =>
+    palletGroups.filter(
+      (g): g is PalletGroup & { line: string } =>
+        g.line === line && (g.pallets ?? 0) > 0 && (g.quantity ?? 0) > 0,
+    );
+  /** Each line's pallets: the count typed, else its own breakdown's. */
+  const palletsByLine = (typed: ReadonlyArray<number | undefined>) =>
+    rows.map((r, i) => {
+      if (typed[i] !== undefined) return typed[i];
+      const own = groupsFor(r.id);
+      return own.length > 0 ? own.reduce((n, g) => n + g.pallets, 0) : undefined;
+    });
   const today = todayIso();
   const palletTypes = AsyncResult.getOrElse(useAtomValue(palletTypeCodesAtom), () => []);
   // The gross weight box follows the estimate until someone types in it, or clears it.
@@ -273,15 +310,19 @@ export function CreateDespatchBody({
       despatchNo: undefined as number | undefined,
       palletCount: undefined as number | undefined,
       linePallets: rows.map(() => undefined) as Array<number | undefined>,
-      haulier: "",
+      /** Null until typed: the box shows the customer's usual carrier. */
+      haulier: null as string | null,
       narrative: "",
+      /** Null until typed: the box shows the standing note. */
+      driverNote: null as string | null,
       grossWeight: undefined as number | undefined,
       netWeight: undefined as number | undefined,
       volume: undefined as number | undefined,
       quantities: rows.map((r) => r.shipQty) as Array<number | undefined>,
       /** Null keeps the customer's delivery terms; "Change" fills it in to edit them. */
       delivery: null as DeliveryTermsDraft | null,
-      carrier: NO_CARRIER_DETAILS,
+      /** Only what was typed: the rest follows the customer's or the address's usual details. */
+      carrier: {} as Partial<CarrierDraft>,
     },
     validators: {
       onChange: ({ value }) =>
@@ -296,13 +337,16 @@ export function CreateDespatchBody({
                 Schema.decodeUnknownExit(DeliveryTermsDraftSchema)(value.delivery)._tag ===
                   "Failure"
                   ? "Give the delivery window's start and end, the end after the start"
-                  : Schema.decodeUnknownExit(CarrierDraftSchema)(value.carrier)._tag === "Failure"
+                  : Schema.decodeUnknownExit(CarrierDraftSchema)({
+                        ...NO_CARRIER_DETAILS,
+                        ...value.carrier,
+                      })._tag === "Failure"
                     ? "Give a declared value from 0 to 9,999,999"
                     : undefined)),
     },
     onSubmit: async ({ value }) => {
       setServerError(null);
-      const problem = problemWith(value);
+      const problem = problemWith(value) ?? shippingStop(rules, answers);
       if (problem !== null) {
         setServerError(problem);
         return;
@@ -317,6 +361,7 @@ export function CreateDespatchBody({
         payload: {
           ...payloadOf(value, first.customerCode),
           ...freightPayload(freight),
+          ...answersFor(rules, answers),
           idempotencyKey,
           ...(value.despatchNo !== undefined ? { despatchNo: value.despatchNo } : {}),
         },
@@ -358,8 +403,8 @@ export function CreateDespatchBody({
       ),
       despatchPalletCount(
         value.palletCount,
-        palletGroups,
-        value.linePallets.filter((_, i) => !gone.has(rows[i]!.id)),
+        groupsFor(""),
+        palletsByLine(value.linePallets).filter((_, i) => !gone.has(rows[i]!.id)),
       ),
       palletTypes,
     );
@@ -404,6 +449,16 @@ export function CreateDespatchBody({
     if (!palletGroups.every((g) => wholeOrBlank(g.pallets))) {
       return "Pallet breakdown: pallets must be a whole number.";
     }
+    if (groupsFor("").length > 0 && palletGroups.some((g) => g.line !== "")) {
+      return "Pallet breakdown: name the line on every row, or on none.";
+    }
+    for (const [i, r] of rows.entries()) {
+      const own = gone.has(r.id) ? [] : groupsFor(r.id);
+      const held = own.reduce((sum, g) => sum + g.pallets * g.quantity, 0);
+      if (own.length > 0 && Math.abs(held - (value.quantities[i] ?? 0)) >= 0.005) {
+        return `Pallet breakdown: line ${r.orderRef}'s pallets hold ${formatNumber(held)}, not the ${formatNumber(value.quantities[i] ?? 0)} shipping.`;
+      }
+    }
     return null;
   };
 
@@ -420,9 +475,9 @@ export function CreateDespatchBody({
   /** The despatch as entered, for `createDespatch` or `createDraftDespatch`. */
   const payloadOf = (value: FormValues, customerCode: ReadyRow["line"]["customerCode"]) => {
     const grossWeight = grossOf(value);
-    const groups = palletGroups.filter(
-      (g): g is PalletGroup => (g.pallets ?? 0) > 0 && (g.quantity ?? 0) > 0,
-    );
+    const plain = (groups: ReadonlyArray<PalletGroup>) =>
+      groups.map(({ pallets, quantity }) => ({ pallets, quantity }));
+    const groups = plain(groupsFor(""));
     return {
       customerCode: customerCode as Customer["code"],
       despatchDate: value.despatchDate as IsoDate,
@@ -443,6 +498,7 @@ export function CreateDespatchBody({
                 ...(value.linePallets[i] !== undefined
                   ? { palletCount: value.linePallets[i] }
                   : {}),
+                ...(groupsFor(r.id).length > 0 ? { palletGroups: plain(groupsFor(r.id)) } : {}),
                 ...(dropShips[i] ? { dropShip: true } : {}),
                 ...(closeShort[r.id] && shipsShort(r, value.quantities[i])
                   ? { completeLine: true }
@@ -455,10 +511,13 @@ export function CreateDespatchBody({
       ...(elsewhere ? { moveOrdersToAddress: true } : {}),
       ...(value.palletCount !== undefined ? { palletCount: value.palletCount } : {}),
       ...(groups.length > 0 ? { palletGroups: groups } : {}),
-      ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
+      // Cleared is sent too: left out, the server names the usual carrier.
+      ...(value.haulier !== null ? { haulier: value.haulier.trim() } : {}),
       ...(value.delivery !== null ? termsOf(value.delivery) : {}),
-      ...(goesByCarrier(value.delivery) ? carrierDetailsOf(value.carrier) : {}),
+      ...(goesByCarrier(value.delivery) ? typedCarrierDetails(value.carrier) : {}),
       ...(value.narrative.trim() ? { narrative: value.narrative.trim() } : {}),
+      // Cleared is sent too: left out, the server writes the standing note.
+      ...(value.driverNote !== null ? { driverNote: value.driverNote.trim() } : {}),
       ...(grossWeight !== undefined ? { grossWeight } : {}),
       ...(value.netWeight !== undefined ? { netWeight: value.netWeight } : {}),
       ...(value.volume !== undefined ? { volume: value.volume } : {}),
@@ -616,6 +675,7 @@ export function CreateDespatchBody({
             </p>
           </div>
         )}
+        <ShippingStops rules={rules} answers={answers} onChange={setAnswers} />
         <div className="overflow-x-auto rounded-lg border">
           {/* One line a row. On a phone the quantities stay put and the rest goes under the line,
               so nothing is cut off. */}
@@ -814,9 +874,27 @@ export function CreateDespatchBody({
           <form.AppField name="despatchDate">
             {(f) => <f.TextField label="Ship date" type="date" />}
           </form.AppField>
-          <form.AppField name="haulier">
-            {(f) => <f.TextField label="Haulier" placeholder="Optional" />}
-          </form.AppField>
+          <form.Subscribe selector={(s) => s.values.delivery}>
+            {(delivery) => (
+              <form.Field name="haulier">
+                {(field) => (
+                  <div className="grid content-start gap-2">
+                    <Label htmlFor={field.name}>Carrier</Label>
+                    <Input
+                      id={field.name}
+                      name={field.name}
+                      placeholder="Optional"
+                      value={
+                        field.state.value ?? (goesByCarrier(delivery) ? usual.carrierName : "")
+                      }
+                      onBlur={field.handleBlur}
+                      onChange={(e) => field.handleChange(e.target.value)}
+                    />
+                  </div>
+                )}
+              </form.Field>
+            )}
+          </form.Subscribe>
           <form.AppField name="despatchNo">
             {(f) => <f.NumberField label="BOL number" placeholder="Automatic" min={1} step={1} />}
           </form.AppField>
@@ -919,7 +997,9 @@ export function CreateDespatchBody({
         <form.Subscribe selector={(s) => goesByCarrier(s.values.delivery)}>
           {(byCarrier) =>
             byCarrier && (
-              <form.AppField name="carrier">{() => <CarrierDetailsField />}</form.AppField>
+              <form.AppField name="carrier">
+                {() => <CarrierDetailsField usual={usual} />}
+              </form.AppField>
             )
           }
         </form.Subscribe>
@@ -933,7 +1013,7 @@ export function CreateDespatchBody({
               const estimate = estimatedGross({ palletCount, linePallets, quantities });
               // With no estimate, say what the empty pallets weigh; never add it.
               const hint = palletWeightHint(
-                despatchPalletCount(palletCount, palletGroups, linePallets),
+                despatchPalletCount(palletCount, groupsFor(""), palletsByLine(linePallets)),
                 rows.map((r) => r.line.palletTypeCode),
                 palletTypes,
               );
@@ -995,7 +1075,7 @@ export function CreateDespatchBody({
               onClick={() =>
                 setPalletGroups((groups) => [
                   ...groups,
-                  { pallets: undefined, quantity: undefined },
+                  { pallets: undefined, quantity: undefined, line: "" },
                 ])
               }
             >
@@ -1004,7 +1084,7 @@ export function CreateDespatchBody({
             </Button>
           </div>
           {palletGroups.map((group, index) => (
-            <div key={index} className="flex items-center gap-2 text-sm">
+            <div key={index} className="flex flex-wrap items-center gap-2 text-sm">
               <Input
                 type="number"
                 min={1}
@@ -1046,6 +1126,35 @@ export function CreateDespatchBody({
                   )
                 }
               />
+              {rows.length - goneCount > 1 && (
+                <Select
+                  value={group.line === "" ? "all" : group.line}
+                  onValueChange={(next) =>
+                    setPalletGroups((groups) =>
+                      groups.map((g, i) =>
+                        i === index ? { ...g, line: next === "all" ? "" : next } : g,
+                      ),
+                    )
+                  }
+                >
+                  <SelectTrigger
+                    className="h-8 w-44"
+                    aria-label={`Line on the pallets in group ${index + 1}`}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">The whole shipment</SelectItem>
+                    {rows
+                      .filter((r) => !gone.has(r.id))
+                      .map((r) => (
+                        <SelectItem key={r.id} value={r.id}>
+                          Line {r.orderRef}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              )}
               <Button
                 type="button"
                 variant="ghost"
@@ -1060,7 +1169,9 @@ export function CreateDespatchBody({
           ))}
           {palletGroups.length > 0 && (
             <p className="text-muted-foreground text-xs">
-              The groups must hold everything shipped.
+              {rows.length - goneCount > 1
+                ? "Name a line to print its pallets beside it on the BOL and the invoice. Its groups must hold all of it; groups for the whole shipment, everything shipped."
+                : "The groups must hold everything shipped. They print on the BOL and the invoice."}
             </p>
           )}
         </div>
@@ -1135,6 +1246,27 @@ export function CreateDespatchBody({
         <form.AppField name="narrative">
           {(f) => <f.TextareaField label="Notes" placeholder="Optional" rows={2} />}
         </form.AppField>
+        <form.Field name="driverNote">
+          {(field) => (
+            <div className="grid gap-2">
+              <Label htmlFor={field.name}>Driver only</Label>
+              <Textarea
+                id={field.name}
+                name={field.name}
+                rows={2}
+                maxLength={500}
+                placeholder="Optional"
+                aria-describedby="driver-note-note"
+                value={field.state.value ?? rules.driverNote}
+                onBlur={field.handleBlur}
+                onChange={(e) => field.handleChange(e.target.value)}
+              />
+              <p id="driver-note-note" className="text-muted-foreground text-xs">
+                On the trip sheet and the driver's phone. Never on the BOL or the invoice.
+              </p>
+            </div>
+          )}
+        </form.Field>
         <div className="grid gap-1">
           <Label className="text-sm font-normal">
             <Checkbox

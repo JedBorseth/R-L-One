@@ -40,7 +40,14 @@ import { holdNumbers } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { closeLineJob } from "./closeLineJob.ts";
 import type { SaleCurrency } from "./currency.ts";
-import { moveNote, promisedAfter, recordCustomerTold, recordMove } from "./dateMoves.ts";
+import {
+  type LateStep,
+  moveNote,
+  promisedAfter,
+  recordCustomerTold,
+  recordMove,
+  setLateStep,
+} from "./dateMoves.ts";
 import { changeLinkedLines, linkedPurchaseLines, previewLines } from "./linkedPurchases.ts";
 import { OrderPricing, type PriceOnFile, type PriceQuery, samePrice } from "./OrderPricing.ts";
 
@@ -209,6 +216,8 @@ export class OrderLineAmendments extends Context.Service<
     readonly repriceOthers: (change: ItemOnOrder) => Effect.Effect<void, never, CurrentUser>;
     /** Locks every line of the order, in the order everything that takes several locks them. */
     readonly lockOrderLines: (orderNo: number) => Effect.Effect<void>;
+    /** What happens next about a line due later than promised, and whose job it is. */
+    readonly setLateStep: (step: LateStep) => Effect.Effect<void, NotFound, CurrentUser>;
     /** Amends the line inside the caller's transaction. */
     readonly apply: (
       lineId: number,
@@ -887,6 +896,7 @@ export class OrderLineAmendments extends Context.Service<
         repriceOthers,
         lockOrderLines,
         customerTold: (changeId) => recordCustomerTold(sql, changeId),
+        setLateStep: (step) => setLateStep(sql, step),
         apply,
         priceAwaitsApproval,
       });

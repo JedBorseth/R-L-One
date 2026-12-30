@@ -1481,16 +1481,18 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
-        "pagePurchaseOrderLines"
+        "pagePurchaseOrderLines",
+        "setExpectedDeliveryEta"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/chase.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/po-documents.spec.ts"
+        "apps/e2e/tests/po-documents.spec.ts",
+        "apps/e2e/tests/office-follow-ups.spec.ts"
       ],
       "gaps": [],
-      "notes": "Purchasing › PO chase list: open PO lines due within a few days or overdue, by supplier, optionally only those the supplier has not acknowledged. The old system has progress tracking switched off at RL."
+      "notes": "Purchasing › PO chase list: open PO lines due within a few days or overdue, by supplier, optionally only those the supplier has not acknowledged. A line goes by the supplier's last date, else its due date. The old system has progress tracking switched off at RL."
     },
     "PCKe026": {
       "area": "production",
@@ -1903,7 +1905,8 @@
         "recordOrderPayment",
         "removeOrderPayment",
         "getDocumentEmailing",
-        "emailOrderAcknowledgement"
+        "emailOrderAcknowledgement",
+        "setLateOrderStep"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -1942,7 +1945,8 @@
         "apps/e2e/tests/order-desk.spec.ts",
         "apps/e2e/tests/bol-paperwork.spec.ts",
         "apps/e2e/tests/rush-and-moved-dates.spec.ts",
-        "apps/e2e/tests/prepayment.spec.ts"
+        "apps/e2e/tests/prepayment.spec.ts",
+        "apps/e2e/tests/office-follow-ups.spec.ts"
       ],
       "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where the old system asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules. One order holds many lines, each with its own job, due date, despatches and invoices (go-live questionnaire S1, 2026-12-14). Amending a line's quantity or due date lets staff choose whether the job's quantity and due date follow and whether the price is kept, re-priced or typed, and whether the order's other lines for the item, which share its price break, are re-priced too (docs/departures.md, \"A price break is set by the item's whole quantity on the order\"); the cost price follows the quantity and each change is kept on the line's history (go-live questionnaire S2, 2026-12-14; docs/departures.md, \"Order line amendments\"). Orders are entered on screen with all their lines, call-offs and charges at once, and lines are added to open orders; every line is priced by one rule (docs/sales.md, \"How a line is priced\"), amendments included (go-live questionnaire S1, Q2, Q6 and S6, 2026-12-14). Amending a kit line carries to its component jobs and the stock held for it (docs/departures.md, \"Kits\"). Order line flags (2026-12-15): Exact quantity ships no more than ordered (no over/under allowance at despatch); Disposable pallets and V on flats are recorded on the line and carried to the despatch line and job data, not acted on. Cancelling a line whose job has board on order asks what to do with it: cancel the board PO lines not yet received (needs purchasing.edit) or keep them as free stock; part-received lines, and lines on a printed (locked) PO, are unlinked from the job. A bought-in line's back-to-back PO line is cancelled with it once confirmed, and amending a line's quantity offers its back-to-back and board PO lines at the new quantity in the same save; a PO line received on or locked is never changed from the order (docs/departures.md, \"Delivery notes over several POs, and back-to-back orders\"). Stock items (the house account's, the old system's stocked specs of STOCK) are ordered by any customer: order entry lists them after the customer's own, marked Stock item; createOrderFromSpec takes the ordering customer and addOrderLine accepts a stock item's part. Each customer gets their own price list and last order for it; the house account never orders (docs/departures.md, \"Stock items belong to a house account any customer orders from\"). A customer on US dollars is ordered in US dollars: the order keeps its currency and the manual US$ selling divisor of the day it was entered, and its lines are priced from the customer's US$ price list, else the quote's US$ price, else the Canadian price ÷ the divisor (docs/sales.md, \"Orders in US dollars\"; docs/departures.md, \"US dollar orders are priced at the selling divisor and keep it\"). A line drawn wrong is moved to the corrected item with Change item or version: the ordered version stays frozen, the line and its job (while nothing is booked, issued or received on it) move to the new version or another of the customer's approved items, and the job sheet prints the new design and is marked unprinted; the old system let staff save over the ordered version instead (docs/departures.md, \"Spec versions are frozen\"). Cancelling a line whose job has started completes the job as it stands and writes off or frees the stock it made, as staff choose. A line or job on an older version than the item's latest approved one shows Switch to latest version on the order, the job and the item page (Switch all that can there); the dialog previews price and cost either side, a printed job sheet is recorded void until reprinted (job page and floor warn), and a new version's price needs prices.edit or waits for approval (Trello card 60; docs/departures.md, \"Spec versions are frozen\"). An open order line shows the delivery trip it is planned on, and amending the due date of a planned line says so and offers to take it off the trip (amendOrderLine removeFromTrip, ticked by default in the dialog: the old \"ORDER PLANNED - AMEND AND DELETE FROM TRIP?\"); the line's history keeps \"Taken off RT-n\". A trip that has left keeps its lines. An open order is cancelled whole, or moved to another customer while nothing has shipped or been invoiced; a PO the customer already gave on another order is warned about, and one that arrives after shipping goes onto the invoices not issued yet; a price nothing on file gives is marked Price typed and filtered on in the order book, and whoever enters orders may type or re-price at entry and on amend alike; an order can be held for a price dispute, which stops its invoices being issued (docs/sales.md, \"Customer POs\", \"Price disputes\" and \"Changing an order as a whole\"). Ordered by is the customer's contact who placed the order, printed on the acknowledgement; the order links its quotes. A pro forma customer's order can't ship until a payment is recorded on it, for every order or its first few (docs/sales.md, \"Prepayment\")."
     },
@@ -2002,8 +2006,10 @@
         "pageDespatches",
         "getSalesOrder",
         "setDespatchBlind",
+        "correctDespatch",
         "setDespatchDelivery",
         "uploadProofOfDelivery",
+        "setProofForCustomer",
         "getProofOfDelivery",
         "listDeliveryAddresses"
       ],
@@ -2028,9 +2034,10 @@
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/delivery-terms.spec.ts",
         "apps/e2e/tests/despatch-parity.spec.ts",
-        "apps/e2e/tests/record-links.spec.ts"
+        "apps/e2e/tests/record-links.spec.ts",
+        "apps/e2e/tests/office-follow-ups.spec.ts"
       ],
-      "notes": "A line may ship over its order quantity up to the over/under % (quoting settings, 10%); more is refused with OverShipment, with no confirmation step (go-live questionnaire D4, 2026-12-14; docs/departures.md). A signed proof of delivery (PDF or photo, up to 5 MB) is stored against each despatch note, which the old system does not do (go-live questionnaire D6, 2026-12-14). A despatch carries the customer's delivery terms (method, window, freight terms, call-ahead), which the despatch dialog and \"Change delivery\" on the note can change; the note prints them (docs/transport.md). A delivery signed in driver mode shows on the note (who received it, any exception) and its receipt becomes the proof of delivery unless one was uploaded by hand. A despatch dated other than today must be confirmed in the despatch dialog (\"Use <date> anyway\"), since the invoice takes the same date. The pallet count and the pallet sizes (pallets x quantity, which must hold everything despatched) are saved on the despatch and print on the BOL. The dialog can ship to another of the customer's delivery addresses and move the orders there (`moveOrdersToAddress`). The narrative starts empty: the customer's standing delivery instructions print on every BOL and show in the dialog instead (docs/departures.md, \"Despatch narrative\")."
+      "notes": "A line may ship over its order quantity up to the over/under % (quoting settings, 10%); more is refused with OverShipment, with no confirmation step (go-live questionnaire D4, 2026-12-14; docs/departures.md). A signed proof of delivery (PDF or photo, up to 5 MB) is stored against each despatch note, which the old system does not do (go-live questionnaire D6, 2026-12-14). A despatch carries the customer's delivery terms (method, window, freight terms, call-ahead), which the despatch dialog and \"Change delivery\" on the note can change; the note prints them (docs/transport.md). A delivery signed in driver mode shows on the note (who received it, any exception) and its receipt becomes the proof of delivery unless one was uploaded by hand. A despatch dated other than today must be confirmed in the despatch dialog (\"Use <date> anyway\"), since the invoice takes the same date. The pallet count and the pallet sizes (pallets x quantity, which must hold everything despatched) are saved on the despatch and print on the BOL. The dialog can ship to another of the customer's delivery addresses and move the orders there (`moveOrdersToAddress`). The narrative starts empty: the customer's standing delivery instructions print on every BOL and show in the dialog instead (docs/departures.md, \"Despatch narrative\"). A customer or ship-to can ask to be told, or invoiced, before goods leave: a stop whoever ships must answer. A note for the driver never prints on the BOL. Each line can say how it sits on its pallets (docs/transport.md, \"Before it ships\")."
     },
     "PCKt009": {
       "area": "despatch",
@@ -2043,6 +2050,7 @@
         "getDespatch",
         "updateOrderLine",
         "setDespatchBlind",
+        "correctDespatch",
         "setDespatchDelivery"
       ],
       "screens": [
@@ -2065,7 +2073,8 @@
         "apps/e2e/tests/despatch-parity.spec.ts",
         "apps/e2e/tests/despatch-drafts.spec.ts",
         "apps/e2e/tests/ship-from-planning.spec.ts",
-        "apps/e2e/tests/bol-paperwork.spec.ts"
+        "apps/e2e/tests/bol-paperwork.spec.ts",
+        "apps/e2e/tests/office-follow-ups.spec.ts"
       ],
       "notes": "'No Company Details?' (`nocompanyadd`) is the blind despatch note: ticked when creating the despatch or on its print page, and saved on the despatch (go-live questionnaire D7, 2026-12-14; docs/departures.md). It needs a delivery address with a name, since a blind note never shows the customer's name or account address. One despatch goes to one delivery address: the screen only lets staff pick lines for one address at a time, and `createDespatch` refuses lines whose orders deliver to different addresses and defaults to theirs. `listDespatchableLines` filters by delivery address (`deliveryAddressId`, null for the account's own). Each despatch line records its pallets (`palletCount`), printed on the BOL. A BOL number can be keyed by hand (`despatchNo`) when it is unused and below the next number the BOL series gives. A trip's drops for one customer despatch together: Ship on a line planned on the trip card opens the shipping step with the customer's other lines on that trip to the same address ticked, and the BOL goes on the trip as its last stop (`createDespatch` `tripNo`; the trip must be planned and the despatch on our own truck). The note's line table prints each line's Job # (its order line's works order; \"—\" for bought-in and stock lines) next to our order number, as staff asked on a marked-up the old system packing slip; the blind note leaves it off with RL Packaging's other references. A line shipped short can be closed on the shipment (`completeLine`, the old complete tick), when creating a BOL or confirming a draft; not while the line has other call-offs to deliver. A line with no customer PO takes one while shipping (`customerPo`, the old `custorder`); one it has is changed on the order. The orders' special instructions, each line's delivery reference, what shipped before and what is to follow, and a carrier's PRO number, bill-to, freight class and declared value print on the BOL."
     },
@@ -2196,7 +2205,7 @@
         "apps/e2e/tests/order-desk.spec.ts",
         "apps/e2e/tests/document-emails.spec.ts"
       ],
-      "notes": "Issuing gives each line with no tax code the delivery address's, its province's or the customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/departures.md, \"Invoices need a tax code\"). The printed invoice leaves a blank gap above a line marked `spaceBefore`: a new invoice marks its first charge after goods, and staff move, add or remove gaps with Edit while it is pending (updatePendingInvoice; docs/departures.md, \"Gaps between invoice lines\"). It also refuses an invoice held for a price dispute, or billing an order that is, and one without the PO its customer requires unless a reason is given (docs/departures.md, \"Price disputes hold the invoice\" and \"An invoice without a required PO needs a reason\"). A customer can be set to need the signed BOL: its shipment invoices can't be issued until the BOL has a proof of delivery (docs/departures.md, \"An invoice can wait for the signed BOL\"). Issuing never emails an invoice: staff email each from its page, with the shipment's signed BOL in the same PDF where the customer requires it (docs/departures.md, \"Staff email invoices, acknowledgements, POs and pickup notices\")."
+      "notes": "Issuing gives each line with no tax code the delivery address's, its province's or the customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/departures.md, \"Invoices need a tax code\"). The printed invoice leaves a blank gap above a line marked `spaceBefore`: a new invoice marks its first charge after goods, and staff move, add or remove gaps with Edit while it is pending (updatePendingInvoice; docs/departures.md, \"Gaps between invoice lines\"). It also refuses an invoice held for a price dispute, or billing an order that is, and one without the PO its customer requires unless a reason is given (docs/departures.md, \"Price disputes hold the invoice\" and \"An invoice without a required PO needs a reason\"). A customer can be set to need the signed BOL: its shipment invoices can't be issued until the BOL has a proof of delivery (docs/departures.md, \"An invoice can wait for the signed BOL\"). Issuing never emails an invoice: staff email each from its page, with the shipment's signed BOL in the same PDF where the customer requires it (docs/departures.md, \"Staff email invoices, acknowledgements, POs and pickup notices\"). An invoice for goods going to the United States prints their origin, who made them and the weight per pallet; each line prints how it sat on its pallets."
     },
     "PCKt007": {
       "area": "finance",
@@ -2964,16 +2973,19 @@
       "area": "production",
       "plan": "phase-1",
       "rpcs": [
-        "getJobSheet"
+        "getJobSheet",
+        "listLoadTags"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/production/$woNo_.labels.tsx"
+        "apps/web/src/routes/_staff/production/$woNo_.labels.tsx",
+        "apps/web/src/routes/_staff/stock/load-tags.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/pallet-labels.spec.ts",
-        "apps/e2e/tests/shop-floor-loading.spec.ts"
+        "apps/e2e/tests/shop-floor-loading.spec.ts",
+        "apps/e2e/tests/office-follow-ups.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of the old system and the Excel dockets. Labels print one to a US Letter page on regular office printers, not a label printer (go-live questionnaire E6, 2026-12-14; docs/departures.md). A supplier label names a supplier's PO for the job (outwork or the whole item bought in) and the supplier; a blank address leaves a ruled line to write the delivery address in (`supplierOrders` on the job sheet). Two layouts, as the owner asked (go-live questionnaire E5, 2026-12-14): RL Packaging's own label and a blind (generic) one without RL's name; the old system's customer-specific label formats are not built (docs/departures.md, \"Pallet labels fold into the pallet and carry no barcode\")."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of the old system and the Excel dockets. Labels print one to a US Letter page on regular office printers, not a label printer (go-live questionnaire E6, 2026-12-14; docs/departures.md). A supplier label names a supplier's PO for the job (outwork or the whole item bought in) and the supplier; a blank address leaves a ruled line to write the delivery address in (`supplierOrders` on the job sheet). Two layouts, as the owner asked (go-live questionnaire E5, 2026-12-14): RL Packaging's own label and a blind (generic) one without RL's name; the old system's customer-specific label formats are not built (docs/departures.md, \"Pallet labels fold into the pallet and carry no barcode\"). Any other pallet (bought in, counted, adjusted, split, or typed by hand) prints the same label as a load tag, with a barcode when ticked."
     },
     "SOPp043": {
       "area": "finance",

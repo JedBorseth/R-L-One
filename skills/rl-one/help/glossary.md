@@ -56,7 +56,7 @@ People who used the old system may use its words. RL One says:
 - **Book to stock**: putting finished goods from a job into stock, on pallets.
 - **Booking**: good, scrap and hours recorded against one job step.
 - **Call-off**: an instalment of an order line, with its own date and quantity.
-- **Carrier / haulier**: the freight company, when a carrier delivers.
+- **Carrier**: the freight company, when a carrier delivers.
 - **Catch-up day**: a day that can be planned by hand but that suggested plans skip.
 - **Charges**: amounts billed beside the goods (plates, dies, freight): **Once** or **Every
   shipment**.

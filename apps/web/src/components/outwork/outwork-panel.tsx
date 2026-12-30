@@ -68,7 +68,7 @@ export function OutworkPanel({
   /** Name each row's job and customer (not needed on the job's own screen). */
   readonly showJob?: boolean;
 }) {
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
   const result = useAtomValue(queryIf(canCall("listOutwork"), () => outworkQuery(filter)));
   const [raising, setRaising] = useState<OutworkTarget | null>(null);
   const [sending, setSending] = useState<OutworkItem | null>(null);
@@ -78,7 +78,7 @@ export function OutworkPanel({
   const canSend = canCall("recordOutworkSend");
   const canOpenPo = canCall("getPurchaseOrder");
   const canOpenOrder = canCall("getSalesOrder");
-  const canReceive = canCall("receiveGoods");
+  const canReceive = can("goods.receive");
   const columns: ReadonlyArray<Column<OutworkItem>> = [
     ...(showJob
       ? [

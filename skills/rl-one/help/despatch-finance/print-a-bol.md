@@ -47,12 +47,15 @@ The BOL fits its own pages, so there is nothing to set in the print dialog:
 - Lines: Customer PO, Our order, Job # (the job the line was made on, or "—" for bought-in
   and stock lines), Item (with the customer's ref., the line's delivery ref. and the call-off),
   Ordered (with "500 before" when earlier BOLs shipped some), Shipped (marked Part or Complete,
-  with "600 to follow" when more is still to ship) and Pallets.
+  with "600 to follow" when more is still to ship) and Pallets. Under the item, "Pallets: 3 × 3,200,
+  1 × 3,204" says how the line sits on its pallets, when that is known.
 - Delivery: method, Carrier, Freight terms, Window (unless any time), Pallets, Pallet sizes,
   Gross and Net weight (lb), Volume (ft³), Lines, Total quantity, the customer's delivery
   instructions, the orders' **Special instructions**, Call ahead and the BOL's note.
 - On a carrier's BOL, what was filled in of **Bill freight to**, **PRO no.**, **Freight class**
   and **Declared value** ([change them](change-delivery-or-freight.md)).
+- Never the **Driver only** note: the receiver keeps this copy. It is on the
+  [trip's drop list](trip-pick-and-drop-lists.md) and in [driver mode](driver-mode.md).
 - A box for **Exceptions (shortages, damage)** and signature boxes: **Shipped by**,
   **Carrier** (driver, signature, trailer no.) and **Received by**.
 

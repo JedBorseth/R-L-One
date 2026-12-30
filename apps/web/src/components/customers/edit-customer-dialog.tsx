@@ -73,6 +73,8 @@ import {
 import { restrictionLabels, restrictions } from "./delivery-address-dialog";
 import { followUpsToMove, MoveFollowUps } from "./move-follow-ups";
 import {
+  DRIVER_NOTE_HINT,
+  DRIVER_NOTE_PLACEHOLDER,
   STANDING_INSTRUCTIONS_HINT,
   STANDING_INSTRUCTIONS_PLACEHOLDER,
 } from "./standing-instructions";
@@ -134,6 +136,11 @@ const EditCustomerForm = Schema.Struct({
   applyDeliveryCharge: Schema.Boolean,
   emailProofOfDelivery: Schema.Boolean,
   signedBolRequired: Schema.Boolean,
+  notifyBeforeShipping: Schema.Boolean,
+  invoiceBeforeShipping: Schema.Boolean,
+  carrierName: Schema.String,
+  freightBillTo: Schema.String,
+  freightClass: Schema.String,
   deliveryCode: Schema.String,
   houseAccount: Schema.Boolean,
   itemPrefix: Schema.String.pipe(
@@ -155,6 +162,7 @@ const EditCustomerForm = Schema.Struct({
   booking_24h: Schema.Boolean,
   location: LocationText,
   deliveryInstructions: Schema.String,
+  driverNote: Schema.String,
   notes: Schema.String,
 });
 
@@ -205,8 +213,16 @@ const HELP = {
   delivery: [
     ["Call ahead", "the driver phones before arriving."],
     [
+      "Usual carrier, Bill freight to and Freight class",
+      "filled in on each new BOL that goes by carrier. A delivery address can have its own.",
+    ],
+    [
       "Signed BOL required to invoice",
       "a shipment's invoice can't be issued until its BOL has a proof of delivery.",
+    ],
+    [
+      "Notify before shipping, Invoice before shipping",
+      "a BOL to this customer can't ship until whoever ships it ticks that the customer was told, or was sent the invoice. A delivery address can ask for it too.",
     ],
     [
       "Delivery code",
@@ -221,7 +237,10 @@ const HELP = {
       "what a delivery to the billing address needs. Each delivery address has its own.",
     ],
   ],
-  notes: [["Standing instructions", STANDING_INSTRUCTIONS_HINT]],
+  notes: [
+    ["Standing instructions", STANDING_INSTRUCTIONS_HINT],
+    ["Driver only", DRIVER_NOTE_HINT],
+  ],
 } as const;
 
 /** Shown to those who may set it. */
@@ -369,6 +388,11 @@ function EditCustomerFields({
     applyDeliveryCharge: customer.applyDeliveryCharge,
     emailProofOfDelivery: customer.emailProofOfDelivery,
     signedBolRequired: customer.signedBolRequired,
+    notifyBeforeShipping: customer.notifyBeforeShipping,
+    invoiceBeforeShipping: customer.invoiceBeforeShipping,
+    carrierName: customer.carrierName,
+    freightBillTo: customer.freightBillTo,
+    freightClass: customer.freightClass,
     deliveryCode: customer.deliveryCode ?? NO_DELIVERY_CODE,
     houseAccount: customer.houseAccount,
     itemPrefix: customer.itemPrefix ?? "",
@@ -381,6 +405,7 @@ function EditCustomerFields({
     booking_24h: customer.deliveryRestrictions.includes("booking_24h"),
     location: locationText(customer.location),
     deliveryInstructions: customer.deliveryInstructions,
+    driverNote: customer.driverNote,
     notes: customer.notes,
   }));
   const fieldsOf = (value: typeof opened) => ({
@@ -426,6 +451,11 @@ function EditCustomerFields({
     applyDeliveryCharge: value.applyDeliveryCharge,
     emailProofOfDelivery: value.emailProofOfDelivery,
     signedBolRequired: value.signedBolRequired,
+    notifyBeforeShipping: value.notifyBeforeShipping,
+    invoiceBeforeShipping: value.invoiceBeforeShipping,
+    carrierName: value.carrierName.trim(),
+    freightBillTo: value.freightBillTo.trim(),
+    freightClass: value.freightClass.trim(),
     deliveryCode: value.deliveryCode === NO_DELIVERY_CODE ? null : value.deliveryCode,
     ...(canSetHouse ? { houseAccount: value.houseAccount } : {}),
     itemPrefix: value.itemPrefix.trim() === "" ? null : value.itemPrefix.trim().toUpperCase(),
@@ -434,6 +464,7 @@ function EditCustomerFields({
     deliveryRestrictions: restrictions.filter((r) => value[r]),
     location: locationOf(value.location),
     deliveryInstructions: value.deliveryInstructions.trim(),
+    driverNote: value.driverNote.trim(),
     notes: value.notes.trim(),
   });
 
@@ -837,11 +868,33 @@ function EditCustomerFields({
                 </form.AppField>
               )}
             </div>
+            <div className={PAIRS}>
+              <form.AppField name="carrierName">
+                {(f) => <f.TextField label="Usual carrier" maxLength={200} />}
+              </form.AppField>
+              <form.AppField name="freightClass">
+                {(f) => <f.TextField label="Freight class" maxLength={50} />}
+              </form.AppField>
+            </div>
+            <form.AppField name="freightBillTo">
+              {(f) => (
+                <f.TextareaField
+                  label="Bill freight to"
+                  placeholder="Third party's name, address and account number"
+                />
+              )}
+            </form.AppField>
             <form.AppField name="emailProofOfDelivery">
               {(f) => <f.CheckboxField label="Email proof of delivery" />}
             </form.AppField>
             <form.AppField name="signedBolRequired">
               {(f) => <f.CheckboxField label="Signed BOL required to invoice" />}
+            </form.AppField>
+            <form.AppField name="notifyBeforeShipping">
+              {(f) => <f.CheckboxField label="Notify before shipping" />}
+            </form.AppField>
+            <form.AppField name="invoiceBeforeShipping">
+              {(f) => <f.CheckboxField label="Invoice before shipping" />}
             </form.AppField>
             <fieldset>
               <legend className="mb-1.5 text-sm font-medium">Delivery restrictions</legend>
@@ -862,6 +915,9 @@ function EditCustomerFields({
                   placeholder={STANDING_INSTRUCTIONS_PLACEHOLDER}
                 />
               )}
+            </form.AppField>
+            <form.AppField name="driverNote">
+              {(f) => <f.TextareaField label="Driver only" placeholder={DRIVER_NOTE_PLACEHOLDER} />}
             </form.AppField>
             <form.AppField name="notes">
               {(f) => <f.TextareaField label="Account notes" />}

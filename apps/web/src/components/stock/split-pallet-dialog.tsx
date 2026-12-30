@@ -20,6 +20,7 @@ import { formatNumber } from "@/lib/format";
 import { productionKey } from "@/rpc/production";
 import { splitPalletAtom, stockKey } from "@/rpc/stock";
 import { FormAlert } from "./form-alert";
+import { LoadTagLink } from "./load-tag-link";
 import { mutationErrorMessage } from "./rpc-errors";
 
 /** The finished pallet being split. */
@@ -109,7 +110,9 @@ function SplitPalletBody({
           <Button type="button" variant="ghost" onClick={onDone}>
             Close
           </Button>
-          {jobNo !== null && (
+          {jobNo === null ? (
+            <LoadTagLink palletIds={[done.from.id, done.to.id]}>Print both load tags</LoadTagLink>
+          ) : (
             <Button asChild>
               <Link
                 to="/production/$woNo/labels"

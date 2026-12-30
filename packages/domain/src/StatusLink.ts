@@ -11,6 +11,7 @@ import {
   RowId,
   ValidationFailed,
 } from "./Common.ts";
+import { ProofContentType } from "./Despatch.ts";
 import { orderProgresses, statusLinkStates } from "./literals.ts";
 import { SalesOrderStatus } from "./SalesOrder.ts";
 
@@ -132,8 +133,14 @@ export class OrderStatusShipment extends Schema.Class<OrderStatusShipment>("Orde
   deliveredOn: Schema.NullOr(IsoDate),
   /** Who signed for it at the door; null when `deliveredOn` is. */
   receivedBy: Schema.NullOr(Schema.String),
-  /** The signed proof can be opened (`getOrderStatusProof`): the customer's copy, no photo. */
+  /**
+   * The signed proof can be opened (`getOrderStatusProof`): the customer's copy of what our
+   * driver recorded (no photo), else the scan staff uploaded and let the customer see.
+   */
   hasProof: Schema.Boolean,
+  /** The carrier that took it, and its PRO (tracking) number; "" unless a carrier did. */
+  carrier: Schema.String,
+  proNumber: Schema.String,
 }) {}
 
 /** One call-off of a line delivered in instalments, in date order. */
@@ -197,9 +204,13 @@ export class StatusLinkInvalid extends Schema.TaggedError<StatusLinkInvalid>()(
   {},
 ) {}
 
-/** The customer's copy of a signed delivery: BOL number, when, who signed and the signature. */
+/**
+ * The customer's copy of a signed delivery (BOL number, when, who signed and the signature), or
+ * the signed BOL staff uploaded for the customer to see.
+ */
 export class OrderStatusProof extends Schema.Class<OrderStatusProof>("OrderStatusProof")({
-  /** A JPEG, as the driver's phone drew it. */
+  /** A JPEG as the driver's phone drew it, or what was uploaded. */
+  contentType: ProofContentType,
   data: Schema.Uint8ArrayFromBase64,
 }) {}
 

@@ -42,7 +42,8 @@ write in. Press **Label booked pallets instead** to go back.
   for goods shipped without our name. Company address is not offered on a blind label.
 - The top of the label is blank with a fold line: fold it into the stack so the label hangs
   down the side of the pallet.
-- There is no barcode on the label.
+- There is no barcode on the label. A [load tag](../purchasing-stock/load-tags.md) of the same
+  pallet can have one.
 - A pallet's quantity is what is on it now (less anything shipped or used).
 - Label text is big and bold to read from a forklift and through shrink wrap. The customer PO
   prints in the centred box as big as the quantity, on up to four lines (a long PO breaks at its
@@ -56,4 +57,5 @@ regular and blind labels.
 
 ## Related
 
+- [Print load tags](../purchasing-stock/load-tags.md) (pallets no job made)
 - [Book finished goods to stock](book-to-stock.md)
