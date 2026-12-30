@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { newJob, rpc, stubPrint, testCode } from "./print-helpers.ts";
+import { downloadPdf } from "./pdf-text.ts";
+import { newJob, rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 180_000 });
@@ -95,18 +96,24 @@ test("plans an order line onto a trip from the schedule, and prints its pick and
       "needs tail lift",
     );
 
-    // Its pick list and drop list.
-    await stubPrint(page);
+    // Its pick list and drop list, each a one-page PDF.
     await card.getByRole("link", { name: "Pick list" }).click();
-    const pick = page.getByRole("article", { name: "Pick list" });
-    await expect(pick).toContainText(label);
-    await expect(pick).toContainText("Planned order lines, not on a BOL yet");
-    await expect(pick).toContainText(order);
+    await expect(page.getByRole("heading", { name: `Pick list ${label}` })).toBeVisible({
+      timeout: 30_000,
+    });
+    const pick = await downloadPdf(page);
+    expect(pick.fileName).toBe(`Pick list ${label}.pdf`);
+    expect(pick.pages).toHaveLength(1);
+    expect(pick.text).toContain(label);
+    expect(pick.text).toContain("PLANNED ORDER LINES, NOT ON A BOL YET");
+    expect(pick.text).toContain(order);
     await page.getByRole("link", { name: "Drop list" }).click();
-    const drop = page.getByRole("article", { name: "Drop list" });
-    await expect(drop).toContainText(label);
-    await expect(drop).toContainText(`ZZ Truck ${truckCode}`);
-    await expect(drop).toContainText(`ZZ Driver ${driverCode}`);
+    await expect(page.getByRole("heading", { name: `Drop list ${label}` })).toBeVisible();
+    const drop = await downloadPdf(page);
+    expect(drop.pages).toHaveLength(1);
+    expect(drop.text).toContain(label);
+    expect(drop.text).toContain(`ZZ Truck ${truckCode}`);
+    expect(drop.text).toContain(`ZZ Driver ${driverCode}`);
 
     // A trip has no page of its own, so the breadcrumbs name it without linking to it.
     const crumbs = page.getByRole("navigation", { name: "breadcrumb" });

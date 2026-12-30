@@ -17,11 +17,12 @@ Purchasing → Suppliers → **New supplier**; on a supplier's page, **Edit**. N
 
 ## Steps
 
-1. Click **New supplier**.
+1. Click **New supplier**. The fields are in groups side by side: **Supplier**, **Contact and
+   address** and **Board orders**. The **?** beside a title says what its fields do.
 2. **Code**: 1–10 capital letters or digits, like `ZZBOARD`. It can't be changed later.
 3. **Name**, **Type** (Supplier or Outworker) and **Currency**.
 4. Optional: **Phone**, **Fax**, **Email**, **PO email** (where purchase orders are sent).
-5. Board terms:
+5. **Board orders**:
    - **Board minimum (MSF)**: the smallest board order without a premium.
    - **Small-order premium ($)**: charged per order under the minimum; blank if not known.
    - **Shipping tolerance (±%)**: how far a delivery may be over or under before goods in
@@ -30,7 +31,7 @@ Purchasing → Suppliers → **New supplier**; on a supplier's page, **Edit**. N
      purchase lead time.
    - **Board price breaks count**: **Each line's area** (the default) or **The whole order's
      area**, when the supplier's breaks go by the total MSF on the PO.
-   - **Stock sheets: weeks to order** (blank for 4) and **Stock sheets: most weeks of cover**
+   - **Stock sheets: weeks to order** (blank for 4) and **Stock sheets: most weeks** of cover
      (blank for 8): what [re-ordering stock sheets](reorder-stock-sheets.md) suggests and
      flags. A sheet size can have its own.
 6. **Address** (one line per row, up to 6), **City**, **Province** (two letters, like ON),

@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -109,7 +110,9 @@ test("sets collection statuses, plans a line onto a collection trip and collects
   await expect(page.getByRole("heading", { name: `Collection sheet ${label}` })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByRole("cell", { name: `${po.poNo}/1` })).toBeVisible();
+  const sheet = await downloadPdf(page);
+  expect(sheet.text).toContain(supplierName);
+  expect(sheet.text).toContain(`${po.poNo}/1`);
 
   // Done marked the line collected; the schedule shows it with its trip.
   await page.goto(`/collection-schedule?supplier=${supplierCode}&show=collected`);

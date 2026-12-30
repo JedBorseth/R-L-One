@@ -21,25 +21,19 @@ import {
 } from "@/components/delivery/location-field";
 import { useAppForm, useFormDirty, withForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose } from "@/components/ui/dialog";
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { FieldGroup, FieldSeparator } from "@/components/ui/field";
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  FormColumn,
+  type FormHelp,
+  FormSection,
+  PAIRS,
+  THIRDS,
+  WIDE_FORM,
+  WideFormBody,
+  WideFormContent,
+  WideFormFooter,
+  WideFormHeader,
+} from "@/components/wide-form";
 import { describeCause } from "@/lib/errors";
 import {
   buyersAtom,
@@ -294,6 +288,25 @@ function useSupplierForm({
   return { form, serverError, setServerError };
 }
 
+const HELP_SUPPLIER: FormHelp = [
+  ["Buyer", "buyers are kept on Setup > Codes."],
+  ["Default nominal code", "the ledger account its purchases usually go to."],
+];
+const HELP_CONTACT: FormHelp = [
+  ["PO email", "where purchase orders are sent."],
+  ["Province", "two letters, like ON. It sets the country, in Canada and the US."],
+  ["Location on the map", "used to plan trips that stop there to collect."],
+];
+const HELP_BOARD: FormHelp = [
+  ["Board minimum", "the smallest board order without a premium."],
+  ["Small-order premium", "charged per order under the minimum. Leave it blank if not known."],
+  ["Shipping tolerance", "how far a delivery may be over or under before goods-in queries it."],
+  ["Board lead time", "ordering to delivery. Blank takes the company's purchase lead time."],
+  ["Stock sheets: weeks to order", "weeks of usage on top of the lead time. Blank is 4."],
+  ["Stock sheets: most weeks", "of cover: an order past this is flagged. Blank is 8."],
+  ["Price breaks count", "whether a price break goes by each line's area or by the whole order's."],
+];
+
 const SupplierFields = withForm({
   defaultValues: emptyValues,
   props: { mode: "create" as "create" | "edit" },
@@ -304,255 +317,253 @@ const SupplierFields = withForm({
     const AppField = form.AppField;
 
     return (
-      <FieldGroup className="gap-5">
-        <div className="grid gap-4 sm:grid-cols-[9rem_1fr]">
-          <AppField name="code">
-            {(f) => (
-              <f.TextField
-                label="Code"
-                autoComplete="off"
-                placeholder="ACME01"
-                className="font-mono"
-                disabled={mode === "edit"}
-                transform={(v) => v.toUpperCase().replace(/\s/g, "")}
-                autoFocus={mode === "create"}
-              />
-            )}
-          </AppField>
-          <AppField name="name">
-            {(f) => <f.TextField label="Name" autoComplete="off" autoFocus={mode === "edit"} />}
-          </AppField>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <AppField name="kind">
-            {(f) => (
-              <f.SelectField
-                label="Type"
-                options={[
-                  { value: "supplier", label: "Supplier" },
-                  { value: "outworker", label: "Outworker" },
-                ]}
-              />
-            )}
-          </AppField>
-          <AppField name="currencyCode">
-            {(f) => (
-              <f.SelectField
-                label="Currency"
-                placeholder="Choose…"
-                options={currencies.length > 0 ? currencies : [{ value: "CAD", label: "CAD" }]}
-              />
-            )}
-          </AppField>
-        </div>
-        <FieldSeparator />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <AppField name="phone">
-            {(f) => <f.TextField label="Phone" type="tel" autoComplete="off" />}
-          </AppField>
-          <AppField name="fax">
-            {(f) => <f.TextField label="Fax" type="tel" autoComplete="off" />}
-          </AppField>
-        </div>
-        <AppField name="email">
-          {(f) => <f.TextField label="Email" type="email" autoComplete="off" />}
-        </AppField>
-        <AppField name="poEmail">
-          {(f) => (
-            <f.TextField
-              label="PO email"
-              type="email"
-              autoComplete="off"
-              description="Where purchase orders are sent."
-            />
-          )}
-        </AppField>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <AppField name="boardMinMsf">
-            {(f) => (
-              <f.TextField
-                label="Board minimum (MSF)"
-                inputMode="decimal"
-                autoComplete="off"
-                description="Smallest board order without a premium."
-              />
-            )}
-          </AppField>
-          <AppField name="boardSmallOrderPremium">
-            {(f) => (
-              <f.TextField
-                label="Small-order premium ($)"
-                inputMode="decimal"
-                autoComplete="off"
-                description="Per order under the minimum; blank if not known."
-              />
-            )}
-          </AppField>
-          <AppField name="boardTolerancePct">
-            {(f) => (
-              <f.TextField
-                label="Shipping tolerance (±%)"
-                inputMode="decimal"
-                autoComplete="off"
-                description="How far a delivery may be over or under before goods-in queries it."
-              />
-            )}
-          </AppField>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <AppField name="boardLeadDays">
-            {(f) => (
-              <f.TextField
-                label="Board lead time (days)"
-                inputMode="numeric"
-                autoComplete="off"
-                description="Ordering to delivery; blank for the company's purchase lead time."
-              />
-            )}
-          </AppField>
-          <AppField name="boardBreaks">
-            {(f) => (
-              <f.SelectField
-                label="Board price breaks count"
-                options={[
-                  { value: "line", label: "Each line's area" },
-                  { value: "order", label: "The whole order's area" },
-                ]}
-              />
-            )}
-          </AppField>
-          <AppField name="boardCoverWeeks">
-            {(f) => (
-              <f.TextField
-                label="Stock sheets: weeks to order"
-                inputMode="decimal"
-                autoComplete="off"
-                description="Weeks of usage on top of the lead time; blank for 4."
-              />
-            )}
-          </AppField>
-          <AppField name="boardMaxCoverWeeks">
-            {(f) => (
-              <f.TextField
-                label="Stock sheets: most weeks of cover"
-                inputMode="decimal"
-                autoComplete="off"
-                description="An order past this is flagged; blank for 8."
-              />
-            )}
-          </AppField>
-        </div>
-        <AppField name="address">
-          {(f) => <f.TextareaField label="Address" rows={3} placeholder="One line per row" />}
-        </AppField>
-        <div className="grid gap-4 sm:grid-cols-[1fr_6rem_9rem_6rem]">
-          <AppField name="city">{(f) => <f.TextField label="City" autoComplete="off" />}</AppField>
-          <AppField
-            name="region"
-            listeners={{
-              // A province or state says which country it is in, unless the supplier is
-              // abroad: another country's region can share its two letters (WA in Australia).
-              onChange: ({ value }) => {
-                const country = countryOfRegion(value);
-                if (country !== null && knowsRegionsOf(form.getFieldValue("country"))) {
-                  form.setFieldValue("country", country);
-                }
-              },
-            }}
-          >
-            {(f) => (
-              <f.TextField label="Province" autoComplete="off" transform={(v) => v.toUpperCase()} />
-            )}
-          </AppField>
-          <AppField name="postcode">
-            {(f) => (
-              <f.TextField
-                label="Postal code"
-                autoComplete="off"
-                transform={(v) => v.toUpperCase()}
-              />
-            )}
-          </AppField>
-          <AppField
-            name="country"
-            validators={{
-              onChangeListenTo: ["region"],
-              onChange: ({ value, fieldApi }) =>
-                placeMismatch(fieldApi.form.getFieldValue("region"), value),
-              onSubmit: ({ value, fieldApi }) =>
-                placeMismatch(fieldApi.form.getFieldValue("region"), value),
-            }}
-          >
-            {(f) => (
-              <f.TextField
-                label="Country"
-                autoComplete="off"
-                maxLength={2}
-                transform={(v) => v.toUpperCase()}
-              />
-            )}
-          </AppField>
-        </div>
-        <AppField name="location">
-          {() => <LocationField label="Location on the map (for collection stops)" />}
-        </AppField>
-        {mode === "edit" && (
-          <>
-            <FieldSeparator />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <AppField name="taxCode">
+      <WideFormBody>
+        <FormColumn>
+          <FormSection title="Supplier" help={mode === "edit" ? HELP_SUPPLIER : undefined}>
+            <div className={THIRDS}>
+              <AppField name="code">
                 {(f) => (
-                  <f.SelectField
-                    label="Purchase tax code"
-                    options={[{ value: NO_TAX, label: "None" }, ...taxCodes]}
+                  <f.TextField
+                    label="Code"
+                    autoComplete="off"
+                    placeholder="ACME01"
+                    className="font-mono"
+                    disabled={mode === "edit"}
+                    transform={(v) => v.toUpperCase().replace(/\s/g, "")}
+                    autoFocus={mode === "create"}
                   />
                 )}
               </AppField>
-              <AppField name="status">
+              <div className="@[22rem]:col-span-2">
+                <AppField name="name">
+                  {(f) => (
+                    <f.TextField label="Name" autoComplete="off" autoFocus={mode === "edit"} />
+                  )}
+                </AppField>
+              </div>
+            </div>
+            <div className={PAIRS}>
+              <AppField name="kind">
                 {(f) => (
                   <f.SelectField
-                    label="Status"
+                    label="Type"
                     options={[
-                      { value: "active", label: "Active" },
-                      { value: "inactive", label: "Inactive" },
+                      { value: "supplier", label: "Supplier" },
+                      { value: "outworker", label: "Outworker" },
                     ]}
                   />
                 )}
               </AppField>
-              <AppField name="buyerCode">
+              {mode === "edit" && (
+                <AppField name="status">
+                  {(f) => (
+                    <f.SelectField
+                      label="Status"
+                      options={[
+                        { value: "active", label: "Active" },
+                        { value: "inactive", label: "Inactive" },
+                      ]}
+                    />
+                  )}
+                </AppField>
+              )}
+              <AppField name="currencyCode">
                 {(f) => (
                   <f.SelectField
-                    label="Buyer"
-                    description="Buyers are kept on Setup › Codes."
-                    options={[{ value: NO_BUYER, label: "None" }, ...buyers]}
+                    label="Currency"
+                    placeholder="Choose…"
+                    options={currencies.length > 0 ? currencies : [{ value: "CAD", label: "CAD" }]}
                   />
                 )}
               </AppField>
-              <AppField name="homeImport">
+              {mode === "edit" && (
+                <>
+                  <AppField name="taxCode">
+                    {(f) => (
+                      <f.SelectField
+                        label="Purchase tax code"
+                        options={[{ value: NO_TAX, label: "None" }, ...taxCodes]}
+                      />
+                    )}
+                  </AppField>
+                  <AppField name="homeImport">
+                    {(f) => (
+                      <f.SelectField
+                        label="Home or import"
+                        options={[
+                          { value: "home", label: "Home" },
+                          { value: "import", label: "Import" },
+                        ]}
+                      />
+                    )}
+                  </AppField>
+                  <AppField name="buyerCode">
+                    {(f) => (
+                      <f.SelectField
+                        label="Buyer"
+                        options={[{ value: NO_BUYER, label: "None" }, ...buyers]}
+                      />
+                    )}
+                  </AppField>
+                  <AppField name="defaultNominal">
+                    {(f) => <f.TextField label="Default nominal code" autoComplete="off" />}
+                  </AppField>
+                </>
+              )}
+            </div>
+            {mode === "edit" && (
+              <AppField name="notes">{(f) => <f.TextareaField label="Notes" />}</AppField>
+            )}
+          </FormSection>
+        </FormColumn>
+        <FormColumn>
+          <FormSection title="Contact and address" help={HELP_CONTACT}>
+            <div className={PAIRS}>
+              <AppField name="phone">
+                {(f) => <f.TextField label="Phone" type="tel" autoComplete="off" />}
+              </AppField>
+              <AppField name="fax">
+                {(f) => <f.TextField label="Fax" type="tel" autoComplete="off" />}
+              </AppField>
+              <AppField name="email">
+                {(f) => <f.TextField label="Email" type="email" autoComplete="off" />}
+              </AppField>
+              <AppField name="poEmail">
+                {(f) => <f.TextField label="PO email" type="email" autoComplete="off" />}
+              </AppField>
+            </div>
+            <AppField name="address">
+              {(f) => <f.TextareaField label="Address" placeholder="One line per row" />}
+            </AppField>
+            <div className={PAIRS}>
+              <AppField name="city">
+                {(f) => <f.TextField label="City" autoComplete="off" />}
+              </AppField>
+              <AppField
+                name="region"
+                listeners={{
+                  // A province or state says which country it is in, unless the supplier is
+                  // abroad: another country's region can share its two letters (WA in Australia).
+                  onChange: ({ value }) => {
+                    const country = countryOfRegion(value);
+                    if (country !== null && knowsRegionsOf(form.getFieldValue("country"))) {
+                      form.setFieldValue("country", country);
+                    }
+                  },
+                }}
+              >
                 {(f) => (
-                  <f.SelectField
-                    label="Home or import"
-                    options={[
-                      { value: "home", label: "Home" },
-                      { value: "import", label: "Import" },
-                    ]}
+                  <f.TextField
+                    label="Province"
+                    autoComplete="off"
+                    transform={(v) => v.toUpperCase()}
+                  />
+                )}
+              </AppField>
+              <AppField name="postcode">
+                {(f) => (
+                  <f.TextField
+                    label="Postal code"
+                    autoComplete="off"
+                    transform={(v) => v.toUpperCase()}
+                  />
+                )}
+              </AppField>
+              <AppField
+                name="country"
+                validators={{
+                  onChangeListenTo: ["region"],
+                  onChange: ({ value, fieldApi }) =>
+                    placeMismatch(fieldApi.form.getFieldValue("region"), value),
+                  onSubmit: ({ value, fieldApi }) =>
+                    placeMismatch(fieldApi.form.getFieldValue("region"), value),
+                }}
+              >
+                {(f) => (
+                  <f.TextField
+                    label="Country"
+                    autoComplete="off"
+                    maxLength={2}
+                    transform={(v) => v.toUpperCase()}
                   />
                 )}
               </AppField>
             </div>
-            <AppField name="defaultNominal">
+            <AppField name="location">
+              {() => <LocationField label="Location on the map (for collection stops)" />}
+            </AppField>
+          </FormSection>
+        </FormColumn>
+        <FormColumn className="md:col-span-2 xl:col-span-1">
+          <FormSection title="Board orders" help={HELP_BOARD}>
+            <div className={PAIRS}>
+              <AppField name="boardMinMsf">
+                {(f) => (
+                  <f.TextField label="Board minimum (MSF)" inputMode="decimal" autoComplete="off" />
+                )}
+              </AppField>
+              <AppField name="boardSmallOrderPremium">
+                {(f) => (
+                  <f.TextField
+                    label="Small-order premium ($)"
+                    inputMode="decimal"
+                    autoComplete="off"
+                  />
+                )}
+              </AppField>
+              <AppField name="boardTolerancePct">
+                {(f) => (
+                  <f.TextField
+                    label="Shipping tolerance (±%)"
+                    inputMode="decimal"
+                    autoComplete="off"
+                  />
+                )}
+              </AppField>
+              <AppField name="boardLeadDays">
+                {(f) => (
+                  <f.TextField
+                    label="Board lead time (days)"
+                    inputMode="numeric"
+                    autoComplete="off"
+                  />
+                )}
+              </AppField>
+              <AppField name="boardCoverWeeks">
+                {(f) => (
+                  <f.TextField
+                    label="Stock sheets: weeks to order"
+                    placeholder="4"
+                    inputMode="decimal"
+                    autoComplete="off"
+                  />
+                )}
+              </AppField>
+              <AppField name="boardMaxCoverWeeks">
+                {(f) => (
+                  <f.TextField
+                    label="Stock sheets: most weeks"
+                    placeholder="8"
+                    inputMode="decimal"
+                    autoComplete="off"
+                  />
+                )}
+              </AppField>
+            </div>
+            <AppField name="boardBreaks">
               {(f) => (
-                <f.TextField
-                  label="Default nominal code"
-                  autoComplete="off"
-                  description="The ledger account its purchases usually go to."
+                <f.SelectField
+                  label="Board price breaks count"
+                  options={[
+                    { value: "line", label: "Each line's area" },
+                    { value: "order", label: "The whole order's area" },
+                  ]}
                 />
               )}
             </AppField>
-            <AppField name="notes">{(f) => <f.TextareaField label="Notes" rows={3} />}</AppField>
-          </>
-        )}
-      </FieldGroup>
+          </FormSection>
+        </FormColumn>
+      </WideFormBody>
     );
   },
 });
@@ -571,7 +582,7 @@ function ServerError({ message }: { readonly message: string | null }) {
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* Create (dialog) and edit (sheet)                                                              */
+/* Create and edit                                                                               */
 /* -------------------------------------------------------------------------------------------- */
 
 export function NewSupplierDialog({
@@ -585,7 +596,7 @@ export function NewSupplierDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <WideFormContent>
         {open && (
           <NewSupplierForm
             onDone={(supplier) => {
@@ -595,7 +606,7 @@ export function NewSupplierDialog({
             }}
           />
         )}
-      </DialogContent>
+      </WideFormContent>
     </Dialog>
   );
 }
@@ -614,17 +625,13 @@ function NewSupplierForm({ onDone }: { readonly onDone: (supplier: Supplier) => 
         form.handleSubmit();
       }}
       onChange={() => serverError && setServerError(null)}
-      className="grid gap-6"
+      className={WIDE_FORM}
     >
-      <DialogHeader>
-        <DialogTitle>New supplier</DialogTitle>
-        <DialogDescription>
-          Add a supplier or outwork contractor. You can fill in the rest later.
-        </DialogDescription>
-      </DialogHeader>
+      <WideFormHeader title="New supplier">
+        Add a supplier or outwork contractor. You can fill in the rest later.
+      </WideFormHeader>
       <SupplierFields form={form} mode="create" />
-      <ServerError message={serverError} />
-      <DialogFooter>
+      <WideFormFooter error={serverError && <ServerError message={serverError} />}>
         <DialogClose asChild>
           <Button type="button" variant="outline">
             Cancel
@@ -633,12 +640,12 @@ function NewSupplierForm({ onDone }: { readonly onDone: (supplier: Supplier) => 
         <form.AppForm>
           <form.SubmitButton>Create supplier</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </WideFormFooter>
     </form>
   );
 }
 
-export function EditSupplierSheet({
+export function EditSupplierDialog({
   supplier,
   open,
   onOpenChange,
@@ -648,8 +655,8 @@ export function EditSupplierSheet({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full gap-0 sm:max-w-xl">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <WideFormContent>
         {open && (
           <EditSupplierForm
             supplier={supplier}
@@ -659,8 +666,8 @@ export function EditSupplierSheet({
             }}
           />
         )}
-      </SheetContent>
-    </Sheet>
+      </WideFormContent>
+    </Dialog>
   );
 }
 
@@ -684,30 +691,22 @@ function EditSupplierForm({
         form.handleSubmit();
       }}
       onChange={() => serverError && setServerError(null)}
-      className="flex min-h-0 flex-1 flex-col"
+      className={WIDE_FORM}
     >
-      <SheetHeader className="border-b px-6 py-5">
-        <SheetTitle>Edit supplier</SheetTitle>
-        <SheetDescription>
-          {supplier.name} · <span className="font-mono">{supplier.code}</span>
-        </SheetDescription>
-      </SheetHeader>
-      <div className="flex-1 overflow-y-auto px-6 py-5">
-        <SupplierFields form={form} mode="edit" />
-      </div>
-      <SheetFooter className="border-t px-6 py-4">
-        <ServerError message={serverError} />
-        <div className="flex justify-end gap-2">
-          <SheetClose asChild>
-            <Button type="button" variant="outline">
-              Cancel
-            </Button>
-          </SheetClose>
-          <form.AppForm>
-            <form.SubmitButton>Save changes</form.SubmitButton>
-          </form.AppForm>
-        </div>
-      </SheetFooter>
+      <WideFormHeader title="Edit supplier">
+        {supplier.name} · <span className="font-mono">{supplier.code}</span>
+      </WideFormHeader>
+      <SupplierFields form={form} mode="edit" />
+      <WideFormFooter error={serverError && <ServerError message={serverError} />}>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
+            Cancel
+          </Button>
+        </DialogClose>
+        <form.AppForm>
+          <form.SubmitButton>Save changes</form.SubmitButton>
+        </form.AppForm>
+      </WideFormFooter>
     </form>
   );
 }

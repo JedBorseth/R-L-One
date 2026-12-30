@@ -23,6 +23,7 @@ built on it, and the BOLs (`components/despatch/pdf/`) the second: a print page 
 | `barcode.tsx` | `PdfBarcode` | A Code 128 barcode as vectors, the same bars as the screen's `Barcode`. |
 | `unbranded.tsx` | `UnbrandedPdfDocument` | `PdfDocument` with empty Author, Creator and Producer, for a document that must not name R&L Packaging (a blind BOL). |
 | `viewer.tsx` | `usePdf`, `usePdfPrint`, `PdfFrame`, `DownloadPdfButton`, `printPdfFrame` | The print page's side, in the browser: make the PDF from the page's data (never handing back one made from older data), show it in the browser's viewer, download it, and print it. Print waits for the viewer, or 3 seconds where there is none (a headless browser). |
+| `one-page.ts` | `fitAlwaysOnePage`, `OnePageFit`, `LAST_RESORT_SCALE` | The page rule for floor paperwork: one page always. Full size, else tightened, else shrunk as far as it takes; says whether the smallest text is still readable. The trip sheets (`components/trips/pdf/`) use it. |
 
 ## The page rule for customer documents
 
@@ -41,8 +42,9 @@ built on it, and the BOLs (`components/despatch/pdf/`) the second: a print page 
 `fitOnePage(pagesAt, { floor, short })` covers steps 1–4. The document itself chooses how to
 break over pages (step 5), because only it knows its blocks. For an example, see
 `components/quotes/pdf/quote-pdf-fit.tsx`: it moves the closing over, splits an item between
-its price rows, and falls back to letting rows flow. Floor paperwork such as dockets and job
-sheets is always one page (step 3 without step 5).
+its price rows, and falls back to letting rows flow. Floor paperwork such as dockets, job
+sheets and trip sheets is always one page: `fitAlwaysOnePage` (one-page.ts) tightens, then
+shrinks past the floor rather than run onto a second page.
 
 ## Writing a document
 
