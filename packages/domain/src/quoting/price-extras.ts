@@ -6,19 +6,20 @@ import type {
   CalcRow,
   PriceExtra,
   QuoteEngine,
+  QuotingContext,
   SpecDraft,
 } from "./types.ts";
 
 /**
  * Outside work and bought-in parts in the unit price (docs/quoting.md, "Outside work and
- * bought-in parts"). A Custom quote has its own extras and a Kitted one its other costs; every
- * other type prices what RL makes, so a coating a supplier puts on or a handle bought in had
- * nowhere to go. Each is a cost per piece or per order, either marked up at the break's own gross
- * profit or passed on at cost.
+ * bought-in parts"): a coating a supplier puts on, a handle or foam bought in and resold. Each is
+ * a cost per piece or per order, in CAD or US$, with its shipping in, and either marked up (at its
+ * own gross profit or the break's) or passed on at cost.
  */
 
 export const MAX_PRICE_EXTRAS = 8;
 export const PRICE_EXTRA_LABEL_MAX = 60;
+export const PRICE_EXTRA_SUPPLIER_MAX = 60;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -27,7 +28,11 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 export const priceExtraLabel = (extra: Pick<PriceExtra, "kind" | "label">): string =>
   extra.label.trim() || (extra.kind === "outside" ? "Outside work" : "Bought-in part");
 
-/** Tolerant read of a stored list. */
+/** With who it comes from: "Foam insert, from ZZ Foam". */
+const labelFrom = (x: PriceExtra): string =>
+  `${priceExtraLabel(x)}${x.supplier?.trim() ? `, from ${x.supplier.trim()}` : ""}`;
+
+/** Tolerant read of a stored list; what is not said is left out, as it was saved. */
 const readExtras = (raw: unknown): ReadonlyArray<PriceExtra> =>
   Array.isArray(raw)
     ? raw
@@ -39,12 +44,28 @@ const readExtras = (raw: unknown): ReadonlyArray<PriceExtra> =>
           cost: Math.max(0, numOr(x.cost, 0)),
           per: x.per === "order" ? "order" : "piece",
           markup: x.markup !== false,
+          ...(typeof x.supplier === "string" && x.supplier.trim()
+            ? { supplier: x.supplier.slice(0, PRICE_EXTRA_SUPPLIER_MAX) }
+            : {}),
+          ...(x.currency === "USD" ? { currency: "USD" as const } : {}),
+          ...(numOr(x.gpPct, -1) >= 0 ? { gpPct: Math.min(95, numOr(x.gpPct, 0)) } : {}),
+          ...(num(x.shipping) > 0 ? { shipping: num(x.shipping) } : {}),
         }))
     : [];
 
-/** An extra's cost for one piece of a run of `qty`. */
-const costPerPiece = (extra: PriceExtra, qty: number): number =>
-  extra.per === "piece" ? extra.cost : qty > 0 ? extra.cost / qty : 0;
+/** An extra in CAD, US$ converted at the quote's buying rate. */
+const inCad = (x: PriceExtra, ctx: QuotingContext): PriceExtra => {
+  const fx = x.currency === "USD" ? num(ctx.settings.fxUSDCAD) || 1 : 1;
+  return { ...x, cost: x.cost * fx, shipping: num(x.shipping) * fx };
+};
+
+/** An extra's CAD cost for one piece of a run of `qty`, its shipping spread over the run. */
+const costPerPiece = (x: PriceExtra, qty: number): number =>
+  qty > 0
+    ? (x.per === "piece" ? x.cost : x.cost / qty) + num(x.shipping) / qty
+    : x.per === "piece"
+      ? x.cost
+      : 0;
 
 /** What the extras add to a piece's cost and price at a quantity and gross profit. */
 const addedAt = (extras: ReadonlyArray<PriceExtra>, qty: number, gpPct: number) => {
@@ -52,8 +73,9 @@ const addedAt = (extras: ReadonlyArray<PriceExtra>, qty: number, gpPct: number) 
   let price = 0;
   for (const x of extras) {
     const each = costPerPiece(x, qty);
+    const gp = Math.min(95, Math.max(0, num(x.gpPct ?? gpPct)));
     cost += each;
-    price += x.markup ? priceFromMargin(each, Math.min(95, Math.max(0, num(gpPct)))) : each;
+    price += x.markup ? priceFromMargin(each, gp) : each;
   }
   return { cost, price };
 };
@@ -103,7 +125,23 @@ export const outsideWorkPart = (
     : { outsideWork: named.map((label) => ({ kind: "extra" as const, label })) };
 };
 
-/** `engine` with the list of extras most quote types take. */
+const rowLabel = (x: PriceExtra): string => {
+  const margin = !x.markup
+    ? ", at cost"
+    : x.gpPct === undefined
+      ? ""
+      : `, at ${x.gpPct}% gross profit`;
+  return `${labelFrom(x)}${x.per === "order" ? " (per order)" : ""}${margin}`;
+};
+
+const noteOf = (x: PriceExtra): string => {
+  const sign = x.currency === "USD" ? "US$" : "$";
+  const cost = x.per === "piece" ? String(x.cost) : r2(x.cost).toFixed(2);
+  const shipping = num(x.shipping) > 0 ? `, ${sign}${r2(num(x.shipping)).toFixed(2)} shipping` : "";
+  return `${labelFrom(x)}: ${sign}${cost} per ${x.per}${shipping}`;
+};
+
+/** `engine` with the list of extras every quote type takes. */
 export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): QuoteEngine<I> => ({
   ...engine,
   normalize: (raw, ctx) => {
@@ -114,7 +152,9 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
   calc: (inputs, ctx): CalcResult => {
     const result = engine.calc(inputs, ctx);
     // A row nobody has priced yet adds nothing.
-    const extras = (inputs.priceExtras ?? []).filter((x) => x.cost > 0);
+    const extras = (inputs.priceExtras ?? [])
+      .filter((x) => x.cost > 0 || num(x.shipping) > 0)
+      .map((x) => inCad(x, ctx));
     if (extras.length === 0) return result;
     const columns = result.columns.map((c) => withExtras(c, extras));
     const byKey = new Map(columns.map((c) => [c.key, c]));
@@ -123,7 +163,7 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
       ...extras.map(
         (x, i): CalcRow => ({
           key: `px${i}`,
-          label: `${priceExtraLabel(x)}${x.per === "order" ? " (per order)" : ""}${x.markup ? "" : ", at cost"}`,
+          label: rowLabel(x),
           fmt: "money4",
           ...(i === 0 ? { section: "Outside work and bought-in parts" } : {}),
         }),
@@ -159,14 +199,17 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
     const draft = engine.toSpec(inputs, column, ctx);
     const extras = inputs.priceExtras ?? [];
     if (extras.length === 0) return draft;
-    const costs = extras.map(
-      (x) =>
-        `${priceExtraLabel(x)}: $${x.per === "piece" ? x.cost : r2(x.cost).toFixed(2)} per ${x.per}`,
-    );
     return {
       ...draft,
-      jobNotes: [...draft.jobNotes, "Outside work and bought-in parts priced:", ...costs],
-      outsideWork: extras.map((x) => ({ kind: x.kind, label: priceExtraLabel(x) })),
+      jobNotes: [
+        ...draft.jobNotes,
+        "Outside work and bought-in parts priced:",
+        ...extras.map(noteOf),
+      ],
+      outsideWork: [
+        ...(draft.outsideWork ?? []),
+        ...extras.map((x) => ({ kind: x.kind, label: labelFrom(x) })),
+      ],
     };
   },
 });

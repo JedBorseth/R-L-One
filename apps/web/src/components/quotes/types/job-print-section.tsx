@@ -24,7 +24,7 @@ export function InksSection({
 }) {
   return (
     <QuoteSection
-      title="Print"
+      title="Ink colours"
       help={
         <p>
           Prints on the customer's copy and goes on the item. It adds nothing to the price:{" "}

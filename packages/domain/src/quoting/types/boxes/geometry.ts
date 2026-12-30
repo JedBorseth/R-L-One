@@ -1,6 +1,6 @@
 import { hexThickness } from "../../board.ts";
 import { num, round16 } from "../../common.ts";
-import type { BoxesInputs, BoxStyleId, FlapStyle } from "./inputs.ts";
+import type { BoxesInputs, BoxStyleId, DieCutter, FlapStyle } from "./inputs.ts";
 import type { BoxesRates, FluteAllowance } from "./rates.ts";
 import { withBlankOverride } from "./score-override.ts";
 
@@ -291,7 +291,39 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
   },
 };
 
-export const DIE_CUTTERS = ["rotary", "jumbo", "flatbed"] as const;
+export const DIE_CUTTERS = ["rotary", "jumbo", "flatbed", "handfed"] as const;
+
+export const DIE_CUTTER_LABELS: Readonly<Record<DieCutter, string>> = {
+  rotary: "Rotary",
+  jumbo: "Jumbo",
+  flatbed: "Flatbed",
+  handfed: "Handfed",
+};
+
+/** The waste is stripped by hand, and it prints nothing: the flatbed and the handfed. */
+export const strippedByHand = (cutter: DieCutter): boolean =>
+  cutter === "flatbed" || cutter === "handfed";
+
+/**
+ * It prices its colours, ink and plates: a specialty box only when its quote says so, as those
+ * saved before RL One could price it keep the price they were given.
+ */
+export const pricesPrint = (inp: Pick<BoxesInputs, "style" | "pricedPrint">): boolean =>
+  BOX_STYLES[inp.style].print || (inp.style === "specialty" && inp.pricedPrint === true);
+
+/**
+ * A box too big for one sheet, joined from two equal pieces: a slotted or specialty box, or a
+ * laminated product's flat piece (a pad on a sheet set by hand). Pads, trays, wraps and die
+ * cuts are one piece.
+ */
+export const canBeTwoSheets = (inp: Pick<BoxesInputs, "style" | "padSheet">): boolean =>
+  inp.style === "slotted" ||
+  inp.style === "specialty" ||
+  (inp.style === "pad" && inp.padSheet.mode === "manual");
+
+/** Blanks one box takes: 1, or 2 when it is made of two sheets. */
+export const blanksPerBox = (inp: Pick<BoxesInputs, "style" | "padSheet" | "twoSheets">): 1 | 2 =>
+  inp.twoSheets === true && canBeTwoSheets(inp) ? 2 : 1;
 
 export const isDw = (inp: Pick<BoxesInputs, "board">) =>
   String(inp.board.wall).toUpperCase() === "DW";
@@ -416,8 +448,22 @@ export interface Blank {
   readonly manual?: { readonly w: number; readonly l: number };
 }
 
-/** The blank: from inside sizes and allowances where the style uses them, else the type's formula. */
+/**
+ * The blank: from inside sizes and allowances where the style uses them, else the type's formula.
+ * A box of two sheets has a blank half way round: one glue tab, one width and one length panel.
+ */
 export const blankOf = (inp: BoxesInputs, R: BoxesRates): Blank => {
+  const whole = wholeBlank(inp, R);
+  if (blanksPerBox(inp) === 1) return whole;
+  const tab = hasJoint(inp, whole) ? num(inp.glueTab) : 0;
+  const P = whole.panels;
+  return {
+    ...whole,
+    l: P ? tab + P.L + P.W - P.closeShort : Math.max(0, whole.l - tab) / 2 + tab,
+  };
+};
+
+const wholeBlank = (inp: BoxesInputs, R: BoxesRates): Blank => {
   if (!usesAllow(inp)) {
     const b = boxType(inp.boxType).f(num(inp.L), num(inp.W), num(inp.D), num(inp.glueTab));
     return { w: b.w, l: b.l, panels: null, kind: "formula" };
@@ -583,12 +629,17 @@ export const scoreLayout = (inp: BoxesInputs, blank: Blank): ScoreLayout | null 
     };
   }
   const fl = flapSpecOf(inp) ?? FLAP_STYLES.RSC;
+  const half = blanksPerBox(inp) === 2;
   const corr = fl.flaps === 2 ? [P.flap, P.D, P.flap] : fl.flaps === 1 ? [P.D, P.flap] : [];
   return {
     corrugator: parts(corr),
     // The glue tab joins the narrower width panel; the closing length panel is short.
-    panels: parts([num(inp.glueTab), P.W, P.L, P.W, P.L - P.closeShort]),
-    panelsAre: "glue tab | W | L | W | L",
+    panels: parts(
+      half
+        ? [num(inp.glueTab), P.W, P.L - P.closeShort]
+        : [num(inp.glueTab), P.W, P.L, P.W, P.L - P.closeShort],
+    ),
+    panelsAre: half ? "glue tab | W | L, two to a box" : "glue tab | W | L | W | L",
     ...worked,
   };
 };

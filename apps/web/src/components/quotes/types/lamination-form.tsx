@@ -1,10 +1,12 @@
 import {
   type CalcColumn,
   type CustomLaminationInputs,
+  type DieProcessInputs,
   inchesText,
   LAMINATION_DEFAULT_RATES,
   LAMINATION_FLAPS,
   LAMINATION_MACHINES,
+  type LaminationGluingInputs,
   type LaminationInputs,
   type LaminationLam,
   type LaminationMachine,
@@ -38,8 +40,10 @@ import {
 import { BoardAndPrice } from "./board-and-price.tsx";
 import { InkFields } from "./boxes/print-fields.tsx";
 import { LiveLine, summary } from "./boxes/shared.tsx";
+import { withFlag, withOptional } from "./flags.ts";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { LaminationDieCutSection } from "./lamination-die-cut-section.tsx";
+import { LaminationGluingSection } from "./lamination-gluing-section.tsx";
 import { MachineCodeField } from "./machine-code-field.tsx";
 import { PieceStockSheetField } from "./piece-stock-sheet.tsx";
 import { GpField } from "./pricing.tsx";
@@ -176,6 +180,20 @@ function PieceSection({
             onChange={(machine) => setPiece({ machine })}
           />
         </QField>
+        <CheckChip
+          checked={p.twoSheets === true}
+          title="For a box too big for one sheet: two sheets make one piece, and are laminated and glued together"
+          onChange={(on) => onChange({ ...inputs, [which]: withFlag(p, "twoSheets", on) })}
+        >
+          Joined from two sheets
+        </CheckChip>
+        <CheckChip
+          checked={p.boardSupplied === true}
+          title="Its board is not in the price"
+          onChange={(on) => onChange({ ...inputs, [which]: withFlag(p, "boardSupplied", on) })}
+        >
+          Customer supplies the board
+        </CheckChip>
         {inner && innerOwn && !readOnly && (
           <Button type="button" size="sm" variant="outline" onClick={sameAsOuter}>
             Same as the outer
@@ -316,6 +334,9 @@ function PieceSection({
 export function LaminationForm(props: Props) {
   const { inputs, onChange, result, readOnly, ctx } = props;
   const set = (patch: Partial<LaminationInputs>) => onChange({ ...inputs, ...patch });
+  const { dieProcesses, gluing } = inputs as LaminationInputs &
+    DieProcessInputs &
+    LaminationGluingInputs;
   const first = firstColumn(result.columns);
   const glueSqft = first?.values.glueSqft;
   const made = first?.values.made;
@@ -387,7 +408,7 @@ export function LaminationForm(props: Props) {
             print add-on.{" "}
             {byBlank
               ? "Each piece is costed as a flat blank on its own board and machine."
-              : "Each piece is costed as a slotted box, without gluing."}
+              : "Each piece is costed as a slotted box; the joint is glued below."}
           </p>
         }
       >
@@ -411,6 +432,12 @@ export function LaminationForm(props: Props) {
           const { dieCut: _, ...rest } = inputs;
           onChange(dieCut ? { ...rest, dieCut } : rest);
         }}
+        processes={dieProcesses}
+        onProcessesChange={(next) => onChange(withOptional(inputs, "dieProcesses", next))}
+      />
+      <LaminationGluingSection
+        value={gluing}
+        onChange={(next) => onChange(withOptional(inputs, "gluing", next))}
       />
     </QuoteForm>
   );

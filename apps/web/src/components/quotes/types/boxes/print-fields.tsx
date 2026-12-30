@@ -20,7 +20,7 @@ import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { stockInksAtom } from "@/rpc/quote-workflow";
 import { NumberInput } from "../../fields.tsx";
-import { ToConfirm, withToConfirm } from "../../to-confirm.tsx";
+import { hasNoAmount, ToolingStateFields, withToolingState } from "../../to-confirm.tsx";
 import { inkSwatch } from "./ink-swatch.ts";
 
 /**
@@ -209,15 +209,15 @@ export function InkFields({
               label="Plates (one-time)"
               prefix="$"
               min={0}
-              disabled={print.toConfirm === true}
+              disabled={hasNoAmount(print)}
               value={print.plateCost}
               onChange={(v) => onChange({ ...print, plateCost: v ?? 0 })}
             />
-            <ToConfirm
+            <ToolingStateFields
               what="Plates"
-              className="pb-1.5"
-              checked={print.toConfirm === true}
-              onChange={(on) => onChange(withToConfirm(print, on))}
+              className="w-auto!"
+              value={print}
+              onChange={(state) => onChange(withToolingState(print, state))}
             />
           </div>
         </div>

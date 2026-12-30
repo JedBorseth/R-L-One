@@ -600,7 +600,7 @@ function PriceRow({
           </View>
           {row.price === null ? (
             <View style={[s.cell, cellBox(span(1, last), false)]}>
-              <Text style={{ textAlign: "right" }}>To be confirmed</Text>
+              <Text style={{ textAlign: "right" }}>{row.says}</Text>
             </View>
           ) : (
             <>

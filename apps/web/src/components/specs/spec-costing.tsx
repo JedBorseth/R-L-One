@@ -1,6 +1,13 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { SpecCosting, SpecDetail } from "@rl-one/domain";
-import { type BaseInputs, costingSetsBlank, quoteEngine, runQuote } from "@rl-one/domain/quoting";
+import {
+  type BaseInputs,
+  costingSetsBlank,
+  DEFAULT_QTY_COLUMNS,
+  quoteEngine,
+  runQuote,
+  startingColumns,
+} from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalculatorIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
@@ -170,6 +177,7 @@ function CostingDialog({
               showCosts={can("costs.view")}
               showMargins={can("margins.view")}
               remembered={remembered}
+              startAt={(mode) => startingColumns(mode, DEFAULT_QTY_COLUMNS, ctx).values}
               onColumnsChange={(columns) => setInputs({ ...inputs, columns })}
               onValueChange={(place, value, own) =>
                 setInputs(

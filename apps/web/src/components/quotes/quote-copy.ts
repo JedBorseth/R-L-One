@@ -2,6 +2,7 @@ import type { Customer, DeliveryAddress, Quote, QuoteBreak } from "@rl-one/domai
 import {
   coloursText,
   type OneTimeCharge,
+  type OtherPrice,
   perPalletOfResult,
   type QuoteDescription,
   type QuotingContext,
@@ -52,11 +53,24 @@ const storedOneTime = (results: unknown): ReadonlyArray<OneTimeCharge> | null =>
   );
 };
 
+/** The stored result's second price for each break (a partition assembled or not), if it has one. */
+export const storedOtherPrice = (results: unknown): OtherPrice | null => {
+  const other = isRecord(results) ? results.otherPrice : undefined;
+  return isRecord(other) &&
+    typeof other.label === "string" &&
+    typeof other.ownLabel === "string" &&
+    isRecord(other.addByQty)
+    ? (other as unknown as OtherPrice)
+    : null;
+};
+
 /** A quote with what its engine says about it, as the copy prints it. */
 export interface DocItem {
   readonly quote: Quote;
   readonly description: QuoteDescription | null;
   readonly oneTime: ReadonlyArray<OneTimeCharge>;
+  /** A second price for each break, printed under its own. */
+  readonly otherPrice?: OtherPrice | null | undefined;
   /** Pieces per pallet; null when not known. */
   readonly perPallet: number | null;
 }
@@ -75,6 +89,7 @@ export const describeQuote = (quote: Quote, setupCtx: QuotingContext): DocItem =
         quote,
         description: engine.describe(inputs, ctx),
         oneTime: savedOneTime,
+        otherPrice: storedOtherPrice(quote.results),
         perPallet,
       };
     }
@@ -83,6 +98,7 @@ export const describeQuote = (quote: Quote, setupCtx: QuotingContext): DocItem =
       quote,
       description: run.description,
       oneTime: run.result.oneTime,
+      otherPrice: run.result.otherPrice ?? null,
       perPallet: perPalletOfResult(run.result),
     };
   } catch {

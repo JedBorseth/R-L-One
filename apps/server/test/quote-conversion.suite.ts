@@ -228,7 +228,11 @@ const withQuoting =
 const quoteFor = (
   quoteType: QuoteTypeId,
   inputs: (defaults: unknown) => unknown,
-  extra: { readonly internalNotes?: string; readonly notesDoc?: Quote["notesDoc"] } = {},
+  extra: {
+    readonly internalNotes?: string;
+    readonly notesDoc?: Quote["notesDoc"];
+    readonly copy?: { readonly priceUnit: "per_set" };
+  } = {},
 ) =>
   Effect.gen(function* () {
     const quotes = yield* RpcTest.makeClient(QuoteRpcs);
@@ -1764,6 +1768,59 @@ export const quoteConversionSuite = () =>
           // The outer is still ordered from the mill.
           expect(spec.stockBoardPartId).toBeNull();
           expect(spec.supplierMaterialId).toBe(board.supplierMaterialIds[0]);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a laminated quote joined from two sheets, priced per set and die cut two ways, keeps all three",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          yield* material(`${grade} C`, [mill]);
+          const { quote } = yield* quoteFor(
+            "lamination",
+            (d) => {
+              const i = withBoard(d as Record<string, unknown>, quoteBoard(grade, book)) as Record<
+                string,
+                Record<string, unknown>
+              >;
+              return {
+                ...i,
+                columns: { mode: "qty", values: [1000, 10_000] },
+                outer: { ...i.outer, twoSheets: true },
+                inner: { ...i.inner, twoSheets: true },
+                dieCut: { machine: "flatbed", stripDiff: 1, die: { cost: 300, existingId: "" } },
+                dieProcesses: [
+                  {
+                    fromQty: 10_000,
+                    machine: "rotary",
+                    stripDiff: 0,
+                    die: { cost: 0, existingId: "", toConfirm: true },
+                  },
+                ],
+              };
+            },
+            { copy: { priceUnit: "per_set" } },
+          );
+          expect(quote.copy.priceUnit).toBe("per_set");
+          expect(quote.breaks.map((b) => b.quantity)).toEqual([1000, 10_000]);
+
+          // The rotary die is not known yet, and only an order for 10,000 needs it.
+          const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          expect(preview.unconfirmedCharges.map((c) => c.label)).toEqual([
+            expect.stringMatching(/for 10,000$/),
+          ]);
+
+          const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo, breakSeqs: [1] });
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect([spec.piecesPerUnit, spec.innerPieces]).toEqual([2, 2]);
+          expect(spec.internalNotes).toContain("Quoted for other quantities only");
+          expect(spec.internalNotes).not.toContain("Quoted to be confirmed");
         }).pipe(withQuoting({})),
       60_000,
     );

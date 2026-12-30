@@ -133,7 +133,21 @@ export interface OneTimeCharge {
    * 0, and converting makes no charge of it unless someone enters the amount.
    */
   readonly toConfirm?: true;
+  /** Whose the tooling is, or how sure the amount is, when the quote says (`one-time.ts`). */
+  readonly status?: ToolingStatus;
+  /**
+   * Only an order at one of these quantities needs it (a die used at some breaks only); left out
+   * when every break does.
+   */
+  readonly quantities?: ReadonlyArray<number>;
 }
+
+/**
+ * What the quote says about a plate, die or tooling beside its amount. "Pending" is `toConfirm`.
+ * `on_file` and `customer` are never charged; `shared` charges the amount typed, the customer's
+ * share of it.
+ */
+export type ToolingStatus = "estimated" | "on_file" | "customer" | "shared" | "one_time";
 
 /** A cheaper or different way to make it, priced per column (pads: stock vs custom sheet). */
 export interface Alternative {
@@ -158,6 +172,18 @@ export interface CalcResult {
   readonly pallet?: PalletFacts;
   /** Pieces per pallet somebody typed, on the types that lay out no pallet (`perPalletOfResult`). */
   readonly piecesPerPallet?: number;
+  /** The same job at a second price, when the quote gives one (a partition assembled or not). */
+  readonly otherPrice?: OtherPrice;
+}
+
+/** A second price for each break, printed beside its own. */
+export interface OtherPrice {
+  /** What it is for: "Shipped unassembled". */
+  readonly label: string;
+  /** What the quote's own price is for: "Assembled". */
+  readonly ownLabel: string;
+  /** Quantity → what it adds to the break's price (below 0 when it is cheaper). */
+  readonly addByQty: Readonly<Record<string, number>>;
 }
 
 /** What the quote is, in words: the list, the customer's copy and the spec use it. */
@@ -277,6 +303,8 @@ export interface SpecDraft {
     readonly blankLengthIn: number;
     readonly crossIn: ReadonlyArray<number>;
   };
+  /** Inner sleeves glued in one box, when more than one (a box joined from two sheets). */
+  readonly innerPieces?: number;
   /**
    * What the quote says about the joint and how the box is closed, where it says anything:
    * flat work (pads, sheets, partitions, die-cut blanks) has no joint; a glued or stitched box
@@ -445,6 +473,11 @@ export interface BaseInputs {
    * and on quotes saved before it was kept.
    */
   readonly setupFigures?: SetupFigures;
+  /**
+   * $ an hour the price is to earn, in place of a margin (`hourly.ts`). Left out when the price
+   * is worked out from the gross profit.
+   */
+  readonly targetHourly?: number;
 }
 
 /** A cost from outside in a quote's unit price: work a supplier does, or a part bought in. */
@@ -452,11 +485,19 @@ export interface PriceExtra {
   readonly kind: "outside" | "bought_in";
   /** What it is: "Coating at the supplier's", "Plastic handle". */
   readonly label: string;
-  /** CAD, per piece or per order. */
+  /** In `currency`, per piece or per order. */
   readonly cost: number;
   readonly per: "piece" | "order";
-  /** True: priced at the break's gross profit like the rest; false: passed on at cost. */
+  /** True: priced at a gross profit, `gpPct` or the break's; false: passed on at cost. */
   readonly markup: boolean;
+  /** Who it comes from, when the quote says. */
+  readonly supplier?: string;
+  /** US$ costs are converted at the quote's buying rate; left out for CAD. */
+  readonly currency?: "USD";
+  /** Its own gross profit %; left out for the break's. */
+  readonly gpPct?: number;
+  /** Shipping it in, per order, in `currency`. */
+  readonly shipping?: number;
 }
 
 /** What a job with no print prices of its own is printed in (`job-print.ts`). */
@@ -472,6 +513,7 @@ export interface OneTimeInput {
   /** CAD. */
   readonly amount: number;
   readonly toConfirm?: true;
+  readonly status?: ToolingStatus;
 }
 
 export interface QuoteEngine<I extends BaseInputs = BaseInputs> {

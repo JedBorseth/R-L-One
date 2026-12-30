@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { PROMISED_AHEAD } from "../production/boardPromises.ts";
 import { HELD_QTY, USED_QTY } from "../production/kitRows.ts";
-import { PIECES_PER_BOX, SECOND_COMPONENT_SHEETS } from "../production/pieces.ts";
+import { PIECES_PER_BOX, SECOND_COMPONENT_SHEETS, SLEEVES_PER_BOX } from "../production/pieces.ts";
 import {
   BOARD_KINDS,
   isSecondSheet,
@@ -44,7 +44,7 @@ const samePile = (alias: string) =>
 const FIRST_SHEETS = `(ceil(w.quantity * ${PIECES_PER_BOX}
     / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
        * ${PRESS_PER_ORDER_SHEET}))
-  + CASE WHEN coalesce(v.inner_sleeve, false) THEN ceil(w.quantity) ELSE 0 END)`;
+  + CASE WHEN coalesce(v.inner_sleeve, false) THEN ceil(w.quantity * ${SLEEVES_PER_BOX}) ELSE 0 END)`;
 
 /**
  * What job `w` needs of line part `pt` and what it has (issued to it, or held for it), as

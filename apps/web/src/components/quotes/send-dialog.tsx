@@ -1,6 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { QUOTE_PDF_MAX_BYTES, type Quote, type QuoteEmail } from "@rl-one/domain";
-import { type QuotingContext, quoteEngine, unitPriceText } from "@rl-one/domain/quoting";
+import {
+  otherUnitPrice,
+  type QuotingContext,
+  quoteEngine,
+  r2,
+  unitPriceText,
+} from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ClipboardCopyIcon, MailWarningIcon, SendIcon } from "lucide-react";
@@ -29,7 +35,7 @@ import { emailQuoteMutation, quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
 import { ExpiredNotice } from "./expired-notice";
 import type { QuotePdfInput } from "./pdf/quote-pdf-data";
 import { blobBytes, makeQuotePdf, useQuotePdfInput } from "./pdf/use-quote-pdf";
-import { copyBreaks } from "./quote-copy";
+import { copyBreaks, storedOtherPrice } from "./quote-copy";
 import {
   LoadQuoteContact,
   NO_CONTACT,
@@ -107,7 +113,19 @@ const palletText = ({ copy }: Quote): ReadonlyArray<string> =>
 
 /** The quote as plain text, to paste into an email: the quantities ticked to send. */
 export function quoteText(quote: Quote): string {
-  const unit = quoteEngine(quote.quoteType).unit === "boxes" ? "boxes" : "pcs";
+  const set = quote.copy.priceUnit === "per_set";
+  const unit = set ? "sets" : quoteEngine(quote.quoteType).unit === "boxes" ? "boxes" : "pcs";
+  const priceText = (price: number, quantity: number) =>
+    `${unitPriceText(price)} ${set ? "a set" : "each"} (${formatMoney(r2(price * quantity))})`;
+  const other = storedOtherPrice(quote.results);
+  const also = other
+    ? copyBreaks(quote).flatMap((b) => {
+        const price = b.unitPrice === null ? null : otherUnitPrice(other, b.quantity, b.unitPrice);
+        return price === null
+          ? []
+          : [`${formatInteger(b.quantity)} ${unit}: ${priceText(price, b.quantity)}`];
+      })
+    : [];
   const lines = [
     `Quote ${quote.reference}${quote.customerName ? ` for ${quote.customerName}` : ""}`,
     quote.title || quote.description,
@@ -115,8 +133,9 @@ export function quoteText(quote: Quote): string {
     "",
     ...copyBreaks(quote).map(
       (b) =>
-        `${formatInteger(b.quantity)} ${unit}: ${b.unitPrice === null ? "—" : unitPriceText(b.unitPrice)} each (${formatMoney(b.total)})`,
+        `${formatInteger(b.quantity)} ${unit}: ${b.unitPrice === null ? "—" : `${unitPriceText(b.unitPrice)} ${set ? "a set" : "each"} (${formatMoney(b.total)})`}`,
     ),
+    ...(other && also.length > 0 ? ["", `${other.label}:`, ...also] : []),
     "",
     ...palletText(quote),
     `Prices in CAD, valid until ${formatDate(quote.validUntil)}.`,

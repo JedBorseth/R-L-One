@@ -1,8 +1,22 @@
 import type { BoardSpec } from "../../../Quote.ts";
 import { customBoardPart, defaultBoardSpec } from "../../board.ts";
-import { clamp, clone, normalizeColumns, normalizeGpByCol, num, numOr } from "../../common.ts";
-import { toConfirmIf } from "../../one-time.ts";
-import type { ColumnsInput, OneTimeInput, PriceExtra, QuotingContext } from "../../types.ts";
+import {
+  clamp,
+  clone,
+  DEFAULT_SETTINGS,
+  normalizeColumns,
+  normalizeGpByCol,
+  num,
+  numOr,
+} from "../../common.ts";
+import { toConfirmIf, toolingStatusIf } from "../../one-time.ts";
+import type {
+  ColumnsInput,
+  OneTimeInput,
+  PriceExtra,
+  QuotingContext,
+  ToolingStatus,
+} from "../../types.ts";
 import {
   BOX_STYLES,
   blankInUse,
@@ -53,6 +67,29 @@ export interface BoxOrderLine {
   readonly stock?: true;
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** A cutting die on a quote: what it costs once, or the die they already have. */
+export interface CuttingDie {
+  readonly cost: number;
+  /** An existing die's number: no charge. */
+  readonly existingId: string;
+  readonly toConfirm?: true;
+  readonly status?: ToolingStatus;
+}
+
+/** Tolerant read of a stored die. */
+export const readDie = (raw: unknown): CuttingDie => {
+  const die = isRecord(raw) ? raw : {};
+  return {
+    cost: Math.max(0, numOr(die.cost, 0)),
+    existingId: typeof die.existingId === "string" ? die.existingId.trim() : "",
+    ...toConfirmIf(die.toConfirm),
+    ...toolingStatusIf(die.status),
+  };
+};
+
 export interface BoxesInputs {
   readonly columns: ColumnsInput;
   readonly style: BoxStyleId;
@@ -73,6 +110,18 @@ export interface BoxesInputs {
   readonly board: BoardSpec;
   /** Manual $/MSF (CAD) used instead of the price books; null = price books. */
   readonly msfOverride: number | null;
+  /**
+   * The customer supplies the board: it is not in the price, and the item names none. Left out
+   * when RL buys it, as on every quote saved before it could be said.
+   */
+  readonly boardSupplied?: true;
+  /** The box is joined from two sheets (`canBeTwoSheets`); left out for one. */
+  readonly twoSheets?: true;
+  /**
+   * Specialty boxes: colours, ink and plates are priced as on the other box types. Left out on
+   * quotes saved before they were, whose printing is the Jumbo's hourly rate alone.
+   */
+  readonly pricedPrint?: true;
   /** Machine key (rate row) → ticked. */
   readonly machines: Readonly<Record<string, boolean>>;
   /** Gluing difficulty 1-4 (× the gluing $/pc). */
@@ -125,18 +174,15 @@ export interface BoxesInputs {
   readonly dcShape: DieShape;
   /** Die cut: printed on the rotary or the Jumbo. */
   readonly dcPrinted: boolean;
-  /** Flatbed hand stripping difficulty 0-4. */
+  /** Flatbed and handfed hand stripping difficulty 0-4. */
   readonly stripDiff: number;
   /** One-time die cost (or still to be confirmed), or the customer's existing die (no charge). */
-  readonly die: { readonly cost: number; readonly existingId: string; readonly toConfirm?: true };
+  readonly die: CuttingDie;
   /** More one-time charges, which every quote type takes (`withOneTimeCharges`). */
   readonly oneTimeCharges?: ReadonlyArray<OneTimeInput>;
   /** Outside work and bought-in parts in the unit price (`withPriceExtras`). */
   readonly priceExtras?: ReadonlyArray<PriceExtra>;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 const QTY_COLUMNS: ColumnsInput = { mode: "qty", values: [500, 1000, 2500, 5000] };
 
@@ -232,12 +278,13 @@ export const boxDefaults = (style: BoxStyleId, ctx?: QuotingContext): BoxesInput
         W: 9,
         D: 13.125,
         glueTab: 2,
+        pricedPrint: true,
         actualW: null,
         actualL: null,
         perSheet: 1,
         columns: {
           mode: "sqft",
-          values: [5000, 20000, 50000, 75000, 100000],
+          values: (ctx?.settings.msfBands ?? DEFAULT_SETTINGS.msfBands).map((msf) => msf * 1000),
           small: { show: true, qty: 20 },
         },
       };
@@ -390,7 +437,6 @@ export const normalizeBoxes = (
   const firstDef = d.orderSheets[0] as BoxOrderLine;
   const ps = isRecord(o.padSheet) ? o.padSheet : {};
   const fr = isRecord(o.freight) ? o.freight : {};
-  const die = isRecord(o.die) ? o.die : {};
   // rl-erp round 9: a saved "ritesize" tick is AOpack.
   const machinesRaw = isRecord(o.machines) ? { ...o.machines } : undefined;
   if (machinesRaw && "ritesize" in machinesRaw) {
@@ -412,6 +458,9 @@ export const normalizeBoxes = (
     perSheet: nullableNum(o.perSheet, d.perSheet),
     board: normalizeBoard(o.board, d.board),
     msfOverride: nullableNum(o.msfOverride, d.msfOverride),
+    ...(o.boardSupplied === true ? { boardSupplied: true as const } : {}),
+    ...(o.twoSheets === true ? { twoSheets: true as const } : {}),
+    ...(o.pricedPrint === true && style === "specialty" ? { pricedPrint: true as const } : {}),
     machines: flags(machinesRaw, d.machines),
     difficulty: clamp(Math.round(n(o.difficulty, d.difficulty)) || 1, 1, 4),
     gpPct: clamp(n(o.gpPct ?? o.gp, d.gpPct), 0, 95),
@@ -450,11 +499,7 @@ export const normalizeBoxes = (
     dcShape: oneOf(o.dcShape, ["flat", "mailer", "rotray"] as const, d.dcShape),
     dcPrinted: o.dcPrinted === true,
     stripDiff: clamp(Math.round(n(o.stripDiff, d.stripDiff)), 0, 4),
-    die: {
-      cost: Math.max(0, n(die.cost, d.die.cost)),
-      existingId: typeof die.existingId === "string" ? die.existingId.trim() : "",
-      ...toConfirmIf(die.toConfirm),
-    },
+    die: readDie(o.die),
   };
   return applyStyle(inputs, R);
 };

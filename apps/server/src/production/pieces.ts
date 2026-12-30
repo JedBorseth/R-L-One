@@ -17,6 +17,9 @@ export const PIECES2_PER_BOX = `coalesce(nullif(v.pieces2_per_unit, 0), (
     SELECT sc.quantity FROM style_components sc
     WHERE sc.style_id = v.style_id AND sc.component_no = 2), 1)`;
 
+/** Inner sleeves glued in one laminated box: 2 when it is joined from two sheets. */
+export const SLEEVES_PER_BOX = "greatest(coalesce(v.inner_pieces, 1), 1)";
+
 /** Spec version `v` has a second component: a blank of its own (OrderlineBOX `dimwidth2`). */
 export const HAS_SECOND_COMPONENT = `(coalesce(v.blank2_width_16ths, 0) > 0
     AND coalesce(v.blank2_length_16ths, 0) > 0)`;

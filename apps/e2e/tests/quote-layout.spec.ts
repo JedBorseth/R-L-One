@@ -37,7 +37,10 @@ test("a typed margin sets the price, and a typed price sets the margin", async (
   const price = priceOf(page, "1,000");
   const margin = marginOf(page, "1,000");
   const row = priceRow(page, "1,000");
-  const cost = numberIn((await row.getByRole("cell").nth(2).textContent()) ?? "");
+  // The cost, to 3 decimals, with what the quantity earns an hour under it.
+  const costCell = row.getByRole("cell").nth(2);
+  await expect(costCell).toHaveText(/^\$[\d,]+\.\d{3}\$[\d,]+\.\d{2}\/h$/);
+  const cost = numberIn(/^\$[\d,]+\.\d{3}/.exec((await costCell.textContent()) ?? "")?.[0] ?? "");
   expect(cost).toBeGreaterThan(0);
 
   // Margin → price: cost ÷ (1 − margin), to a tenth of a cent. Only this quantity moves.

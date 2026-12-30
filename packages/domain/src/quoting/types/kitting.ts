@@ -73,6 +73,8 @@ export interface KittingInputs extends BaseInputs {
   readonly desc: string;
   readonly lines: ReadonlyArray<KittingLine>;
   readonly costs: ReadonlyArray<KittingCost>;
+  /** Sq ft of board in one kit, so breaks can be by MSF; left out when it is not said. */
+  readonly boardSqft?: number;
   readonly marginPct: number;
 }
 
@@ -386,6 +388,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): KittingInputs => {
     costs,
     // rl-erp: a blank margin is 35% (the owner's); here, the rate table's margin.
     marginPct: numOr(raw.marginPct, R.marginPct),
+    ...(num(raw.boardSqft) > 0 ? { boardSqft: num(raw.boardSqft) } : {}),
     ...gpByColIfAny(raw),
   };
 };

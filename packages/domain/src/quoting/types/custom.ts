@@ -23,7 +23,13 @@ import {
   roundUnitPrice,
 } from "../common.ts";
 import { readJobPrint } from "../job-print.ts";
-import { oneTimeCharge, oneTimeKind, toConfirmIf } from "../one-time.ts";
+import {
+  isFreeTooling,
+  oneTimeCharge,
+  oneTimeKind,
+  toConfirmIf,
+  toolingStatusIf,
+} from "../one-time.ts";
 import { outsideWorkPart } from "../price-extras.ts";
 import type {
   BaseInputs,
@@ -39,6 +45,7 @@ import type {
   SpecDraft,
   SpecPieceDraft,
   SpecRouteDraft,
+  ToolingStatus,
 } from "../types.ts";
 import { coloursLabel, coloursText } from "./boxes/print.ts";
 
@@ -128,6 +135,8 @@ export interface CustomTooling {
   readonly billing: CustomToolingBilling;
   /** Billed separately, at a cost still to be confirmed. */
   readonly toConfirm?: true;
+  /** On file or the customer's own: nothing to charge, however it is billed. */
+  readonly status?: ToolingStatus;
 }
 
 /**
@@ -525,6 +534,7 @@ const normalizeTooling = (v: unknown): CustomTooling => {
     cost: num(o.cost),
     billing: o.billing === "amortize" || o.billing === "absorb" ? o.billing : "separate",
     ...toConfirmIf(o.toConfirm),
+    ...toolingStatusIf(o.status),
   };
 };
 
@@ -755,6 +765,7 @@ export const customBreak = (
   let toolAbsorb = 0;
   let toolingSeparate = 0;
   for (const t of I.tooling) {
+    if (isFreeTooling(t.status)) continue;
     if (t.billing === "amortize") toolAmort += t.cost;
     else if (t.billing === "absorb") toolAbsorb += t.cost;
     else if (!t.toConfirm) toolingSeparate += t.cost;
@@ -1046,6 +1057,7 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
         { key: `tooling${i}`, label: t.desc || "Tooling", kind: oneTimeKind(t.desc) },
         r2(t.cost),
         t.toConfirm,
+        t.status,
       ),
     );
   });

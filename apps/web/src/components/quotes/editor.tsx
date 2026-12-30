@@ -4,6 +4,7 @@ import {
   type Alternative,
   type BaseInputs,
   type ColumnsInput,
+  DEFAULT_QTY_COLUMNS,
   overrideKey,
   type QuoteRates,
   type QuotingContext,
@@ -11,6 +12,7 @@ import {
   quoteEngine,
   runQuote,
   setupRates,
+  startingColumns,
   withQuoteRates,
 } from "@rl-one/domain/quoting";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -117,6 +119,7 @@ import { PricePanel, type RememberedColumns } from "./editor/price-panel";
 import { PriceStrip } from "./editor/price-strip";
 import { Alternatives, NearBreaks, Warnings } from "./editor/result-panels";
 import { SameSizeItems } from "./editor/same-size-items";
+import { TargetHourlyField } from "./editor/target-hourly";
 import { QuoteVersions, SentLog } from "./editor/versions";
 import { QField, QuoteForm } from "./fields";
 import { LostQuoteDialog } from "./lost-dialog";
@@ -555,20 +558,13 @@ export function QuoteEditor({
           },
         ]
       : []),
-    // A custom quote prices these in its own form, and a kitted one as its other costs.
-    ...(quoteType === "custom" || quoteType === "kitting"
-      ? []
-      : [
-          {
-            key: "extras",
-            title: "Extras",
-            says: priceExtras > 0 ? String(priceExtras) : undefined,
-            filled: priceExtras > 0,
-            content: (
-              <ExtrasFields inputs={draft.inputs} onChange={setInputs} readOnly={readOnly} />
-            ),
-          },
-        ]),
+    {
+      key: "extras",
+      title: "Extras",
+      says: priceExtras > 0 ? String(priceExtras) : undefined,
+      filled: priceExtras > 0,
+      content: <ExtrasFields inputs={draft.inputs} onChange={setInputs} readOnly={readOnly} />,
+    },
     // A custom quote has its tooling charges in its own form; every quote has the ticks.
     {
       key: "tooling",
@@ -701,6 +697,7 @@ export function QuoteEditor({
         showCosts={seeCosts}
         showMargins={seeMargins}
         remembered={remembered}
+        startAt={(mode) => startingColumns(mode, DEFAULT_QTY_COLUMNS, ctx).values}
         onColumnsChange={setColumns}
         onValueChange={(place, value, own) =>
           setBreaks((b, cols) => withBreakValue(b, cols, place, value, own))
@@ -724,6 +721,9 @@ export function QuoteEditor({
         pricing={
           <>
             <Pricing {...form} />
+            {seePrices && seeCosts && (
+              <TargetHourlyField inputs={draft.inputs} onChange={setInputs} result={run.result} />
+            )}
             {seePrices && (
               <PalletPriceField
                 options={ctx.settings.palletPrices}

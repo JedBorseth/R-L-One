@@ -554,6 +554,16 @@ layer(TestLive)("job board proposals", (it) => {
       `.pipe(Effect.orDie);
         expect(yield* proposalsOf(onStock.woNo)).toEqual([[INNER_SLEEVE_COMPONENT, 100, 0, 0]]);
 
+        // A box joined from two sheets has two sleeves, bought and counted alike.
+        yield* sql`
+        UPDATE spec_versions SET inner_pieces = 2
+        WHERE id = (SELECT p.spec_version_id FROM works_orders w JOIN parts p ON p.id = w.part_id
+                    WHERE w.wo_no = ${onStock.woNo})
+      `.pipe(Effect.orDie);
+        expect(yield* proposalsOf(onStock.woNo)).toEqual([[INNER_SLEEVE_COMPONENT, 200, 0, 0]]);
+        const two = yield* production.getJobSheet({ woNo: onStock.woNo });
+        expect(two.innerSleeve).toMatchObject({ piecesPerBox: 2, board: { sheetsRequired: 200 } });
+
         // A sleeve with no scores to cut it to cannot be ordered until the item has them.
         const unscored = yield* job(outer.supplierMaterialIds[outerSupplier]!, 100, {
           sleeve: { supplierMaterialId: sleeveSm, scores: false },

@@ -2647,12 +2647,12 @@ export class SalesOrderRepo extends Context.Service<
             SELECT (ov.sheet_deckle_16ths, ov.sheet_chop_16ths, ov.supplier_material_id,
                     ov.stock_board_part_id, ov.inner_supplier_material_id,
                     ov.inner_stock_board_part_id, ov.inner_blank_width_16ths,
-                    ov.inner_blank_length_16ths)
+                    ov.inner_blank_length_16ths, ov.inner_pieces)
                    IS NOT DISTINCT FROM
                    (nv.sheet_deckle_16ths, nv.sheet_chop_16ths, nv.supplier_material_id,
                     nv.stock_board_part_id, nv.inner_supplier_material_id,
                     nv.inner_stock_board_part_id, nv.inner_blank_width_16ths,
-                    nv.inner_blank_length_16ths) AS "sameSheet",
+                    nv.inner_blank_length_16ths, nv.inner_pieces) AS "sameSheet",
                    ARRAY(SELECT DISTINCT ol.po_no FROM purchase_order_lines ol
                          JOIN purchase_orders po ON po.po_no = ol.po_no
                          WHERE ol.works_order_no = ${job.woNo} AND po.type = 'board'

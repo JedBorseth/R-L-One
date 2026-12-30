@@ -49,12 +49,23 @@ export { boxGeometry, scoreText as boxScoreText } from "./boxes/calc.ts";
 export {
   BOX_STYLES,
   BOX_TYPES,
+  blanksPerBox,
   boxType as boxTypeOf,
+  canBeTwoSheets,
+  DIE_CUTTER_LABELS,
   DIE_CUTTERS,
   FLAP_STYLES,
   missingBoxSize,
+  pricesPrint,
+  strippedByHand,
 } from "./boxes/geometry.ts";
-export type { BoxesInputs, BoxStyleId, FlapStyle } from "./boxes/inputs.ts";
+export type {
+  BoxesInputs,
+  BoxStyleId,
+  CuttingDie,
+  DieCutter,
+  FlapStyle,
+} from "./boxes/inputs.ts";
 export { boxDefaults, normalizeBoxes } from "./boxes/inputs.ts";
 export * from "./boxes/print.ts";
 export type { BoxExtraRate, BoxesRates, BoxMachineRate, FluteAllowance } from "./boxes/rates.ts";
@@ -150,7 +161,7 @@ export const specialtyEngine = boxEngine({
 export const diecutEngine = boxEngine({
   id: "diecut",
   title: "Die cut",
-  sub: "Rotary, Jumbo or flatbed; mailers and roll-over trays",
+  sub: "Rotary, Jumbo, flatbed or handfed; mailers and roll-over trays",
   order: 60,
   group: "Die cut",
   unit: "pieces",
@@ -175,6 +186,10 @@ export interface SlottedPiece {
   readonly msfOverride?: number | null | undefined;
   /** The stock sheet it is cut from; null = ordered as its blank, one up. */
   readonly stockSheet?: PieceStockSheet | null | undefined;
+  /** Joined from two sheets (`canBeTwoSheets`). */
+  readonly twoSheets?: true | undefined;
+  /** The customer supplies the board: none in the price. */
+  readonly boardSupplied?: true | undefined;
   /** Hand holes are cut in it (the boxes rates' extra, on the Jumbo). */
   readonly handHoles?: boolean | undefined;
 }
@@ -249,6 +264,8 @@ export const slottedPieceInputs = (
       actualW: null,
       actualL: null,
       orderSheets: [pieceSheet(piece.stockSheet)],
+      twoSheets: piece.twoSheets,
+      boardSupplied: piece.boardSupplied,
       print: piece.print ?? d.print,
       machines: {
         gluing: false,
@@ -323,6 +340,10 @@ export interface FlatPiece {
   readonly msfOverride?: number | null | undefined;
   /** The stock sheet it is cut from; null = ordered as its blank, one up. */
   readonly stockSheet?: PieceStockSheet | null | undefined;
+  /** Joined from two sheets (`canBeTwoSheets`). */
+  readonly twoSheets?: true | undefined;
+  /** The customer supplies the board: none in the price. */
+  readonly boardSupplied?: true | undefined;
 }
 
 /**
@@ -358,6 +379,8 @@ export const priceFlatPiece = (
       band: false,
       padSheet: { ...d.padSheet, mode: "manual" },
       orderSheets: [pieceSheet(piece.stockSheet)],
+      twoSheets: piece.twoSheets,
+      boardSupplied: piece.boardSupplied,
       print: piece.print ?? d.print,
       machines: {
         aopack: piece.machine === "aopack",

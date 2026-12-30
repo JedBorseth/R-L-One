@@ -40,6 +40,8 @@ import {
   jobPrintText,
   MAX_PRINT_COLOURS,
   missingQuoteSize,
+  type OtherPrice,
+  oneTimeForQty,
   palletTypeOfSize,
   parseStockGrade,
   type QuotingContext,
@@ -182,6 +184,7 @@ const storedResult = (v: unknown): CalcResult => {
     nearBreaks: arr(r.nearBreaks),
     oneTime: arr(r.oneTime),
     alternatives: arr(r.alternatives),
+    ...(isRecord(r.otherPrice) ? { otherPrice: r.otherPrice as unknown as OtherPrice } : {}),
   };
 };
 
@@ -983,6 +986,8 @@ export class ConvertQuote extends Context.Service<
           const main = orderBreak ?? chosen[0]!;
           const analysis = yield* analyse(quoteType, row.inputs, results, main.seq, ctx);
           const { draft, column, run, routeDrafts, known } = analysis;
+          // A die only another break is made with is not this order's.
+          const oneTime = oneTimeForQty(results.oneTime, column?.qty);
           const boardLabel = draft?.boardLabel ?? run.description.boardLabel;
           // A product of several pieces: an item per piece, and this one a kit of them. A
           // bought-in product is bought whole.
@@ -1201,12 +1206,21 @@ export class ConvertQuote extends Context.Service<
           // A charge quoted "to be confirmed" that nobody has priced yet: it is billed only once
           // someone adds it, so the item says so.
           const confirmed = input.confirmedCharges ?? {};
-          const unconfirmed = results.oneTime.filter(
-            (c) => c.toConfirm && !((confirmed[c.key] ?? 0) > 0),
-          );
+          const unconfirmed = oneTime.filter((c) => c.toConfirm && !((confirmed[c.key] ?? 0) > 0));
           if (unconfirmed.length > 0) {
             notes.push(
               `Quoted to be confirmed, not charged yet: ${unconfirmed.map((c) => c.label).join(", ")}`,
+            );
+          }
+          const otherDies = results.oneTime.filter((c) => !oneTime.includes(c));
+          if (otherDies.length > 0) {
+            notes.push(
+              `Quoted for other quantities only: ${otherDies.map((c) => c.label).join(", ")}`,
+            );
+          }
+          if (results.otherPrice) {
+            notes.push(
+              `Also quoted ${results.otherPrice.label.toLowerCase()}: this item is ${results.otherPrice.ownLabel.toLowerCase()}`,
             );
           }
           if (row.internalNotes.trim() !== "") {
@@ -1350,6 +1364,7 @@ export class ConvertQuote extends Context.Service<
                   innerSupplierMaterialId: innerBoard.supplierMaterialId,
                   innerStockBoardPartId: innerBoard.stockBoardPartId,
                   ...innerSizeOf(draft.innerSize),
+                  ...(draft.innerPieces ? { innerPieces: draft.innerPieces } : {}),
                 }
               : {}),
             jobNotes: [
@@ -1366,7 +1381,7 @@ export class ConvertQuote extends Context.Service<
           });
           const specRef = { specNo: spec.specNo, versionNo: spec.versionNo };
           yield* specs.setQtyBreaks(specRef, qtyBreaks);
-          const charges: Array<SpecChargeInput> = results.oneTime
+          const charges: Array<SpecChargeInput> = oneTime
             .map((c) => ({
               description: c.label.trim() || c.kind,
               price: r2(c.toConfirm ? (confirmed[c.key] ?? 0) : c.amount),
@@ -1550,7 +1565,7 @@ export class ConvertQuote extends Context.Service<
           // raises the PO.
           const chargeOf = (kind: "die" | "plates") =>
             r2(
-              results.oneTime
+              oneTime
                 .filter((c) => c.kind === kind)
                 .reduce(
                   (total, c) =>
@@ -1560,7 +1575,7 @@ export class ConvertQuote extends Context.Service<
             );
           // Whoever converts says which; else the quote's ticks, and what it charges for when the
           // job is made here. A die it already has a number for is not made again.
-          const charged = chargedTooling(quoteType, run.inputs, results.oneTime);
+          const charged = chargedTooling(quoteType, run.inputs, oneTime);
           const { newDie, newPlates } = input.newTooling ?? {
             newDie: row.newDieNeeded || (made && charged.die && dieRef === ""),
             newPlates: row.newPlateNeeded || (made && charged.plates),

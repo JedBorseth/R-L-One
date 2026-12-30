@@ -280,6 +280,7 @@ export const laminatedBox = sheet({
   palletQty: 50,
   board: board({ sheetDeckle16ths: 428, sheetChop16ths: 1122, sheetsRequired: 400, msf: 13.33 }),
   innerSleeve: {
+    piecesPerBox: 1,
     board: board({
       source: "stock",
       grade: "44 ECT C Kraft",

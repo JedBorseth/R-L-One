@@ -179,6 +179,60 @@ test("a laminated quote has hand holes, and its pallets counted for a price each
   await expect(handHoles).toHaveCount(0);
 });
 
+test("a laminated quote is joined from two sheets, glued, cut two ways and priced by MSF", async ({
+  page,
+}) => {
+  await page.goto("/quotes/new");
+  await page.getByRole("button", { name: /^Laminated/ }).click();
+  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+  const msf = page.getByRole("textbox", { name: "Your $/MSF" });
+  await msf.nth(0).fill("500");
+  await msf.nth(1).fill("400");
+  const selling = priceOf(page, "1,000");
+  await expect(selling).toHaveValue(/^\$\d/);
+  const each = async () => Number((await selling.inputValue()).replace(/[$,]/g, ""));
+  const plain = await each();
+
+  const glue = page.getByRole("region", { name: "Gluing the joint" });
+  await glue.getByRole("checkbox", { name: "Glue the joint" }).check();
+  await expect.poll(each).toBeGreaterThan(plain);
+
+  const outer = page.getByRole("region", { name: "Outer piece" });
+  const inner = page.getByRole("region", { name: "Inner piece" });
+  const two = { name: "Joined from two sheets" };
+  const glued = await each();
+  await outer.getByRole("checkbox", two).check();
+  await inner.getByRole("checkbox", two).check();
+  await expect.poll(each).toBeGreaterThan(glued);
+
+  // A target $ an hour sets the price; clearing it goes back to the margin.
+  const byMargin = await each();
+  const target = pricePanel(page).getByRole("textbox", { name: "Target $ an hour" });
+  await target.fill("2000");
+  await expect.poll(each).toBeGreaterThan(byMargin);
+  await target.fill("");
+  await expect.poll(each).toBe(byMargin);
+
+  // Large quantities run on a cutter and die of their own.
+  const cutting = page.getByRole("region", { name: "Die cutting" });
+  await cutting.getByRole("checkbox", { name: "Die cut after laminating" }).check();
+  await cutting.getByRole("button", { name: "Another process for larger quantities" }).click();
+  await cutting.getByRole("textbox", { name: "Process 1 from quantity" }).fill("2500");
+
+  // By MSF it starts at the company's bands.
+  await pricePanel(page).getByRole("button", { name: "Sq ft" }).click();
+  await expect(priceOf(page, "100,000")).toHaveValue(/^\$\d/);
+
+  await save(page);
+  await page.reload();
+  await expect(outer.getByRole("checkbox", two)).toBeChecked();
+  await expect(inner.getByRole("checkbox", two)).toBeChecked();
+  await expect(cutting.getByRole("textbox", { name: "Process 1 from quantity" })).toHaveValue(
+    "2500",
+  );
+  await expect(priceOf(page, "100,000")).toHaveValue(/^\$\d/);
+});
+
 test("a custom laminated quote takes as many layers as the job needs", async ({ page }) => {
   await page.goto("/quotes/new");
   await page.getByRole("button", { name: /^Custom laminated/ }).click();

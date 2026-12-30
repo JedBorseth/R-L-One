@@ -1,11 +1,15 @@
 import type { QuoteTypeId } from "../Quote.ts";
-import { applyMinimumPerBreak, emptyResult } from "./common.ts";
+import { applyMinimumPerBreak, emptyResult, num } from "./common.ts";
+import { withHourlyRate } from "./hourly.ts";
 import { withJobPrint } from "./job-print.ts";
+import { withMsfBands } from "./msf-bands.ts";
 import { withOneTimeCharges } from "./one-time.ts";
 import { withPiecesPerPallet } from "./pallet-quantity.ts";
 import { withPriceExtras } from "./price-extras.ts";
 import { withBoardNearBreaks } from "./quote-boards.ts";
+import { DIE_CUTTERS } from "./types/boxes/geometry.ts";
 import {
+  type BoxesInputs,
   diecutEngine,
   padEngine,
   slottedEngine,
@@ -15,13 +19,26 @@ import {
 } from "./types/boxes.ts";
 import { customEngine } from "./types/custom.ts";
 import { customLaminationEngine } from "./types/custom-lamination.ts";
+import { withDieProcesses } from "./types/die-processes.ts";
 import { kittingEngine } from "./types/kitting.ts";
 import { laminationEngine } from "./types/lamination.ts";
-import { type LaminationDieCutInputs, withLaminationDieCut } from "./types/lamination-die-cut.ts";
-import { partitionEngine } from "./types/partition.ts";
+import {
+  type LaminationDieCutInputs,
+  laminationNumberOut,
+  withLaminationDieCut,
+} from "./types/lamination-die-cut.ts";
+import { type LaminationGluingInputs, withLaminationGluing } from "./types/lamination-gluing.ts";
+import {
+  PARTITION_DIE_CUTTERS,
+  type PartitionInputs,
+  partitionEngine,
+  partitionMachinesOn,
+  withOtherAssembly,
+} from "./types/partition.ts";
 import { sheeterEngine } from "./types/sheeter.ts";
 import type {
   BaseInputs,
+  CalcColumn,
   CalcResult,
   QuoteDescription,
   QuoteEngine,
@@ -33,8 +50,10 @@ export * from "./board-breaks.ts";
 export * from "./board-list.ts";
 export * from "./common.ts";
 export * from "./copied-rates.ts";
+export * from "./hourly.ts";
 export * from "./job-print.ts";
 export * from "./join.ts";
+export * from "./msf-bands.ts";
 export * from "./new-tooling.ts";
 export * from "./one-time.ts";
 export * from "./pallet.ts";
@@ -49,24 +68,119 @@ export * from "./stock-sheets.ts";
 export * from "./types/boxes.ts";
 export * from "./types/custom.ts";
 export * from "./types/custom-lamination.ts";
+export * from "./types/die-processes.ts";
 export * from "./types/kitting.ts";
 export * from "./types/lamination.ts";
 export * from "./types/lamination-die-cut.ts";
+export * from "./types/lamination-gluing.ts";
 export * from "./types/partition.ts";
 export * from "./types/sheeter.ts";
 export type * from "./types.ts";
 
 /**
  * What every quote type takes beside its own fields: plates, dies and tooling billed once, and
- * outside work and bought-in parts in the unit price. A custom quote has its own extras and a
- * kitted one its other costs, so those two take only the first.
+ * outside work and bought-in parts in the unit price.
  */
 const priced = <I extends BaseInputs>(engine: QuoteEngine<I>) =>
   withOneTimeCharges(withPriceExtras(engine));
 
-/** A laminated type: die cut after laminating, and near-break tips at what that makes the price. */
-const laminated = <I extends LaminationDieCutInputs>(engine: QuoteEngine<I>) =>
-  withPiecesPerPallet(priced(withBoardNearBreaks(withLaminationDieCut(engine))));
+const boxHourly = (engine: QuoteEngine<BoxesInputs>) =>
+  withHourlyRate(engine, (col) => num(col.values.material));
+
+/** Die cut boxes on a process: its cutter, stripping and die, on its own sheet when it has one. */
+const dieCutBoxes = withDieProcesses<BoxesInputs>(diecutEngine, {
+  isDieCut: () => true,
+  cutters: DIE_CUTTERS,
+  on: (inputs, p) => {
+    const line = inputs.orderSheets[0];
+    const own = p.sheetW && p.sheetL ? { sheetW: p.sheetW, sheetL: p.sheetL } : null;
+    return {
+      ...inputs,
+      dcMachine: p.machine,
+      stripDiff: p.stripDiff,
+      die: p.die,
+      ...((own || p.up) && line
+        ? {
+            padSheet: { ...inputs.padSheet, mode: "manual" as const },
+            orderSheets: [{ ...line, ...own, auto: false, up: p.up ?? line.up }],
+          }
+        : {}),
+    };
+  },
+});
+
+const partitions = withDieProcesses<PartitionInputs>(partitionEngine, {
+  isDieCut: (inputs) => partitionMachinesOn(inputs)[inputs.dcMachine],
+  cutters: PARTITION_DIE_CUTTERS,
+  on: (inputs, p) => {
+    const { dieToConfirm: _, dieStatus: __, dieRef: ___, ...rest } = inputs;
+    const { cutting } = rest;
+    return {
+      ...rest,
+      dcMachine: PARTITION_DIE_CUTTERS.find((m) => m === p.machine) ?? "rotary",
+      strip: p.stripDiff > 0,
+      stripDiff: Math.min(3, Math.max(1, p.stripDiff)),
+      // One charge for its dies, however many it takes.
+      dieCost: p.die.existingId ? 0 : p.die.cost,
+      ...(p.die.toConfirm && !p.die.existingId ? { dieToConfirm: true as const } : {}),
+      ...(p.die.status ? { dieStatus: p.die.status } : {}),
+      ...(p.die.existingId ? { dieRef: p.die.existingId } : {}),
+      ...(p.up ? { sheet: { ...rest.sheet, sets: p.up } } : {}),
+      ...(cutting
+        ? {
+            cutting: {
+              method: cutting.method,
+              together: cutting.together,
+              dieTrim: cutting.dieTrim,
+              dies: cutting.dies,
+              die2Cost: 0,
+            },
+          }
+        : {}),
+    };
+  },
+});
+
+/** A laminated type: die cut and glued after laminating, with breaks by MSF. */
+const laminated = <I extends LaminationDieCutInputs & LaminationGluingInputs>(
+  engine: QuoteEngine<I>,
+  opts: {
+    /** Joints glued on one product: two when it is joined from two sheets. */
+    readonly joints: (inputs: I) => number;
+    readonly material: (col: CalcColumn, inputs: I) => number;
+  },
+) =>
+  withPiecesPerPallet(
+    priced(
+      withMsfBands(
+        withBoardNearBreaks(
+          withHourlyRate(
+            withLaminationGluing(
+              withDieProcesses(withLaminationDieCut(engine), {
+                isDieCut: (inputs) => inputs.dieCut !== undefined,
+                cutters: DIE_CUTTERS,
+                on: (inputs, p) => ({
+                  ...inputs,
+                  dieCut: {
+                    machine: p.machine,
+                    stripDiff: p.stripDiff,
+                    numberOut: p.up ?? (inputs.dieCut ? laminationNumberOut(inputs.dieCut) : 1),
+                    die: p.die,
+                  },
+                }),
+              }),
+              opts.joints,
+            ),
+            opts.material,
+          ),
+        ),
+        { missing: "Enter the size and boards to work out how many pieces each MSF takes." },
+      ),
+    ),
+  );
+
+const perPiece = (col: CalcColumn, ...keys: ReadonlyArray<string>) =>
+  col.qty > 0 ? keys.reduce((a, k) => a + num(col.values[k]), 0) / col.qty : 0;
 
 /**
  * The quoting engine (docs/quoting.md): one `QuoteEngine` per quote type, pure TypeScript,
@@ -74,18 +188,72 @@ const laminated = <I extends LaminationDieCutInputs>(engine: QuoteEngine<I>) =>
  */
 // biome-ignore lint/suspicious/noExplicitAny: each engine has its own inputs type.
 export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
-  slotted: priced(slottedEngine),
-  pad: priced(padEngine),
-  tray: priced(trayEngine),
-  wrap: priced(wrapEngine),
-  specialty: priced(specialtyEngine),
-  diecut: priced(diecutEngine),
-  partition: priced(withJobPrint(partitionEngine)),
-  sheeter: withPiecesPerPallet(priced(withJobPrint(sheeterEngine))),
-  lamination: laminated(laminationEngine),
-  custom_lamination: laminated(customLaminationEngine),
-  kitting: withPiecesPerPallet(withOneTimeCharges(kittingEngine)),
-  custom: withPiecesPerPallet(withOneTimeCharges(withBoardNearBreaks(customEngine))),
+  slotted: priced(boxHourly(slottedEngine)),
+  pad: priced(boxHourly(padEngine)),
+  tray: priced(boxHourly(trayEngine)),
+  wrap: priced(boxHourly(wrapEngine)),
+  specialty: priced(boxHourly(specialtyEngine)),
+  diecut: priced(boxHourly(dieCutBoxes)),
+  partition: priced(
+    withJobPrint(
+      withOtherAssembly(
+        // The customer's own material is out of the price already.
+        withHourlyRate(partitions, (col, inputs) =>
+          inputs.boardSupplied ? 0 : num(col.values.matPart) + num(col.values.boardSetupPart),
+        ),
+      ),
+    ),
+  ),
+  sheeter: withPiecesPerPallet(
+    priced(
+      withJobPrint(
+        withHourlyRate(
+          sheeterEngine,
+          (col, inputs) =>
+            (num(col.values.costSheet) + num(col.values.transportSheet)) *
+            (inputs.laminate ? 2 : 1),
+        ),
+      ),
+    ),
+  ),
+  lamination: laminated(laminationEngine, {
+    joints: (inputs) => (inputs.outer.twoSheets ? 2 : 1),
+    material: (col) =>
+      num(col.values.outerBoard) + num(col.values.innerBoard) + num(col.values.glue),
+  }),
+  custom_lamination: laminated(customLaminationEngine, {
+    joints: (inputs) => (inputs.layers[0]?.twoSheets ? 2 : 1),
+    material: (col, inputs) =>
+      inputs.layers.reduce(
+        (a, _, i) => a + num(col.values[`layer${i}Board`]),
+        num(col.values.glue),
+      ),
+  }),
+  kitting: withPiecesPerPallet(
+    priced(
+      withMsfBands(
+        withHourlyRate(kittingEngine, (col, inputs) =>
+          inputs.costs.reduce((a, c) => a + num(col.values[`x_${c.id}`]), 0),
+        ),
+        {
+          sqftPerUnit: (inputs) => num(inputs.boardSqft),
+          missing: "Enter the sq ft of board in a kit to price it by MSF.",
+        },
+      ),
+    ),
+  ),
+  custom: withPiecesPerPallet(
+    priced(
+      withMsfBands(
+        withBoardNearBreaks(
+          withHourlyRate(customEngine, (col) =>
+            perPiece(col, "boardCost", "extrasCost", "toolingCost", "freightCost"),
+          ),
+        ),
+        { missing: "Enter a board line's sheet size to work out how many units each MSF takes." },
+      ),
+    ),
+  ),
 };
 
 export const quoteEngine = (id: QuoteTypeId): QuoteEngine<BaseInputs> => QUOTE_ENGINES[id];

@@ -433,6 +433,35 @@ export function RulesEditor({
           </Table>
         )}
       </Block>
+
+      <section className="min-w-0 space-y-2">
+        <h3 className="text-sm font-semibold">Scores and inserts</h3>
+        <div className="flex flex-wrap items-end gap-x-5 gap-y-2 text-xs">
+          <span className="grid gap-1">
+            Scores in the price
+            <NumCell
+              label="Scores in the price"
+              value={body.extraScore}
+              className="w-20"
+              onChange={(v) =>
+                edit((b) => {
+                  if (v == null) delete b.extraScore;
+                  else b.extraScore = Math.max(0, Math.round(v));
+                })
+              }
+            />
+          </span>
+          {body.insertCharge && (
+            <span className="text-muted-foreground pb-2">
+              Insert charge: {body.insertCharge.pct}%, at least {body.insertCharge.min} {currency}
+            </span>
+          )}
+        </div>
+        <p className="text-muted-foreground text-xs">
+          A sheet with more scores than the price includes gets a warning on the quote.
+          {body.insertCharge && " The insert charge is kept for reference: no quote adds it."}
+        </p>
+      </section>
     </div>
   );
 }

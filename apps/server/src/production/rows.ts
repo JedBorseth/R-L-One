@@ -17,6 +17,7 @@ import {
   SECOND_COMPONENT_SHEETS,
   SECOND_SHEET_CHOP,
   SECOND_SHEET_DECKLE,
+  SLEEVES_PER_BOX,
 } from "./pieces.ts";
 import { JOB_STEP_JSON, NEXT_PLACE } from "./stepSql.ts";
 
@@ -248,7 +249,7 @@ export const PRESS_PER_ORDER_SHEET = `(CASE WHEN v.stock_board_part_id IS NULL
 
 /** Sheets job `w` needs that are not cut from its main blank: second component, inner sleeve. */
 const OTHER_SHEETS = `(${SECOND_COMPONENT_SHEETS}
-    + (CASE WHEN coalesce(v.inner_sleeve, false) THEN ceil(w.quantity) ELSE 0 END))`;
+    + (CASE WHEN coalesce(v.inner_sleeve, false) THEN ceil(w.quantity * ${SLEEVES_PER_BOX}) ELSE 0 END))`;
 
 /**
  * Sheets of board job `w` (spec version `v`, part `p`) needs: its quantity times the pieces

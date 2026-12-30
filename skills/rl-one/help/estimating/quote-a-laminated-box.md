@@ -90,6 +90,27 @@ It is cut at the cutter's double-wall speed from the Boxes card on
 [Quoting rates](quoting-rates.md). Set-up, running and stripping go in the price; the die is billed
 once, on a line of its own. Converting adds the die-cutting steps after laminating.
 
+**Another process for larger quantities** runs the bigger quantities on another cutter with its own
+die ([Quote editor](quote-editor.md)).
+
+## Gluing the joint
+
+Under **Gluing the joint**, tick **Glue the joint** and pick the **Gluing difficulty**, 1 to 4. It
+prices the gluer from the Boxes card on [Quoting rates](quoting-rates.md), and converting adds the
+gluing step last.
+
+## A box too big for one sheet
+
+Tick **Joined from two sheets** on each piece (or layer) that takes two sheets. Its blank is halved,
+two are bought for each box, and both joints are glued. When only one piece is in two, its two
+sheets are laid on the other's one. Converting a **Laminated** quote gives the item two sleeves a
+box, so Board to order buys enough.
+
+## The customer's own board
+
+Tick **Customer supplies the board** on a piece or layer to leave its board out of the price. The
+copy says "supplied by you", and the item names no board for it.
+
 ## Good to know
 
 - Each join between two layers is its own laminator pass with its own glue line: three layers

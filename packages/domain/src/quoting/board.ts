@@ -368,6 +368,8 @@ export const nonskidVariant = (v: unknown): NonskidVariant | null =>
 
 /** How every screen names the price of a board typed on the quote. */
 export const CUSTOM_BOARD_TEXT = "custom board, price typed";
+/** What a quote says of a board the customer supplies. */
+export const CUSTOMER_BOARD_TEXT = "supplied by the customer";
 /** How every screen names the price of hex cut from a stock sheet. */
 export const STOCK_COST_TEXT = "stock sheet cost";
 
@@ -444,6 +446,8 @@ export const normalizeBoardSpec = (raw: unknown): BoardSpec & { readonly extras:
     (out as { whiteTo?: string }).whiteTo = r.whiteTo;
   if (isNum(r.sheetW)) (out as { sheetW?: number }).sheetW = r.sheetW;
   if (isNum(r.sheetL)) (out as { sheetL?: number }).sheetL = r.sheetL;
+  if (Array.isArray(r.millScores))
+    (out as { millScores?: ReadonlyArray<number> }).millScores = r.millScores.filter(isNum);
   return Object.assign(out, customBoardPart(r));
 };
 
@@ -464,6 +468,7 @@ interface Book {
   readonly sizeAdders: PriceBook["body"]["sizeAdders"];
   readonly setup: PriceBook["body"]["setup"];
   readonly linerInGrades: boolean;
+  readonly freeScores: number | null;
 }
 
 const arr = <T>(v: ReadonlyArray<T> | undefined | null): ReadonlyArray<T> =>
@@ -484,6 +489,7 @@ const toBook = (b: PriceBook): Book => {
     surcharges: arr(body.surcharges),
     sizeAdders: arr(body.sizeAdders),
     setup: arr(body.setup),
+    freeScores: isNum(body.extraScore) ? body.extraScore : null,
     linerInGrades: body.linerInGrades ?? grades.some((g) => !g.quoted && g.liner === "white"),
   };
 };
@@ -796,9 +802,20 @@ const evalGrade = (
   }
   for (const a of chosen) {
     if (a.unit === "1000lf") {
-      warnings.push(
-        `${a.label}: ${boardMoney(Number(a.per1000lf), book.currency)} per 1000 lineal ft — add to the quote separately.`,
-      );
+      // It runs the length of the sheet, so a sheet W inches wide takes 12,000 ÷ W ft an MSF.
+      const lf = Number(a.per1000lf) || 0;
+      const width = Number(s.sheetW);
+      if (lf > 0 && isNum(width) && width > 0) {
+        adders.push({
+          id: a.id,
+          label: `${a.label} (${boardMoney(lf, book.currency)} per 1000 lineal ft on a ${round3(width)}″ sheet)`,
+          short: a.label,
+          perMSF: (lf * 12) / width,
+        });
+      } else
+        warnings.push(
+          `${a.label}: ${boardMoney(lf, book.currency)} per 1000 lineal ft — add to the quote separately, or enter the sheet's size.`,
+        );
       if (a.setup) setup += Number(a.setup) || 0;
       continue;
     }
@@ -844,21 +861,33 @@ const evalGrade = (
     setup += Number(st.amount) || 0;
   }
   if (g.note && (g.star || g.note.indexOf("confirm") >= 0)) warnings.push(`${g.label}: ${g.note}`);
-  warnings.push(...gradeLimitWarnings(book.name, g, s.sheetW, s.sheetL));
+  warnings.push(...gradeLimitWarnings(book.name, g, s.sheetW, s.sheetL, s.millScores));
+  const scores = scoreLines(s.millScores);
+  if (book.freeScores !== null && scores > book.freeScores)
+    warnings.push(
+      `${book.name}: the sheet has ${scores} scores and its price includes ${book.freeScores}. Check the charge for the rest: it is not in the price.`,
+    );
   return { ok: true, g, used, base, adders, pct, surcharges, perMSF, setup, warnings };
 };
 
-/**
- * Warnings for a sheet under the grade's minimum deckle (sheet width) or chop (sheet length)
- * in this book (`PriceGrade.limits`). Only when the sheet size is known; never a refusal.
- */
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** Score lines on a sheet: one between each two parts. */
+const scoreLines = (parts: ReadonlyArray<number> | undefined) =>
+  Math.max(0, arr(parts).filter((p) => p > 0).length - 1);
+
+/**
+ * Warnings for a sheet outside the grade's smallest or largest deckle (sheet width) or chop
+ * (sheet length), or with more or closer scores than it takes, in this book
+ * (`PriceGrade.limits`). Only for what is known of the sheet; never a refusal.
+ */
 
 export const gradeLimitWarnings = (
   bookName: string,
   g: PriceGrade,
   sheetW: number | undefined,
   sheetL: number | undefined,
+  millScores?: ReadonlyArray<number>,
 ): ReadonlyArray<string> => {
   const limits = g.limits;
   if (!limits) return [];
@@ -872,6 +901,27 @@ export const gradeLimitWarnings = (
   if (isNum(limits.minChop) && limits.minChop > 0 && isNum(l) && l > 0 && l < limits.minChop)
     out.push(
       `${bookName}: the ${g.label} sheet is ${round3(l)}″ long, under its minimum length of ${round3(limits.minChop)}″.`,
+    );
+  if (isNum(limits.maxDeckle) && limits.maxDeckle > 0 && isNum(w) && w > limits.maxDeckle)
+    out.push(
+      `${bookName}: the ${g.label} sheet is ${round3(w)}″ wide, over its maximum width of ${round3(limits.maxDeckle)}″.`,
+    );
+  if (isNum(limits.maxChop) && limits.maxChop > 0 && isNum(l) && l > limits.maxChop)
+    out.push(
+      `${bookName}: the ${g.label} sheet is ${round3(l)}″ long, over its maximum length of ${round3(limits.maxChop)}″.`,
+    );
+  const parts = arr(millScores).filter((p) => p > 0);
+  const lines = scoreLines(parts);
+  if (isNum(limits.maxScores) && lines > limits.maxScores)
+    out.push(
+      `${bookName}: the ${g.label} sheet has ${lines} scores, over its maximum of ${limits.maxScores}.`,
+    );
+  // The gap between two score lines: the parts at either edge are not between two.
+  const gaps = parts.slice(1, -1);
+  const gap = gaps.length > 0 ? Math.min(...gaps) : null;
+  if (isNum(limits.minScoreGap) && gap !== null && gap < limits.minScoreGap)
+    out.push(
+      `${bookName}: two scores on the ${g.label} sheet are ${round3(gap)}″ apart, under its minimum gap of ${round3(limits.minScoreGap)}″.`,
     );
   return out;
 };

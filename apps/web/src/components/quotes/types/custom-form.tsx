@@ -22,6 +22,7 @@ import {
   customSuggestBlank,
   defaultBoardSpec,
   inchesText,
+  isFreeTooling,
   isHexBoard,
   mergeRates,
   newCustomBoardLine,
@@ -52,7 +53,7 @@ import {
   TextInput,
 } from "../fields.tsx";
 import { StockSheetDialog } from "../stock-sheets-card.tsx";
-import { ToConfirm, withToConfirm } from "../to-confirm.tsx";
+import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { InksSection } from "./job-print-section.tsx";
 import { MachineCodeField } from "./machine-code-field.tsx";
@@ -871,7 +872,7 @@ function ToolingSection({
               label="Cost"
               prefix="$"
               min={0}
-              disabled={t.billing === "separate" && t.toConfirm === true}
+              disabled={isFreeTooling(t.status) || (t.billing === "separate" && hasNoAmount(t))}
               value={t.cost}
               onChange={(cost) => setTooling(replace(inputs.tooling, i, { cost: cost ?? 0 }))}
             />
@@ -882,12 +883,14 @@ function ToolingSection({
               onChange={(billing) => setTooling(replace(inputs.tooling, i, { billing }))}
             />
             {t.billing === "separate" && (
-              <ToConfirm
+              <ToolingStateFields
                 what={t.desc || `Tooling ${i + 1}`}
                 className="col-span-full"
-                checked={t.toConfirm === true}
-                onChange={(on) =>
-                  setTooling(inputs.tooling.map((x, j) => (j === i ? withToConfirm(x, on) : x)))
+                value={t}
+                onChange={(state) =>
+                  setTooling(
+                    inputs.tooling.map((x, j) => (j === i ? withToolingState(x, state) : x)),
+                  )
                 }
               />
             )}

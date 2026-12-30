@@ -54,8 +54,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
- * The stored CalcResult as `sight` allows: whole with costs; with prices, its one-time charges
- * and how it packs on pallets, which the customer's copy prints.
+ * The stored CalcResult as `sight` allows: whole with costs; with prices, its one-time charges,
+ * how it packs on pallets and its second price, which the customer's copy prints.
  */
 const redactResults = (results: unknown, sight: Sight): unknown => {
   if (sight.costs && sight.prices) return results;
@@ -63,6 +63,7 @@ const redactResults = (results: unknown, sight: Sight): unknown => {
     return {
       oneTime: results.oneTime ?? [],
       ...(results.pallet === undefined ? {} : { pallet: results.pallet }),
+      ...(results.otherPrice === undefined ? {} : { otherPrice: results.otherPrice }),
       ...(results.piecesPerPallet === undefined
         ? {}
         : { piecesPerPallet: results.piecesPerPallet }),

@@ -27,10 +27,7 @@ const handles = {
 
 describe("outside work and bought-in parts", () => {
   it("add their cost to every type's break, marked up at its gross profit or passed on at cost", () => {
-    // A custom quote has its own extras, a kitted one its other costs.
-    const types = quoteEngines().filter((e) => e.id !== "custom" && e.id !== "kitting");
-    expect(types.length).toBe(10);
-    for (const e of types) {
+    for (const e of quoteEngines()) {
       const inputs = e.defaults(ctx);
       const plain = runQuote(e.id, inputs, ctx);
       const run = runQuote(e.id, { ...inputs, priceExtras: [coating, handles] }, ctx);

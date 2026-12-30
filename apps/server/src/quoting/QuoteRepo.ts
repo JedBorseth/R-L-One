@@ -232,7 +232,7 @@ const QuoteRowSchema = Schema.Struct({
   ourRef: Schema.String,
   join: Schema.String,
   printed: Schema.String,
-  priceUnit: Schema.Literals(["each", "per_m"]),
+  priceUnit: Schema.Literals(["each", "per_m", "per_set"]),
   shipToAddressId: Schema.NullOr(Schema.Int),
   hiddenQuantities: Schema.Array(Schema.Number),
   showDelivered: Schema.Boolean,

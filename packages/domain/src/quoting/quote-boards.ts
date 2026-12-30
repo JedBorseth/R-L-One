@@ -58,7 +58,7 @@ const boardsOf = (type: QuoteTypeId, inputs: BaseInputs): ReadonlyArray<QuoteBoa
       return [];
     case "lamination": {
       const I = inputs as LaminationInputs;
-      return LAMINATION_PIECES.map(({ key, label }) => ({
+      return LAMINATION_PIECES.filter(({ key }) => !I[key].boardSupplied).map(({ key, label }) => ({
         key,
         label,
         board: I[key].board,
@@ -73,18 +73,27 @@ const boardsOf = (type: QuoteTypeId, inputs: BaseInputs): ReadonlyArray<QuoteBoa
     }
     case "custom_lamination": {
       const I = inputs as CustomLaminationInputs;
-      return I.layers.map((l, i) => ({
-        key: `layer${i}`,
-        label: customLaminationLayerLabel(i),
-        board: l.board,
-        ownPrice: num(l.msfOverride) > 0,
-        shortSideFirst: false,
-        columnOf: sheetsOf(
-          (k) => k.startsWith(`layer${i}-`),
-          (col) => num(col.values[`layer${i}Msf`]),
-        ),
-        withBoard: (board) => ({ ...I, layers: replaceAt(I.layers, i, { ...l, board }) }),
-      }));
+      return I.layers.flatMap((l, i) =>
+        l.boardSupplied
+          ? []
+          : [
+              {
+                key: `layer${i}`,
+                label: customLaminationLayerLabel(i),
+                board: l.board,
+                ownPrice: num(l.msfOverride) > 0,
+                shortSideFirst: false,
+                columnOf: sheetsOf(
+                  (k) => k.startsWith(`layer${i}-`),
+                  (col) => num(col.values[`layer${i}Msf`]),
+                ),
+                withBoard: (board: BoardSpec) => ({
+                  ...I,
+                  layers: replaceAt(I.layers, i, { ...l, board }),
+                }),
+              },
+            ],
+      );
     }
     case "custom": {
       const I = inputs as CustomInputs;
@@ -115,8 +124,10 @@ const boardsOf = (type: QuoteTypeId, inputs: BaseInputs): ReadonlyArray<QuoteBoa
         readonly board?: BoardSpec;
         readonly material?: string;
         readonly msfOverride?: number | null;
+        readonly boardSupplied?: true;
       };
-      if (!I.board || (type === "partition" && I.material !== "board")) return [];
+      if (!I.board || I.boardSupplied || (type === "partition" && I.material !== "board"))
+        return [];
       return [
         {
           key: "board",

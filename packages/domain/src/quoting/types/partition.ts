@@ -1,6 +1,11 @@
 import type { SpecPartition } from "../../PartitionPieces.ts";
 import type { BoardSpec } from "../../Quote.ts";
-import { type BoardResolution, customBoardPart, defaultBoardSpec } from "../board.ts";
+import {
+  type BoardResolution,
+  CUSTOMER_BOARD_TEXT,
+  customBoardPart,
+  defaultBoardSpec,
+} from "../board.ts";
 import {
   benefitsTotal,
   clone,
@@ -19,10 +24,9 @@ import {
   unitPriceText,
 } from "../common.ts";
 import { refreshFigures, setupFiguresPart } from "../copied-rates.ts";
-import { oneTimeCharge } from "../one-time.ts";
+import { isFreeTooling, oneTimeAmountText, oneTimeCharge, toolingStatusIf } from "../one-time.ts";
 import type {
   Alternative,
-  BaseInputs,
   CalcColumn,
   CalcResult,
   CalcRow,
@@ -36,9 +40,13 @@ import type {
   RollOrder,
   SpecDraft,
   SpecRouteDraft,
+  ToolingStatus,
 } from "../types.ts";
+import { noCutterRate } from "./boxes/calc.ts";
+import { DIE_CUTTER_LABELS } from "./boxes/geometry.ts";
 import { boxesRates } from "./boxes/rates.ts";
 import { boardFluteNotListed } from "./boxes.ts";
+import type { DieProcessInputs } from "./die-processes.ts";
 import { type PartitionDieInput, partitionPieceDie, partitionSetDie } from "./partition/dies.ts";
 import {
   type PartitionPieceLayout,
@@ -108,6 +116,10 @@ export type PartitionSheetLayout = "sets" | "pieces";
 /** Slotted pieces, or die cut (Trello card 121). */
 export type PartitionCutMethod = "slotted" | "diecut";
 
+/** The Jumbo is a box machine: partitions run on these. */
+export const PARTITION_DIE_CUTTERS = ["rotary", "flatbed", "handfed"] as const;
+export type PartitionDieCutter = (typeof PARTITION_DIE_CUTTERS)[number];
+
 /**
  * How a partition is cut (Trello card 121, Mike, December 2026): slotted or die cut, and the
  * pieces cut together on one sheet or each on its own.
@@ -136,6 +148,7 @@ export interface PartitionCutting {
   /** The short pieces' new die, one-time $ (die cut separately; 0 = an existing die). */
   readonly die2Cost: number;
   readonly die2ToConfirm?: true;
+  readonly die2Status?: ToolingStatus;
 }
 
 /** A sheet-to-order line as the estimator left it (rl-erp `inputs.orderSheets`). */
@@ -150,7 +163,18 @@ export interface PartitionOrderLine {
   readonly oversPct: number | null;
 }
 
-export interface PartitionInputs extends BaseInputs {
+/**
+ * Narrow empty cells along the outside walls, so what is packed does not touch the box: a short
+ * piece more at each end, a long piece more along each side.
+ */
+export interface PartitionAirCells {
+  readonly ends: boolean;
+  readonly sides: boolean;
+  /** Inches from the box wall to the extra piece. */
+  readonly width: number;
+}
+
+export interface PartitionInputs extends DieProcessInputs {
   readonly columns: ColumnsInput;
   /** A `cells[].name` from the rates, or "custom". */
   readonly cellType: string;
@@ -171,12 +195,19 @@ export interface PartitionInputs extends BaseInputs {
   readonly board: BoardSpec;
   /** Corrugated: your $/MSF instead of the price books (null = price book). */
   readonly msfOverride: number | null;
+  /**
+   * The customer supplies the material: the price is the labour-only one, the full price less the
+   * material. Left out when RL buys it.
+   */
+  readonly boardSupplied?: true;
+  /** Left out for none. */
+  readonly airCells?: PartitionAirCells;
   readonly sheeter: boolean;
   readonly guillotine: boolean;
   readonly slotter: boolean;
   /** Corrugated only; chipboard is always die cut. */
   readonly diecut: boolean;
-  readonly dcMachine: "rotary" | "flatbed";
+  readonly dcMachine: PartitionDieCutter;
   readonly strip: boolean;
   /** 1 easy, 2 medium, 3 hard. */
   readonly stripDiff: number;
@@ -184,10 +215,13 @@ export interface PartitionInputs extends BaseInputs {
   readonly dieCost: number;
   /** The new die's cost is still to be confirmed. */
   readonly dieToConfirm?: true;
+  readonly dieStatus?: ToolingStatus;
   /** The existing die's number; left out when none is given. */
   readonly dieRef?: string;
   /** Unticked = shipped knocked down. */
   readonly assembly: boolean;
+  /** The customer's copy also gives the price the other way: unassembled, or assembled. */
+  readonly bothWays?: true;
   readonly sheet: {
     /** Chipboard: 'stock' (= off the roll) or 'manual'; corrugated: 'stock', 'custom' or 'manual'. */
     readonly mode: PartitionSheetMode;
@@ -265,9 +299,20 @@ export interface PartitionGeometry {
   readonly pieceSqft: number;
   readonly ruleLarge: number;
   readonly ruleSmall: number;
+  /** Cells for what is packed, not counting air cells. */
   readonly cellsAlong: number;
   readonly cellsAcross: number;
+  readonly air: PartitionAirCells | null;
 }
+
+/** ", air cells 0.5\" at the ends and sides"; blank for none. */
+const airText = (g: PartitionGeometry): string =>
+  g.air
+    ? `, air cells ${inText(g.air.width)}" at the ${[
+        ...(g.air.ends ? ["ends"] : []),
+        ...(g.air.sides ? ["sides"] : []),
+      ].join(" and ")}`
+    : "";
 
 /** Inches to four places: a size from millimetres or a cell falls between sixteenths. */
 const inText = (v: number) => String(r4(num(v)));
@@ -284,7 +329,7 @@ const sheetModeOf = (I: PartitionInputs): PartitionGeometry["mode"] => {
   return I.material !== "board" ? "roll" : I.sheet.mode;
 };
 
-const cellOf = (I: PartitionInputs, R: PartitionRates): PartitionCell => {
+const cellCountOf = (I: PartitionInputs, R: PartitionRates): PartitionCell => {
   if (I.cellType === "custom") {
     return {
       name: "Custom",
@@ -304,6 +349,21 @@ const cellOf = (I: PartitionInputs, R: PartitionRates): PartitionCell => {
       manual: 0,
     }
   );
+};
+
+/** The quote's air cells, unless it is a pad or has none ticked. */
+const airCellsOf = (I: PartitionInputs, cell: PartitionCell): PartitionAirCells | null =>
+  !cell.pad && I.airCells && (I.airCells.ends || I.airCells.sides) ? I.airCells : null;
+
+/** The pieces a partition takes: two more a way with air cells, assembled in proportion. */
+const cellOf = (I: PartitionInputs, R: PartitionRates): PartitionCell => {
+  const cell = cellCountOf(I, R);
+  const air = airCellsOf(I, cell);
+  if (!air) return cell;
+  const long = num(cell.long) + (air.sides ? 2 : 0);
+  const short = num(cell.short) + (air.ends ? 2 : 0);
+  const more = div(long + short, num(cell.long) + num(cell.short)) || 1;
+  return { ...cell, long, short, manual: num(cell.manual) * more };
 };
 
 /**
@@ -364,6 +424,7 @@ export const partitionWithMetric = (
 
 export const partitionGeometry = (I: PartitionInputs, R: PartitionRates): PartitionGeometry => {
   const cell = cellOf(I, R);
+  const air = airCellsOf(I, cell);
   const f = inchesPerMm(R);
   const L = I.metric ? num(I.mmL) * f : num(I.L);
   const W = I.metric ? num(I.mmW) * f : num(I.W);
@@ -449,8 +510,9 @@ export const partitionGeometry = (I: PartitionInputs, R: PartitionRates): Partit
     pieceSqft: pieceArea / 144,
     ruleLarge: 2 * L + 2 * H + H * short,
     ruleSmall: 2 * W + 2 * H + H * long,
-    cellsAlong: cell.pad ? 0 : short + 1,
-    cellsAcross: cell.pad ? 0 : long + 1,
+    cellsAlong: cell.pad ? 0 : short + 1 - (air?.ends ? 2 : 0),
+    cellsAcross: cell.pad ? 0 : long + 1 - (air?.sides ? 2 : 0),
+    air,
   };
 };
 
@@ -466,16 +528,21 @@ export const partitionMachinesOn = (I: PartitionInputs): MachinesOn => {
   // Card 121: the cutting method decides the slotter or the die cutter; before it, the ticks
   // (and round 18's chipboard always die cut).
   const dieCut = I.cutting ? I.cutting.method === "diecut" : I.diecut || chipDieCut(I);
-  const dc = dieCut ? (I.dcMachine === "flatbed" ? "flatbed" : "rotary") : null;
+  const dc = dieCut ? I.dcMachine : null;
   return {
     sheeter: I.sheeter,
     guillotine: I.guillotine,
     slotter: I.cutting ? I.cutting.method === "slotted" : I.slotter,
     rotary: dc === "rotary",
     flatbed: dc === "flatbed",
+    handfed: dc === "handfed",
     strip: dc !== null && I.strip,
   };
 };
+
+const isDieCutter = (k: PartitionMachineKey): k is PartitionDieCutter =>
+  (PARTITION_DIE_CUTTERS as ReadonlyArray<string>).includes(k);
+const dieCuts = (on: MachinesOn) => PARTITION_DIE_CUTTERS.some((k) => on[k]);
 
 const isDW = (I: PartitionInputs) => I.material === "board" && I.board.wall === "DW";
 const machSpeed = (mc: PartitionMachine, dw: boolean) =>
@@ -513,15 +580,17 @@ const COST_ORDER: ReadonlyArray<PartitionMachineKey> = [
   "slotter",
   "guillotine",
   "sheeter",
-  "rotary",
-  "flatbed",
+  ...PARTITION_DIE_CUTTERS,
 ];
 
 // ---------------------------------------------------------------------------------------
 // Sheets to order
 
-const boardLabelOf = (I: PartitionInputs, ctx: QuotingContext) =>
+const plainBoardLabel = (I: PartitionInputs, ctx: QuotingContext) =>
   I.material === "board" ? ctx.board.label(I.board) : I.chipLabel || "Chipboard";
+
+const boardLabelOf = (I: PartitionInputs, ctx: QuotingContext) =>
+  `${plainBoardLabel(I, ctx)}${I.boardSupplied ? ` (${CUSTOMER_BOARD_TEXT})` : ""}`;
 
 /** The one sheet line of the "sets" layout. */
 export const PARTITION_SET_KEY = "set";
@@ -652,8 +721,8 @@ export const partitionCellSize = (
     cal = fromA > 0 ? fromA : num(CAL[key]);
   }
   return {
-    l: div(g.L - g.short * cal, g.short + 1),
-    w: div(g.W - g.long * cal, g.long + 1),
+    l: div(g.L - g.short * cal - (g.air?.ends ? 2 * g.air.width : 0), g.cellsAlong || 1),
+    w: div(g.W - g.long * cal - (g.air?.sides ? 2 * g.air.width : 0), g.cellsAcross || 1),
     cal,
   };
 };
@@ -771,8 +840,7 @@ const prepare = (I: PartitionInputs, ctx: QuotingContext): Ctx => {
     (a, k) =>
       a +
       (on[k] && M[k]
-        ? partitionMachSetup(M[k], ben) *
-          (k === "slotter" ? slotN : k === "rotary" || k === "flatbed" ? dieN : 1)
+        ? partitionMachSetup(M[k], ben) * (k === "slotter" ? slotN : isDieCutter(k) ? dieN : 1)
         : 0),
     0,
   );
@@ -1008,11 +1076,15 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
     perMach.sheeter +
     perMach.rotary +
     perMach.flatbed +
+    perMach.handfed +
     C.strip;
   const total = prodPer + material;
   const own = I.gpByCol?.[c.key];
   const gp = own === undefined ? C.gp : Math.min(0.95, Math.max(0, num(own) / 100));
-  const selling = total / (1 - gp);
+  // The customer's own material comes out of the price at cost: labour keeps the whole margin.
+  const supplied = I.boardSupplied ? material + bSetup : 0;
+  const cost = total - supplied;
+  const selling = total / (1 - gp) - supplied;
   const cad = selling * (1 - C.disc);
   const M = R.machines;
   const labourHrs = qty
@@ -1027,8 +1099,7 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
               : qty * g.pieces;
         return (
           a +
-          num(mc.setupHrs) *
-            (k === "slotter" ? C.slotN : k === "rotary" || k === "flatbed" ? C.dieN : 1) +
+          num(mc.setupHrs) * (k === "slotter" ? C.slotN : isDieCutter(k) ? C.dieN : 1) +
           div(units, machSpeed(mc, C.dw))
         );
       }, 0) + (I.assembly && C.assembly > 0 ? div(qty * C.assembly, numOr(R.manualHourly, 40)) : 0)
@@ -1044,18 +1115,18 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
     assemblyPc: C.assembly,
     setupPart: setup,
     sheeterPc: perMach.sheeter,
-    diecutPc: perMach.rotary + perMach.flatbed,
+    diecutPc: perMach.rotary + perMach.flatbed + perMach.handfed,
     stripPc: C.strip,
     boardSetupPart: bSetup,
     prodPer,
-    costPart: total,
+    costPart: cost,
     gpShown: gp * 100,
     selling,
     discountShown: C.disc * 100,
     cadSell: cad,
     orderTotal: cad * qty,
     usdSell: cad / C.usd,
-    labourOnly: selling - material,
+    labourOnly: total / (1 - gp) - material - bSetup,
     bracketLabel: PARTITION_CHIP_BRACKETS[c.bIdx] ?? "",
     orderMsf: orderSheets.reduce((a, x) => a + x.msf, 0),
     // Not prices: how many pallets the column's quantity takes.
@@ -1069,29 +1140,38 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
       qty,
       sqft: sqftTotal,
       msf: C.fromSheets || C.sheetsUsed ? orderMsf : sqftTotal / 1000,
-      costPerPc: total,
+      costPerPc: cost,
       pricePerPc: cad,
       total: cad * qty,
-      marginPct: marginOf(cad, total),
+      marginPct: marginOf(cad, cost),
       gpPct: gp * 100,
       labourHrs,
       values,
       orderSheets,
-      ...(unpriced === null || !(qty > 0) ? {} : { unpriced }),
+      ...(unpriced === null || I.boardSupplied || !(qty > 0) ? {} : { unpriced }),
     },
     bp: firstBp,
-    boardWarnings,
+    boardWarnings:
+      I.boardSupplied && unpriced !== null
+        ? [
+            "The customer's material has no price here, so the price carries no margin on it: enter one, or leave it as labour at the gross profit.",
+          ]
+        : boardWarnings,
     anySetupCharge: bSetup !== 0,
   };
 };
 
-const columnSpecs = (I: PartitionInputs, g: PartitionGeometry): ReadonlyArray<ColSpec> => {
+const columnSpecs = (
+  I: PartitionInputs,
+  g: PartitionGeometry,
+  ctx: QuotingContext,
+): ReadonlyArray<ColSpec> => {
   const out: Array<ColSpec> = [];
   if (I.columns.mode === "sqft") {
     if (I.columns.small?.show !== false && I.columns.small !== undefined) {
       out.push({
         key: "small",
-        label: "<5,000 sq ft",
+        label: `<${intText(num(boxesRates(ctx.savedRates("boxes")).smallSqft))} sq ft`,
         qty: Math.max(0, Math.round(num(I.columns.small.qty))),
         bracket: null,
         bIdx: 0,
@@ -1126,6 +1206,28 @@ const columnSpecs = (I: PartitionInputs, g: PartitionGeometry): ReadonlyArray<Co
   return out;
 };
 
+/** Card 121: pieces die cut separately can be charged a die each. */
+const partitionDieCharges = (I: PartitionInputs, dieN: number): ReadonlyArray<OneTimeCharge> => [
+  ...oneTimeCharge(
+    {
+      key: "die",
+      label: dieN === 2 ? "Cutting die, long pieces (one-time)" : "Cutting die (one-time)",
+      kind: "die",
+    },
+    num(I.dieCost),
+    I.dieToConfirm,
+    I.dieStatus,
+  ),
+  ...(dieN === 2
+    ? oneTimeCharge(
+        { key: "die2", label: "Cutting die, short pieces (one-time)", kind: "die" },
+        num(I.cutting?.die2Cost),
+        I.cutting?.die2ToConfirm,
+        I.cutting?.die2Status,
+      )
+    : []),
+];
+
 const qtySpec = (q: number, g: PartitionGeometry): ColSpec => ({
   key: `q${q}`,
   label: columnLabel("qty", q),
@@ -1148,13 +1250,19 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
   else if (!g.cell.pad && !(g.L > 0 && g.W > 0 && g.H > 0)) {
     warnings.push("Enter the partition's length, width and height: it is priced without one.");
   }
-  const specs = columnSpecs(I, g);
+  const specs = columnSpecs(I, g, ctx);
   if (!specs.length) warnings.push("Add at least one price column.");
   const flute =
     I.material === "board" && !g.cell.pad
       ? boardFluteNotListed(I.board, "the cell size", ctx)
       : null;
   if (flute !== null) warnings.push(flute);
+  if (dieCuts(on)) {
+    const cutter = R.machines[I.dcMachine];
+    if (!(partitionMachPerPc(cutter, C.ben, C.dw) > 0)) {
+      warnings.push(noCutterRate(I.dcMachine, "Partitions"));
+    }
+  }
   const typedSets = Math.max(0, Math.round(num(I.sheet.sets)));
   if (g.set !== null && !(g.set.sets > 0)) {
     const where =
@@ -1192,7 +1300,11 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
     }
   }
   const priced = specs.map((s) => priceColumn(C, s));
-  if (I.material !== "board" && priced.some((p) => p.column.unpriced !== undefined)) {
+  if (
+    I.material !== "board" &&
+    !I.boardSupplied &&
+    priced.some((p) => p.column.unpriced !== undefined)
+  ) {
     warnings.push("Enter the chipboard's $/MSF: a quantity is priced without it.");
   }
   const boardWarn = new Set<string>();
@@ -1233,10 +1345,10 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
   if (on.sheeter) rows.push({ key: "sheeterPc", label: "Sheeter", fmt: "money4" });
   if (on.guillotine) rows.push({ key: "guillotinePc", label: "Guillotine", fmt: "money4" });
   if (on.slotter) rows.push({ key: "slotterPc", label: "Slotter", fmt: "money4" });
-  if (on.rotary || on.flatbed) {
+  if (dieCuts(on)) {
     rows.push({
       key: "diecutPc",
-      label: on.flatbed ? "Flatbed die cutter" : "Rotary die cutter",
+      label: `${DIE_CUTTER_LABELS[I.dcMachine]} die cutter`,
       fmt: "money4",
     });
   }
@@ -1250,14 +1362,22 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
     { key: "prodPer", label: "Production cost / partition", fmt: "money4" },
     { key: "costPart", label: "Total cost / partition", fmt: "money4", strong: true },
     { key: "gpShown", label: "Gross profit", fmt: "pct", section: "Price" },
-    { key: "selling", label: "Selling price", fmt: "money4" },
+    {
+      key: "selling",
+      label: I.boardSupplied
+        ? "Selling price, labour only (full price less material)"
+        : "Selling price",
+      fmt: "money4",
+    },
   );
   if (C.disc > 0) rows.push({ key: "discountShown", label: "Less discount", fmt: "pct" });
   rows.push(
     { key: "cadSell", label: "CAD selling price / partition", fmt: "money4", strong: true },
     { key: "orderTotal", label: "Order total", fmt: "money", strong: true },
     { key: "usdSell", label: `US$ selling price (÷ ${C.usd})`, fmt: "money4" },
-    { key: "labourOnly", label: "Labour-only sell", fmt: "money4" },
+    ...(I.boardSupplied
+      ? []
+      : [{ key: "labourOnly", label: "Labour-only sell", fmt: "money4" as const }]),
   );
   if (perPalletOf(C) > 0) {
     rows.push({
@@ -1278,7 +1398,7 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
         g.cell.name +
         (g.cell.pad
           ? ""
-          : ` — ${g.cellsAlong} × ${g.cellsAcross} cells, ${g.long} long + ${g.short} short pieces`),
+          : ` — ${g.cellsAlong} × ${g.cellsAcross} cells${airText(g)}, ${g.long} long + ${g.short} short pieces`),
     },
     {
       label: "Size (L × W × H)",
@@ -1325,23 +1445,19 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
     const cs = partitionCellSize(I, g, R, ctx);
     summary.push({ label: "Cell size (about)", value: `${inText(cs.l)} × ${inText(cs.w)} in` });
   }
-  if (on.rotary || on.flatbed) {
-    const dieText = (cost: number, toConfirm: boolean | undefined) =>
-      toConfirm
-        ? "to be confirmed, billed separately"
-        : cost > 0
-          ? `${money(cost)} one-time, billed separately`
-          : "enter the die cost (or 0 for an existing die)";
-    if (C.dieN === 2) {
-      summary.push(
-        { label: "Cutting die — long pieces", value: dieText(num(I.dieCost), I.dieToConfirm) },
-        {
-          label: "Cutting die — short pieces",
-          value: dieText(num(I.cutting?.die2Cost), I.cutting?.die2ToConfirm),
-        },
-      );
-    } else {
-      summary.push({ label: "Cutting die", value: dieText(num(I.dieCost), I.dieToConfirm) });
+  if (dieCuts(on)) {
+    const charges = partitionDieCharges(I, C.dieN);
+    for (const [key, label] of C.dieN === 2
+      ? [
+          ["die", "Cutting die — long pieces"],
+          ["die2", "Cutting die — short pieces"],
+        ]
+      : [["die", "Cutting die"]]) {
+      const charge = charges.find((c) => c.key === key);
+      summary.push({
+        label: label ?? "",
+        value: charge ? oneTimeAmountText(charge) : "enter the die cost (or 0 for an existing die)",
+      });
     }
   }
   if (!I.assembly) summary.push({ label: "Assembly", value: "shipped knocked down (unassembled)" });
@@ -1361,7 +1477,7 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
       { label: "Rule inches — small piece", value: `${inText(g.ruleSmall)}"` },
     );
   }
-  if ((on.rotary || on.flatbed) && C.dieN === 2) {
+  if (dieCuts(on) && C.dieN === 2) {
     summary.push({ label: "Die cutter set-ups", value: "2 — a die for each piece" });
   }
   if (on.slotter && !g.cell.pad) {
@@ -1381,30 +1497,7 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
     summary.push({ label: "Pallet", value: partitionPalletText(C.pallet) });
   }
 
-  const oneTime: Array<OneTimeCharge> = [];
-  if (on.rotary || on.flatbed) {
-    // Card 121: pieces die cut separately can be charged a die each.
-    oneTime.push(
-      ...oneTimeCharge(
-        {
-          key: "die",
-          label: C.dieN === 2 ? "Cutting die, long pieces (one-time)" : "Cutting die (one-time)",
-          kind: "die",
-        },
-        num(I.dieCost),
-        I.dieToConfirm,
-      ),
-    );
-    if (C.dieN === 2) {
-      oneTime.push(
-        ...oneTimeCharge(
-          { key: "die2", label: "Cutting die, short pieces (one-time)", kind: "die" },
-          num(I.cutting?.die2Cost),
-          I.cutting?.die2ToConfirm,
-        ),
-      );
-    }
-  }
+  const oneTime = dieCuts(on) ? partitionDieCharges(I, C.dieN) : [];
 
   const result: CalcResult = {
     columns: priced.map((p) => p.column),
@@ -1647,6 +1740,7 @@ const normalizeCutting = (raw: unknown, R: PartitionRates): PartitionCutting | u
   if (!isRecord(raw)) return undefined;
   const d = defaultCutting(raw.method === "slotted" ? "slotted" : "diecut", R);
   const dies = isRecord(raw.dies) ? raw.dies : {};
+  const { status: die2Status } = toolingStatusIf(raw.die2Status);
   return {
     method: d.method,
     together: bool(raw.together, d.together),
@@ -1654,6 +1748,7 @@ const normalizeCutting = (raw: unknown, R: PartitionRates): PartitionCutting | u
     dies: { long: normalizeDie(dies.long), short: normalizeDie(dies.short) },
     die2Cost: Math.max(0, numIn(raw.die2Cost, 0)),
     ...(raw.die2ToConfirm === true ? { die2ToConfirm: true as const } : {}),
+    ...(die2Status ? { die2Status } : {}),
   };
 };
 
@@ -1669,7 +1764,7 @@ export const partitionWithCutting = (I: PartitionInputs, ctx: QuotingContext): P
     ...I,
     costFromSheets: false,
     cutting: {
-      ...defaultCutting(on.rotary || on.flatbed ? "diecut" : "slotted", partitionRates(ctx)),
+      ...defaultCutting(dieCuts(on) ? "diecut" : "slotted", partitionRates(ctx)),
       together: I.sheet.layout === "sets",
     },
   };
@@ -1681,6 +1776,16 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
   const custom = isRecord(raw.custom) ? raw.custom : {};
   const sheet = isRecord(raw.sheet) ? raw.sheet : {};
   const pallet = isRecord(raw.pallet) ? raw.pallet : {};
+  const { status: dieStatus } = toolingStatusIf(raw.dieStatus);
+  const air = isRecord(raw.airCells) ? raw.airCells : null;
+  const airCells: PartitionAirCells | null =
+    air && (air.ends === true || air.sides === true)
+      ? {
+          ends: air.ends === true,
+          sides: air.sides === true,
+          width: Math.max(0, numIn(air.width, partitionRates(ctx).airCell)),
+        }
+      : null;
   const positiveOrNull = (v: unknown) => {
     const n = nullableNum(v);
     return n !== null && n > 0 ? n : null;
@@ -1722,17 +1827,21 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
     chipPrices,
     board: normalizeBoard(raw.board, d.board),
     msfOverride: nullableNum(raw.msfOverride),
+    ...(raw.boardSupplied === true ? { boardSupplied: true as const } : {}),
+    ...(airCells ? { airCells } : {}),
     sheeter: bool(raw.sheeter, d.sheeter),
     guillotine: bool(raw.guillotine, d.guillotine),
     slotter: bool(raw.slotter, d.slotter),
     diecut: bool(raw.diecut, d.diecut),
-    dcMachine: raw.dcMachine === "flatbed" ? "flatbed" : "rotary",
+    dcMachine: PARTITION_DIE_CUTTERS.find((m) => m === raw.dcMachine) ?? "rotary",
     strip: bool(raw.strip, d.strip),
     stripDiff: Math.max(1, Math.min(3, Math.round(numIn(raw.stripDiff, d.stripDiff)))),
     dieCost: Math.max(0, numIn(raw.dieCost, d.dieCost)),
     ...(raw.dieToConfirm === true ? { dieToConfirm: true as const } : {}),
+    ...(dieStatus ? { dieStatus } : {}),
     ...(str(raw.dieRef, "").trim() ? { dieRef: str(raw.dieRef, "").trim() } : {}),
     assembly: bool(raw.assembly, d.assembly),
+    ...(raw.bothWays === true ? { bothWays: true as const } : {}),
     sheet: {
       mode,
       stockW: numIn(sheet.stockW, d.sheet.stockW),
@@ -1772,7 +1881,7 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
 const partitionDescribe = (I: PartitionInputs, ctx: QuotingContext): QuoteDescription => {
   const R = partitionRates(ctx);
   const g = partitionGeometry(I, R);
-  const material = boardLabelOf(I, ctx);
+  const material = `${plainBoardLabel(I, ctx)}${I.boardSupplied ? ", supplied by you" : ""}`;
   return {
     title: g.cell.pad
       ? `Pad ${inText(g.L)} × ${inText(g.W)}`
@@ -1780,7 +1889,7 @@ const partitionDescribe = (I: PartitionInputs, ctx: QuotingContext): QuoteDescri
     dims: { length: d3n(g.L), width: d3n(g.W), depth: d3n(g.H) },
     dimsAre: "ID",
     lines: [
-      `${g.cell.name}${g.cell.pad ? "" : ` partition (${g.cellsAlong} × ${g.cellsAcross} cells)`}, ${inText(g.L)} × ${inText(g.W)} × ${inText(g.H)} in`,
+      `${g.cell.name}${g.cell.pad ? "" : ` partition (${g.cellsAlong} × ${g.cellsAcross} cells${airText(g)})`}, ${inText(g.L)} × ${inText(g.W)} × ${inText(g.H)} in`,
       material,
       I.assembly ? "Assembled" : "Shipped knocked down (unassembled)",
     ],
@@ -1900,10 +2009,10 @@ const partitionToSpec = (
     ["long", g.long, g.L],
     ["short", g.short, g.W],
   ] as const;
-  for (const k of ["sheeter", "guillotine", "slotter", "rotary", "flatbed"] as const) {
+  for (const k of ["sheeter", "guillotine", "slotter", ...PARTITION_DIE_CUTTERS] as const) {
     const mc = M[k];
     if (!on[k] || !mc) continue;
-    const dieCutter = k === "rotary" || k === "flatbed";
+    const dieCutter = isDieCutter(k);
     if ((k === "slotter" && C.slotN === 2) || (dieCutter && C.dieN === 2)) {
       // Round 20: a slotter set-up (and operation) per piece size; card 121: a die per piece.
       for (const [nm, n, len] of eachPiece) {
@@ -1989,30 +2098,46 @@ const partitionToSpec = (
   const pallet = C.pallet;
   const perPallet = Math.round(pallet?.facts.perPallet ?? 0);
   if (pallet !== null && perPallet > 0) layTxt.push(`Pallet: ${partitionPalletText(pallet)}`);
-  if ((on.rotary || on.flatbed) && C.dieN === 2) {
-    const dieNote = (what: string, cost: number, toConfirm: boolean | undefined) =>
-      toConfirm
-        ? `Die for the ${what}: new die needed`
-        : cost > 0
-          ? `Die for the ${what}: new die needed (quoted ${money(cost)})`
-          : null;
+  if (dieCuts(on) && C.dieN === 2) {
+    const dieNote = (
+      what: string,
+      cost: number,
+      toConfirm: boolean | undefined,
+      status: ToolingStatus | undefined,
+    ) =>
+      isFreeTooling(status)
+        ? `Die for the ${what}: ${status === "customer" ? "the customer's" : "on file"}`
+        : toConfirm
+          ? `Die for the ${what}: new die needed`
+          : cost > 0
+            ? `Die for the ${what}: new die needed (quoted ${money(cost)})`
+            : null;
     for (const n of [
-      dieNote("long pieces", num(I.dieCost), I.dieToConfirm),
-      dieNote("short pieces", num(I.cutting?.die2Cost), I.cutting?.die2ToConfirm),
+      dieNote("long pieces", num(I.dieCost), I.dieToConfirm, I.dieStatus),
+      dieNote(
+        "short pieces",
+        num(I.cutting?.die2Cost),
+        I.cutting?.die2ToConfirm,
+        I.cutting?.die2Status,
+      ),
     ]) {
       if (n) layTxt.push(n);
     }
-  } else if ((on.rotary || on.flatbed) && I.dieToConfirm) {
+  } else if (dieCuts(on) && isFreeTooling(I.dieStatus)) {
+    layTxt.push(`Die: ${I.dieStatus === "customer" ? "the customer's" : "on file"}`);
+  } else if (dieCuts(on) && I.dieToConfirm) {
     layTxt.push("Die: new die needed");
-  } else if ((on.rotary || on.flatbed) && num(I.dieCost) > 0) {
+  } else if (dieCuts(on) && num(I.dieCost) > 0) {
     layTxt.push(`Die: new die needed (quoted ${money(num(I.dieCost))})`);
   }
   // The number is of a die RL has, so it says nothing once a new one is quoted.
   const dieRef =
-    (on.rotary || on.flatbed) && !I.dieToConfirm && !(num(I.dieCost) > 0) ? I.dieRef : undefined;
+    dieCuts(on) && (isFreeTooling(I.dieStatus) || (!I.dieToConfirm && !(num(I.dieCost) > 0)))
+      ? I.dieRef
+      : undefined;
   if (dieRef) layTxt.push(`Die: ${dieRef}`);
   // Round 22: chipboard sheets come off rolls, ordered by width and weight.
-  const rolls = partitionRollOrders(I, g, R, sheets);
+  const rolls = I.boardSupplied ? [] : partitionRollOrders(I, g, R, sheets);
   const orderTxt = [
     ...rolls.map(rollOrderText),
     ...sheets
@@ -2023,7 +2148,7 @@ const partitionToSpec = (
       ),
   ];
   const jobNotes = [
-    `Partition: ${g.cell.name}`,
+    `Partition: ${g.cell.name}${airText(g)}`,
     `Size ${inText(g.L)} × ${inText(g.W)} × ${inText(g.H)} in (L × W × H)`,
     ...layTxt,
     g.cell.pad
@@ -2034,7 +2159,7 @@ const partitionToSpec = (
     ...orderTxt,
   ].filter(Boolean);
   const desc = partitionDescribe(I, ctx);
-  const board = I.material === "board" ? clone(I.board) : null;
+  const board = I.material === "board" && !I.boardSupplied ? clone(I.board) : null;
   const together = setsLayoutOf(I, g.cell);
   const stock = g.mode === "stock";
   // The sheet each blank is cut from: the layout's (or the one typed), as ordered.
@@ -2059,8 +2184,8 @@ const partitionToSpec = (
   const slotsOf = (key: PartitionPart["key"]) =>
     key === "long" ? g.short : key === "short" ? g.long : 0;
   const partition: SpecPartition = {
-    cells: g.cell.name,
-    method: on.rotary || on.flatbed ? "diecut" : "slotted",
+    cells: `${g.cell.name}${airText(g)}`,
+    method: dieCuts(on) ? "diecut" : "slotted",
     together,
     dieTrimIn: dieTrimOf(I),
     pieces: made.map((p) => ({
@@ -2100,14 +2225,14 @@ const partitionToSpec = (
     blankLengthIn: d3n(first ? first.l : 0),
     numberUp: firstSheet.up,
     ...(firstSheet.orderedSheet ? { orderedSheet: firstSheet.orderedSheet } : {}),
-    dieCut: on.rotary || on.flatbed,
+    dieCut: dieCuts(on),
     ...(dieRef ? { dieRef } : {}),
     printed: false,
     colours: 0,
     board,
     boardLabel: material,
     // Chipboard is always sheeted off a roll.
-    ...(I.material !== "board" ? { rollGrade: chipGradeOf(I, R) } : {}),
+    ...(I.material !== "board" && !I.boardSupplied ? { rollGrade: chipGradeOf(I, R) } : {}),
     route,
     sheets,
     ...(rolls.length > 0 ? { rolls } : {}),
@@ -2188,3 +2313,46 @@ export const partitionHints = (inputs: PartitionInputs, ctx: QuotingContext) => 
     pallet: C.pallet,
   };
 };
+
+/** What a partition shipped the other way from the quote's own is called. */
+export const otherAssemblyLabel = (inputs: Pick<PartitionInputs, "assembly">): string =>
+  inputs.assembly ? "Shipped unassembled" : "Assembled";
+
+/**
+ * `engine` with the price the other way beside the quote's own, assembled or not
+ * (`bothWays`): the same quote priced twice.
+ */
+export const withOtherAssembly = (
+  engine: QuoteEngine<PartitionInputs>,
+): QuoteEngine<PartitionInputs> => ({
+  ...engine,
+  calc: (inputs, ctx) => {
+    const result = engine.calc(inputs, ctx);
+    const { cell } = partitionGeometry(inputs, partitionRates(ctx));
+    if (!inputs.bothWays || cell.pad) return result;
+    const other = engine.calc({ ...inputs, assembly: !inputs.assembly }, ctx);
+    const label = otherAssemblyLabel(inputs);
+    const priceOf = (col: CalcColumn) =>
+      other.columns.find((c) => c.key === col.key)?.pricePerPc ?? col.pricePerPc;
+    const at = result.rows.findIndex((r) => r.key === "orderTotal");
+    return {
+      ...result,
+      columns: result.columns.map((c) => ({
+        ...c,
+        values: { ...c.values, otherWay: priceOf(c) },
+      })),
+      rows: [
+        ...result.rows.slice(0, at + 1),
+        { key: "otherWay", label: `${label}, each`, fmt: "money4" },
+        ...result.rows.slice(at + 1),
+      ],
+      otherPrice: {
+        label,
+        ownLabel: otherAssemblyLabel({ assembly: !inputs.assembly }),
+        addByQty: Object.fromEntries(
+          result.columns.map((c) => [String(c.qty), priceOf(c) - c.pricePerPc]),
+        ),
+      },
+    };
+  },
+});

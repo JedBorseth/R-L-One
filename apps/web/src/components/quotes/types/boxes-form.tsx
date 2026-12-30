@@ -3,9 +3,13 @@ import {
   type BoxesInputs,
   boxStockPieces,
   boxTypeOf as boxType,
+  DIE_CUTTER_LABELS,
+  DIE_CUTTERS,
+  type DieProcessInputs,
   inchesText,
   type QuotingContext,
   stockSheetOnBox,
+  strippedByHand,
 } from "@rl-one/domain/quoting";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +29,7 @@ import {
   TextInput,
 } from "../fields.tsx";
 import { StockSheetDialog } from "../stock-sheets-card.tsx";
-import { ToConfirm, withToConfirm } from "../to-confirm.tsx";
+import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
 import { PrintFields } from "./boxes/print-fields.tsx";
 import { BoxesRates } from "./boxes/rates-editor.tsx";
 import {
@@ -50,6 +54,8 @@ import {
   summary,
   useSet,
 } from "./boxes/shared.tsx";
+import { DieProcessesFields } from "./die-processes-fields.tsx";
+import { withOptional } from "./flags.ts";
 
 /**
  * Input forms for the box quote types (engine: @rl-one/domain quoting/types/boxes.ts, a port
@@ -478,15 +484,14 @@ export function PadForm(props: BoxFormProps) {
   );
 }
 
-const CUTTER_LABEL = { rotary: "rotary", jumbo: "Jumbo", flatbed: "flatbed" } as const;
-
-/** Die cut on the rotary, Jumbo or flatbed: flat blanks, mailers and roll-over trays. */
+/** Die cut on the rotary, Jumbo, flatbed or handfed: flat blanks, mailers and roll-over trays. */
 export function DiecutForm(props: BoxFormProps) {
   const { inputs, onChange, ctx, result, readOnly } = props;
   const set = useSet(inputs, onChange);
   const R = ratesFor(ctx);
   const shaped = inputs.dcShape !== "flat";
-  const printable = inputs.dcMachine !== "flatbed";
+  const printable = !strippedByHand(inputs.dcMachine);
+  const { dieProcesses } = inputs as BoxesInputs & DieProcessInputs;
   return (
     <QuoteForm readOnly={readOnly}>
       <QuoteSection
@@ -507,11 +512,7 @@ export function DiecutForm(props: BoxFormProps) {
             label="Die cutter"
             className={span(3)}
             value={inputs.dcMachine}
-            options={[
-              { value: "rotary", label: "Rotary" },
-              { value: "jumbo", label: "Jumbo" },
-              { value: "flatbed", label: "Flatbed" },
-            ]}
+            options={DIE_CUTTERS.map((value) => ({ value, label: DIE_CUTTER_LABELS[value] }))}
             onChange={(dcMachine) => set({ dcMachine })}
           />
           <SelectInput
@@ -581,19 +582,25 @@ export function DiecutForm(props: BoxFormProps) {
                 className={span(3)}
                 prefix="$"
                 min={0}
-                disabled={inputs.die.toConfirm === true}
+                disabled={hasNoAmount(inputs.die)}
                 value={inputs.die.cost}
                 onChange={(v) => set({ die: { ...inputs.die, cost: v ?? 0 } })}
               />
-              <ToConfirm
+              <ToolingStateFields
                 what="New die"
-                className={`self-end pb-2 ${span(3)}`}
-                checked={inputs.die.toConfirm === true}
-                onChange={(on) => set({ die: withToConfirm(inputs.die, on) })}
+                className={`self-end ${span(3)}`}
+                value={inputs.die}
+                onChange={(state) => set({ die: withToolingState(inputs.die, state) })}
               />
             </>
           )}
         </FieldRow>
+        <DieProcessesFields
+          value={dieProcesses}
+          cutters={DIE_CUTTERS}
+          ownSheet
+          onChange={(next) => onChange(withOptional(inputs, "dieProcesses", next))}
+        />
       </QuoteSection>
       <BoardSection {...props} set={set} />
       {printable && (
@@ -602,12 +609,12 @@ export function DiecutForm(props: BoxFormProps) {
           help={<p>{R.printSetupMinPerColour} min set-up per colour.</p>}
         >
           <CheckChip checked={inputs.dcPrinted} onChange={(dcPrinted) => set({ dcPrinted })}>
-            Printed on the {CUTTER_LABEL[inputs.dcMachine]}
+            Printed on the {DIE_CUTTER_LABELS[inputs.dcMachine]}
           </CheckChip>
           {inputs.dcPrinted && <PrintFields inputs={inputs} set={set} ctx={ctx} />}
         </QuoteSection>
       )}
-      <MachinesSection inputs={inputs} set={set} ctx={ctx} exclude={["rotary", "jumbo", "flatbed"]}>
+      <MachinesSection inputs={inputs} set={set} ctx={ctx} exclude={DIE_CUTTERS}>
         {!printable && (
           <InlineField label="Stripping">
             <Segmented

@@ -37,7 +37,9 @@ unit price and total;
 what each pallet costs (**40 × 48 pallets (extra)**, naming the pallet when the quote has a
 size, with how many pallets each quantity takes when that is known, or "Pallets included" when
 they are free; nothing when the quote has no pallet charge); and one-time charges as "lot" rows, with "To
-be confirmed" in place of an amount for one whose cost isn't known yet. No costs or margins ever
+be confirmed" in place of an amount for one whose cost isn't known yet, and its status (estimated,
+on file, supplied by you, your share) when the quote gives one. A partition priced both ways prints a
+second block of prices, assembled and unassembled. No costs or margins ever
 print, and nor does the sheet we order from the board supplier or how many come out of it (those
 stay on the quote's **Sheets to order**).
 
@@ -48,7 +50,7 @@ view on the Quote tab; the rest is under **More** → **Customer's copy**:
 | --- | --- |
 | Our ref (item #) | Our reference above; blank prints the quote number. |
 | Join, Printed | Join is Glued, Stitched or Unglued (an older quote keeps what it had). Printed shows what blank prints, from the quote's print. |
-| Price per | each (to 3 decimals), or per M (prints the unit price × 1,000, to the cent). |
+| Price per | each (to 3 decimals), per M (prints the unit price × 1,000, to the cent), or per set (the price each, called a set). |
 | Ship to | One of the customer's delivery addresses, each listed with its street and town, and the field shows the chosen address's street and town too; **Their default delivery address** shows which address that is (marked "(default)" in the field), and ships wherever the default is when the quote is printed or converted. |
 | Attention | Blank prints the quote's contact. |
 | Approved by | Only when the quoting settings print an approval line: the name on it; blank leaves a line to sign. |

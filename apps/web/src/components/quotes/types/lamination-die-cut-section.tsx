@@ -1,8 +1,11 @@
 import {
+  DIE_CUTTERS,
+  type DieProcess,
   LAMINATION_DIE_CUTTERS,
   type LaminationDieCut,
   laminationNumberOut,
   newLaminationDieCut,
+  strippedByHand,
 } from "@rl-one/domain/quoting";
 import {
   CheckChip,
@@ -13,7 +16,8 @@ import {
   Segmented,
   TextInput,
 } from "../fields.tsx";
-import { ToConfirm, withToConfirm } from "../to-confirm.tsx";
+import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
+import { DieProcessesFields } from "./die-processes-fields.tsx";
 
 const CUTTERS = (
   Object.keys(LAMINATION_DIE_CUTTERS) as ReadonlyArray<LaminationDieCut["machine"]>
@@ -27,9 +31,14 @@ const STRIPPING = ["0", "1", "2", "3", "4"].map((value) => ({ value, label: valu
 export function LaminationDieCutSection({
   value,
   onChange,
+  processes,
+  onProcessesChange,
 }: {
   readonly value: LaminationDieCut | undefined;
   readonly onChange: (value: LaminationDieCut | undefined) => void;
+  /** The process its larger quantities run on (`DieProcessesFields`). */
+  readonly processes: ReadonlyArray<DieProcess> | undefined;
+  readonly onProcessesChange: (value: ReadonlyArray<DieProcess> | undefined) => void;
 }) {
   const set = (patch: Partial<LaminationDieCut>) => value && onChange({ ...value, ...patch });
   return (
@@ -62,7 +71,7 @@ export function LaminationDieCutSection({
                 onChange={(machine) => set({ machine })}
               />
             </QField>
-            {value.machine === "flatbed" && (
+            {strippedByHand(value.machine) && (
               <QField label="Hand stripping, 0 none to 4 hardest">
                 <Segmented
                   label="Stripping difficulty"
@@ -97,19 +106,24 @@ export function LaminationDieCutSection({
                   label="New die (one-time)"
                   prefix="$"
                   min={0}
-                  disabled={value.die.toConfirm === true}
+                  disabled={hasNoAmount(value.die)}
                   value={value.die.cost}
                   onChange={(cost) => set({ die: { ...value.die, cost: cost ?? 0 } })}
                 />
-                <ToConfirm
+                <ToolingStateFields
                   what="New die"
-                  className="self-end pb-2"
-                  checked={value.die.toConfirm === true}
-                  onChange={(on) => set({ die: withToConfirm(value.die, on) })}
+                  className="self-end"
+                  value={value.die}
+                  onChange={(state) => set({ die: withToolingState(value.die, state) })}
                 />
               </>
             )}
           </FieldGrid>
+          <DieProcessesFields
+            value={processes}
+            cutters={DIE_CUTTERS}
+            onChange={onProcessesChange}
+          />
         </>
       )}
     </QuoteSection>
