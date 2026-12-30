@@ -276,14 +276,14 @@ const HELP = {
   sheets: [
     ["Blank", "one flat piece."],
     [
-      "Die size",
-      "the die's overall cut size, every piece included, never the blank times the number up.",
+      "Finished size",
+      "the size of the die: every piece it cuts out, never the blank times the number up.",
     ],
-    ["Press sheet", "the die size plus trim, the sheet the machine runs."],
-    ["Order sheet", "what is bought, one or more press sheets."],
+    ["Sheet size", "the finished size plus trim: the sheet the machine runs (a press sheet)."],
+    ["Order sheet", "what is bought, one or more of those sheets."],
     [
       "Production sheet",
-      "the press sheet and its number up, as the job sheet, Board to order and board decisions use them.",
+      "the sheet size and its number up, as the job sheet, Board to order and board decisions use them.",
     ],
     [
       "Custom sheet size",
@@ -450,13 +450,13 @@ function SpecDesignFields({
       const sheetDeckle = sixteenths(value.sheetDeckle);
       const sheetChop = sixteenths(value.sheetChop);
       if ((sheetDeckle === 0) !== (sheetChop === 0)) {
-        setFormError("Give the press sheet both a width and a length, or leave both blank.");
+        setFormError("Give the sheet size both a width and a length, or leave both blank.");
         return;
       }
       const dieWidth = sixteenths(value.dieWidth);
       const dieLength = sixteenths(value.dieLength);
       if ((dieWidth === 0) !== (dieLength === 0)) {
-        setFormError("Give the die size both a width and a length, or leave both blank.");
+        setFormError("Give the finished size both a width and a length, or leave both blank.");
         return;
       }
       // An item cut from stock board runs on the stock sheet: it has no order sheet of its own.
@@ -1318,13 +1318,13 @@ function SpecDesignFields({
                       name="dieWidth"
                       listeners={{ onChange: () => form.setFieldValue("sheetManual", false) }}
                     >
-                      {(f) => <f.TextField label="Die size width (in)" />}
+                      {(f) => <f.TextField label="Finished size width (in)" />}
                     </form.AppField>
                     <form.AppField
                       name="dieLength"
                       listeners={{ onChange: () => form.setFieldValue("sheetManual", false) }}
                     >
-                      {(f) => <f.TextField label="Die size length (in)" />}
+                      {(f) => <f.TextField label="Finished size length (in)" />}
                     </form.AppField>
                   </div>
                 )
@@ -1368,7 +1368,7 @@ function SpecDesignFields({
                 const calc = sheetCalcOf(values);
                 return (
                   <CalcState
-                    what="Press sheet"
+                    what="Sheet size"
                     manual={values.sheetManual === true}
                     available={calc.kind !== "none"}
                     note="Worked out once the blank or the die has a size."
@@ -1381,10 +1381,10 @@ function SpecDesignFields({
             </form.Subscribe>
             <div className={PAIRS}>
               <form.AppField name="sheetDeckle" listeners={{ onChange: () => pressSheetTyped() }}>
-                {(f) => <f.TextField label="Press sheet width (in)" />}
+                {(f) => <f.TextField label="Sheet size width (in)" />}
               </form.AppField>
               <form.AppField name="sheetChop" listeners={{ onChange: () => pressSheetTyped() }}>
-                {(f) => <f.TextField label="Press sheet length (in)" />}
+                {(f) => <f.TextField label="Sheet size length (in)" />}
               </form.AppField>
             </div>
             <form.Subscribe selector={(st) => st.values}>
@@ -1863,7 +1863,7 @@ function SheetFollows({ values }: { readonly values: BlankValues }) {
     <p className="text-muted-foreground text-xs" data-testid="sheet-follows">
       {sheet.kind === "stock"
         ? "No sheet recorded: the job runs on the stock board's sheet."
-        : `No sheet recorded: the job runs on ${formatSixteenths(sheet.deckle16ths)} × ${formatSixteenths(sheet.chop16ths)}, ${cutsFromDie(values.dieCutType) && sixteenths(values.dieWidth) > 0 ? "the die size plus trim" : "the blank times the number out plus trim"}.`}
+        : `No sheet recorded: the job runs on ${formatSixteenths(sheet.deckle16ths)} × ${formatSixteenths(sheet.chop16ths)}, ${cutsFromDie(values.dieCutType) && sixteenths(values.dieWidth) > 0 ? "the finished size plus trim" : "the blank times the number out plus trim"}.`}
     </p>
   );
 }

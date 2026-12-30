@@ -259,6 +259,11 @@ export interface SpecDraft {
     readonly lengthIn: number;
     readonly custom: boolean;
   };
+  /**
+   * The die: its finished size (every piece it cuts, edge to edge) and the trim round it on the
+   * ordered sheet. Left out when the quote does not say.
+   */
+  readonly dieSize?: SpecDieSize;
   /** The glue tab the joint is made on, inches (slotted boxes and sleeves). */
   readonly glueFlapIn?: number;
   readonly dieCut: boolean;
@@ -390,6 +395,14 @@ export interface SpecDraft {
   readonly partition?: SpecPartition;
 }
 
+/** A die's finished size and the trim round it (`dieWidth16ths`, `trimDeckle16ths` on the item). */
+export interface SpecDieSize {
+  readonly widthIn: number;
+  readonly lengthIn: number;
+  readonly trimWidthIn: number;
+  readonly trimLengthIn: number;
+}
+
 /** One piece of a product made of several, as its own item (`SpecDraft.kit`). */
 export interface SpecPieceDraft {
   /** Stable within the quote: "long", "short", "line0". */
@@ -409,6 +422,11 @@ export interface SpecPieceDraft {
     readonly lengthIn: number;
     readonly custom: boolean;
   };
+  /**
+   * The die: its finished size (every piece it cuts, edge to edge) and the trim round it on the
+   * ordered sheet, inches, both sides together. Left out when the quote does not say.
+   */
+  readonly dieSize?: SpecDieSize;
   readonly stockSheet?: { readonly w: number; readonly l: number };
   readonly dieCut: boolean;
   /** What is printed on the piece: how many colours and which. Left out for a plain piece. */

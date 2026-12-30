@@ -10,23 +10,29 @@ import { withBoardNearBreaks } from "./quote-boards.ts";
 import { DIE_CUTTERS } from "./types/boxes/geometry.ts";
 import {
   type BoxesInputs,
+  boxesRatesOf,
+  boxGeometry,
+  type DieSheet,
   diecutEngine,
   padEngine,
   slottedEngine,
   specialtyEngine,
   trayEngine,
+  withNumberOut,
+  withSheetSize,
   wrapEngine,
 } from "./types/boxes.ts";
 import { customEngine } from "./types/custom.ts";
-import { customLaminationEngine } from "./types/custom-lamination.ts";
-import { withDieProcesses } from "./types/die-processes.ts";
+import { customLaminationEngine, customLaminationSheetType } from "./types/custom-lamination.ts";
+import { type DieProcess, withDieProcesses } from "./types/die-processes.ts";
 import { kittingEngine } from "./types/kitting.ts";
-import { laminationEngine } from "./types/lamination.ts";
+import { laminationEngine, laminationSheetType } from "./types/lamination.ts";
 import {
   type LaminationDieCutInputs,
   laminationNumberOut,
   withLaminationDieCut,
 } from "./types/lamination-die-cut.ts";
+import type { LaminationSheetType } from "./types/lamination-die-sheet.ts";
 import { type LaminationGluingInputs, withLaminationGluing } from "./types/lamination-gluing.ts";
 import {
   PARTITION_DIE_CUTTERS,
@@ -74,6 +80,7 @@ export * from "./types/die-processes.ts";
 export * from "./types/kitting.ts";
 export * from "./types/lamination.ts";
 export * from "./types/lamination-die-cut.ts";
+export * from "./types/lamination-die-sheet.ts";
 export * from "./types/lamination-gluing.ts";
 export * from "./types/partition.ts";
 export * from "./types/sheeter.ts";
@@ -89,18 +96,41 @@ const priced = <I extends BaseInputs>(engine: QuoteEngine<I>) =>
 const boxHourly = (engine: QuoteEngine<BoxesInputs>) =>
   withHourlyRate(engine, (col) => num(col.values.material) + num(col.values.insertCharge));
 
+/**
+ * A process's own number out and sheet on a quote with a finished size and trim: the die laid out
+ * for that many, its trim what the sheet leaves. null when it says neither, or the die does not
+ * fit the sheet typed.
+ */
+const dieSheetOnProcess = (
+  sheet: DieSheet,
+  piece: { readonly w: number; readonly l: number },
+  p: DieProcess,
+  ctx: QuotingContext,
+): DieSheet | null => {
+  if (!(p.up || p.sheetW)) return null;
+  const R = boxesRatesOf(ctx);
+  const next = p.up ? withNumberOut(sheet, p.up, piece) : sheet;
+  return p.sheetW && p.sheetL
+    ? withSheetSize(next, piece, { sheetW: p.sheetW, sheetL: p.sheetL }, R.dcGutter)
+    : next;
+};
+
 /** Die cut boxes on a process: its cutter, stripping and die, on its own sheet when it has one. */
 const dieCutBoxes = withDieProcesses<BoxesInputs>(diecutEngine, {
   isDieCut: () => true,
   cutters: DIE_CUTTERS,
-  on: (inputs, p) => {
+  on: (inputs, p, ctx) => {
     const line = inputs.orderSheets[0];
     const own = p.sheetW && p.sheetL ? { sheetW: p.sheetW, sheetL: p.sheetL } : null;
+    const run = { ...inputs, dcMachine: p.machine, stripDiff: p.stripDiff, die: p.die };
+    const piece = boxGeometry(inputs, boxesRatesOf(ctx), ctx.settings, "").blank;
+    const dieSheet = inputs.dieSheet && dieSheetOnProcess(inputs.dieSheet, piece, p, ctx);
+    if (dieSheet) {
+      const mode = own ? "custom" : inputs.padSheet.mode;
+      return { ...run, dieSheet, padSheet: { ...inputs.padSheet, mode } };
+    }
     return {
-      ...inputs,
-      dcMachine: p.machine,
-      stripDiff: p.stripDiff,
-      die: p.die,
+      ...run,
       ...((own || p.up) && line
         ? {
             padSheet: { ...inputs.padSheet, mode: "manual" as const },
@@ -143,6 +173,17 @@ const partitions = withDieProcesses<PartitionInputs>(partitionEngine, {
   },
 });
 
+/** The quote's die sheet with a process's own number out and sheet; none when it has none. */
+const laminatedSheetOnProcess = (
+  sheet: DieSheet | undefined,
+  piece: { readonly w: number; readonly l: number } | null,
+  p: DieProcess,
+  ctx: QuotingContext,
+): { readonly sheet?: DieSheet } => {
+  if (!sheet) return {};
+  return { sheet: (piece && dieSheetOnProcess(sheet, piece, p, ctx)) ?? sheet };
+};
+
 /** A laminated type: die cut and glued after laminating, with breaks by MSF. */
 const laminated = <I extends LaminationDieCutInputs & LaminationGluingInputs>(
   engine: QuoteEngine<I>,
@@ -150,6 +191,7 @@ const laminated = <I extends LaminationDieCutInputs & LaminationGluingInputs>(
     /** Joints glued on one product: two when it is joined from two sheets. */
     readonly joints: (inputs: I) => number;
     readonly material: (col: CalcColumn, inputs: I) => number;
+    readonly sheet: LaminationSheetType<I>;
   },
 ) =>
   withPiecesPerPallet(
@@ -158,15 +200,21 @@ const laminated = <I extends LaminationDieCutInputs & LaminationGluingInputs>(
         withBoardNearBreaks(
           withHourlyRate(
             withLaminationGluing(
-              withDieProcesses(withLaminationDieCut(engine), {
+              withDieProcesses(withLaminationDieCut(engine, opts.sheet), {
                 isDieCut: (inputs) => inputs.dieCut !== undefined,
                 cutters: DIE_CUTTERS,
-                on: (inputs, p) => ({
+                on: (inputs, p, ctx) => ({
                   ...inputs,
                   dieCut: {
                     machine: p.machine,
                     stripDiff: p.stripDiff,
                     numberOut: p.up ?? (inputs.dieCut ? laminationNumberOut(inputs.dieCut) : 1),
+                    ...laminatedSheetOnProcess(
+                      inputs.dieCut?.sheet,
+                      opts.sheet.piece(inputs),
+                      p,
+                      ctx,
+                    ),
                     die: p.die,
                   },
                 }),
@@ -223,6 +271,7 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
     ),
   ),
   lamination: laminated(laminationEngine, {
+    sheet: laminationSheetType,
     joints: (inputs) => (inputs.outer.twoSheets ? 2 : 1),
     material: (col) =>
       num(col.values.outerBoard) +
@@ -232,6 +281,7 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
       num(col.values.glue),
   }),
   custom_lamination: laminated(customLaminationEngine, {
+    sheet: customLaminationSheetType,
     joints: (inputs) => (inputs.layers[0]?.twoSheets ? 2 : 1),
     material: (col, inputs) =>
       inputs.layers.reduce(

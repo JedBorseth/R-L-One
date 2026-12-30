@@ -83,23 +83,23 @@ test("works out the press sheet from the die, suggests an order sheet and checks
     await expect(sheet.getByLabel("Length trim (in)")).toHaveValue("1");
     await sheet.getByLabel("Number out across", { exact: true }).fill("2");
     await sheet.getByLabel("Number out along", { exact: true }).fill("2");
-    await sheet.getByLabel("Die size width (in)").fill("18");
-    await sheet.getByLabel("Die size length (in)").fill("22.5");
-    await expect(sheet.getByLabel("Press sheet width (in)")).toHaveValue("19");
-    await expect(sheet.getByLabel("Press sheet length (in)")).toHaveValue("23.5");
+    await sheet.getByLabel("Finished size width (in)").fill("18");
+    await sheet.getByLabel("Finished size length (in)").fill("22.5");
+    await expect(sheet.getByLabel("Sheet size width (in)")).toHaveValue("19");
+    await expect(sheet.getByLabel("Sheet size length (in)")).toHaveValue("23.5");
 
     // Typing the press sheet gives the die size back.
-    await sheet.getByLabel("Press sheet length (in)").fill("24.5");
-    await expect(sheet.getByLabel("Die size length (in)")).toHaveValue("23.5");
-    await sheet.getByLabel("Press sheet length (in)").fill("23.5");
-    await expect(sheet.getByLabel("Die size length (in)")).toHaveValue("22.5");
+    await sheet.getByLabel("Sheet size length (in)").fill("24.5");
+    await expect(sheet.getByLabel("Finished size length (in)")).toHaveValue("23.5");
+    await sheet.getByLabel("Sheet size length (in)").fill("23.5");
+    await expect(sheet.getByLabel("Finished size length (in)")).toHaveValue("22.5");
 
     // Trim on one side only.
     await sheet.getByRole("radio", { name: "Width only" }).click();
     await expect(sheet.getByLabel("Length trim (in)")).toHaveValue("0");
-    await expect(sheet.getByLabel("Press sheet length (in)")).toHaveValue("22.5");
+    await expect(sheet.getByLabel("Sheet size length (in)")).toHaveValue("22.5");
     await sheet.getByRole("radio", { name: "Width and length" }).click();
-    await expect(sheet.getByLabel("Press sheet length (in)")).toHaveValue("23.5");
+    await expect(sheet.getByLabel("Sheet size length (in)")).toHaveValue("23.5");
 
     // Bought as it is, the 19" x 23.5" sheet is too short for supplier B.
     const order = sheet.getByTestId("order-sheet");
@@ -133,7 +133,7 @@ test("works out the press sheet from the die, suggests an order sheet and checks
       orderAcross: 2,
       orderAlong: 2,
     });
-    await expect(page.getByText("Die size 18″ × 22.5″ (W × L) · 4 up")).toBeVisible();
+    await expect(page.getByText("Finished size (die) 18″ × 22.5″ (W × L) · 4 up")).toBeVisible();
     await expect(
       page.getByText("Order sheet 38″ × 47″ (W × L) · 2 × 2 press sheets"),
     ).toBeVisible();
@@ -180,7 +180,7 @@ test("a box with die-cut hand holes runs on its blank, with no trim", async ({ p
   await choose(page, "Die cut", "Box with die-cut features");
   await expect(sheet.getByLabel("Width trim (in)")).toHaveValue("0");
   await expect(sheet.getByLabel("Length trim (in)")).toHaveValue("0");
-  await expect(sheet.getByLabel("Die size width (in)")).toBeHidden();
+  await expect(sheet.getByLabel("Finished size width (in)")).toBeHidden();
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
   expect(

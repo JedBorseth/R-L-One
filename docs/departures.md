@@ -5800,6 +5800,19 @@ quantity up. Decided 2026-12-30 (owner delegated the choice): a band's quantity 
 band its price is for, because an order one piece short is billed by the supplier at the dearer
 band. [quoting.md](quoting.md), "Breaks by MSF"; `withMsfBands`, `settings.msfBands`.
 
+## A die cut quote says its number out, finished size and sheet size
+
+**rl-erp** worked out how many blanks fit the largest custom sheet, or the stock sheet, and priced
+that, with no trim round the die. A laminated quote's number out changed only the cutting time.
+
+**RL One** has the estimator say how many the die cuts out, starting at 1, and shows the **finished
+size** (the die), the trim and the **sheet size** they add up to. The trim is filled in at 1" (both
+sides together, on Quoting rates) and can be typed over. Laminated quotes buy and laminate their
+boards at that sheet size. A quote saved before keeps its sheet and its price until it is changed.
+
+Why: the die has a set number out, which is not always the most that fit, and a sheet needs trim
+round it (owner, 2026-12-30). [quoting.md](quoting.md), "Finished size and sheet size"; `DieSheet`.
+
 ## A supplier's insert charge is added when a quote ticks it
 
 **rl-erp** kept each price book's insert charge (a % with a minimum an order) and added it to nothing.

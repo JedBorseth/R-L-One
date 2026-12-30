@@ -302,6 +302,25 @@ const piecesOf = (draft: SpecDraft | null): ReadonlyArray<SpecPieceDraft> =>
   draft?.kit?.pieces ?? [];
 
 /**
+ * The die's finished size and trim, as the item keeps them: die and trim always add up to the
+ * sheet to the 1/16", so the trim is what the die leaves on it.
+ */
+const dieSizeOf = (die: SpecDraft["dieSize"], sheetDeckle16ths: number, sheetChop16ths: number) => {
+  if (!die) return {};
+  const dieWidth16ths = sixteenths(die.widthIn);
+  const dieLength16ths = sixteenths(die.lengthIn);
+  if (dieWidth16ths === 0 || dieLength16ths === 0) return {};
+  const trim = (sheet: number, finished: number, asked: number) =>
+    sheet > 0 ? Math.max(0, sheet - finished) : sixteenths(asked);
+  return {
+    dieWidth16ths,
+    dieLength16ths,
+    trimDeckle16ths: trim(sheetDeckle16ths, dieWidth16ths, die.trimWidthIn),
+    trimChop16ths: trim(sheetChop16ths, dieLength16ths, die.trimLengthIn),
+  };
+};
+
+/**
  * A blank on its ordered sheet, as the spec keeps it: sizes and sheet in sixteenths, the
  * number out across the deckle by along the chop (the engine's layout, else worked out from
  * the blank and the sheet), and the scores. A blank with scores is as long and wide as they
@@ -318,6 +337,7 @@ const layOut = (b: {
     | { readonly widthIn: number; readonly lengthIn: number; readonly custom: boolean }
     | undefined;
   readonly scores: SpecDraft["scores"];
+  readonly dieSize?: SpecDraft["dieSize"];
 }) => {
   const mill = b.scores ? scoreParts(b.scores.mill) : [];
   const cross = b.scores ? scoreParts(b.scores.cross) : [];
@@ -357,6 +377,7 @@ const layOut = (b: {
     ...(sheetDeckle16ths > 0 && sheetChop16ths > 0
       ? { sheetDeckle16ths, sheetChop16ths, sheetCustom: b.orderedSheet?.custom ?? true }
       : {}),
+    ...dieSizeOf(b.dieSize, sheetDeckle16ths, sheetChop16ths),
   };
 };
 
@@ -1299,6 +1320,7 @@ export class ConvertQuote extends Context.Service<
                       }
                     : undefined),
                 scores: draft?.scores,
+                dieSize: draft?.dieSize,
               });
           const glueFlap16ths = kitPieces ? 0 : sixteenths(draft?.glueFlapIn ?? 0);
           // A linerboard combination typed on the quote goes on the item when its grade
@@ -1356,6 +1378,8 @@ export class ConvertQuote extends Context.Service<
             ...(glueFlap16ths > 0 ? { glueFlap16ths } : {}),
             // A kit is die cut only when the finished unit is; its pieces have their own dies.
             dieCut: kitPieces ? (draft?.kit?.dieCut ?? false) : (draft?.dieCut ?? false),
+            // A die that cuts whole pieces out of a trimmed sheet is a full die cut.
+            ...(blank && "dieWidth16ths" in blank ? { dieCutType: "full" as const } : {}),
             dieRef: kitPieces && !draft?.kit?.dieCut ? "" : dieRef,
             ...(draft?.joint ? { joint: draft.joint } : {}),
             ...(closure === undefined ? {} : { closure }),
@@ -1429,6 +1453,7 @@ export class ConvertQuote extends Context.Service<
               layout: p.layout,
               orderedSheet: p.orderedSheet,
               scores: undefined,
+              dieSize: p.dieSize,
             });
             const created = yield* specs.create({
               customerCode: row.customerCode,

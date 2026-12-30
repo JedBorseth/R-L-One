@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { innerSleeveHasOwnSize, innerSleeveOf } from "../src/Lamination.ts";
+import { innerNumberOut, innerSleeveHasOwnSize, innerSleeveOf } from "../src/Lamination.ts";
 
 // A made-up 12 × 10 × 8 RSC outer, in sixteenths: flap 5 1/8, depth 8 1/4, flap 5 1/8 across;
 // glue tab 1 5/8 and panels 10 1/4, 12 1/4, 10 1/4, 12 1/8 around.
@@ -71,5 +71,27 @@ describe("a sleeve of its own size", () => {
     const following = { ...outer, innerBlankWidth16ths: 0, innerBlankLength16ths: 0 };
     expect(innerSleeveHasOwnSize(following)).toBe(false);
     expect(innerSleeveOf(following)).toEqual(innerSleeveOf(outer));
+  });
+});
+
+describe("innerNumberOut", () => {
+  // Laminated a 25 × 41 sheet at a time and die cut 2 × 2 out.
+  const item = {
+    dieCut: true,
+    innerBlankWidth16ths: 400,
+    innerBlankLength16ths: 656,
+    sheetDeckle16ths: 400,
+    sheetChop16ths: 656,
+    numberOutDeckle: 2,
+    numberOutChop: 2,
+  };
+
+  it("one inner sheet serves every piece the die cuts out of it", () => {
+    expect(innerNumberOut(item)).toBe(4);
+  });
+  it("is one to a sleeve when the sleeve is not the sheet the die cuts", () => {
+    expect(innerNumberOut({ ...item, dieCut: false })).toBe(1);
+    expect(innerNumberOut({ ...item, innerBlankLength16ths: 640 })).toBe(1);
+    expect(innerNumberOut({ ...item, innerBlankWidth16ths: 0, sheetDeckle16ths: 0 })).toBe(1);
   });
 });

@@ -53,7 +53,7 @@ export function OrderSheetPanel({
   if (press === null || !(press.width16ths > 0 && press.length16ths > 0)) {
     return (
       <p className="text-muted-foreground text-xs" data-testid="order-sheet">
-        The order sheet is worked out once the press sheet has a size.
+        The order sheet is worked out once the item has a sheet size.
       </p>
     );
   }
@@ -80,7 +80,7 @@ export function OrderSheetPanel({
           <span className="text-muted-foreground">
             {per > 1
               ? ` · ${layout.across} across × ${layout.along} along, ${per} press sheets each`
-              : " · the press sheet, one each"}
+              : " · the sheet size, one each"}
           </span>
         </div>
         <div className="text-sm tabular" data-testid="order-sheets-needed">

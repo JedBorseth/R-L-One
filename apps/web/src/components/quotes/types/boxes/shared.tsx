@@ -331,10 +331,10 @@ export function BoardSection({
   const hex: HexOffer | undefined = BOX_STYLES[inputs.style].padSheet
     ? {
         ...boxStockPieces(inputs, R),
-        what: inputs.style === "pad" ? "Pad" : "Blank",
+        what: inputs.style === "pad" ? "Pad" : "Die",
         onUse: (sheet) => {
           const next = stockSheetOnBox(inputs, sheet, R);
-          if (next) set({ board: next.board, padSheet: next.padSheet });
+          if (next) set(next);
         },
       }
     : undefined;

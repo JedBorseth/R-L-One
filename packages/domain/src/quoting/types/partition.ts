@@ -672,11 +672,11 @@ export const partitionSetText = (lay: PartitionSetLayout) =>
     lay.trimPct > 0.05 ? ` · trim ${lay.trimPct.toFixed(1)}%` : " · no trim"
   }`;
 
-/** "Die cut, a die for each piece, 0.5\" trim round each die". */
+/** "Die cut, a die for each piece, 1\" trim": both sides together, as every die-cut quote says it. */
 export const partitionCuttingText = (I: PartitionInputs, g: PartitionGeometry, dies: number) => {
   const c = I.cutting;
   if (!c) return "";
-  const trim = c.method === "diecut" ? `, ${inText(num(c.dieTrim))}" trim round the die` : "";
+  const trim = c.method === "diecut" ? `, ${inText(2 * num(c.dieTrim))}" trim` : "";
   if (g.cell.pad) return `${c.method === "diecut" ? "Die cut" : "Slotted"}${trim}`;
   if (c.method === "slotted") {
     return c.together

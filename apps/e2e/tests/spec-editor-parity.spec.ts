@@ -80,7 +80,7 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   await sheet.getByLabel("Width trim (in)").fill("1");
   await sheet.getByLabel("Length trim (in)").fill("1");
   // A press sheet needs both sizes.
-  await sheet.getByLabel("Press sheet width (in)").fill("48");
+  await sheet.getByLabel("Sheet size width (in)").fill("48");
   await sheet.getByLabel("Custom sheet size").check();
   // Scores divide the blank, so they must add up to it.
   await fillScores(sheet, "Mill scores", ["6 3/8", "10 7/8", "6 3/8"]);
@@ -95,7 +95,7 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   await choose(page, "Shroud", "Base and top");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet.getByRole("alert")).toContainText("both a width and a length");
-  await sheet.getByLabel("Press sheet length (in)").fill("66");
+  await sheet.getByLabel("Sheet size length (in)").fill("66");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet.getByRole("alert")).toContainText("The mill scores add up to 23.625");
   await scoreField(sheet, "Mill scores", 3).fill("6 5/16");
@@ -115,7 +115,7 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   await expect(page.getByText(`Zed ZZBuyer${code}`)).toBeVisible();
   await expect(page.getByText("· per thousand", { exact: true })).toBeVisible();
   await expect(page.getByText("Width trim 1″ · length trim 1″")).toBeVisible();
-  await expect(page.getByText("Press sheet 48″ × 66″ (W × L) · custom size")).toBeVisible();
+  await expect(page.getByText("Sheet size 48″ × 66″ (W × L) · custom size")).toBeVisible();
   const saved = await rpc<SpecDetail>(request, "getSpec", { specNo });
   expect(saved).toMatchObject({
     crossScores16ths: [26, 203, 296, 203, 294],

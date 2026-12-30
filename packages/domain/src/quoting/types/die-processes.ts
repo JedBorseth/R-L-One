@@ -47,7 +47,7 @@ export interface DieProcessType<I> {
   /** The die cutters it runs on; a process on another runs on the first. */
   readonly cutters: ReadonlyArray<DieCutter>;
   /** The inputs run on a process instead of the quote's own. */
-  readonly on: (inputs: I, process: DieProcess) => I;
+  readonly on: (inputs: I, process: DieProcess, ctx: QuotingContext) => I;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -88,7 +88,7 @@ export const dieProcessAt = (
 const processText = (p: DieProcess): string =>
   [
     DIE_CUTTER_LABELS[p.machine],
-    ...(p.up ? [`${p.up} up`] : []),
+    ...(p.up ? [`${p.up} out`] : []),
     ...(p.stripDiff > 0 ? [`stripping ${p.stripDiff}`] : []),
     dieText(p.die),
   ].join(" · ");
@@ -149,7 +149,7 @@ const priceOnProcesses = <I extends DieProcessInputs>(
   const own = rest as unknown as I;
   const main: Run = { process: null, result: engine.calc(own, ctx) };
   const others = processes.map(
-    (process): Run => ({ process, result: engine.calc(type.on(own, process), ctx) }),
+    (process): Run => ({ process, result: engine.calc(type.on(own, process, ctx), ctx) }),
   );
   // A band's quantity follows the sheet, so each run says what quantity its own band takes.
   const runOf = (key: string): Run =>
@@ -258,7 +258,7 @@ export const withDieProcesses = <I extends DieProcessInputs>(
     },
     toSpec: (inputs, column, ctx) => {
       const process = dieProcessAt(processesOf(inputs), column.qty);
-      return engine.toSpec(process ? type.on(inputs, process) : inputs, column, ctx);
+      return engine.toSpec(process ? type.on(inputs, process, ctx) : inputs, column, ctx);
     },
   };
 };

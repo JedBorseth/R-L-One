@@ -16,12 +16,14 @@ import {
   type LaminationPieceKey,
   type LaminationRateTable,
   laminationByBlank,
+  laminationDieLayout,
   laminationInnerTyped,
   laminationOuterBlank,
   laminationOuterTyped,
   laminationPieceBlank,
   laminationPieceBlanks,
   laminationPieceDims,
+  laminationSheetType,
   mergeRates,
   withExtraTick,
 } from "@rl-one/domain/quoting";
@@ -128,7 +130,9 @@ function PieceSection({
     setPiece({ ownSize: true, blankW: blanks.inner.w, blankL: blanks.inner.l, ...patch });
   const sameAsOuter = () =>
     setPiece({ ownSize: false, L: null, W: null, D: null, blankW: null, blankL: null });
-  const blank = summary(result, `${title} blank`);
+  // Die cut out of a sheet: the board is that size, not the piece's.
+  const die = laminationDieLayout(laminationSheetType, inputs, inputs.dieCut?.sheet, ctx);
+  const blank = summary(result, `${title} ${die ? "sheet" : "blank"}`);
   const first = firstColumn(result.columns);
   const msf = first?.values[`${which}Msf`];
   const machines: ReadonlyArray<{ value: LaminationMachine; label: string }> = [
@@ -142,17 +146,19 @@ function PieceSection({
     <QuoteSection
       title={title}
       hint={
-        byBlank
-          ? inner
-            ? innerOwn
-              ? "cut to its own blank"
-              : "cut to the outer's blank"
-            : "cut to the blank"
-          : inner
-            ? innerOwn
-              ? "a sleeve of its own size"
-              : "a sleeve, the same size as the outer"
-            : "made to its own inside size"
+        die
+          ? "bought at the sheet size, die cut below"
+          : byBlank
+            ? inner
+              ? innerOwn
+                ? "cut to its own blank"
+                : "cut to the outer's blank"
+              : "cut to the blank"
+            : inner
+              ? innerOwn
+                ? "a sleeve of its own size"
+                : "a sleeve, the same size as the outer"
+              : "made to its own inside size"
       }
       help={
         <p>
@@ -253,7 +259,9 @@ function PieceSection({
         <LiveLine>
           {byBlank ? (
             <>
-              Cut to {inner ? (innerOwn ? "its own blank" : "the outer's blank") : "the blank"}
+              {die
+                ? "Bought at the sheet size"
+                : `Cut to ${inner ? (innerOwn ? "its own blank" : "the outer's blank") : "the blank"}`}
               {blank && (
                 <>
                   : <b>{blank}</b>
@@ -310,7 +318,8 @@ function PieceSection({
       <PieceStockSheetField
         what={title}
         board={p.board}
-        blank={laminationPieceBlank(inputs, which, ctx)}
+        blank={die ? { w: die.sheetW, l: die.sheetL } : laminationPieceBlank(inputs, which, ctx)}
+        noun={die ? "sheet" : "blank"}
         value={p.stockSheet}
         onChange={(stockSheet) => setPiece({ stockSheet })}
         readOnly={readOnly}
@@ -430,6 +439,14 @@ export function LaminationForm(props: Props) {
           const { dieCut: _, ...rest } = inputs;
           onChange(dieCut ? { ...rest, dieCut } : rest);
         }}
+        piece={laminationSheetType.piece(inputs)}
+        noSheet={
+          byBlank
+            ? "Its sheet size and trim are worked out when both pieces are one size, each cut from one sheet. Until then the number out only sets how many strokes the job takes."
+            : "Tick Quote by the blank size to set the die's finished size, trim and sheet size. By the inside size, the number out only sets how many strokes the job takes."
+        }
+        ctx={ctx}
+        readOnly={readOnly}
         processes={dieProcesses}
         onProcessesChange={(next) => onChange(withOptional(inputs, "dieProcesses", next))}
       />

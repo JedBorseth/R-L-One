@@ -6,6 +6,7 @@ import {
   DIE_CUTTER_LABELS,
   DIE_CUTTERS,
   type DieProcessInputs,
+  dieSheetShown,
   inchesText,
   type QuotingContext,
   stockSheetOnBox,
@@ -55,6 +56,7 @@ import {
   useSet,
 } from "./boxes/shared.tsx";
 import { DieProcessesFields } from "./die-processes-fields.tsx";
+import { DieSheetFields } from "./die-sheet-fields.tsx";
 import { withOptional } from "./flags.ts";
 
 /**
@@ -282,9 +284,13 @@ function layoutHelp(inputs: BoxesInputs, R: ReturnType<typeof ratesFor>) {
   if (inputs.style === "diecut") {
     return (
       <p>
-        {R.dcGutter > 0 || R.dcMargin > 0
-          ? `Blanks are spaced ${inchesText(R.dcGutter)} apart with ${inchesText(R.dcMargin)} at the edges.`
-          : "Common-line layout: blanks share cut lines, no gaps."}{" "}
+        The finished size is the size of the die, every piece it cuts out. The sheet size is what
+        you buy: the finished size and the trim. A new quote takes {inchesText(R.dcTrim)}" of trim
+        (both sides together): type over it for more or less, or type the sheet size and the trim
+        follows. Type over the finished size when the pieces nest.{" "}
+        {R.dcGutter > 0
+          ? `Pieces are spaced ${inchesText(R.dcGutter)}" apart.`
+          : "Pieces share cut lines, with no gap between them."}{" "}
         A custom sheet adds ${R.padCustomSetup} one-time.
       </p>
     );
@@ -293,21 +299,173 @@ function layoutHelp(inputs: BoxesInputs, R: ReturnType<typeof ratesFor>) {
 }
 
 /**
- * Custom sheet, stock sheet or by hand, with the layout line (pads and die cut). Picking Stock
- * sheet opens the stock sheets on hand to choose one there and then.
+ * A die cut quote's sizes: one piece, the number out, the finished size, the trim and the sheet,
+ * made to size or cut from stock. A quote saved with its sheet set by hand keeps it until it is
+ * worked out from the die.
+ */
+function DieCutSheet({
+  inputs,
+  set,
+  R,
+  readOnly,
+}: {
+  readonly inputs: BoxesInputs;
+  readonly set: SetInputs;
+  readonly R: ReturnType<typeof ratesFor>;
+  readonly readOnly: boolean;
+}) {
+  const ps = inputs.padSheet;
+  const [choosing, setChoosing] = useState(false);
+  const { pieces, rotate } = boxStockPieces(inputs, R);
+  const [piece] = pieces;
+  const flat = inputs.dcShape === "flat";
+  const sheet = dieSheetShown(inputs, R);
+  if (ps.mode === "manual") {
+    return (
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="flex-1">
+          <SheetByHand inputs={inputs} set={set} />
+        </div>
+        {!readOnly && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => set({ dieSheet: sheet, padSheet: { ...ps, mode: "custom" } })}
+          >
+            Work it out from the die
+          </Button>
+        )}
+      </div>
+    );
+  }
+  const stock = ps.mode === "stock";
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented
+          label="Sheet to cut from"
+          value={ps.mode}
+          options={[
+            { value: "custom", label: "Custom sheet" },
+            { value: "stock", label: "Stock sheet" },
+          ]}
+          onChange={(mode) => {
+            set({ padSheet: { ...ps, mode } });
+            if (mode === "stock") setChoosing(true);
+          }}
+        />
+        {stock && !readOnly && (
+          <Button type="button" variant="outline" size="sm" onClick={() => setChoosing(true)}>
+            Choose from stock…
+          </Button>
+        )}
+      </div>
+      <DieSheetFields
+        value={sheet}
+        onChange={(dieSheet) => set({ dieSheet })}
+        piece={{ w: piece?.w ?? 0, l: piece?.l ?? 0 }}
+        onPiece={
+          flat
+            ? ({ w, l }) =>
+                set({
+                  ...(w === undefined ? {} : { W: w }),
+                  ...(l === undefined ? {} : { L: l }),
+                })
+            : undefined
+        }
+        pieceNote={flat ? "cut out, flat" : "flat, from the inside sizes above"}
+        gutter={R.dcGutter}
+        stock={stock ? { sheetW: ps.stockW, sheetL: ps.stockL } : undefined}
+        onStock={({ sheetW, sheetL }) =>
+          set({
+            padSheet: { ...ps, stockW: sheetW ?? ps.stockW, stockL: sheetL ?? ps.stockL },
+          })
+        }
+        readOnly={readOnly}
+      />
+      {!inputs.dieSheet && !stock && !readOnly && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted-foreground">
+            Quoted before die-cut sheets had trim: it keeps its sheet and price until you change it.
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => set({ dieSheet: { ...sheet, trimW: R.dcTrim, trimL: R.dcTrim } })}
+          >
+            Add {inchesText(R.dcTrim)}" trim
+          </Button>
+        </div>
+      )}
+      <StockSheetDialog
+        open={choosing}
+        onOpenChange={setChoosing}
+        board={inputs.board}
+        pieces={pieces}
+        rotate={rotate}
+        readOnly={readOnly}
+        what="Die"
+        onUse={(picked) => {
+          const next = stockSheetOnBox(inputs, picked, R);
+          if (next) set(next);
+        }}
+      />
+    </>
+  );
+}
+
+/** The sheet and number up typed by hand. */
+function SheetByHand({ inputs, set }: { readonly inputs: BoxesInputs; readonly set: SetInputs }) {
+  const line = inputs.orderSheets[0] ?? {
+    auto: false,
+    sheetW: 0,
+    sheetL: 0,
+    up: 1,
+    oversPct: null,
+  };
+  const setLine = (patch: Partial<typeof line>) =>
+    set({ orderSheets: [{ ...line, ...patch, auto: false }] });
+  return (
+    <FieldRow>
+      <InchInput
+        label="Sheet width"
+        className={span(3)}
+        value={line.sheetW}
+        onChange={(sheetW) => setLine({ sheetW })}
+      />
+      <InchInput
+        label="Sheet length"
+        className={span(3)}
+        value={line.sheetL}
+        onChange={(sheetL) => setLine({ sheetL })}
+      />
+      <NumberInput
+        label="Number out"
+        className={span(3)}
+        min={1}
+        value={line.up}
+        onChange={(v) => setLine({ up: Math.max(1, Math.round(v ?? 1)) })}
+      />
+    </FieldRow>
+  );
+}
+
+/**
+ * Custom sheet, stock sheet or by hand, with the layout line (pads). Picking Stock sheet
+ * opens the stock sheets on hand to choose one there and then.
  */
 function SheetLayoutFields({
   inputs,
   set,
   result,
-  what,
   R,
   readOnly,
 }: {
   readonly inputs: BoxesInputs;
   readonly set: SetInputs;
   readonly result: BoxFormProps["result"];
-  readonly what: string;
   readonly R: ReturnType<typeof ratesFor>;
   readonly readOnly: boolean;
 }) {
@@ -395,7 +553,7 @@ function SheetLayoutFields({
         pieces={pieces}
         rotate={rotate}
         readOnly={readOnly}
-        what={what === "pad" ? "Pad" : "Blank"}
+        what="Pad"
         onUse={(sheet) => {
           const next = stockSheetOnBox(inputs, sheet, R);
           if (next) set({ board: next.board, padSheet: next.padSheet });
@@ -403,13 +561,12 @@ function SheetLayoutFields({
       />
       {ps.mode === "manual" ? (
         <LiveLine>
-          Cutting <b>{line.up} up</b> from {inchesText(line.sheetW)} × {inchesText(line.sheetL)}
-          {inputs.style === "diecut" ? " (e.g. from the ArtiosCAD layout)" : ""}.
+          Cutting <b>{line.up} up</b> from {inchesText(line.sheetW)} × {inchesText(line.sheetL)}.
         </LiveLine>
       ) : lay ? (
         <LiveLine>{lay}</LiveLine>
       ) : (
-        <LiveLine>The {what} doesn't fit on that sheet.</LiveLine>
+        <LiveLine>The pad doesn't fit on that sheet.</LiveLine>
       )}
     </>
   );
@@ -452,14 +609,7 @@ export function PadForm(props: BoxFormProps) {
             className={span(6)}
           />
         </FieldRow>
-        <SheetLayoutFields
-          inputs={inputs}
-          set={set}
-          result={result}
-          what="pad"
-          R={R}
-          readOnly={readOnly}
-        />
+        <SheetLayoutFields inputs={inputs} set={set} result={result} R={R} readOnly={readOnly} />
       </QuoteSection>
       <BoardSection {...props} set={set} />
       <PrintSection inputs={inputs} set={set} ctx={ctx} />
@@ -477,9 +627,10 @@ export function PadForm(props: BoxFormProps) {
 
 /** Die cut on the rotary, Jumbo, flatbed or handfed: flat blanks, mailers and roll-over trays. */
 export function DiecutForm(props: BoxFormProps) {
-  const { inputs, onChange, ctx, result, readOnly } = props;
+  const { inputs, onChange, ctx, readOnly } = props;
   const set = useSet(inputs, onChange);
   const R = ratesFor(ctx);
+  const byHand = inputs.padSheet.mode === "manual";
   const shaped = inputs.dcShape !== "flat";
   const printable = !strippedByHand(inputs.dcMachine);
   const { dieProcesses } = inputs as BoxesInputs & DieProcessInputs;
@@ -523,30 +674,25 @@ export function DiecutForm(props: BoxFormProps) {
               <IdOdSelect inputs={inputs} set={set} ctx={ctx} className={span(3)} />
             </>
           ) : (
-            <>
-              <InchInput
-                label="Blank width"
-                className={span(3)}
-                value={inputs.W}
-                onChange={(W) => set({ W })}
-              />
-              <InchInput
-                label="Blank length"
-                className={span(3)}
-                value={inputs.L}
-                onChange={(L) => set({ L })}
-              />
-            </>
+            byHand && (
+              <>
+                <InchInput
+                  label="Piece width"
+                  className={span(3)}
+                  value={inputs.W}
+                  onChange={(W) => set({ W })}
+                />
+                <InchInput
+                  label="Piece length"
+                  className={span(3)}
+                  value={inputs.L}
+                  onChange={(L) => set({ L })}
+                />
+              </>
+            )
           )}
         </FieldRow>
-        <SheetLayoutFields
-          inputs={inputs}
-          set={set}
-          result={result}
-          what="blank"
-          R={R}
-          readOnly={readOnly}
-        />
+        <DieCutSheet inputs={inputs} set={set} R={R} readOnly={readOnly} />
       </QuoteSection>
       <QuoteSection
         title="Die"

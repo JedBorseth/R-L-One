@@ -110,7 +110,7 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   switch **Assembly** and requote.
 - **Cutting** (partitions): every partition is one item with one price, its long and short
   pieces tracked underneath. **Cut**: **Slotted** (no trim, on the slotter) or **Die cut** (on the
-  die cutter, with **Trim round the die (each side)**, 0.5" to start: a 20 × 25 die runs on a
+  die cutter, with **Trim (both sides together)**, 1" to start: a 20 × 25 die runs on a
   21 × 26 sheet). **Pieces**: **Pieces together** (every piece from one sheet, or one die making
   whole partitions) or **Pieces separately** (a sheet, or a die, for each piece). A new quote
   starts on chipboard, die cut, pieces together; switching **Material** to corrugated makes it
@@ -134,10 +134,27 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   many don't fit. **Each piece on its own sheet** is the older layout. Pieces together lay out
   the same way under **Cutting**, and **Partitions a sheet** (**Partitions a die** when die cut)
   works as here. Every partition converts to one item, never a kit.
+- **Finished size and sheet size** (every die cut quote: Die cut, laminated quotes die cut after
+  laminating, and Custom in the **Die-cut** style): one table, with the sheet drawn beside it.
+  - **One piece**: the finished piece, flat. A mailer or roll-over tray works it out from its
+    inside sizes.
+  - **Number out**: how many the die cuts at a time, across the width × along the length. A new
+    quote starts at 1.
+  - **Finished size**: the size of the die, every piece it cuts out. Type over it when the pieces
+    nest; **Use …** goes back to the worked-out size.
+  - **+ Trim**: filled in at 1", both sides together (Quoting rates holds the amount). Type more or
+    less.
+  - **= Sheet size**: what you buy, trim included. Type it and the trim follows. It can't be
+    smaller than the finished size.
+  - **Pieces turned on the sheet** lays them the other way. On a stock sheet, **Cut the most that
+    fit** sets the number out, and the trim is what the die leaves of the sheet.
+  - A die cut quote saved before keeps its sheet and price until you change it; **Add 1" trim**
+    adds the trim. One with a sheet set by hand has **Work it out from the die**. A Custom quote
+    with a typed sheet has **Work them out from the die**, and **Type them instead** goes back.
 - **Cut from** (pads, die cut and corrugated partitions): **Custom sheet** (a sheet ordered to
-  fit the layout, with no trim; on pads and die cut it adds the custom sheet one-time charge from
-  Quoting rates), **Stock sheet** (the layout and its trim on a stock size), or **By hand** (type
-  the sheet and number up; partitions say **Type in sheets to order**). New pads and die cut
+  fit: pads take no trim, a die cut its own; on pads and die cut it adds the custom sheet one-time charge from
+  Quoting rates), **Stock sheet** (the layout and its trim on a stock size), or **By hand** (pads:
+  type the sheet and number up; partitions say **Type in sheets to order**). New pads and die cut
   start on **Custom sheet**. Clicking **Stock sheet** opens **Choose a stock sheet**: the stock
   sheets on hand of the quote's board, least trim first, each with its number up, trim and **%
   board used**. **Use** cuts the job from that sheet; **Type a size instead** closes it and keeps
@@ -177,7 +194,7 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     of the minimum order charge.
 - **Another process for larger quantities** (die cut, die cut partitions, and laminated quotes die
   cut after laminating): short runs stay on the cutter you picked, and larger ones run on another.
-  Type **From quantity**, what it **Runs on**, its **Stripping**, **Number up** and its own die. Up
+  Type **From quantity**, what it **Runs on**, its **Stripping**, **Number out** and its own die. Up
   to three. Each die is billed only on an order at its quantities, and the item takes the route of
   the quantity ordered.
 - **Price the colours, ink and plates** (specialty boxes): prices the printing as on a slotted box.

@@ -3,6 +3,7 @@ import {
   blanksOnSheet,
   boardMsf,
   type DocketType,
+  innerNumberOut,
   innerSleeveOf,
   JobSheet,
   NotFound,
@@ -546,7 +547,8 @@ export class JobSheetRepo extends Context.Service<
         const innerChop = innerBoard?.chop16ths ?? sleeve?.blankLength16ths ?? 0;
         const innerFt2 = sheetFt2Of(innerDeckle, innerChop);
         const innerUp =
-          sleeve && innerBoard?.source === "stock"
+          innerNumberOut(facts) *
+          (sleeve && innerBoard?.source === "stock"
             ? Math.max(
                 1,
                 blanksOnSheet(
@@ -557,7 +559,7 @@ export class JobSheetRepo extends Context.Service<
                   false,
                 ).up,
               )
-            : 1;
+            : 1);
         const innerSheets = Math.ceil((facts.quantity * facts.innerPieces) / innerUp);
 
         // A second component's blank (OrderlineBOX `dimwidth2`, `nodecal2`): its pieces a box
