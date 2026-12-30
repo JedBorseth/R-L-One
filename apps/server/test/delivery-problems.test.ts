@@ -90,10 +90,19 @@ const recorded = (no: number) => ({
   idempotencyKey: `zz-office-${no}`,
 });
 
-const bell = (client: Client, user: ReturnType<typeof staffUserWithRoles>) =>
+/**
+ * What someone's bell says of record `key`, oldest first. Of that record only: other test files
+ * running at the same time tell everyone in Sales or Accounts of requests and returns of theirs.
+ */
+const bell = (client: Client, user: ReturnType<typeof staffUserWithRoles>, key: number) =>
   client.listNotifications({}).pipe(
     as(user),
-    Effect.map((page) => page.notifications.map((n) => `${n.kind}: ${n.excerpt}`).reverse()),
+    Effect.map((page) =>
+      page.notifications
+        .filter((n) => n.recordKey === String(key))
+        .map((n) => `${n.kind}: ${n.excerpt}`)
+        .reverse(),
+    ),
   );
 
 /** Whether BOL `no` is on the list of deliveries to deal with. */
@@ -349,9 +358,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
         reopenLines: true,
         lines: [{ despatchLineId: line.id, quantity: 10, disposition: "restock" }],
       });
-      // Only this return's: other test files record theirs at the same time, for the same roles.
-      const bells = yield* bell(client, accounts);
-      expect(bells.filter((text) => text.includes(line.partNo))).toEqual([
+      expect(yield* bell(client, accounts, returnNo)).toEqual([
         `problem: Goods returned, not credited yet: 10 of ${line.partNo} (ZZ call [contact hidden])`,
       ]);
       const again = yield* client.createDespatch({
@@ -452,10 +459,10 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
       });
       // Lock screens show it, so a phone number in the note is left out.
       const told = ["problem: Short: ZZ call [contact hidden]"];
-      expect(yield* bell(client, rep)).toEqual(told);
-      expect(yield* bell(client, desk)).toEqual(told);
-      expect(yield* bell(client, watcher)).toEqual([`change: Delivered short: BOL ${no}`]);
-      expect(yield* bell(client, bystander)).toEqual([]);
+      expect(yield* bell(client, rep, no)).toEqual(told);
+      expect(yield* bell(client, desk, no)).toEqual(told);
+      expect(yield* bell(client, watcher, orderNo)).toEqual([`change: Delivered short: BOL ${no}`]);
+      expect(yield* bell(client, bystander, no)).toEqual([]);
 
       // With nobody to tell, the whole order desk is: rolled back, so that the tests running
       // beside this one don't hear of it.
@@ -468,7 +475,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
             outcome: "refused",
             note: "ZZ wrong boxes",
           });
-          return yield* bell(client, bystander);
+          return yield* bell(client, bystander, nobodys.no);
         }),
       );
       expect(heard).toEqual(["problem: Refused: ZZ wrong boxes"]);
@@ -485,7 +492,9 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
       expect(marked).toMatchObject({ readyForPickupBy: testUser.name });
       expect(marked.readyForPickupAt).not.toBeNull();
       yield* client.setReadyForPickup(ready);
-      expect(yield* bell(client, desk)).toEqual(["change: Ready for pickup: tell the customer"]);
+      expect(yield* bell(client, desk, no)).toEqual([
+        "change: Ready for pickup: tell the customer",
+      ]);
 
       expect(
         (yield* client.setReadyForPickup({ despatchNo: no, ready: false })).readyForPickupAt,

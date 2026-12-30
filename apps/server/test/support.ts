@@ -243,9 +243,12 @@ export const fixtures = {
   referenceCode: (kind: string, code: string, attributes: object = {}) =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
+      // Pallet types with the same description are one size: an import's test running meanwhile
+      // retires all but one of them (`merge_pallet_type_duplicates`). So each has its own.
+      const description = kind === "pallet_type" ? `Test pallet ${code}` : `Test ${kind}`;
       yield* sql`
         INSERT INTO reference_codes (kind, code, description, attributes)
-        VALUES (${kind}, ${code}, ${`Test ${kind}`}, ${JSON.stringify(attributes)}::jsonb)
+        VALUES (${kind}, ${code}, ${description}, ${JSON.stringify(attributes)}::jsonb)
         ON CONFLICT (kind, code) DO NOTHING
       `.pipe(Effect.orDie);
       return code;

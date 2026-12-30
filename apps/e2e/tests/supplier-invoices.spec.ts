@@ -77,12 +77,8 @@ test("returns goods to the supplier from the receipt, and the PO line is expecte
     page.getByText("Nothing from this receipt has gone back to the supplier."),
   ).toBeVisible({ timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "Return to supplier" });
-  await expect(async () => {
-    await page
-      .getByRole("button", { name: "Return PO line 1 to supplier" })
-      .click({ timeout: 1000 });
-    await expect(dialog).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  await page.getByRole("button", { name: "Return PO line 1 to supplier" }).click();
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
   await dialog.getByLabel("Quantity returned").fill("4");
   await dialog.getByLabel("Reason").fill("ZZ wrong gauge");
   await dialog.getByRole("checkbox", { name: "The supplier sends them again" }).click();
@@ -223,10 +219,8 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
     timeout: 30_000,
   });
   const postDialog = page.getByRole("dialog", { name: `Mark invoice ${invoiceNo} posted?` });
-  await expect(async () => {
-    await page.getByRole("button", { name: "Mark posted" }).first().click({ timeout: 1000 });
-    await expect(postDialog).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  await page.getByRole("button", { name: "Mark posted" }).click();
+  await expect(postDialog).toBeVisible({ timeout: 30_000 });
   await postDialog.getByLabel("Accounting reference").fill("ZZQBO-7");
   await postDialog.getByRole("button", { name: "Mark posted" }).click();
   await expect(page.getByText(/reference ZZQBO-7/)).toBeVisible({ timeout: 30_000 });
@@ -310,10 +304,8 @@ test("keys a bill to its accounts, corrects it, and posts it with another by due
 
   // A mistyped number and account are corrected, not keyed again.
   const edit = page.getByRole("dialog", { name: `Edit supplier invoice ${invoiceNo}` });
-  await expect(async () => {
-    await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 1000 });
-    await expect(edit).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(edit).toBeVisible({ timeout: 30_000 });
   await edit.getByLabel("Supplier invoice no.").fill(`${invoiceNo}A`);
   await edit.getByLabel("Expense account, line 1").fill("ZZ5100");
   await edit.getByRole("button", { name: "Save" }).click();
@@ -401,11 +393,13 @@ test("bills a PO's charge and its duty with tax, and records the supplier's cred
 
   // The supplier takes 4.00 off: keyed above 0, it counts below.
   await page.getByRole("row").filter({ hasText: invoiceNo }).getByRole("link").first().click();
+  // The list has a Record credit note button too: wait for the invoice's own.
+  await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible({
+    timeout: 30_000,
+  });
   const credit = page.getByRole("dialog", { name: /^Record a supplier's credit note/ });
-  await expect(async () => {
-    await page.getByRole("button", { name: "Record credit note" }).click({ timeout: 1000 });
-    await expect(credit).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Record credit note" }).click();
+  await expect(credit).toBeVisible({ timeout: 30_000 });
   const creditNo = `ZZCR-${testCode(8)}`;
   await credit.getByLabel("Credit note no.").fill(creditNo);
   await credit.getByLabel("Credit note date").fill(invoiceDate);
@@ -491,12 +485,8 @@ test("asks for the credit note when goods already billed go back", async ({ page
     page.getByText("Nothing from this receipt has gone back to the supplier."),
   ).toBeVisible({ timeout: 30_000 });
   const returning = page.getByRole("dialog", { name: "Return to supplier" });
-  await expect(async () => {
-    await page
-      .getByRole("button", { name: "Return PO line 1 to supplier" })
-      .click({ timeout: 1000 });
-    await expect(returning).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  await page.getByRole("button", { name: "Return PO line 1 to supplier" }).click();
+  await expect(returning).toBeVisible({ timeout: 30_000 });
   await returning.getByLabel("Quantity returned").fill("4");
   await returning.getByLabel("Reason").fill("ZZ crushed");
   await returning.getByRole("button", { name: "Return goods" }).click();

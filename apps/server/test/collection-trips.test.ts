@@ -414,8 +414,8 @@ layer(
           .sort(),
       ).toEqual(
         [
-          [std, 2, "Test pallet_type"],
-          [half, 1, "Test pallet_type"],
+          [std, 2, `Test pallet ${std}`],
+          [half, 1, `Test pallet ${half}`],
         ].sort(),
       );
       expect(typed.pallets).toBe(4);
