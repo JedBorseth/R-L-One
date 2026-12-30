@@ -112,8 +112,10 @@ export class AccessRepo extends Context.Service<
         );
 
       const directory = sql`
-        SELECT u.email, u.name, ${sql.literal(activeWith("quotes.approve"))} AS "approvesQuotes"
+        SELECT u.email, u.name, ${sql.literal(activeWith("quotes.approve"))} AS "approvesQuotes",
+               p.rep_code AS "repCode"
         FROM auth_user u
+        LEFT JOIN staff_preferences p ON p.user_id = u.id
         WHERE NOT EXISTS (SELECT 1 FROM staff_disabled d WHERE d.user_id = u.id)
         ORDER BY lower(u.name), u.email
       `.pipe(Effect.flatMap(decodeDirectory), Effect.orDie);

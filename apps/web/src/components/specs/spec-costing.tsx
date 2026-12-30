@@ -165,6 +165,7 @@ function CostingDialog({
               readOnly={false}
               showPrices={can("prices.view")}
               showCosts={can("costs.view")}
+              showMargins={can("margins.view")}
               remembered={remembered}
               onColumnsChange={(columns) => setInputs({ ...inputs, columns })}
               onValueChange={(place, value, own) =>
@@ -188,6 +189,7 @@ function CostingDialog({
             minMarginPct={ctx.settings.approval.minMarginPct}
             unit={engine.unit}
             showCosts={can("costs.view")}
+            showMargins={can("margins.view")}
           />
           {run.result.warnings.length > 0 && (
             <ul className="text-muted-foreground grid gap-1 text-sm">

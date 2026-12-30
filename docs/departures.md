@@ -2423,13 +2423,15 @@ potential value on that spec task. A lost spec records a lost reason code.
 
 **RL One** (go-live questionnaire S4, 2026-12-14) raises the follow-up when a quote is
 *sent* (`sendQuote`), not when a spec is saved, since quotes are their own records ("Quotes are
-worksheets"). The task links to the quote (`crm_tasks.quote_id`), goes to the quote's author
-(customer reps are reference codes, not users: "People are users"), and falls due
+worksheets"). The task links to the quote (`crm_tasks.quote_id`), goes to the member of staff
+linked to the customer's rep code, or to the quote's author when nobody is ("People are users"),
+and falls due
 `followUpDays` working days (Monday to Friday, default 5) later, with the task type in the
 quoting settings (default T1), and a second follow-up `secondFollowUpDays` (default 10) working
 days after sending, which sales asked for (a chase at 5 and at 10 days). A resend or a sent
 requote keeps the open tasks, moved to the newest version; winning any version completes them,
-and losing the quote completes them with the reason. The chance of winning lives on the quote (`rateQuote`, the old system's steps) and is
+and losing the quote completes them with the reason. Completing a follow-up can mark its quote lost,
+as the old system's completion actions set a spec live or dead. The chance of winning lives on the quote (`rateQuote`, the old system's steps) and is
 copied to its follow-up; the quotes list totals a weighted pipeline from it. Potential value is
 an estimated value a year on the spec itself (`setSpecPotentialValue`), not on a task or a
 version, and the customer record adds up its specs'. Marking a quote lost needs a lost reason
@@ -3897,7 +3899,12 @@ house account with full ordering by any customer. Migration `20270108000000_hous
 **The old system** keeps an item's current price breaks and its orders' prices, but no history of
 the prices it was quoted at.
 
-**RL One** keeps one: `spec_price_history` holds a price per item, or per old quote nobody has
+**RL One** keeps one, from three places read together (`priceHistoryOf`): the dated prices of old
+quote letters, the prices of every quote of the item sent from RL One, on the quote's date, and
+the prices each applied customer price increase put on it, on its effective date. Undoing an
+increase takes its prices out again. When two give a price for the same day and quantity, the
+quote sent last wins, then the increase, then the letter. `spec_price_history` holds only the
+letters: a price per item, or per old quote nobody has
 made an item of yet, date and quantity (with its unit, currency, the increase the source applied
 that day, and the source). The item page, and the quote's History tab, show it under
 **Price history**, with the latest date and the customer's approved price increases
@@ -3908,7 +3915,8 @@ without `prices.view`.
 Why: RL's old Excel quote letters carry dated price columns, often with an increase on each
 (e.g. a price, then +12% on a later date, then +8%), and staff tell customers which increases
 have taken effect since the last price they were given. The quote-letter importer fills the
-table; there is no screen or RPC to edit it. Migration
+table; there is no screen or RPC to edit it. A quote's own History tab still shows only the
+letters it came from. Migration
 `20270109100000_spec_price_history.sql`; `apps/server/src/specs/priceHistory.ts`.
 
 ## Delivery trips call at suppliers
@@ -4154,6 +4162,10 @@ counted.
   should also be priced, and whether Board to order should add it to stock sheets bought for a
   job (it orders exactly), is the owner's to confirm.
 
+- **A quote won but not converted yet.** A quote is won by converting it to an item, usually with
+  the order. Whether a rep should be able to mark one won and leave the conversion for somebody
+  else (a status between Sent and Won) is open; until then completing its follow-up as Won opens
+  the convert dialog.
 - **Credit status codes.** RL One keeps the old system's keyed credit statuses (clear, refer,
   on stop). Working credit out from the balance and limit needs customer balances from
   accounting (left for later in [api-phase-1.md](api-phase-1.md)).

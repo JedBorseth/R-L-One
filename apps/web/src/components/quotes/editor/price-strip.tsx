@@ -5,14 +5,14 @@ import { marginTone } from "../price-table";
 /**
  * Each break's price and margin, pinned under the quote's header where the screen is too narrow
  * for "Quantities and prices" to stay beside the inputs (rl-erp quotes.js `summaryStrip`).
- * Pressing it goes to the panel. Without `showCosts` there are no margins.
+ * Pressing it goes to the panel. Without `showMargins` there are no margins.
  */
 export function PriceStrip({
   result,
   overrides,
   minMarginPct,
   unit,
-  showCosts = true,
+  showMargins = true,
   onOpen,
   className,
 }: {
@@ -20,7 +20,7 @@ export function PriceStrip({
   readonly overrides: Readonly<Record<string, number>>;
   readonly minMarginPct: number;
   readonly unit: string;
-  readonly showCosts?: boolean;
+  readonly showMargins?: boolean;
   /** Goes to the panel where the prices are set. */
   readonly onOpen: () => void;
   readonly className?: string | undefined;
@@ -58,7 +58,7 @@ export function PriceStrip({
           </span>
           <span className="text-sm leading-tight font-semibold whitespace-nowrap tabular-nums">
             {unitPriceText(b.unitPrice)}
-            {showCosts && (
+            {showMargins && (
               <span
                 className={cn(
                   "ml-1.5 text-[11px] font-medium",

@@ -32,6 +32,9 @@ export async function downloadPdf(page: Page): Promise<PdfText> {
   const link = page.getByRole("link", { name: "Download PDF" });
   await expect(link).toBeVisible({ timeout: 30_000 });
   const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
+  // The customer's copy of a draft quote then asks whether it went to them.
+  const asked = page.getByRole("dialog", { name: /^Did .* go to the customer\?$/ });
+  if (await asked.isVisible()) await asked.getByRole("button", { name: "Not yet" }).click();
   const file = await download.path();
   const bytes = new Uint8Array(fs.readFileSync(file));
   const pdf = await getDocumentProxy(bytes.slice());

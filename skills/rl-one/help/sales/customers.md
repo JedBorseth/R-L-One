@@ -1,6 +1,6 @@
 ---
 title: Customers
-summary: The list of trading accounts and prospects, with address, rep and headline numbers, and which are on stop.
+summary: The list of trading accounts and prospects, with address, rep, last contact, next follow-up and headline numbers, and which are on stop.
 screens: ["/customers"]
 roles: [sales, estimating, production, purchasing, accounts, manager, admin, readonly]
 ---
@@ -36,6 +36,8 @@ for the rest ("First 100 accounts" means there are more).
 | Type | Customer or Prospect. |
 | Stage | Where a prospect stands in the sales pipeline: Lead, Qualified, Quoted, Follow up, Not a fit or Lost. A dash when it has none (customers usually have none). Sorts in that order. |
 | Rep | The salesperson on the account. |
+| Last contact | The latest entry in the account's contact log. Quotes sent from RL One count. Sort by it to put accounts nobody has been in touch with first. |
+| Next follow-up | When the account's earliest open CRM task is due. |
 | Phone | From the account's details. |
 | Address | The billing address on one line: street, city, province and postcode. A long street is cut short; hold the pointer over it to read it all. Sorts by city. |
 

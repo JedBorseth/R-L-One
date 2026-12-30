@@ -60,6 +60,7 @@ import {
   updateCrmTaskMutation,
 } from "@/rpc/customers";
 import { lostReasonsAtom } from "@/rpc/quote-workflow";
+import { quoteKeys } from "@/rpc/quotes";
 import { specsKey } from "@/rpc/specs";
 
 /* -------------------------------------------------------------------------------------------- */
@@ -576,8 +577,9 @@ function CompleteCrmTaskDialog({
           <DialogTitle>Complete task</DialogTitle>
           <DialogDescription>
             {task.taskTypeCode} for {task.customerName}
-            {task.specNo ? ` · item ${task.specNo}` : ""}, due {formatDate(task.dueOn)}. A completed
-            task can no longer be changed.
+            {task.specNo ? ` · item ${task.specNo}` : ""}
+            {task.quoteReference ? ` · quote ${task.quoteReference}` : ""}, due{" "}
+            {formatDate(task.dueOn)}. A completed task can no longer be changed.
           </DialogDescription>
         </DialogHeader>
         {open && <CompleteFields task={task} onDone={() => setOpen(false)} />}
@@ -587,17 +589,22 @@ function CompleteCrmTaskDialog({
 }
 
 /**
- * What else completing a task on an item does (OrderlineBOX's completion actions): set the
- * item live or dead, or go on to enter an order for it.
+ * What else completing a task does. On an item (OrderlineBOX's completion actions): set the
+ * item live or dead, or go on to enter an order for it. On a quote's follow-up: mark the quote
+ * lost, or go on to requote it or convert it.
  */
-type ThenAction = "none" | "live" | "dead" | "order";
+type ThenAction = "none" | "live" | "dead" | "order" | "lost" | "requote" | "won";
 
 const thenLabels: Record<ThenAction, string> = {
   none: "Nothing else",
   live: "Set the item live",
   dead: "Set the item dead (lost)",
   order: "Start an order for the item",
+  lost: "Mark the quote lost",
+  requote: "Requote it",
+  won: "Won: convert it to an order",
 };
+const STILL_OPEN = "Still open: leave the quote as it is";
 
 function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onDone: () => void }) {
   const completeTask = useAtomSet(completeCrmTaskMutation, { mode: "promiseExit" });
@@ -610,8 +617,17 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
         ...(canCall("setSpecStatus") ? (["live", "dead"] as const) : []),
         ...(canCall("enterSalesOrder") ? (["order"] as const) : []),
       ]
-    : ["none"];
+    : task.quoteNo !== null
+      ? [
+          "none",
+          ...(canCall("setQuoteStatus") ? (["lost"] as const) : []),
+          ...(canCall("requoteQuote") ? (["requote"] as const) : []),
+          ...(canCall("convertQuote") ? (["won"] as const) : []),
+        ]
+      : ["none"];
   const [then, setThen] = useState<ThenAction>("none");
+  /** An item always gives one; a quote does once lost reasons are set up. */
+  const reasonNeeded = then === "dead" || (then === "lost" && reasons.length > 0);
   const [lostReason, setLostReason] = useState("");
   const [note, setNote] = useState("");
   const [followUp, setFollowUp] = useState(() =>
@@ -627,8 +643,8 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
       setFormError(problem);
       return;
     }
-    if (then === "dead" && !lostReason) {
-      setFormError("Choose why the item was lost");
+    if (reasonNeeded && !lostReason) {
+      setFormError(`Choose why the ${then === "dead" ? "item" : "quote"} was lost`);
       return;
     }
     setFormError(null);
@@ -640,9 +656,14 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
         completionNote: note.trim(),
         ...followUpPayload(followUp),
         ...(specStatus ? { specStatus } : {}),
-        ...(then === "dead" ? { lostReasonCode: lostReason } : {}),
+        ...(then === "lost" ? { quoteStatus: "lost" } : {}),
+        ...(reasonNeeded ? { lostReasonCode: lostReason } : {}),
       }),
-      reactivityKeys: [...refreshKeys(task.customerCode), ...(specStatus ? [specsKey] : [])],
+      reactivityKeys: [
+        ...refreshKeys(task.customerCode),
+        ...(specStatus ? [specsKey] : []),
+        ...(task.quoteNo === null ? [] : quoteKeys(task.quoteNo)),
+      ],
     });
     setSaving(false);
     if (exit._tag === "Success") {
@@ -652,6 +673,7 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
           "Task completed",
           done.followUp ? "follow-up raised" : null,
           done.specStatus ? `item ${task.specNo} is now ${done.specStatus}` : null,
+          done.quoteStatus ? `quote ${task.quoteReference} marked ${done.quoteStatus}` : null,
         ]
           .filter(Boolean)
           .join(", "),
@@ -661,6 +683,14 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
         void navigate({
           to: "/orders/new",
           search: { customer: task.customerCode, spec: task.specNo },
+        });
+      }
+      // The quote opens with its Requote or Convert dialog, which does the rest.
+      if ((then === "requote" || then === "won") && task.quoteNo !== null) {
+        void navigate({
+          to: "/quotes/$quoteNo",
+          params: { quoteNo: String(task.quoteNo) },
+          search: { do: then === "won" ? "convert" : "requote" },
         });
       }
       return;
@@ -698,14 +728,14 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
             <SelectContent>
               {thenOptions.map((o) => (
                 <SelectItem key={o} value={o}>
-                  {thenLabels[o]}
+                  {o === "none" && task.quoteNo !== null ? STILL_OPEN : thenLabels[o]}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </Field>
       )}
-      {then === "dead" && (
+      {reasonNeeded && (
         <Field>
           <FieldLabel htmlFor={`${id}-lost`}>Lost reason</FieldLabel>
           <Select value={lostReason} onValueChange={setLostReason}>

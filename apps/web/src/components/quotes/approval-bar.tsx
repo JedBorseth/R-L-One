@@ -106,7 +106,7 @@ export function ApprovalBar({
   const status = quote.approvalStatus;
   // Nothing to show when the settings need no approval for this quote.
   if (!quote.needsApproval && (status === "none" || status === "submitted")) return null;
-  const seeMargins = access.can("costs.view") && access.can("prices.view");
+  const seeMargins = access.can("margins.view") && access.can("prices.view");
 
   // A quote converted by AI goes to approval once someone has checked it.
   const held = quote.aiUnreviewed;

@@ -51,6 +51,16 @@ const decodeCustomers = (rows: unknown) =>
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(CustomerSummary));
 const decodeListSummary = Schema.decodeUnknownEffect(CustomerListSummary);
 
+/** The last time anyone was in touch with the account, from its contact log. */
+const LAST_CONTACT_ON = `(SELECT max(a.occurred_on) FROM customer_activities a
+                           WHERE a.customer_code = customers.code)`;
+/** When the account's earliest open CRM task is due. */
+const NEXT_FOLLOW_UP_ON = `(SELECT min(t.due_on) FROM crm_tasks t
+                             WHERE t.customer_code = customers.code AND t.completed_at IS NULL)`;
+/** Accounts nobody has contacted sort as the longest ago, and those with nothing due last. */
+const NEVER = "0001-01-01";
+const NOTHING_DUE = "9999-12-31";
+
 /** How `pageCustomers` orders each sort; the code makes every account unique. */
 const codeKey: SortKey<CustomerSummary> = { sql: "code", type: "text", value: (c) => c.code };
 const customerSortKeys: Record<
@@ -77,6 +87,22 @@ const customerSortKeys: Record<
   city: [
     { sql: "(city = '')", type: "boolean", value: (c) => c.city === "" },
     { sql: "city", type: "text", value: (c) => c.city },
+    codeKey,
+  ],
+  lastContact: [
+    {
+      sql: `coalesce(${LAST_CONTACT_ON}, '${NEVER}')`,
+      type: "date",
+      value: (c) => c.lastContactOn ?? NEVER,
+    },
+    codeKey,
+  ],
+  nextFollowUp: [
+    {
+      sql: `coalesce(${NEXT_FOLLOW_UP_ON}, '${NOTHING_DUE}')`,
+      type: "date",
+      value: (c) => c.nextFollowUpOn ?? NOTHING_DUE,
+    },
     codeKey,
   ],
   status: [{ sql: "inactive", type: "boolean", value: (c) => c.inactive }, codeKey],
@@ -106,7 +132,7 @@ const checkColumns: Record<OnboardingCheck, { readonly on: string; readonly by: 
   credit_application: { on: "credit_application_on", by: "credit_application_by" },
 };
 
-type AccountFields = Omit<UpdateCustomerInput, "code" | "name">;
+type AccountFields = Omit<UpdateCustomerInput, "code" | "name" | "moveFollowUps">;
 
 /**
  * Customer and prospect accounts. Written against the generic `SqlClient`, so the same
@@ -229,6 +255,18 @@ export class CustomerRepo extends Context.Service<
         FROM customers
       `;
 
+      const summarySelect = sql`
+        SELECT code, name, account_type AS "accountType", pipeline_stage AS "pipelineStage",
+               address_lines AS "addressLines",
+               city, region, country, postcode, phone, rep_code AS "repCode",
+               credit_status AS "creditStatus",
+               cash_account AS "cashAccount", house_account AS "houseAccount", inactive,
+               ${sql.literal(LAST_CONTACT_ON)}::text AS "lastContactOn",
+               ${sql.literal(NEXT_FOLLOW_UP_ON)}::text AS "nextFollowUpOn",
+               created_at AS "createdAt"
+        FROM customers
+      `;
+
       const find = (code: string) =>
         sql`${select} WHERE code = ${code}`.pipe(
           Effect.flatMap(decodeCustomers),
@@ -255,7 +293,7 @@ export class CustomerRepo extends Context.Service<
 
       /** Account fields (and `name`, `accountType`) as columns. */
       const accountColumns = (input: AccountFields & { readonly [key: string]: unknown }) =>
-        columnsOf(input, ["code", "shipTo", "buyer"]);
+        columnsOf(input, ["code", "shipTo", "buyer", "moveFollowUps"]);
 
       /**
        * A province or state and the country it is in go together: a new account in a US state
@@ -294,13 +332,7 @@ export class CustomerRepo extends Context.Service<
           where.push(sql`house_account = ${input.houseAccount}`);
         }
         return yield* sql`
-          SELECT code, name, account_type AS "accountType", pipeline_stage AS "pipelineStage",
-                 address_lines AS "addressLines",
-                 city, region, country, postcode, phone, rep_code AS "repCode",
-                 credit_status AS "creditStatus",
-                 cash_account AS "cashAccount", house_account AS "houseAccount", inactive,
-                 created_at AS "createdAt"
-          FROM customers
+          ${summarySelect}
           WHERE ${sql.and(where)}
           ORDER BY created_at DESC, code
           LIMIT ${limit} OFFSET ${offset}
@@ -339,13 +371,7 @@ export class CustomerRepo extends Context.Service<
         });
         if (paging.where) where.push(paging.where);
         const rows = yield* sql`
-          SELECT code, name, account_type AS "accountType", pipeline_stage AS "pipelineStage",
-                 address_lines AS "addressLines",
-                 city, region, country, postcode, phone, rep_code AS "repCode",
-                 credit_status AS "creditStatus",
-                 cash_account AS "cashAccount", house_account AS "houseAccount", inactive,
-                 created_at AS "createdAt"
-          FROM customers
+          ${summarySelect}
           WHERE ${sql.and(where)}
           ORDER BY ${paging.orderBy}
           LIMIT ${paging.limit}

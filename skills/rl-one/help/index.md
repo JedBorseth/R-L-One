@@ -79,7 +79,7 @@ README: what the area is for, its screens and its words.
 - [CRM tasks](sales/crm-tasks.md): Follow-ups on accounts and items, most urgent first, and the unapproved items you created.
 - [Customer prices](sales/customer-prices.md): Every customer's price lists (price bands per part, default and deliver-to) and the latest price changes with their reasons.
 - [Customer requests](sales/customer-requests.md): Quote requests and repeat-order requests customers sent from their status link, each waiting to be accepted or declined.
-- [Customers](sales/customers.md): The list of trading accounts and prospects, with address, rep and headline numbers, and which are on stop.
+- [Customers](sales/customers.md): The list of trading accounts and prospects, with address, rep, last contact, next follow-up and headline numbers, and which are on stop.
 - [Edit a customer's details](sales/edit-a-customer.md): Change an account's billing address, classification, no further contact and lapsed reason, credit and terms, email invoices, tax code, trading flags, item letters, delivery terms, email proof of delivery, delivery code, zone and restrictions, standing instructions and notes, make it inactive, change its account code, or make it the house account for stock items.
 - [Enter a sales order](sales/enter-a-sales-order.md): Take a customer's order for one or more items, each line with its own quantity, due date, price and job, and save it all at once.
 - [Follow orders to delivery](sales/follow-orders.md): Star the orders you care about, see each one go from the customer's PO to delivery on your dashboard, hear when it is made and shipped, and narrow the order, production and shipping lists to one rep's customers.
@@ -131,13 +131,13 @@ README: what the area is for, its screens and its words.
 - [Quote a new box](estimating/quote-a-new-box.md): Start a quote, enter the box size, board and print, set the quantities and check the prices.
 - [Quote editor](estimating/quote-editor.md): The quote screen: the inputs, quantities and prices side by side, setting a margin or a price, which prices are sent, the cost breakdown and board prices, documents, requirements, comments, history and every action.
 - [Quote hex from stock](estimating/quote-hex-board.md): Quote pads, die cuts or a custom job in hex (honeycomb) board, cut from a hex stock sheet and priced at what that sheet cost.
-- [Quotes list](estimating/quotes-list.md): Every quote with its smallest quantity, price, margin and status; + opens its other prices; low margins are flagged; tabs for yours, approvals, drafts, sent, won and lost; tick several of one customer's to print them together.
+- [Quotes list](estimating/quotes-list.md): Every quote with its smallest quantity, price, margin and status; + opens its other prices; low margins are flagged; tabs for approvals, drafts, sent, won and lost; Mine and Expired switches; filter by rep; tick several to print them together or mark them lost.
 - [Quoting rates and settings](estimating/quoting-rates.md): The settings every quote shares (wages, exchange rate from the Bank of Canada, overs, validity, minimum order, pallet prices, the closing and terms printed on quotes, follow-up, approval) and each quote type's rate table (machines, margins, flute allowances).
 - [Recost items](estimating/recost-items.md): Cost many items again from today's price books, quoting rates and exchange rate, preview the before and after, and apply with a reason.
 - [Request a sample, make it and record the reply](estimating/request-a-sample.md): Log a sample request against an item, raise the job that makes it, change it while it is pending, and record whether the customer approved or rejected it.
 - [Requote](estimating/requote.md): Make a new version of a sent, won or lost quote to change its prices or design, keeping the original as sent.
 - [Samples](estimating/samples.md): Every sample request across all items, with what was asked for, when it is due, the job making it and the customer's reply.
-- [Send a quote](estimating/send-a-quote.md): Email the quote from orders@ in RL One, or from your own mailbox and record who it went to, and what happens next (the lock, the two follow-up tasks, resends).
+- [Send a quote](estimating/send-a-quote.md): Email the quote from orders@ in RL One, or give it to the customer yourself (email, in person, by phone) and record it, and what happens next (the lock, the two follow-up tasks, resends).
 - [Set an item's price breaks, minimums and charges](estimating/set-item-prices.md): Type an item's quantity breaks and prices, set a minimum order value per break, and add plates, dies and other charges.
 - [Set an item's route](estimating/set-an-item-route.md): List the machine steps an item's jobs run through, with set-up, speed and crew, and steps a supplier does.
 - [Styles](estimating/styles.md): Box styles per flute, with their FEFCO blank layout, components and the standard route new items copy.

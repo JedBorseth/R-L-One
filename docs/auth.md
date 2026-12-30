@@ -127,7 +127,7 @@ permissions they grant are fixed in `packages/domain/src/Permissions.ts`:
 | --- | --- |
 | Admin | everything, including users and roles |
 | Manager | everything except managing users |
-| Sales / CSR | edit customers, CRM, specs, quotes and orders; view the rest; see selling prices |
+| Sales / CSR | edit customers, CRM, specs, quotes and orders; and an item's potential value; view the rest; see selling prices and profit margins, not costs (`margins.view`) |
 | Quoting | edit specs, quotes and samples, customer prices and price increases; approve quotes and spec prices; see prices and costs |
 | Production / Planning | edit works orders, planning and stock; book production |
 | Shop floor | view jobs, specs, orders, stock and despatch; book production; no prices, costs or customer contact details |
@@ -223,9 +223,12 @@ How it is enforced:
    their handler narrows what each may change: `upsertReferenceCode` and
    `setReferenceCodeActive` take `setup.edit` for every code table, or `invoicing.edit` for the
    income accounts and charge items only (`invoicingCodeKinds`).
-3. Handlers blank selling prices for users without `prices.view`, costs, margins and
-   supplier prices for users without `costs.view`, and customer contact details for users
-   without `contacts.view` (each area's `redact.ts`).
+3. Handlers blank selling prices for users without `prices.view`, costs and supplier prices for
+   users without `costs.view`, a quote's profit margins for users without `margins.view` (an
+   item's markups show with either of those two), and customer contact details for users
+   without `contacts.view` (each area's `redact.ts`). Quoting, Accounts and Manager have
+   `margins.view` with `costs.view`; Sales have it alone, by the owner's decision that reps may
+   see margins.
 4. The web app hides what the user can't do: sidebar and command-menu entries need their
    `requires` permission (`components/app/nav.ts`), a screen the user can't open shows "no
    access", and screens hide buttons with `useAccess().canCall(rpc)` (`lib/access.ts`).

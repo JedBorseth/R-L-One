@@ -19,7 +19,8 @@ Setup → Company and access → **Users and roles** → Users tab → **Prefere
    - **Default stock location**: where booking to stock and stock adjustments start.
    - **Sales rep**: which rep this person is. Sales orders and the Sales dashboard's **My orders
      this week** then open on the orders of customers with this rep, and those customers are **My
-     customers** on the other lists ([Follow orders to delivery](../sales/follow-orders.md)). Leave
+     customers** on the other lists ([Follow orders to delivery](../sales/follow-orders.md)). The follow-ups of
+     quotes sent to those customers are theirs too. Leave
      it at **None** for staff who aren't reps. Two people can share a rep.
    - **Rows to load at a time**: how many rows a list shows at first, and adds each time they
      scroll near its end (10, 25, 50, 100, or "Standard (50)"). The longest lists (orders,

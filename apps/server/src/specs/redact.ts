@@ -12,13 +12,15 @@ import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { redactPriceHistory } from "./priceHistory.ts";
 
 /**
- * A spec as `user` may see it: break prices, the price per pallet, charge prices and quoted price history blanked
- * without `prices.view`, break costs and markups without `costs.view`, the contact's name without
- * `contacts.view`.
+ * A spec as `user` may see it: break prices, the price per pallet, charge prices and quoted
+ * price history blanked without `prices.view`, break costs without `costs.view`, markups without
+ * that or `margins.view`, the contact's name without `contacts.view`.
  */
 export const redactSpec = (user: StaffUser, spec: SpecDetail): SpecDetail => {
   const prices = user.can("prices.view");
   const costs = user.can("costs.view");
+  // What a price makes over its cost: reps see that, not the cost itself.
+  const markups = costs || user.can("margins.view");
   const contacts = seesContacts(user);
   if (prices && costs && contacts) return spec;
   return new SpecDetail({
@@ -29,7 +31,7 @@ export const redactSpec = (user: StaffUser, spec: SpecDetail): SpecDetail => {
         new SpecQtyBreak({
           ...b,
           totalCostPer1000: costs ? b.totalCostPer1000 : null,
-          markupPct: costs ? b.markupPct : null,
+          markupPct: markups ? b.markupPct : null,
           priceEach: prices ? b.priceEach : null,
           minOrderValue: prices ? b.minOrderValue : null,
         }),

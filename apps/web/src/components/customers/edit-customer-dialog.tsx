@@ -40,14 +40,18 @@ import {
   WideFormHeader,
 } from "@/components/wide-form";
 import { useAccess } from "@/lib/access";
+import { staffDirectoryAtom } from "@/rpc/access";
 import { queryIf } from "@/rpc/allowed";
 import {
+  crmTasksKey,
   customerKeys,
   customersListKey,
+  customerTasksAtom,
   itemPrefixSuggestionAtom,
   repCodesAtom,
   updateCustomerMutation,
 } from "@/rpc/customers";
+import { quotesKey } from "@/rpc/quotes";
 import {
   COUNTRY_OPTIONS,
   exportTaxHint,
@@ -65,6 +69,7 @@ import {
   pipelineStageOptions,
 } from "./customer-meta";
 import { restrictionLabels, restrictions } from "./delivery-address-dialog";
+import { followUpsToMove, MoveFollowUps } from "./move-follow-ups";
 import {
   STANDING_INSTRUCTIONS_HINT,
   STANDING_INSTRUCTIONS_PLACEHOLDER,
@@ -276,6 +281,23 @@ function EditCustomerFields({
   );
   const zones = useAccountCodeOptions("zone", customer.zoneCode, "No zone");
   const [formError, setFormError] = useState<string | null>(null);
+  const tasks = AsyncResult.getOrElse(
+    useAtomValue(queryIf(canCall("pageCrmTasks"), () => customerTasksAtom(customer.code))),
+    () => null,
+  );
+  const staff = AsyncResult.getOrElse(
+    useAtomValue(queryIf(canCall("listStaffDirectory"), () => staffDirectoryAtom)),
+    () => null,
+  );
+  const [moveFollowUps, setMoveFollowUps] = useState(true);
+  /** The open follow-ups that would go to `repCode`, as chosen in the form. */
+  const movingTo = (repCode: string) =>
+    followUpsToMove({
+      tasks: tasks ?? [],
+      staff: staff ?? [],
+      oldRep: customer.repCode,
+      newRep: repCode === NO_REP ? null : repCode,
+    });
 
   /**
    * The account as the form opened. A colleague's save reaches `customer` while the form is
@@ -394,11 +416,21 @@ function EditCustomerFields({
           differs(key) || together.some((group) => group.includes(key) && group.some(differs)),
       );
       if (changed.length === 0) return onDone();
-      const payload = decodeInput({ code: customer.code, ...Object.fromEntries(changed) });
+      const moving = movingTo(value.repCode);
+      const move = differs("repCode") && moveFollowUps && moving.to !== null && moving.count > 0;
+      const payload = decodeInput({
+        code: customer.code,
+        ...Object.fromEntries(changed),
+        ...(move ? { moveFollowUps: true } : {}),
+      });
       const keys = customerKeys(customer.code);
       const exit = await updateCustomer({
         payload,
-        reactivityKeys: [keys.record, customersListKey],
+        reactivityKeys: [
+          keys.record,
+          customersListKey,
+          ...(move ? [keys.tasks, crmTasksKey, quotesKey] : []),
+        ],
       });
       if (exit._tag === "Success") {
         toast.success("Customer saved");
@@ -458,6 +490,17 @@ function EditCustomerFields({
                   />
                 )}
               </form.AppField>
+              <form.Subscribe selector={(state) => state.values.repCode}>
+                {(repCode) => (
+                  <div className="order-last col-span-full empty:hidden">
+                    <MoveFollowUps
+                      {...movingTo(repCode)}
+                      checked={moveFollowUps}
+                      onChange={setMoveFollowUps}
+                    />
+                  </div>
+                )}
+              </form.Subscribe>
               <form.AppField name="altCode">
                 {(f) => <f.TextField label="Alternate code" />}
               </form.AppField>

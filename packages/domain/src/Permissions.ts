@@ -39,6 +39,7 @@ export const PERMISSIONS = [
   "prices.view",
   "prices.edit",
   "costs.view",
+  "margins.view",
   "contacts.view",
   "quotes.approve",
   "users.manage",
@@ -79,7 +80,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "setup.edit": "Edit setup tables",
   "prices.view": "See selling prices",
   "prices.edit": "Change customer prices and price increases",
-  "costs.view": "See costs, margins and supplier prices",
+  "costs.view": "See costs and supplier prices",
+  "margins.view": "See the profit margins on quotes and items",
   "contacts.view": "See customer addresses, phone numbers, emails, contacts, terms and credit",
   "quotes.approve": "Approve or reject quotes",
   "users.manage": "Manage users and roles",
@@ -113,7 +115,7 @@ export type Role = typeof Role.Type;
  * credit standing. Every role but Shop floor holds it.
  */
 const views: ReadonlyArray<Permission> = PERMISSIONS.filter((p) => p.endsWith(".view")).filter(
-  (p) => p !== "prices.view" && p !== "costs.view",
+  (p) => p !== "prices.view" && p !== "costs.view" && p !== "margins.view",
 );
 
 const all = (...except: ReadonlyArray<Permission>) =>
@@ -138,8 +140,15 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
   },
   sales: {
     label: "Sales / CSR",
-    description: "Customers, CRM, items, quotes and orders. Sees selling prices.",
-    permissions: [...views, "sales.edit", "estimating.edit", "orders.edit", "prices.view"],
+    description: "Customers, CRM, items, quotes and orders. Sees selling prices and margins.",
+    permissions: [
+      ...views,
+      "sales.edit",
+      "estimating.edit",
+      "orders.edit",
+      "prices.view",
+      "margins.view",
+    ],
   },
   estimating: {
     label: "Quoting",
@@ -150,6 +159,7 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
       "prices.view",
       "prices.edit",
       "costs.view",
+      "margins.view",
       "quotes.approve",
     ],
   },
@@ -199,6 +209,7 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
       "credit.override",
       "prices.view",
       "costs.view",
+      "margins.view",
     ],
   },
   readonly: {

@@ -92,6 +92,8 @@ const customer = (code: string) => ({
   cashAccount: false,
   houseAccount: false,
   inactive: false,
+  lastContactOn: null,
+  nextFollowUpOn: null,
   createdAt: "2033-01-01T00:00:00.000Z",
 });
 

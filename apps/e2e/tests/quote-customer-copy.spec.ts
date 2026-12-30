@@ -102,6 +102,33 @@ test("the customer's copy carries bill to, ship to, refs, and the chosen breaks 
   expect(text).not.toMatch(/cost|margin/i);
 });
 
+test("downloading a draft asks if it went to the customer, and marks it sent", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  await page.goto(`/quotes/${quote.quoteNo}/print`);
+  const link = page.getByRole("link", { name: "Download PDF" });
+  await expect(link).toBeVisible({ timeout: 30_000 });
+  await link.click();
+  const ask = page.getByRole("dialog", {
+    name: `Did quote ${quote.reference} go to the customer?`,
+  });
+  // Handed over: a name will do, no email address.
+  await ask.getByRole("combobox", { name: "How" }).click();
+  await page.getByRole("option", { name: "In person" }).click();
+  await ask.getByRole("textbox", { name: /^Sent to/ }).fill("ZZ Pat Buyer");
+  await ask.getByRole("button", { name: "Mark sent" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Mark sent" })).toHaveCount(0);
+
+  await page.goto(`/quotes/${quote.quoteNo}?tab=history`);
+  const log = page.getByRole("list", { name: "Sent log" });
+  await expect(log).toContainText("ZZ Pat Buyer");
+  await expect(log).toContainText("In person");
+});
+
 test("the copy's Printed column agrees with the description, and the size prints once", async ({
   page,
   request,

@@ -21,6 +21,7 @@ import {
   QuoteFollowUps,
   QuoteListSummary,
   type QuoteNoteBlock,
+  QuoteSendMethod,
   QuoteSizeMatch,
   type QuoteSort,
   type QuoteStatus,
@@ -77,6 +78,7 @@ import { afterCommit, holdAfterCommit } from "../shared/afterCommit.ts";
 import { ItemNumbers, References, Sequences } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
+import { accountRepEmail } from "../shared/reps.ts";
 import { decodeJsonPriceHistory, lastPricedOf, priceHistoryJson } from "../specs/priceHistory.ts";
 import { ApprovalNotices } from "./ApprovalNotices.ts";
 import {
@@ -138,6 +140,7 @@ const QuoteSummaryRowFields = {
   quoteType: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
+  repCode: Schema.NullOr(Schema.String),
   title: Schema.String,
   yourRef: Schema.String,
   description: Schema.String,
@@ -215,6 +218,8 @@ const QuoteRowSchema = Schema.Struct({
   newDieNeeded: Schema.Boolean,
   newPlateNeeded: Schema.Boolean,
   newPlateColours: Schema.Array(Schema.String),
+  authorRepCode: Schema.NullOr(Schema.String),
+  authorPhone: Schema.String,
   updatedBy: Schema.NullOr(Schema.String),
   familyId: Schema.NullOr(Schema.Int),
   requoteOf: Schema.NullOr(Schema.String),
@@ -278,6 +283,7 @@ const VERSIONS_JSON = jsonRows(
 );
 const SendRow = Schema.Struct({
   id: Schema.Int,
+  method: QuoteSendMethod,
   recipients: Schema.Array(Schema.String),
   note: Schema.String,
   prices: Schema.Unknown,
@@ -287,7 +293,7 @@ const SendRow = Schema.Struct({
 const decodeJsonSends = decodeJsonRows(SendRow);
 /** Every time quote `q` was sent, as a JSON column. */
 const SENDS_JSON = jsonRows(
-  `SELECT qs.id, qs.recipients, qs.note, qs.prices, qs.sent_at AS "sentAt",
+  `SELECT qs.id, qs.method, qs.recipients, qs.note, qs.prices, qs.sent_at AS "sentAt",
           su.name AS "sentByName"
    FROM quote_sends qs LEFT JOIN auth_user su ON su.id = qs.sent_by
    WHERE qs.quote_id = q.id`,
@@ -328,6 +334,14 @@ const MAX_SUBJECT = 255;
 const MAX_BODY = 100_000;
 /** The most addresses one email of a quote goes to. */
 const MAX_RECIPIENTS = 50;
+
+/** What the history and the contact log say of each way a quote is sent. */
+const SENT_HOW: Record<QuoteSendMethod, string> = {
+  email: "by email",
+  in_person: "in person",
+  phone: "by phone",
+  other: "another way",
+};
 
 const decodeReferences = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ reference: Schema.String })),
@@ -414,7 +428,7 @@ const isStaffEmail = Schema.is(StaffEmail);
 const QUOTE_SUMMARY_SELECT = `
   q.id, q.quote_no AS "quoteNo", q.item_no AS "itemNo", q.item_version AS "itemVersion", q.reference,
   q.quote_type AS "quoteType",
-  q.customer_code AS "customerCode", c.name AS "customerName",
+  q.customer_code AS "customerCode", c.name AS "customerName", c.rep_code AS "repCode",
   q.title, q.your_ref AS "yourRef", q.description, q.quote_date::text AS "quoteDate",
   (q.quote_date + q.valid_days)::text AS "validUntil", q.status,
   q.approval_status AS "approvalStatus",
@@ -443,6 +457,7 @@ const QUOTE_SELECT = `
   q.internal_notes AS "internalNotes", q.notes_doc AS "notesDoc", q.spec_id AS "specId",
   q.new_die_needed AS "newDieNeeded", q.new_plate_needed AS "newPlateNeeded",
   q.new_plate_colours AS "newPlateColours",
+  ap.rep_code AS "authorRepCode", coalesce(ar.attributes->>'phone', '') AS "authorPhone",
   q.updated_by AS "updatedBy", q.family_id AS "familyId",
   (SELECT r.reference FROM quotes r WHERE r.id = q.requote_of_id) AS "requoteOf",
   q.our_ref AS "ourRef", q.join_type AS join, q.printed,
@@ -460,6 +475,10 @@ const QUOTE_FROM = `
   LEFT JOIN auth_user cu ON cu.id = q.created_by
   LEFT JOIN auth_user pu ON pu.id = coalesce(q.priced_by, q.created_by)
   LEFT JOIN reference_codes lr ON lr.kind = 'lost_reason' AND lr.code = q.lost_reason_code`;
+/** With the rep the author is, for the customer's copy. */
+const QUOTE_ROW_FROM = `${QUOTE_FROM}
+  LEFT JOIN staff_preferences ap ON ap.user_id = q.created_by
+  LEFT JOIN reference_codes ar ON ar.kind = 'rep' AND ar.code = ap.rep_code`;
 
 /** The price a closed row of the list shows: the one at the smallest quantity. */
 const MIN_BREAK_JOIN = `
@@ -793,7 +812,7 @@ export class QuoteRepo extends Context.Service<
       readonly limit?: number;
       readonly offset?: number;
     }) => Effect.Effect<ReadonlyArray<QuoteSizeMatch>>;
-    /** The customers and authors of every quote on file, for the list's filters. */
+    /** The customers, their reps and the authors of every quote on file, for the list's filters. */
     readonly filterOptions: () => Effect.Effect<QuoteFilterOptions>;
     /** Pipeline and lost-by-reason totals for every quote the filter matches. */
     readonly summarize: (
@@ -836,9 +855,10 @@ export class QuoteRepo extends Context.Service<
       keepRates?: boolean,
     ) => Effect.Effect<Quote, NotFound | UnknownReference, CurrentUser>;
     readonly remove: (quoteNo: number) => Effect.Effect<void, NotFound | InvalidState, CurrentUser>;
-    /** Logs a send (and marks a draft sent): recipients, note and the prices as sent. */
+    /** Logs a send (and marks a draft sent): how, who to, a note and the prices as sent. */
     readonly send: (input: {
       readonly quoteNo: number;
+      readonly method?: QuoteSendMethod;
       readonly recipients: ReadonlyArray<string>;
       readonly note?: string;
     }) => Effect.Effect<Quote, NotFound | InvalidState | ValidationFailed, CurrentUser>;
@@ -870,6 +890,7 @@ export class QuoteRepo extends Context.Service<
       readonly prices: RequotePrices;
       readonly keepRates?: boolean;
     }) => Effect.Effect<Quote, NotFound | InvalidState, CurrentUser>;
+    /** Marking a draft sent logs a send too, as `send` does, with nobody named. */
     readonly setStatus: (input: {
       readonly quoteNo: number;
       readonly status: QuoteStatus;
@@ -937,6 +958,7 @@ export class QuoteRepo extends Context.Service<
       const select = sql.literal(QUOTE_SELECT);
       const summarySelect = sql.literal(QUOTE_SUMMARY_SELECT);
       const from = sql.literal(QUOTE_FROM);
+      const rowFrom = sql.literal(QUOTE_ROW_FROM);
 
       const rulesNow = readApprovalRules(sql);
       const TOP_TOTAL = topTotalSql(sql);
@@ -970,6 +992,7 @@ export class QuoteRepo extends Context.Service<
           quoteType: row.quoteType,
           customerCode: row.customerCode,
           customerName: row.customerName,
+          repCode: row.repCode,
           title: row.title,
           yourRef: row.yourRef,
           description: row.description,
@@ -999,7 +1022,7 @@ export class QuoteRepo extends Context.Service<
 
       const findRow = Effect.fn("QuoteRepo.findRow")(function* (quoteNo: number, lock = false) {
         const [row] = yield* sql`
-          SELECT ${select} FROM ${from} WHERE q.quote_no = ${quoteNo}
+          SELECT ${select} FROM ${rowFrom} WHERE q.quote_no = ${quoteNo}
           ${lock ? sql`FOR UPDATE OF q` : sql``}
         `.pipe(Effect.flatMap(decodeQuoteRows), Effect.orDie);
         if (!row) return yield* new NotFound({ entity: "Quote", key: String(quoteNo) });
@@ -1040,7 +1063,7 @@ export class QuoteRepo extends Context.Service<
                  ${sql.literal(EMAILS_JSON)} AS emails,
                  ${sql.literal(NEXT_FOLLOW_UP_JSON)} AS "nextFollowUp",
                  ${sql.literal(priceHistoryJson("q.id"))} AS "priceHistory"
-          FROM ${from} WHERE q.quote_no = ${quoteNo}
+          FROM ${rowFrom} WHERE q.quote_no = ${quoteNo}
         `.pipe(Effect.orDie);
         if (!found) return yield* new NotFound({ entity: "Quote", key: String(quoteNo) });
         const [row] = yield* decodeQuoteRows([found]).pipe(Effect.orDie);
@@ -1061,6 +1084,16 @@ export class QuoteRepo extends Context.Service<
             : yield* increaseSince(row!.customerCode, row!.quoteDate);
         return yield* decodeQuote({
           ...summary,
+          // An imported quote nobody has taken on has no one to name.
+          author:
+            row!.createdBy === null || row!.createdBy === IMPORT_USER.id
+              ? null
+              : {
+                  name: row!.createdByName ?? "",
+                  email: row!.createdByEmail ?? "",
+                  repCode: row!.authorRepCode,
+                  phone: row!.authorPhone,
+                },
           contactId: row!.contactId,
           validDays: row!.validDays,
           lostNote: row!.lostNote,
@@ -1130,6 +1163,10 @@ export class QuoteRepo extends Context.Service<
             : sql`true`,
           filter.from === undefined ? sql`true` : sql`q.quote_date >= ${filter.from}::date`,
           filter.to === undefined ? sql`true` : sql`q.quote_date <= ${filter.to}::date`,
+          filter.expired
+            ? sql`q.status IN ('draft', 'sent')
+                  AND q.quote_date + q.valid_days < ${businessDate()}::date`
+            : sql`true`,
           filter.lostReasonCode === undefined
             ? sql`true`
             : sql`q.status = 'lost' AND q.lost_reason_code = ${filter.lostReasonCode}`,
@@ -1238,7 +1275,7 @@ export class QuoteRepo extends Context.Service<
 
       const page = Effect.fn("QuoteRepo.page")(function* (input: PageQuotesInput) {
         const user = yield* CurrentUser;
-        const { statuses, approvals, quoteTypes, customerCodes, authors, sort } = input;
+        const { statuses, approvals, quoteTypes, customerCodes, repCodes, authors, sort } = input;
         // Today's approval rules first, when which quotes are listed or their order turns on them.
         const rules =
           input.awaitingMyApproval ||
@@ -1273,6 +1310,7 @@ export class QuoteRepo extends Context.Service<
               oneOf("q.status", statuses),
               oneOf("q.quote_type", quoteTypes),
               oneOf("coalesce(q.customer_code, '')", customerCodes),
+              oneOf("coalesce(c.rep_code, '')", repCodes),
               oneOf("coalesce(q.created_by, '')", authors),
               approvals?.length
                 ? sql`CASE WHEN q.approval_status = 'none' AND ${needs} THEN 'needs'
@@ -1309,6 +1347,16 @@ export class QuoteRepo extends Context.Service<
                 "x.name, x.code",
               ),
             )} AS customers,
+            ${sql.literal(
+              jsonRows(
+                `SELECT r.rep_code AS code, coalesce(nullif(rc.description, ''), r.rep_code) AS name
+                 FROM (SELECT DISTINCT c.rep_code FROM customers c
+                       WHERE c.rep_code IS NOT NULL
+                         AND EXISTS (SELECT 1 FROM quotes q WHERE q.customer_code = c.code)) r
+                 LEFT JOIN reference_codes rc ON rc.kind = 'rep' AND rc.code = r.rep_code`,
+                "x.name, x.code",
+              ),
+            )} AS reps,
             ${sql.literal(
               jsonRows(
                 `SELECT u.id, coalesce(nullif(u.name, ''), u.email) AS name FROM auth_user u
@@ -1418,9 +1466,9 @@ export class QuoteRepo extends Context.Service<
       // -- Follow-ups (go-live questionnaire S4; docs/quoting.md, "CRM") -------------------
 
       /**
-       * Raises the follow-up CRM tasks for a quote just sent, assigned to its author (else the
-       * sender): the first due `followUpDays` working days on, the second `secondFollowUpDays`
-       * (either 0 raises none). Open follow-ups on any version of the quote move to this one
+       * Raises the follow-up CRM tasks for a quote just sent, assigned to the member of staff
+       * who is the customer's rep (else the quote's author, else the sender): the first due
+       * `followUpDays` working days on, the second `secondFollowUpDays` (either 0 raises none). Open follow-ups on any version of the quote move to this one
        * instead, so a resend or a requote never adds more.
        */
       const raiseFollowUp = Effect.fn("QuoteRepo.raiseFollowUp")(function* (row: QuoteRow) {
@@ -1467,7 +1515,9 @@ export class QuoteRepo extends Context.Service<
         const user = yield* CurrentUser;
         const author = row.createdByEmail?.trim().toLowerCase() ?? "";
         const sender = user.email.trim().toLowerCase();
-        const assignedTo = isStaffEmail(author) ? author : isStaffEmail(sender) ? sender : null;
+        const rep = yield* accountRepEmail(sql, row.customerCode, author);
+        const assignedTo =
+          rep ?? (isStaffEmail(author) ? author : isStaffEmail(sender) ? sender : null);
         const about = `quote ${row.reference}${row.title ? `: ${row.title}` : ""}`;
         const raised: Array<number> = [];
         for (const [round, days] of rounds) {
@@ -1488,7 +1538,7 @@ export class QuoteRepo extends Context.Service<
           `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
           raised.push(...ids.map((r) => r.id));
         }
-        // A quote sent for someone else tells them of the first follow-up; the second is
+        // A quote sent for someone else's account tells them of the first follow-up; the second is
         // reminded when it falls due.
         yield* notices.assigned(raised.slice(0, 1));
       });
@@ -2196,16 +2246,20 @@ export class QuoteRepo extends Context.Service<
         );
       });
 
-      /** The addresses as typed, trimmed and without repeats; one that isn't an email refuses. */
+      /**
+       * Who a quote went to as typed, trimmed and without repeats. An address that isn't an
+       * email refuses; `names` lets a name through (a contact it was handed to).
+       */
       const cleanRecipients = Effect.fn("QuoteRepo.cleanRecipients")(function* (
         raw: ReadonlyArray<string>,
+        names = false,
       ) {
         const seen = new Set<string>();
         const recipients: Array<string> = [];
         for (const typed of raw) {
           const r = typed.trim();
           if (r === "" || seen.has(r.toLowerCase())) continue;
-          if (!EMAIL.test(r)) {
+          if (!EMAIL.test(r) && !(names && !r.includes("@"))) {
             return yield* new ValidationFailed({ message: `Not an email address: ${r}` });
           }
           seen.add(r.toLowerCase());
@@ -2215,16 +2269,23 @@ export class QuoteRepo extends Context.Service<
       });
 
       /**
-       * Logs a send of the quote (and marks a draft sent), after every check a send makes, in
-       * the caller's transaction. Returns the quote's id and the `quote_sends` row.
+       * The one way a quote is sent, however it went: after every check a send makes, marks a
+       * draft sent, raises its follow-ups, logs the send with its prices, adds the customer's
+       * contact log entry and moves a lead or prospect to Quoted, in the caller's transaction.
+       * Returns the quote's id and the `quote_sends` row.
        */
       const recordSend = (input: {
         readonly quoteNo: number;
+        readonly method: QuoteSendMethod;
         readonly recipients: ReadonlyArray<string>;
         readonly note: string;
       }) => {
-        const { recipients, note } = input;
-        const said = [recipients.length > 0 ? `To ${recipients.join(", ")}` : "", note]
+        const { recipients, note, method } = input;
+        const to = recipients.length > 0 ? `to ${recipients.join(", ")}` : "";
+        // Email goes without saying; a send marked without saying how says nothing.
+        const how = method === "in_person" || method === "phone" ? SENT_HOW[method] : "";
+        const way = [how, to].filter(Boolean).join(" ");
+        const said = [way && `${way[0]!.toUpperCase()}${way.slice(1)}`, note]
           .filter(Boolean)
           .join(": ");
         return Effect.gen(function* () {
@@ -2247,7 +2308,7 @@ export class QuoteRepo extends Context.Service<
             });
           }
           if (row.status === "draft") {
-            yield* setStatus({ quoteNo: input.quoteNo, status: "sent", note: said }).pipe(
+            yield* changeStatus({ quoteNo: input.quoteNo, status: "sent", note: said }).pipe(
               Effect.catchTag("UnknownReference", (e) => Effect.die(e)),
             );
           } else {
@@ -2262,6 +2323,7 @@ export class QuoteRepo extends Context.Service<
           const [inserted] = yield* sql<{ readonly id: number }>`
               INSERT INTO quote_sends ${sql.insert({
                 quote_id: row.id,
+                method,
                 recipients,
                 note,
                 prices: JSON.stringify(sent.map(sentPrice)),
@@ -2269,18 +2331,75 @@ export class QuoteRepo extends Context.Service<
               })}
               RETURNING id
             `.pipe(Effect.orDie);
+          if (row.customerCode !== null) {
+            yield* logContact(row, row.customerCode, { method, recipients, note });
+            if (row.status === "draft") yield* moveToQuoted(row.customerCode);
+          }
           return { quoteId: row.id, sendId: inserted!.id, reference: row.reference };
         });
       };
 
+      /** The send in the customer's contact log. Email addresses stay in the sent log. */
+      const logContact = (
+        row: QuoteRow,
+        customerCode: string,
+        sent: {
+          readonly method: QuoteSendMethod;
+          readonly recipients: ReadonlyArray<string>;
+          readonly note: string;
+        },
+      ) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const names = sent.recipients.filter((r) => !r.includes("@"));
+          const what = [
+            `Quote ${row.reference}${row.title ? ` (${row.title})` : ""} sent`,
+            sent.method === "other" ? "" : SENT_HOW[sent.method],
+            names.length > 0 ? `to ${names.join(", ")}` : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
+          const contactId =
+            row.contactId !== null && (yield* contactBelongs(row.contactId, customerCode))
+              ? row.contactId
+              : null;
+          yield* sql`
+            INSERT INTO customer_activities ${sql.insert({
+              customer_code: customerCode,
+              occurred_on: businessDate(),
+              contact_id: contactId,
+              notes: [what, sent.note].filter(Boolean).join(": "),
+              created_by: user.id,
+            })}
+          `.pipe(Effect.orDie);
+        });
+
+      /**
+       * A lead or prospect still at the start of the pipeline is Quoted once a quote goes out.
+       * A stage further on, or one that ended (Not a fit, Lost), stays as staff set it.
+       */
+      const moveToQuoted = (customerCode: string) =>
+        sql`
+          UPDATE customers SET pipeline_stage = 'quoted', updated_at = now()
+          WHERE code = ${customerCode}
+            AND (pipeline_stage IN ('lead', 'qualified')
+                 OR (pipeline_stage IS NULL AND account_type = 'prospect'))
+        `.pipe(Effect.orDie);
+
       const send = Effect.fn("QuoteRepo.send")(function* (input: {
         readonly quoteNo: number;
+        readonly method?: QuoteSendMethod;
         readonly recipients: ReadonlyArray<string>;
         readonly note?: string;
       }) {
-        const recipients = yield* cleanRecipients(input.recipients);
+        const recipients = yield* cleanRecipients(input.recipients, true);
         yield* transaction(
-          recordSend({ quoteNo: input.quoteNo, recipients, note: input.note?.trim() ?? "" }),
+          recordSend({
+            quoteNo: input.quoteNo,
+            method: input.method ?? (recipients.length > 0 ? "email" : "other"),
+            recipients,
+            note: input.note?.trim() ?? "",
+          }),
         );
         return yield* get(input.quoteNo);
       });
@@ -2374,7 +2493,7 @@ export class QuoteRepo extends Context.Service<
         const emailId = yield* transaction(
           Effect.gen(function* () {
             const [{ quoteId, sendId, reference }, jobs] = yield* holdAfterCommit(
-              recordSend({ quoteNo: input.quoteNo, recipients, note }),
+              recordSend({ quoteNo: input.quoteNo, method: "email", recipients, note }),
             );
             const result: MailResult = yield* mailer.send({
               to: recipients,
@@ -2572,6 +2691,29 @@ export class QuoteRepo extends Context.Service<
         readonly lostReasonCode?: string;
         readonly note?: string;
       }) {
+        if (input.status !== "sent") {
+          yield* changeStatus(input);
+          return yield* get(input.quoteNo);
+        }
+        const note = input.note?.trim() ?? "";
+        yield* transaction(
+          Effect.gen(function* () {
+            const { row } = yield* lock(input.quoteNo);
+            // Only a draft is marked sent: anything else is refused as any other change is.
+            if (row.status !== "draft") return yield* changeStatus({ ...input, note });
+            yield* recordSend({ quoteNo: input.quoteNo, method: "other", recipients: [], note });
+          }),
+        );
+        return yield* get(input.quoteNo);
+      });
+
+      /** The change of status itself, with its checks, history and follow-ups. */
+      const changeStatus = Effect.fn("QuoteRepo.changeStatus")(function* (input: {
+        readonly quoteNo: number;
+        readonly status: QuoteStatus;
+        readonly lostReasonCode?: string;
+        readonly note?: string;
+      }) {
         yield* transaction(
           Effect.gen(function* () {
             const user = yield* CurrentUser;
@@ -2679,7 +2821,6 @@ export class QuoteRepo extends Context.Service<
             }
           }),
         );
-        return yield* get(input.quoteNo);
       });
 
       const submit = Effect.fn("QuoteRepo.submit")(function* (
@@ -2809,7 +2950,7 @@ export class QuoteRepo extends Context.Service<
           Effect.gen(function* () {
             const rules = yield* rulesNow;
             const rows = yield* sql`
-              SELECT ${select} FROM ${from}
+              SELECT ${select} FROM ${rowFrom}
               WHERE q.approval_status = 'submitted' AND q.status IN ('draft', 'sent')
                 AND NOT ${needsApprovalSql(rules)}
               ORDER BY q.id

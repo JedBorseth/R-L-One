@@ -84,7 +84,8 @@ How a line counts:
 
 ## Quote follow-ups
 
-Marking a quote sent raises two CRM follow-ups for its author: one 5 working days later and a
+Marking a quote sent raises two CRM follow-ups, for the account's rep when they are linked to a
+member of staff, else for the quote's author: one 5 working days later and a
 second 10 working days later (the days are in the quoting settings;
 [Send a quote](../estimating/send-a-quote.md)). Once one falls due it shows here, under
 **First follow-up: 5 working days after sending** or **Second follow-up: 10 working days after

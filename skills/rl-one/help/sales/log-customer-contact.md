@@ -30,6 +30,8 @@ Sales → Customers → the account → **Contact log** tab → **Log activity**
 
 ## Good to know
 
+- Sending a quote, or marking one sent, logs itself here: which quote, how it went and to whom
+  (a name, never an email address).
 - The log lists each entry's date, contact, outcome, notes and who logged it, newest first.
 - A follow-up raised here appears on the account's **CRM tasks** tab and on the
   [CRM tasks](crm-tasks.md) screen.

@@ -7,14 +7,15 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
 
 # Who sees prices, costs and contact details
 
-Three kinds of information are hidden from people who don't need them. Where you can't see
+Some information is hidden from people who don't need them. Where you can't see
 them, the field is blank or left out, everywhere: screens, lists, CSV exports, History,
 printed documents and Claude.
 
 | | Admin | Manager | Sales | Quoting | Production | Shop floor | Purchasing | Accounts | Read-only | Driver |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Selling prices | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | |
-| Costs, margins, supplier prices | ✓ | ✓ | | ✓ | | | ✓ | ✓ | | |
+| Margins on quotes and items | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | |
+| Costs, supplier prices | ✓ | ✓ | | ✓ | | | ✓ | ✓ | | |
 | Customer contact details | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | own trips |
 
 ## Selling prices
@@ -23,9 +24,16 @@ Quote prices, order line prices, customer price lists, invoices and sales figure
 dashboard. Without it, the **Customer prices** and **Price increases** screens aren't in your
 sidebar and money on the dashboard is left out.
 
+## Margins
+
+The profit margin on each price of a quote, the minimum margin flags on the quotes list, and the
+markup on an item's price breaks. Sales / CSR see these without the costs behind them. Purchasing
+sees an item's markup, with its costs. Margins on a customer's deliver-to prices show the cost
+beside them, so those need costs.
+
 ## Costs
 
-Board and material costs, margins, supplier prices, job costing, stock values. Without it,
+Board and material costs, supplier prices, job costing, stock values. Without it,
 screens such as **Recost items**, **Board to order**, **Supplier invoices**, **Board prices**
 and the valuation reports aren't in your sidebar.
 

@@ -224,7 +224,8 @@ On the right, always in view. One row per quantity:
   approval and for converting, but not on the customer's copy or in the sent log.
 - **Quantity**: type over it, **Add** one, or **×** to remove one. Some types can price by total
   square feet instead (**Sq ft**).
-- **Cost** and **Margin** need `costs.view`. **Margin** and **Price each** are two ways to set the
+- **Cost** needs `costs.view` and **Margin** `margins.view`: Sales / CSR see margins, not costs.
+  **Margin** and **Price each** are two ways to set the
   same thing:
   - type a margin and the price follows. It is the quantity's gross profit, from 0 to 95%.
   - type a price and the margin follows. The calculated price shows under it; the arrow beside it
@@ -316,7 +317,8 @@ kept their rates follows the quoting settings until you type one.
 
 ## Good to know
 
-- Prices need `prices.view`; costs, margins and Board prices also need `costs.view`.
+- Prices need `prices.view`; margins also need `margins.view`, and costs and Board prices
+  `costs.view`.
 - A price book's $0 is read as no price: Auto never picks a $0 grade, white top or upgrade, and
   an upgrade listed only at $0 (or with no price) can't be priced. An upgrade a book sells both
   per MSF and per 1000 lineal feet is costed per MSF.

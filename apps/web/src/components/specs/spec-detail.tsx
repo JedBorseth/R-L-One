@@ -382,8 +382,8 @@ function None({ children = "—" }: { readonly children?: ReactNode }) {
 }
 
 /**
- * Quantity-break price list. Cost and markup show only with `costs.view`, the price only with
- * `prices.view` (the server sends them null otherwise).
+ * Quantity-break price list. Cost shows only with `costs.view`, the markup with that or
+ * `margins.view`, the price only with `prices.view` (the server sends them null otherwise).
  */
 export function QtyBreaks({
   breaks,
@@ -394,6 +394,7 @@ export function QtyBreaks({
 }) {
   const { can } = useAccess();
   const showCosts = can("costs.view");
+  const showMarkup = showCosts || can("margins.view");
   const showPrices = can("prices.view");
   if (breaks.length === 0) return <SectionEmpty>No prices set yet.</SectionEmpty>;
   return (
@@ -403,7 +404,7 @@ export function QtyBreaks({
           <tr>
             <th className="h-8 px-3 text-left font-medium">Quantity</th>
             {showCosts && <th className="h-8 px-3 text-right font-medium">Cost / 1,000</th>}
-            {showCosts && <th className="h-8 px-3 text-right font-medium">Markup</th>}
+            {showMarkup && <th className="h-8 px-3 text-right font-medium">Markup</th>}
             {showPrices && (
               <th className="h-8 px-3 text-right font-medium">
                 Price {priceUnitCode === "THO" ? "/ 1,000" : "each"}
@@ -421,7 +422,7 @@ export function QtyBreaks({
                   {b.totalCostPer1000 !== null ? formatMoney(b.totalCostPer1000) : "—"}
                 </td>
               )}
-              {showCosts && (
+              {showMarkup && (
                 <td className="text-muted-foreground h-9 px-3 text-right">
                   {b.markupPct !== null ? `${formatNumber(b.markupPct)}%` : "—"}
                 </td>

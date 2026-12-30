@@ -56,6 +56,7 @@ export type PdfQuote = Pick<
   | "fxUSDCAD"
   | "usdSell"
   | "contactId"
+  | "author"
 >;
 
 /** A quote with what its engine says about it: `describeQuote(quote, ctx)` (quote-copy.ts). */
@@ -148,6 +149,8 @@ export interface QuotePdfData {
     readonly mono?: "regular" | "medium";
   }>;
   readonly rep: { readonly name: string; readonly lines: ReadonlyArray<string> } | null;
+  /** Who prepared the quote; null when nobody is on file, or they are the rep above. */
+  readonly preparedBy: { readonly name: string; readonly lines: ReadonlyArray<string> } | null;
   readonly note: string;
   readonly columns: { readonly delivered: boolean; readonly usd: boolean };
   readonly items: ReadonlyArray<PdfItem>;
@@ -268,11 +271,12 @@ export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
     ? [company.phone && `Phone ${company.phone}`, company.email].filter(Boolean)
     : [];
 
-  const repLines = input.rep
-    ? [input.rep.phone, input.rep.email].filter(
-        (v): v is string => typeof v === "string" && v.trim() !== "",
-      )
-    : [];
+  const filled = (values: ReadonlyArray<string | null>) =>
+    values.filter((v): v is string => v !== null && v.trim() !== "");
+  const repLines = input.rep ? filled([input.rep.phone, input.rep.email]) : [];
+  const { author } = first;
+  // The rep who quotes their own account is named once, as the contact.
+  const isRep = author !== null && author.repCode !== null && author.repCode === customer?.repCode;
 
   const terms = termsHeading(settings.terms);
   const extra = quoteTermsExtra({
@@ -337,6 +341,13 @@ export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
       customer?.repCode == null
         ? null
         : { name: input.rep?.description || customer.repCode, lines: repLines },
+    preparedBy:
+      author === null || isRep || (author.name.trim() === "" && author.email.trim() === "")
+        ? null
+        : {
+            name: author.name.trim() || author.email,
+            lines: filled([author.phone, author.name.trim() === "" ? null : author.email]),
+          },
     note,
     columns: { delivered: anyDelivered, usd: showUsd },
     items: items.map((item, i) => {

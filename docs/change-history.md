@@ -73,8 +73,10 @@ values show to the staff its record's page shows them to. `HISTORY_FIELDS`
 | --- | --- |
 | `open` | nothing more |
 | `price` | `prices.view`: selling prices and values |
-| `cost` | `costs.view`: costs, markups, and supplier and purchase order prices |
-| `margin` | both: margins, and a quote's results |
+| `cost` | `costs.view`: costs, and supplier and purchase order prices |
+| `markup` | `costs.view` or `margins.view`: an item's markups |
+| `margin` | `prices.view` and `margins.view`: a quote's margins |
+| `costing` | `prices.view`, `costs.view` and `margins.view`: a quote's results |
 | `workings` | seeing a quote's workings (`seesQuoteWorkings`): its inputs and buying exchange rate |
 | `contact` | `contacts.view`: addresses, phone numbers, emails, contact people, credit standing |
 | `never` | shown to nobody: storage keys and digests |

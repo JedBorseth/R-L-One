@@ -6,9 +6,9 @@ import { IncreaseSince } from "./LastOrder.ts";
 const PriceCurrency = Schema.Literals(["CAD", "USD"]);
 
 /**
- * One price an item was quoted at, on a date and at a quantity, from `spec_price_history`:
- * what an old quote letter's dated price columns say (docs/departures.md,
- * "Quoted price history per item"). The quote-letter importer writes them.
+ * One price an item was given at, on a date and at a quantity: what an old quote letter's dated
+ * price columns say, a quote sent from RL One, or a customer price increase (docs/departures.md,
+ * "Quoted price history per item").
  */
 export class SpecPriceHistoryRow extends Schema.Class<SpecPriceHistoryRow>("SpecPriceHistoryRow")({
   pricedOn: IsoDate,
@@ -19,7 +19,7 @@ export class SpecPriceHistoryRow extends Schema.Class<SpecPriceHistoryRow>("Spec
   currencyCode: PriceCurrency,
   /** The % the source applied on this date, when it says; null for callers without `prices.view`. */
   increasePct: Schema.NullOr(Schema.Number),
-  /** Where it came from, e.g. the quote letter's file name; empty when unknown. */
+  /** Where it came from: the quote letter's file name, "Quote ZZ1001.1", or the increase's name. */
   source: Schema.String,
 }) {}
 

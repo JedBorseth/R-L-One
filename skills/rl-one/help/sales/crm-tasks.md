@@ -56,8 +56,11 @@ Clicking an item opens it.
   sent all land here. Sending a quote raises two: "Follow up quote …" and, later, "Second
   follow-up on quote …".
 - A completed task can't be changed.
-- **The bell tells you about your tasks**: when someone else gives you one (or sends a quote you
-  wrote, so its follow-up is yours), and each working morning at about 7am when your
+- A quote's follow-ups go to the account's rep, when an admin has linked that rep to a member of
+  staff, else to whoever wrote the quote. Changing an account's rep offers to move its open
+  follow-ups to the new one ([Edit a customer](edit-a-customer.md)).
+- **The bell tells you about your tasks**: when someone else gives you one (or sends a quote on
+  your account, so its follow-up is yours), and each working morning at about 7am when your
   follow-ups fall due. Clicking it opens the quote, or this list showing your tasks. See
   [Comments, @mentions and notifications](../general/comments-and-notifications.md).
 - The Sales Dashboard's **My follow-ups due** opens your open tasks that are due; its **Quote

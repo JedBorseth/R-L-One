@@ -47,9 +47,8 @@ const firstCell =
  * The full cost breakdown (rl-erp quotetpl.js `table`): the engine's rows down, a column per
  * quantity break, then the quoted price per break (with the calculated one when it was typed),
  * the real margin and the break total. It only shows them: quantities, margins and prices are
- * set in "Quantities and prices" (editor/price-panel.tsx). Without `showCosts` only the quoted
- * price and total show: the engine's rows are its cost workings, and the margin compares price
- * with cost.
+ * set in "Quantities and prices" (editor/price-panel.tsx). The engine's rows are its cost
+ * workings and need `showCosts`, the margin `showMargins`; the quoted price and total always show.
  */
 export function PriceTable({
   result,
@@ -57,6 +56,7 @@ export function PriceTable({
   minMarginPct,
   unit,
   showCosts = true,
+  showMargins = true,
   unsent = [],
 }: {
   readonly result: CalcResult;
@@ -64,8 +64,10 @@ export function PriceTable({
   readonly minMarginPct: number;
   /** What a unit is called, for the column sub-headings. */
   readonly unit: string;
-  /** Show the engine's cost rows and the margin (staff with `costs.view`). */
+  /** Show the engine's cost rows (staff with `costs.view`). */
   readonly showCosts?: boolean | undefined;
+  /** Show the real margins (staff with `margins.view`). */
+  readonly showMargins?: boolean | undefined;
   /** Column keys of the breaks not sent to the customer. */
   readonly unsent?: ReadonlyArray<string> | undefined;
 }) {
@@ -176,7 +178,7 @@ export function PriceTable({
               </td>
             ))}
           </tr>
-          {showCosts && (
+          {showMargins && (
             <tr>
               <th scope="row" className={cn(firstCell, "font-normal")}>
                 Margin

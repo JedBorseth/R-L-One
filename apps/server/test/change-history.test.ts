@@ -356,7 +356,8 @@ layer(Layer.empty)("who sees a recorded field", (it) => {
   const ROLES_WITH = {
     prices: ["admin", "manager", "sales", "estimating", "accounts"],
     costs: ["admin", "manager", "estimating", "purchasing", "accounts"],
-    both: ["admin", "manager", "estimating", "accounts"],
+    all: ["admin", "manager", "estimating", "accounts"],
+    margins: ["admin", "manager", "sales", "estimating", "accounts"],
   } as const;
   const OFFICE = [
     "admin",
@@ -379,11 +380,17 @@ layer(Layer.empty)("who sees a recorded field", (it) => {
     ["sales_order_lines", "cost_price", ROLES_WITH.costs],
     ["quotes", "usd_sell", ROLES_WITH.prices],
     ["quotes", "ai_notes", ROLES_WITH.prices],
-    ["quotes", "results", ROLES_WITH.both],
+    ["quotes", "results", ROLES_WITH.all],
     ["quotes", "inputs", ["admin", "manager", "sales", "estimating", "accounts"]],
     ["quotes", "price_unit", [...OFFICE, "shopfloor"]],
     ["quotes", "fx_usdcad", ROLES_WITH.prices],
-    ["quote_breaks", "margin_pct", ROLES_WITH.both],
+    ["quote_breaks", "margin_pct", ROLES_WITH.margins],
+    ["quote_breaks", "unit_cost", ROLES_WITH.costs],
+    [
+      "spec_qty_breaks",
+      "markup_pct",
+      ["admin", "manager", "sales", "estimating", "purchasing", "accounts"],
+    ],
     ["quotes", "copy_attention", OFFICE],
     ["spec_samples", "replied_by", OFFICE],
     ["delivery_addresses", "contact_name", OFFICE],

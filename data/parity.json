@@ -1434,7 +1434,7 @@
         "apps/e2e/tests/watching.spec.ts"
       ],
       "gaps": [],
-      "notes": "The task screen's Delete (PCKt001na) is Delete on an open task's menu (deleteCrmTask): a completed task stays as history, and a quote's follow-up closes with its quote."
+      "notes": "The task screen's Delete (PCKt001na) is Delete on an open task's menu (deleteCrmTask): a completed task stays as history, and a quote's follow-up closes with its quote. Completing a quote's follow-up asks what came of the quote: still open, lost with its reason, requoted, or won, which opens the convert dialog. Follow-ups go to the account rep's user, else the quote's author, and changing the rep offers to move the open ones."
     },
     "PCKe011": {
       "area": "purchasing",

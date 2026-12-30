@@ -46,14 +46,14 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   (`prices.edit`: Quoting, Manager, Admin). 0 is free; blank is no pallet charge. New orders take
   it; orders already entered keep theirs. New versions and copies keep it.
 - **Price breaks** (Quantity breaks without `prices.view`): quantity, cost / 1,000 and markup
-  (with `costs.view`), price, minimum order. A pin marks a fixed price a recost keeps.
+  (cost with `costs.view`; Sales / CSR see the markup without it), price, minimum order. A pin marks a fixed price a recost keeps.
   **Edit** and **Minimums**, at any status ([Set prices](set-item-prices.md)). Under it, the last order and any
   price increases since.
-- **Price history** (only when the item has one): the prices the item was quoted at on each
+- **Price history** (only when the item has one): the prices the item was given at on each
   date and quantity, newest first, with the price per unit (a USD price stays in USD), the
-  increase the quote applied that day, and where it came from (the old quote letter's file).
-  These come from RL's old Excel quote letters, loaded by the quote-letter import; nobody types
-  them in. Above it, **Last priced** gives the latest date and the customer's price increases
+  increase applied that day, and where it came from: a quote sent from RL One, a customer price
+  increase (its price letter) once it takes effect, or RL's old Excel quote letters. Nobody types
+  them in. Undoing an increase takes its prices out again. Above it, **Last priced** gives the latest date and the customer's price increases
   that have taken effect since, compounded, and each quantity's price with them added, e.g.
   "Last priced 1 Nov 2026 · 2 increases since (+8.2%) → $19.226 ea at 50", or "no increase
   since". Use it to tell a customer what an old quote is worth today. Without `prices.view` it
@@ -80,7 +80,7 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   ([Request a sample](request-a-sample.md)); an archived item takes no new ones.
 - **Before approval**: the readiness checklist, while the item can still change.
 - **Potential value**: estimated value of the item's business a year (`prices.view` to see,
-  `prices.edit` to set).
+  `sales.edit` or `prices.edit` to set: Sales / CSR, Quoting, Manager, Admin).
 - **Route**: how the job runs through the factory ([Set an item's route](set-an-item-route.md)).
 - **Partition pieces** (partitions converted from a quote): how the partition is cut (slotted or
   die cut, pieces together or separately), each piece with how many a partition takes, its size

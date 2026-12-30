@@ -497,7 +497,8 @@ settings warn beside each named approver who can't approve (`StaffDirectoryEntry
 - **An imported quote belongs to whoever first works on it.** The old quotes the import made
   ([quote-import.md](quote-import.md)) start as the import account's. The first person to save
   one, mark it checked or submit it becomes its author (`QuoteRepo.claim`): approval goes by
-  them, it is on their Mine tab, and its follow-ups are theirs. Its `created` event keeps the
+  them, it is in their Mine list, and its follow-ups are theirs when the account has no rep of
+  its own. Its `created` event keeps the
   import. Migration `20270210033243_quote_approval_notices.sql` did the same for those already
   priced, submitted or checked.
 
@@ -509,10 +510,22 @@ orders@rlpackaging.ca and, once
 Microsoft has taken it, records the send in the same call (`emailQuote`, [email.md](email.md)):
 it is the only address RL One sends from, staging emails only @rlpackaging.ca addresses, and an
 email that did not go out records nothing on the quote. **I sent it myself**: staff email the
-quote from their own mailbox (the downloaded PDF, or "Copy quote text") and record the send: Mark
-sent asks who it went to and a note. Either way `sendQuote`'s record stores the recipients, the
-note, who sent it and the prices as they went (`quote_sends`), then marks a draft sent. "Log
-another send" records a resend of a sent quote.
+quote from their own mailbox (the downloaded PDF, or "Copy quote text"), hand it over or read it
+out, and record the send: how it went (`QuoteSendMethod`), who to and a note. Only email needs an
+address; the others take a name, or nobody. "Log another send" records a resend of a sent quote.
+
+Printing or downloading the customer's copy of a draft that may be sent then asks, once a visit,
+whether it went to the customer; the page's **Mark sent** opens the same dialog, and marks every
+draft on a copy with several. Every way of marking a quote sent, `setQuoteStatus` to `sent`
+included, goes through one write (`recordSend`), which in one transaction:
+
+- marks a draft sent, after every check a send makes, and raises its follow-ups;
+- stores how it went, the recipients, the note, who sent it and the prices as they went
+  (`quote_sends`);
+- adds the send to the customer's contact log (`customer_activities`), so it counts as the last
+  contact. Email addresses stay in the sent log, which hides them without `contacts.view`;
+- moves an account at Lead or Qualified, or a prospect with no stage, to Quoted when a draft goes
+  out. A stage further on, or one that ended, stays.
 
 Once sent, a quote stays as the customer got it: `saveQuote` refuses a change to its customer,
 contact, title, dates, customer notes, inputs or prices (`InvalidState`), and only the internal
@@ -571,7 +584,9 @@ the same information as rl-erp's form. It fits its pages by the customer-documen
   **account block**: date, quote number, account number (the customer code), phone, email,
   and valid until. Under it, **Your contact at RL Packaging**: the customer's rep by name, with the
   phone and email on their code (`RepAttributes`, Setup › Codes), apart from the customer's own.
-  What is blank prints nothing.
+  Then **Prepared by**: the quote's author (`Quote.author`) with their email, and the phone on
+  their rep code if they have one. An author who is the customer's rep is named once, as the
+  contact, and an imported quote nobody has taken on names nobody. What is blank prints nothing.
 - **Per item**: Our ref (our item number) and Your ref (the customer's part number), or the
   quote number when neither is set; the product (title, `describe()` lines, the notes for the
   customer; the lines never name the sheet we order or its number up, which are ours; the first `describe()` line is the title in full, so it is the heading when no
@@ -627,7 +642,8 @@ rather than one letterhead setting; and the terms come from the quoting settings
 chance and potential value").
 
 - *Follow-up.* Sending a quote (`sendQuote`, or `setQuoteStatus` to `sent`) raises a CRM task
-  linked to it (`crm_tasks.quote_id`): assigned to the quote's author (else the sender), due
+  linked to it (`crm_tasks.quote_id`): assigned to the member of staff who is the account's rep
+  (`accountRepEmail`, Setup › Users and roles), else the quote's author, else the sender, due
   `followUpDays` working days (Mon-Fri) later, of type `followUpTaskType` (quoting settings,
   "Follow-up"; defaults 5 and T1; 0 days raises none), and a second one `secondFollowUpDays`
   working days on (default 10; 0 raises none; must come after the first).
@@ -635,14 +651,25 @@ chance and potential value").
   resend or a sent requote moves them to that version and raises no more. Won (on any version,
   including by Convert) completes the family's follow-ups; lost completes the quote's, noting
   the reason. The quote shows its next open follow-up (`Quote.followUp`); the CRM screen links
-  the tasks to it. `listMyQuoteFollowUps` lists the signed-in user's that have fallen due, for
+  the tasks to it. Changing an account's rep offers to give the new rep the account's open quote
+  follow-ups and the other open tasks on it the old rep holds (`updateCustomer` with
+  `moveFollowUps`). `listMyQuoteFollowUps` lists the signed-in user's that have fallen due, for
   the dashboard's Quote follow-ups panel.
+- *What came of it.* Completing a quote's follow-up asks: still open (only the task is done), lost
+  with a reason (`completeCrmTask` with `quoteStatus: "lost"`, one transaction), requoted, or won.
+  Requoted and Won complete the task and open the quote at its Requote or Convert dialog, because
+  both need more than the task has. RL One has no "won, not converted yet"
+  (docs/departures.md, "Waiting on a decision").
 - *The quotes list.* `pageQuotes` searches, filters, sorts and pages in SQL. A row reads as one
   price, the one at the quote's smallest quantity (`breaksByQuantity`); the rest open under it,
   and a margin under `minMarginPct` at any quantity is flagged on the closed row. The index
   `quote_breaks_quantity_idx` keeps the sorts by that price fast over every quote. The tab counts
   and figures come from `summarizeQuotes`, so they cover quotes not loaded yet; its values stay at
-  each quote's largest break total.
+  each quote's largest break total. **Mine** and **Expired** are switches beside the tabs, so they
+  combine with any of them (`?mine=true&tab=sent`; an old `?tab=mine` link still works). Expired is
+  a draft or sent quote past its valid-until day. The customer's rep is a filter (`repCodes`). The
+  quotes ticked in the list can be marked lost together, one `setQuoteStatus` each, and the ones
+  refused are named.
 - *Ready to send.* `listQuotes` with `readyToSend` returns the drafts that can go out now:
   priced, checked if converted by AI, and approved or not needing approval under today's rules
   (the dashboard's Ready to send panel).

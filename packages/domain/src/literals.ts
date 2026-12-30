@@ -86,6 +86,8 @@ export const customerSorts = [
   "stage",
   "rep",
   "city",
+  "lastContact",
+  "nextFollowUp",
   "status",
   "createdAt",
 ] as const;

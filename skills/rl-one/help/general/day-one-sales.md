@@ -8,7 +8,7 @@ roles: [sales]
 # Day one: Sales / CSR
 
 With **Sales / CSR** you can edit customers, CRM, items, quotes and sales orders, see selling
-prices, and view every other area (no costs).
+prices and margins, and view every other area (no costs).
 
 ## Your dashboard
 

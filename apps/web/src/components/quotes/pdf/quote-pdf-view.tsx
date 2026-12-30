@@ -4,6 +4,11 @@ import { Link } from "@tanstack/react-router";
 import { DownloadIcon, PencilLineIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { DocumentSkeleton, PrintButton, PrintShell } from "@/components/print/print-page";
+import {
+  MarkSentButton,
+  MarkSentDialog,
+  useDraftsToMark,
+} from "@/components/quotes/mark-sent-dialog";
 import { QUOTE_TERMS_ANCHOR } from "@/components/quotes/quote-terms";
 import { quoteFileName } from "@/components/quotes/workflow/print-page";
 import { Button } from "@/components/ui/button";
@@ -15,22 +20,20 @@ import { type QuotePdfState, useQuotePdf, useQuotePdfInput } from "./use-quote-p
 /**
  * The customer's copy of one or more quotes on screen: the PDF, made in the browser, shown in
  * the browser's own PDF viewer, with Print (the PDF, not the page) and Download beside the
- * page's other actions. Printing and downloading give the same file the quote email attaches.
+ * page's other actions. Printing and downloading give the same file the quote email attaches,
+ * and either asks, once, whether a draft on it has gone to the customer.
  */
 export function QuoteCustomerCopy({
   quotes,
   ctx,
   title,
   back,
-  actions,
   children,
 }: {
   readonly quotes: ReadonlyArray<Quote>;
   readonly ctx: QuotingContext;
   readonly title: ReactNode;
   readonly back: ReactNode;
-  /** Actions before Download and Print (Mark sent). */
-  readonly actions?: ReactNode;
   /** Shown above the PDF (adding quotes). */
   readonly children?: ReactNode;
 }) {
@@ -42,6 +45,14 @@ export function QuoteCustomerCopy({
   // The URL the frame has finished loading: Print waits for the viewer, or it prints a blank.
   const [shown, setShown] = useState<string | null>(null);
   const url = pdf.status === "ready" ? pdf.url : null;
+  const drafts = useDraftsToMark(quotes);
+  const [marking, setMarking] = useState<"pressed" | "asked" | null>(null);
+  const askedOnce = useRef(false);
+  const askIfSent = () => {
+    if (drafts.length === 0 || askedOnce.current) return;
+    askedOnce.current = true;
+    setMarking("asked");
+  };
   return (
     <PrintShell
       fileName={fileName}
@@ -49,11 +60,12 @@ export function QuoteCustomerCopy({
       back={back}
       actions={
         <>
-          {actions}
-          <DownloadPdf url={url} fileName={fileName} />
+          <MarkSentButton drafts={drafts} onClick={() => setMarking("pressed")} />
+          <DownloadPdf url={url} fileName={fileName} onDownload={askIfSent} />
           <PrintButton
             disabled={url === null || shown !== url}
             print={() => url !== null && printFrame(frame.current, url)}
+            onPrinted={askIfSent}
           />
         </>
       }
@@ -67,6 +79,12 @@ export function QuoteCustomerCopy({
         onLoad={() => {
           if (url !== null) setShown(url);
         }}
+      />
+      <MarkSentDialog
+        drafts={drafts}
+        asked={marking === "asked"}
+        open={marking !== null}
+        onOpenChange={(open) => !open && setMarking(null)}
       />
     </PrintShell>
   );
@@ -90,9 +108,11 @@ const printFrame = (frame: HTMLIFrameElement | null, url: string) => {
 function DownloadPdf({
   url,
   fileName,
+  onDownload,
 }: {
   readonly url: string | null;
   readonly fileName: string;
+  readonly onDownload: () => void;
 }) {
   const label = (
     <>
@@ -106,7 +126,7 @@ function DownloadPdf({
     </Button>
   ) : (
     <Button variant="outline" asChild>
-      <a href={url} download={`${fileName}.pdf`}>
+      <a href={url} download={`${fileName}.pdf`} onClick={onDownload}>
         {label}
       </a>
     </Button>

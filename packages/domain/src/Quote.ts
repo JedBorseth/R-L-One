@@ -628,9 +628,15 @@ export class QuotePriceIncrease extends Schema.Class<QuotePriceIncrease>("QuoteP
   increases: Schema.Array(QuoteIncreaseApplied),
 }) {}
 
-/** A send recorded on the quote: who it went to and the prices as sent. */
+/** How a quote reached the customer: emailed, handed over, read out on the phone, or another way. */
+export const QuoteSendMethod = Schema.Literals(["email", "in_person", "phone", "other"]);
+export type QuoteSendMethod = typeof QuoteSendMethod.Type;
+
+/** A send recorded on the quote: how it went, who to, and the prices as sent. */
 export class QuoteSend extends Schema.Class<QuoteSend>("QuoteSend")({
   id: PositiveInt,
+  method: QuoteSendMethod,
+  /** Email addresses or names, as typed; may be empty when it did not go by email. */
   recipients: Schema.Array(Schema.String),
   note: Schema.String,
   prices: Schema.Array(SentPrice),
@@ -684,7 +690,7 @@ export type QuoteNoteBlock = typeof QuoteNoteBlock.Type;
 /**
  * A price column of the last calculation, with the selling price used. The prices and total
  * are null for staff without `prices.view`, the cost without `costs.view`, and the margin
- * without both.
+ * without `prices.view` and `margins.view`.
  */
 export class QuoteBreak extends Schema.Class<QuoteBreak>("QuoteBreak")({
   seq: PositiveInt,
@@ -805,6 +811,8 @@ const QuoteSummaryFields = {
   quoteType: QuoteTypeId,
   customerCode: Schema.NullOr(AccountCode),
   customerName: Schema.NullOr(Schema.String),
+  /** The customer's rep; null without one. */
+  repCode: Schema.NullOr(Code),
   title: Schema.String,
   /**
    * What the customer calls the item (their part number or name, e.g. BOX32): the copy's
@@ -822,7 +830,7 @@ const QuoteSummaryFields = {
   breaks: Schema.Array(QuoteBreak),
   /** Largest break total. Null for staff without `prices.view`. */
   topTotal: Schema.NullOr(Schema.Number),
-  /** Lowest break margin %. Null with no breaks, and for staff without costs and prices. */
+  /** Lowest break margin %. Null with no breaks, and for staff who don't see margins. */
   minMarginPct: Schema.NullOr(Schema.Number),
   specNo: Schema.NullOr(ItemNo),
   salesOrderNo: Schema.NullOr(PositiveInt),
@@ -895,8 +903,19 @@ export const QuoteTooling = Schema.Struct({
 });
 export type QuoteTooling = typeof QuoteTooling.Type;
 
+/** Who prepared a quote, as its customer's copy names them. */
+export class QuoteAuthor extends Schema.Class<QuoteAuthor>("QuoteAuthor")({
+  name: Schema.String,
+  email: Schema.String,
+  /** The rep they are (Setup › Users and roles), and that rep's phone (Setup › Codes). */
+  repCode: Schema.NullOr(Code),
+  phone: Schema.String,
+}) {}
+
 export class Quote extends Schema.Class<Quote>("Quote")({
   ...QuoteSummaryFields,
+  /** Who prepared it; null while an imported quote belongs to nobody. */
+  author: Schema.NullOr(QuoteAuthor),
   contactId: Schema.NullOr(RowId),
   validDays: PositiveInt,
   lostNote: Schema.String,
@@ -989,6 +1008,8 @@ export const QuoteFilter = Schema.Struct({
   search: Schema.optionalKey(Schema.String),
   from: Schema.optionalKey(IsoDate),
   to: Schema.optionalKey(IsoDate),
+  /** Only drafts and sent quotes past their valid-until date. */
+  expired: Schema.optionalKey(Schema.Boolean),
   /** Only lost quotes with this lost reason. */
   lostReasonCode: Schema.optionalKey(Code),
   /** Only the quote converted to this spec. */
@@ -1038,7 +1059,7 @@ export type QuoteApprovalState = typeof QuoteApprovalState.Type;
 /**
  * One page of the quotes list (`pageQuotes`), searched, filtered and sorted on the server.
  * Newest first unless `sort` says otherwise; then a quote number typed exactly comes first. A
- * sort by a price needs `prices.view` and one by the margin `costs.view` too: without, the list
+ * sort by a price needs `prices.view` and one by the margin `margins.view` too: without, the list
  * stays newest first.
  */
 export const PageQuotesInput = Schema.Struct({
@@ -1049,6 +1070,8 @@ export const PageQuotesInput = Schema.Struct({
   quoteTypes: Schema.optionalKey(Schema.Array(QuoteTypeId)),
   /** Any of these customers; "" is a quote with none. */
   customerCodes: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** For customers of any of these reps; "" is a quote whose customer has none, or no customer. */
+  repCodes: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Started by any of these staff (user ids); "" is a quote with no author on file. */
   authors: Schema.optionalKey(Schema.Array(Schema.String)),
   sort: Schema.optionalKey(ListSort(quoteSorts)),
@@ -1056,9 +1079,10 @@ export const PageQuotesInput = Schema.Struct({
 });
 export type PageQuotesInput = typeof PageQuotesInput.Type;
 
-/** Who the quotes on file are for and who started them, by name: the list's filters. */
+/** Who the quotes on file are for, their reps and who started them, by name: the list's filters. */
 export class QuoteFilterOptions extends Schema.Class<QuoteFilterOptions>("QuoteFilterOptions")({
   customers: Schema.Array(Schema.Struct({ code: Schema.String, name: Schema.String })),
+  reps: Schema.Array(Schema.Struct({ code: Schema.String, name: Schema.String })),
   authors: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
 }) {}
 
@@ -1870,6 +1894,12 @@ export class QuoteRpcs extends RpcGroup.make(
   Rpc.make("sendQuote", {
     payload: {
       ...QuoteRef,
+      /** How it went; when not given, `email` with recipients and `other` with none. */
+      method: Schema.optionalKey(QuoteSendMethod),
+      /**
+       * Who it went to: email addresses or names. Something typed with an @ in it must be an
+       * email address. May be empty when it did not go by email.
+       */
       recipients: Schema.Array(Schema.String),
       note: Schema.optionalKey(Schema.String),
     },

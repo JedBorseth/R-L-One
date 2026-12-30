@@ -11,17 +11,27 @@ import { useAccess } from "@/lib/access";
 
 interface QuotesSearch extends TableSearch {
   readonly tab?: QuoteTab;
+  /** Only quotes the user started. */
+  readonly mine?: true;
+  /** Only drafts and sent quotes past their valid-until date. */
+  readonly expired?: true;
   /** On the Lost tab: a lost reason code. */
   readonly reason?: string;
   /** Every quote open to show all its prices. */
   readonly prices?: "all";
 }
 
+/** The tabs with quotes that can run out: a won or lost one is decided. */
+const canExpire = (tab: unknown) => tab !== "won" && tab !== "lost";
+
 export const Route = createFileRoute("/_staff/quotes/")({
   validateSearch: (search: Record<string, unknown>): QuotesSearch => {
     const table: QuotesSearch = {
       ...tableSearch(search),
       ...(search.prices === "all" ? { prices: "all" as const } : {}),
+      // Mine was a tab of its own: a saved link to it still opens it.
+      ...(search.mine === true || search.tab === "mine" ? { mine: true as const } : {}),
+      ...(search.expired === true && canExpire(search.tab) ? { expired: true as const } : {}),
     };
     if (!quoteTabs.includes(search.tab as QuoteTab) || search.tab === "all") return table;
     const tab = search.tab as QuoteTab;
@@ -32,10 +42,15 @@ export const Route = createFileRoute("/_staff/quotes/")({
   component: QuotesPage,
 });
 
-/** What stays when the tab or the lost reason changes: search, filters, sort and open prices. */
+/**
+ * What stays when the tab or the lost reason changes: search, filters, sort, Mine, Expired and
+ * open prices.
+ */
 const keepView = (s: QuotesSearch): QuotesSearch => ({
   ...keepTableFilters(s),
   ...(s.prices ? { prices: s.prices } : {}),
+  ...(s.mine ? { mine: s.mine } : {}),
+  ...(s.expired ? { expired: s.expired } : {}),
 });
 
 /** Offered only to staff who can create quotes. */
@@ -80,6 +95,23 @@ function QuotesPage() {
               search: (s) => ({ ...keepView(s), ...(tab === "all" ? {} : { tab }) }),
               replace: true,
             })
+          }
+          mine={search.mine === true}
+          onMineChange={(on) =>
+            navigate({
+              search: ({ mine: _, ...s }) => (on ? { ...s, mine: true as const } : s),
+              replace: true,
+            })
+          }
+          expired={search.expired === true}
+          onExpiredChange={
+            canExpire(search.tab)
+              ? (on) =>
+                  navigate({
+                    search: ({ expired: _, ...s }) => (on ? { ...s, expired: true as const } : s),
+                    replace: true,
+                  })
+              : undefined
           }
           lostReason={search.reason}
           onLostReasonChange={(reason) =>

@@ -3,6 +3,7 @@ import { type Quote, type QuotingSetup, seesQuoteWorkings } from "@rl-one/domain
 import { ClientOnly, createFileRoute, Link, useRouteContext } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, SearchXIcon } from "lucide-react";
+import { useEffect } from "react";
 import { EmptyMessage, Page, Panel } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
 import { QuoteEditor } from "@/components/quotes/editor";
@@ -11,11 +12,12 @@ import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-q
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { recordTab, searchParams } from "@/lib/search-params";
+import { literal, recordTab, searchParams } from "@/lib/search-params";
 import { quoteQuery } from "@/rpc/quotes";
 
 export const Route = createFileRoute("/_staff/quotes/$quoteNo")({
-  validateSearch: searchParams(recordTab),
+  // `do` opens a dialog: a follow-up completed as won or to requote goes on to it.
+  validateSearch: searchParams({ ...recordTab, do: literal(["requote", "convert"]) }),
   component: QuotePage,
 });
 
@@ -78,9 +80,16 @@ function EditorLoader({ quoteNo }: { readonly quoteNo: number }) {
 function LoadedEditor({ quote, setup }: { readonly quote: Quote; readonly setup: QuotingSetup }) {
   const ctx = useQuotingContextFor(setup);
   const { user } = useRouteContext({ from: "/_staff" });
+  const { do: opens } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  // Once opened it is done: a reload, or Back, doesn't open it again.
+  useEffect(() => {
+    if (opens === undefined) return;
+    void navigate({ search: ({ do: _, ...rest }) => rest, replace: true });
+  }, [opens, navigate]);
   return (
     <Page>
-      <QuoteEditor quote={quote} ctx={ctx} viewer={user} />
+      <QuoteEditor quote={quote} ctx={ctx} viewer={user} opens={opens} />
     </Page>
   );
 }

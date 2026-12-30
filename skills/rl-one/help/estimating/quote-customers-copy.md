@@ -10,7 +10,8 @@ roles: [sales, estimating, manager, admin]
 The quote the customer gets, as a PDF on letter paper: our logo with RL Packaging's name, address, phone and email
 under it (from Setup → [Company](../general/company-details.md)), bill-to and ship-to, an
 account block (date, quote number, account, the customer's phone and email, valid until), **Your
-contact at RL Packaging** (the customer's rep, with their phone and email), then each item with
+contact at RL Packaging** (the customer's rep, with their phone and email), **Prepared by** (who
+wrote the quote, with their email; left out when that is the rep), then each item with
 its prices by quantity, the
 closing and the terms. The screen shows the PDF itself; **Print** prints it and **Download PDF**
 saves it, to email from your own mailbox. **Email from orders@** on the quote attaches the same
@@ -74,8 +75,12 @@ quote editor; it starts as the one in the quoting settings and stays with the qu
    (`CPP1001 - Duck Box, CPP1002 - Goose Box`), or only the quote numbers when the titles would
    make the name too long. It never carries the customer's name. The browser tab shows the same
    name. The PDF takes a moment to make: **Print** and **Download PDF** wait until it is ready.
-4. If you are sending it now, click **Mark sent** on the print screen (drafts that need no more
-   approval), or use **Send 4 prices** on the quote to record who it went to.
+4. If the quote is still a draft, RL One then asks **Did quote … go to the customer?** (once each
+   time you open the copy). Pick **How** it went, check **Sent to** and click **Mark sent**, or
+   **Not yet** to leave it a draft. **Mark sent** at the top opens the same window at any time.
+   With several drafts on the copy it marks them all. It does the same as
+   [sending the quote](send-a-quote.md): the sent log, the follow-ups and the customer's contact
+   log.
 
 ## How it fits the page
 

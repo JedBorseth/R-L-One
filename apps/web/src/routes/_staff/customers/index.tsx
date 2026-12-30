@@ -38,7 +38,7 @@ import { customerCsvColumns } from "@/components/exports/list-columns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
-import { formatAddressLine, formatInteger, initials } from "@/lib/format";
+import { formatAddressLine, formatDate, formatInteger, initials, todayIso } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { cn } from "@/lib/utils";
 import { customerListPaging, customerListSummaryAtom } from "@/rpc/customers";
@@ -260,6 +260,18 @@ const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
       filterFn: "oneOf",
       meta: { label: "Rep", facet: { options: reps } },
     }),
+    columnHelper.accessor((row) => row.lastContactOn ?? "", {
+      id: "lastContact",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Last contact" />,
+      cell: (info) => <DateOrDash on={info.getValue()} />,
+      meta: { label: "Last contact" },
+    }),
+    columnHelper.accessor((row) => row.nextFollowUpOn ?? "", {
+      id: "nextFollowUp",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Next follow-up" />,
+      cell: (info) => <DateOrDash on={info.getValue()} due />,
+      meta: { label: "Next follow-up" },
+    }),
     // Never shown: it gives the toolbar its Credit filter. An account on stop says so by its name.
     columnHelper.accessor("creditStatus", {
       header: "Credit",
@@ -311,6 +323,23 @@ const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
       },
     }),
   ]);
+
+/** A date of the list, or a dash; with `due`, one already past stands out. */
+function DateOrDash({ on, due = false }: { readonly on: string; readonly due?: boolean }) {
+  if (on === "") return <span className="text-muted-foreground">—</span>;
+  const late = due && on < todayIso();
+  return (
+    <span
+      className={cn(
+        "tabular whitespace-nowrap",
+        late ? "text-warning-ink font-medium" : "text-muted-foreground",
+      )}
+      title={late ? "Overdue" : undefined}
+    >
+      {formatDate(on)}
+    </span>
+  );
+}
 
 function CustomerTable() {
   const repNames = useRepNames();

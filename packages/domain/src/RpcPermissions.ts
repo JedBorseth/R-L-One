@@ -32,7 +32,8 @@ type AnyOf = readonly [Permission, Permission, ...Array<Permission>];
  * The type lists every RPC, so a new RPC doesn't compile until it has an entry here.
  *
  * Reading prices or costs needs only the area's `view`; handlers blank selling prices for
- * users without `prices.view` and costs for users without `costs.view`.
+ * users without `prices.view`, costs for users without `costs.view` and margins for users
+ * without `margins.view`.
  */
 export const RPC_PERMISSIONS = {
   // Reference: code tables and document numbers
@@ -211,9 +212,9 @@ export const RPC_PERMISSIONS = {
   setSpecStatus: "estimating.edit",
   // Checking an AI conversion is correcting the item against its file: whoever edits items.
   markSpecAiReviewed: "estimating.edit",
-  // A spec's potential value is a selling estimate: setting it needs `prices.edit` (seeing
-  // it, `prices.view`, which the handlers enforce by blanking it).
-  setSpecPotentialValue: "prices.edit",
+  // A spec's potential value is what the rep thinks the item could be worth a year, not a
+  // price: Sales sets it (seeing it needs `prices.view`; the handlers blank it).
+  setSpecPotentialValue: ["sales.edit", "prices.edit"],
   moveSpec: "estimating.edit",
   // A new item number reaches every record that names the item, and paperwork already out
   // carries the old one: managers and admins only, like changing an account code.
@@ -869,9 +870,10 @@ export const RPC_PERMISSIONS = {
   // screen reads (terms, approvers, validity), and its handler sends the rate tables and
   // books only to staff with `costs.view` or the workings (`seesQuoteWorkings` in Quote.ts:
   // `estimating.edit`, or costs and prices). Sales can therefore build and price quotes; the
-  // editor hides cost and margin panels without `costs.view`. Read-only and shop-floor staff
-  // get neither rates nor a quote's inputs and results: they see a saved quote's overview.
-  // On quotes, selling prices need `prices.view`, costs `costs.view`, margins both.
+  // editor hides costs without `costs.view` and margins without `margins.view`. Read-only and
+  // shop-floor staff get neither rates nor a quote's inputs and results: they see a saved
+  // quote's overview.
+  // On quotes, selling prices need `prices.view`, costs `costs.view`, margins `margins.view` too.
   getQuotingSetup: "estimating.view",
   updateQuotingSettings: "setup.edit",
   // A public bank rate: purchasing fills a new US$ PO's exchange rate from it.
