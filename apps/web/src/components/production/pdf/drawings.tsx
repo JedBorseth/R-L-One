@@ -15,6 +15,13 @@ import {
 } from "@react-pdf/renderer";
 import type { DocketType, InnerSleeveGeometry, JobSheet } from "@rl-one/domain";
 import type { ReactNode } from "react";
+import {
+  DIE_SHEET_TEXT,
+  dieOnSheet,
+  dieSheetDrawing,
+  hasDieSheet,
+  pieceLabel,
+} from "@/components/production/die-on-sheet";
 import { boardLiner, productShape } from "@/components/production/docket-facts";
 import type { LaminatedInner } from "@/components/production/laminate-inner";
 import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
@@ -936,16 +943,17 @@ function DiePerimeter({
 const dieCutBlank = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => {
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
-  if (bl <= 0 || bw <= 0) return null;
-  const p = plan(bl, bw, { left: 32, right: 12, top: 30, bottom: 28 }, 360, 170);
+  if (bl <= 0 || bw <= 0 || dieOnSheet(sheet)) return null;
+  const perimeter = !hasDieSheet(sheet);
+  const p = plan(bl, bw, { left: 32, right: 12, top: perimeter ? 30 : 10, bottom: 28 }, 360, 170);
   const m = DIE_PERIMETER_16THS;
-  const inside = bl > 4 * m && bw > 4 * m;
+  const inside = perimeter && bl > 4 * m && bw > 4 * m;
   const cx = p.x0 + (bl * p.k) / 2;
   const cy = p.y0 + (bw * p.k) / 2;
   const rect = <Rect x={p.x0} y={p.y0} width={bl * p.k} height={bw * p.k} />;
   return {
     key: "blank",
-    caption: "Die-cut blank, 0.5″ perimeter all round",
+    caption: perimeter ? "Die-cut blank, 0.5″ perimeter all round" : "One die-cut piece",
     width: p.width,
     height: p.height,
     flute: "vertical",
@@ -953,10 +961,16 @@ const dieCutBlank = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => {
       <>
         <FluteFill id={`${id}-flute`} direction="vertical" tint={tint} box={p} shapes={rect} />
         <Rect x={p.x0} y={p.y0} width={bl * p.k} height={bw * p.k} fill="none" {...cutStyle} />
-        <DiePerimeter p={p} l={bl} w={bw} />
+        {perimeter && <DiePerimeter p={p} l={bl} w={bw} />}
         <PrintedMark sheet={sheet} x={p.x0} y={p.y0} w={bl * p.k} h={bw * p.k} />
-        <Label x={cx} y={inside ? cy - 9 : cy} size={DIM_TEXT} weight={600} halo>
-          {sheet.dieRef ? `Die ${sheet.dieRef}` : "Die cut"}
+        <Label
+          x={cx}
+          y={inside ? cy - 9 : perimeter ? cy : p.y0 + 16}
+          size={DIM_TEXT}
+          weight={600}
+          halo
+        >
+          {pieceLabel(sheet)}
         </Label>
         {inside && (
           <Label x={cx} y={cy + 9} size={DIM_SMALL} halo>
@@ -1004,13 +1018,16 @@ const padDrawing = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => {
   if (l <= 0 || w <= 0) return null;
   const cross = usableParts(sheet.crossScores16ths, l);
   const mill = usableParts(sheet.millScores16ths, w);
+  // Nothing to add to the die on its sheet but scores.
+  if (cross.length === 0 && mill.length === 0 && dieOnSheet(sheet)) return null;
+  const perimeter = sheet.dieCut && !hasDieSheet(sheet);
   const p = plan(
     l,
     w,
     {
       left: 32,
       right: mill.length ? 84 : 12,
-      top: cross.length ? 24 : sheet.dieCut ? 30 : 10,
+      top: cross.length ? 24 : perimeter ? 30 : 10,
       bottom: 28,
     },
     300,
@@ -1021,7 +1038,11 @@ const padDrawing = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => {
   const rect = <Rect x={X(0)} y={Y(0)} width={l * p.k} height={w * p.k} />;
   return {
     key: "pad",
-    caption: sheet.dieCut ? "Die-cut blank, 0.5″ perimeter all round" : "One pad",
+    caption: perimeter
+      ? "Die-cut blank, 0.5″ perimeter all round"
+      : sheet.dieCut
+        ? "One die-cut piece"
+        : "One pad",
     width: p.width,
     height: p.height,
     flute: "vertical",
@@ -1029,7 +1050,7 @@ const padDrawing = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => {
       <>
         <FluteFill id={`${id}-flute`} direction="vertical" tint={tint} box={p} shapes={rect} />
         <Rect x={X(0)} y={Y(0)} width={l * p.k} height={w * p.k} fill="none" {...cutStyle} />
-        {sheet.dieCut && <DiePerimeter p={p} l={l} w={w} callout={cross.length === 0} />}
+        {perimeter && <DiePerimeter p={p} l={l} w={w} callout={cross.length === 0} />}
         <PrintedMark sheet={sheet} x={X(0)} y={Y(0)} w={l * p.k} h={w * p.k} />
         {scoreLines(cross, l).map((x) => (
           <Line key={`x${x}`} x1={X(x)} x2={X(x)} y1={Y(0)} y2={Y(w)} {...scoreStyle} />
@@ -1138,6 +1159,91 @@ const partitionStrip = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => 
         ))}
         {slots.length > 0 && <PartLabels p={p} parts={slots} side="top" along={l} />}
         <OverallDims p={p} w={l} h={h} />
+      </>
+    ),
+  };
+};
+
+const dieSheetLayout = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => {
+  const d = dieSheetDrawing(sheet);
+  if (!d) return null;
+  return {
+    key: "sheet",
+    caption: d.caption,
+    width: d.width,
+    height: d.height,
+    flute: "vertical",
+    body: (id) => (
+      <>
+        <Rect
+          x={d.sheet.x}
+          y={d.sheet.y}
+          width={d.sheet.w}
+          height={d.sheet.h}
+          fill="#ebe6df"
+          {...cutStyle}
+        />
+        <Path d={d.trim} fill={INK} fillOpacity={0.28} fillRule="evenodd" />
+        <FluteFill
+          id={`${id}-flute`}
+          direction="vertical"
+          tint={tint}
+          box={d}
+          shapes={d.pieces.map((b) => (
+            <Rect key={`${b.x},${b.y}`} x={b.x} y={b.y} width={b.w} height={b.h} />
+          ))}
+        />
+        {d.pieces.map((b) => (
+          <Rect
+            key={`${b.x},${b.y}`}
+            x={b.x}
+            y={b.y}
+            width={b.w}
+            height={b.h}
+            fill="none"
+            stroke={INK}
+            strokeWidth={1.1}
+          />
+        ))}
+        <Rect
+          x={d.die.x}
+          y={d.die.y}
+          width={d.die.w}
+          height={d.die.h}
+          fill="none"
+          stroke={INK}
+          strokeWidth={1.4}
+          strokeDasharray="5 3"
+        />
+        <PrintedMark sheet={sheet} x={d.die.x} y={d.die.y} w={d.die.w} h={d.die.h} />
+        {d.pieceNote && (
+          <>
+            <Label x={d.pieceNote.x} y={d.pieceNote.y} size={DIM_SMALL} halo>
+              {d.pieceNote.text}
+            </Label>
+            <Label x={d.pieceNote.x} y={d.pieceNote.y + 16} size={DIM_TEXT} weight={600} halo>
+              {d.pieceNote.size}
+            </Label>
+          </>
+        )}
+        {d.lines.map((line) => (
+          <Line key={Object.values(line).join()} {...line} stroke={INK} strokeWidth={0.9} />
+        ))}
+        {d.labels.map((l) => {
+          const label = (
+            <Label x={l.x} y={l.y} size={DIE_SHEET_TEXT} weight={l.bold ? 700 : 500} halo>
+              {l.text}
+            </Label>
+          );
+          return (
+            <G
+              key={`${l.x},${l.y}`}
+              {...(l.rotate ? { transform: `rotate(-90 ${l.x} ${l.y})` } : {})}
+            >
+              {label}
+            </G>
+          );
+        })}
       </>
     ),
   };
@@ -1315,7 +1421,9 @@ export const docketFigures = (
 ): ReadonlyArray<FigureSpec> => {
   const tint = tintOf(sheet.board);
   const shape = productShape(sheet, docket);
-  const manyUp = sheet.numberOutDeckle * sheet.numberOutChop > 1;
+  const dieSheet = hasDieSheet(sheet);
+  const manyUp = dieSheet || sheet.numberOutDeckle * sheet.numberOutChop > 1;
+  const layout = dieSheet ? dieSheetLayout(sheet, tint) : sheetLayout(sheet, tint);
   const figures: Array<FigureSpec | null> = [];
   if (shape === "partition") {
     const pieces = partitionPieces(sheet);
@@ -1329,11 +1437,11 @@ export const docketFigures = (
     } else {
       figures.push(partitionStrip(sheet, tint));
     }
-    if (manyUp) figures.push(sheetLayout(sheet, tint));
+    if (manyUp) figures.push(layout);
   } else if (shape === "flat") {
     figures.push(padDrawing(sheet, tint));
     if (docket === "laminated") figures.push(laminateLayers(sheet, inner));
-    figures.push(sheetLayout(sheet, tint));
+    figures.push(layout);
   } else {
     figures.push(
       seeCadInstead ? seeCad(shape === "tray") : productSketch(sheet, shape === "tray", tint),
@@ -1347,7 +1455,7 @@ export const docketFigures = (
             ? dieCutBlank(sheet, tint)
             : slottedBlank(sheet, docket === "laminated" && !!inner?.sleeve, tint),
       );
-      if (manyUp) figures.push(sheetLayout(sheet, tint));
+      if (manyUp) figures.push(layout);
     }
   }
   return figures.filter((f): f is FigureSpec => f !== null);

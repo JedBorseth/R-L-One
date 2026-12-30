@@ -356,6 +356,100 @@ export const dieCutMailer = sheet({
   ],
 });
 
+/** The mailer four out of a sheet with 1″ trim, its die's finished size on the item. */
+export const dieCutFourOut = new JobSheet({
+  ...dieCutMailer,
+  woNo: 990114,
+  partNo: "ZZBOOK-MLR9X4",
+  numberOutDeckle: 2,
+  numberOutChop: 2,
+  dieRef: "ZZD-222",
+  die: { width16ths: 624, length16ths: 800, numberOutDeckle: 2, numberOutChop: 2 },
+  operations: [
+    op(10, "ZZDC1", "Rotary die cutter", "Die cut, 4 out", 1500),
+    op(20, "ZZSTR", "Stripping table", "Strip waste", 6000),
+    op(30, "ZZBUN", "Bundler", "Bundle 50s", 6000),
+  ],
+  board: board({
+    grade: "32 ECT E Kraft",
+    fluteCode: "E",
+    sheetDeckle16ths: 640,
+    sheetChop16ths: 816,
+    numberUp: 4,
+    sheetsRequired: 1500,
+    msf: 37.78,
+  }),
+});
+
+/** The mailer one out, its die's finished size on the item. */
+export const dieCutOneOut = new JobSheet({
+  ...dieCutMailer,
+  woNo: 990115,
+  numberOutDeckle: 1,
+  die: { width16ths: 312, length16ths: 400, numberOutDeckle: 1, numberOutChop: 1 },
+  board: board({
+    grade: "32 ECT E Kraft",
+    fluteCode: "E",
+    sheetDeckle16ths: 328,
+    sheetChop16ths: 416,
+    sheetsRequired: 6000,
+    msf: 39.48,
+  }),
+});
+
+/** A die-cut pad, six out, its pieces spaced apart on the die. */
+export const dieCutPad = new JobSheet({
+  ...dieCutMailer,
+  woNo: 990116,
+  docketType: "pad_die_cut",
+  description: "12 x 10 Die cut pad 32E",
+  styleDescription: "Die cut pad",
+  length16ths: 192,
+  width16ths: 160,
+  depth16ths: 0,
+  blankWidth16ths: 160,
+  blankLength16ths: 192,
+  numberOutDeckle: 2,
+  numberOutChop: 3,
+  die: { width16ths: 328, length16ths: 592, numberOutDeckle: 2, numberOutChop: 3 },
+  board: board({
+    grade: "32 ECT E Kraft",
+    fluteCode: "E",
+    sheetDeckle16ths: 344,
+    sheetChop16ths: 616,
+    numberUp: 6,
+    sheetsRequired: 1000,
+    msf: 10.22,
+  }),
+});
+
+/** A laminated die-cut box, four out, printed. */
+export const laminatedDieCut = new JobSheet({
+  ...laminatedBox,
+  woNo: 990117,
+  description: "9 x 6 x 2 Laminated die cut mailer",
+  length16ths: 144,
+  width16ths: 96,
+  depth16ths: 32,
+  millScores16ths: [],
+  crossScores16ths: [],
+  blankWidth16ths: 312,
+  blankLength16ths: 400,
+  numberOutDeckle: 2,
+  numberOutChop: 2,
+  dieCut: true,
+  dieRef: "ZZD-223",
+  dieLocation: "Die rack 4, shelf 3",
+  die: { width16ths: 624, length16ths: 800, numberOutDeckle: 2, numberOutChop: 2 },
+  board: board({
+    sheetDeckle16ths: 640,
+    sheetChop16ths: 816,
+    numberUp: 4,
+    sheetsRequired: 100,
+    msf: 2.52,
+  }),
+});
+
 /** A pad (layer sheet), scored once. */
 export const padSheet = sheet({
   woNo: 990105,

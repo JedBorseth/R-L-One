@@ -891,8 +891,12 @@ A die-cut job says so in the docket's title ("Die cut docket", or "Die cut · Bo
 another layout), and a die-cut or printed job carries a bold band under the heading: DIE CUT
 with the die and where it is kept, PRINTED with the plate, where it is kept and the inks, and
 the instruction to take the print from the CAD and check the docket's scores against it. The
-DIE CUT band also says the blank has a 0.5″ perimeter all round, and the die-cut blank is drawn
-with that perimeter shaded and labelled and the size inside it. Every docket says whether
+DIE CUT band also says how many the die cuts, the die size (every piece it cuts: what quotes and
+items call the finished size) and the sheet size with its trim. The docket draws the die on its
+sheet in place of the blank: the pieces inside a dashed line at the die size, the trim shaded
+round them, both sizes marked and one piece's size in the first piece (a piece drawn beside it
+read as another die). A die cut one out with no die size on the item keeps the older way: its blank has a 0.5″
+perimeter all round, shaded and labelled, with the size inside it. Every docket says whether
 the board is kraft or white, as text after the style and flute beside the product's name and
 on the board box ("Liner"), read from the board grade's words (White, KW, Coated; none means
 kraft), and draws white board white. The
