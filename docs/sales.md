@@ -81,11 +81,17 @@ One rule (`OrderPricing.price`) prices a line everywhere: order entry and its pr
 1. The spec's quantity break quoted for **exactly** the quantity.
 2. Else the customer's price list: the live deliver-to list of the order's delivery address if it
    has a band at or below the quantity, else the default list's band.
-3. Else nothing: the line needs a typed price.
+3. Else the nearest price on file: the highest break below the quantity, or below them all the first
+   break's or band's, whichever starts nearer. The proposal's `fromQuantity` is then above
+   `orderQuantity`, and the line says "Below the first break of 240: check the price".
+4. Else nothing: the item has no price on file, and the line needs a typed one.
+
+Step 3 is left out (`quotedOnly`) for manual invoice lines and for an order moved to another
+customer. [departures.md](departures.md), "A quantity between or below the breaks takes the nearest
+price".
 
 The quantity is what the order takes of the item on all its lines (`orderQuantity`), so one line per
-depot shares a break; the line's own quantity prices it when that is cheaper, or when nothing prices
-them together. A change to one line offers to re-price the others (`repriceOtherLines` on
+depot shares a break; the line's own quantity prices it when that is cheaper. A change to one line offers to re-price the others (`repriceOtherLines` on
 `amendOrderLine`, `cancelOrderLine` and `addSalesOrderLines`; the previews list them as
 `otherLines`). [departures.md](departures.md), "A price break is set by the item's whole quantity on
 the order".
@@ -236,8 +242,10 @@ increases.
 ## Order entry
 
 Staff enter an order at `/orders/new`, from the order book, the customer's record or a spec page
-(which fills in the customer and the first line). "Add lines" on an open order uses the same
-editor.
+(which fills in the customer and the first line). A new order starts with one empty line, ready to
+type. "Add line" under an open order's lines opens the same editor there, on the order's page
+(`entry/add-lines.tsx`), for as many lines as wanted; the old address, `/orders/$orderNo/add-lines`,
+leads to it.
 
 - **Customer.** The account's credit status, credit limit and cash account flag are shown and do
   not block. An account on stop is refused, as before. A pro forma account is told when the order
@@ -260,7 +268,9 @@ editor.
   sheet, the first two on the acknowledgement, and disposable pallets on the BOL. The
   acknowledgement doesn't offer over/under on an exact quantity line.
 - **Due dates.** A new line is due on the order date plus the sales lead time, and follows the
-  order date until staff type a date (lines added to a saved order start from today).
+  order date until staff type a date. A line added to a saved order is due when its open lines are,
+  if they share a date that hasn't passed (`shared-due-date.ts`), else today plus the lead time, and
+  takes the order's customer PO.
 - **New item.** "New item" in the lines makes a pending spec for the customer without leaving
   the order; it is ordered once approved.
 - **Lines.** Search covers the customer's approved and live specs that are not archived (Q5). A
@@ -274,8 +284,8 @@ editor.
   component's blank orders that component's sheet too). A bought-in item can raise
   its supplier PO the same way ("Raise the supplier PO now"), from the cheapest supplier with a
   price on file. Either is refused, with the order, when there is nothing to buy it from.
-- **Price.** `previewOrderLine` proposes the price and says where it came from. Between breaks
-  the break below is offered but never proposed. What is on screen is what is saved: a price that
+- **Price.** `previewOrderLine` proposes the price and says where it came from ("How a line is
+  priced"). It follows the quantity until staff type one of their own. What is on screen is what is saved: a price that
   matches one on file keeps its source, any other is "manual". Staff who may change prices
   (`prices.edit`) can roll an increase back on the line, with a reason.
 - **Pallets.** Each line shows its price per pallet in the order's currency, with the item's own

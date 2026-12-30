@@ -1410,7 +1410,7 @@ export class SalesOrderRepo extends Context.Service<
             : yield* pricing.price(query));
         if (priced === null) {
           return yield* new ValidationFailed({
-            message: `price required: no quoted break or customer price for ${input.quantity}`,
+            message: "price required: the item has no price on file",
           });
         }
         const price = priced.price;
@@ -1597,7 +1597,7 @@ export class SalesOrderRepo extends Context.Service<
               : yield* pricing.price(query);
           if (priced === null) {
             return yield* new ValidationFailed({
-              message: `price required: the customer has no price for ${input.quantity}`,
+              message: "price required: the item has no price on file",
             });
           }
           const belowMinimum = yield* pricing.checkMinimum({
@@ -1717,7 +1717,8 @@ export class SalesOrderRepo extends Context.Service<
       /**
        * Puts an open line on the price on file for the customer, date and address given, its
        * minimum accepted, and keeps the move on the line's history. A line nothing on file
-       * prices keeps its price: as a `typed` one, or as it is (`leave`).
+       * prices keeps its price: as a `typed` one, or as it is (`leave`). Nobody sees the price
+       * before a `typed` line takes it, so there only one quoted for the quantity counts.
        */
       const repriceLine = Effect.fn("SalesOrderRepo.repriceLine")(function* (
         l: {
@@ -1752,6 +1753,7 @@ export class SalesOrderRepo extends Context.Service<
           deliveryAddressId: to.deliveryAddressId,
           priceUnitCode: l.priceUnitCode,
           currency: to.currency,
+          quotedOnly: to.unpriced === "typed",
         });
         if (!priced && to.unpriced === "leave") return;
         const price = priced?.price ?? l.price;
@@ -2532,6 +2534,7 @@ export class SalesOrderRepo extends Context.Service<
         // The line keeps its price unless asked otherwise: it is what the customer agreed. Its
         // cost follows the item. The new item's price is what order entry would give it.
         const costPrice = (yield* pricing.cost(spec.specVersionId, old!.quantity)) ?? 0;
+        const orderQuantity = old!.quantity + (yield* onOrder(current.orderNo, partId, current.id));
         const offered =
           old!.unitPer === 0
             ? null
@@ -2540,8 +2543,7 @@ export class SalesOrderRepo extends Context.Service<
                 customerCode: order.customerCode,
                 partId,
                 quantity: old!.quantity,
-                orderQuantity:
-                  old!.quantity + (yield* onOrder(current.orderNo, partId, current.id)),
+                orderQuantity,
                 asOf: old!.orderDate,
                 deliveryAddressId: old!.deliveryAddressId,
                 priceUnitCode: old!.priceUnitCode,
@@ -2551,8 +2553,8 @@ export class SalesOrderRepo extends Context.Service<
           old!.unitPer === 0
             ? "A lot price is a fixed sum: the line keeps it."
             : offered
-              ? repriceNote(offered)
-              : `Neither a quoted break of ${to} nor the customer's price list prices this quantity.`;
+              ? repriceNote(offered, orderQuantity)
+              : `${to} has no price on file.`;
         const unitPriceDiffers =
           offered !== null && Math.abs(offered.price - old!.price) >= 0.00005;
         // The price per pallet is the item's as well: a larger item goes on a dearer pallet.

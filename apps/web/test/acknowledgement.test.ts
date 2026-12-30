@@ -58,5 +58,21 @@ it("lists what a cancelled order was for, and asks nothing for it", () => {
   expect(text).toMatch(/2,000 .*Cancelled/);
   expect(text).not.toContain("ZZ cutting die");
   expect(text).not.toContain("over or under");
-  expect(text).not.toContain("Pallets for line");
+  expect(text).not.toContain("Pallets (estimate)");
+});
+
+it("lists each item's pallets under it, before the next item and the charges", () => {
+  const text = acknowledgementText(fullAck);
+  const palletised = fullAck.lines.filter((l) => l.palletPrice !== null);
+  expect(palletised.length).toBeGreaterThan(1);
+  // What follows each item, up to the next one: the charges come after the last.
+  const parts = text.split(/^ {2}Item /m).slice(1);
+  expect(parts).toHaveLength(fullAck.lines.length);
+  fullAck.lines.forEach((l, i) => {
+    const [items, charges] = parts[i]!.split(fullAck.charges[0]!.description);
+    expect(items!.match(/^Pallets/gm) ?? []).toHaveLength(l.palletPrice === null ? 0 : 1);
+    expect(charges ?? "").not.toMatch(/^Pallets \(/m);
+  });
+  expect(text).not.toMatch(/Pallets for line/);
+  expect(text).toContain("Pallets are not in the total");
 });

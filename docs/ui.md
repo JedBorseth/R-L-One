@@ -16,9 +16,9 @@ under `apps/web/src/routes/_staff/`.
   Claude) shows everywhere but staging.
 - **Breadcrumbs and tab titles** come from one hook, `useBreadcrumbs` in
   `components/app/breadcrumbs.tsx`: section › screen › record › sub-page, and the tab title is
-  the same trail most specific first ("Add lines · Order 12 · Sales orders · RL One").
+  the same trail most specific first ("Acknowledgement · Order 12 · Sales orders · RL One").
   Staging calls itself "RL One (Staging)" there and at the top of the sidebar (`server/app-name.ts`). Name a
-  new sub-page (`/orders/$orderNo/add-lines`) in its `subPageNames` table and a new record
+  new sub-page (`/orders/$orderNo/acknowledgement`) in its `subPageNames` table and a new record
   param in `recordNouns`. A page that knows a better name than its URL once loaded (a part
   number for `/stock/42`) renders `<CrumbLabel label={part.partNo} />`.
 - **⌘K menu** (`command-menu.tsx`, loaded on demand) goes to screens, finds records and

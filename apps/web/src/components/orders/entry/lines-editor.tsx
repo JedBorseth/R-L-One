@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ExternalLinkIcon, PackagePlusIcon } from "lucide-react";
+import { ExternalLinkIcon, PackagePlusIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Code } from "@/components/app/page";
 import { NewSpecDialog } from "@/components/specs/new-spec-dialog";
@@ -7,20 +7,27 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatMoneyIn } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { BlankLineRow } from "./blank-line";
 import { ChargesEditor } from "./charges-editor";
-import { ItemPicker } from "./item-picker";
 import { CELL, LINE_COLUMNS, LineCard } from "./line-card";
 import { quantityOnOthers } from "./line-draft";
 import type { EntryLines } from "./use-entry-lines";
 
-/** The lines, charges, totals and save button both order entry screens share. */
+/**
+ * The lines, charges, totals and save button a new order and lines added to a saved one share.
+ * "Add line" puts an empty line at the foot of them, ready to type.
+ */
 export function LinesEditor({
   entry,
+  title = "Lines",
+  description,
   customerCode,
   currencyCode = "CAD",
   orderNo,
   deliveryAddressId,
   orderDate,
+  orderPo,
+  focusBlank = false,
   firstNumber = 1,
   taken = [],
   blocked,
@@ -30,6 +37,9 @@ export function LinesEditor({
   onCancel,
 }: {
   readonly entry: EntryLines;
+  /** What the lines are called where the order's own are on the page too. */
+  readonly title?: string;
+  readonly description?: ReactNode;
   readonly customerCode: string;
   /** The currency the order is in: the order's, else the customer's (docs/sales.md). */
   readonly currencyCode?: string;
@@ -37,6 +47,10 @@ export function LinesEditor({
   readonly orderNo?: number;
   readonly deliveryAddressId: number | null;
   readonly orderDate: string;
+  /** The saved order's customer PO: the lines take it. */
+  readonly orderPo?: string | undefined;
+  /** Opens with the cursor on the empty line, for a form opened to add one. */
+  readonly focusBlank?: boolean;
   /** The number the first new line will take. */
   readonly firstNumber?: number;
   /** Part numbers already on the saved order. */
@@ -53,23 +67,16 @@ export function LinesEditor({
   const count = entry.lines.length;
   /** Items made here this visit: pending, so they can't go on an order until approved. */
   const [created, setCreated] = useState<ReadonlyArray<string>>([]);
+  /** Presses of "Add line": each puts the cursor on the empty line. */
+  const [presses, setPresses] = useState(focusBlank ? 1 : 0);
+  /** The line whose item was picked last, whose quantity is typed next. */
+  const [picked, setPicked] = useState<number | null>(null);
   return (
     <>
-      <section aria-label="Lines" className="bg-card shadow-card min-w-0 rounded-xl">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-(--panel-p) py-1.5">
-          <h2 className="text-sm font-semibold">Lines</h2>
-          <div className="flex gap-2">
-            <NewItemButton
-              customerCode={customerCode}
-              onCreated={(specNo) => setCreated((prev) => [...prev, specNo])}
-            />
-            <ItemPicker
-              customerCode={customerCode}
-              orderNo={orderNo}
-              taken={used}
-              onPick={(item) => entry.add(item)}
-            />
-          </div>
+      <section aria-label={title} className="bg-card shadow-card min-w-0 rounded-xl">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-(--panel-p) py-1.5">
+          <h2 className="text-sm font-semibold">{title}</h2>
+          {description && <p className="text-muted-foreground min-w-0 text-xs">{description}</p>}
         </div>
         <div
           aria-hidden
@@ -83,7 +90,7 @@ export function LinesEditor({
             ),
           )}
         </div>
-        {count === 0 ? (
+        {count === 0 && entry.blank === null ? (
           <p className="text-muted-foreground flex items-center gap-2 border-t px-(--panel-p) py-2 text-sm lg:border-t-0">
             <PackagePlusIcon className="size-4 shrink-0" aria-hidden />
             No lines yet: add the customer's approved or live items.
@@ -99,6 +106,8 @@ export function LinesEditor({
                 {...(orderNo === undefined ? {} : { orderNo })}
                 deliveryAddressId={deliveryAddressId}
                 orderDate={orderDate}
+                orderPo={orderPo}
+                focus={line.key === picked}
                 otherQuantity={quantityOnOthers(line, entry.lines)}
                 problem={entry.problemOf(line)}
                 onChange={entry.update}
@@ -106,8 +115,35 @@ export function LinesEditor({
                 onPriced={entry.priced}
               />
             ))}
+            <BlankLineRow
+              entry={entry}
+              number={firstNumber + count}
+              customerCode={customerCode}
+              orderNo={orderNo}
+              taken={used}
+              focus={presses}
+              onPick={(item) => setPicked(entry.fillBlank(item))}
+            />
           </div>
         )}
+        <div className="flex flex-wrap justify-end gap-2 border-t px-(--panel-p) py-1.5">
+          <NewItemButton
+            customerCode={customerCode}
+            onCreated={(specNo) => setCreated((prev) => [...prev, specNo])}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              entry.addBlank();
+              setPresses((n) => n + 1);
+            }}
+          >
+            <PlusIcon />
+            Add line
+          </Button>
+        </div>
         {created.length > 0 && (
           <ul className="grid gap-1 border-t px-(--panel-p) py-2 text-xs" data-testid="new-items">
             {created.map((specNo) => (

@@ -142,7 +142,10 @@ function OrderForm({
 }) {
   const id = useId();
   const [orderDate, setOrderDate] = useState(todayIso());
-  const entry = useEntryLines(orderDate);
+  // One started from an item or an earlier order has its lines; any other, an empty one to type.
+  const entry = useEntryLines(orderDate, {
+    startBlank: specNo === undefined && repeat === undefined,
+  });
   const customerField = (
     <div title={entry.lines.length > 0 ? "Remove the lines to pick another customer" : undefined}>
       <Labelled label="Customer" id={`${id}-customer`} className="w-60">
@@ -499,7 +502,7 @@ function OrderDetails({
         onCancel={() => void navigate({ to: "/orders" })}
       />
       <LeaveGuard
-        shouldBlock={() => !leaving.current && (entry.lines.length > 0 || files.length > 0)}
+        shouldBlock={() => !leaving.current && (entry.dirty || files.length > 0)}
         description="This order has not been entered. Leaving now throws it away."
       />
     </form>

@@ -29,7 +29,10 @@ customs](../despatch-finance/print-a-bol.md#shipping-to-the-us).
 Buttons:
 
 - **‹ 3 of 57 ›**: the previous or next one in the list you came from ([Lists and tables](../general/lists-and-tables.md)).
-- **Add lines** (open orders, `orders.edit`): see [Add lines to an open order](add-lines-to-an-order.md).
+- **Print all job sheets (3, 1 printed before)**: every open job's sheet in one print, in line
+  order. Shown to staff who can release jobs to the floor (Order desk, Production / Planning,
+  Manager, Admin), while the order has open jobs. See
+  [Print job sheets](../production/print-job-sheets.md#every-job-on-a-sales-order).
 - **Repeat order** (`orders.edit`): a new order with this one's lines at today's prices. See
   [Repeat an order](enter-a-sales-order.md#repeat-an-order).
 - **Order acknowledgement** (or **Acknowledgement** once sent): see
@@ -84,7 +87,8 @@ Then the panels:
 
 - **Lines**, one line each: #, Part, Description, **Type** (Make only, Sell from stock…), Ordered,
   Shipped, **To ship**, Price, Value, Due and Status. Price and value are hidden without
-  `prices.view`. Click a line to open its menu. More columns show only when a line has something
+  `prices.view`. Click a line to open its menu. **Add line**, under them, adds more there (open
+  orders, `orders.edit`): see [Add lines to an open order](add-lines-to-an-order.md). More columns show only when a line has something
   in them:
   - **Customer ref** (what the customer calls the item, BOX32) and **Line flags** (Exact
     quantity, Disposable pallets…).

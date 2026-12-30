@@ -1,7 +1,7 @@
 ---
 title: How an order line is priced
 summary: Where an order line's proposed price comes from (quoted break, customer price list, typed), the minimum order value, and the last order with the increases since.
-screens: ["/orders/new", "/orders/$orderNo/add-lines", "/orders/$orderNo"]
+screens: ["/orders/new", "/orders/$orderNo"]
 roles: [sales, estimating, accounts, manager, admin]
 ---
 
@@ -20,15 +20,19 @@ A price you type on the line always wins. Otherwise:
 2. **Customer price list**: else the customer's price list for the part, at the band the
    quantity falls in. If the order's delivery address has its own (deliver-to) list with a band
    at or below the quantity, that list is used first ("ZZ Warehouse price list, from 500").
-3. **Nothing**: no price is proposed and you must type one. On a first order this reads "Not a
-   quoted quantity, so there is no price to propose"; on a repeat, "The customer has no price for
-   this quantity".
+3. **The nearest price**: else, between two quoted breaks, the break below ("The price for 500, the
+   break below"). Below the first break, the first break's price, with **Below the first break of
+   240: check the price** under it: a short run usually costs more each, so check before you save.
+4. **Nothing**: only when the item has no price at all. The line says "This item has no price on
+   file: type one".
+
+The price follows the quantity as you change it, until you type a price of your own.
 
 A break or price-list band of **$0** counts as no price: it is never proposed or offered, so a
 price nobody filled in is not billed as free. To sell at $0 (a free sample), type 0.
 
-Between two quoted breaks, the break below is offered as a button ("Use quoted break of 500:
-$…") but never proposed. If you typed over the proposed price, **Back to $…** puts it back, and so
+The line's options list the other prices on file as buttons ("Use quoted break of 500: $…"). If you
+typed over the proposed price, **Back to $…** puts it back, and so
 does clearing the price box.
 
 ## Good to know
@@ -40,8 +44,7 @@ does clearing the price box.
   change it.
 - **Split deliveries**: lines for the same item on one order share a price break, so 600 to one depot
   and 400 to another are both priced as 1,000 ("Quoted break of 1,000 · 1,000 of the item on this
-  order"). A line keeps its own quantity's price when that is cheaper, or when nothing prices them
-  together. When you [amend](amend-an-order-line.md), [cancel](cancel-an-order-line.md) or
+  order"). A line keeps its own quantity's price when that is cheaper. When you [amend](amend-an-order-line.md), [cancel](cancel-an-order-line.md) or
   [add](add-lines-to-an-order.md) a line, RL One shows the other lines whose price changes and asks
   whether to re-price them.
 - **Increase on the line**: when the price carries an increase, the note says "includes …, was

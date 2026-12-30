@@ -73,7 +73,7 @@ and the screen itself in the middle.
 ## The top bar
 
 - **Breadcrumbs** show where you are: section › screen › record › sub-page, for example
-  Sales › Sales orders › Order 300123 › Add lines. Click any part to go back up to it. The
+  Sales › Sales orders › Order 300123 › Acknowledgement. Click any part to go back up to it. The
   browser tab shows the same trail, most specific first, so tabs are easy to tell apart.
 - **Jump to…** (⌘K) opens the command menu.
 - The **bell** shows your notifications ([Comments and notifications](comments-and-notifications.md)).

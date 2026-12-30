@@ -38,7 +38,8 @@ Value, Last ordered.
    it, **New address**, adds one). An address with its own price list is priced from that list.
 5. **Special instructions**, if any, for this order only. What the customer wants on every
    order belongs in its standing instructions on the customer's record.
-6. Press **Add line** and pick the item. The search covers the customer's approved and live items
+6. The order starts with one empty line. Type in its item box and pick the item; you can type the
+   quantity and due date first if you like. The search covers the customer's approved and live items
    and the **Stock items** ("Item, part number, their reference or description…"), last ordered
    first, the customer's own before stock items. A match with no approved version is listed under
    **Not approved yet, so can't be ordered**: pick it to open the item in a new tab, approve it
@@ -58,7 +59,8 @@ Value, Last ordered.
    Under the line, **Past problems** lists this customer's complaints, bad returns and redo jobs for
    the item, newest first, each a link that opens in a new tab. **Notes on job …** are the notes on
    the item's last job, such as a correction to make next time.
-8. Add more lines the same way. The same item on another date, or to another ship-to, is another
+   **Below the first break of …: check the price** means nobody quoted so few.
+8. Press **Add line**, under the lines, for each one more. The same item on another date, or to another ship-to, is another
    line, with its own job. Its lines share a price break
    ([Split deliveries](how-a-line-is-priced.md#good-to-know)).
 9. Add **Charges** if needed (plates, dies, freight): **Add charge**, a description and value,

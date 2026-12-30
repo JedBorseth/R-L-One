@@ -1,6 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
-import { millBoard, newJob, stubPrint } from "./print-helpers.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf, squashed } from "./pdf-text.ts";
+import { millBoard, newJob, printCount, rpc, stubPrint, testCode } from "./print-helpers.ts";
 
 // Wide enough for every column of the lines: a narrower screen leaves some out.
 const WIDE = { width: 1920, height: 900 };
@@ -79,6 +81,7 @@ test("sales can view an order's job sheet but not print it to the floor", async 
     const row = lineRow(page);
     await expect(row.getByTestId(`line-job-${woNo}`)).toBeVisible();
     await expect(row.locator('td[data-col="jobSheet"]')).toHaveText("To print");
+    await expect(page.getByRole("link", { name: /Print all job sheets/ })).toHaveCount(0);
 
     await row.getByRole("button", { name: "Actions for line 1" }).click();
     await expect(page.getByRole("menuitem", { name: "View job sheet" })).toBeVisible();
@@ -92,4 +95,59 @@ test("sales can view an order's job sheet but not print it to the floor", async 
   } finally {
     await page.context().close();
   }
+});
+
+test("an order's job sheets print together in line order, and its pallets print under each item", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Sheets ${code}` });
+  const item = async (description: string, design: Record<string, unknown> = {}) => {
+    const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+      customerCode: code,
+      description,
+      palletQty: 250,
+      ...design,
+    });
+    await rpc(request, "setSpecQtyBreaks", {
+      specNo,
+      breaks: [{ quantity: 500, priceEach: 1.5 }],
+    });
+    await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+    return { specNo, quantity: 500, palletPrice: 12, dueOn: businessDaysFromToday(10) };
+  };
+  // The pad first: sheets picked elsewhere print grouped by docket type, boxes before pads.
+  const { orderNo, lines } = await rpc<{
+    orderNo: number;
+    lines: ReadonlyArray<{ worksOrderNo: number }>;
+  }>(request, "enterSalesOrder", {
+    customerCode: code,
+    lines: [await item("ZZ divider pad", { dieCut: true }), await item("ZZ shipper box")],
+  });
+  await stubPrint(page);
+  await page.goto(`/orders/${orderNo}`);
+  await page.getByRole("link", { name: "Print all job sheets (2)" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/production/print\\?.*order=${orderNo}$`));
+  await expect(
+    page.getByRole("heading", { name: `Job sheets for order ${orderNo}` }),
+  ).toBeVisible();
+  // It prints by itself, and marks each job as printing it singly does.
+  await expect(page.getByText("2 job sheets marked printed")).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => printCount(page)).toBe(1);
+  const { pages } = await downloadPdf(page);
+  expect(pages).toHaveLength(2);
+  for (const [i, sheet] of pages.entries()) {
+    expect(squashed(sheet)).toContain(`Jobno.${lines[i]?.worksOrderNo}`);
+  }
+  await page.goto(`/orders/${orderNo}`);
+  await expect(
+    page.getByRole("link", { name: "Print all job sheets (2, 2 printed before)" }),
+  ).toBeVisible();
+
+  await page.goto(`/orders/${orderNo}/acknowledgement`);
+  expect((await downloadPdf(page)).text).toMatch(
+    /ZZ divider pad.*Pallets \(estimate\).*ZZ shipper box.*Pallets \(estimate\)/,
+  );
 });

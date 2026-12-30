@@ -76,6 +76,13 @@ const orderCount = (customerCode: string) =>
     return row!.n;
   }).pipe(Effect.orDie);
 
+/** Takes an item's quoted breaks away: nothing prices it. */
+const unprice = (specVersionId: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`DELETE FROM spec_qty_breaks WHERE spec_version_id = ${specVersionId}`;
+  }).pipe(Effect.orDie);
+
 /** An applied 10% increase for the customer, in effect from `EFFECTIVE`. */
 const increase = (customerCode: string) =>
   Effect.gen(function* () {
@@ -169,10 +176,13 @@ layer(
         line: 2,
         reason: "InvalidState",
       });
-      // No break at 300 and no price list: a price must be given.
-      expect(yield* refuse({ ...line, specNo: b.specNo, quantity: 300 })).toMatchObject({
+      // No price on file at all: one must be given.
+      const unpriced = yield* fixtures.spec(customerCode);
+      yield* unprice(unpriced.specVersionId);
+      expect(yield* refuse({ ...line, specNo: unpriced.specNo })).toMatchObject({
         line: 2,
         reason: "ValidationFailed",
+        message: "price required: the item has no price on file",
       });
       // Another customer's spec.
       const other = yield* setup;
@@ -234,9 +244,13 @@ layer(
         lineValue: 1500,
         proposed: { source: "break", price: 1.5, fromQuantity: 1000 },
       });
-      // Between breaks nothing is proposed; the break below is there to pick.
+      // Between breaks, the break below prices it.
       const between = yield* ask(750);
-      expect(between).toMatchObject({ proposed: null, price: null, lineValue: null });
+      expect(between).toMatchObject({
+        proposed: { source: "break", price: 2, fromQuantity: 500 },
+        price: 2,
+        lineValue: 1500,
+      });
       expect(between.options.map((o) => [o.source, o.price, o.fromQuantity])).toEqual([
         ["break", 2, 500],
       ]);
@@ -298,6 +312,72 @@ layer(
       expect(yield* save(2)).toEqual([2, "break"]);
       expect(yield* save(1.33)).toEqual([1.33, "manual"]);
       expect((yield* ask(900, depot)).price).toBe(1.9);
+    }),
+  );
+
+  it.effect("prices a quantity below the first break at the first break, and says so", () =>
+    Effect.gen(function* () {
+      const { entry, specs } = yield* clients;
+      const { customerCode, a, b } = yield* setup;
+      const ask = (specNo: string, quantity: number, otherQuantity = 0) =>
+        entry.previewOrderLine({ specNo, versionNo: 1, quantity, otherQuantity });
+
+      // `fromQuantity` above the quantity is what tells staff to check the price.
+      const below = yield* ask(a.specNo, 132);
+      expect(below).toMatchObject({
+        orderQuantity: 132,
+        price: 2,
+        lineValue: 264,
+        proposed: { source: "break", price: 2, fromQuantity: 500 },
+      });
+      expect(below.options.map((o) => [o.source, o.price, o.fromQuantity])).toEqual([
+        ["break", 2, 500],
+      ]);
+      // Lines of one item share the break that all of them come to.
+      expect((yield* ask(a.specNo, 300, 900)).proposed).toMatchObject({
+        price: 1.5,
+        fromQuantity: 1000,
+      });
+
+      // The minimum order value of the first break still holds.
+      yield* specs.setSpecMinOrderValues({
+        specNo: a.specNo,
+        minimums: [
+          { quantity: 500, minOrderValue: 900 },
+          { quantity: 1000, minOrderValue: null },
+        ],
+      });
+      const small = { specNo: a.specNo, quantity: 132, dueOn: DUE };
+      expect(
+        yield* entry.enterSalesOrder({ customerCode, lines: [small] }).pipe(Effect.flip),
+      ).toMatchObject({ line: 1, reason: "BelowMinimumOrderValue" });
+      const order = yield* entry.enterSalesOrder({
+        customerCode,
+        lines: [{ ...small, acceptBelowMinimum: true }],
+      });
+      expect(order.lines.map((l) => [l.quantity, l.price, l.priceSource])).toEqual([
+        [132, 2, "break"],
+      ]);
+
+      // Added to that order, by the same rule; an item with no price is refused without one.
+      const more = { specNo: b.specNo, quantity: 200, dueOn: DUE };
+      const added = yield* entry.addSalesOrderLines({ orderNo: order.orderNo, lines: [more] });
+      expect(added.lines[1]).toMatchObject({ quantity: 200, price: 2, priceSource: "break" });
+      const unpriced = yield* fixtures.spec(customerCode);
+      yield* unprice(unpriced.specVersionId);
+      expect(yield* ask(unpriced.specNo, 200)).toMatchObject({
+        proposed: null,
+        price: null,
+        options: [],
+      });
+      expect(
+        yield* entry
+          .addSalesOrderLines({
+            orderNo: order.orderNo,
+            lines: [{ ...more, specNo: unpriced.specNo }],
+          })
+          .pipe(Effect.flip),
+      ).toMatchObject({ message: "price required: the item has no price on file" });
     }),
   );
 

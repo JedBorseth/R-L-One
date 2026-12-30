@@ -148,13 +148,19 @@ interface OtherLine {
   readonly pricing: PriceOnFile;
 }
 
-/** Where a price on file came from, in words. */
-export const repriceNote = ({ row, source }: PriceOnFile) =>
-  source === "break"
-    ? `The item's quoted break for ${row.fromQuantity.toLocaleString("en-CA")}.`
-    : row.addressName
-      ? `${row.addressName}'s price list.`
-      : "The customer's price list.";
+/** Where a price on file came from, in words, for how many of the item the order takes. */
+export const repriceNote = ({ row, source }: PriceOnFile, orderQuantity: number) => {
+  const from = row.fromQuantity.toLocaleString("en-CA");
+  if (source === "break") {
+    return row.fromQuantity > orderQuantity
+      ? `Below the first break of ${from}: check the price.`
+      : `The item's quoted break for ${from}.`;
+  }
+  const list = row.addressName ? `${row.addressName}'s price list` : "The customer's price list";
+  return row.fromQuantity > orderQuantity
+    ? `${list} starts at ${from}: check the price.`
+    : `${list}.`;
+};
 
 const sameDay = (a: string, b: string) => a === b;
 
@@ -346,8 +352,8 @@ export class OrderLineAmendments extends Context.Service<
         return {
           pricing,
           note: pricing
-            ? repriceNote(pricing)
-            : "Neither a quoted break for this quantity nor the customer's price list prices it.",
+            ? repriceNote(pricing, quantity + line.elsewhereQty)
+            : "The item has no price on file.",
         } satisfies Reprice;
       });
 

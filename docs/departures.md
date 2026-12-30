@@ -654,8 +654,8 @@ is two lines: 600 and 400 of it on one order are each priced as 1,000.
 - **The same item** is the same version of it, on lines not cancelled, whatever their dates and
   ship-tos. A line still takes its own ship-to's price list.
 - **The price** is what one line for them all would take (a quoted break for exactly that many, else
-  the customer's price list). A line keeps its own quantity's price when nothing prices them all
-  together or when its own is cheaper, so adding a line never makes another dearer.
+  the customer's price list, else the nearest price: see the next section). A line keeps its own
+  quantity's price when its own is cheaper, so adding a line never makes another dearer.
 - **The minimum order value** is that of the break they fall in together, held against what they
   come to together at the line's price.
 - **The cost** stays each line's own: each has a job, so a set-up, of its own.
@@ -670,6 +670,36 @@ item's other lines, and leaves the lines it was with at their prices until someb
 Why: Decided 2026-12-30 (owner delegated the choice): the customer buys one quantity, and where it
 is delivered shouldn't cost them the break. `OrderPricing.price` (`orderQuantity`),
 `OrderLineAmendments.otherLines` and `repriceOthers`; `same-item-lines.test.ts`.
+
+## A quantity between or below the breaks takes the nearest price
+
+**The old system** prices an order line from the item's quantity breaks and the customer's price
+list. What it proposes for a quantity under the first break is not recorded in
+[functional/](functional/).
+
+**RL One** proposed nothing there, and between two breaks only offered the one below: the price box
+stayed empty and didn't say why. It now always proposes a price when the item has one. A quoted
+break for exactly the quantity and the customer's price list still come first. Otherwise:
+
+- **Between two breaks**, the break below, never the larger one's cheaper price. The line says
+  "The price for 500, the break below".
+- **Below the first break**, the first break's price, or the first band's when a price list starts
+  nearer. The line says "Below the first break of 240: check the price", since a short run usually
+  costs more each.
+- **No price on file** at all: nothing is proposed, the line says so and one has to be typed.
+
+It stays a proposal: type over it and the line keeps the typed price whatever the quantity. The
+minimum order value is checked as before, against the smallest break's below the first one. The same
+holds wherever an order line is priced from file: a new order, a repeat, lines added, a quantity
+amended and a line put on another item.
+
+Two places stay strict, because nobody is shown that the price is another quantity's: a manual
+invoice's line, and an order moved to another customer (a line that customer has no price for keeps
+its price as typed). Converting a quote still asks which break to use.
+
+Why: Trello card, sales, December 2026: "Price is not auto populating based on the qty that is added
+to the sales order." `OrderPricing.price` (`quotedOnly`), `priceNote` in `line-draft.ts`,
+`repriceNote`; `order-entry.test.ts`, `order-line-amendments.test.ts`.
 
 ## Prices with a date to come wait for it
 
@@ -1043,6 +1073,8 @@ email, and records when it was **sent** and by whom (`markOrderAcknowledgementSe
 asks the customer for one. It follows rl-erp's acknowledgement (CONTRACT-10 round 22): bill-to
 and ship-to, our quote, terms F.O.B. our plant, the one-time charges billed on the first
 invoice, the total with taxes extra, and the over/under % (quoting settings, `overUnderPct`).
+
+An item's estimated pallets print under that item, before the next one (Trello, December 2026).
 
 Why: as with invoices, what matters is that the customer has it, however it went. Migration
 `20261217000100_order_acknowledgement.sql`.
@@ -4367,7 +4399,8 @@ Where: `quote-list.tsx`, `pageQuotes`; docs/quoting.md, "CRM".
   and customers know it and it makes a despatch and its invoice easy to match. Changing it is
   an accounting decision, not a design fix.
 - **Two price sources.** A line is priced from the spec's break quoted for exactly its quantity,
-  else from the customer's price bands, which the first order starts; both are raised by customer
+  else from the customer's price bands, which the first order starts (else the nearest of either:
+  "A quantity between or below the breaks takes the nearest price"); both are raised by customer
   price increases, as in the old system: "quantity breaks first and then adjusted with future
   price increases" (go-live questionnaire Q2, 2026-12-14).
 - **Field lengths.** the old system caps many fields (names, references, address lines) because
@@ -5095,15 +5128,17 @@ board) still needs the supplier's own price or one typed. Migration
 **RL One** proposes the order date plus the sales lead time, so with 0 the line is due on the
 order date (or the next day the plant is open, see "Lead times"), and the proposal follows the
 order date until staff type a due date of their own.
-Lines added to a saved order start from today. Order entry can also make a new
+Lines added to a saved order are due when its open lines are, if those share a date that hasn't
+passed, else today plus the lead time. They are typed on the order's own page, under its lines,
+where the old system opens a window for each. Order entry can also make a new
 (Pending) item for the customer without leaving the order; it still goes on an order only once
 approved (see "Only approved and live specs are ordered").
 
 An order dated after today shows a warning, on the new order and when its date is edited, and still
 saves: due dates were being typed as order dates, which prices the order as of the wrong day.
 
-Why: staff asked that new lines take the order date (2026-12-18), and to add a new item from the
-order's lines. `apps/web/src/components/orders/entry/use-entry-lines.ts`, `lines-editor.tsx`.
+Why: staff asked that new lines take the order date (2026-12-18), to add a new item from the
+order's lines, and that an added line take the order's PO and due date (Trello, December 2026). `apps/web/src/components/orders/entry/use-entry-lines.ts`, `lines-editor.tsx`.
 
 ## Staff's words for three screens
 
@@ -5699,7 +5734,9 @@ Why: the audit of 2026-12-29 (O-8): the floor could not tell which jobs came fir
 
 **RL One** lists the kit's components on it (per kit, needed, and the job, PO or stock they come
 from), and a component's sheet says which kit job it is for. Several job sheets print grouped by
-docket type, or one type at a time, since each type goes on its own coloured card.
+docket type, or one type at a time, since each type goes on its own coloured card. An order's
+**Print all job sheets** prints them in the order's line order instead, in one click, as sales asked
+(Trello, December 2026): they go out as one bundle for the order.
 
 Why: the audit of 2026-12-29 (O-4, O-6): the assembly crew wrote the parts on by hand.
 `apps/web/src/components/production/pdf/job-sheet-pdf.tsx`.

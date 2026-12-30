@@ -4,7 +4,7 @@ import { editedPage, editingText } from "../src/lib/editing.ts";
 describe("the page being edited", () => {
   it("is the record, whichever of its pages is open", () => {
     expect(editedPage("/orders/12", { orderNo: "12" })).toBe("/orders/12");
-    expect(editedPage("/orders/12/add-lines/", { orderNo: "12" })).toBe("/orders/12");
+    expect(editedPage("/orders/12/acknowledgement/", { orderNo: "12" })).toBe("/orders/12");
     expect(editedPage("/setup/styles/3", { styleId: 3 })).toBe("/setup/styles/3");
     expect(editedPage("/customers/ZZ%20A", { code: "ZZ A" })).toBe("/customers/ZZ A");
   });
