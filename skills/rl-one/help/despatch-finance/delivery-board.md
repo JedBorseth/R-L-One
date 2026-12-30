@@ -19,6 +19,10 @@ for pickup also needs `purchasing.view`.
 
 ## What's on it
 
+Above the lanes, only when there are any, **Came back undelivered** lists the BOLs that came back
+and are on no other trip, with why. **Put on a trip** opens the [day board](trips-day-board.md),
+where they are under **Waiting for a trip** ([Not delivered](not-delivered.md)).
+
 Lanes, left to right:
 
 - **Unscheduled**: deliveries due by the last day shown (overdue ones too, up to three months

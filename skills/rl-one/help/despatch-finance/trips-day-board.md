@@ -19,7 +19,8 @@ Delivery and invoicing → Trucks and drivers → **Trips**. Needs `despatch.vie
 ## What's on it
 
 - The day, with arrows for the day before and after, a date box and **Today**.
-- **Waiting for a trip (n)**: BOLs of this date going on our own truck that are on no trip.
+- **Waiting for a trip (n)**: BOLs of this date going on our own truck that are on no trip, and
+  any that [came back undelivered](not-delivered.md) by then ("Came back from RT-…", with why).
   Each has **Add to trip** (pick a planned trip) or **New trip**. One planned for a trip shows
   "Planned for RT-…".
 - **Trips**: a card per trip. Buttons **Plan the day** and **New trip** at the top. A trip
@@ -34,7 +35,8 @@ Delivery and invoicing → Trucks and drivers → **Trips**. Needs `despatch.vie
   card turns red when over. It says how many stops have no weight.
 - Warnings when the truck lacks a tail lift or isn't a short vehicle for a site that needs one.
 - **Stops**, in driving order: customer (a link to the customer), BOL, ETA, delivery window (and how late, if it will
-  miss it), **Shipped** (a stop is a BOL already made), a **Call ahead** tick for when the
+  miss it), **Shipped** (a stop is a BOL already made) or, once recorded, how the delivery went,
+  **Not delivered** once the truck has left ([a load that came back](not-delivered.md)), a **Call ahead** tick for when the
   customer was rung, the spots the stop takes, up and down arrows, and a button to take it off. "Not on the map" when the ship-to has no
   location.
 - **Collection stops**, marked as such among the stops, and **Add collection stop**

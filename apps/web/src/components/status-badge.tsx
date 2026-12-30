@@ -1,4 +1,4 @@
-import { TRIP_STATUS_LABELS } from "@rl-one/domain";
+import { DELIVERY_OUTCOME_LABELS, TRIP_STATUS_LABELS } from "@rl-one/domain";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
 import { accountTypeMeta, creditStatusMeta } from "@/components/customers/customer-meta";
 import {
@@ -44,6 +44,13 @@ const kinds = {
   job: fromLabels(worksOrderStatusLabel, worksOrderStatusTone),
   quote: fromLabels(quoteStatusLabel, quoteStatusTone),
   customer: { ...creditStatusMeta, ...accountTypeMeta },
+  delivery: fromLabels(DELIVERY_OUTCOME_LABELS, {
+    delivered: "success",
+    short: "warning",
+    damaged: "warning",
+    refused: "critical",
+    not_delivered: "warning",
+  }),
   trip: fromLabels(TRIP_STATUS_LABELS, { planned: "warning", dispatched: "info", done: "success" }),
 } satisfies Record<string, Record<string, Meta>>;
 

@@ -49,6 +49,7 @@ const RECORD_CHANGES: { readonly [Kind in CommentKind]: Readonly<Record<string, 
     short: "Delivered short",
     damaged: "Delivered damaged",
     refused: "Refused at the door",
+    not_delivered: "Came back: not delivered",
     cancelled: "Cancelled",
   },
   invoice: { issued: "Issued", void: "Voided" },
@@ -71,6 +72,7 @@ const ORDER_CHANGES: Readonly<
   short: { by: "despatch", say: (key) => `Delivered short: BOL ${key}` },
   damaged: { by: "despatch", say: (key) => `Delivered damaged: BOL ${key}` },
   refused: { by: "despatch", say: (key) => `Refused at the door: BOL ${key}` },
+  not_delivered: { by: "despatch", say: (key) => `Came back, not delivered: BOL ${key}` },
   despatch_cancelled: { by: "despatch", say: (key) => `BOL ${key} cancelled: it did not ship` },
 };
 

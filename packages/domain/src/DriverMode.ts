@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { CollectionTrip } from "./CollectionTrip.ts";
 import { InvalidState, IsoDate, NotFound, RowId, ValidationFailed } from "./Common.ts";
-import { DeliveryOutcome } from "./Delivery.ts";
+import { DeliveryOutcome, RECEIPT_NOTE_MAX, RECEIVER_NAME_MAX, SignedOutcome } from "./Delivery.ts";
 import { PROOF_MAX_BYTES } from "./Despatch.ts";
 import { GeoPoint } from "./Geo.ts";
 import { Driver, TransportCode } from "./Transport.ts";
@@ -43,10 +43,6 @@ export const GetDriverDayPayload = Schema.Struct({
 });
 export type GetDriverDayPayload = typeof GetDriverDayPayload.Type;
 
-/** The longest receiver's name and note a delivery can have. */
-export const RECEIVER_NAME_MAX = 100;
-export const RECEIPT_NOTE_MAX = 500;
-
 /** The largest customer's copy of a delivery receipt, in bytes (1 MB): it is emailed. */
 export const CUSTOMER_COPY_MAX_BYTES = 1024 * 1024;
 
@@ -58,7 +54,7 @@ export const CUSTOMER_COPY_MAX_BYTES = 1024 * 1024;
 export const RecordDeliveryPayload = Schema.Struct({
   tripNo: TripNo,
   despatchNo: RowId,
-  outcome: DeliveryOutcome,
+  outcome: SignedOutcome,
   receiverName: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(RECEIVER_NAME_MAX)),
   /** Required when the outcome is not "delivered". */
   note: Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX)),
@@ -89,6 +85,38 @@ export const RecordDeliveryPayload = Schema.Struct({
 });
 export type RecordDeliveryPayload = typeof RecordDeliveryPayload.Type;
 
+/**
+ * A stop the driver could not deliver (docs/transport.md, "Not delivered"): the goods come
+ * back, and the BOL waits for another trip.
+ */
+export const RecordNotDeliveredPayload = Schema.Struct({
+  tripNo: TripNo,
+  despatchNo: RowId,
+  /** Why: "Customer closed". */
+  reason: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(RECEIPT_NOTE_MAX)),
+  location: Schema.NullOr(GeoPoint),
+  capturedAt: Schema.Date,
+  /** Sent again by the phone's queue, it is recorded once. */
+  idempotencyKey: Schema.String.check(Schema.isMinLength(8), Schema.isMaxLength(100)),
+});
+export type RecordNotDeliveredPayload = typeof RecordNotDeliveredPayload.Type;
+
+/**
+ * A correction to what was recorded for a BOL (docs/transport.md, "Changing a delivery"). The
+ * signature and the time stay; the record as it was is kept in `pastDeliveries`.
+ */
+export const ChangeDeliveryPayload = Schema.Struct({
+  despatchNo: RowId,
+  outcome: DeliveryOutcome,
+  /** Who received it; required unless not delivered. */
+  receiverName: Schema.String.check(Schema.isMaxLength(RECEIVER_NAME_MAX)),
+  /** Required when anything but all good. */
+  note: Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX)),
+  /** Why it is being changed, if there is anything to say. */
+  reason: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX))),
+});
+export type ChangeDeliveryPayload = typeof ChangeDeliveryPayload.Type;
+
 export class DriverRpcs extends RpcGroup.make(
   Rpc.make("getDriverDay", {
     payload: GetDriverDayPayload,
@@ -102,6 +130,25 @@ export class DriverRpcs extends RpcGroup.make(
   Rpc.make("recordDelivery", {
     payload: RecordDeliveryPayload,
     success: Trip,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * A stop that could not be delivered, with why. It counts as done on its trip, and the BOL is
+   * free to go on another. Refused once a delivery is recorded: `changeDelivery` is for that.
+   */
+  Rpc.make("recordNotDelivered", {
+    payload: RecordNotDeliveredPayload,
+    success: Trip,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Correct what was recorded for a BOL. Despatch staff may at any time; a driver only their own
+   * record, within `DRIVER_CHANGE_MINUTES` of it arriving. Sending what already stands changes
+   * nothing. Nobody is emailed.
+   */
+  Rpc.make("changeDelivery", {
+    payload: ChangeDeliveryPayload,
+    success: Schema.Void,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**

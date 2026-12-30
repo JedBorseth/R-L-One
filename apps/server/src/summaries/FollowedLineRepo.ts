@@ -40,10 +40,14 @@ const SHIPPED = `
   SELECT max(d.shipped_on) AS shipped_on, bool_and(d.delivered_on IS NOT NULL) AS delivered,
          max(coalesce(d.delivered_on, d.refused_on, d.shipped_on)) AS recorded_on,
          CASE WHEN bool_or(d.outcome = 'refused') THEN 'refused'
+              WHEN bool_or(d.came_back) THEN 'not_delivered'
               WHEN bool_or(d.outcome = 'damaged') THEN 'damaged'
               WHEN bool_or(d.outcome = 'short') THEN 'short' END AS problem
   FROM (
     SELECT n.despatch_date AS shipped_on, sd.outcome,
+           sd.outcome IS NULL AND EXISTS (
+             SELECT 1 FROM delivery_history h
+             WHERE h.despatch_no = n.despatch_no AND h.replaced_at IS NULL) AS came_back,
            CASE WHEN sd.outcome <> 'refused' THEN captured.on
                 WHEN sd.outcome IS NULL AND EXISTS (
                   SELECT 1 FROM despatch_proofs dp WHERE dp.despatch_no = n.despatch_no)

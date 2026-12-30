@@ -73,6 +73,11 @@ export const TripStop = Schema.Struct({
   calledAt: Schema.NullOr(Schema.Date),
   /** The driver's record of the delivery; null until it is delivered. */
   delivery: Schema.NullOr(StopDelivery),
+  /**
+   * It came back from an earlier trip and has not been delivered since: which trip, when and why.
+   * On that trip itself it is null, and `delivery` says it was not delivered.
+   */
+  cameBack: Schema.NullOr(StopDelivery),
   /** The ship-to's delivery restrictions (the delivery address's, else the account's). */
   restrictions: Schema.Array(DeliveryRestriction),
   /** A planned trip one of its order lines was planned onto; null when none was. */
@@ -248,6 +253,7 @@ export type Trip = typeof Trip.Type;
 export const TripBoard = Schema.Struct({
   date: IsoDate,
   trips: Schema.Array(Trip),
+  /** With them, any that came back undelivered on or before the day, until it goes again. */
   waiting: Schema.Array(TripStop),
 });
 export type TripBoard = typeof TripBoard.Type;

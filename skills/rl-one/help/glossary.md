@@ -136,7 +136,8 @@ People who used the old system may use its words. RL One says:
 - **On hand / free / allocated / on order / required**: stock on pallets; not held; held for
   a job; still to come on POs; needed by open work.
 - **Order line**: one item on a sales order, with its own quantity, due date and job.
-- **Outcome**: All good, Short, Damaged or Refused, recorded at delivery.
+- **Outcome**: All good, Short, Damaged or Refused, recorded at delivery; or Not delivered, when the
+  load came back to go again.
 - **Outstanding**: ordered but not yet shipped.
 - **Outwork**: a step a supplier does for us, on a purchase order.
 - **Overdue steps**: production steps planned before today and still not done.

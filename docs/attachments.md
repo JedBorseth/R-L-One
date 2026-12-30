@@ -108,7 +108,9 @@ quota.
 restored to before the delete (Neon keeps 7 days of history) still finds every file it names.
 Triggers on both tables queue an object in `file_purges` once no row names it any more,
 whatever removed the last row: a delete, a cascade from its record, a replaced proof of
-delivery. The purge skips an object a row names again.
+delivery. The purge skips an object a row names again. A receipt moved from the proof of delivery
+to an earlier delivery record ([transport.md](transport.md#changing-a-delivery)) is still named, and
+kept.
 The backend works through up to 50 due objects after each upload and delete. An upload whose
 row then fails to save deletes its object at once. A file uploaded in a transaction that is
 later rolled back (a driver's receipt) can be left in the bucket unnamed; that is rare and

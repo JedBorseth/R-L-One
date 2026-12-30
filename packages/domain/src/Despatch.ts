@@ -22,7 +22,13 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { CreditStatus } from "./Customer.ts";
-import { DeliveryMethod, DeliveryTerms, DeliveryTermsInput, StopDelivery } from "./Delivery.ts";
+import {
+  DeliveryMethod,
+  DeliveryTerms,
+  DeliveryTermsInput,
+  PastDelivery,
+  StopDelivery,
+} from "./Delivery.ts";
 import { FreightLine, FreightLineInput } from "./Freight.ts";
 import { InvoiceStatus } from "./Invoice.ts";
 import { ItemNo } from "./ItemNumber.ts";
@@ -489,6 +495,8 @@ export const DespatchDetail = Schema.Struct({
   proofOfDelivery: Schema.NullOr(ProofOfDelivery),
   /** The driver's record of the delivery, from driver mode; null until then. */
   delivery: Schema.NullOr(StopDelivery),
+  /** Attempts not delivered, and records changed since, oldest first (`cameBack`). */
+  pastDeliveries: Schema.Array(PastDelivery),
   /** The freight line its invoice bills; null when there is none (docs/transport.md). */
   freight: Schema.NullOr(FreightLine),
   /** Emailing the proof of delivery to the customer, and the emails sent. */
@@ -903,6 +911,12 @@ export class DespatchRpcs extends RpcGroup.make(
     payload: { despatchNo: DespatchNo },
     success: ProofEmailed,
     error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** The signed receipt of a record that was changed (`PastDelivery.hasReceipt`). */
+  Rpc.make("getPastReceipt", {
+    payload: { despatchNo: DespatchNo, pastDeliveryId: RowId },
+    success: ProofOfDeliveryFile,
+    error: NotFound,
   }),
   Rpc.make("getProofOfDelivery", {
     payload: { despatchNo: DespatchNo },

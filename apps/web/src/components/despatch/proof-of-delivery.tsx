@@ -1,12 +1,17 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  cameBack,
   DELIVERY_OUTCOME_LABELS,
   type DespatchDetail,
+  type PastDelivery,
   PROOF_MAX_BYTES,
   type ProofContentType,
   type ProofEmail,
   type ProofOfDeliveryFile,
+  type StopDelivery,
+  tripLabel,
 } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -16,12 +21,17 @@ import {
   Loader2Icon,
   MailIcon,
   MailWarningIcon,
+  PencilIcon,
   SendIcon,
   UploadIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
+import {
+  ChangeDeliveryDialog,
+  NotDeliveredButton,
+} from "@/components/delivery/delivery-record-dialogs";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,10 +44,11 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { dateTime } from "@/lib/format";
+import { dateTime, todayIso } from "@/lib/format";
 import {
   despatchKey,
   emailProofOfDeliveryAtom,
+  pastReceiptAtom,
   proofOfDeliveryAtom,
   uploadProofOfDeliveryAtom,
 } from "@/rpc/despatch";
@@ -107,6 +118,8 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState(false);
+  /** The changed record whose receipt is open. */
+  const [past, setPast] = useState<PastDelivery | null>(null);
   const proof = d.proofOfDelivery;
 
   const onFile = async (file: File | undefined) => {
@@ -164,7 +177,7 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
         tabIndex={-1}
         onChange={(e) => void onFile(e.target.files?.[0])}
       />
-      {d.delivery && <DriverRecord delivery={d.delivery} />}
+      <DeliveryRecord despatch={d} onView={setPast} />
       {proof ? (
         <div className="flex flex-wrap items-start gap-3">
           <FileCheckIcon className="text-success-ink mt-0.5 size-5 shrink-0" />
@@ -214,6 +227,14 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
       )}
       {proof && canView && (
         <ProofViewer despatchNo={d.despatchNo} open={viewing} onOpenChange={setViewing} />
+      )}
+      {past && (
+        <ProofViewer
+          despatchNo={d.despatchNo}
+          past={past}
+          open
+          onOpenChange={(open) => !open && setPast(null)}
+        />
       )}
       <ProofEmails despatch={d} />
     </div>
@@ -330,12 +351,146 @@ function ProofEmailEntry({ email: e }: { readonly email: ProofEmail }) {
   );
 }
 
-/** What the driver recorded at the door in driver mode (docs/transport.md, "Driver mode"). */
-function DriverRecord({
-  delivery,
+/**
+ * What became of the goods: the delivery that stands, or that they came back and wait for
+ * another trip, then the records before it (docs/transport.md, "Changing a delivery").
+ */
+function DeliveryRecord({
+  despatch: d,
+  onView,
 }: {
-  readonly delivery: NonNullable<DespatchDetail["delivery"]>;
+  readonly despatch: DespatchDetail;
+  readonly onView: (past: PastDelivery) => void;
 }) {
+  const { can } = useAccess();
+  const [changing, setChanging] = useState(false);
+  const back = cameBack(d);
+  const standing = d.delivery ?? back;
+  const earlier = d.pastDeliveries.filter((p) => p.id !== back?.id);
+  // Its trip's day has come and no outcome is in: it can be told from here that it came back.
+  const out =
+    d.status === "confirmed" &&
+    d.delivery === null &&
+    d.tripNo !== null &&
+    d.tripDate !== null &&
+    d.tripDate <= todayIso();
+  if (standing === null && earlier.length === 0 && !out) return null;
+  return (
+    <>
+      {d.delivery && <DriverRecord delivery={d.delivery} />}
+      {back && (
+        <section
+          aria-label="Not delivered"
+          className="bg-warning-soft space-y-1 rounded-md px-3 py-2 text-sm"
+        >
+          <p className="flex flex-wrap items-center gap-2">
+            <StatusBadge tone="warning">{DELIVERY_OUTCOME_LABELS.not_delivered}</StatusBadge>
+            <span>
+              {d.tripNo !== null ? (
+                `Going again on ${tripLabel(d.tripNo)}`
+              ) : d.deliveryMethod === "own_truck" ? (
+                <>
+                  Waiting for another trip:{" "}
+                  <Link to="/trips" className="underline">
+                    put it on one
+                  </Link>
+                </>
+              ) : (
+                "Came back"
+              )}
+            </span>
+          </p>
+          <p className="whitespace-pre-wrap">{back.note}</p>
+          <RecordedLine delivery={back} />
+        </section>
+      )}
+      {out && d.tripNo !== null && can("despatch.edit") && (
+        <NotDeliveredButton
+          tripNo={d.tripNo}
+          despatchNo={d.despatchNo}
+          customerName={d.customerName}
+        />
+      )}
+      {standing &&
+        d.status === "confirmed" &&
+        can("despatch.edit") &&
+        (back === null || d.tripNo === null) && (
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={() => setChanging(true)}>
+              <PencilIcon />
+              Correct delivery record
+            </Button>
+            <ChangeDeliveryDialog
+              despatchNo={d.despatchNo}
+              delivery={standing}
+              emailed={
+                d.delivery !== null && d.proofEmailing.emails.some((e) => e.outcome === "sent")
+              }
+              open={changing}
+              onOpenChange={setChanging}
+            />
+          </>
+        )}
+      {earlier.length > 0 && (
+        <section aria-label="Earlier delivery records" className="space-y-2">
+          <h3 className="text-sm font-medium">Earlier records</h3>
+          <ul className="grid gap-2">
+            {earlier.map((p) => (
+              <li key={p.id} className="space-y-1 rounded-lg border px-3 py-2 text-sm">
+                <p className="flex flex-wrap items-center gap-2">
+                  <StatusBadge tone="neutral">{DELIVERY_OUTCOME_LABELS[p.outcome]}</StatusBadge>
+                  {p.receiverName && <span>Received by {p.receiverName}</span>}
+                </p>
+                {p.note && <p className="whitespace-pre-wrap">{p.note}</p>}
+                <RecordedLine delivery={p} />
+                {p.replacedAt && (
+                  <p className="text-muted-foreground text-xs">
+                    Changed {dateTime(p.replacedAt)}
+                    {p.replacedBy && <> · by {p.replacedBy}</>}
+                    {p.replacedReason && <> · {p.replacedReason}</>}
+                  </p>
+                )}
+                {p.hasReceipt && can("contacts.view") && (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => onView(p)}>
+                    <EyeIcon />
+                    View its receipt
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** When, by whom, on which trip and where a delivery was recorded. */
+function RecordedLine({ delivery }: { readonly delivery: StopDelivery }) {
+  return (
+    <p className="text-muted-foreground text-xs">
+      {delivery.outcome === "not_delivered" ? "Tried" : "Signed"} {dateTime(delivery.capturedAt)}
+      {delivery.recordedBy && <> · by {delivery.recordedBy}</>}
+      {delivery.tripNo !== null && <> · {tripLabel(delivery.tripNo)}</>}
+      {delivery.location && (
+        <>
+          {" · "}
+          <a
+            className="underline"
+            href={`https://www.google.com/maps/search/?api=1&query=${delivery.location.lat},${delivery.location.lng}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {delivery.outcome === "not_delivered" ? "where it was" : "where it was signed"}
+          </a>
+        </>
+      )}
+    </p>
+  );
+}
+
+/** What the driver recorded at the door in driver mode (docs/transport.md, "Driver mode"). */
+function DriverRecord({ delivery }: { readonly delivery: StopDelivery }) {
   const exception = delivery.outcome !== "delivered";
   return (
     <section aria-label="Delivery" className="bg-muted/50 space-y-1 rounded-md px-3 py-2 text-sm">
@@ -350,34 +505,20 @@ function DriverRecord({
         )}
       </p>
       {delivery.note && <p className="whitespace-pre-wrap">{delivery.note}</p>}
-      <p className="text-muted-foreground text-xs">
-        Signed {dateTime(delivery.capturedAt)}
-        {delivery.recordedBy && <> · by {delivery.recordedBy}</>}
-        {delivery.tripNo !== null && <> · RT-{delivery.tripNo}</>}
-        {delivery.location && (
-          <>
-            {" · "}
-            <a
-              className="underline"
-              href={`https://www.google.com/maps/search/?api=1&query=${delivery.location.lat},${delivery.location.lng}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              where it was signed
-            </a>
-          </>
-        )}
-      </p>
+      <RecordedLine delivery={delivery} />
     </section>
   );
 }
 
 function ProofViewer({
   despatchNo,
+  past,
   open,
   onOpenChange,
 }: {
   readonly despatchNo: number;
+  /** A record changed since: its receipt, not the BOL's proof. */
+  readonly past?: PastDelivery;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
@@ -385,17 +526,27 @@ function ProofViewer({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Proof of delivery</DialogTitle>
+          <DialogTitle>
+            {past ? `Receipt signed ${dateTime(past.capturedAt)}` : "Proof of delivery"}
+          </DialogTitle>
           <DialogDescription>BOL {despatchNo}</DialogDescription>
         </DialogHeader>
-        {open && <ProofFile despatchNo={despatchNo} />}
+        {open && <ProofFile despatchNo={despatchNo} past={past} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function ProofFile({ despatchNo }: { readonly despatchNo: number }) {
-  const result = useAtomValue(proofOfDeliveryAtom(despatchNo));
+function ProofFile({
+  despatchNo,
+  past,
+}: {
+  readonly despatchNo: number;
+  readonly past: PastDelivery | undefined;
+}) {
+  const result = useAtomValue(
+    past ? pastReceiptAtom(despatchNo, past.id) : proofOfDeliveryAtom(despatchNo),
+  );
   if (AsyncResult.isSuccess(result)) return <ProofPreview file={result.value} />;
   if (AsyncResult.isFailure(result)) {
     return <p className="text-critical-ink text-sm">Couldn't load the proof of delivery.</p>;

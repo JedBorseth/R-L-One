@@ -6,9 +6,17 @@ import type {
 } from "@rl-one/domain";
 import { wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
+import { despatchKey } from "./despatch";
 
 /** Trips and the day's board (docs/transport.md, "Trips"). */
 export const tripsKey = "trips";
+/** The driver's day (docs/transport.md, "Driver mode"). */
+export const driverKey = "driver";
+
+/** What became of a BOL shows on its trip, its page and the driver's phone. */
+export const deliveryRecordKeys = [driverKey, tripsKey, despatchKey];
+export const recordNotDeliveredMutation = RlOneClient.mutation("recordNotDelivered");
+export const changeDeliveryMutation = RlOneClient.mutation("changeDelivery");
 
 export const tripBoardAtom = (date: string) =>
   RlOneClient.query("getTripBoard", { date: date as IsoDate }, { reactivityKeys: [tripsKey] });

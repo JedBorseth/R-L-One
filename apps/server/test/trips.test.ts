@@ -1,5 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import {
+  DeliveryBoardRpcs,
   DespatchRpcs,
   DriverRpcs,
   type IsoDate,
@@ -14,6 +15,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
+import { DeliveryBoardHandlers } from "../src/transport/deliveryBoardHandlers.ts";
 import { DriverHandlers } from "../src/transport/driverHandlers.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
 import { TripHandlers } from "../src/transport/tripHandlers.ts";
@@ -28,6 +30,12 @@ const testDate = (): IsoDate => {
   const day = String(1 + Math.floor(Math.random() * 28)).padStart(2, "0");
   return `${year}-${month}-${day}` as IsoDate;
 };
+
+/**
+ * For loads that come back undelivered: they wait on every later day, so they come back later than
+ * any other test's day, even when the test stops halfway.
+ */
+const cameBackDate = () => `2095${testDate().slice(4)}` as IsoDate;
 
 /** A customer with a finished part, on the map at `location` (or not). */
 const customer = (location: { lat: number; lng: number } | null) =>
@@ -122,7 +130,15 @@ const truck = (floorSpots: number, maxWeightLb: number) =>
 const PLANT = { lat: 49.05, lng: -122.3 };
 
 layer(
-  testLayer(Layer.mergeAll(TripHandlers, TransportSetupHandlers, DespatchHandlers, DriverHandlers)),
+  testLayer(
+    Layer.mergeAll(
+      TripHandlers,
+      TransportSetupHandlers,
+      DespatchHandlers,
+      DriverHandlers,
+      DeliveryBoardHandlers,
+    ),
+  ),
 )("trip RPCs", (it) => {
   it.effect("builds a trip from our own truck's despatches and checks its load", () =>
     Effect.gen(function* () {
@@ -502,6 +518,241 @@ layer(
       expect(
         (yield* despatches.getDespatch({ despatchNo: second })).proofOfDelivery?.fileName,
       ).toBe("signed-bol.pdf");
+    }),
+  );
+
+  it.effect(
+    "frees a load that came back for another trip, keeping what happened on the first",
+    () =>
+      Effect.gen(function* () {
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const drive = yield* RpcTest.makeClient(DriverRpcs);
+        const despatches = yield* RpcTest.makeClient(DespatchRpcs);
+        const board = yield* RpcTest.makeClient(DeliveryBoardRpcs);
+        const date = cameBackDate();
+        const later = `${Number(date.slice(0, 4)) + 1}${date.slice(4)}` as IsoDate;
+        const lorry = yield* truck(10, 5000);
+        const c = yield* customer(null);
+        const back = yield* despatch(c, date);
+        const good = yield* despatch(c, date);
+        const first = yield* rpc.createTrip({
+          tripDate: date,
+          truckCode: lorry.code,
+          despatchNos: [back, good],
+        });
+        const key = zz("K");
+        const failure = {
+          tripNo: first.tripNo,
+          despatchNo: back,
+          reason: "ZZ customer closed",
+          location: null,
+          capturedAt: new Date(`${date}T20:00:00Z`),
+          idempotencyKey: `${key}-back`,
+        };
+        expect(
+          (yield* drive.recordNotDelivered({ ...failure, reason: " " }).pipe(Effect.flip))._tag,
+        ).toBe("ValidationFailed");
+        const out = yield* drive.recordNotDelivered(failure);
+        expect(out.status).toBe("dispatched");
+        expect(out.stops[0]!.delivery).toMatchObject({
+          outcome: "not_delivered",
+          note: "ZZ customer closed",
+        });
+        // Sent again by the phone, it is one attempt; recorded by someone else, it is refused.
+        yield* drive.recordNotDelivered(failure);
+        expect(
+          (yield* drive
+            .recordNotDelivered({ ...failure, idempotencyKey: `${key}-other` })
+            .pipe(Effect.flip))._tag,
+        ).toBe("InvalidState");
+        // It is no proof of delivery, and it counts as done: the last delivery brings the trip home.
+        const waitingBol = yield* despatches.getDespatch({ despatchNo: back });
+        expect(waitingBol).toMatchObject({ delivery: null, proofOfDelivery: null, tripNo: null });
+        expect(waitingBol.pastDeliveries).toHaveLength(1);
+        const signed = {
+          outcome: "delivered" as const,
+          receiverName: "ZZ Receiver",
+          note: "",
+          location: null,
+          capturedAt: new Date(`${date}T21:00:00Z`),
+          receipt: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1]),
+        };
+        const home = yield* drive.recordDelivery({
+          ...signed,
+          tripNo: first.tripNo,
+          despatchNo: good,
+          idempotencyKey: `${key}-good`,
+        });
+        expect(home.status).toBe("done");
+        expect(
+          (yield* rpc
+            .setTripStatus({ tripNo: first.tripNo, status: "dispatched" })
+            .pipe(
+              Effect.andThen(rpc.setTripStatus({ tripNo: first.tripNo, status: "planned" })),
+              Effect.flip,
+            ))._tag,
+        ).toBe("InvalidState");
+
+        // It waits on any later day, and on the delivery board, until it is planned again.
+        const waiting = (yield* rpc.getTripBoard({ date: later })).waiting;
+        expect(waiting.find((s) => s.despatchNo === back)?.cameBack).toMatchObject({
+          tripNo: first.tripNo,
+          note: "ZZ customer closed",
+        });
+        const cameBack = Effect.map(board.deliveryBoard({ weekOf: date }), (b) =>
+          b.cameBack.map((x) => x.despatchNo),
+        );
+        expect(yield* cameBack).toContain(back);
+        const second = yield* rpc.createTrip({
+          tripDate: later,
+          truckCode: lorry.code,
+          despatchNos: [back],
+        });
+        expect(second.stops[0]).toMatchObject({ delivery: null });
+        expect(second.stops[0]!.cameBack?.tripNo).toBe(first.tripNo);
+        expect(yield* cameBack).not.toContain(back);
+        expect((yield* despatches.getDespatch({ despatchNo: back })).tripNo).toBe(second.tripNo);
+        // On its way again, it can't be said to have arrived the first time.
+        expect(
+          (yield* drive
+            .changeDelivery({
+              despatchNo: back,
+              outcome: "delivered",
+              receiverName: "ZZ Receiver",
+              note: "",
+            })
+            .pipe(Effect.flip))._tag,
+        ).toBe("InvalidState");
+
+        const delivered = yield* drive.recordDelivery({
+          ...signed,
+          tripNo: second.tripNo,
+          despatchNo: back,
+          idempotencyKey: `${key}-again`,
+        });
+        expect(delivered.status).toBe("done");
+        const firstAgain = yield* rpc.getTrip({ tripNo: first.tripNo });
+        expect(firstAgain.stops.map((s) => s.delivery?.outcome)).toEqual([
+          "not_delivered",
+          "delivered",
+        ]);
+        const bol = yield* despatches.getDespatch({ despatchNo: back });
+        expect(bol.delivery).toMatchObject({ tripNo: second.tripNo, outcome: "delivered" });
+        expect(bol.pastDeliveries.map((p) => [p.outcome, p.replacedAt])).toEqual([
+          ["not_delivered", null],
+        ]);
+      }),
+  );
+
+  it.effect("changes a delivery, keeping the record as it was", () =>
+    Effect.gen(function* () {
+      const rpc = yield* RpcTest.makeClient(TripRpcs);
+      const drive = yield* RpcTest.makeClient(DriverRpcs);
+      const despatches = yield* RpcTest.makeClient(DespatchRpcs);
+      const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const date = cameBackDate();
+      const code = zz("D");
+      const email = `${code.toLowerCase()}@rlpackaging.ca`;
+      yield* setup.saveDriver({ code, name: "ZZ Driver", email });
+      const lorry = yield* setup.saveTruck({
+        code: zz("T"),
+        name: "ZZ Truck",
+        floorSpots: 10,
+        maxWeightLb: 5000,
+        usualDriverCode: code,
+      });
+      const driver = as(
+        staffUserWithRoles({ id: testUser.id, email, name: "ZZ Driver" }, ["driver"]),
+      );
+      const c = yield* customer(null);
+      const no = yield* despatch(c, date);
+      const trip = yield* rpc.createTrip({
+        tripDate: date,
+        truckCode: lorry.code,
+        despatchNos: [no],
+      });
+      const receipt = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 7, 8, 9]);
+      const change = { despatchNo: no, receiverName: "ZZ Receiver", note: "" };
+      expect(
+        (yield* drive.changeDelivery({ ...change, outcome: "delivered" }).pipe(Effect.flip))._tag,
+      ).toBe("InvalidState");
+      const delivery = {
+        tripNo: trip.tripNo,
+        despatchNo: no,
+        outcome: "delivered" as const,
+        receiverName: "ZZ Receiver",
+        note: "",
+        location: null,
+        capturedAt: new Date(`${date}T20:00:00Z`),
+        receipt,
+        idempotencyKey: `${code}-change`,
+      };
+      yield* drive.recordDelivery(delivery).pipe(driver);
+
+      // The driver may correct their own, for a while; then only the office.
+      yield* drive
+        .changeDelivery({ ...change, outcome: "short", note: "ZZ one pallet short" })
+        .pipe(driver);
+      yield* sql`
+        UPDATE stop_deliveries SET recorded_at = now() - interval '31 minutes'
+        WHERE despatch_no = ${no}
+      `;
+      yield* sql`
+        UPDATE delivery_history SET recorded_at = now() - interval '32 minutes'
+        WHERE despatch_no = ${no}
+      `;
+      expect(
+        (yield* drive.changeDelivery({ ...change, outcome: "delivered" }).pipe(driver, Effect.flip))
+          ._tag,
+      ).toBe("InvalidState");
+      expect(
+        (yield* drive
+          .changeDelivery({ ...change, outcome: "delivered" })
+          .pipe(asRoles(["sales"]), Effect.flip))._tag,
+      ).toBe("Forbidden");
+      // The capture sent again by the phone does not undo the change.
+      yield* drive.recordDelivery(delivery).pipe(driver);
+      const short = yield* despatches.getDespatch({ despatchNo: no });
+      expect(short.delivery).toMatchObject({ outcome: "short", note: "ZZ one pallet short" });
+      expect(short.proofOfDelivery).not.toBeNull();
+      expect(short.pastDeliveries).toHaveLength(1);
+      expect(short.pastDeliveries[0]).toMatchObject({ outcome: "delivered", hasReceipt: false });
+
+      // It never arrived: the signed receipt leaves the BOL but is kept with the record.
+      const never = {
+        ...change,
+        outcome: "not_delivered" as const,
+        note: "ZZ wrong BOL signed",
+        reason: "ZZ office",
+      };
+      yield* drive.changeDelivery(never);
+      // Saved twice, it is changed once.
+      yield* drive.changeDelivery(never);
+      const came = yield* despatches.getDespatch({ despatchNo: no });
+      expect(came).toMatchObject({ delivery: null, proofOfDelivery: null, tripNo: null });
+      expect(came.pastDeliveries.map((p) => p.outcome)).toEqual([
+        "delivered",
+        "short",
+        "not_delivered",
+      ]);
+      expect(came.pastDeliveries[1]).toMatchObject({
+        hasReceipt: true,
+        replacedReason: "ZZ office",
+        replacedBy: testUser.name,
+      });
+      const kept = yield* despatches.getPastReceipt({
+        despatchNo: no,
+        pastDeliveryId: came.pastDeliveries[1]!.id,
+      });
+      expect([...kept.data]).toEqual([...receipt]);
+
+      // It did arrive after all: the stop is delivered again, and nothing is lost.
+      yield* drive.changeDelivery({ ...change, outcome: "delivered" });
+      const after = yield* despatches.getDespatch({ despatchNo: no });
+      expect(after).toMatchObject({ tripNo: trip.tripNo });
+      expect(after.delivery).toMatchObject({ outcome: "delivered", receiverName: "ZZ Receiver" });
+      expect(after.pastDeliveries.every((p) => p.replacedAt !== null)).toBe(true);
     }),
   );
 });

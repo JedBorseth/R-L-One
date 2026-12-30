@@ -50,10 +50,10 @@ comment, and when something important happens to it:
 | Record | You're told when it's |
 | --- | --- |
 | Quote | submitted for approval, approved, sent back for changes, rejected, sent, won, lost, put back to draft |
-| Sales order | confirmed (its acknowledgement is marked sent), complete (nothing left to ship), cancelled, reopened; and as it goes through the plant: each of its jobs started and completed, each BOL shipped, delivered, delivered short or damaged, refused, or cancelled |
+| Sales order | confirmed (its acknowledgement is marked sent), complete (nothing left to ship), cancelled, reopened; and as it goes through the plant: each of its jobs started and completed, each BOL shipped, delivered, delivered short or damaged, refused, not delivered, or cancelled |
 | Job | started, completed, cancelled, reopened |
 | Item | approved, marked dead |
-| BOL | delivered, delivered short or damaged, refused, cancelled |
+| BOL | delivered, delivered short or damaged, refused, not delivered, cancelled |
 | Trip | on the road, done |
 | Purchase order | completed, cancelled, reopened |
 | Invoice | issued, voided |

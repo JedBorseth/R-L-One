@@ -1,4 +1,5 @@
 import {
+  BUSINESS_TIME_ZONE,
   type CreateTripPayload,
   type CurrentUser,
   deliveryWindowRange,
@@ -13,6 +14,7 @@ import {
   planTrips,
   type RestrictionProblem,
   type SetTripStopsPayload,
+  StopDelivery,
   TRIP_LIST_LIMIT,
   type TransportSettings,
   type Trip,
@@ -46,7 +48,15 @@ import type { PageBounds } from "../shared/Paging.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { CollectionTripService, type TripPickupRow } from "./CollectionTripService.ts";
 import { estimatedPallets, SHIP_TO_ADDRESS, SHIP_TO_RESTRICTIONS } from "./planningSql.ts";
-import { DELIVERY_COLUMNS, DELIVERY_JOIN, DeliveryFields, deliveryOf } from "./stopDeliveries.ts";
+import {
+  CAME_BACK_JSON,
+  cameBackSql,
+  DELIVERY_COLUMNS,
+  DeliveryFields,
+  deliveryOf,
+  STOP_DELIVERY_JOIN,
+  STOP_DONE,
+} from "./stopDeliveries.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { arrange, readOrder, writeOrder } from "./tripOrder.ts";
 
@@ -71,10 +81,11 @@ const TripRow = Schema.Struct({
 type TripRow = typeof TripRow.Type;
 const decodeTrips = Schema.decodeUnknownEffect(Schema.Array(TripRow));
 
-const { delivery: _delivery, ...stopFields } = TripStop.fields;
+const { delivery: _delivery, cameBack: _cameBack, ...stopFields } = TripStop.fields;
 const StopRow = Schema.Struct({
   ...stopFields,
   ...DeliveryFields,
+  cameBack: Schema.NullOr(Schema.toCodecJson(StopDelivery)),
   tripNo: Schema.NullOr(Schema.Int),
   seq: Schema.NullOr(Schema.Int),
   status: Schema.String,
@@ -109,8 +120,11 @@ const TRIP_SELECT = `
  * place. Its pallets are the count recorded on the BOL (Create BOL's Pallets, or its pallet
  * breakdown or lines' pallets), else the stock pallets it was taken from. Each pallet takes a
  * floor spot unless the trip says otherwise.
+ *
+ * `stops` says which of its trip stops (`ts`) to join: `every` trip it went on, for reading a
+ * trip; `open`, the one it is on now, leaving out those it came back from undelivered.
  */
-const STOP_SELECT = `
+const stopSelect = (stops: "every" | "open") => `
   SELECT d.despatch_no AS "despatchNo", d.despatch_date::text AS "despatchDate",
          d.customer_code AS "customerCode", c.name AS "customerName",
          (SELECT coalesce(json_agg(po ORDER BY po), '[]'::json) FROM (
@@ -138,12 +152,15 @@ const STOP_SELECT = `
           JOIN trip_order_lines tol ON tol.sales_order_line_id = pdl.sales_order_line_id
           JOIN trips ptr ON ptr.trip_no = tol.trip_no AND ptr.status = 'planned'
           WHERE pdl.despatch_no = d.despatch_no) AS "plannedTripNo",
+         ${CAME_BACK_JSON} AS "cameBack",
          ${DELIVERY_COLUMNS}
   FROM despatch_notes d
   JOIN customers c ON c.code = d.customer_code
   LEFT JOIN delivery_addresses da ON da.id = d.delivery_address_id
   LEFT JOIN trip_stops ts ON ts.despatch_no = d.despatch_no
-  ${DELIVERY_JOIN}
+    ${stops === "open" ? "AND ts.not_delivered_id IS NULL" : ""}
+  ${STOP_DELIVERY_JOIN}
+  LEFT JOIN LATERAL ${cameBackSql("d.despatch_no")} cb ON ts.not_delivered_id IS NULL
   LEFT JOIN LATERAL (
     SELECT count(DISTINCT dp.pallet_id) AS pallets
     FROM despatch_lines dl JOIN despatch_pallets dp ON dp.despatch_line_id = dl.id
@@ -168,6 +185,7 @@ const toStop = (row: StopRow): TripStop => ({
   weightLb: row.weightLb,
   calledAt: row.calledAt,
   delivery: deliveryOf(row),
+  cameBack: row.cameBack,
   restrictions: row.restrictions,
   plannedTripNo: row.plannedTripNo,
 });
@@ -410,7 +428,7 @@ export class TripService extends Context.Service<
         tripNos.length === 0
           ? Effect.succeed(new Map<number, Array<OrderedStop>>())
           : sql`
-              ${sql.literal(STOP_SELECT)}
+              ${sql.literal(stopSelect("every"))}
               WHERE ts.trip_no IN ${sql.in(tripNos)}
               ORDER BY ts.trip_no, ts.seq
             `.pipe(
@@ -467,12 +485,17 @@ export class TripService extends Context.Service<
         );
       });
 
-      /** Own-truck despatches of the date on no trip. */
+      /**
+       * Own-truck despatches on no trip: those of the date, and any that came back undelivered
+       * by then (docs/transport.md, "Not delivered"), which wait on every day until they go again.
+       */
       const waiting = (date: string) =>
         sql`
-          ${sql.literal(STOP_SELECT)}
+          ${sql.literal(stopSelect("open"))}
           WHERE d.status = 'confirmed' AND d.delivery_method = 'own_truck'
-            AND d.despatch_date = ${date}::date AND ts.despatch_no IS NULL
+            AND (d.despatch_date = ${date}::date
+                 OR (cb.captured_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date <= ${date}::date)
+            AND ts.despatch_no IS NULL
           ORDER BY d.despatch_no
         `.pipe(
           Effect.flatMap(decodeStops),
@@ -533,7 +556,7 @@ export class TripService extends Context.Service<
         const rows =
           nos.length === 0
             ? []
-            : yield* sql`${sql.literal(STOP_SELECT)} WHERE d.despatch_no IN ${sql.in(nos)}`.pipe(
+            : yield* sql`${sql.literal(stopSelect("open"))} WHERE d.despatch_no IN ${sql.in(nos)}`.pipe(
                 Effect.flatMap(decodeStops),
                 Effect.orDie,
               );
@@ -702,8 +725,7 @@ export class TripService extends Context.Service<
               if (status === "planned") {
                 const [delivered] = yield* sql`
                   SELECT count(*)::int AS n FROM trip_stops ts
-                  JOIN stop_deliveries sd ON sd.despatch_no = ts.despatch_no
-                  WHERE ts.trip_no = ${tripNo}
+                  WHERE ts.trip_no = ${tripNo} AND ${sql.literal(STOP_DONE)}
                 `.pipe(Effect.orDie);
                 if (Number(delivered?.n ?? 0) > 0)
                   return yield* tripState(tripNo, "Deliveries are recorded on it, so it stays out");

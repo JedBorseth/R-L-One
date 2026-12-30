@@ -256,6 +256,111 @@ test("a driver is told a load was refused, or that the office cancelled it", asy
   }
 });
 
+test("a load that comes back goes on another trip, and what was recorded can be changed", async ({
+  page,
+  request,
+}) => {
+  const driverCode = testCode().slice(0, 8);
+  const truckCode = testCode().slice(0, 8);
+  await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 10,
+    maxWeightLb: 5000,
+    usualDriverCode: driverCode,
+  });
+  // A load that came back waits for a trip on every day after it did, so it comes back later than
+  // any day another test plans (`testDate`).
+  const date = testDate().replace(/^\d{4}/, "2098");
+  await page.clock.install({ time: new Date(`${date}T20:00:00Z`) });
+  const drop = await delivery(request, date, { lat: 49.1, lng: -122.3 });
+  const newTrip = () =>
+    rpc<{ tripNo: number }>(request, "createTrip", {
+      tripDate: date,
+      truckCode,
+      despatchNos: [drop.despatchNo],
+    });
+  const first = await newTrip();
+  try {
+    await page.goto(`/driver?driver=${driverCode}&date=${date}`);
+    await page
+      .getByRole("button", { name: `Not delivered to ${drop.name}` })
+      .click({ timeout: 30_000 });
+    const failed = page.getByRole("dialog", { name: `Not delivered: BOL ${drop.despatchNo}` });
+    await failed.getByRole("button", { name: "Save as not delivered" }).click();
+    await expect(failed.getByRole("alert")).toContainText("Say why it was not delivered.");
+    await failed.getByRole("button", { name: "Customer closed" }).click();
+    await failed.getByRole("button", { name: "Save as not delivered" }).click();
+    await expect(page.getByRole("heading", { name: "Not delivered", exact: true })).toBeVisible();
+    await expect(page.getByText("Bring the load back with you.")).toBeVisible();
+
+    // The office sees that it needs another trip, and puts it on one.
+    await page.goto("/trips/schedule?view=board");
+    await expect(page.getByRole("region", { name: "Came back undelivered" })).toContainText(
+      `BOL ${drop.despatchNo} · ${drop.name} · Customer closed`,
+      { timeout: 30_000 },
+    );
+    await page.goto(`/trips?date=${date}`);
+    await expect(
+      page.getByRole("button", { name: `Add BOL ${drop.despatchNo} to a trip` }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(`Came back from RT-${first.tripNo}: Customer closed`),
+    ).toBeVisible();
+    const second = await newTrip();
+    await page.goto(`/despatches/${drop.despatchNo}`);
+    const attempt = page.getByRole("region", { name: "Not delivered" });
+    await expect(attempt).toContainText(`Going again on RT-${second.tripNo}`);
+    await expect(attempt).toContainText("Customer closed");
+
+    // Signed for on the second trip, by the wrong name: put right in driver mode.
+    await rpc(request, "recordDelivery", {
+      tripNo: second.tripNo,
+      despatchNo: drop.despatchNo,
+      outcome: "delivered",
+      receiverName: "ZZ Wrong Name",
+      note: "",
+      location: null,
+      capturedAt: `${date}T21:00:00.000Z`,
+      receipt: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 1, 2, 3, 4]).toString("base64"),
+      idempotencyKey: `zz-change-${drop.despatchNo}`,
+    });
+    await page.goto(`/driver?driver=${driverCode}&date=${date}`);
+    const again = page.getByRole("region", { name: `RT-${second.tripNo}` });
+    await again
+      .getByRole("button", { name: `Change delivery to ${drop.name}` })
+      .click({ timeout: 30_000 });
+    const change = page.getByRole("dialog", {
+      name: `Change the delivery of BOL ${drop.despatchNo}`,
+    });
+    await change.getByLabel("Received by").fill("ZZ Right Name");
+    await change.getByRole("button", { name: "Save change" }).click();
+    await expect(change).toBeHidden();
+    await expect(again).toContainText("signed by ZZ Right Name");
+
+    // The office corrects how it went on the BOL, which keeps every record before.
+    await page.goto(`/despatches/${drop.despatchNo}`);
+    await page.getByRole("button", { name: "Correct delivery record" }).click({ timeout: 30_000 });
+    await change.getByRole("radio", { name: "Short" }).click();
+    await change.getByLabel("What was wrong").fill("ZZ one bundle short");
+    await change.getByLabel("Why change it? (optional)").fill("ZZ customer phoned");
+    await change.getByRole("button", { name: "Save change" }).click();
+    await expect(change).toBeHidden();
+    const record = page.getByRole("region", { name: "Delivery", exact: true });
+    await expect(record).toContainText("ZZ one bundle short");
+    const earlier = page.getByRole("region", { name: "Earlier delivery records" });
+    await expect(earlier.getByRole("listitem")).toHaveCount(3);
+    await expect(earlier).toContainText("Customer closed");
+    await expect(earlier).toContainText("Received by ZZ Wrong Name");
+    await expect(
+      earlier.getByRole("listitem").filter({ hasText: "ZZ customer phoned" }),
+    ).toContainText("Received by ZZ Right Name");
+  } finally {
+    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+  }
+});
+
 test("someone who is neither a driver nor shipping staff can't open driver mode", async ({
   browser,
 }) => {

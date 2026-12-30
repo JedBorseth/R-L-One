@@ -33,6 +33,7 @@ import { toast } from "sonner";
 import { RowCommentsButton } from "@/components/comments/comments-button";
 import { ConfirmButton } from "@/components/confirm";
 import { restrictionLabels } from "@/components/customers/delivery-address-dialog";
+import { NotDeliveredButton } from "@/components/delivery/delivery-record-dialogs";
 import { ShipButton, ShippedMark } from "@/components/despatch/ship-line-dialog";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
@@ -110,6 +111,14 @@ export function StopSummary({
           <span key={r}>{restrictionLabels[r]}</span>
         ))}
         {extra}
+        {stop.cameBack && (
+          <span className="text-warning-ink">
+            Came back
+            {stop.cameBack.tripNo !== null && ` from ${tripLabel(stop.cameBack.tripNo)}`}:{" "}
+            {stop.cameBack.note}
+          </span>
+        )}
+        {stop.delivery?.outcome === "not_delivered" && <span>{stop.delivery.note}</span>}
       </p>
     </div>
   );
@@ -417,7 +426,18 @@ export function TripCard({
                 />
                 <div className="flex flex-wrap items-center gap-1">
                   {/* Where a planned line has its Ship button: this one has shipped. */}
-                  <ShippedMark despatchNo={stop.despatchNo} />
+                  {stop.delivery === null ? (
+                    <ShippedMark despatchNo={stop.despatchNo} />
+                  ) : (
+                    <StatusBadge status={stop.delivery.outcome} kind="delivery" />
+                  )}
+                  {canEdit && trip.status !== "planned" && stop.delivery === null && (
+                    <NotDeliveredButton
+                      tripNo={trip.tripNo}
+                      despatchNo={stop.despatchNo}
+                      customerName={stop.customerName}
+                    />
+                  )}
                   {stop.callAhead && (
                     // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox is inside
                     <label

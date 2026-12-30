@@ -15,7 +15,9 @@ What you do depends on what is wrong and how far the invoice has got.
 | Price, tax code or PO wrong, invoice **To issue** | [Edit](correct-a-pending-invoice.md) | `invoicing.edit` |
 | Quantity billed, price, per, tax, cost, PO, date or notes wrong, invoice **Issued** | [Amend](amend-an-issued-invoice.md) with a reason | `invoices.amend` |
 | Anything wrong, invoice **Posted** | [Credit note](raise-a-credit-note.md), and a manual invoice if more is owed | `invoices.credit` |
-| Goods came back | [Record a return](record-a-customer-return.md) on the BOL, then [credit it](credit-a-return.md) | `despatch.edit`, `invoices.credit` |
+| The driver couldn't deliver and brought the load back, to go again | [Not delivered](not-delivered.md), then put the BOL on another trip | `despatch.edit` |
+| Who received it, or how the delivery went, is recorded wrong | [Correct delivery record](change-a-delivery-record.md) on the BOL | `despatch.edit` |
+| The customer sent goods back | [Record a return](record-a-customer-return.md) on the BOL, then [credit it](credit-a-return.md) | `despatch.edit`, `invoices.credit` |
 | Manual invoice or credit note raised in error, **To issue** | [Void](void-an-invoice.md) | `invoices.credit` |
 | Credit note wrong | Void it while To issue and raise another | `invoices.credit` |
 | Freight wrong, invoice **To issue** | [Change freight](change-delivery-or-freight.md) on the BOL | `despatch.edit` |

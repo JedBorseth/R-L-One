@@ -248,7 +248,7 @@ customers. Its six steps are PO received, materials, production, ready to ship, 
   shipped there, while each of its lines here says where it is.
 - **PO received** is the customer's PO number being on the order, so it can come after later steps.
 - **Delivered** is when every BOL of the line was delivered: the driver recorded it (short and
-  damaged count, refused does not), or its signed proof of delivery is in. One known only by its
-  proof counts as delivered the day it left, because proofs are often filed later.
+  damaged count, refused and not delivered do not), or its signed proof of delivery is in. One
+  known only by its proof counts as delivered the day it left, because proofs are often filed later.
 - A delivered line stays 7 days (`FOLLOWED_LINE_DAYS`). With no delivery recorded, it goes 7 days
   after it shipped, or carrier and pick-up orders would stay for good.

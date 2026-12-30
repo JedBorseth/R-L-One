@@ -492,8 +492,11 @@ export const FollowedLine = Schema.Struct({
   shippedOn: Schema.NullOr(IsoDate),
   /** When the last of it was delivered; null until all of it is. */
   deliveredOn: Schema.NullOr(IsoDate),
-  /** The worst of what drivers recorded for it: short, damaged, refused. Null when all is well. */
-  deliveryProblem: Schema.NullOr(Schema.Literals(["short", "damaged", "refused"])),
+  /**
+   * The worst of what drivers recorded for it: short, damaged, came back not delivered (and has
+   * not gone since), refused. Null when all is well.
+   */
+  deliveryProblem: Schema.NullOr(Schema.Literals(["short", "damaged", "not_delivered", "refused"])),
   through: FollowedThrough,
 });
 export type FollowedLine = typeof FollowedLine.Type;

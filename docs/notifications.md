@@ -72,7 +72,7 @@ comment, and about these **key changes**, as "updated" with what changed:
 | Sales order | confirmed (its acknowledgement first marked sent), complete, cancelled, reopened; and [in the plant](#an-order-in-the-plant) |
 | Job | started, completed, cancelled, reopened |
 | Item | approved, marked dead |
-| BOL | delivered, delivered short, damaged or refused (what the driver recorded), cancelled |
+| BOL | delivered, delivered short, damaged or refused (what the driver recorded), not delivered, cancelled |
 | Trip | on the road, done |
 | Purchase order | completed, cancelled, reopened |
 | Invoice | issued, voided |

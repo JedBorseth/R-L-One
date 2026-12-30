@@ -56,6 +56,7 @@ const boardFor = (user: StaffUser, board: DeliveryBoard): DeliveryBoard =>
         notes: board.notes.map((n) => noteFor(user, n)),
         stops: board.stops.map((s) => stopFor(user, s)),
         courierRoutes: board.courierRoutes.map((r) => ({ ...r, stops: [] })),
+        cameBack: board.cameBack.map((b) => ({ ...b, reason: withoutContacts(b.reason) })),
       };
 
 export const DeliveryBoardHandlers = DeliveryBoardRpcs.toLayer(

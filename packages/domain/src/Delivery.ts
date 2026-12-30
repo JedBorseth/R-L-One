@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { RowId } from "./Common.ts";
 import { GeoPoint } from "./Geo.ts";
 
 /**
@@ -98,10 +99,18 @@ export const DEFAULT_DELIVERY_TERMS: DeliveryTerms = {
 };
 
 /**
- * How a delivery went, as the driver records it at the door: all good, or short, damaged or
- * refused (rl-erp's exceptions).
+ * How a delivery someone was there for went: all good, or short, damaged or refused (rl-erp's
+ * exceptions).
  */
-export const DeliveryOutcome = Schema.Literals(["delivered", "short", "damaged", "refused"]);
+export const SignedOutcome = Schema.Literals(["delivered", "short", "damaged", "refused"]);
+export type SignedOutcome = typeof SignedOutcome.Type;
+
+/**
+ * How a delivery went, as the driver records it at the door: a signed outcome, or not delivered
+ * at all (closed, nobody to receive it). Nobody signs for one not delivered; the goods come back
+ * and the BOL waits for another trip (docs/transport.md, "Not delivered").
+ */
+export const DeliveryOutcome = Schema.Literals([...SignedOutcome.literals, "not_delivered"]);
 export type DeliveryOutcome = typeof DeliveryOutcome.Type;
 
 export const DELIVERY_OUTCOME_LABELS: Record<DeliveryOutcome, string> = {
@@ -109,24 +118,79 @@ export const DELIVERY_OUTCOME_LABELS: Record<DeliveryOutcome, string> = {
   short: "Short",
   damaged: "Damaged",
   refused: "Refused",
+  not_delivered: "Not delivered",
 };
+
+/** Reasons a load most often comes back, offered to fill in; any other can be typed. */
+export const NOT_DELIVERED_REASONS = [
+  "Customer closed",
+  "Nobody to receive it",
+  "Couldn't unload there",
+  "Wrong address",
+  "Ran out of time",
+] as const;
+
+/**
+ * How long after a delivery arrived a driver may still change it themselves, in minutes. After
+ * that the office does, from the BOL.
+ */
+export const DRIVER_CHANGE_MINUTES = 30;
+
+/** The longest receiver's name and note a delivery can have. */
+export const RECEIVER_NAME_MAX = 100;
+export const RECEIPT_NOTE_MAX = 500;
 
 /**
  * A despatch's delivery as the driver recorded it (driver mode, docs/transport.md). The
- * signature and photo go into the despatch's proof of delivery.
+ * signature and photo go into the despatch's proof of delivery. `tripNo` is null for one that
+ * went on no trip of ours.
  */
 export const StopDelivery = Schema.Struct({
   tripNo: Schema.NullOr(Schema.Int),
   outcome: DeliveryOutcome,
-  /** Who signed for it. */
+  /** Who signed for it; "" when not delivered. */
   receiverName: Schema.String,
-  /** What was wrong, or where it was left. */
+  /** What was wrong, where it was left, or why it was not delivered. */
   note: Schema.String,
   /** Where the phone was when it was signed; null without a fix. */
   location: Schema.NullOr(GeoPoint),
-  /** When it was signed, by the phone's clock. */
+  /** When it was signed (or given up), by the phone's clock. */
   capturedAt: Schema.Date,
+  /** When it reached RL One, later than `capturedAt` without signal. */
+  recordedAt: Schema.Date,
   /** The member of staff who sent it in. */
   recordedBy: Schema.NullOr(Schema.String),
+  /** Their staff account, so the driver who sent it in can be offered a change. */
+  recordedById: Schema.NullOr(Schema.String),
 });
 export type StopDelivery = typeof StopDelivery.Type;
+
+/**
+ * A delivery record kept beside the one that stands: an attempt that was not delivered, or a
+ * record as it was before it was changed (`replacedAt` set).
+ */
+export const PastDelivery = Schema.Struct({
+  ...StopDelivery.fields,
+  id: RowId,
+  /** When it was changed; null for an attempt that stands. */
+  replacedAt: Schema.NullOr(Schema.Date),
+  replacedBy: Schema.NullOr(Schema.String),
+  /** Why it was changed, when they said. */
+  replacedReason: Schema.String,
+  /** Its signed receipt was kept (`getPastReceipt`), as another took its place. */
+  hasReceipt: Schema.Boolean,
+});
+export type PastDelivery = typeof PastDelivery.Type;
+
+/**
+ * The attempt that says why a BOL still has to go: the last one not delivered, while no
+ * delivery stands. Null when it was delivered since, or never came back.
+ */
+export const cameBack = (d: {
+  readonly delivery: StopDelivery | null;
+  readonly pastDeliveries: ReadonlyArray<PastDelivery>;
+}): PastDelivery | null =>
+  d.delivery === null
+    ? (d.pastDeliveries.findLast((p) => p.replacedAt === null && p.outcome === "not_delivered") ??
+      null)
+    : null;

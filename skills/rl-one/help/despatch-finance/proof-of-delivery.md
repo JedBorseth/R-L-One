@@ -36,6 +36,9 @@ column also shows Missing.
 - A file can be at most 5 MB; large photos are shrunk in the browser first.
 - A scan uploaded by hand is kept even if a driver later records the delivery.
 - The BOL's page shows who received it, the outcome and the note the driver recorded.
+- If a delivery is changed to [not delivered](not-delivered.md), the driver's receipt stops being
+  the proof of delivery. It is kept with the old record: **View its receipt** under **Earlier
+  records**. A scan uploaded by hand stays.
 - Viewing it needs `contacts.view`, since a signed scan shows the customer's address.
 - A customer switched on to **Email proof of delivery** is emailed a copy with the signature
   (never the photo) when our driver confirms an all-good delivery; a carrier's scan is never

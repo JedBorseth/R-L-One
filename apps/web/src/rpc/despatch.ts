@@ -110,6 +110,14 @@ export const emailProofOfDeliveryAtom = RlOneClient.mutation("emailProofOfDelive
 export const proofOfDeliveryAtom = (despatchNo: number) =>
   RlOneClient.query("getProofOfDelivery", { despatchNo }, { ...keys, timeToLive: "1 minute" });
 
+/** The signed receipt of a delivery record that was changed since; loaded only when opened. */
+export const pastReceiptAtom = (despatchNo: number, pastDeliveryId: number) =>
+  RlOneClient.query(
+    "getPastReceipt",
+    { despatchNo, pastDeliveryId },
+    { ...keys, timeToLive: "1 minute" },
+  );
+
 /** Open order lines planned on one trip for one customer, to despatch the trip's drops. */
 export const tripDespatchableLinesAtom = (tripNo: number, customerCode: string) =>
   wholeListAtom(

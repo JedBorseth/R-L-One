@@ -17,7 +17,12 @@ import { JobFactory } from "../production/JobFactory.ts";
 import { KitJobs } from "../production/KitJobs.ts";
 import { OrderLineAmendments } from "../sales/OrderLineAmendments.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
-import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
+import {
+  deliveryWithoutContacts,
+  nameOnly,
+  seesContacts,
+  withoutContacts,
+} from "../shared/Contacts.ts";
 import { forViewer } from "../shared/followFilters.ts";
 import { offsetPage, onRows } from "../shared/Paging.ts";
 import { DeliveryRequirements } from "./DeliveryRequirements.ts";
@@ -68,12 +73,11 @@ const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDeta
         invoiceAddress: nameOnly(d.invoiceAddress),
         deliveryInstructions: withoutContacts(d.deliveryInstructions),
         callAheadNote: withoutContacts(d.callAheadNote),
-        delivery: d.delivery && {
-          ...d.delivery,
-          receiverName: "",
-          location: null,
-          note: withoutContacts(d.delivery.note),
-        },
+        delivery: d.delivery && deliveryWithoutContacts(d.delivery),
+        pastDeliveries: d.pastDeliveries.map((p) => ({
+          ...deliveryWithoutContacts(p),
+          replacedReason: withoutContacts(p.replacedReason),
+        })),
         proofEmailing: {
           ...d.proofEmailing,
           recipient: d.proofEmailing.recipient === null ? null : "",
@@ -207,6 +211,13 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
             return yield* new Forbidden({ permission: "contacts.view" });
           }
           return yield* proofs.get(despatchNo);
+        }),
+      getPastReceipt: ({ despatchNo, pastDeliveryId }) =>
+        Effect.gen(function* () {
+          if (!seesContacts(yield* CurrentUser)) {
+            return yield* new Forbidden({ permission: "contacts.view" });
+          }
+          return yield* proofs.pastReceipt(despatchNo, pastDeliveryId);
         }),
       listDespatchHistory: (input) => visibleHistory(history.list(input)),
       despatchTimingCounts: (input) => history.timing(input),

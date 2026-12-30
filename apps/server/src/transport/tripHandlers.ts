@@ -1,7 +1,12 @@
 import { CurrentUser, type StaffUser, type Trip, TripRpcs, type TripStop } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
+import {
+  deliveryWithoutContacts,
+  nameOnly,
+  seesContacts,
+  withoutContacts,
+} from "../shared/Contacts.ts";
 import { offsetPage, onRows } from "../shared/Paging.ts";
 import { CollectionTripService } from "./CollectionTripService.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
@@ -21,12 +26,8 @@ const stopFor = <S extends TripStop>(user: StaffUser, stop: S): S =>
         location: null,
         callAheadNote: withoutContacts(stop.callAheadNote),
         deliveryInstructions: withoutContacts(stop.deliveryInstructions),
-        delivery: stop.delivery && {
-          ...stop.delivery,
-          receiverName: "",
-          location: null,
-          note: withoutContacts(stop.delivery.note),
-        },
+        delivery: stop.delivery && deliveryWithoutContacts(stop.delivery),
+        cameBack: stop.cameBack && deliveryWithoutContacts(stop.cameBack),
       };
 
 export const tripFor = (user: StaffUser, trip: Trip): Trip =>

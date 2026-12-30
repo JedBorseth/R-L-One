@@ -71,6 +71,7 @@ const stops = (specs: ReadonlyArray<StopSpec>): Array<TripStopOnTrip> =>
     weightLb: x.weightLb,
     calledAt: null,
     delivery: null,
+    cameBack: null,
     restrictions: [...(x.restrictions ?? [])],
     plannedTripNo: null,
     seq: i + 1,

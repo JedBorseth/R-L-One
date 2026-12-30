@@ -27,8 +27,9 @@ Manager and Admin but not Purchasing / Stores.
   [delivery address](../sales/delivery-addresses.md) has a contact), PO, BOL, delivery window, ETA, pallets, the
   customer's standing (delivery) instructions and, when the customer wants a call, **Call ahead** with
   the note and a tick for "called".
-- On each stop: **Navigate** (Google Maps to the stop), **Call** (rings its phone) and
-  **Deliver**.
+- On each stop: **Navigate** (Google Maps to the stop), **Call** (rings its phone),
+  **Deliver** and **Not delivered** ([a load that comes back](not-delivered.md)).
+- "Came back" on a stop: this load was out before and is going again, with why.
 - In their place among the stops: **collection stops** at a supplier
   ([collections](driver-collections.md)), and **quick stops** the office added on the
   [delivery board](delivery-board.md): a **Pick up** or **Drop off** tag, what it is ("6 empty
@@ -42,6 +43,7 @@ Manager and Admin but not Purchasing / Stores.
 1. Open RL One on the phone. Today's stops load.
 2. Tap **Navigate** to drive to the first stop. Call ahead if the stop says so and tick it.
 3. At the door, tap **Deliver** and [record the delivery](record-a-delivery.md).
+   If you can't drop it, tap **Not delivered** and say why.
 4. Tap **Next stop: …** and carry on. "All of today's stops are done." at the end.
 
 ## Good to know
@@ -55,7 +57,9 @@ Manager and Admin but not Purchasing / Stores.
   it the tick comes off again and says so.
 - The phone's Back button goes from a delivery to the list of stops. If the delivery is signed
   but not confirmed, it asks first.
-- A trip is done once every stop is delivered, collected or done.
+- A trip is done once every stop is delivered, not delivered, collected or done.
+- Tapped the wrong thing? **Change delivery** on the stop, for 30 minutes
+  ([Change a delivery record](change-a-delivery-record.md)).
 - Customers switched on to **Email proof of delivery** are emailed the signed copy (no photo)
   when you confirm an all-good delivery. You don't need to do anything
   ([Email proof of delivery](email-proof-of-delivery.md)).
@@ -69,4 +73,5 @@ New: the old system's office confirms drops after the trip.
 ## Related
 
 - [Record a delivery](record-a-delivery.md)
+- [Not delivered](not-delivered.md)
 - [Cover for a driver](cover-for-a-driver.md)
