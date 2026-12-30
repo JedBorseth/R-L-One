@@ -1645,23 +1645,23 @@ Decided 2026-12-30 (owner delegated the choice): **RL One** has Reports → **Sa
 (`salesByRep`), for the invoices dated in a range, by the rep each was issued under ("An issued
 invoice keeps the account's details").
 
-- It counts issued and posted invoices before tax, in Canadian dollars at the invoice's rate. A credit
-  note is taken off the rep of the invoice it credits, on the credit note's own date.
+- It counts issued and posted invoices before tax, in Canadian dollars at the invoice's rate. A
+  credit note is taken off the rep of the invoice it credits, on the credit note's own date.
 - The **commission base** leaves out tooling, plates, freight, pallets and tax. An invoice keeps a
-  charge's words and not what kind it is, so a charge is left out when its description has one of the
-  words on Setup → Document numbers (`commission_excluded_words`), and a BOL's freight line always. An
-  item is never left out. Any other charge, such as a rush charge, counts. The report names every line
-  it left out.
-- A rep's **Commission %** is on their code in Setup → Codes, and blank shows no commission figure. It
-  is read when the report runs, so a new percentage changes past dates too.
+  charge's words and not what kind it is, so a charge is left out when its description has one of
+  the words on Setup → Document numbers (`commission_excluded_words`), and a BOL's freight line
+  always. An item is never left out. Any other charge, such as a rush charge, counts. The report
+  names every line it left out.
+- A rep's **Commission %** is on their code in Setup → Codes, and blank shows no commission figure.
+  It is read when the report runs, so a new percentage changes past dates too.
 - No cost or margin: the commission is on sales.
 
 Who sees it: staff with `invoices.issue` (Accounts, Manager, Admin), the percentages too. Sales see
 margins on quotes, but not what each rep is paid.
 
-Why: reps are paid a commission that leaves those charges out, and nothing in RL One could work it out.
-Migration `20270211060749_sales_by_rep_commission.sql`; `apps/server/src/finance/SalesByRepRepo.ts`,
-`apps/web/src/routes/_staff/reports/sales-by-rep.tsx`.
+Why: reps are paid a commission that leaves those charges out, and nothing in RL One could work it
+out. Migration `20270211060749_sales_by_rep_commission.sql`;
+`apps/server/src/finance/SalesByRepRepo.ts`, `apps/web/src/routes/_staff/reports/sales-by-rep.tsx`.
 
 ## Downtime, waste and OEE
 
@@ -3343,10 +3343,10 @@ export file still name the customer as it is called now.
 
 Why: moving a new customer from prepaid to 30 days gave every old invoice a new due date, and a
 reprint for an auditor no longer matched what was sent. Decided 2026-12-30 (owner delegated the
-choice): the rep is kept too, because moving an account to another rep must not move its past sales. See "Sales by rep and the
-commission base". The database keeps them, whatever issues the invoice (the
-`keep_invoice_account` trigger). Migration `20270211050748_invoice_account_snapshot.sql`, which gave
-the invoices already issued the details they showed that day: nothing older was on file.
+choice): the rep is kept too, because moving an account to another rep must not move its past sales.
+See "Sales by rep and the commission base". The database keeps them, whatever issues the invoice
+(the `keep_invoice_account` trigger). Migration `20270211050748_invoice_account_snapshot.sql`, which
+gave the invoices already issued the details they showed that day: nothing older was on file.
 
 ## A forgotten charge is added to a pending invoice
 
