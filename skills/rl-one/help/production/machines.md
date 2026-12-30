@@ -13,7 +13,8 @@ use them.
 
 ## Where
 
-Setup → Machines and rates → **Machines**. Needs `setup.view` to look; `setup.edit` (Manager, Admin) to change.
+Setup → Machines and rates → **Machines**. Needs `setup.view` to look; `machines.edit`
+(Production / Planning, Manager, Admin) to change.
 Hourly rates show only to staff with `costs.view`.
 
 ## Steps: add or change a machine
@@ -61,10 +62,10 @@ and the job's page warn about the same machines and link here.
 - **Recost** on a row (for staff who can) recosts the items that use the machine.
 - Use **Capability** and **Include inactive** to filter the list.
 - **Sheet requests** under the list turns on a machine's **Request sheets** button for the
-  forklift, one machine at a time (`setup.edit`). See
+  forklift, one machine at a time (`machines.edit`). See
   [Request sheets and the Forklift screen](forklift.md).
 - **Problems from the shop floor** under that turns on a machine's **Problem** button, one
-  machine at a time, and sets who each kind of problem alerts (`setup.edit`). See
+  machine at a time, and sets who each kind of problem alerts (`machines.edit`). See
   [Report a problem from the shop floor](floor-problems.md).
 - **History** at the top lists every change made here, by whom, with the old values
   ([A record's History](../general/record-history.md)).

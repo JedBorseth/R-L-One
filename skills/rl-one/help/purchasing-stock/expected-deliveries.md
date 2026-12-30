@@ -14,7 +14,7 @@ and the forklift drivers know roughly when sheets are coming, what size and how 
 
 Purchasing → **Expected deliveries**. Needs `stock.view`, so the forklift drivers (Shop floor)
 see it as well as the office. Changing an ETA, the unload spot or the pallets needs
-`purchasing.edit` (Purchasing / Stores, Manager, Admin).
+`purchasing.edit` (Order desk, Purchasing, Manager, Admin).
 
 ## The ETA and the due date
 
@@ -102,7 +102,7 @@ dialog without changing the day.
 the supplier and PO, size and grade, how many, pallets, where to unload and the job. **Back**
 returns to the list. Nobody can change an ETA there.
 
-Staff who can book goods in (`purchasing.edit`) get a **Receive** button on each line: it opens
+Staff who can book goods in (`goods.receive`) get a **Receive** button on each line: it opens
 [Receive goods](receive-goods.md) for that PO. Shop floor users see the list without it.
 
 ## Good to know

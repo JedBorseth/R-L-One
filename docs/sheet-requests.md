@@ -9,8 +9,8 @@ system has nothing like it. Help page: `skills/rl-one/help/production/forklift.m
 
 `sheet_request_machines` lists the planning lines (by their own machine, the tablet's) whose
 tablets show the **Request sheets** button; a line not listed is off, and its tablet is
-unchanged. Managers switch lines on and off on Setup › Machines (`setSheetRequestsOn`,
-`setup.edit`). Everything is off after the migration.
+unchanged. The production office switches lines on and off on Setup › Machines
+(`setSheetRequestsOn`, `machines.edit`). Everything is off after the migration.
 
 ## A request
 
@@ -54,8 +54,8 @@ It shows:
   date; the collection trip's day is not used here).
 
 It never shows prices or board locations (Trello card omDgHnEF). **Got it** and **Delivered**
-need `production.book` or `stock.edit`, so Shop floor and Purchasing / Stores drivers can use
-them.
+need `production.book` or `stock.edit`, so Shop floor, Warehouse / Shipping and Purchasing
+drivers can use them.
 
 ## Live
 

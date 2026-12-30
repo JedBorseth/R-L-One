@@ -13,8 +13,9 @@ customer was [added](add-a-customer.md) is the first one.
 
 ## Where
 
-Sales → Customers → the account → **Contacts** tab. **Add contact** is at the top of the record
-and on the tab. Needs `sales.edit` (Sales / CSR, Manager, Admin) to add, edit or delete.
+Sales → Customers → the account → **Contacts** tab. **Add contact** is at the top of the record and
+on the tab. Needs `sales.edit` (Sales / CSR, Order desk, Quoting, Accounts, Manager, Admin) to add,
+edit or delete.
 
 ## Add a contact
 

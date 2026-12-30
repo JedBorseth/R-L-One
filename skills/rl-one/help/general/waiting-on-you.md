@@ -14,47 +14,49 @@ Clear the work there and the count drops by itself.
 ## The queues
 
 "Held by" is who gets the queue besides Admin and Manager: the roles that can do the work that
-clears it. A queue listed on your dashboard but not held by your role isn't shown to you.
+clears it. A queue listed on your dashboard but not held by your role isn't shown to you, and
+a queue you hold shows only on a dashboard that lists it. Order desk opens on the Overview
+dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard.
 
 | Queue | Means | Opens | On dashboards | Held by |
 | --- | --- | --- | --- | --- |
-| Customer requests | quotes and orders asked for by customers | Customer requests, new ones | Overview, Sales, Quoting | Sales, Quoting |
-| My follow-ups due | your CRM tasks due today or overdue | CRM tasks, yours | Sales | Sales |
-| Quotes out | sent, waiting for the customer | Quotes, sent | Sales, Quoting | Sales, Quoting |
+| Customer requests | quotes and orders asked for by customers | Customer requests, new ones | Overview, Sales, Quoting | Sales, Order desk, Quoting |
+| My follow-ups due | your CRM tasks due today or overdue | CRM tasks, yours | Sales | Sales, Order desk, Quoting, Accounts |
+| Quotes out | sent, waiting for the customer | Quotes, sent | Sales, Quoting | Sales, Order desk, Quoting |
 | Quotes to approve | waiting for your approval | Quotes, approval | Overview, Sales, Quoting | Quoting |
-| Items to approve | pending or unapproved | Items, awaiting | Overview, Sales, Quoting | Sales, Quoting |
-| Samples pending | waiting for the customer's verdict | Samples, pending | Quoting | Sales, Quoting |
-| Orders to acknowledge | not sent, or changed since | Sales orders, to acknowledge | Overview, Sales | Sales |
-| Overdue steps | steps planned before today, not done | Planning | Production | Production |
-| Jobs with no route | on no machine's plan | Planning | Production | Production |
+| Items to approve | pending or unapproved | Items, awaiting | Overview, Sales, Quoting | Sales, Order desk, Quoting |
+| Samples pending | waiting for the customer's verdict | Samples, pending | Quoting | Sales, Order desk, Quoting |
+| Orders to acknowledge | not sent, or changed since | Sales orders, to acknowledge | Overview, Sales | Sales, Order desk |
+| Overdue steps | steps planned before today, not done | Planning | Production | Order desk, Production |
+| Jobs with no route | on no machine's plan | Planning | Production | Order desk, Production |
 | Board decisions | stock sheets or order: yours to decide | Board decisions, decide | Overview, Production, Purchasing | Purchasing |
-| Board decisions sent back | the decider has a question | Board decisions, returned | Overview, Sales, Purchasing | Sales |
-| Board decisions to process | decided: raise the PO or print | Board decisions, process | Overview, Purchasing | Purchasing |
-| Jobs needing board | no board ordered yet | Board to order | Overview, Production, Purchasing | Purchasing |
-| Stock board below min | sheet sizes to re-order | Board inventory, to re-order | Purchasing | Purchasing |
-| Roll stock to order | widths below min or short for jobs | Roll stock to order | Purchasing | Purchasing |
-| Ink to order | inks short for open jobs | Ink to order | Purchasing | Purchasing |
-| Ink below minimum | stock ink to re-order | Ink to order | Purchasing | Purchasing |
-| Stock board orders to print | raised, not printed or sent | Print board orders, Stock board tab | Purchasing | Purchasing |
-| Job board orders to print | raised, not printed or sent | Print board orders, Job orders tab | Purchasing | Purchasing |
-| Bought-in lines to order | order lines bought from suppliers | Board to order, bought-in | Overview, Purchasing | Purchasing |
-| Tooling to order | new dies and plates won quotes need | Tooling to order | Overview, Purchasing | Purchasing |
-| Tooling POs not sent | dies and plates not sent to the maker | Purchase orders, open tooling POs not sent | Purchasing | Purchasing |
-| Shop floor problems | reported from the tablets, not fixed | Shop floor problems | Overview, Production, Shop floor, Purchasing | Production, Shop floor, Purchasing |
-| Tooling to repair | dies and plates needing repair that orders need, no repair PO yet | Tooling to order, Repairs | Overview, Production, Purchasing | Purchasing |
-| Sundry POs not sent | raised, not marked as sent | Purchase orders, open sundry POs not sent | Purchasing | Purchasing |
-| Goods due in today | PO lines due today | PO order book, today | Purchasing | Purchasing |
-| PO lines overdue | due date passed, not received | PO order book, overdue | Overview, Purchasing | Purchasing |
-| Supplier follow-ups | raised at goods in, not cleared | Goods received | Purchasing | Purchasing |
-| Board in, not issued | jobs with board waiting for them | Pallets, board to issue | Overview, Production, Shop floor | Production, Shop floor |
+| Board decisions sent back | the decider has a question | Board decisions, returned | Overview, Sales, Purchasing | Sales, Order desk |
+| Board decisions to process | decided: raise the PO or print | Board decisions, process | Overview, Purchasing | Order desk, Purchasing |
+| Jobs needing board | no board ordered yet | Board to order | Overview, Production, Purchasing | Order desk, Purchasing |
+| Stock board below min | sheet sizes to re-order | Board inventory, to re-order | Purchasing | Order desk, Purchasing |
+| Roll stock to order | widths below min or short for jobs | Roll stock to order | Purchasing | Order desk, Purchasing |
+| Ink to order | inks short for open jobs | Ink to order | Purchasing | Order desk, Purchasing |
+| Ink below minimum | stock ink to re-order | Ink to order | Purchasing | Order desk, Purchasing |
+| Stock board orders to print | raised, not printed or sent | Print board orders, Stock board tab | Purchasing | Order desk, Purchasing |
+| Job board orders to print | raised, not printed or sent | Print board orders, Job orders tab | Purchasing | Order desk, Purchasing |
+| Bought-in lines to order | order lines bought from suppliers | Board to order, bought-in | Overview, Purchasing | Order desk, Purchasing |
+| Tooling to order | new dies and plates won quotes need | Tooling to order | Overview, Purchasing | Order desk, Purchasing |
+| Tooling POs not sent | dies and plates not sent to the maker | Purchase orders, open tooling POs not sent | Purchasing | Order desk, Purchasing |
+| Shop floor problems | reported from the tablets, not fixed | Shop floor problems | Overview, Production, Shop floor, Purchasing | Order desk, Production, Shop floor, Purchasing |
+| Tooling to repair | dies and plates needing repair that orders need, no repair PO yet | Tooling to order, Repairs | Overview, Production, Purchasing | Order desk, Purchasing |
+| Sundry POs not sent | raised, not marked as sent | Purchase orders, open sundry POs not sent | Purchasing | Order desk, Purchasing |
+| Goods due in today | PO lines due today | PO order book, today | Purchasing | Purchasing, Warehouse |
+| PO lines overdue | due date passed, not received | PO order book, overdue | Overview, Purchasing | Order desk, Purchasing |
+| Supplier follow-ups | raised at goods in, not cleared | Goods received | Purchasing | Order desk, Purchasing |
+| Board in, not issued | jobs with board waiting for them | Pallets, board to issue | Overview, Production, Shop floor | Production, Shop floor, Purchasing, Warehouse |
 | Jobs to book to stock | finished, nothing in stock yet | Production, to stock | Overview, Production, Shop floor | Production, Shop floor |
-| Lines ready to ship | open order lines with stock | Shipping | Overview, Production, Purchasing | Purchasing |
-| Trips today | planned or on the road | Trips, today | Purchasing | Purchasing |
-| Proofs of delivery missing | shipped, not signed for | BOLs, proof missing | Overview, Purchasing | Purchasing |
-| Deliveries with a problem | short, damaged or refused, not dealt with | BOLs, delivery problem to deal with | Overview, Sales, Purchasing, Accounts | Sales, Purchasing, Accounts |
-| Invoices to issue | pending, not sent to the customer | Invoices, to issue | Accounts | Accounts |
-| Invoices to post | issued, not in QuickBooks yet | Invoices, to post | Accounts | Accounts |
-| Supplier invoices to post | entered, not posted yet | Supplier invoices, entered | Accounts | Accounts |
+| Lines ready to ship | open order lines with stock | Shipping | Overview, Production, Purchasing | Order desk, Production, Warehouse |
+| Trips today | planned or on the road | Trips, today | Purchasing | Order desk, Production, Warehouse |
+| Proofs of delivery missing | shipped, not signed for | BOLs, proof missing | Overview, Purchasing | Order desk, Production, Warehouse |
+| Deliveries with a problem | short, damaged or refused, not dealt with | BOLs, delivery problem to deal with | Overview, Sales, Purchasing, Accounts | Sales, Order desk, Production, Warehouse, Accounts |
+| Invoices to issue | pending, not sent to the customer | Invoices, to issue | Accounts | Order desk, Accounts |
+| Invoices to post | issued, not in QuickBooks yet | Invoices, to post | Accounts | Order desk, Accounts |
+| Supplier invoices to post | entered, not posted yet | Supplier invoices, entered | Accounts | Order desk, Accounts |
 
 ## Good to know
 
@@ -62,7 +64,7 @@ clears it. A queue listed on your dashboard but not held by your role isn't show
   why neither is needed
   ([Deliveries with a problem](../despatch-finance/deliveries-with-a-problem.md)).
 - You only see a queue if you can do the work that clears it. A production planner sees
-  **Board decisions** only if they also hold Purchasing / Stores. Read-only users act on
+  **Board decisions** only if they also hold Purchasing. Read-only users act on
   nothing, so they don't get the panel; admins and managers see every queue on Overview.
 - **Sundry POs not sent** counts open sundry POs no one has marked as sent (or printed). A PO
   drops off once it is [marked as sent](../purchasing-stock/send-a-purchase-order.md). POs

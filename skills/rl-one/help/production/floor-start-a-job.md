@@ -76,8 +76,8 @@ machine**, and press **Save note**. The note shows on the job screen every time 
 with who wrote it, the operator, the job and the date. Notes for other machines are behind a
 button.
 
-You can change or remove your own notes (the pencil button). The office (Production / Planning,
-Manager, Admin) can change or remove anyone's.
+You can change or remove your own notes (the pencil button). The office (`production.edit`: Order
+desk, Production / Planning, Manager, Admin) can change or remove anyone's.
 
 ## Change the order of today's jobs
 

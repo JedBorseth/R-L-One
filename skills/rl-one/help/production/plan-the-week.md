@@ -13,7 +13,8 @@ that still have no date.
 
 ## Where
 
-Production → **Planning**. Needs `production.edit` (Production / Planning, Manager, Admin).
+Production → **Planning**. Needs `production.edit` (Order desk, Production / Planning, Manager,
+Admin).
 
 ## Steps
 

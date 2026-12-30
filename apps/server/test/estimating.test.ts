@@ -390,7 +390,7 @@ layer(testLayer(EstimatingHandlers))("estimating RPCs", (it) => {
       const rates = yield* rpc
         .updateMachine({ code: machine, labourRate: 1 })
         .pipe(asRoles(["estimating"]), Effect.flip);
-      expect(rates).toMatchObject({ _tag: "Forbidden", permission: "setup.edit" });
+      expect(rates).toMatchObject({ _tag: "Forbidden", permission: "machines.edit" });
       // The calendar is planning's: production.edit, not setup.edit.
       const day = yield* rpc
         .setCalendarDay({ day: futureDay(), hours: 0 })

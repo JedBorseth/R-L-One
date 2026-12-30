@@ -13,7 +13,7 @@ To send good stock back to a supplier, [return it](return-goods-to-supplier.md) 
 ## Where
 
 The GRN's page, or the **Goods received** panel on the PO's page → **Cancel receipt**. Needs
-`purchasing.edit`.
+`goods.receive` (Purchasing, Warehouse / Shipping, Manager, Admin).
 
 ## Steps
 

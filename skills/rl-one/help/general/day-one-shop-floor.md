@@ -7,9 +7,9 @@ roles: [shopfloor]
 
 # Day one: Shop floor
 
-With **Shop floor** you see jobs, items, sales orders, stock and shipping, and book production.
-You never see prices, costs or customers' contact details (you do see the customer's name and
-code, for labelling skids).
+With **Shop floor** you see jobs, items, sales orders, dies and plates, stock and shipping, and
+book production. You never see prices, costs, quotes or customers' contact details (you do see
+the customer's name and code, for labelling skids).
 
 ## Signing in
 

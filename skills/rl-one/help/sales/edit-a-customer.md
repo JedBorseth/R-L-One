@@ -12,8 +12,9 @@ shows on its documents.
 
 ## Where
 
-Sales → Customers → the account → **Edit** (top right). A window opens with the whole account in
-it, its groups side by side. Needs `sales.edit` (Sales / CSR, Manager, Admin).
+Sales → Customers → the account → **Edit** (top right). A window opens with the whole account in it,
+its groups side by side. Needs `sales.edit` (Sales / CSR, Order desk, Quoting, Accounts, Manager,
+Admin).
 
 ## Steps
 
@@ -105,7 +106,10 @@ it, its groups side by side. Needs `sales.edit` (Sales / CSR, Manager, Admin).
   item](../estimating/copy-move-archive-items.md#renumber-an-item)). Letters another customer
   uses are refused. `XXX` is kept for quotes with no customer. Left empty, the first item
   suggests letters.
-- **Credit status** is described in [Put an account on stop](put-an-account-on-stop.md).
+- **Credit status**, **Credit limit** and **Payment terms** are set by Accounts (`credit.edit`:
+  Accounts, Manager, Admin). Everyone else sees them greyed out and saves the rest of the
+  account as usual. Credit status is described in
+  [Put an account on stop](put-an-account-on-stop.md).
 - The account code isn't in this window. To change it, see below.
 - Every change is kept: **History** on the record shows who changed what.
 

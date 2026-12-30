@@ -1,10 +1,10 @@
 import { env, waitUntil } from "cloudflare:workers";
-import { isStaffEmail, ROLES, type Role } from "@rl-one/domain";
+import { ROLES, type Role } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
 import { Pool } from "pg";
-import { authOptions } from "@/server/auth-options";
+import { authOptions, maySignIn } from "@/server/auth-options";
 
 /** The user tests and local dev sign in as when no email is given. */
 const DEFAULT_EMAIL = "zz-dev@rlpackaging.ca";
@@ -40,7 +40,8 @@ const rolesFrom = (value: unknown): ReadonlyArray<Role> | undefined => {
 };
 
 /**
- * Signs in as a staff user without Microsoft, for browser tests and local dev.
+ * Signs in as a staff user (or someone outside the company an admin has added) without
+ * Microsoft, for browser tests and local dev.
  * POST `{ "email"?: string, "roles"?: Role[] }`; the user is created on first
  * use, re-enabled if disabled, and given exactly `roles` (default `["admin"]`;
  * `[]` leaves them pending). Answers with the session cookie set.
@@ -57,12 +58,15 @@ export const Route = createFileRoute("/api/test/sign-in")({
         };
         const email =
           typeof body.email === "string" ? body.email.trim().toLowerCase() : DEFAULT_EMAIL;
-        if (!isStaffEmail(email)) return new Response("Staff emails only", { status: 403 });
         const roles = rolesFrom(body.roles);
         if (roles === undefined) return new Response("Unknown role", { status: 400 });
 
         const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 2 });
         try {
+          // The same rule as a real sign-in: a company address, or one an admin has added.
+          if (!(await maySignIn(pool, email))) {
+            return new Response("Staff emails only", { status: 403 });
+          }
           const auth = betterAuth({
             ...authOptions({
               pool,

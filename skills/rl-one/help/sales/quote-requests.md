@@ -13,9 +13,9 @@ quoting board.
 
 ## Where
 
-Sales → **Quote requests**. Needs `sales.view` to read, and `estimating.edit` or `sales.edit`
-(Quoting, Sales / CSR, Manager, Admin) to record or change one. Starting the quote needs
-`estimating.edit`.
+Sales → **Quote requests**. Needs `sales.view` to read, and `estimating.edit` or `sales.edit` (Sales
+/ CSR, Order desk, Quoting, Accounts, Manager, Admin) to record or change one. Starting the quote
+needs `estimating.edit`.
 
 ## Record one
 

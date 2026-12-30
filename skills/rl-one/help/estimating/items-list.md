@@ -12,7 +12,8 @@ breaks. Use it to find an item, check what is waiting for approval, or start a n
 
 ## Where
 
-Sales → **Items**. Needs `estimating.view` (every role but Driver).
+Sales → **Items**. Needs `estimating.view` (every role but Driver). It is where an Outside
+designer lands after signing in.
 
 ## What it shows
 

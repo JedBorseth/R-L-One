@@ -39,7 +39,9 @@ function SignInPage() {
   const search = Route.useSearch();
   const callbackURL = safeRedirect(search.redirect);
   const [error, setError] = useState<string | null>(
-    search.error ? "Sign-in was refused. Use your @rlpackaging.ca Microsoft 365 account." : null,
+    search.error
+      ? "Sign-in was refused. Use your @rlpackaging.ca Microsoft 365 account, or the address an admin added for you."
+      : null,
   );
   const [pending, setPending] = useState(false);
 

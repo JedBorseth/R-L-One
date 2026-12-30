@@ -45,6 +45,19 @@ const each =
   (user: StaffUser, rows: ReadonlyArray<A>): ReadonlyArray<A> =>
     rows.map((row) => redact(user, row));
 
+/**
+ * An account's credit status, credit limit and payment terms are accounting's to set
+ * (`credit.edit`); sales keep the rest of the account (docs/departures.md, "Fixed roles, not
+ * security groups").
+ */
+const CREDIT_FIELDS = ["creditStatus", "creditLimit", "paymentTerms"] as const;
+
+const mayKeepCredit = Effect.gen(function* () {
+  if (!(yield* CurrentUser).can("credit.edit")) {
+    return yield* new Forbidden({ permission: "credit.edit" });
+  }
+});
+
 /** "Zoe Anne Zed" as a contact's forename and surname: the last word is the surname. */
 const nameParts = (name: string) => {
   const words = name.trim().split(/\s+/);
@@ -159,12 +172,27 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
       pageCustomers: (input) => customers.page(input),
       customerListSummary: () => customers.summary(),
       getCustomer: ({ code }) => customers.get(code).pipe(visible(redactCustomer)),
-      createCustomer: (input) => createCustomer(input).pipe(visible(redactCustomer)),
+      createCustomer: (input) =>
+        Effect.gen(function* () {
+          if (CREDIT_FIELDS.some((field) => input[field] !== undefined)) yield* mayKeepCredit;
+          return yield* createCustomer(input);
+        }).pipe(visible(redactCustomer)),
       updateCustomer: (input) =>
         Effect.gen(function* () {
           // Which account is the house account changes how its items sell: setup only.
           if (input.houseAccount !== undefined && !(yield* CurrentUser).can("setup.edit")) {
             return yield* new Forbidden({ permission: "setup.edit" });
+          }
+          // A form sends the credit fields it opened with: only a change needs the permission.
+          if (CREDIT_FIELDS.some((field) => input[field] !== undefined)) {
+            const current = yield* customers.get(input.code);
+            const same = (a: string | number, b: string | number) =>
+              typeof a === "string" && typeof b === "string" ? a.trim() === b.trim() : a === b;
+            const changed = CREDIT_FIELDS.some((field) => {
+              const value = input[field];
+              return value !== undefined && !same(value, current[field]);
+            });
+            if (changed) yield* mayKeepCredit;
           }
           if (input.moveFollowUps !== true) return yield* customers.update(input);
           return yield* Effect.gen(function* () {

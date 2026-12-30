@@ -14,7 +14,7 @@ from the supplier prices.
 ## Where
 
 Setup → Board and styles → **Board grades**. Needs `setup.view` to look; the price figures need `costs.view`.
-Adding and editing need `setup.edit` (Manager, Admin).
+Adding and editing grades and their supplier prices need `rates.edit` (Quoting, Manager, Admin).
 
 ## Grades
 
@@ -75,7 +75,7 @@ still pick another on the line.
 
 A rule with sizes goes before the grade's rule for every size. Two rules can't cover the same
 sheet. **In use** says No when the supplier no longer sells the grade: the rule is then passed
-over. Adding and changing need `setup.edit`.
+over. Adding and changing preferred suppliers need `setup.edit` (Manager, Admin).
 
 ## Good to know
 

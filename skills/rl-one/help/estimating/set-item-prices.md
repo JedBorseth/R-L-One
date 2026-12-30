@@ -16,10 +16,10 @@ them whenever you want, on an approved or live item too.
 
 On the item page, the **Price breaks** and **Additional charges** panels.
 
-- **Edit** price breaks and charges: `prices.edit` (Quoting, Manager, Admin), on any version at
-  any status, until the item is archived. Sales / CSR can too, but only on the latest version
-  while it is pending or unapproved and never ordered.
-- **Minimums**: `prices.edit` (Quoting, Manager, Admin), at any status.
+- **Edit** price breaks and charges: `prices.edit` (Order desk, Quoting, Manager, Admin), on any
+  version at any status, until the item is archived. Sales / CSR can too, but only on the latest
+  version while it is pending or unapproved and never ordered.
+- **Minimums**: `prices.edit` (Order desk, Quoting, Manager, Admin), at any status.
 
 ## Price breaks
 

@@ -13,7 +13,7 @@ its job (works order) and its price follow.
 ## Where
 
 Sales → Sales orders → the order → click the line → **Amend quantity, date or price…**. Only on
-an **open** line. Needs `orders.edit` (Sales / CSR, Manager, Admin), the price included.
+an **open** line. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin), the price included.
 
 ## Steps
 
@@ -34,7 +34,7 @@ an **open** line. Needs `orders.edit` (Sales / CSR, Manager, Admin), the price i
      **Price typed** ([typed prices](how-a-line-is-priced.md#typed-prices)).
 
    While a new item's price for the line awaits approval, only someone with `prices.edit`
-   (Quoting, Manager, Admin) can change the price; for anyone else it is kept.
+   (Order desk, Quoting, Manager, Admin) can change the price; for anyone else it is kept.
 6. If anything is on order for the line (a bought-in PO line, board for the job), **On order for
    this line** offers each at its new quantity, ticked. Untick any that should stay as they are.
 7. **Reason** (optional): kept on the line's history.

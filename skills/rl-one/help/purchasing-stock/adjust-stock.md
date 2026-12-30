@@ -14,9 +14,10 @@ full count, run a [stocktake](run-a-stocktake.md) instead.
 
 ## Where
 
-Needs `stock.adjust` (Purchasing / Stores, Manager, Admin). Without it there is no **Adjust
-stock** button; the Stock list, a part's page and the other stock screens say "Adjusting stock
-needs Purchasing / Stores, Manager or Admin" where it would be. Ask one of them.
+Needs `stock.adjust` (Production / Planning, Purchasing, Warehouse / Shipping, Manager, Admin).
+Without it there is no **Adjust stock** button; the Stock list, a part's page and the other
+stock screens say "Adjusting stock needs Production / Planning, Purchasing, Warehouse /
+Shipping, Manager or Admin" where it would be. Ask one of them.
 
 - Inventory → **Adjust stock** (or **Adjust stock** on a part's sheet): one pallet at a time.
 - **Adjust stock** on the [Inventory audit](stock-audit.md), [Finished stock](finished-stock.md),

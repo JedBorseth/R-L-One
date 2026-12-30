@@ -10,7 +10,7 @@ roles: [purchasing, production, manager, admin]
 ## Where
 
 A part's sheet on Stock, or its page → **Transfer** or **Allocate**. Needs `stock.edit`
-(Purchasing / Stores, Production / Planning, Manager, Admin).
+(Production / Planning, Purchasing, Warehouse / Shipping, Manager, Admin).
 
 ## Transfer stock to another part
 

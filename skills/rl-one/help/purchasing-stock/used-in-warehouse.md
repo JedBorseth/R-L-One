@@ -14,7 +14,8 @@ the count goes wrong. **Used in warehouse** takes them out of stock and records 
 
 ## Where
 
-Needs `stock.adjust` (Purchasing / Stores, Manager, Admin), the same as adjusting stock.
+Needs `stock.adjust` (Production / Planning, Purchasing, Warehouse / Shipping, Manager, Admin), the
+same as adjusting stock.
 
 - A part's page → **Used in warehouse**.
 - Inventory → click a part → **Used in warehouse** on its sheet.

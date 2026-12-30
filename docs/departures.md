@@ -2890,28 +2890,58 @@ Purchasing, Engineering, Planning, Stores, Shopfloor, Supervisor, Team Leader) o
 with it. Spec Pricing Access (`PCKs026`) is a separate per-user setting, and some screens
 (operation codes, credit-check overrides) ask for a password instead.
 
-**RL One** has a fixed list of permissions (each area's view and edit, plus actions such as
-seeing prices, seeing costs, approving quotes, booking production, adjusting stock, issuing
-invoices and managing users) and ten fixed roles built from them: Admin, Manager,
-Sales/CSR, Quoting, Production/Planning, Shop floor, Purchasing/Stores, Accounts,
-Read-only and Driver (driver mode only, added with transport). Admins give roles on Setup > Users and roles; a user can hold several and their
-permissions add up. Every RPC names the permission it needs, and the server refuses the call
-without it, so locking a menu entry is never the only protection. Prices and costs are
-blanked on the server for users without permission to see them, which replaces Spec Pricing
-Access. So are customer contact details (addresses, phone numbers, emails, contact people,
-payment terms and credit standing) for the Shop floor role, which the old system shows to
-anyone who can open the screen: the plant owner's rule is that operators see a customer's
-name, to label skids, and nothing else about it ([auth.md](auth.md)). Approving prices
-(The old system's Approve Prices, `PCKt015`, limited by Spec Pricing Access) needs
+**RL One** has a fixed list of permissions (each area's view and edit, plus actions such as seeing
+prices, seeing costs, approving quotes, booking production, adjusting stock, issuing invoices and
+managing users) and thirteen fixed roles built from them: Admin, Manager, Sales/CSR, Order desk,
+Quoting, Production/Planning, Shop floor, Purchasing, Warehouse/Shipping, Accounts, Read-only,
+Driver (driver mode only, added with transport) and Outside designer. Admins give roles on Setup >
+Users and roles; a user can hold several and their permissions add up. Every RPC names the
+permission it needs, and the server refuses the call without it, so locking a menu entry is never
+the only protection. Prices and costs are blanked on the server for users without permission to see
+them, which replaces Spec Pricing Access. So are customer contact details (addresses, phone numbers,
+emails, contact people, payment terms and credit standing) for the Shop floor and Outside designer
+roles, which the old system shows to anyone who can open the screen: the plant owner's rule is that
+operators see a customer's name, to label skids, and nothing else about it ([auth.md](auth.md)).
+Approving prices (The old system's Approve Prices, `PCKt015`, limited by Spec Pricing Access) needs
 `quotes.approve`: moving a spec to approved is refused without it (`setSpecStatus`), and a quote
-approver must both be named in the quoting settings and hold it (while nobody named holds it,
-anyone who does may approve, so no quote is stranded). Nobody signs in with a password: a new Microsoft 365 sign-in waits for an admin to
-give a role. There are no screen passwords.
+approver must both be named in the quoting settings and hold it (while nobody named holds it, anyone
+who does may approve, so no quote is stranded). Nobody signs in with a password: a new Microsoft 365
+sign-in waits for an admin to give a role. There are no screen passwords.
+
+The roles are sized to the jobs people do, so nobody needs Manager or Admin to do their own
+work. With ten roles, the order desk (which takes an order from entry through its purchase
+orders, paperwork and shipping to its invoice), the warehouse and the people who keep the
+rates all needed Manager, which gave them everything. So:
+
+- **Order desk** holds what an order passes through, and **Warehouse / Shipping** receives,
+  issues board, keeps stock and ships, with customer addresses but no customers, quotes,
+  invoices, prices or costs.
+- **Quotes are split from items** (`quotes.view`). The floor, the warehouse and an outside
+  designer need the item and its drawings; a quote carries prices and the customer.
+- **Receiving is split from buying** (`goods.receive`): the warehouse books goods in and
+  returns them without being able to raise or change a purchase order. Purchasing no longer
+  ships.
+- **Credit status, credit limit and payment terms are accounting's** (`credit.edit`). Sales
+  keep the rest of the account and see those three greyed out. The old system keeps them on
+  Customer Details, open to anyone who can open the screen.
+- **What quotes are priced from is quoting's** (`rates.edit`: rate tables, board prices,
+  grades, supplier prices). The quoting settings, with the approver list, stay with managers.
+  Machines and the floor's switches are the production office's (`machines.edit`), and the
+  die and plate register has its own permissions (`tooling.view`, `tooling.edit`).
+- **Deleting items for good and archiving old items in bulk are a manager's** (`setup.edit`);
+  the old system leaves Delete Specifications (`PCKs004`) and Archive Specifications
+  (`PCKs020`) to whoever has the menu entry.
+- **An outside designer gets the least access**: items without prices or contact details, the
+  dies and plates, and adding drawings to an item. They sign in with their own address, as a
+  guest of the company's Microsoft 365, only after an admin adds them, and can hold no other
+  role ([auth.md](auth.md), "People outside the company").
 
 Why: owner decision (2026-12-14). A few fixed roles are easier to reason about and test than
 a matrix of groups and programs that admins maintain, and permissions in code can be checked
-at compile time. `packages/domain/src/Permissions.ts` (roles), `RpcPermissions.ts` (what each
-RPC needs), migration `20261221100000_staff_roles.sql`; [auth.md](auth.md) describes it.
+at compile time. The roles were resized to the jobs (owner decision, 2026-12-30) after an audit
+found nearly everyone holding Manager or Admin. `packages/domain/src/Permissions.ts` (roles),
+`RpcPermissions.ts` (what each RPC needs), migrations `20261221100000_staff_roles.sql` and
+`20270211084050_roles_fit_jobs.sql`; [auth.md](auth.md) describes it.
 
 ## Supplier buyers, nominal codes and order addresses
 
@@ -3741,7 +3771,7 @@ board, or why.
 
 **RL One** adds a hand-off between them. The office sends a job for a board decision from the
 job's page, or ticks "Send for a board decision" on the order line. Whoever holds
-`purchasing.decide` (the Purchasing / Stores role by default; no person is named anywhere)
+`purchasing.decide` (the Purchasing role by default; no person is named anywhere)
 works the Board decisions queue and chooses:
 
 - stock sheets: any stock sheet with free stock, of any grade, and the sheets to use. The stock

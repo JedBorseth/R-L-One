@@ -151,10 +151,19 @@ test("each person sees only the queues they act on", async ({ browser }) => {
   await openDashboard(buyer);
   const buyerQueues = buyer.getByRole("list", { name: "Waiting on you" });
   await expect(buyerQueues.getByRole("link", { name: /^PO lines overdue: / })).toBeVisible();
-  await expect(buyerQueues.getByRole("link", { name: /^Lines ready to ship: / })).toBeVisible();
+  // Shipping is the warehouse's, not the buyer's.
+  await expect(buyerQueues.getByRole("link", { name: /^Lines ready to ship: / })).toHaveCount(0);
   await buyerQueues.getByRole("link", { name: /^PO lines overdue: / }).click();
   await expect(buyer).toHaveURL(/\/po-lines\?dueTo=/);
   await buyer.context().close();
+
+  const warehouse = await pageAs(browser, ["warehouse"]);
+  await openDashboard(warehouse);
+  const warehouseQueues = warehouse.getByRole("list", { name: "Waiting on you" });
+  await expect(warehouseQueues.getByRole("link", { name: /^Lines ready to ship: / })).toBeVisible();
+  await expect(warehouseQueues.getByRole("link", { name: /^Goods due in today: / })).toBeVisible();
+  await expect(warehouseQueues.getByRole("link", { name: /^PO lines overdue: / })).toHaveCount(0);
+  await warehouse.context().close();
 
   const estimator = await pageAs(browser, ["estimating"]);
   await openDashboard(estimator);

@@ -16,8 +16,9 @@ item. RL One ties the purchase order to the job, so receiving the goods books th
   marked as a supplier's.
 - The **Outwork** panel on the job, and on Planning (every open outwork job).
 
-Raising the PO, sending out and receiving need `purchasing.edit` (Purchasing / Stores, Manager,
-Admin). Anyone with `production.view` sees the panel.
+Raising the PO and sending out need `purchasing.edit` (Order desk, Purchasing, Manager, Admin);
+receiving needs `goods.receive` (Purchasing, Warehouse / Shipping, Manager, Admin). Anyone with
+`production.view` sees the panel.
 
 ## Steps: send a step out
 

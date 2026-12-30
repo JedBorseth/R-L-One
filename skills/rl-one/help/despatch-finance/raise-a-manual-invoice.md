@@ -13,7 +13,7 @@ way.
 ## Where
 
 Delivery and invoicing → **Invoices** → **New manual invoice**. Needs `invoicing.edit`
-(Accounts, Manager, Admin).
+(Order desk, Accounts, Manager, Admin).
 
 ## Steps
 
@@ -28,9 +28,8 @@ Delivery and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
    delivery address; until then the invoice goes to the account address. Tax follows the
    delivery address when it has its own tax code. **New address**, under it, adds a delivery
    address to the customer without leaving the invoice, and picks it. The button needs
-   `sales.edit` (Manager, Admin, or Sales / CSR as well as Accounts): on the Accounts role
-   alone it is not shown, so ask one of them, or have the address added on the customer's
-   [Delivery addresses](../sales/delivery-addresses.md) tab first.
+   `sales.edit`, which Accounts, Order desk, Manager and Admin all hold. The address can also
+   be added on the customer's [Delivery addresses](../sales/delivery-addresses.md) tab first.
 4. **Invoice only** is ticked. Untick it only when the goods ship with this invoice: each
    part's quantity then comes off its free pallets, oldest first.
 5. **Lines** (**Add line** for more): in **Part or charge**, pick a charge item (an admin fee,

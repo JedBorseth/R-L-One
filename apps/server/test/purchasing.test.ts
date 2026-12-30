@@ -95,7 +95,7 @@ layer(TestLive)("purchasing RPCs", (it) => {
       const receive = yield* client
         .receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]!.id, quantity: 10 }] })
         .pipe(readonly, Effect.flip);
-      expect(receive).toMatchObject({ _tag: "Forbidden", permission: "purchasing.edit" });
+      expect(receive).toMatchObject({ _tag: "Forbidden", permission: "goods.receive" });
       const create = yield* client
         .createPurchaseOrder({ type: "sundry", supplierCode })
         .pipe(readonly, Effect.flip);

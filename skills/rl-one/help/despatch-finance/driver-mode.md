@@ -16,7 +16,7 @@ A driver signs in on their own phone with their own @rlpackaging.ca Microsoft ac
 lands on **Driver mode**. Needs `deliveries.drive` (the Driver role) or `despatch.edit`.
 Shipping staff open it with **Driver view** on a trip card; the sidebar entry (Delivery and
 invoicing → **Driver mode**) shows only to people holding `deliveries.drive`, which includes
-Manager and Admin but not Purchasing / Stores.
+Manager and Admin but not Warehouse / Shipping, Production / Planning or Order desk.
 
 ## What a driver sees
 

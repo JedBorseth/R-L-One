@@ -13,7 +13,7 @@ how far making it has got, and whether the customer approved or rejected it.
 ## Where
 
 Sales → **Samples**. Needs `estimating.view`. Requesting, changing, **Make sample** and recording
-replies need `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
+replies need `estimating.edit` (Sales / CSR, Order desk, Quoting, Manager, Admin).
 
 ## What it shows
 

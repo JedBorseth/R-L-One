@@ -47,14 +47,16 @@ export interface AttachmentKindAccess {
   readonly edit: Permission;
   /**
    * A permission that may only add files (with `view`), when someone without `edit` should:
-   * the shop floor adds the photo of a job's last-off.
+   * the shop floor adds the photo of a job's last-off, and whoever keeps dies and plates
+   * (`tooling.edit`, the outside designer among them) adds an item's CAD and drawings.
    */
   readonly upload?: Permission;
 }
 
 /**
  * Who may see and change the files of each kind of record: the area's `view` and `edit`.
- * A die's or plate's CAD drawings and proofs are the tooling register's (production).
+ * A die's or plate's CAD drawings and proofs are the tooling register's (`tooling.view`,
+ * `tooling.edit`).
  * Files from customers (POs, letters, signed paperwork) can carry addresses, contacts and
  * prices, so those on customers, quotes, sales orders, despatches, complaints and quote requests also need
  * `contacts.view`, which the shop floor does not hold. Artwork and drawings on specs and jobs
@@ -63,8 +65,13 @@ export interface AttachmentKindAccess {
  */
 export const ATTACHMENT_KIND_ACCESS: { readonly [Kind in AttachmentKind]: AttachmentKindAccess } = {
   customer: { label: "customer", view: ["sales.view", "contacts.view"], edit: "sales.edit" },
-  quote: { label: "quote", view: ["estimating.view", "contacts.view"], edit: "estimating.edit" },
-  spec: { label: "item", view: ["estimating.view"], edit: "estimating.edit" },
+  quote: { label: "quote", view: ["quotes.view", "contacts.view"], edit: "estimating.edit" },
+  spec: {
+    label: "item",
+    view: ["estimating.view"],
+    edit: "estimating.edit",
+    upload: "tooling.edit",
+  },
   salesOrder: { label: "sales order", view: ["orders.view", "contacts.view"], edit: "orders.edit" },
   job: {
     label: "job",
@@ -75,7 +82,7 @@ export const ATTACHMENT_KIND_ACCESS: { readonly [Kind in AttachmentKind]: Attach
   purchaseOrder: { label: "purchase order", view: ["purchasing.view"], edit: "purchasing.edit" },
   supplier: { label: "supplier", view: ["purchasing.view"], edit: "purchasing.edit" },
   despatch: { label: "BOL", view: ["despatch.view", "contacts.view"], edit: "despatch.edit" },
-  tooling: { label: "die or plate", view: ["production.view"], edit: "production.edit" },
+  tooling: { label: "die or plate", view: ["tooling.view"], edit: "tooling.edit" },
   complaint: { label: "complaint", view: ["orders.view", "contacts.view"], edit: "orders.edit" },
   supplierInvoice: {
     label: "supplier invoice",
@@ -83,15 +90,18 @@ export const ATTACHMENT_KIND_ACCESS: { readonly [Kind in AttachmentKind]: Attach
     edit: "purchasing.edit",
     upload: "invoices.issue",
   },
+  // Whoever receives the goods adds the delivery slip and the photos of any damage.
   goodsReceipt: {
     label: "goods received note",
     view: ["purchasing.view"],
     edit: "purchasing.edit",
+    upload: "goods.receive",
   },
   supplierReturn: {
     label: "return to supplier",
     view: ["purchasing.view"],
     edit: "purchasing.edit",
+    upload: "goods.receive",
   },
   customerReturn: {
     label: "return",

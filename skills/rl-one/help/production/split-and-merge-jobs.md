@@ -12,8 +12,8 @@ them in one run. Both are only for jobs nobody has started.
 
 ## Where
 
-On the job → **More** → **Split job** or **Merge jobs**. Needs `production.edit` (Production /
-Planning, Manager, Admin). **Merge jobs** shows only when there is a job to merge with.
+On the job → **More** → **Split job** or **Merge jobs**. Needs `production.edit` (Order desk,
+Production / Planning, Manager, Admin). **Merge jobs** shows only when there is a job to merge with.
 
 ## Split a job
 

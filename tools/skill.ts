@@ -32,13 +32,16 @@ export const ROLES = [
   "admin",
   "manager",
   "sales",
+  "orderdesk",
   "estimating",
   "production",
   "shopfloor",
   "purchasing",
+  "warehouse",
   "accounts",
   "readonly",
   "driver",
+  "designer",
 ] as const;
 
 export interface HelpPage {

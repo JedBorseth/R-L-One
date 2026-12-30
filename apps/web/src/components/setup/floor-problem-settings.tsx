@@ -4,6 +4,7 @@ import {
   FLOOR_PROBLEM_TYPE_LABELS,
   type FloorProblemMachine,
   type FloorProblemRecipients,
+  OUTSIDE_ROLES,
   ROLE_DEFINITIONS,
   ROLES,
   type Role,
@@ -301,7 +302,9 @@ function RecipientsForm({
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-medium">Everyone with the role</legend>
         <div className="grid gap-2 sm:grid-cols-2">
-          {ROLES.filter((role) => role !== "driver" && role !== "readonly").map((role) => {
+          {ROLES.filter(
+            (role) => role !== "driver" && role !== "readonly" && !OUTSIDE_ROLES.includes(role),
+          ).map((role) => {
             const id = `problem-role-${role}`;
             return (
               <div key={role} className="flex items-center gap-2">

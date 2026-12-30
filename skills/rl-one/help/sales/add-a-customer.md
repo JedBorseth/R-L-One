@@ -12,7 +12,8 @@ ordered yet; make it a **customer** when it is ready to trade.
 
 ## Where
 
-Sales → Customers → **New customer**. Needs `sales.edit` (Sales / CSR, Manager, Admin).
+Sales → Customers → **New customer**. Needs `sales.edit` (Sales / CSR, Order desk, Quoting,
+Accounts, Manager, Admin).
 
 ## Steps
 
@@ -43,8 +44,9 @@ Sales → Customers → **New customer**. Needs `sales.edit` (Sales / CSR, Manag
     postcode**. It needs at least a street or a postcode.
 11. Press **Add customer**. The new account's record opens.
 
-Then fill in the rest from **Edit** on the record: credit status and limit, payment terms,
-delivery terms, item letters and so on. See [Edit a customer's details](edit-a-customer.md).
+Then fill in the rest from **Edit** on the record: delivery terms, item letters and so on. See
+[Edit a customer's details](edit-a-customer.md). Accounts set the credit status and limit and
+the payment terms there.
 Add anything the customer wants on every order under **Standing instructions** on the record.
 
 ## Good to know
@@ -65,8 +67,8 @@ Add anything the customer wants on every order under **Standing instructions** o
   set. If no tax codes are set up at all, Setup → Code tables needs them first.
 - A prospect becomes a customer through **Convert to customer**, not by editing its Type. See
   [Convert a prospect](convert-a-prospect.md).
-- New accounts start with credit status **Clear**. Change it on the record's **Edit**, under
-  Credit and terms ([Put an account on stop](put-an-account-on-stop.md)).
+- New accounts start with credit status **Clear**. Accounts change it on the record's **Edit**,
+  under Credit, tax and trading ([Put an account on stop](put-an-account-on-stop.md)).
 
 ## Coming from the old system
 

@@ -13,7 +13,7 @@ item is sold on sales line n and bought on PO line n. Nothing is saved unless bo
 ## Where
 
 Purchasing → Purchase orders → **Back-to-back order**. Needs both `purchasing.edit` and
-`orders.edit`, which by default only Manager and Admin hold together.
+`orders.edit`, which Order desk, Manager and Admin hold together.
 
 ## Steps
 

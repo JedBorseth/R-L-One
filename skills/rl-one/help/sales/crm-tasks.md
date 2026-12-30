@@ -13,7 +13,7 @@ the items you created that are still waiting for approval.
 ## Where
 
 Sales → **CRM tasks**. Needs `sales.view`. Adding, editing, completing and deleting tasks
-needs `sales.edit` (Sales / CSR, Manager, Admin).
+needs `sales.edit` (Sales / CSR, Order desk, Quoting, Accounts, Manager, Admin).
 
 ## What it shows
 

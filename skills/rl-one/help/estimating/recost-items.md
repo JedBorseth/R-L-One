@@ -13,8 +13,9 @@ with the inputs saved when it was last costed.
 
 ## Where
 
-Sales → Pricing → **Recost items**. Needs `costs.view` to open and preview (Quoting, Purchasing,
-Accounts, Manager, Admin); applying needs `prices.edit` (Quoting, Manager, Admin).
+Sales → Pricing → **Recost items**. Needs `costs.view` to open and preview (Order desk, Quoting,
+Purchasing, Accounts, Manager, Admin); applying needs `prices.edit` (Order desk, Quoting, Manager,
+Admin).
 
 Also reached from:
 

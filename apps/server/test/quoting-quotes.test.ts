@@ -4038,7 +4038,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       const noPrices = new StaffUser({
         ...testUser,
         roles: ["sales"],
-        permissions: ["estimating.view", "estimating.edit"],
+        permissions: ["quotes.view", "estimating.view", "estimating.edit"],
       });
       const saved = yield* rpc
         .saveQuote({ ...q, title: "ZZ edited", priceOverrides: {} })

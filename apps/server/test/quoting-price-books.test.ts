@@ -235,10 +235,12 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
       expect(hidden).toMatchObject({ _tag: "Forbidden", permission: "costs.view" });
       const seen = yield* rpc.listPriceBooks({}).pipe(asRoles(["estimating"]));
       expect(seen.map((b) => b.code)).toContain(code);
+      // Quoting keeps the price books; a buyer sees them and changes nothing.
+      yield* rpc.upsertPriceBook(book(code, { body: body(110) })).pipe(asRoles(["estimating"]));
       const refused = yield* rpc
         .upsertPriceBook(book(code, { body: body(120) }))
-        .pipe(asRoles(["estimating"]), Effect.flip);
-      expect(refused).toMatchObject({ _tag: "Forbidden", permission: "setup.edit" });
+        .pipe(asRoles(["purchasing"]), Effect.flip);
+      expect(refused).toMatchObject({ _tag: "Forbidden", permission: "rates.edit" });
     }),
   );
 
@@ -442,7 +444,7 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
     Effect.gen(function* () {
       const rpc = yield* client;
       const supplier = yield* fixtures.supplier();
-      for (const role of ["sales", "estimating", "purchasing", "readonly"] as const) {
+      for (const role of ["sales", "purchasing", "readonly"] as const) {
         expect(
           yield* Effect.flip(rpc.addBoard(boardOf(supplier, 93)).pipe(asRoles([role]))),
         ).toMatchObject({ _tag: "Forbidden" });

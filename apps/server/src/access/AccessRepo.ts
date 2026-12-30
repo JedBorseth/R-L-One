@@ -1,7 +1,11 @@
 import {
   AccessAuditEntry,
+  areOutsideRoles,
   ExpectedStaff,
+  isStaffEmail,
   NotFound,
+  OUTSIDE_ROLES,
+  ROLE_DEFINITIONS,
   ROLES,
   type Role,
   StaffDirectoryEntry,
@@ -26,6 +30,14 @@ const decodeDirectory = Schema.decodeUnknownEffect(Schema.Array(StaffDirectoryEn
 const decodeExpected = Schema.decodeUnknownEffect(Schema.Array(ExpectedStaff));
 const decodeAudit = Schema.decodeUnknownEffect(Schema.Array(AccessAuditEntry));
 const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
+
+/** Someone outside the company holds outside roles and nothing else (`OUTSIDE_ROLES`). */
+const outsideRolesOnly = (email: string) =>
+  new ValidationFailed({
+    message: `${email} is not a company address, so it can only be given: ${OUTSIDE_ROLES.map(
+      (role) => ROLE_DEFINITIONS[role].label,
+    ).join(", ")}.`,
+  });
 
 const inCatalogueOrder = (roles: ReadonlyArray<Role>) => ROLES.filter((r) => roles.includes(r));
 
@@ -175,6 +187,9 @@ export class AccessRepo extends Context.Service<
           );
           const added = ROLES.filter((r) => wanted.has(r) && !before.roles.includes(r));
           const removed = before.roles.filter((r) => !wanted.has(r));
+          if (!isStaffEmail(before.email) && !areOutsideRoles(added)) {
+            return yield* outsideRolesOnly(before.email);
+          }
           if (removed.includes("admin")) {
             if (userId === actorId) {
               return yield* new ValidationFailed({
@@ -225,6 +240,9 @@ export class AccessRepo extends Context.Service<
           roles: ReadonlyArray<Role>,
           seen?: ReadonlyArray<Role>,
         ) {
+          if (!isStaffEmail(email) && !areOutsideRoles(roles)) {
+            return yield* outsideRolesOnly(email);
+          }
           const known = yield* sql`SELECT 1 FROM auth_user WHERE email = ${email}`;
           if (known.length > 0 && roles.length > 0) {
             return yield* new ValidationFailed({

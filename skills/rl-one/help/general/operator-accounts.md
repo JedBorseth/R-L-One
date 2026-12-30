@@ -27,7 +27,7 @@ with no link picks an operator on the tablet."
 
 - One account links to one operator, and one operator to one account.
 - An operator can link their own account once, on the tablet. Changing or removing a link is
-  done here, by Admin or Manager.
+  done here, with `machines.edit` (Production / Planning, Manager, Admin).
 - The operator also needs a role to sign in at all (usually Shop floor).
 - Add new operators as codes in the same table first.
 

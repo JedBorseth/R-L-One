@@ -39,7 +39,7 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
 4. Read the "Day one" page for your job:
    [Sales / CSR](day-one-sales.md) · [Quoting](day-one-estimating.md) ·
    [Production / Planning](day-one-production.md) · [Shop floor](day-one-shop-floor.md) ·
-   [Purchasing / Stores](day-one-purchasing.md) · [Accounts](day-one-accounts.md) ·
+   [Purchasing](day-one-purchasing.md) · [Accounts](day-one-accounts.md) ·
    [Driver](day-one-driver.md) · [Admin and managers](day-one-admin.md)
 
 ## Using any screen

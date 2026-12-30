@@ -8,13 +8,16 @@ export type Role =
   | "admin"
   | "manager"
   | "sales"
+  | "orderdesk"
   | "estimating"
   | "production"
   | "shopfloor"
   | "purchasing"
+  | "warehouse"
   | "accounts"
   | "readonly"
-  | "driver";
+  | "driver"
+  | "designer";
 
 /** The made-up staff user the tests sign in as. An admin. */
 export const TEST_EMAIL = "zz-e2e@rlpackaging.ca";

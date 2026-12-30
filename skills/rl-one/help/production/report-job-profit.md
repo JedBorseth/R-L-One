@@ -13,9 +13,9 @@ were quoted to.
 
 ## Where
 
-Reports → Production reports → **Gross profit by job**. Needs `costs.view` (Manager, Admin, Quoting,
-Purchasing, Accounts). Sales, gross profit and margins also need `prices.view`, so Purchasing sees the
-costs alone.
+Reports → Production reports → **Gross profit by job**. Needs `costs.view` (Order desk, Quoting,
+Purchasing, Accounts, Manager, Admin). Sales, gross profit and margins also need `prices.view`, so
+Purchasing sees the costs alone.
 
 ## Steps
 

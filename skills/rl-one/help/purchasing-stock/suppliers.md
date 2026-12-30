@@ -12,7 +12,8 @@ with each.
 
 ## Where
 
-Purchasing → **Suppliers**. Needs `purchasing.view` (every role but Shop floor and Driver).
+Purchasing → **Suppliers**. Needs `purchasing.view` (every role but Shop floor, Driver and Outside
+designer).
 
 ## The list
 

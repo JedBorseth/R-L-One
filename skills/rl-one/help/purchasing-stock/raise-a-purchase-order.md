@@ -15,8 +15,8 @@ plates). Board for a job comes from
 
 ## Where
 
-Purchasing → Purchase orders → **New PO**. Needs `purchasing.edit` (Purchasing / Stores,
-Manager, Admin).
+Purchasing → Purchase orders → **New PO**. Needs `purchasing.edit` (Order desk, Purchasing, Manager,
+Admin).
 
 ## Steps
 

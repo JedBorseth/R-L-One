@@ -12,7 +12,8 @@ to see its record.
 
 ## Where
 
-Sales → **Customers**. Needs `sales.view` (every role but Shop floor and Driver).
+Sales → **Customers**. Needs `sales.view` (the office roles: not Shop floor, Warehouse /
+Shipping, Driver or Outside designer).
 
 ## What it shows
 
@@ -63,7 +64,8 @@ The newest accounts come first until you sort.
 ## Actions
 
 - **New customer** (top right): opens a new account or prospect. Needs `sales.edit` (Sales / CSR,
-  Manager, Admin). See [Add a customer or prospect](add-a-customer.md).
+  Order desk, Quoting, Accounts, Manager, Admin). See [Add a customer or
+  prospect](add-a-customer.md).
 - **Export CSV**: the list as filtered, every row of it, as a spreadsheet. It also has the credit
   status, the date added, and the street, city, province, postcode and country in columns of their
   own.

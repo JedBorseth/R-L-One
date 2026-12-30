@@ -17,7 +17,7 @@ Two quote types laminate corrugated to corrugated:
 ## Where
 
 Sales → Quotes → **New quote** → **Laminated** or **Custom laminated** (under Laminated &
-kitted). Needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
+kitted). Needs `estimating.edit` (Sales / CSR, Order desk, Quoting, Manager, Admin).
 
 ## Steps: Laminated
 

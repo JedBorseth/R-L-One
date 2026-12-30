@@ -13,8 +13,8 @@ sheet in stock to cut from, and the quote is priced at what that sheet cost.
 ## Where
 
 In the quote's board card, **Hex**, after the flutes. It is on **Pads**, **Die cut** and each board
-line of a **Custom (free-form)** quote. Needs `estimating.edit` (Sales / CSR, Quoting, Manager,
-Admin).
+line of a **Custom (free-form)** quote. Needs `estimating.edit` (Sales / CSR, Order desk, Quoting,
+Manager, Admin).
 
 ## Steps
 

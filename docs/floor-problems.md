@@ -8,9 +8,9 @@ system has nothing like it. Help page: `skills/rl-one/help/production/floor-prob
 
 ## Off until it is turned on
 
-`floor_problem_machines` lists the planning lines (by their own machine, the tablet's) whose
-tablets show the **Problem** button; a line not listed is off, and its tablet is unchanged.
-Managers switch lines on and off on Setup › Machines (`setFloorProblemsOn`, `setup.edit`), beside
+`floor_problem_machines` lists the planning lines (by their own machine, the tablet's) whose tablets
+show the **Problem** button; a line not listed is off, and its tablet is unchanged. The production
+office switches lines on and off on Setup › Machines (`setFloorProblemsOn`, `machines.edit`), beside
 the sheet requests, so it can start on one machine. Everything is off after the migration.
 
 ## Reporting a problem

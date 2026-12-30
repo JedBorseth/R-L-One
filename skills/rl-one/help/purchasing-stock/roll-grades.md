@@ -15,7 +15,7 @@ your own grades.
 ## Where
 
 Setup → Board and styles → **Roll grades**. Anyone signed in can look;
-changing it needs `setup.edit` (Manager, Admin).
+changing it needs `rates.edit` (Quoting, Manager, Admin).
 
 ## Add a grade
 

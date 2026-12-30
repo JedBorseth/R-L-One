@@ -9,7 +9,7 @@ roles: [purchasing, manager, admin]
 
 ## Where
 
-The PO's page. Needs `purchasing.edit` (Purchasing / Stores, Manager, Admin).
+The PO's page. Needs `purchasing.edit` (Order desk, Purchasing, Manager, Admin).
 
 ## Change the header
 

@@ -13,7 +13,9 @@ a die, a design or a price.
 
 ## Where
 
-Sales → **Items**, then the **By size** tab. Needs `estimating.view`.
+Sales → **Items**, then the **By size** tab. Needs `estimating.view`. The quotes under the items
+need `quotes.view`: Sales / CSR, Order desk, Quoting, Production / Planning, Purchasing, Accounts
+and Read-only see the items only.
 
 ## Steps
 

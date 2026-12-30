@@ -15,12 +15,12 @@ side; its **Delivery addresses** button opens this tab.
 
 ## Where
 
-Sales → Customers → the account → **Delivery addresses** tab. Needs `sales.edit` (Sales / CSR,
-Manager, Admin) to add or change. You can also add one while entering an order (**New address**
-beside Deliver to), while raising a manual invoice (**New address**; see
-[Raise a manual invoice](../despatch-finance/raise-a-manual-invoice.md)), or enter the first
-one when you add the customer (untick **Ships to the billing address**; see
-[Add a customer](add-a-customer.md)).
+Sales → Customers → the account → **Delivery addresses** tab. Needs `sales.edit` (Sales / CSR, Order
+desk, Quoting, Accounts, Manager, Admin) to add or change. You can also add one while entering an
+order (**New address** beside Deliver to), while raising a manual invoice (**New address**; see
+[Raise a manual invoice](../despatch-finance/raise-a-manual-invoice.md)), or enter the first one
+when you add the customer (untick **Ships to the billing address**; see [Add a
+customer](add-a-customer.md)).
 
 ## Add an address
 

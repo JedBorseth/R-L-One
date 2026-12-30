@@ -12,8 +12,8 @@ job when you want to make an item for stock with no order.
 
 ## Where
 
-Production → **Production** → **New stock job**. Needs `production.edit` (Production / Planning,
-Manager, Admin).
+Production → **Production** → **New stock job**. Needs `production.edit` (Order desk, Production /
+Planning, Manager, Admin).
 
 ## Steps
 

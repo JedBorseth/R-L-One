@@ -313,7 +313,14 @@ layer(TestLive)("queues", (it) => {
       const buyer = yield* client.workQueues({ asOf: today }).pipe(asRoles(["purchasing"]));
       expect(buyer.jobsNeedingBoard).not.toBeNull();
       expect(buyer.latePurchaseOrderLines).not.toBeNull();
-      expect(buyer.linesReadyToShip).not.toBeNull();
+      // Shipping is the warehouse's and planning's, not the buyer's.
+      expect(buyer.linesReadyToShip).toBeNull();
+      expect(yield* client.workQueues({ asOf: today }).pipe(asRoles(["warehouse"]))).toMatchObject({
+        linesReadyToShip: expect.any(Number),
+        goodsDueToday: expect.any(Number),
+        boardToIssue: expect.any(Number),
+        latePurchaseOrderLines: null,
+      });
       expect(buyer.quotesToApprove).toBeNull();
       expect(buyer.ordersToAcknowledge).toBeNull();
       expect(buyer.floorProblemsOpen).not.toBeNull();

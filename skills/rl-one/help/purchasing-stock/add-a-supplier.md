@@ -13,7 +13,7 @@ in the rest later.
 ## Where
 
 Purchasing → Suppliers → **New supplier**; on a supplier's page, **Edit**. Needs
-`purchasing.edit` (Purchasing / Stores, Manager, Admin).
+`purchasing.edit` (Order desk, Purchasing, Manager, Admin).
 
 ## Steps
 

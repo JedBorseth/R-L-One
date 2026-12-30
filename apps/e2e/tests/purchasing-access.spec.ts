@@ -94,7 +94,8 @@ test("read-only staff see purchase orders and stock without edit buttons or cost
       await expect(page.getByRole("button", { name })).toHaveCount(0);
     }
     // Where the button would be, it says who can adjust stock.
-    const whoCan = "Adjusting stock needs Purchasing / Stores, Manager or Admin.";
+    const whoCan =
+      "Adjusting stock needs Production / Planning, Purchasing, Warehouse / Shipping, Manager or Admin.";
     await expect(page.getByText(whoCan)).toBeVisible();
     await page.getByPlaceholder("Search parts…").fill(partNo);
     await page.getByRole("row").filter({ hasText: partNo }).click();

@@ -20,8 +20,8 @@ It has two layouts, switched with **Lanes** and **Calendar** on the toolbar:
 
 ## Where
 
-Production → **Planning**. Needs `production.view` to look; `production.edit` (Production /
-Planning, Manager, Admin) to move anything. Old links to the machine schedule open it.
+Production → **Planning**. Needs `production.view` to look; `production.edit` (Order desk,
+Production / Planning, Manager, Admin) to move anything. Old links to the machine schedule open it.
 
 ## What is on it
 
@@ -53,11 +53,12 @@ Planning, Manager, Admin) to move anything. Old links to the machine schedule op
 
 ## No speed set
 
-**No speed set** (amber) on a machine's lane or row, on a card, or in the note above the board means the
-step has no run speed, so only its setup counts: the plan looks lighter than it is. Many machines came
-over from the old system this way. Press the machine's code to open it in Setup (Manager, Admin),
-type its real speed, setup and crew, and tick **Update spec routes and open jobs** so steps
-already planned take them. RL One never guesses a speed. See [Machines](machines.md).
+**No speed set** (amber) on a machine's lane or row, on a card, or in the note above the board means
+the step has no run speed, so only its setup counts: the plan looks lighter than it is. Many
+machines came over from the old system this way. Press the machine's code to open it in Setup
+(Production / Planning, Manager, Admin), type its real speed, setup and crew, and tick **Update spec
+routes and open jobs** so steps already planned take them. RL One never guesses a speed. See
+[Machines](machines.md).
 
 ## Tell the floor something
 

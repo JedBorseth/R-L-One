@@ -56,7 +56,7 @@ test.describe("an admin", () => {
       await page.getByRole("button", { name: "Add someone" }).click({ timeout: 2_000 });
       await expect(dialog).toBeVisible({ timeout: 3_000 });
     }).toPass({ timeout: 20_000 });
-    await dialog.getByLabel("Work email").fill(email);
+    await dialog.getByLabel("Email", { exact: true }).fill(email);
     await dialog.getByLabel("Read-only").check();
     await dialog.getByRole("button", { name: "Save roles" }).click();
     await expect(dialog).toBeHidden();

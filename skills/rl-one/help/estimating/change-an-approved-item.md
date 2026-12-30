@@ -37,10 +37,10 @@ change was a price, a note, a pallet quantity), bring it across:
 - **Later**: on the new version's page, the **Stock** panel lists the older versions that have
   stock. **Move here**, then **Move stock**.
 
-Either way only free stock moves; stock held for a job stays on the old version. Each pallet
-keeps its location and cost, and the stock history of both versions shows the move ("TO
-`ZZ1001.1`", "FROM `ZZ1001`"). Moving needs `estimating.edit` or `stock.edit` (Sales / CSR,
-Quoting, Production / Planning, Purchasing / Stores, Manager, Admin).
+Either way only free stock moves; stock held for a job stays on the old version. Each pallet keeps
+its location and cost, and the stock history of both versions shows the move ("TO `ZZ1001.1`", "FROM
+`ZZ1001`"). Moving needs `estimating.edit` or `stock.edit` (Sales / CSR, Order desk, Quoting,
+Production / Planning, Purchasing, Warehouse / Shipping, Manager, Admin).
 
 Stock moves only to an approved or live version, and a version that has taken stock can no longer
 go **Back to unapproved**. To move part of a pallet, or to another item, use

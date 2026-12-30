@@ -12,8 +12,9 @@ its condition, when a job last used it, and the items that use it.
 
 ## Where
 
-Production → Dies and plates → **Dies**, or Production → Dies and plates → **Printing plates**. Needs `production.view` to look;
-`production.edit` (Production / Planning, Manager, Admin) to add, edit or retire.
+Production → Dies and plates → **Dies**, or Production → Dies and plates → **Printing plates**.
+Needs `tooling.view` to look; `tooling.edit` (Order desk, Production / Planning, Outside
+designer, Manager, Admin) to add, edit or retire.
 
 ## Find a die or plate
 
@@ -78,7 +79,7 @@ shows its **Repairs** history.
 
 Press **Inks** on a plate's row. For each colour, pick the [ink](../purchasing-stock/ink.md) it
 prints with (a colour not linked yet suggests the ink of the same name), then press **Save inks**.
-Linking needs `production.edit`. Jobs for items on the plate then show whether their ink is in:
+Linking needs `tooling.edit`. Jobs for items on the plate then show whether their ink is in:
 **Ink to order** or **Ink on order** on planning cards, the jobs list, the job page and the tablet,
 and [Ink to order](../purchasing-stock/ink-to-order.md) proposes what they need. Add the colours
 to the plate first (Edit) if it lists none.
@@ -97,10 +98,10 @@ latest approved is **Current**, older ones are marked **Old revision: don't use*
 ([CAD and artwork revisions](../purchasing-stock/tooling-to-order.md#cad-and-artwork-revisions)).
 A die or plate set received on a tooling PO gets the PO's files by itself, its CAD included.
 
-Anyone with `production.view` sees and downloads the files; `production.edit` (Production /
-Planning, Manager, Admin) uploads, renames and deletes them. The files belong to that one die
-or plate set: a retired die keeps its own, and a new die given the old number starts with none.
-Every item that names the die or plate shows its files on the item's **Documents** tab.
+Anyone with `tooling.view` sees and downloads the files; `tooling.edit` (Order desk, Production /
+Planning, Outside designer, Manager, Admin) uploads, renames and deletes them. The files belong to
+that one die or plate set: a retired die keeps its own, and a new die given the old number starts
+with none. Every item that names the die or plate shows its files on the item's **Documents** tab.
 
 **History** at the bottom of the window says who changed the die or plate, and when.
 
@@ -113,7 +114,7 @@ reference, for a plate) is this number.
   gets this number as its die or print reference, replacing what it had.
 - **Unlink** takes it off that item (clears its reference).
 
-Both need `production.edit`. A retired die or plate can't be linked; put it back in use first.
+Both need `tooling.edit`. A retired die or plate can't be linked; put it back in use first.
 
 ## Bought on a tooling PO
 

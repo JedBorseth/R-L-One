@@ -825,7 +825,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `listPriceBooks`, `upsertPriceBook` | Board price books: base grid + adders as the supplier prints it. Prices dated after today wait for their day (`scheduledId` changes ones already waiting); a new book dated ahead starts on its day. |
 | `listScheduledPriceBooks`, `cancelScheduledPriceBook` | Prices waiting for their day, and dropping them. |
 | `priceBookImpact` | The items and open quotes whose margin falls under a target when a book's prices change: waiting prices (`scheduledId`), a supplier increase (`increaseId`), or the book's last change. Needs `costs.view` and `prices.view`. |
-| `addBoard` | Put a board on the board list for everyone, all or nothing: its grade, the supplier's price and a price-book row (`setup.edit`). |
+| `addBoard` | Put a board on the board list for everyone, all or nothing: its grade, the supplier's price and a price-book row (`rates.edit`). |
 | `listPriceBookHistory`, `restorePriceBook` | Earlier versions of a book, and putting one back. |
 | `listQuotes`, `getQuote` | Quotes by status, approval, customer, type, author; one quote with its breaks and events. |
 | `pageQuotes`, `listQuoteFilterOptions` | The quotes list a page at a time with no cap: search, statuses, approvals, types, customers, their reps, authors, mine and expired on the server, sorted by any of its columns, the price ones at the quote's smallest quantity ([paging](#paged-lists)). A sort by a price or margin the caller may not see is dropped. `listQuoteFilterOptions` names the customers, reps and authors quotes have, for the filters. |

@@ -14,9 +14,11 @@ design, board, route and price breaks the factory makes it to and the order is e
 Items made without a quote are created and costed on the same engine.
 
 Who uses it: staff with the Quoting role build and approve quotes and items; Sales / CSR quote,
-send, chase and convert; Managers and Admins look after the setup (flutes, styles, board grades, price books,
-quoting rates). Read-only, Production, Purchasing and Shop floor staff can look at items and see
-a read-only summary of a quote.
+send, chase and convert. Quoting also keeps what quotes are priced from (board grades, price
+books, supplier prices, the quoting rate tables); Managers and Admins look after the rest of the
+setup (flutes, styles, the quoting settings). Read-only, Production and Purchasing staff can look
+at items and see a read-only summary of a quote. Shop floor, Warehouse / Shipping and an Outside
+designer see items but no quotes.
 
 The old system called this area Estimating.
 

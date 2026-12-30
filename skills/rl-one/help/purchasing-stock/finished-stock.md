@@ -52,7 +52,7 @@ costs: **Unit cost** and **Value**.
 ## Split a pallet
 
 A finished-goods pallet can be split in two, for example to ship part of it or to fit a truck.
-Needs `stock.edit` (Purchasing / Stores, Manager, Admin).
+Needs `stock.edit` (Production / Planning, Purchasing, Warehouse / Shipping, Manager, Admin).
 
 1. Press **Split** on the pallet (here, on the part's page or on the job page).
 2. **Boxes coming off**: how many go on the new pallet; the rest stays on this one.

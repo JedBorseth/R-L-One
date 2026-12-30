@@ -12,8 +12,8 @@ in one go.
 
 ## Where
 
-Production → **Planning** → **Move steps**. Needs `production.edit` (Production / Planning, Manager,
-Admin). Save or discard a [What if](what-if.md) first.
+Production → **Planning** → **Move steps**. Needs `production.edit` (Order desk, Production /
+Planning, Manager, Admin). Save or discard a [What if](what-if.md) first.
 
 ## Steps
 

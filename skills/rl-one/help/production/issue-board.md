@@ -14,8 +14,8 @@ oldest PO first, or the PO you choose, and records the PO on the issue for recal
 ## Where
 
 On the job → **Issue material**, or **Issue** on the "Material issued" row of the route. On the
-tablet: **Issue board**. Needs `production.book` (Production / Planning, Shop floor, Manager,
-Admin).
+tablet: **Issue board**. Needs `production.book` or `stock.edit` (Production / Planning, Shop
+floor, Purchasing, Warehouse / Shipping, Manager, Admin).
 
 ## Steps
 
@@ -62,10 +62,10 @@ the item, so on a job marked **Sample 1** the dialog chooses its board as
 4. Enter the **Sheets**, then issue as for any job. A sheet that isn't the item's board is a
    substitute, and the sample's job is costed with it.
 
-**Not in stock?** Under the list, **Send for board decision** (Sales / CSR, Purchasing, Manager,
-Admin) sends the job to purchasing, who order its board. On the tablet it says to ask the office.
-If a decision is already open, it says so. A sample whose item has no blank size gets the usual
-dialog.
+**Not in stock?** Under the list, **Send for board decision** (Sales / CSR, Order desk, Purchasing,
+Manager, Admin) sends the job to purchasing, who order its board. On the tablet it says to ask the
+office. If a decision is already open, it says so. A sample whose item has no blank size gets the
+usual dialog.
 
 ## Return board to stock
 

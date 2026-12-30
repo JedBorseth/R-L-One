@@ -12,8 +12,9 @@ here or open one to work on it.
 
 ## Where
 
-Sales → **Quotes**. Needs `estimating.view` (every role but Driver). **New quote** shows only to
-staff who can create quotes (`estimating.edit`: Sales / CSR, Quoting, Manager, Admin).
+Sales → **Quotes**. Needs `quotes.view` (the office roles: not Shop floor, Warehouse / Shipping,
+Driver or Outside designer). **New quote** shows only to staff who can create quotes
+(`estimating.edit`: Sales / CSR, Order desk, Quoting, Manager, Admin).
 
 ## The figures across the top
 
@@ -55,7 +56,7 @@ On **Lost**, chips under the tabs count lost quotes by reason; click one to see 
 | Customer | Or "No customer" for a draft without one. |
 | Title | What the quote is for and how many prices it has ("3 prices"). |
 | Customer ref | What the customer calls the item (BOX32), when the quote has one. On a narrower screen it is left out; **View** brings it back. |
-| Min qty, Unit price, Margin, Total | The price at the quote's smallest quantity, read across as one price. Unit price and Total need `prices.view`; Margin needs `margins.view` too (Sales / CSR, Quoting, Accounts, Manager, Admin), and is red under the minimum margin, amber within 5 points of it. |
+| Min qty, Unit price, Margin, Total | The price at the quote's smallest quantity, read across as one price. Unit price and Total need `prices.view`; Margin needs `margins.view` too (Sales / CSR, Order desk, Quoting, Accounts, Manager, Admin), and is red under the minimum margin, amber within 5 points of it. |
 | Win | The win chance set on the quote. |
 | Status | Draft, Sent, Won, Lost, and beside a draft or sent one where it stands with the approvers (Needs approval, Awaiting approval, Approved…). |
 | Date | Quote date, and "expired" once an open quote is past its valid-to date (hold the pointer over it for that date). |
@@ -94,8 +95,8 @@ its own from the smallest quantity up: Qty 1, Unit price 1, Margin % 1, Total 1,
 
 ## Print several quotes together
 
-Staff who can print customer copies (`prices.view` and the quote workings: Sales / CSR,
-Quoting, Manager, Admin) get a tick box on each row.
+Staff who can print customer copies (`prices.view`: Sales / CSR, Order desk, Quoting, Accounts,
+Manager, Admin) get a tick box on each row.
 
 1. Tick the quotes to send: they must all be for one customer. Searching for the customer first
    helps; ticks stay as you change tab or page.
@@ -120,8 +121,8 @@ Needs `estimating.edit`. See [Mark a quote lost](mark-a-quote-lost.md).
 
 - The coloured dots after a quote number are its [item flags](item-flags.md): those of its quote sheet type, and its item's own.
 - Staff without `estimating.edit` and without both `costs.view` and `prices.view` (Read-only,
-  Production, Purchasing, Shop floor) open a read-only overview of a quote instead of the
-  editor.
+  Production / Planning, Purchasing) open a read-only overview of a quote instead of the
+  editor. Shop floor, Warehouse / Shipping and Outside designer don't see quotes at all.
 - The dashboard's **Quotes to approve** card opens the Needs my approval tab.
 
 ## Coming from the old system

@@ -23,7 +23,7 @@ person has compared it with the file. Until then:
 - On the record, the **Converted by AI, not checked yet** banner. An item's quick look on the
   Items list has it too.
 
-Marking checked needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
+Marking checked needs `estimating.edit` (Sales / CSR, Order desk, Quoting, Manager, Admin).
 
 ## Steps
 
@@ -61,11 +61,11 @@ it is on your **Mine** tab and its follow-ups come to you.
 - An item's **Before approval** checklist shows "Checked after AI conversion" until this is done.
 - A copy of an unchecked item or quote is unchecked too.
 - The AI's notes can quote prices from the file, so they show only to staff with `prices.view`.
-- **Original quote** files (the old docket, letter and CAD, copied from its folder in the
-  old quotes) are on the Documents tab, apart from the artwork. They can show costs and
-  margins, so only staff who see prices and contact details (`prices.view` and `contacts.view`:
-  Sales / CSR, Quoting, Accounts, Manager, Admin) see or open them. Shop floor, Production and
-  Purchasing users don't see them at all, and the shop floor screens never show them.
+- **Original quote** files (the old docket, letter and CAD, copied from its folder in the old
+  quotes) are on the Documents tab, apart from the artwork. They can show costs and margins, so only
+  staff who see prices and contact details (`prices.view` and `contacts.view`: Sales / CSR, Order
+  desk, Quoting, Accounts, Manager, Admin) see or open them. Shop floor, Production and Purchasing
+  users don't see them at all, and the shop floor screens never show them.
 - The copies were taken from the shared drive on 12/17/26, so they still open if a folder there
   has since been moved or renamed.
 

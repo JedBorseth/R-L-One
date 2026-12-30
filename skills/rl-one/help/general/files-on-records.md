@@ -63,11 +63,13 @@ was approved, are **Old revision: don't use**. A file copied from another record
   don't, and they never appear on the shop floor's job screen
   ([Check an AI-converted item or quote](../estimating/check-an-ai-conversion.md)).
 - Who changes them: whoever can edit that kind of record (sales for customers, quoting for
-  quotes and items, orders for orders, production for jobs, dies and plates, purchasing for POs
-  suppliers, goods receipts, supplier invoices and returns to suppliers, shipping for BOLs, customer
-  returns and trips, sales for CRM tasks). Accounts can also add files to a supplier invoice.
-  Seeing a supplier invoice's files needs `costs.view`. Files on dies and plates need only `production.view` to
-  see.
+  quotes and items, orders for orders, production for jobs, `tooling.edit` for dies and plates,
+  purchasing for POs, suppliers, goods receipts, supplier invoices and returns to suppliers,
+  shipping for BOLs, customer returns and trips, sales for CRM tasks). Accounts can also add
+  files to a supplier invoice, and whoever keeps dies and plates (`tooling.edit`, an Outside
+  designer among them) can add files to an item, such as its CAD, without changing or deleting
+  the item's other files. Seeing a supplier invoice's files needs `costs.view`. Files on dies
+  and plates need only `tooling.view` to see.
 - The signed proof of delivery has its own panel on the BOL.
 - An item's link documents ("remind on job sheet") are on the same tab, above its files, and count
   on it too. They point at a copy kept elsewhere; a file here is the copy itself.

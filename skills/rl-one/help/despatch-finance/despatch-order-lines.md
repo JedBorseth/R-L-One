@@ -12,8 +12,8 @@ pallets and raises the invoice in one step.
 
 ## Where
 
-Delivery and invoicing → **Shipping** → Ready to ship. Needs `despatch.edit` (Purchasing /
-Stores, Manager, Admin).
+Delivery and invoicing → **Shipping** → Ready to ship. Needs `despatch.edit` (Order desk, Production
+/ Planning, Warehouse / Shipping, Manager, Admin).
 
 Or start from the order or its job: when stock is ready, **Ship this order** opens Shipping on
 that order alone with its lines ticked, so go straight to step 2.

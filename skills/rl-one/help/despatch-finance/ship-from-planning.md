@@ -19,8 +19,8 @@ A **Ship** button on each delivery still to ship:
 - **Delivery schedule**, **Table**: the **Ship** column, last on each row.
 - **Delivery schedule**, **Board** and **Trips** tabs: under each card, beside **Print BOL**.
 
-Needs `despatch.edit` (Purchasing / Stores, Manager, Admin). Staff who can't ship don't see the
-button.
+Needs `despatch.edit` (Order desk, Production / Planning, Warehouse / Shipping, Manager, Admin).
+Staff who can't ship don't see the button.
 
 ## Steps
 

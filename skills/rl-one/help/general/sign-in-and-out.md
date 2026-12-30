@@ -30,8 +30,10 @@ Or press ⌘K (Ctrl+K on Windows), type `sign out` (or `log out`) and press Ente
 
 ## Good to know
 
-- Only @rlpackaging.ca accounts get in. Any other account gets "Sign-in was refused. Use your
-  @rlpackaging.ca Microsoft 365 account."
+- Only @rlpackaging.ca accounts get in, plus anyone outside the company an admin has added by
+  email ([Give someone a role](give-someone-a-role.md#someone-outside-the-company)). Any other
+  account gets "Sign-in was refused. Use your @rlpackaging.ca Microsoft 365 account, or the
+  address an admin added for you."
 - The very first time you sign in you have no role yet, so you see **Waiting for access**
   until an admin gives you one ([Waiting for access](waiting-for-access.md)).
 - You stay signed in while you use RL One, until you go 7 days without it or 30 days have passed

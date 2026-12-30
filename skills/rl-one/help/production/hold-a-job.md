@@ -13,8 +13,8 @@ question is waiting for an answer. Nobody can start it on the tablets until it i
 ## Where
 
 On the job → **More** → **Put job on hold**, or on a planning card's menu → **Put job on hold…**.
-Needs `production.edit` (Production / Planning, Manager, Admin). Only an open or running job can
-be held.
+Needs `production.edit` (Order desk, Production / Planning, Manager, Admin). Only an open or running
+job can be held.
 
 ## Steps
 

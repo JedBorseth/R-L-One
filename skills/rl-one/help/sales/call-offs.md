@@ -18,7 +18,7 @@ held for the customer, and each instalment (call-off) ships and invoices on its 
 - On a saved order: Sales → Sales orders → the order → **Call-off schedules** panel → **Schedule
   call-offs**, or **Edit schedule** beside a line already scheduled.
 
-Needs `orders.edit` (Sales / CSR, Manager, Admin).
+Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin).
 
 ## Steps
 

@@ -70,7 +70,7 @@ shipped) and filter by **On price hold**.
 
 ## Actions
 
-- **New order** (`orders.edit`: Sales / CSR, Manager, Admin): see
+- **New order** (`orders.edit`: Sales / CSR, Order desk, Manager, Admin): see
   [Enter a sales order](enter-a-sales-order.md).
 - **Print acknowledgements**: a batch by order number and date range. See
   [Send an order acknowledgement](order-acknowledgement.md).

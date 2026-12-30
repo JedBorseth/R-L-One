@@ -1,4 +1,4 @@
-import { canEditAttachments, type GoodsReceipt, type GoodsReceiptLine } from "@rl-one/domain";
+import { canUploadAttachments, type GoodsReceipt, type GoodsReceiptLine } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { CameraIcon, Undo2Icon, UndoDotIcon } from "lucide-react";
 import { useState } from "react";
@@ -93,7 +93,7 @@ function ReturnLineAction({
 function DamagePhotoAction() {
   const { can } = useAccess();
   const openTab = useOpenRecordTab();
-  if (!canEditAttachments("goodsReceipt", can)) return null;
+  if (!canUploadAttachments("goodsReceipt", can)) return null;
   return (
     <Button variant="outline" size="sm" onClick={() => openTab("documents")}>
       <CameraIcon />

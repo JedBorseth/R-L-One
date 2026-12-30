@@ -12,7 +12,7 @@ the quote is approved (if your plant needs approval) and sent.
 
 ## Where
 
-Sales → Quotes → **New quote**. Needs `estimating.edit` (Sales / CSR, Quoting, Manager,
+Sales → Quotes → **New quote**. Needs `estimating.edit` (Sales / CSR, Order desk, Quoting, Manager,
 Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
 
 ## Steps

@@ -12,8 +12,9 @@ and raise the next one in the same step.
 
 ## Where
 
-Sales → **CRM tasks** → **New task**, or the customer's record → **CRM tasks** tab → **New
-task** (the customer is filled in). Needs `sales.edit` (Sales / CSR, Manager, Admin).
+Sales → **CRM tasks** → **New task**, or the customer's record → **CRM tasks** tab → **New task**
+(the customer is filled in). Needs `sales.edit` (Sales / CSR, Order desk, Quoting, Accounts,
+Manager, Admin).
 
 ## Add a task
 

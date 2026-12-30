@@ -7,8 +7,10 @@ roles: [estimating]
 
 # Day one: Quoting
 
-With the **Quoting** role you edit items, quotes and samples, customer prices and price increases,
-approve quotes and item prices, and see prices and costs. You can view every other area.
+With the **Quoting** role you edit items, quotes and samples, customers and CRM, customer prices
+and price increases, approve quotes and item prices, and keep what quotes are priced from: the
+quoting rate tables, board prices, board and roll grades and supplier prices. You see prices and
+costs, and can view every other area.
 
 ## Your dashboard
 
@@ -39,8 +41,10 @@ The **Quoting** dashboard: "Quotes and items waiting on you, and how the pipelin
 
 ## Good to know
 
-- Board grades, board prices, flutes, styles and quoting rates are under Setup; you can view them,
-  and Admin or Manager change them.
+- Board grades, board prices, supplier prices and the quoting rate tables are under Setup, and
+  you can change them (`rates.edit`). Flutes, styles and the quoting settings (the approvers and
+  the printed terms among them) are there too; you can view them, and Admin or Manager change
+  them.
 - You can see costs; Sales / CSR see margins but not costs.
 
 ## Related

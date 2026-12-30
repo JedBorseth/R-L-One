@@ -8,8 +8,9 @@ roles: [estimating, sales, manager, admin]
 # Copy, move, renumber, archive or delete items
 
 Housekeeping on items. Every copy, move, renumber, archive and restore is written to the item's
-**History** tab with who did it and why. All need `estimating.edit`, except renumbering, which
-only managers and admins can do.
+**History** tab with who did it and why. All need `estimating.edit`, except renumbering,
+archiving old items in bulk and deleting items for good, which only managers and admins can do
+(`setup.edit`).
 
 ## Copy an item
 
@@ -60,7 +61,8 @@ page or its quick look) brings it back. Refused while it has open orders, jobs, 
 
 ## Archive old items in bulk
 
-Items list → **Archive old items**.
+Items list → **Archive old items**. Managers and admins only (`setup.edit`); archiving one item
+at a time stays with everyone who edits items.
 
 1. Pick **Not ordered since** (a date) and optionally a **Customer**.
 2. Click **Preview**: the items created before the date and not ordered since, with status,
@@ -70,6 +72,7 @@ Items list → **Archive old items**.
 ## Delete items for good
 
 Items list → **Delete items**. For items that should never have existed (a duplicate, a test).
+Managers and admins only (`setup.edit`).
 
 1. Type the **Item numbers** (separated by spaces, commas or new lines) and click **Check**.
 2. Each is marked deletable or not. Refused: anything ordered, made, bought or stocked, with a

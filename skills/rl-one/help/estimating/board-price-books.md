@@ -13,8 +13,8 @@ CAD or US$. Quotes and item costing build every grade, liner and upgrade combina
 
 ## Where
 
-Setup → Board and styles → **Board prices**. Needs `costs.view` (Quoting, Purchasing, Accounts, Manager, Admin).
-Creating and saving books needs `setup.edit` (Manager, Admin).
+Setup → Board and styles → **Board prices**. Needs `costs.view` (Order desk, Quoting, Purchasing,
+Accounts, Manager, Admin). Creating and saving books needs `rates.edit` (Quoting, Manager, Admin).
 
 ## The list
 
@@ -57,7 +57,7 @@ version in the history. **Deactivate** / **Activate** switches a book off or on.
 - Quotes priced from the moment you save use the new prices, or from the **Effective date** when it is
   after today ([Prices that start later](update-board-prices.md#prices-that-start-later)). Saved quotes keep theirs until
   recalculated; items keep theirs until [recosted](recost-items.md).
-- Managers and Admins can also add one board from a quote
+- Quoting, Managers and Admins (`rates.edit`) can also add one board from a quote
   ([Use a board that isn't listed](use-a-board-that-isnt-listed.md)).
 - A book's price for a grade is by wall: single wall prices B, C and E flute (any single-wall
   flute) the same, double wall every double-wall flute. A grade's **Flutes** only matter when a

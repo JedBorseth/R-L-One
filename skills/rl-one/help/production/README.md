@@ -34,9 +34,9 @@ machine.
 
 | Who | What | Role |
 | --- | --- | --- |
-| Planner / production office | Plan, print job sheets, edit jobs, set crews, the calendar, dies and plates | Production / Planning |
+| Planner / production office | Plan, print job sheets, edit jobs, set crews, the calendar, dies and plates, machine setup | Production / Planning |
 | Machine operator | Run the tablet: timers, counts, downtime; issue board, book to stock, labels | Shop floor |
-| Manager, Admin | Everything above, plus machine setup | Manager, Admin |
+| Manager, Admin | Everything above | Manager, Admin |
 
 Shop floor staff see jobs and stock but no prices, costs or customer contact details.
 

@@ -143,7 +143,7 @@ function DeliveryForm({
   readonly from: string | undefined;
   readonly to: string | undefined;
 }) {
-  const canReceive = useAccess().can("purchasing.edit");
+  const canReceive = useAccess().can("goods.receive");
   const goodsReceived = useGoodsReceived();
   const receive = useAtomSet(receiveSupplierDeliveryAtom, { mode: "promiseExit" });
   const [adviceNo, setAdviceNo] = useState("");

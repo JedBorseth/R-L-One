@@ -18,8 +18,8 @@ A supplier's page → **Board prices** or **Product prices** tab.
 Grades this supplier sells, with area price bands: **Grade**, **Supplier ref**, **Currency**,
 **Contract**, **Transport**, the price per MSF in a column for each band of ft² (for example
 **0–1,000 ft²**), and **Status**. **Add grade price** and **Edit**
-add or change a grade's bands; they need `setup.edit` (Manager, Admin), since board prices are
-setup data.
+add or change a grade's bands; they need `rates.edit` (Quoting, Manager, Admin), since quotes
+are priced from them.
 
 Board POs take the price for the order's area from these bands by default, on [Board to
 order](board-to-order.md), [Board inventory](reorder-stock-sheets.md) and when a board line is

@@ -15,8 +15,8 @@ Use it when the floor booked on paper, ran a different board, or the count was w
 
 ## Where
 
-On the job → **More** → **Reconcile job**. Needs `production.edit` (Production / Planning, Manager, Admin).
-Not on a cancelled job or a kit job.
+On the job → **More** → **Reconcile job**. Needs `production.edit` (Order desk, Production /
+Planning, Manager, Admin). Not on a cancelled job or a kit job.
 
 ## Steps
 

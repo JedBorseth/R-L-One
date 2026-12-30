@@ -25,7 +25,7 @@ README: what the area is for, its screens and its words.
 - [Day one: Admin and managers](general/day-one-admin.md): For admins, managers and read-only users, the Overview dashboard, every role's dashboard, and the admin jobs (users, roles, setup and company details).
 - [Day one: Driver](general/day-one-driver.md): For drivers, signing in on your phone and using driver mode for your own trips and deliveries.
 - [Day one: Production / Planning](general/day-one-production.md): For planners and production managers, what your dashboard shows and the things you'll do most (jobs, planning, bookings and stock).
-- [Day one: Purchasing / Stores](general/day-one-purchasing.md): For buyers and stores, what your dashboard shows and the things you'll do most (board decisions, POs, goods in, stock and shipping).
+- [Day one: Purchasing](general/day-one-purchasing.md): For buyers, what your dashboard shows and the things you'll do most (board decisions, POs, goods in and stock), and what Warehouse / Shipping does beside you.
 - [Day one: Quoting](general/day-one-estimating.md): For staff who quote: what your dashboard shows and the things you'll do most (items, quotes, approvals, samples and customer prices).
 - [Day one: Sales / CSR](general/day-one-sales.md): For customer service and sales staff, what your dashboard shows and the things you'll do most in RL One.
 - [Day one: Shop floor](general/day-one-shop-floor.md): For machine operators and floor leads, signing in on the tablet, your dashboard, and starting, stopping and booking jobs.
@@ -46,7 +46,7 @@ README: what the area is for, its screens and its words.
 - [Printing](general/printing.md): How documents print from RL One (quotes, acknowledgements, job sheets, labels, POs, BOLs, invoices), save as PDF, and print as soon as they're ready.
 - [Recent records and most-used screens](general/recent-and-most-used.md): The command menu remembers the records you opened and the screens you use most, and lists them first.
 - [Reports](general/reports.md): Every report under Reports in the sidebar, what it's for, who can open it, and how reports print and download.
-- [Roles and permissions](general/roles-and-permissions.md): The ten roles in RL One, what each can see and do, and how roles add up when you hold more than one.
+- [Roles and permissions](general/roles-and-permissions.md): The thirteen roles in RL One, what each can see and do, and how roles add up when you hold more than one.
 - [Screens update themselves](general/live-updates.md): Every screen refreshes on its own within a second or two when anyone changes something, and shows who else is editing the page you are on.
 - [Sign in and sign out](general/sign-in-and-out.md): Sign in with your @rlpackaging.ca Microsoft 365 account, and sign out when you're done.
 - [User preferences](general/user-preferences.md): Set a user's default stock location, sales rep, rows to load at a time, print immediately and access hours.

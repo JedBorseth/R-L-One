@@ -12,9 +12,11 @@ per quote type. Item costing and recosts use the same rates.
 
 ## Where
 
-Setup → Machines and rates → **Quoting rates**. Needs `setup.view` to open and `costs.view` to see anything
-("Quoting rates are costs" otherwise). Changing settings or rates needs `setup.edit` (Manager,
-Admin).
+Setup → Machines and rates → **Quoting rates**. Needs `setup.view` to open and `costs.view` to see
+anything ("Quoting rates are costs" otherwise). Changing the rate tables needs `rates.edit`
+(Quoting, Manager, Admin). Changing the quoting settings above them (the approvers and the printed
+terms among them) needs `setup.edit` (Manager, Admin); without it the settings show but can't be
+changed.
 
 ## Quoting settings
 
@@ -76,16 +78,16 @@ A copy already printed is a printout: saving new terms changes every copy printe
 ## The exchange rate from the Bank of Canada
 
 With **Follow the Bank of Canada daily rate** on (the default), **FX US$ → CA$** is the Bank of
-Canada's daily US dollar rate plus the **Buffer on the bank's rate**: RL One fetches the bank's
-rate every business day and the field can't be typed in. RL never buys US dollars at the bank's
-own rate, so the buffer adds a cushion: with 2%, the bank's 1.4449 becomes a buying rate of
-1.4738. 0 (the default) uses the bank's rate exactly; the buffer can be 0 to 20%. A line above
-the fields shows the sum, for example "Bank of Canada 1.4449 (12/17/26) + 2% buffer = **1.4738**
-buying rate". Under the rate, "Bank of Canada rate for *date* · updated *date and time*" says
-which day's rate it is and when RL One last fetched it ("No Bank of Canada rate fetched yet."
-before the first). A new buffer applies as soon as you save.
-**Check now** fetches the latest rate straight away (save or discard your changes first); if the
-bank can't be reached, a message says so and the rate stays as it was.
+Canada's daily US dollar rate plus the **Buffer on the bank's rate**: RL One fetches the bank's rate
+every business day and the field can't be typed in. RL never buys US dollars at the bank's own rate,
+so the buffer adds a cushion: with 2%, the bank's 1.4449 becomes a buying rate of 1.4738. 0 (the
+default) uses the bank's rate exactly; the buffer can be 0 to 20%. A line above the fields shows the
+sum, for example "Bank of Canada 1.4449 (12/17/26) + 2% buffer = **1.4738** buying rate". Under the
+rate, "Bank of Canada rate for *date* · updated *date and time*" says which day's rate it is and
+when RL One last fetched it ("No Bank of Canada rate fetched yet." before the first). A new buffer
+applies as soon as you save. **Check now** (`rates.edit`) fetches the latest rate straight away
+(save or discard your changes first); if the bank can't be reached, a message says so and the rate
+stays as it was.
 
 Turn the switch off and **Save settings** to type in your own rate; it then stays as typed and
 the buffer does nothing. Turning it back on and saving puts the bank's latest rate plus the

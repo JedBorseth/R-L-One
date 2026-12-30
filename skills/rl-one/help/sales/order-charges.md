@@ -15,7 +15,7 @@ Charges are amounts billed beside the goods: print plates, cutting dies, pallets
 - While entering an order: the **Charges** panel under the lines.
 - On a saved order: Sales → Sales orders → the order → **Charges** panel → **Edit charges**.
 
-Needs `orders.edit` and `prices.view` (Sales / CSR, Manager, Admin).
+Needs `orders.edit` and `prices.view` (Sales / CSR, Order desk, Manager, Admin).
 
 ## Pallets
 
@@ -26,7 +26,7 @@ by hand as well: it would bill twice. With no quantity per pallet on the item, o
 
 The line keeps the price it was entered with. To change it, click the line, choose **Edit PO,
 reference or description…** and type **Price per pallet** (needs `orders.edit` and
-`prices.edit`: Manager, Admin). 0 is free; blank is no pallet
+`prices.edit`: Order desk, Manager, Admin). 0 is free; blank is no pallet
 charge.
 
 ## Steps

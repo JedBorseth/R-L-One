@@ -410,7 +410,7 @@ test("two admins giving one person a role both have it kept, and a removed role 
   const waiting = `zz-e2e-waiting-${Date.now()}@rlpackaging.ca`;
   await rpc(request, "setExpectedStaffRoles", { email: waiting, roles: ["sales"] });
   await page.getByRole("button", { name: "Add someone" }).click();
-  await dialog.getByLabel("Work email").fill(waiting);
+  await dialog.getByLabel("Email", { exact: true }).fill(waiting);
   await dialog.getByLabel("Read-only").check();
   await dialog.getByRole("button", { name: "Save roles" }).click();
   await expect(dialog.getByRole("alert")).toContainText(waiting);

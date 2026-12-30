@@ -1,23 +1,30 @@
 ---
-title: "Day one: Purchasing / Stores"
-summary: For buyers and stores, what your dashboard shows and the things you'll do most (board decisions, POs, goods in, stock and shipping).
+title: "Day one: Purchasing"
+summary: For buyers, what your dashboard shows and the things you'll do most (board decisions, POs, goods in and stock), and what Warehouse / Shipping does beside you.
 screens: []
 roles: [purchasing]
 ---
 
-# Day one: Purchasing / Stores
+# Day one: Purchasing
 
-With **Purchasing / Stores** you edit suppliers, purchase orders and goods in, edit and adjust
-stock, decide where a job's board comes from, and ship. You see costs (not selling prices)
-and view every other area.
+With **Purchasing** you edit suppliers and purchase orders, receive goods, edit and adjust
+stock, and decide where a job's board comes from. You see costs (not selling prices) and view
+every other area.
+
+Receiving and shipping are also the work of the **Warehouse / Shipping** role, which opens on
+the same dashboard: it books goods in, returns them to the supplier, issues board to jobs,
+moves and adjusts stock, and ships. It can look at suppliers and purchase orders but not change
+them, and sees no costs. Shipping (BOLs, trips, proofs of delivery) needs Warehouse / Shipping,
+Order desk or Production / Planning; a buyer who also ships holds both roles.
 
 ## Your dashboard
 
 The **Purchasing** dashboard: "Board and parts to order, goods due in and what's ready to go out."
 
 - **Waiting on you**: Board decisions, Board decisions to process, Jobs needing board, Stock board
-  below min, Bought-in lines to order, Goods due in today, PO lines overdue, Supplier follow-ups,
-  Lines ready to ship, Trips today, Proofs of delivery missing.
+  below min, Bought-in lines to order, Goods due in today, PO lines overdue, Supplier
+  follow-ups. Someone with Warehouse / Shipping sees Goods due in today, Lines ready to ship,
+  Trips today and Proofs of delivery missing instead of the buying ones.
 - **Board decisions sent back** (jobs the decider sent back with a question, with **Answer**;
   hidden when there are none), Print board orders (stock board and job orders not yet printed or
   sent), Supplier on-time,
@@ -40,14 +47,16 @@ The **Purchasing** dashboard: "Board and parts to order, goods due in and what's
 6. **Re-order stock sheets** below minimum ([Re-order stock sheets](../purchasing-stock/reorder-stock-sheets.md)).
 7. **Adjust and transfer stock** ([Adjust stock](../purchasing-stock/adjust-stock.md),
    [Transfer and allocate stock](../purchasing-stock/transfer-and-allocate-stock.md)).
-8. **Ship** lines ready to ship and upload proofs of delivery
+8. With **Warehouse / Shipping**: **ship** lines ready to ship and upload proofs of delivery
    ([Ship order lines](../despatch-finance/despatch-order-lines.md),
    [Proof of delivery](../despatch-finance/proof-of-delivery.md)).
 
 ## Good to know
 
-- Supplier invoices are matched by Accounts (and Manager/Admin); you can view them.
-- Board prices and supplier price changes are under Setup.
+- You match supplier invoices to receipts; Accounts marks them posted
+  ([Match a supplier invoice](../purchasing-stock/match-a-supplier-invoice.md)).
+- Board prices and supplier price changes are under Setup, and are Quoting's to change (and
+  Manager's and Admin's); you can view them.
 
 ## Related
 

@@ -13,7 +13,8 @@ phone) and record the send. Either way everyone can see what went to whom and at
 
 ## Where
 
-On the quote, **Send 4 prices** (it counts the quantities going). Needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
+On the quote, **Send 4 prices** (it counts the quantities going). Needs `estimating.edit` (Sales /
+CSR, Order desk, Quoting, Manager, Admin).
 
 ## Steps
 

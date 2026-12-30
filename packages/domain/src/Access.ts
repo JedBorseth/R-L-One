@@ -6,7 +6,7 @@ import {
   businessFormat,
   Code,
   NotFound,
-  StaffEmail,
+  SignInEmail,
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
@@ -199,7 +199,8 @@ export class AccessRpcs extends RpcGroup.make(
    */
   Rpc.make("setExpectedStaffRoles", {
     payload: {
-      email: StaffEmail,
+      /** An address outside the company can be given outside roles only (`OUTSIDE_ROLES`). */
+      email: SignInEmail,
       roles: Schema.Array(Role),
       /** The roles the form opened with, none when adding someone: refused if they aren't these. */
       seen: Schema.optionalKey(Schema.Array(Role)),

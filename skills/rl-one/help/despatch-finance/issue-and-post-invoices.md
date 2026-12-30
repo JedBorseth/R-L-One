@@ -12,7 +12,8 @@ then waits for QuickBooks. **Mark posted** records that it is in QuickBooks.
 
 ## Where
 
-Delivery and invoicing → **Invoices**. Needs `invoices.issue` (Accounts, Manager, Admin).
+Delivery and invoicing → **Invoices**. Needs `invoices.issue` (Order desk, Accounts, Manager,
+Admin).
 
 ## Issue
 

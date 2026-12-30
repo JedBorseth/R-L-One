@@ -15,7 +15,7 @@ order against each size's minimum.
 Inventory → **Board inventory**. With **Due a re-order only** ticked it is also the **Stock
 sheets** tab of Purchasing → [To order](to-order.md), with the To order tabs above it. Needs
 `stock.view`. Raising POs needs `purchasing.edit` and
-`costs.view` (Purchasing / Stores, Manager, Admin). **New sheet size** and a size's
+`costs.view` (Order desk, Purchasing, Manager, Admin). **New sheet size** and a size's
 **Settings** (the gear) need `stock.edit`.
 
 ## What it shows

@@ -13,7 +13,8 @@ makes, the prices it sells at, and the record of every order and change.
 ## Where
 
 Sales → Items → click an item → **Open full item**, or any link to an item number. Needs
-`estimating.view`. Changes need `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
+`estimating.view`. Changes need `estimating.edit` (Sales / CSR, Order desk, Quoting, Manager,
+Admin).
 
 ## The header
 
@@ -41,11 +42,11 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
 ## Details
 
 - **Design**: the size (L × W × D in inches, and the blank), style, board, joint, closure, glue
-  flap, die, print, pallet, bundles, hand holes, packing, classification, price unit, deliver
-  to, contact, customer ref, alt ref and supply. **Price per pallet** (`prices.view`) is what each
+  flap, die, print, pallet, bundles, hand holes, packing, classification, price unit, deliver to,
+  contact, customer ref, alt ref and supply. **Price per pallet** (`prices.view`) is what each
   pallet costs the customer, charged beside the goods; **Edit** changes it at any status
-  (`prices.edit`: Quoting, Manager, Admin). 0 is free; blank is no pallet charge. New orders take
-  it; orders already entered keep theirs. New versions and copies keep it.
+  (`prices.edit`: Order desk, Quoting, Manager, Admin). 0 is free; blank is no pallet charge. New
+  orders take it; orders already entered keep theirs. New versions and copies keep it.
 - **Price breaks** (Quantity breaks without `prices.view`): quantity, cost / 1,000 and markup
   (cost with `costs.view`; Sales / CSR see the markup without it), price, minimum order. A pin marks a fixed price a recost keeps.
   **Edit** and **Minimums**, at any status ([Set prices](set-item-prices.md)). Under it, the last order and any
@@ -81,7 +82,8 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   ([Request a sample](request-a-sample.md)); an archived item takes no new ones.
 - **Before approval**: the readiness checklist, while the item can still change.
 - **Potential value**: estimated value of the item's business a year (`prices.view` to see,
-  `sales.edit` or `prices.edit` to set: Sales / CSR, Quoting, Manager, Admin).
+  `sales.edit` or `prices.edit` to set: Sales / CSR, Order desk, Quoting, Accounts, Manager,
+  Admin).
 - **Customs**: the item's HS code and country of origin (a two-letter code), printed on the
   commercial invoice when it ships outside Canada ([Print a BOL](../despatch-finance/print-a-bol.md#shipping-to-the-us)).
   They belong to the item, so they can be set at any time, whatever its versions' status
@@ -114,8 +116,10 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   [files](../general/files-on-records.md) (artwork, PDFs). The tab counts both. Below them,
   **Die … files** and **Plate … files**: the CAD drawings, PDFs and photos kept with the die
   and plate the item names ([Dies and printing plates](../production/dies-and-plates.md)),
-  for staff with `production.view`. Upload there and the file is kept with the die or plate,
-  so every item that uses it shows it.
+  for staff with `tooling.view`. Upload there and the file is kept with the die or plate,
+  so every item that uses it shows it. Whoever keeps dies and plates (`tooling.edit`: Order
+  desk, Production / Planning, Outside designer, Manager, Admin) can also add files to the
+  item itself, without being able to change the item.
 - **Comments**: the [conversation about the item](../general/comments-and-notifications.md).
 - **History**: copies, moves, archiving and AI checks, then every change, with who and when.
 - **Notes**: job notes and special requirements (both printed on every job sheet: keep them
@@ -218,7 +222,8 @@ scores drops the ticks on lines that are no longer there. The item page lists th
 ## Good to know
 
 - Only the latest version, while pending or unapproved and never ordered, can have its design or
-  route changed. Prices and charges change at any status (`prices.edit`: Quoting, Manager, Admin).
+  route changed. Prices and charges change at any status (`prices.edit`: Order desk, Quoting,
+  Manager, Admin).
 - If someone else saves the item's design, price breaks, route or charges while you have the same
   form open, your save is refused: "… after you opened this, so yours was not saved". Note what
   you typed, close the form and make your change again. Nothing of theirs is lost.

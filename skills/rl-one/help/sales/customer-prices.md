@@ -12,8 +12,9 @@ the quantity isn't one that was quoted exactly.
 
 ## Where
 
-Sales → Pricing → **Customer prices**. Needs `prices.view` (Sales / CSR, Quoting, Accounts, Manager,
-Admin). Changing prices needs `prices.edit` (Quoting, Manager, Admin).
+Sales → Pricing → **Customer prices**. Needs `prices.view` (Sales / CSR, Order desk, Quoting,
+Accounts, Manager, Admin). Changing prices needs `prices.edit` (Order desk, Quoting, Manager,
+Admin).
 
 ## What it shows
 

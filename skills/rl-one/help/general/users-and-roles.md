@@ -30,10 +30,12 @@ Setup → Company and access → **Users and roles**. Admins only.
 
 ### Not signed in yet
 
-Below the list: people given roles before their first sign-in, by work email. They get the roles
+Below the list: people given roles before their first sign-in, by email. They get the roles
 the moment they sign in, and move up to the Users list.
 
-- **Add someone**: their work email and roles ([Give someone a role](give-someone-a-role.md)).
+- **Add someone**: their email and roles ([Give someone a role](give-someone-a-role.md)). This
+  is also how someone outside the company is let in: an address that is not @rlpackaging.ca can
+  sign in only once it is on this list, and can be given only the **Outside designer** role.
 - **Edit roles** (or click the row): change the roles, or **Remove** the person.
 
 ## The Roles tab
@@ -56,6 +58,9 @@ One card per role with its description and every permission it grants, in plain 
 - Two admins can edit the same person's roles: each save adds and removes only the roles that
   admin ticked or unticked.
 - **Add someone** refuses an email already on the "Not signed in yet" list: edit their roles there.
+- A person whose address is not @rlpackaging.ca is offered only the Outside designer role, here
+  and in **Edit roles**: "This is not an @rlpackaging.ca address, so it can only be given a role
+  meant for someone outside the company." Staff addresses can be given any role.
 - Some staff are admins by configuration on each copy of RL One: if they lose the role, they get
   it back the next time they sign in (the Activity tab shows "Configuration (ADMIN_EMAILS)").
 - **History** at the top lists every change made here, by whom, with the old values

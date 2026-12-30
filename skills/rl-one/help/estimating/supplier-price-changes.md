@@ -13,8 +13,9 @@ the price books on [Board prices](board-price-books.md).
 
 ## Where
 
-Setup → Board and styles → **Supplier price changes**. Needs `costs.view` to open and preview (Quoting,
-Purchasing, Accounts, Manager, Admin); **Apply change** needs `setup.edit` (Manager, Admin).
+Setup → Board and styles → **Supplier price changes**. Needs `costs.view` to open and preview (Order
+desk, Quoting, Purchasing, Accounts, Manager, Admin); **Apply change** needs `rates.edit` (Quoting,
+Manager, Admin).
 
 ## Steps
 

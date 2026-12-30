@@ -13,9 +13,9 @@ yet matched is the goods-received-not-invoiced accrual. Nothing is sent to Quick
 ## Where
 
 Purchasing → **Supplier invoices** (needs `costs.view`). **Allocate invoice** needs
-`purchasing.edit` or `invoicing.edit` too (Accounts, Purchasing / Stores, Manager, Admin), and so do
-**Record credit note**, **Edit** and **Clear**. **Mark posted** needs `invoices.issue` (Accounts,
-Manager, Admin).
+`purchasing.edit` or `invoicing.edit` too (Order desk, Purchasing, Accounts, Manager, Admin), and so
+do **Record credit note**, **Edit** and **Clear**. **Mark posted** needs `invoices.issue` (Order
+desk, Accounts, Manager, Admin).
 
 ## Steps
 
