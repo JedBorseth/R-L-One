@@ -47,8 +47,10 @@ export const InvoiceHandlers = InvoiceRpcs.toLayer(
         }),
       createManualInvoice: (input) => visible(invoices.createManualInvoice(input)),
       createCreditNote: (input) => visible(invoices.createCreditNote(input)),
-      issueInvoices: ({ invoiceNos, invoiceDate }) =>
-        visibleAll(invoices.issue(invoiceNos, invoiceDate)),
+      issueInvoices: ({ invoiceNos, invoiceDate, withoutPoReason }) =>
+        visibleAll(invoices.issue(invoiceNos, invoiceDate, withoutPoReason)),
+      setInvoicePriceHold: ({ invoiceNo, reason }) =>
+        visible(invoices.setPriceHold(invoiceNo, reason)),
       markInvoicesPosted: ({ invoiceNos, postingRef, currentPeriodOnly }) =>
         visibleAll(invoices.markPosted(invoiceNos, postingRef, currentPeriodOnly)),
       voidInvoice: ({ invoiceNo, reason }) => visible(invoices.voidInvoice(invoiceNo, reason)),

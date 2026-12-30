@@ -1,11 +1,18 @@
 import type { InvoiceDetail, InvoiceSummary } from "@rl-one/domain";
-import { CircleSlashIcon, FileMinusIcon, FilePenIcon, PencilIcon } from "lucide-react";
+import {
+  CircleSlashIcon,
+  FileMinusIcon,
+  FilePenIcon,
+  HandCoinsIcon,
+  PencilIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { AmendInvoiceDialog, canAmendInvoice } from "./amend-invoice-dialog";
 import { CreditNoteDialog } from "./credit-note-dialog";
 import { canEditInvoice, EditInvoiceDialog } from "./edit-invoice-dialog";
+import { canHold, InvoiceHoldDialog } from "./invoice-checks";
 import { VoidInvoiceDialog } from "./void-invoice-dialog";
 
 /** An issued or posted invoice (despatch or manual) can be credited. */
@@ -21,7 +28,8 @@ export const canVoid = (invoice: InvoiceSummary) =>
   (invoice.type === "credit_note" && invoice.status === "issued");
 
 /**
- * "Edit" (pending), "Amend" (issued, not posted), "Raise credit note" and "Void" for one document, shown only where they apply.
+ * "Edit" and "Price hold" (pending), "Amend" (issued, not posted), "Raise credit note" and "Void"
+ * for one document, shown only where they apply.
  * `onCredited` gets the new credit note's number.
  */
 export function InvoiceActions({
@@ -33,7 +41,7 @@ export function InvoiceActions({
   readonly size?: "default" | "sm";
   readonly onCredited: (creditNoteNo: number) => void;
 }) {
-  const [dialog, setDialog] = useState<"edit" | "amend" | "credit" | "void" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "hold" | "amend" | "credit" | "void" | null>(null);
   const { can, canCall } = useAccess();
   // Editing changes prices, so it needs `prices.view` as well.
   const editable = canEditInvoice(invoice) && canCall("updatePendingInvoice") && can("prices.view");
@@ -41,13 +49,20 @@ export function InvoiceActions({
   const amendable = canAmendInvoice(invoice) && canCall("amendIssuedInvoice") && can("prices.view");
   const credit = canCredit(invoice) && canCall("createCreditNote");
   const voidable = canVoid(invoice) && canCall("voidInvoice");
-  if (!editable && !amendable && !credit && !voidable) return null;
+  const holdable = canHold(invoice) && canCall("setInvoicePriceHold");
+  if (!editable && !holdable && !amendable && !credit && !voidable) return null;
   return (
     <>
       {editable && (
         <Button size={size} variant="outline" onClick={() => setDialog("edit")}>
           <PencilIcon />
           Edit
+        </Button>
+      )}
+      {holdable && (
+        <Button size={size} variant="outline" onClick={() => setDialog("hold")}>
+          <HandCoinsIcon />
+          Price hold
         </Button>
       )}
       {amendable && (
@@ -73,6 +88,13 @@ export function InvoiceActions({
           invoice={invoice}
           open={dialog === "edit"}
           onOpenChange={(open) => setDialog(open ? "edit" : null)}
+        />
+      )}
+      {holdable && (
+        <InvoiceHoldDialog
+          invoiceNo={invoice.invoiceNo}
+          open={dialog === "hold"}
+          onOpenChange={(open) => setDialog(open ? "hold" : null)}
         />
       )}
       {amendable && (

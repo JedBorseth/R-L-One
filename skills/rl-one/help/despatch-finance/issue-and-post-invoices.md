@@ -24,7 +24,10 @@ Delivery and invoicing → **Invoices**. Needs `invoices.issue` (Accounts, Manag
 5. If a **Tax warning** names invoices sent to another province but taxed at the customer's code,
    check those first ([Correct a pending invoice](correct-a-pending-invoice.md)). You can issue
    them all the same.
-6. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
+6. If an invoice has no PO and its customer wants one on every order (**No PO** in the register),
+   the dialog asks **Why issue without the customer's PO?** Add the PO with **Edit** instead if
+   you have it. The reason, who gave it and when stay on the invoice.
+7. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
 
 Each goes into an accounting period: the open period its date falls in, or the current one
 if that period is closed. From now on a change needs an [amendment](amend-an-issued-invoice.md)
@@ -43,6 +46,9 @@ or a [credit note](raise-a-credit-note.md).
 
 ## Good to know
 
+- An invoice [on hold for a price dispute](../sales/hold-for-a-price-dispute.md), or billing an
+  order that is, can't be issued: the dialog names it. Clear the hold, or leave it out of the
+  batch.
 - Only To issue documents are issued and only Issued ones posted; a mixed selection shows the
   count each button will act on.
 - Posting cannot be undone here. A posted invoice is corrected only by a credit note.

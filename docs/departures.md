@@ -599,6 +599,61 @@ at its price, as in the old system.
 Why: the owner's answer was "Never" (go-live questionnaire Q3, 2026-12-14); a one-off deal on
 one order must not become the customer's price. `SalesOrderRepo.updateLine`.
 
+## One rule for pricing an order line
+
+**The old system** lets anyone who can open the order line type its price, at entry and when
+amending it, and shows no sign that they did.
+
+**RL One** gives both to whoever enters orders (`orders.edit`). Before, a CSR could type any price
+while entering an order, but could not re-price a line from the item's own price breaks once it was
+saved: that took `prices.edit`. In place of the lock, an open line at a price nothing on file gives
+is marked **Price typed** on the order, and the order book lists the orders with one, so whoever
+minds prices can go through them. `prices.edit` still decides what comes from Setup or needs
+approval: the price per pallet, rolling an increase back, and a new item's price for a line (while
+one awaits approval, the line's price is only an approver's to change).
+
+Why: a permission that one screen asks for and the next does not guards nothing, and it kept staff
+from the right price rather than the wrong one (order desk audit, 2026-12-29). `mayPrice` in
+`apps/server/src/sales/handlers.ts`; `OrderPricing.given`.
+
+## Price disputes hold the invoice
+
+**The old system** has no way to mark an order or invoice as disputed; accounts hear of it when the
+customer short-pays.
+
+**RL One** puts an order or a pending invoice on hold for a price dispute, with a reason, and
+refuses to issue the invoice until somebody clears it. Goods still ship.
+
+Why: the time to settle a price is before the invoice goes out. After it, a correction needs an
+amendment or a credit note (order desk audit, 2026-12-29). [sales.md](sales.md), "Price disputes";
+migration `20270210071413_order_desk_checks.sql`.
+
+## An invoice without a required PO needs a reason
+
+**The old system** has no rule about a customer's PO: it prints the invoice without one.
+
+**RL One** keeps on the customer whether they want a PO on every order. It warns on every way into
+an order and at shipping, and `issueInvoices` refuses the invoice without one unless a reason is
+given, which stays on the invoice. A PO that arrives after shipping can be put on the invoices not
+issued yet in the same save.
+
+Why: those customers do not pay an invoice without their PO, but goods waiting on paperwork help
+nobody, so it stops at the last step it can still be fixed for free (order desk audit, 2026-12-29).
+[sales.md](sales.md), "Customer POs".
+
+## An order can change customer, or be cancelled whole
+
+**The old system** cancels an order line by line, and an order keyed to the wrong account is
+cancelled and keyed again.
+
+**RL One** cancels every open line at once, by the same rules, and moves an order to another
+customer while nothing has shipped or been invoiced and its items are the new customer's or stock
+items. [sales.md](sales.md), "Changing an order as a whole".
+
+Why: the wrong branch of the right company is an ordinary slip, and entering it again loses the job
+numbers already printed (order desk audit, 2026-12-29). `SalesOrderRepo.cancelOrder`,
+`SalesOrderRepo.changeCustomer`.
+
 ## Minimum order value per quantity break
 
 **The old system** has a system-wide minimum job value (`PCKs001`, 150) and one per style

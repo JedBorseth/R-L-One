@@ -60,7 +60,9 @@ requote. Greyed while the quote still needs approval or AI checking.
    quantity takes its quoted price. Between two breaks there is no quoted price, as in order
    entry: for 2,000 on a quote for 1,000 and 5,000, click **Use quoted break of 1,000** or
    requote. A quantity under the smallest break can't be ordered from the quote. For a customer billed
-   in US dollars the dialog shows the quote's C$ prices and says they will be converted.
+   in US dollars the dialog shows the quote's C$ prices and says they will be converted. A
+   warning shows when the customer wants a PO on every order and there is none, or when another of
+   their orders already has this PO; you can go on.
 6. Click **Create item and order** (or **Create item**).
 
 The quote shows "Converted to item … with order …" with links to both.

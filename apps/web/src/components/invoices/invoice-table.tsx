@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-table";
 import { MailIcon } from "lucide-react";
 import { useMemo } from "react";
-import { Code } from "@/components/app/page";
+import { Code, StatusBadge } from "@/components/app/page";
 import {
   DataTableColumnHeader,
   type DataTableInstance,
@@ -19,6 +19,7 @@ import { dataTableFeatures } from "@/components/data-table/features";
 import { OneLine } from "@/components/one-line";
 import { Checkbox } from "@/components/ui/checkbox";
 import { formatDate, formatInteger, formatMoney, formatMoneyIn } from "@/lib/format";
+import { isHeld } from "./invoice-checks";
 import {
   InvoiceStatusBadge,
   InvoiceTypeBadge,
@@ -262,7 +263,13 @@ const columns = helper.columns([
   }),
   helper.accessor("status", {
     header: header("Status"),
-    cell: (info) => <InvoiceStatusBadge status={info.getValue()} />,
+    cell: (info) => (
+      <span className="inline-flex gap-1.5">
+        <InvoiceStatusBadge status={info.getValue()} />
+        {isHeld(info.row.original) && <StatusBadge tone="warning">Price hold</StatusBadge>}
+        {info.row.original.poMissing && <StatusBadge tone="warning">No PO</StatusBadge>}
+      </span>
+    ),
     filterFn: "oneOf",
     meta: { label: "Status", facet: { options: statusOptions } },
   }),

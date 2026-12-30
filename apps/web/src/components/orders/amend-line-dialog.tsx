@@ -115,10 +115,13 @@ function KitChanges({
  */
 export function AmendLineDialog({
   line,
+  priceAwaited,
   open,
   onOpenChange,
 }: {
   readonly line: SalesOrderLine;
+  /** A new item's price for the line awaits approval (`SalesOrder.priceChanges`). */
+  readonly priceAwaited: boolean;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
@@ -132,7 +135,9 @@ export function AmendLineDialog({
             {line.despatchedQty > 0 && <> · {formatInteger(line.despatchedQty)} despatched</>}
           </DialogDescription>
         </DialogHeader>
-        {open && <AmendForm line={line} onDone={() => onOpenChange(false)} />}
+        {open && (
+          <AmendForm line={line} priceAwaited={priceAwaited} onDone={() => onOpenChange(false)} />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -140,9 +145,11 @@ export function AmendLineDialog({
 
 function AmendForm({
   line,
+  priceAwaited,
   onDone,
 }: {
   readonly line: SalesOrderLine;
+  readonly priceAwaited: boolean;
   readonly onDone: () => void;
 }) {
   const id = useId();
@@ -155,8 +162,9 @@ function AmendForm({
   const [offTrip, setOffTrip] = useState(true);
   const [priceOption, setPriceOption] = useState<AmendPriceOption>("keep");
   const [priceText, setPriceText] = useState(line.price === null ? "" : String(line.price));
-  /** Re-pricing or typing a price needs `prices.edit`; without it the price is kept. */
-  const canPrice = useAccess().can("prices.edit");
+  /** The price is anyone's who enters orders, until a new item's price awaits approval. */
+  const mayDecide = useAccess().can("prices.edit");
+  const canPrice = mayDecide || !priceAwaited;
   const [note, setNote] = useState("");
   const [acceptMinimum, setAcceptMinimum] = useState(false);
   const [pending, setPending] = useState(false);
@@ -278,7 +286,7 @@ function AmendForm({
           : error?._tag === "Forbidden"
             ? error.permission === "purchasing.edit"
               ? "Changing a PO line needs purchasing permission. Untick it to amend the line alone."
-              : "Changing the price needs permission to edit prices."
+              : "A new item's price for this line is waiting for approval, so its price can't change yet."
             : error?._tag === "NotFound"
               ? "The line no longer exists. Reload the order."
               : error?._tag === "BelowMinimumOrderValue"
@@ -349,7 +357,7 @@ function AmendForm({
         <legend className="mb-2 text-sm font-medium">Price</legend>
         {!canPrice ? (
           <p className="text-muted-foreground text-sm">
-            The price is kept. Changing it needs permission to edit prices.
+            The price is kept: a new item's price for this line is waiting for approval.
           </p>
         ) : (
           <RadioGroup

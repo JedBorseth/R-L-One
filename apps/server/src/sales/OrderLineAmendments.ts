@@ -28,7 +28,7 @@ import { followSalesLineQuantity } from "../purchasing/backToBackQuantity.ts";
 import { actorId } from "../shared/Actor.ts";
 import type { SaleCurrency } from "./currency.ts";
 import { changeLinkedLines, linkedPurchaseLines, previewLines } from "./linkedPurchases.ts";
-import { OrderPricing, type PriceOnFile } from "./OrderPricing.ts";
+import { OrderPricing, type PriceOnFile, type PriceQuery } from "./OrderPricing.ts";
 
 const LineRow = Schema.Struct({
   id: Schema.Int,
@@ -40,6 +40,7 @@ const LineRow = Schema.Struct({
   quantity: Schema.Number,
   despatchedQty: Schema.Number,
   price: Schema.Number,
+  priceSource: Schema.NullOr(Schema.String),
   priceUnitCode: Schema.String,
   /** The price unit's per value: 1 each, 1000 per thousand, 0 a lot. */
   unitPer: Schema.Number,
@@ -130,6 +131,11 @@ export class OrderLineAmendments extends Context.Service<
     readonly preview: (
       input: PreviewOrderLineAmendmentInput,
     ) => Effect.Effect<OrderLineAmendmentPreview, NotFound | InvalidState>;
+    /**
+     * A new item's price for the line awaits approval (`OrderLinePriceChange`), so only someone
+     * with `prices.edit` may change its price meanwhile.
+     */
+    readonly priceAwaitsApproval: (lineId: number) => Effect.Effect<boolean>;
     /** Amends the line in its own transaction; returns the line's order number. */
     readonly amend: (
       input: AmendOrderLineInput,
@@ -162,7 +168,8 @@ export class OrderLineAmendments extends Context.Service<
           SELECT l.id, l.order_no AS "orderNo", so.customer_code AS "customerCode", l.status,
                  l.part_id AS "partId", p.spec_version_id AS "specVersionId",
                  l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty",
-                 l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
+                 l.price::float8 AS price, l.price_source AS "priceSource",
+                 l.price_unit_code AS "priceUnitCode",
                  coalesce((SELECT (u.attributes->>'perValue')::float8 FROM reference_codes u
                            WHERE u.kind = 'unit' AND u.code = l.price_unit_code), 1) AS "unitPer",
                  l.cost_price::float8 AS "costPrice", l.due_on::text AS "dueOn",
@@ -204,6 +211,17 @@ export class OrderLineAmendments extends Context.Service<
         rate: line.exchangeRate,
       });
 
+      const priceQuery = (line: LineRow, quantity: number): PriceQuery => ({
+        specVersionId: line.specVersionId,
+        customerCode: line.customerCode,
+        partId: line.partId,
+        quantity,
+        asOf: line.orderDate,
+        deliveryAddressId: line.deliveryAddressId,
+        priceUnitCode: line.priceUnitCode,
+        currency: currencyOf(line),
+      });
+
       const firstValue = (rows: ReadonlyArray<{ value: number | null }>) =>
         Option.fromNullishOr(rows[0]?.value);
 
@@ -230,16 +248,7 @@ export class OrderLineAmendments extends Context.Service<
             note: "A lot price is a fixed sum, so the quantity does not change it.",
           } satisfies Reprice;
         }
-        const pricing = yield* prices.price({
-          specVersionId: line.specVersionId,
-          customerCode: line.customerCode,
-          partId: line.partId,
-          quantity,
-          asOf: line.orderDate,
-          deliveryAddressId: line.deliveryAddressId,
-          priceUnitCode: line.priceUnitCode,
-          currency: currencyOf(line),
-        });
+        const pricing = yield* prices.price(priceQuery(line, quantity));
         return {
           pricing,
           note: pricing
@@ -375,11 +384,13 @@ export class OrderLineAmendments extends Context.Service<
             return yield* new ValidationFailed({ message: "enter the new price" });
           }
           price = roundLinePrice(options.price);
-          // A typed price is the line's alone (go-live questionnaire Q3).
+          // A typed price is the line's alone (go-live questionnaire Q3), marked as typed unless
+          // it is the one on file.
+          const typed = yield* prices.given(priceQuery(line, quantity), price);
           priceColumns = {
-            price_source: "manual",
-            price_increase_id: null,
-            pre_increase_price: null,
+            price_source: typed.source,
+            price_increase_id: typed.increaseId,
+            pre_increase_price: typed.beforePrice,
           };
         } else if (priceOption === "reprice") {
           const reprice = yield* repriceAt(line, quantity);
@@ -461,7 +472,9 @@ export class OrderLineAmendments extends Context.Service<
           }
         }
 
-        if (!quantityChanged && !dueChanged && price === line.price) return;
+        // Re-pricing a typed price to the same figure still takes it off the typed prices.
+        const backOnFile = priceOption === "reprice" && line.priceSource === "manual";
+        if (!quantityChanged && !dueChanged && price === line.price && !backOnFile) return;
 
         const closes = quantity <= line.despatchedQty;
         yield* sql`
@@ -584,7 +597,17 @@ export class OrderLineAmendments extends Context.Service<
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
       });
 
-      return OrderLineAmendments.of({ preview, amend, apply });
+      const priceAwaitsApproval = (lineId: number) =>
+        sql`
+          SELECT id FROM order_line_price_changes
+          WHERE sales_order_line_id = ${lineId} AND status = 'pending'
+        `.pipe(
+          Effect.flatMap(decodeIds),
+          Effect.map((rows) => rows.length > 0),
+          Effect.orDie,
+        );
+
+      return OrderLineAmendments.of({ preview, amend, apply, priceAwaitsApproval });
     }),
   );
 }

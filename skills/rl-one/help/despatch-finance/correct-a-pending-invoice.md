@@ -35,6 +35,10 @@ used](../sales/delivery-addresses.md#which-tax-code-is-used).
 
 ## Good to know
 
+- When a customer's PO comes in after shipping, saving it on the order can put it on the invoice
+  too ([the customer's PO](../sales/change-order-details.md#the-customers-po)).
+- An invoice [held for a price dispute](../sales/hold-for-a-price-dispute.md) can still be edited:
+  correct the price, then clear the hold.
 - The **Pallets** line bills the pallets on the BOL's lines (else the stock pallets they came from)
   at the order line's price per pallet. A pallet two lines share is billed once. A drop-ship BOL
   with no pallet count has no Pallets line.

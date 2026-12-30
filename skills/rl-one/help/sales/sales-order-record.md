@@ -19,13 +19,19 @@ Sales → Sales orders → click the order. Needs `orders.view`.
 The customer's PO with our order number beside it, the status (Open, Late, Complete or
 Cancelled), and the customer (a link to its record, with **Cash account** when set). An order
 in US dollars shows **In USD**, and its prices and values are in US dollars
-([Orders in US dollars](orders-in-us-dollars.md)).
+([Orders in US dollars](orders-in-us-dollars.md)). **Price typed** marks an open line at a price
+nothing on file gives, and **Price hold** an order [held for a price
+dispute](hold-for-a-price-dispute.md).
 
 Buttons:
 
 - **Add lines** (open orders, `orders.edit`): see [Add lines to an open order](add-lines-to-an-order.md).
 - **Order acknowledgement** (or **Acknowledgement** once sent): see
   [Send an order acknowledgement](order-acknowledgement.md).
+- **More order actions** (the three dots, `orders.edit`): **Change customer…**
+  ([Change an order's customer](change-an-orders-customer.md)), **Hold for a price dispute…**
+  ([Hold an order or invoice](hold-for-a-price-dispute.md)) and **Cancel order…**
+  ([Cancel an order](cancel-an-order.md)).
 
 A blue line under the header offers the **next step** you can take, the first of these that
 applies:
@@ -51,6 +57,8 @@ it leaves out Make only lines, which are never invoiced.
 
 Above the lines, notices when something needs deciding:
 
+- **On hold for a price dispute** (amber): what is in dispute, who held it and when. **Clear hold**
+  lets its invoices be issued again.
 - **Line 1: price change awaiting approval** (amber): the line was switched to a new version
   whose price differs, by someone without `prices.edit`. The line keeps its price until someone
   with `prices.edit` presses **Approve new price** or **Keep old price**.
@@ -93,7 +101,8 @@ Then the panels:
 - **Purchase orders**: PO lines raised for the order, such as board for its jobs, bought-in
   goods, or a sundry PO that names the order: the PO, supplier, the order line and job it is for, quantity, due date and status (for
   staff with `purchasing.view`).
-- **Details**: customer, account, order date, **Customer PO** (pencil to edit), acknowledgement
+- **Details**: customer, account, order date, **Customer PO** (pencil to edit; "Required, not given" when the customer wants one on every
+  order), acknowledgement
   (Not sent, sent date, or **Changed since sent**), **Delivery** (pencil to edit), entered and
   last change.
 - **Customer status link**: [Send a customer an order-status link](order-status-links.md).
@@ -155,8 +164,8 @@ Production / Planning, Manager and Admin; anyone who can see the order can view 
 ## Good to know
 
 - The coloured dots after a line's part number are the item's [item flags](../estimating/item-flags.md); hover over one for its name.
-- An order can't be deleted. Cancel its lines instead; when every line is cancelled the order
-  is Cancelled.
+- An order can't be deleted. [Cancel it](cancel-an-order.md) instead; when every line is
+  cancelled the order is Cancelled.
 - A complete or cancelled order can't take new lines: enter a new order.
 - "Order … doesn't exist" means the number is wrong; find it in the order book.
 

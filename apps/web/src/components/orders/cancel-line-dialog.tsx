@@ -32,6 +32,16 @@ import { purchasingKey } from "@/rpc/purchasing";
 import { specsKey } from "@/rpc/specs";
 import { stockKey } from "@/rpc/stock";
 
+/** What cancelling lines changes besides the order: their jobs, stock and POs. */
+export const cancelOrderKeys = [
+  salesOrdersKey,
+  specsKey,
+  kitsKey,
+  purchasingKey,
+  productionKey,
+  stockKey,
+];
+
 /**
  * Confirm, then cancel one order line. Its job is cancelled with it, or completed as it stands
  * when production has already booked, issued board or made stock on it; finished stock it made
@@ -58,6 +68,57 @@ export function CancelLineDialog({
   );
 }
 
+/** Where the finished stock a cancelled line's job made goes. */
+export function MadeStockChoice({
+  title,
+  madeQty,
+  value,
+  onChange,
+}: {
+  readonly title: string;
+  readonly madeQty: number;
+  readonly value: CancelLineMadeStock | null;
+  readonly onChange: (value: CancelLineMadeStock) => void;
+}) {
+  const madeId = useId();
+  return (
+    <fieldset className="grid gap-3 rounded-lg border px-4 py-3 text-sm">
+      <legend className="px-1 font-medium">{title}</legend>
+      <RadioGroup
+        aria-label={`Where the ${formatInteger(madeQty)} made go`}
+        value={value ?? ""}
+        onValueChange={(next) => onChange(next as CancelLineMadeStock)}
+      >
+        <div className="flex items-center gap-2">
+          <RadioGroupItem id={`${madeId}-waste`} value="waste" />
+          <Label htmlFor={`${madeId}-waste`}>Write them off to waste</Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <RadioGroupItem id={`${madeId}-stock`} value="stock" />
+          <Label htmlFor={`${madeId}-stock`}>Keep them as free stock</Label>
+        </div>
+      </RadioGroup>
+    </fieldset>
+  );
+}
+
+/** The server found board on order nobody answered for: purchasing cancels it, or it stays. */
+export function BoardStaysNote({
+  onOrder,
+  what,
+}: {
+  readonly onOrder: BoardOnOrder;
+  readonly what: "line" | "order";
+}) {
+  return (
+    <p role="alert" className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
+      Board for job {onOrder.worksOrderNo} is on order:{" "}
+      {onOrder.lines.map((l) => `PO ${l.poNo} line ${l.lineNo}`).join(", ")}. Purchasing can cancel
+      it; or cancel the {what} and let the board come in as free stock.
+    </p>
+  );
+}
+
 function CancelLine({
   line,
   onDone,
@@ -73,7 +134,6 @@ function CancelLine({
   const started = AsyncResult.isSuccess(preview) && preview.value.jobStarted;
   const madeQty = AsyncResult.isSuccess(preview) ? preview.value.jobMadeQty : 0;
   const [madeStock, setMadeStock] = useState<CancelLineMadeStock | null>(null);
-  const madeId = useId();
   const purchases = useCancelPurchases(lines);
 
   const confirm = async (choice?: CancelLineBoardPo) => {
@@ -87,7 +147,7 @@ function CancelLine({
         ...(boughtInPo === undefined ? {} : { boughtInPo }),
         ...(madeStock === null ? {} : { madeStock }),
       },
-      reactivityKeys: [salesOrdersKey, specsKey, kitsKey, purchasingKey, productionKey, stockKey],
+      reactivityKeys: cancelOrderKeys,
     });
     setPending(false);
     if (Exit.isSuccess(exit)) {
@@ -145,25 +205,12 @@ function CancelLine({
         </DialogDescription>
       </DialogHeader>
       {madeQty > 0 && (
-        <fieldset className="grid gap-3 rounded-lg border px-4 py-3 text-sm">
-          <legend className="px-1 font-medium">
-            The {formatInteger(madeQty)} job {line.worksOrderNo} made
-          </legend>
-          <RadioGroup
-            aria-label={`Where the ${formatInteger(madeQty)} made go`}
-            value={madeStock ?? ""}
-            onValueChange={(value) => setMadeStock(value as CancelLineMadeStock)}
-          >
-            <div className="flex items-center gap-2">
-              <RadioGroupItem id={`${madeId}-waste`} value="waste" />
-              <Label htmlFor={`${madeId}-waste`}>Write them off to waste</Label>
-            </div>
-            <div className="flex items-center gap-2">
-              <RadioGroupItem id={`${madeId}-stock`} value="stock" />
-              <Label htmlFor={`${madeId}-stock`}>Keep them as free stock</Label>
-            </div>
-          </RadioGroup>
-        </fieldset>
+        <MadeStockChoice
+          title={`The ${formatInteger(madeQty)} job ${line.worksOrderNo} made`}
+          madeQty={madeQty}
+          value={madeStock}
+          onChange={setMadeStock}
+        />
       )}
       {purchases.element}
       {purchases.blocked && (
@@ -171,13 +218,7 @@ function CancelLine({
           {purchases.blocked}
         </p>
       )}
-      {onOrder && (
-        <p role="alert" className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
-          Board for job {onOrder.worksOrderNo} is on order:{" "}
-          {onOrder.lines.map((l) => `PO ${l.poNo} line ${l.lineNo}`).join(", ")}. Purchasing can
-          cancel it; or cancel the line and let the board come in as free stock.
-        </p>
-      )}
+      {onOrder && <BoardStaysNote onOrder={onOrder} what="line" />}
       <DialogFooter>
         <Button variant="outline" onClick={onDone} disabled={pending}>
           Keep line

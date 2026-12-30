@@ -25,6 +25,7 @@ import {
 import { ItemNo } from "./ItemNumber.ts";
 import { orderStages, salesOrderStatuses } from "./literals.ts";
 import { PalletPrice } from "./PalletCharge.ts";
+import { PriceHold, PriceHoldReason } from "./PriceHold.ts";
 
 /** `OrderStage` (Summary.ts, which can't be imported here without a cycle). */
 const OrderStage = Schema.Literals(orderStages);
@@ -330,7 +331,15 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
    * once it is complete or cancelled.
    */
   stage: Schema.NullOr(OrderStage),
+  /** Open lines at a price typed by hand rather than one on file (`PriceSource` manual). */
+  typedPriceLines: Schema.Int,
+  /** On hold for a price dispute (`PriceHold`): its invoices can't be issued. */
+  priceHeld: Schema.Boolean,
 }) {}
+
+/** The order book's price filter: an open line at a typed price, or a price-dispute hold. */
+export const OrderPriceFlag = Schema.Literals(["typed", "held"]);
+export type OrderPriceFlag = typeof OrderPriceFlag.Type;
 
 /**
  * What an amendment did to the line's price: `keep` left it, `reprice` took it from the
@@ -589,6 +598,8 @@ export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   customerName: Schema.String,
   /** The customer is a cash account (go-live questionnaire S7); shown, not acted on. */
   customerCashAccount: Schema.Boolean,
+  /** The customer asks for a PO on every order: an invoice without one needs a reason to issue. */
+  customerPoRequired: Schema.Boolean,
   orderDate: IsoDate,
   customerPo: Schema.String,
   deliveryAddressId: Schema.NullOr(RowId),
@@ -614,7 +625,19 @@ export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   amendments: Schema.Array(SalesOrderLineAmendment),
   /** New item prices awaiting approval, oldest first (`OrderLinePriceChange`). */
   priceChanges: Schema.Array(OrderLinePriceChange),
+  /** On hold for a price dispute; null when it is not. */
+  priceHold: Schema.NullOr(PriceHold),
+  /** Invoices billing this order that are not issued yet, lowest number first. */
+  pendingInvoiceNos: Schema.Array(Schema.Int),
 }) {}
+
+/** Another order of the same customer with the same PO (`listOrdersWithPo`). */
+export const OrderWithPo = Schema.Struct({
+  orderNo: Schema.Int,
+  orderDate: IsoDate,
+  status: SalesOrderStatus,
+});
+export type OrderWithPo = typeof OrderWithPo.Type;
 
 /** The result of adding a line: the whole order and the new line. */
 export class SalesOrderLineCreated extends Schema.Class<SalesOrderLineCreated>(
@@ -623,6 +646,16 @@ export class SalesOrderLineCreated extends Schema.Class<SalesOrderLineCreated>(
   order: SalesOrder,
   line: SalesOrderLine,
 }) {}
+
+/** A delivery of a line's call-off schedule, as the acknowledgement prints it. */
+export const AcknowledgementCallOff = Schema.Struct({
+  seq: PositiveInt,
+  dueOn: IsoDate,
+  quantity: Schema.Number,
+  /** The customer's release reference; "" when none. */
+  reference: Schema.String,
+});
+export type AcknowledgementCallOff = typeof AcknowledgementCallOff.Type;
 
 /** A line of the acknowledgement: an order line not cancelled. */
 export class AcknowledgementLine extends Schema.Class<AcknowledgementLine>("AcknowledgementLine")({
@@ -647,6 +680,10 @@ export class AcknowledgementLine extends Schema.Class<AcknowledgementLine>("Ackn
   palletQty: Schema.NullOr(Schema.Int),
   orderType: SalesOrderType,
   dueOn: IsoDate,
+  /** The customer's delivery reference (release number) for the line; "" when none. */
+  deliveryRef: Schema.String,
+  /** Its call-off schedule in date order; empty without one. */
+  callOffs: Schema.Array(AcknowledgementCallOff),
 }) {}
 
 /**
@@ -746,6 +783,8 @@ export const PageSalesOrdersInput = Schema.Struct({
   dueBy: Schema.optionalKey(IsoDate),
   /** Open orders at any of these production stages. */
   stages: Schema.optionalKey(Schema.Array(OrderStage)),
+  /** Open orders with an open line at a typed price, orders on a price hold, or either. */
+  priceFlags: Schema.optionalKey(Schema.Array(OrderPriceFlag)),
   sort: Schema.optionalKey(ListSort(salesOrderSorts)),
   ...PageRequest,
 });
@@ -859,18 +898,51 @@ export const UpdateSalesOrderInput = Schema.Struct({
   orderNo: PositiveInt,
   /** Copied onto the order's open lines. */
   customerPo: Schema.optionalKey(Schema.String),
+  /**
+   * With `customerPo`, put it on the order's invoices not issued yet too: this order's lines on
+   * them, their header, and shipped lines, wherever they have no PO or the order's old one.
+   * One with another PO of its own keeps it.
+   */
+  updatePendingInvoices: Schema.optionalKey(Schema.Boolean),
   deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   specialInstructions: Schema.optionalKey(Schema.String),
 });
 export type UpdateSalesOrderInput = typeof UpdateSalesOrderInput.Type;
+
+/** What to do with everything on order for, or made for, the lines being cancelled. */
+const CancelChoices = {
+  boardPo: Schema.optionalKey(CancelLineBoardPo),
+  boughtInPo: Schema.optionalKey(CancelLineBoughtInPo),
+  madeStock: Schema.optionalKey(CancelLineMadeStock),
+};
+
+/** Cancels every open line of an order, one set of choices for them all. */
+export const CancelSalesOrderInput = Schema.Struct({ orderNo: PositiveInt, ...CancelChoices });
+export type CancelSalesOrderInput = typeof CancelSalesOrderInput.Type;
+
+export const ChangeOrderCustomerInput = Schema.Struct({
+  orderNo: PositiveInt,
+  customerCode: AccountCode,
+  /** One of the new customer's addresses; null or left out for its account address. */
+  deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
+});
+export type ChangeOrderCustomerInput = typeof ChangeOrderCustomerInput.Type;
+
+export const ListOrdersWithPoInput = Schema.Struct({
+  customerCode: AccountCode,
+  customerPo: Schema.NonEmptyString,
+  /** The order being looked at, which is not its own duplicate. */
+  exceptOrderNo: Schema.optionalKey(PositiveInt),
+});
+export type ListOrdersWithPoInput = typeof ListOrdersWithPoInput.Type;
 
 export const UpdateOrderLineInput = Schema.Struct({
   lineId: RowId,
   /** Not below the despatched quantity; flows to an unstarted works order. */
   quantity: Schema.optionalKey(PositiveInt),
   /**
-   * A price keyed by hand (needs `prices.edit`); never changes the customer's price bands or
-   * the spec's breaks.
+   * A price keyed by hand; never changes the customer's price bands or the spec's breaks. The
+   * line is marked as at a typed price unless it is one on file.
    */
   price: Schema.optionalKey(NonNegative),
   /** Flows to an unstarted works order. */
@@ -1086,7 +1158,10 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("updateOrderLine", {
     payload: UpdateOrderLineInput,
     success: SalesOrderLine,
-    /** `Forbidden` when a price is given without `prices.edit`. */
+    /**
+     * `Forbidden` when a price per pallet is given without `prices.edit`, or a price while a new
+     * item's price for the line awaits approval.
+     */
     error: Schema.Union([
       Forbidden,
       NotFound,
@@ -1103,7 +1178,10 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("amendOrderLine", {
     payload: AmendOrderLineInput,
     success: SalesOrder,
-    /** `Forbidden` when re-pricing or setting the price without `prices.edit`. */
+    /**
+     * `Forbidden` when the price changes, without `prices.edit`, while a new item's price for the
+     * line awaits approval.
+     */
     error: Schema.Union([
       Forbidden,
       NotFound,
@@ -1122,14 +1200,44 @@ export class SalesOrderRpcs extends RpcGroup.make(
    * (`Forbidden`). A running timer or outside work on the job is refused (`InvalidState`).
    */
   Rpc.make("cancelOrderLine", {
-    payload: {
-      lineId: RowId,
-      boardPo: Schema.optionalKey(CancelLineBoardPo),
-      boughtInPo: Schema.optionalKey(CancelLineBoughtInPo),
-      madeStock: Schema.optionalKey(CancelLineMadeStock),
-    },
+    payload: { lineId: RowId, ...CancelChoices },
     success: SalesOrderLine,
     error: Schema.Union([Forbidden, NotFound, InvalidState, ValidationFailed, BoardOnOrder]),
+  }),
+  /**
+   * Cancels every open line of an order by the rules of `cancelOrderLine`, all or none: a line
+   * that can't be cancelled is named in the refusal. Lines already shipped stay as they are.
+   */
+  Rpc.make("cancelSalesOrder", {
+    payload: CancelSalesOrderInput,
+    success: SalesOrder,
+    error: Schema.Union([Forbidden, NotFound, InvalidState, ValidationFailed, BoardOnOrder]),
+  }),
+  /**
+   * Moves an open order to another customer, while nothing on it has shipped, been drafted to
+   * ship or been invoiced. The new customer must be able to order (`enterSalesOrder`), in the
+   * same currency, and every item must be theirs or a stock item. Lines at a price on file take
+   * the new customer's; one nothing prices keeps its price as a typed one. The acknowledgement
+   * counts as never sent, and the order's status links stop working.
+   */
+  Rpc.make("changeOrderCustomer", {
+    payload: ChangeOrderCustomerInput,
+    success: SalesOrder,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * The customer's other orders with this PO on them or one of their lines, newest first,
+   * cancelled ones left out: a warning that an order may be entered twice.
+   */
+  Rpc.make("listOrdersWithPo", {
+    payload: ListOrdersWithPoInput,
+    success: Schema.Array(OrderWithPo),
+  }),
+  /** Puts an order on hold for a price dispute, or with a null reason clears it. */
+  Rpc.make("setOrderPriceHold", {
+    payload: { orderNo: PositiveInt, reason: PriceHoldReason },
+    success: SalesOrder,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   /**
    * Puts an open line that has shipped nothing on another item (`ChangeOrderLineItemInput`).

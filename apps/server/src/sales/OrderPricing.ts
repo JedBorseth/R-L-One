@@ -1,4 +1,9 @@
-import { BelowMinimumOrderValue, type CurrentUser, type PriceSource } from "@rl-one/domain";
+import {
+  BelowMinimumOrderValue,
+  type CurrentUser,
+  type PriceSource,
+  roundLinePrice,
+} from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -48,9 +53,12 @@ export interface LinePricing {
   readonly source: PriceSource;
   readonly increaseId: number | null;
   readonly beforePrice: number | null;
-  /** The break or band it came from; null for a typed price. */
+  /** The break or band it came from; null for a price given (`OrderPricing.given`). */
   readonly row: PricedRow | null;
 }
+
+/** A typed price to 3 decimals, as staff enter them. */
+export const samePrice = (a: number, b: number) => roundLinePrice(a) === roundLinePrice(b);
 
 /** A price that is on file: a break of the spec or a band of a price list. */
 export interface PriceOnFile extends LinePricing {
@@ -169,6 +177,12 @@ export class OrderPricing extends Context.Service<
       readonly proposed: PriceOnFile | null;
       readonly options: ReadonlyArray<PriceOnFile>;
     }>;
+    /**
+     * A price given for a line: exactly that price, marked with the break or band on file it is
+     * the same as (`options`), else as typed by hand. A converted quote's price is its item's
+     * break, so it is not taken for one somebody made up.
+     */
+    readonly given: (query: PriceQuery, price: number) => Effect.Effect<LinePricing>;
     /**
      * The minimum order value of the break a quantity falls in: the highest at or below it,
      * else the smallest (go-live questionnaire Q6), in the sale's currency (a break's own is
@@ -338,6 +352,14 @@ export class OrderPricing extends Context.Service<
         };
       });
 
+      const given = Effect.fn("OrderPricing.given")(function* (query: PriceQuery, price: number) {
+        const { proposed, options: onFile } = yield* options(query);
+        const same = [proposed, ...onFile].find((o) => o !== null && samePrice(o.price, price));
+        if (!same) return manualPrice(price);
+        const { source, increaseId, beforePrice } = same;
+        return { price, source, increaseId, beforePrice, row: null } satisfies LinePricing;
+      });
+
       const minimum = (specVersionId: number, quantity: number, currency: SaleCurrency) =>
         sql`
           SELECT quantity::float8 AS quantity, min_order_value::float8 AS "minOrderValue"
@@ -415,6 +437,7 @@ export class OrderPricing extends Context.Service<
       return OrderPricing.of({
         price,
         options,
+        given,
         minimum,
         checkMinimum,
         value,

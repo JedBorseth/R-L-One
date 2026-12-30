@@ -79,6 +79,8 @@ export const salesOrderCsvColumns: ReadonlyArray<CsvColumn<SalesOrderSummary>> =
   { header: "Outstanding value", value: (o) => o.outstandingValue },
   { header: "Next due", value: (o) => o.nextDueOn },
   { header: "Acknowledgement", value: (o) => words(o.acknowledgement) },
+  { header: "Typed prices", value: (o) => o.typedPriceLines },
+  { header: "Price hold", value: (o) => (o.priceHeld ? "Yes" : "") },
   { header: "Entered", value: (o) => businessDate(o.createdAt) },
 ];
 

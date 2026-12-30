@@ -235,7 +235,7 @@ They need `rlone:write`.
 | `replySpecSample` | `estimating.edit` | records a sample as approved or rejected, once |
 | `markQuoteLost` | `setQuoteStatus` (`estimating.edit`), `status` fixed | marks a quote lost, with its reason |
 | `previewOrderLineAmendment` | `orders.edit` | nothing: what `amendOrderLine` would do |
-| `amendOrderLine` | `orders.edit` (re-pricing also `prices.edit`, PO lines `purchasing.edit`) | a line's quantity, due date or price, its job, and with `removeFromTrip` its place on a planned trip |
+| `amendOrderLine` | `orders.edit` (PO lines `purchasing.edit`; the price `prices.edit` while a new item's price awaits approval) | a line's quantity, due date or price, its job, and with `removeFromTrip` its place on a planned trip |
 | `updateSalesOrder` | `orders.edit` | an order's PO, delivery address or instructions |
 | `setCallOffs` | `orders.edit` | replaces a line's whole call-off schedule |
 | `addOrderNote` | `despatch.edit` | adds a staff note |

@@ -27,7 +27,9 @@ that order alone with its lines ticked, so go straight to step 2.
    outstanding) and, if you know them, its **Pallets**. Shipping less for good? Tick
    [**Close … short**](part-shipments-and-over-under.md).
    The customer's PO is under each line. If the order came without one, type it there: it is
-   saved on the order line and prints on the BOL and the invoice.
+   saved on the order line and prints on the BOL and the invoice. A warning names the lines
+   without one when the customer wants a PO on every order: they can ship, but the invoice can't
+   be issued without the PO unless accounts give a reason.
 4. **Ship date** is today. Another date shows a warning, because the invoice takes the
    same date: tick **Use … anyway** to keep it.
 5. **Haulier**: the carrier's name, when a carrier takes it. **BOL number**: leave as

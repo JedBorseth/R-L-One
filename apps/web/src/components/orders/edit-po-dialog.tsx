@@ -5,7 +5,9 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DuplicatePoWarning } from "@/components/orders/po-warnings";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -16,11 +18,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { invoicesKey } from "@/rpc/invoices";
 import { salesOrdersKey, updateSalesOrderAtom } from "@/rpc/orders";
 
 /**
  * Change the customer's PO on an order. The server copies it onto the open lines, so the
- * acknowledgement, job sheets, despatch notes and invoices raised from now on carry it.
+ * acknowledgement, job sheets, despatch notes and invoices raised from now on carry it. An
+ * invoice raised before the PO came in takes it too when ticked, while it is not issued.
  */
 export function EditPoDialog({
   order,
@@ -38,7 +42,7 @@ export function EditPoDialog({
           <DialogTitle>Customer PO for order {order.orderNo}</DialogTitle>
           <DialogDescription>
             Their purchase order number. It is copied onto the open lines and printed on the
-            acknowledgement, BOLs and invoices from now on.
+            acknowledgement and BOLs, and on invoices raised from now on.
           </DialogDescription>
         </DialogHeader>
         {open && <PoForm order={order} onDone={() => onOpenChange(false)} />}
@@ -50,18 +54,25 @@ export function EditPoDialog({
 function PoForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone: () => void }) {
   const update = useAtomSet(updateSalesOrderAtom, { mode: "promiseExit" });
   const [value, setValue] = useState(order.customerPo);
+  const [onInvoices, setOnInvoices] = useState(true);
   const [pending, setPending] = useState(false);
+  const invoices = order.pendingInvoiceNos;
 
   const save = async () => {
     const customerPo = value.trim();
-    if (customerPo === order.customerPo) {
+    const updatePendingInvoices = invoices.length > 0 && onInvoices;
+    if (customerPo === order.customerPo && !(updatePendingInvoices && customerPo !== "")) {
       onDone();
       return;
     }
     setPending(true);
     const exit = await update({
-      payload: { orderNo: order.orderNo, customerPo },
-      reactivityKeys: [salesOrdersKey],
+      payload: {
+        orderNo: order.orderNo,
+        customerPo,
+        ...(updatePendingInvoices ? { updatePendingInvoices } : {}),
+      },
+      reactivityKeys: [salesOrdersKey, invoicesKey],
     });
     setPending(false);
     if (Exit.isSuccess(exit)) {
@@ -100,7 +111,31 @@ function PoForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone
           placeholder="From their order"
           maxLength={60}
         />
+        <DuplicatePoWarning
+          customerCode={order.customerCode}
+          customerPo={value}
+          exceptOrderNo={order.orderNo}
+        />
       </div>
+      {invoices.length > 0 && (
+        <div className="grid gap-1.5">
+          <div className="flex items-start gap-2.5">
+            <Checkbox
+              id="order-po-invoices"
+              className="mt-0.5"
+              checked={onInvoices}
+              onCheckedChange={(checked) => setOnInvoices(checked === true)}
+            />
+            <Label htmlFor="order-po-invoices" className="font-normal">
+              Also put it on {invoices.length === 1 ? "invoice" : "invoices"} {invoices.join(", ")},
+              not issued yet
+            </Label>
+          </div>
+          <p className="text-muted-foreground pl-6.5 text-xs">
+            Where it has no PO or this order's old one. Another PO on it is left alone.
+          </p>
+        </div>
+      )}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
           Cancel

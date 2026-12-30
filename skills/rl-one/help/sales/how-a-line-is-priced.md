@@ -48,7 +48,8 @@ does clearing the price box.
 - **Typed prices** are kept to 3 decimals; more are rounded as you type. They are the line's alone. "Typed price: the price list is not changed."
 - **First order**: the item's first order starts the customer's price list at its price,
   unless that price is $0.
-- **Changing a saved line's price** needs `prices.edit`, as an amendment does.
+- **Changing a saved line's price** needs `orders.edit`, as entering it does: re-price it from
+  file or type another ([Amend an order line](amend-an-order-line.md)).
 - **Minimum order value**: a line worth less than the minimum for its quantity break shows "$x is
   below the $y minimum order value at 1,000". Tick **Take the line below the minimum** to enter
   it anyway; the line keeps who accepted it.
@@ -60,6 +61,13 @@ does clearing the price box.
 - Changing an order's delivery address later doesn't re-price its lines.
 - **US dollars**: for a customer on US dollars the price is in US dollars, at the order's
   US$ selling divisor ([Orders in US dollars](orders-in-us-dollars.md)).
+
+## Typed prices
+
+An open line whose price nothing on file gives is marked **Price typed** on the order, so
+somebody can check it. A typed price that equals the quoted break or the price list isn't marked.
+To go through them all, filter the order book by **Price check** → **Price typed**
+([Sales orders](sales-orders.md)). The mark goes when the line is re-priced from file.
 
 ## Coming from the old system
 

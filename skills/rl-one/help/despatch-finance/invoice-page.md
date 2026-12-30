@@ -16,6 +16,11 @@ Click an invoice number anywhere, or **Open full page** in the register's side s
 
 - **Tax warning**: on a To issue invoice for goods sent to another province but taxed at the
   customer's code. It stays above the tabs. See [Correct a pending invoice](correct-a-pending-invoice.md).
+- **On hold for a price dispute**: the invoice, or an order it bills, is held, so it can't be
+  issued. **Clear hold** releases the invoice; an order's hold is cleared on the order. See
+  [Hold an order or invoice for a price dispute](../sales/hold-for-a-price-dispute.md).
+- **No PO**: the customer wants a PO on every order and this invoice has goods without one. Add it
+  with **Edit**, or give a reason when issuing. The reason then shows here.
 
 Under the header are the invoice's tabs: **Details** (below), **Comments** and **History** (who
 changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:
@@ -44,6 +49,7 @@ Shown only where they apply:
 | Button | When | Needs |
 | --- | --- | --- |
 | **Edit** | To issue | `invoicing.edit`, `prices.view` |
+| **Price hold** | To issue, not a credit note, not held already | `invoicing.edit` |
 | **Amend** | Issued | `invoices.amend`, `prices.view` |
 | **Raise credit note** | Issued or Posted, not a credit note | `invoices.credit` |
 | **Void** | A manual invoice, To issue; a credit note, To issue or Issued | `invoices.credit` |

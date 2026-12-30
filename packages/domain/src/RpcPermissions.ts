@@ -264,8 +264,9 @@ export const RPC_PERMISSIONS = {
   listOrderLines: "orders.view",
   pageOrderLines: "orders.view",
   getSalesOrder: "orders.view",
-  // Amending a line: quantity and due date are order entry; re-pricing or typing a price
-  // also needs `prices.edit`, checked in the handler.
+  // Amending a line, its price too: re-pricing from file or typing one is order entry, as when
+  // the line was entered. While a new item's price awaits approval the price needs `prices.edit`,
+  // checked in the handler.
   previewOrderLineAmendment: "orders.edit",
   amendOrderLine: "orders.edit",
   // Call-off schedules: delivery instalments of an order line.
@@ -295,6 +296,10 @@ export const RPC_PERMISSIONS = {
   updateSalesOrder: "orders.edit",
   updateOrderLine: "orders.edit",
   cancelOrderLine: "orders.edit",
+  cancelSalesOrder: "orders.edit",
+  changeOrderCustomer: "orders.edit",
+  listOrdersWithPo: "orders.view",
+  setOrderPriceHold: "orders.edit",
   // Using the new item's price without `prices.edit` asks for it instead (checked in the handler).
   changeOrderLineItem: "orders.edit",
   previewOrderLineItemChange: "orders.edit",
@@ -821,6 +826,7 @@ export const RPC_PERMISSIONS = {
   invoiceableOrders: "invoicing.edit",
   createManualInvoice: "invoicing.edit",
   updatePendingInvoice: "invoicing.edit",
+  setInvoicePriceHold: "invoicing.edit",
   createCreditNote: "invoices.credit",
   issueInvoices: "invoices.issue",
   markInvoicesPosted: "invoices.issue",

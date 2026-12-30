@@ -99,6 +99,18 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
     const orders = yield* SalesOrderRepo;
     const amendments = yield* OrderLineAmendments;
     const acknowledgements = yield* AcknowledgementRepo;
+    /**
+     * Whoever enters orders prices their lines, on amending as at entry (docs/departures.md,
+     * "One rule for pricing an order line"); a line whose new item's price awaits approval takes
+     * someone who could approve it.
+     */
+    const mayPrice = Effect.fn("SalesOrderHandlers.mayPrice")(function* (lineId: number) {
+      const user = yield* CurrentUser;
+      if (user.can("prices.edit")) return;
+      if (yield* amendments.priceAwaitsApproval(lineId)) {
+        return yield* new Forbidden({ permission: "prices.edit" });
+      }
+    });
     return {
       listSalesOrders: (input) => orders.list(input).pipe(visible(each(redactOrderSummary))),
       pageSalesOrders: (input) =>
@@ -117,32 +129,31 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
           .pipe(visible(redactLineCreated)),
       addOrderLine: (input) => orders.addLine(input).pipe(visible(redactLineCreated)),
       updateSalesOrder: (input) => orders.updateOrder(input).pipe(visible(redactOrder)),
-      /** Typing a price, or a price per pallet, changes a selling price: `prices.edit` too. */
+      /** A price per pallet comes from Setup, not order entry: changing it needs `prices.edit`. */
       updateOrderLine: (input) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
-          if (
-            (input.price !== undefined || input.palletPrice !== undefined) &&
-            !user.can("prices.edit")
-          ) {
+          if (input.palletPrice !== undefined && !user.can("prices.edit")) {
             return yield* new Forbidden({ permission: "prices.edit" });
           }
+          if (input.price !== undefined) yield* mayPrice(input.lineId);
           return yield* orders.updateLine(input);
         }).pipe(visible(redactOrderLine)),
       previewOrderLineAmendment: (input) =>
         amendments.preview(input).pipe(visible(redactAmendmentPreview)),
-      /** Re-pricing or typing a price changes a selling price, so it also needs `prices.edit`. */
       amendOrderLine: (input) =>
         Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          if ((input.priceOption ?? "keep") !== "keep" && !user.can("prices.edit")) {
-            return yield* new Forbidden({ permission: "prices.edit" });
-          }
+          if ((input.priceOption ?? "keep") !== "keep") yield* mayPrice(input.lineId);
           const orderNo = yield* amendments.amend(input);
           return yield* Effect.orDie(orders.get(orderNo));
         }).pipe(visible(redactOrder)),
       cancelOrderLine: ({ lineId, boardPo, boughtInPo, madeStock }) =>
         orders.cancelLine(lineId, boardPo, boughtInPo, madeStock).pipe(visible(redactOrderLine)),
+      cancelSalesOrder: (input) => orders.cancelOrder(input).pipe(visible(redactOrder)),
+      changeOrderCustomer: (input) => orders.changeCustomer(input).pipe(visible(redactOrder)),
+      listOrdersWithPo: (input) => orders.withPo(input),
+      setOrderPriceHold: ({ orderNo, reason }) =>
+        orders.setPriceHold(orderNo, reason).pipe(visible(redactOrder)),
       /** Using the new item's price takes `prices.edit`; without it the price is asked for. */
       changeOrderLineItem: (input) =>
         Effect.gen(function* () {

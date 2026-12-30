@@ -6,10 +6,10 @@ import * as Schema from "effect/Schema";
  * (render-acknowledgement.tsx). Never real data: the repository is public. Between them they
  * show every part the document can print: a PO or the request for one, quotes, a delivery
  * address or none, lines priced each, per 1,000 and as a lot, a line made without invoicing,
- * lines with a PO, reference or ship date of their own, one-time and recurring charges, pallets
- * with and without an estimate, special instructions, enclosed documents, US dollars, prices
- * hidden, a cancelled order with no lines, orders long enough to run onto more pages, and words
- * too long for their column.
+ * lines with a PO, reference or ship date of their own, a line called off in deliveries, one-time
+ * and recurring charges, pallets with and without an estimate, special instructions, enclosed
+ * documents, US dollars, prices hidden, a cancelled order with no lines, orders long enough to
+ * run onto more pages, and words too long for their column.
  */
 
 const decode = Schema.decodeUnknownSync(OrderAcknowledgement);
@@ -47,6 +47,8 @@ const line = (
     palletPrice?: number | null;
     palletQty?: number | null;
     orderType?: string;
+    deliveryRef?: string;
+    callOffs?: ReadonlyArray<{ seq: number; dueOn: string; quantity: number; reference: string }>;
   },
 ) => {
   const unit = fields.unit ?? "each";
@@ -73,6 +75,8 @@ const line = (
     palletQty: fields.palletQty ?? null,
     orderType: fields.orderType ?? "sales_and_works",
     dueOn: fields.dueOn ?? "2027-01-15",
+    deliveryRef: fields.deliveryRef ?? "",
+    callOffs: fields.callOffs ?? [],
   };
 };
 
@@ -137,6 +141,11 @@ export const fullAck = decode({
       unit: "per 1,000",
       dueOn: "2027-01-19",
       customerPo: "ZZ-PO-77121",
+      deliveryRef: "ZZ-DOCK-7",
+      callOffs: [
+        { seq: 1, dueOn: "2027-01-19", quantity: 10000, reference: "ZZ-REL-1" },
+        { seq: 2, dueOn: "2027-02-16", quantity: 15000, reference: "" },
+      ],
       palletPrice: 14,
     }),
     line(3, {

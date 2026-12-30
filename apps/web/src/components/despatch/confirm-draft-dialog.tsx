@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
+import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,6 +27,7 @@ import { confirmDraftDespatchAtom, despatchKey } from "@/rpc/despatch";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { draftLabel } from "./model";
+import { useDespatchCustomer } from "./use-despatch-customer";
 
 interface PickedLine {
   readonly include: boolean;
@@ -106,6 +108,7 @@ export function ConfirmDraftBody({
   readonly cancelLabel?: string;
 }) {
   const confirm = useAtomSet(confirmDraftDespatchAtom, { mode: "promiseExit" });
+  const customer = useDespatchCustomer(draft.customerCode);
   const today = todayIso();
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
   const [lines, setLines] = useState<ReadonlyArray<PickedLine>>(() =>
@@ -310,6 +313,14 @@ export function ConfirmDraftBody({
           </tbody>
         </table>
       </div>
+      <ShippingWithoutPoWarning
+        customer={customer}
+        lines={draft.lines.flatMap((line, i) =>
+          lines[i]?.include && !line.customerPo.trim() && !lines[i]?.customerPo.trim()
+            ? [`${line.orderNo}/${line.lineNo}`]
+            : [],
+        )}
+      />
       <div className="grid gap-2 sm:w-56">
         <Label htmlFor="draft-despatch-date">Ship date</Label>
         <Input

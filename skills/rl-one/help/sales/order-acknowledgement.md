@@ -53,6 +53,9 @@ press **Mark sent again**.
   number").
 - Each line prints "Your ref …" with what the customer calls the item (BOX32), from the item's
   customer ref.
+- A line's **Delivery reference** prints as "Your delivery ref …", and a line with
+  [call-offs](call-offs.md) lists each delivery: its quantity, date and the customer's reference.
+  Changing the schedule marks the acknowledgement **Changed since sent**.
 - **Pallets for line 1 (estimate)** prints when the item has a price per pallet: the pallets the
   quantity should take and what they come to. It says the final count is billed on the invoice, and
   it is not in the total.

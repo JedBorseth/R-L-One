@@ -18,11 +18,16 @@ cancelled order.
 ## The customer's PO
 
 1. In **Details**, press the pencil beside **Customer PO**.
-2. Type their purchase order number, or clear it.
-3. Press **Save PO**.
+2. Type their purchase order number, or clear it. If another of the customer's orders has it, a
+   warning links to that order.
+3. When the order has shipped and its invoice isn't issued yet, **Also put it on invoice …** is
+   ticked. Leave it ticked for the PO to go on those invoices too.
+4. Press **Save PO**.
 
 It is copied onto the open lines and printed on the acknowledgement, job sheets, BOLs and
-invoices raised from now on.
+invoices raised from now on. On an invoice not issued yet it fills in a missing PO, or replaces
+the order's old one; another PO already there is left alone. On an issued invoice, accounts
+[amend it](../despatch-finance/amend-an-issued-invoice.md).
 
 ## Delivery and special instructions
 
@@ -39,7 +44,7 @@ its own price list.
 1. Click the line and choose **Edit PO, reference or description…** (open lines only).
 2. Change any of:
    - **Line PO**: the line's own PO, when the customer sent a separate one for it;
-   - **Delivery reference**;
+   - **Delivery reference**: printed on the acknowledgement and the invoice;
    - **Description on documents**;
    - **Price per pallet** (needs `prices.edit`: Manager, Admin): billed for the pallets each
      shipment uses; 0 for free, blank for no pallet charge;
@@ -52,6 +57,8 @@ its own price list.
 - A line's own PO wins over the order's wherever the line is shown.
 - These changes mark the acknowledgement **Changed since sent** when they change what it says.
 - To change quantity, date or price, see [Amend an order line](amend-an-order-line.md).
+- To put the order on another account, see
+  [Change an order's customer](change-an-orders-customer.md).
 - **History** on the order shows every change with who made it.
 
 ## Coming from the old system

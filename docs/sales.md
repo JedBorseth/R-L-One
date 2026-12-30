@@ -92,6 +92,13 @@ applies from its effective date. The line keeps where its price came from (`pric
 break, band or manual) and the increase it carries. Changing a line's price never changes the
 price list or the spec (Q3).
 
+A price given that equals one on file takes that source (`OrderPricing.given`), so `manual` means
+a price nothing on file gives. An open line at one is marked **Price typed** on the order, and the
+order book filters on it (`pageSalesOrders`' `priceFlags`), so somebody can go through them.
+Whoever enters orders (`orders.edit`) may type a price or re-price from file, at entry and when
+amending alike; while a new item's price for the line awaits approval, only someone who could
+approve it (`prices.edit`) may change it.
+
 Breaks and bands hold a price **per piece**, whatever the spec's price unit (a break's price is
 its cost per 1,000 / 1,000 x the markup); an order or invoice line holds its price **per its
 price unit**. So the price taken from a break or band is multiplied by the unit's `perValue`
@@ -223,6 +230,50 @@ editor.
   changed meanwhile, so a charge a despatch has just invoiced is never put back to bill again.
 - **Saving.** `enterSalesOrder` and `addSalesOrderLines` save everything or nothing;
   `OrderLineRefused` names the line at fault. The saved page links to the acknowledgement.
+
+## Customer POs
+
+Some customers want their PO on every order (`customers.po_required`). RL One warns, and does not
+stop, when one is missing at order entry, when a quote is converted with an order, when an order
+request is accepted and when goods ship. Where it stops is the invoice: `issueInvoices` refuses a
+pending invoice whose customer requires a PO while any of its goods has none (`poMissing`), unless
+`withoutPoReason` says why. The reason, who and when stay on the invoice (`po_waived_*`). Credit
+notes are not checked.
+
+**A PO that comes after shipping.** Saving it on the order offers to put it on the order's invoices
+not issued yet (`updateSalesOrder`'s `updatePendingInvoices`): their header and this order's lines
+on them, and shipped order lines, wherever they have no PO or the order's old one. A line or
+invoice with another PO of its own keeps it. An issued invoice is amended instead.
+
+**The same PO twice.** `listOrdersWithPo` finds the customer's other orders with the PO, ignoring
+case and spaces around it, and cancelled orders. The screens show them as a warning with links; one
+PO is sometimes two orders on purpose, so nothing is refused.
+
+**Release references.** A line's delivery reference and its call-off schedule print on the
+acknowledgement, and a changed schedule marks it changed since sent. The delivery reference is
+copied onto the invoice line when it is raised (`invoice_lines.delivery_ref`); a call-off's own
+reference is in that line's description.
+
+## Price disputes
+
+An order or a pending invoice can be put on hold for a price dispute, with a reason
+(`setOrderPriceHold`, `orders.edit`; `setInvoicePriceHold`, `invoicing.edit`; a null reason clears
+it). `issueInvoices` refuses an invoice that is on hold, or that bills an order on hold, until it is
+cleared. Jobs and shipping carry on: the dispute is about the money. The invoice can still be
+corrected with Edit. A credit note is never held, since it may be what settles the dispute.
+
+## Changing an order as a whole
+
+`cancelSalesOrder` cancels every open line by the rules of `cancelOrderLine`, with one set of
+answers (stock already made, board on order, the bought-in PO), all or none: a line that can't be
+cancelled stops it and is named. Shipped lines stay, and the order is then complete.
+
+`changeOrderCustomer` moves an open order to another customer while nothing on it has shipped, is on
+a draft or has been invoiced, and no complaint names it. The new customer must be able to order, in the same currency, and
+every item must be theirs or a stock item. A line at a price on file takes the new customer's (kept
+as an amendment); one at a typed price keeps it, and so does one the new customer has no price for,
+marked typed. The delivery address is the new customer's, the acknowledgement counts as not sent,
+the order's status links stop working, and a price awaiting approval is withdrawn.
 
 ## Following orders
 

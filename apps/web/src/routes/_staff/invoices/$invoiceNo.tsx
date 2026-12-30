@@ -8,6 +8,7 @@ import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
 import { IncomeAccount } from "@/components/invoices/income-account";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
+import { InvoiceChecks } from "@/components/invoices/invoice-checks";
 import {
   invoiceTaxLabel,
   lineAdjustments,
@@ -57,6 +58,9 @@ const lineColumns: ReadonlyArray<Column<InvoiceLine>> = [
         )}
         {linePallets(l) && (
           <span className="text-muted-foreground ml-1 text-xs">({linePallets(l)})</span>
+        )}
+        {l.deliveryRef && (
+          <span className="text-muted-foreground ml-1 text-xs">(delivery ref {l.deliveryRef})</span>
         )}
       </span>
     ),
@@ -234,6 +238,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
             </div>
           }
         >
+          <InvoiceChecks invoice={inv} />
           <InvoiceTaxWarning invoice={inv} />
           <RecordTabs
             kind="invoice"

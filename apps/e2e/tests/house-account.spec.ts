@@ -141,4 +141,18 @@ test("sells the house account's stock items to any customer, with their stock as
   });
   await expect(history.getByRole("row").filter({ hasText: buyer.code })).toContainText("$1.500 ea");
   await expect(history.getByRole("row").filter({ hasText: other.code })).toContainText("$2.000 ea");
+
+  // Entered for the wrong customer: any customer may take over an order of stock items.
+  await page.goto(`/orders/${orderNo}`);
+  await page.getByRole("button", { name: "More order actions" }).click();
+  await page.getByRole("menuitem", { name: "Change customer…" }).click();
+  const change = page.getByRole("dialog", { name: `Change the customer on order ${orderNo}` });
+  await change.getByRole("combobox", { name: "New customer" }).click();
+  await page.getByPlaceholder("Search customer name or code…").fill(other.code);
+  await page.getByRole("option", { name: other.name }).click();
+  await change.getByRole("button", { name: "Change customer" }).click();
+  await expect(change).toBeHidden();
+  await expect(page.getByRole("link", { name: other.name }).first()).toBeVisible();
+  const moved = await rpc<{ customerCode: string }>(request, "getSalesOrder", { orderNo });
+  expect(moved.customerCode).toBe(other.code);
 });

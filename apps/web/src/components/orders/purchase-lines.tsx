@@ -135,9 +135,12 @@ export function usePurchaseLineChanges(
 /**
  * Cancelling an order line: a PO line its item is bought on is cancelled with it, unless goods
  * came in on it or its PO is locked, when the line can't be cancelled. Board on order for its
- * job is cancelled (ticked) or kept as free stock.
+ * job is cancelled (ticked) or kept as free stock. `scope` is the order when all its lines go.
  */
-export function useCancelPurchases(lines: ReadonlyArray<LinkedPurchaseLine> | undefined): {
+export function useCancelPurchases(
+  lines: ReadonlyArray<LinkedPurchaseLine> | undefined,
+  scope: "line" | "order" = "line",
+): {
   readonly element: ReactNode;
   /** Why the line can't be cancelled; null when it can. */
   readonly blocked: string | null;
@@ -164,11 +167,11 @@ export function useCancelPurchases(lines: ReadonlyArray<LinkedPurchaseLine> | un
 
   const element =
     all.length === 0 ? null : (
-      <Box title="On order for this line">
+      <Box title={`On order for this ${scope}`}>
         {bought.map((line) => (
           <Note key={line.id}>
             {line.locked === null
-              ? `Bought in on ${label(line)} (${what(line)}): cancelled with the line.`
+              ? `Bought in on ${label(line)} (${what(line)}): cancelled with the ${scope}.`
               : `Bought in on ${label(line)} (${what(line)}). ${line.locked}.`}
           </Note>
         ))}

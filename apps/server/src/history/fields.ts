@@ -196,8 +196,10 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   sales_orders: {
     open: fields(`
       order_no customer_code order_date customer_po delivery_address_id special_instructions
-      status created_by ack_sent_at ack_sent_by currency_code exchange_rate
+      status created_by ack_sent_at ack_sent_by currency_code exchange_rate price_hold_at
+      price_hold_by
     `),
+    price: fields("price_hold_reason"),
     never: fields("ack_sent_digest"),
   },
   order_line_price_changes: {
@@ -326,16 +328,17 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       id invoice_no type customer_code delivery_address_id despatch_no sales_order_no
       credited_invoice_id invoice_date customer_po narrative currency_code return_goods status
       issued_at posted_at posting_ref created_by haulier note_no credit_ref invoice_only
-      period_year_no period_no exchange_rate
+      period_year_no period_no exchange_rate price_hold_at price_hold_by po_waived_reason
+      po_waived_at po_waived_by
     `),
-    price: fields("goods_total tax_total total"),
+    price: fields("goods_total tax_total total price_hold_reason"),
   },
   invoice_lines: {
     open: fields(`
       price_unit_code plussage_pct discount_pct price_credit id invoice_id line_no
       sales_order_line_id despatch_line_id credited_line_id part_id description quantity
       tax_code tax_rate_pct is_charge sales_order_charge_id sales_order_no customer_po
-      space_before income_account bills_ahead prebill_released_qty
+      space_before income_account bills_ahead prebill_released_qty delivery_ref
     `),
     price: fields("price goods_value tax_value"),
     cost: fields("cost_price"),

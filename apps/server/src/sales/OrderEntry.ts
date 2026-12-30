@@ -34,7 +34,7 @@ import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
 import { amountIn, HOME, orderCurrency, type SaleCurrency, saleCurrencyFor } from "./currency.ts";
 import { lastOrderOf } from "./lastOrder.ts";
-import { type LinePricing, manualPrice, OrderPricing } from "./OrderPricing.ts";
+import { type LinePricing, manualPrice, OrderPricing, samePrice } from "./OrderPricing.ts";
 import { type ChosenPrice, SalesOrderRepo } from "./SalesOrderRepo.ts";
 
 const ItemRow = Schema.Struct({ items: Schema.Unknown });
@@ -71,9 +71,6 @@ const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(JobRow));
 /** A line's place in the order as entered, from 1, and why it stopped the order. */
 const refuse = (line: number, reason: "InvalidState" | "ValidationFailed", message: string) =>
   new OrderLineRefused({ line, reason, message });
-
-/** Prices are entered to 3 decimals. */
-const samePrice = (a: number, b: number) => roundLinePrice(a) === roundLinePrice(b);
 
 const asOption = (pricing: LinePricing): LinePriceOption =>
   new LinePriceOption({

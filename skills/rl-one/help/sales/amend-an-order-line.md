@@ -13,8 +13,7 @@ its job (works order) and its price follow.
 ## Where
 
 Sales → Sales orders → the order → click the line → **Amend quantity, date or price…**. Only on
-an **open** line. Needs `orders.edit` (Sales / CSR, Manager, Admin); changing the price also
-needs `prices.edit` (Quoting, Manager, Admin).
+an **open** line. Needs `orders.edit` (Sales / CSR, Manager, Admin), the price included.
 
 ## Steps
 
@@ -26,12 +25,14 @@ needs `prices.edit` (Quoting, Manager, Admin).
    says **Planned on RT-…** with the trip's day. **Take it off RT-…** is ticked: the line goes
    back to unplanned, ready to plan again for the new date. Untick it to leave the line on the
    trip.
-5. **Price** (with `prices.edit`):
+5. **Price**:
    - **Keep** the current price;
    - **Re-price to $…** at the new quantity (by [the pricing rule](how-a-line-is-priced.md));
-   - **Another price**: type a **New price**.
+   - **Another price**: type a **New price**. One that nothing on file gives marks the line
+     **Price typed** ([typed prices](how-a-line-is-priced.md#typed-prices)).
 
-   Without `prices.edit` the price is kept.
+   While a new item's price for the line awaits approval, only someone with `prices.edit`
+   (Quoting, Manager, Admin) can change the price; for anyone else it is kept.
 6. If anything is on order for the line (a bought-in PO line, board for the job), **On order for
    this line** offers each at its new quantity, ticked. Untick any that should stay as they are.
 7. **Reason** (optional): kept on the line's history.
@@ -55,6 +56,7 @@ needs `prices.edit` (Quoting, Manager, Admin).
   so the line stays on it."
 - Changing only the quantity or price never touches the trip.
 - The customer's price list never changes from an amendment.
+- To cancel every line at once, see [Cancel an order](cancel-an-order.md).
 - A line with call-offs can't be cut below its schedule: change the schedule first
   ([Schedule call-offs](call-offs.md)).
 - To change only the PO, reference or description, see
