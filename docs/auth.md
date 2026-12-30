@@ -67,13 +67,13 @@ trips: `getDriverDay` refuses another driver's code to anyone without `despatch.
 
 Customers never sign in. The pages meant for them go under `/s/` outside the `_staff`
 layout, call an RPC group without the middleware, and look records up by an unguessable,
-revocable token. The one such page today is the **order-status link** (go-live questionnaire
+revocable token. The one such page is the **order-status link** (go-live questionnaire
 X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatusRpcs`
 (`packages/domain/src/StatusLink.ts`, `apps/server/src/status-links/`).
 
 - **Who makes them.** Staff create a link from a sales order (one order) or from a customer
   (every open order of that customer), copy it and send it themselves; RL One does not email
-  links (the only email it sends is a quote, always from orders@rlpackaging.ca, [email.md](email.md)).
+  these links ([email.md](email.md) lists what it does email, always from orders@rlpackaging.ca).
   Staff see who created each link, when it expires, when it was last opened and how often,
   and who revoked it. Making, listing, replacing and revoking links are staff RPCs (`StatusLinkRpcs`,
   behind the middleware).
@@ -131,6 +131,12 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
   quote asks for one to six, and at most 25 requests wait per customer. Nothing is raised by
   itself: staff accept a request on Customer requests (`CustomerRequestRpcs`, behind the
   middleware), which starts a quote or enters the order under the usual rules, or decline it.
+
+**Files too big to attach.** The other thing under `/s/` is a file, not a page: `/s/file/<token>`
+opens the one file an email linked to ([email.md](email.md), "Too big to attach"). Its token is
+made and kept the same way (`email_links.token_hash`). It works for 30 days, isn't listed or
+revoked from a screen, and gives nothing but that file; any that doesn't open gets the same answer.
+The website asks the backend's `/emailed-files/<token>` over the service binding, as nobody.
 
 ## Roles and permissions
 

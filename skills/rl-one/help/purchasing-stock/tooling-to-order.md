@@ -117,10 +117,12 @@ and approval, without uploading it again.
 
 ## Send it
 
+**Email supplier** emails the PO with the files ticked, which for a tooling PO is all of them but old
+revisions ([Print or send a purchase order](send-a-purchase-order.md)). Or send it yourself:
 **Mark as sent** on a tooling PO lists the files that go with it (old revisions left out), each
 a link to download and attach to your email, and warns for each die or plate line with no
-approved CAD or artwork. Once marked, the PO's **Sent to the supplier** shows which files and
-revisions went ("With ZZ die.dxf (CAD rev B, line 1)"). RL One does not send the email itself.
+approved CAD or artwork; the email warns the same way. Once sent, the PO's **Sent to the supplier** shows which files and
+revisions went ("With ZZ die.dxf (CAD rev B, line 1)").
 
 ## Receive it
 

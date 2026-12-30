@@ -43,6 +43,7 @@ import { historySession } from "./history/session.ts";
 import { InvoiceHandlers } from "./invoicing/handlers.ts";
 import { ItemFlagHandlers } from "./item-flags/handlers.ts";
 import { KitHandlers } from "./kits/handlers.ts";
+import { DocumentEmailHandlers } from "./mail/documentEmailHandlers.ts";
 import { NotificationHandlers } from "./notifications/handlers.ts";
 import { OutworkHandlers } from "./outwork/handlers.ts";
 import { PageEditingHandlers } from "./page-editing/handlers.ts";
@@ -175,6 +176,7 @@ const SeedHandlers = Layer.mergeAll(
   CollectionTripHandlers,
   ScheduleHandlers,
   DriverHandlers,
+  DocumentEmailHandlers,
   SpecCostingHandlers,
   SpecialExportHandlers,
   FreightHandlers,

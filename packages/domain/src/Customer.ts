@@ -494,6 +494,13 @@ export class Contact extends Schema.Class<Contact>("Contact")({
   email: Schema.String,
   notes: Schema.String,
   excludeFromMailshots: Schema.Boolean,
+  /** Marked to be emailed invoices and credit notes (docs/email.md, "Who gets which"). */
+  getsInvoices: Schema.Boolean,
+  getsAcknowledgements: Schema.Boolean,
+  /** Told when a pickup is ready. */
+  getsPickupNotices: Schema.Boolean,
+  /** Sent the letters of price increases. */
+  getsPriceLetters: Schema.Boolean,
   createdAt: Schema.Date,
 }) {}
 
@@ -508,6 +515,10 @@ const ContactFields = {
   email: Schema.optionalKey(Schema.String),
   notes: Schema.optionalKey(Schema.String),
   excludeFromMailshots: Schema.optionalKey(Schema.Boolean),
+  getsInvoices: Schema.optionalKey(Schema.Boolean),
+  getsAcknowledgements: Schema.optionalKey(Schema.Boolean),
+  getsPickupNotices: Schema.optionalKey(Schema.Boolean),
+  getsPriceLetters: Schema.optionalKey(Schema.Boolean),
 };
 
 export const CreateContactInput = Schema.Struct({

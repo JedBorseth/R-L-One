@@ -28,7 +28,7 @@ import {
  * Order acknowledgements in one print run (OrderlineBOX's Order Acknowledgements, `PCKp033`):
  * the orders in a number range and an order date range (`?fromNo=&toNo=&from=&to=`) as one
  * PDF, each from a new page, lowest number first; `awaiting=1` keeps those never sent or changed since. "Mark all
- * sent" records that they went to the customers. Emailing stays outside RL One.
+ * sent" records that they went to the customers. One is emailed from its own page.
  */
 interface AcknowledgementsSearch {
   readonly fromNo?: number;

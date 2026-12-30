@@ -615,7 +615,9 @@ goods billed after it at the old price would lose the increase on every blanket 
 - **Letters.** `priceIncreaseLetters` gives one letter per customer whose prices change: the %,
   the date, and each of their prices before and after (their price list where a part has one,
   else the spec's quoted breaks), in the customer's currency. It prints from the increase
-  (Letters) with the letterhead, or copies as text for an email. RL One sends nothing itself yet.
+  (Letters) with the letterhead, or copies as text for an email. Staff can email them
+  once the increase is approved, never automatically ("Staff email invoices, acknowledgements, POs and
+  pickup notices").
 - **Past increases.** the old system keeps no record of a global change once it has run. RL One
   records each increase with its date and %s, and one from before go-live can be entered as
   record-only (no price changes), so a reorder years later shows the last order's price and
@@ -1026,8 +1028,9 @@ accounting can change it when a rate or a code changes. Migration
 **The old system** prints an order acknowledgement from the sales order ("Prt Ackn") or in a batch
 (`PCKp033`) and ticks the order line's "Prt Ackn" flag when it prints.
 
-**RL One** shows the acknowledgement for one order (`/orders/<no>/acknowledgement`) to print or
-copy into an email, and records when it was **sent** and by whom (`markOrderAcknowledgementSent`,
+**RL One** shows the acknowledgement for one order (`/orders/<no>/acknowledgement`) to email from
+orders@ ("Staff email invoices, acknowledgements, POs and pickup notices"), print or copy into an
+email, and records when it was **sent** and by whom (`markOrderAcknowledgementSent`,
 `sales_orders.ack_sent_at` and `ack_sent_by`). Printing records nothing. With no customer PO it
 asks the customer for one. It follows rl-erp's acknowledgement (CONTRACT-10 round 22): bill-to
 and ship-to, our quote, terms F.O.B. our plant, the one-time charges billed on the first
@@ -3003,7 +3006,7 @@ outwork.
 Why: go-live questionnaire P9 (2026-12-14): work goes out "not often, sometimes the whole box,
 sometimes printed sheets", "we usually need a PO", "sometimes it is the whole item, sometimes a
 step in the process". Linking the PO means receiving the goods is the only thing to do when they
-come back. Approving and emailing POs waits for the owner (U5, U6, U13). Migration
+come back. Approving POs waits for the owner (U5, U6, U13). Migration
 `20261222100000_outwork_and_crew_labour.sql`; `OutworkRepo`, `outwork/returns.ts`,
 `production/outworkSql.ts`.
 
@@ -3359,7 +3362,8 @@ printed (`orderslocked`).
   has been issued, moved, allocated, adjusted or despatched, or when the job it booked onto is
   no longer open (reopen the job first).
 - **A whole PO** can be cancelled while nothing has been received on it.
-- **Sending.** A PO prints (or saves as PDF) from its own page. "Mark as sent" records how it
+- **Sending.** A PO is emailed to the supplier, printed or saved as PDF from its own page.
+  Emailing it records the send; "Mark as sent" records how it
   went (email, phone, post, other), to whom, a note, who and when, and locks the PO ("Printed
   POs lock", below). Once unlocked and changed it can be sent again, and each send is kept, as
   quotes do.
@@ -4614,10 +4618,6 @@ counted.
   when it is transferred to the site or when the customer reports using it (and then how use is
   recorded) is for the owner; until then a customer location's stock is invoiced only through a
   despatch that picks its pallets by hand.
-- **Telling the customer a pickup is ready.** Ready for pickup on a BOL tells RL's own staff and
-  gives a message to copy. The owner has approved emailing customers their quotes and our trucks'
-  proof of delivery, and nothing else; whether RL One should email the contact that a pickup is
-  ready, and from which address, is theirs to decide.
 
 ## Orders are followed, not looked up
 
@@ -4897,9 +4897,8 @@ opens the current, approved CAD (the die's, then the item's) and marks old revis
 Why: Mike asked for a place to add CADs and other files when ordering tooling, for the file to
 follow the die into the register, and for the right details when ordering and receiving (Trello
 card 114, https://trello.com/c/SwY1EFFo): a die cut from an old CAD is an expensive mistake,
-better caught before the die is on the press. RL One sends no email itself yet, so the PO and
-its files are sent the usual way and the send is recorded (approving and emailing POs waits for
-the owner, U5, U6, U13). Migration `20270209171453_tooling_cad_revisions.sql`;
+better caught before the die is on the press. The PO and its files are emailed from RL One, or
+sent the usual way and the send recorded (approving POs waits for the owner, U5, U6, U13). Migration `20270209171453_tooling_cad_revisions.sql`;
 `apps/server/src/attachments/drawingSql.ts`, `toolingLines.receiveToolingLine`,
 `apps/web/src/components/purchasing/tooling-receipt.tsx`.
 
@@ -4981,16 +4980,57 @@ record of who a quote went to (docs/functional/01-sales-estimating.md, 2.10).
 (editable), with the customer's copy attached as a PDF, through Microsoft Graph and, once Microsoft has taken it, records the
 send exactly as **Mark sent** does (`emailQuote`). It always sends as the shared mailbox
 orders@rlpackaging.ca: the sender is a constant in the backend, never read from a request, a
-setting or the signed-in user, and the Entra app may send as no other mailbox. Every attempt is
+setting or the signed-in user, and the Entra app may send as no other mailbox. Whoever presses
+send is copied and gets the replies (Reply-To), at the address they sign in with. Every attempt is
 kept (`email_sends`), with its outcome: sent, logged only (no mail keys on the site, or staging
 held back every recipient) or failed; one that did not go out records nothing on the quote.
 Staging emails only @rlpackaging.ca addresses, and a site without the keys (local, CI) sends
 nothing. Staff can still send from their own mailbox and record it (**I sent it myself**).
 
 Why: the owner's rule, "Everything sends as orders@rlpackaging.ca, never anything else", so
-replies reach the shared inbox and nobody's own mailbox speaks for the company; and functional
-question 15 asked for email from the app with a log. Migration
+nobody's own mailbox speaks for the company; and functional question 15 asked for email from the
+app with a log. Decided 2026-12-30 (owner delegated the choice): the email still comes from
+orders@, with the sender copied and replied to, because reps otherwise never saw what went out or
+the replies. Migration
 `20270209213433_email_sends.sql`; `apps/server/src/mail/Mailer.ts`, [email.md](email.md).
+
+## Staff email invoices, acknowledgements, POs and pickup notices
+
+**The old system** prints each document and can email one by hand from the person's own setup
+(`PCKz002`, `POPt001e`). It keeps no record of who got what, and nothing about a pickup.
+
+**RL One** emails six more documents from orders@, each from a button on its own page: an issued
+invoice or credit note, an order acknowledgement, a purchase order, a notice that a pickup is
+ready, a supplier quote request, and an approved price increase's letter to a customer. **Nothing is ever sent by itself.** The dialog shows who it goes to, the subject, the
+message and the PDF as it will go, and nothing leaves until someone presses **Send email**.
+
+- **Several at once** go one email for each customer or supplier: invoices ticked in the register,
+  POs ticked in the list or in a print run, and all the letters of an increase. Each email is
+  shown in turn, to send or skip. Nothing sends the lot unseen.
+- **Who gets it** is the contact marked for that document: a customer's contact for invoices and
+  credit notes, acknowledgements, pickup notices or price letters, a supplier's for purchase
+  orders or quote requests. With nobody
+  marked, RL One offers the order's own contact or the account's address, and staff can change it
+  ([email.md](email.md), "Who gets which").
+- **The sender** is copied and gets the replies, as for a quote.
+- **An invoice goes with its signed BOL**, in one PDF, to a customer who requires it: the server
+  refuses it without. Any other shipment's invoice can take it along.
+- **It is recorded as sent** with who, when, to whom and which files, only once it has gone.
+  An acknowledgement is then marked sent, and a PO's send is recorded, which locks it. An attempt
+  that didn't go out is kept with why.
+  A quote request is marked sent the same way.
+- **Files over 2.2 MB in all** can't be attached (Microsoft takes 3 MB in one request, and the
+  app may only send mail), which a few scanned BOLs reach. The largest go as links instead, each
+  opening that one file for 30 days without signing in. A PDF over 12 MB is still refused: send
+  fewer at once, or from your own mailbox.
+- **A price letter** waits for the increase to be approved: a draft's prices can still change.
+
+Why: decided 2026-12-30 (owner delegated the choice): yes, by a person's button and never
+automatically. The PDFs and the mailer were there, and staff were emailing the same invoices with
+their signed BOLs, and the same pickup notices, by hand. Batches, quote
+requests, price letters and links were decided the same day, on the same delegation. This settles
+"Telling the customer a pickup is ready", which waited on the owner. Migration `20270212071456_document_emails.sql`;
+`apps/server/src/mail/DocumentEmails.ts`, `apps/web/src/components/email/`, [email.md](email.md).
 
 ## The customer is emailed the proof of delivery, from our trucks only
 
@@ -5015,6 +5055,10 @@ sending photos of their dock or telling a customer about a problem before the of
 spoken to them; carriers send their own paperwork. RL One sales orders have no contact of their
 own unless staff pick who placed them (**Ordered by**), so "the order's contact" is that person,
 else the contact on the item ordered (the spec's contact).
+
+Decided 2026-12-30 (owner delegated the choice): one a person sends copies them and takes the
+replies to them, like every email staff send. One sent by itself takes its replies at orders@, not
+at the rep: the whole order desk reads that mailbox, and a rep may be away or have left.
 Migration `20270210000556_proof_of_delivery_emails.sql`; `apps/server/src/despatch/ProofEmails.ts`,
 [transport.md](transport.md) ("Emailing the proof of delivery"), [email.md](email.md).
 
@@ -5032,9 +5076,8 @@ copy, with no photo, location or note, as for the emailed proof.
 
 A batch does the same, each BOL after its own invoice, and names the invoices that have none.
 
-Why: some customers don't pay an invoice without the signed BOL. Decided
-2026-12-30 (owner delegated the choice): staff will email the two together with a button, never
-automatically; not built yet. Migration
+Why: some customers don't pay an invoice without the signed BOL. The two are emailed together
+("Staff email invoices, acknowledgements, POs and pickup notices"). Migration
 `20270211024033_signed_bol_required.sql`; `InvoiceService.issue`,
 `apps/web/src/components/invoices/pdf/append-proof.ts`.
 

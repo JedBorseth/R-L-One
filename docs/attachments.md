@@ -142,6 +142,11 @@ row then fails to save deletes its object at once. A file uploaded in a transact
 later rolled back (a driver's receipt) can be left in the bucket unnamed; that is rare and
 costs nothing to speak of.
 
+**Links in emails.** A file too big to attach to an email is opened by a link for 30 days
+([email.md](email.md), "Too big to attach"). A PO's own file is linked where it is (`email_links`
+names its object, so deleting the attachment meanwhile still leaves it for those 30 days); a PDF
+made for the email is stored under `emailed/` and queued in `file_purges` for the day the link ends.
+
 **Stages.** Each stage has its own bucket. A pull request's preview copies staging's database
 but not its bucket, so files uploaded on staging don't open there; its own uploads do. The
 preview bucket is emptied and deleted with the preview. `alchemy dev` and the browser tests use

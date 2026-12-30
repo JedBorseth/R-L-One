@@ -141,7 +141,9 @@ export class SupplierRepo extends Context.Service<
       const selectContact = sql`
         SELECT id, supplier_code AS "supplierCode", surname, forename, salutation,
                job_title AS "jobTitle", phone, mobile, fax, email, contact_code AS "contactCode",
-               is_main AS "isMain", is_remittance AS "isRemittance", notes, created_at AS "createdAt"
+               is_main AS "isMain", is_remittance AS "isRemittance",
+               gets_purchase_orders AS "getsPurchaseOrders",
+               gets_quote_requests AS "getsQuoteRequests", notes, created_at AS "createdAt"
         FROM supplier_contacts
       `;
       const selectAddress = sql`

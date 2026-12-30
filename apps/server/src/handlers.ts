@@ -20,6 +20,7 @@ import { ChangeHistoryHandlers } from "./history/handlers.ts";
 import { InvoiceHandlers } from "./invoicing/handlers.ts";
 import { ItemFlagHandlers } from "./item-flags/handlers.ts";
 import { KitHandlers } from "./kits/handlers.ts";
+import { DocumentEmailHandlers } from "./mail/documentEmailHandlers.ts";
 import { NotificationHandlers } from "./notifications/handlers.ts";
 import { OutworkHandlers } from "./outwork/handlers.ts";
 import { PageEditingHandlers } from "./page-editing/handlers.ts";
@@ -135,6 +136,7 @@ export const RpcHandlers = Layer.mergeAll(
   ScheduleHandlers,
   DeliveryBoardHandlers,
   DriverHandlers,
+  DocumentEmailHandlers,
   SpecCostingHandlers,
   SpecialExportHandlers,
   FreightHandlers,

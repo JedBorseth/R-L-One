@@ -32,12 +32,14 @@ import {
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
+import { useMayEmail } from "@/components/email/email-access";
 import { purchaseOrderCsvColumns } from "@/components/exports/list-columns";
 import { BackToBackOrderDialog } from "@/components/purchasing/back-to-back-dialog";
+import { PoBatchBar } from "@/components/purchasing/email-po";
 import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
 import { NewRollPoDialog } from "@/components/purchasing/new-roll-po-dialog";
 import { homeOutstanding, noRateNote } from "@/components/purchasing/po-meta";
-import { buildPoRows, poColumns } from "@/components/purchasing/po-table";
+import { buildPoRows, pickColumn, poColumns } from "@/components/purchasing/po-table";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
@@ -209,6 +211,9 @@ function OpenPoCount() {
 function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrderBookLine> }) {
   // Supplier prices are costs: without `costs.view` the server sends them blank.
   const showCosts = useAccess().can("costs.view");
+  const mayEmail = useMayEmail("purchase_order");
+  // Kept while the list is searched or filtered: the bar counts them all.
+  const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const today = todayIso();
   const query = useServerListQuery({ columnFilters: startFilters, sorting: [] });
   const payload = useMemo((): PagedPayload<"pagePurchaseOrders"> => {
@@ -232,7 +237,22 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
     urlState: true,
     server: { sorts: serverSorts },
     data: rows,
-    columns: useMemo(() => poColumns(showCosts), [showCosts]),
+    columns: useMemo(
+      () =>
+        mayEmail
+          ? [
+              pickColumn(picked, (nos, on) =>
+                setPicked((now) => {
+                  const next = new Set(now);
+                  for (const no of nos) on ? next.add(no) : next.delete(no);
+                  return next;
+                }),
+              ),
+              ...poColumns(showCosts),
+            ]
+          : poColumns(showCosts),
+      [showCosts, mayEmail, picked],
+    ),
     getRowId: (r) => String(r.poNo),
     initialState: {
       columnVisibility: { supplierCode: false },
@@ -387,6 +407,7 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
           ))
           .render()}
       </Panel>
+      <PoBatchBar poNos={[...picked]} onClear={() => setPicked(new Set())} />
     </>
   );
 }

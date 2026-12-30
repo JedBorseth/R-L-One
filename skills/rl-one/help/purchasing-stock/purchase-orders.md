@@ -43,6 +43,10 @@ Purchasing → **Purchase orders** (type `po` in the command menu). Needs `purch
 - **Back-to-back order**: a sales order and its PO together.
   See [Back-to-back order](back-to-back-order.md).
 
+- Tick POs and click **Email suppliers** to
+  [email several at once](send-a-purchase-order.md#email-several-pos), one email for each supplier.
+  A cancelled PO can't be ticked. Needs `purchasing.edit`, `costs.view` and `contacts.view`.
+
 New PO and New roll PO need `purchasing.edit`; Back-to-back order also needs `orders.edit`.
 
 ## Good to know

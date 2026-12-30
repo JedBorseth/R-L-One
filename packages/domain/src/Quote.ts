@@ -729,6 +729,8 @@ export class QuoteEmail extends Schema.Class<QuoteEmail>("QuoteEmail")({
   sendId: Schema.NullOr(PositiveInt),
   /** Who it was addressed to (empty without `contacts.view`). */
   recipients: Schema.Array(Schema.String),
+  /** Who was copied, and gets the replies: whoever pressed send (empty without `contacts.view`). */
+  cc: Schema.Array(Schema.String),
   /** Addressed but not sent to: staging emails only @rlpackaging.ca addresses. */
   withheld: Schema.Array(Schema.String),
   subject: Schema.String,
@@ -2115,7 +2117,7 @@ export class QuoteRpcs extends RpcGroup.make(
   }),
   /**
    * Emails the quote from orders@rlpackaging.ca (never any other sender; docs/email.md), with
-   * its customer's copy PDF attached when the browser sends one, and, once it has gone out,
+   * whoever presses send copied and given the replies, and its customer's copy PDF attached when the browser sends one, and, once it has gone out,
    * records the send exactly as sendQuote does. Every attempt is kept
    * (`Quote.emails`). Nothing is recorded on the quote when it did not go out: `email` says
    * why (email isn't set up on this site, staging held back every recipient, or Microsoft

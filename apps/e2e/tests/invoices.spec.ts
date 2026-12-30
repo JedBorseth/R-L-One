@@ -131,8 +131,11 @@ test("issues a batch, then marks it posted to QuickBooks", async ({ page }) => {
   await expect(confirm).toBeHidden({ timeout: 15_000 });
   for (const no of invoiceNos) await expect(rowOf(page, no)).toContainText("Posted");
 
-  // Posted documents have no next step, so they cannot be picked again.
-  await expect(page.getByLabel(`Select invoice ${invoiceNos[0]}`)).toBeDisabled();
+  // Posted documents have no next step: they can only be printed or emailed again.
+  await page.getByLabel(`Select invoice ${invoiceNos[0]}`).check();
+  await expect(bar.getByRole("button", { name: /Issue/ })).toBeDisabled();
+  await expect(bar.getByRole("button", { name: /Mark posted/ })).toBeDisabled();
+  await expect(bar.getByRole("button", { name: "Email" })).toBeEnabled();
 });
 
 test("the status tabs filter the register", async ({ page }) => {

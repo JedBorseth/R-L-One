@@ -17,6 +17,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import type { StoredFile } from "../files/FileStorage.ts";
 import { callerVia } from "../history/session.ts";
 import { AttachmentStore } from "./AttachmentStore.ts";
 
@@ -74,13 +75,13 @@ const upload = Effect.fn("AttachmentRoutes.upload")(function* (
   );
 });
 
-/** Sends file `id`: in place when it is a PDF or picture the browser may show, else saved. */
-const download = Effect.fn("AttachmentRoutes.download")(function* (id: number, url: URL) {
-  const store = yield* AttachmentStore;
-  const opened = yield* store.open(id).pipe(Effect.result);
-  if (opened._tag === "Failure") return refuse(opened.failure);
-  const { file, content } = opened.success;
-  const inline = attachmentPreview(file.contentType) !== null && !url.searchParams.has("download");
+/** `file` as an answer: shown in place when it is a PDF or picture, unless `save`, else saved. */
+export const fileResponse = (
+  file: { readonly fileName: string; readonly contentType: string },
+  content: StoredFile,
+  options: { readonly save: boolean; readonly cacheControl: string },
+) => {
+  const inline = attachmentPreview(file.contentType) !== null && !options.save;
   return HttpServerResponse.raw(content.body, {
     status: 200,
     contentType: inline ? file.contentType : "application/octet-stream",
@@ -90,9 +91,21 @@ const download = Effect.fn("AttachmentRoutes.download")(function* (id: number, u
       // The type is decided here, never guessed from the bytes; and a file can't run script.
       "x-content-type-options": "nosniff",
       "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'",
-      // A file's content never changes, but who may see it can.
-      "cache-control": "private, no-cache",
+      "cache-control": options.cacheControl,
     },
+  });
+};
+
+/** Sends file `id`: in place when it is a PDF or picture the browser may show, else saved. */
+const download = Effect.fn("AttachmentRoutes.download")(function* (id: number, url: URL) {
+  const store = yield* AttachmentStore;
+  const opened = yield* store.open(id).pipe(Effect.result);
+  if (opened._tag === "Failure") return refuse(opened.failure);
+  const { file, content } = opened.success;
+  return fileResponse(file, content, {
+    save: url.searchParams.has("download"),
+    // A file's content never changes, but who may see it can.
+    cacheControl: "private, no-cache",
   });
 });
 

@@ -1283,7 +1283,8 @@
         "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/invoices.spec.ts", "apps/e2e/tests/invoice-corrections.spec.ts",
+        "apps/e2e/tests/invoices.spec.ts",
+        "apps/e2e/tests/invoice-corrections.spec.ts",
         "apps/e2e/tests/invoicing-parity.spec.ts",
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
@@ -1889,7 +1890,9 @@
         "getOrderJobSheet",
         "recordCustomerTold",
         "recordOrderPayment",
-        "removeOrderPayment"
+        "removeOrderPayment",
+        "getDocumentEmailing",
+        "emailOrderAcknowledgement"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -2134,7 +2137,9 @@
         "issueInvoices",
         "invoiceRegister",
         "getCompanySettings",
-        "updateCompanySettings"
+        "updateCompanySettings",
+        "getDocumentEmailing",
+        "emailInvoices"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -2142,16 +2147,15 @@
         "apps/web/src/routes/_staff/invoices/print.tsx",
         "apps/web/src/routes/_staff/setup/company.tsx"
       ],
-      "gaps": [
-        "Printing does not email invoices to customers with `emailInvoices` set: staff will send them with a button, never automatically (decided 2026-12-30, owner delegated the choice), not built yet."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/invoice-print.spec.ts",
         "apps/e2e/tests/invoicing-parity.spec.ts",
         "apps/e2e/tests/despatch-corrections.spec.ts",
-        "apps/e2e/tests/invoice-reprint-by-customer.spec.ts"
+        "apps/e2e/tests/invoice-reprint-by-customer.spec.ts",
+        "apps/e2e/tests/document-emails.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of the old system and the Excel dockets. Printing does not issue: accounting issues invoices as their own step (docs/departures.md). The invoices print as one PDF made in the browser, each from a new page, fitted by the customer-document page rule (docs/departures.md, \"Customer documents are PDFs that fit their pages\")."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of the old system and the Excel dockets. Invoices picked in the register are emailed one email for each customer, each looked over and sent by a person. Printing does not issue: accounting issues invoices as their own step (docs/departures.md). The invoices print as one PDF made in the browser, each from a new page, fitted by the customer-document page rule (docs/departures.md, \"Customer documents are PDFs that fit their pages\")."
     },
     "PCKm012": {
       "area": "finance",
@@ -2162,11 +2166,11 @@
         "getInvoice",
         "issueInvoices",
         "invoiceSummary",
-        "invoiceRegister"
+        "invoiceRegister",
+        "getDocumentEmailing",
+        "emailInvoices"
       ],
-      "gaps": [
-        "Issuing invoices does not email them to customers with `emailInvoices` set: staff will send them with a button, never automatically (decided 2026-12-30, owner delegated the choice), not built yet. They print from the browser, one or a batch, with each shipment's signed BOL after its invoice in one PDF when there is one."
-      ],
+      "gaps": [],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
         "apps/web/src/routes/_staff/invoices/$invoiceNo_.print.tsx",
@@ -2178,9 +2182,10 @@
         "apps/e2e/tests/customer-setup.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/despatch-corrections.spec.ts",
-        "apps/e2e/tests/order-desk.spec.ts"
+        "apps/e2e/tests/order-desk.spec.ts",
+        "apps/e2e/tests/document-emails.spec.ts"
       ],
-      "notes": "Issuing gives each line with no tax code the delivery address's, its province's or the customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/departures.md, \"Invoices need a tax code\"). The printed invoice leaves a blank gap above a line marked `spaceBefore`: a new invoice marks its first charge after goods, and staff move, add or remove gaps with Edit while it is pending (updatePendingInvoice; docs/departures.md, \"Gaps between invoice lines\"). It also refuses an invoice held for a price dispute, or billing an order that is, and one without the PO its customer requires unless a reason is given (docs/departures.md, \"Price disputes hold the invoice\" and \"An invoice without a required PO needs a reason\"). A customer can be set to need the signed BOL: its shipment invoices can't be issued until the BOL has a proof of delivery (docs/departures.md, \"An invoice can wait for the signed BOL\")."
+      "notes": "Issuing gives each line with no tax code the delivery address's, its province's or the customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/departures.md, \"Invoices need a tax code\"). The printed invoice leaves a blank gap above a line marked `spaceBefore`: a new invoice marks its first charge after goods, and staff move, add or remove gaps with Edit while it is pending (updatePendingInvoice; docs/departures.md, \"Gaps between invoice lines\"). It also refuses an invoice held for a price dispute, or billing an order that is, and one without the PO its customer requires unless a reason is given (docs/departures.md, \"Price disputes hold the invoice\" and \"An invoice without a required PO needs a reason\"). A customer can be set to need the signed BOL: its shipment invoices can't be issued until the BOL has a proof of delivery (docs/departures.md, \"An invoice can wait for the signed BOL\"). Issuing never emails an invoice: staff email each from its page, with the shipment's signed BOL in the same PDF where the customer requires it (docs/departures.md, \"Staff email invoices, acknowledgements, POs and pickup notices\")."
     },
     "PCKt007": {
       "area": "finance",
@@ -2396,7 +2401,9 @@
         "recordPurchaseOrderSent",
         "unlockPurchaseOrder",
         "inkToOrder",
-        "raiseInkOrder"
+        "raiseInkOrder",
+        "getDocumentEmailing",
+        "emailPurchaseOrders"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
@@ -2405,7 +2412,6 @@
         "apps/web/src/routes/_staff/stock/ink-to-order.tsx"
       ],
       "gaps": [
-        "RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent.",
         "A sundry PO line entered by hand is free text only, where the old system's order type also offers Stocked Parts: a stocked item other than ink, a kit part or a bought-in product (tape, pallets) cannot be picked, so receiving it adds no stock.",
         "A sundry PO raised by hand names a sales order but not a job: the old Manual Order box is unchecked and is read as either, and RL One numbers jobs apart from orders; whether a sundry PO should name a job is a question for the owner."
       ],
@@ -2416,7 +2422,8 @@
         "apps/e2e/tests/purchasing-gaps.spec.ts",
         "apps/e2e/tests/po-documents.spec.ts",
         "apps/e2e/tests/ink.spec.ts",
-        "apps/e2e/tests/queues.spec.ts"
+        "apps/e2e/tests/queues.spec.ts",
+        "apps/e2e/tests/document-emails.spec.ts"
       ],
       "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (category Outwork, numbered from the one purchase series) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step. Ink to order (docs/ink.md) proposes inks short for open jobs and stock ink below its minimum by supplier, and raises a sundry PO at the supplier's price on file (amounts changed up or down, inks added to top up, one PO per supplier; an ink with no supplier takes the one it is ordered from); a sundry line for a stocked part now takes the price on file. A sundry PO names the sales order it is bought for on its header (the old Manual Order box), checked to exist and a reference only: no job cost, and no job on a sundry line entered on screen (docs/departures.md, \"Sundry and stocked-product purchase orders\"). The order date is entered as the PO is raised (today unless changed), as on the old header; it is not changed afterwards."
     },
@@ -2822,15 +2829,15 @@
         "getOrderAcknowledgement",
         "markOrderAcknowledgementSent",
         "listOrderAcknowledgements",
-        "markOrderAcknowledgementsSent"
+        "markOrderAcknowledgementsSent",
+        "getDocumentEmailing",
+        "emailOrderAcknowledgement"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/$orderNo_.acknowledgement.tsx",
         "apps/web/src/routes/_staff/orders/acknowledgements.tsx"
       ],
-      "gaps": [
-        "The acknowledgement is not emailed from RL One (PCKz002, never used at RL); staff print or download its PDF, or copy its text into an email, and mark it sent."
-      ],
+      "gaps": [],
       "notes": "Built as rl-erp's order acknowledgement (CONTRACT-10 round 22, the owner's request): bill-to and ship-to, customer PO or a request for it, our quote, ship date, terms F.O.B. our plant, lines and one-time charges with prices, total with taxes extra, the over/under %, and Mark sent. The batch run (Orders › Print acknowledgements, /orders/acknowledgements) prints up to 100 orders by order number or order date range, optionally only those not sent or changed since, and marks them all sent.",
       "e2e": [
         "apps/e2e/tests/order-acknowledgement.spec.ts",
@@ -2843,7 +2850,9 @@
       "rpcs": [
         "listPurchaseOrdersToPrint",
         "listBoardOrdersToPrint",
-        "markPurchaseOrdersPrinted"
+        "markPurchaseOrdersPrinted",
+        "getDocumentEmailing",
+        "emailPurchaseOrders"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/board-orders.tsx",
@@ -2852,12 +2861,11 @@
       "e2e": [
         "apps/e2e/tests/po-documents.spec.ts",
         "apps/e2e/tests/print-board-orders.spec.ts",
-        "apps/e2e/tests/board-po-item-code.spec.ts"
+        "apps/e2e/tests/board-po-item-code.spec.ts",
+        "apps/e2e/tests/document-emails.spec.ts"
       ],
-      "gaps": [
-        "RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF."
-      ],
-      "notes": "Purchasing › Print board orders lists the open board POs not yet printed or sent on two tabs, Stock board and Job orders (Trello card 67), with a dashboard panel counting each; one PO or the whole tab prints in one run (filtered by supplier and order date), one order to a page; \"Mark printed\" records them as printed, which locks them (PCKs016). The PO shows board sizes in inches only and the MSF ordered (Trello card 68)."
+      "gaps": [],
+      "notes": "Purchasing › Print board orders lists the open board POs not yet printed or sent on two tabs, Stock board and Job orders (Trello card 67), with a dashboard panel counting each; one PO or the whole tab prints in one run (filtered by supplier and order date), one order to a page; \"Mark printed\" records them as printed, which locks them (PCKs016). A run is emailed one email for each supplier, each looked over and sent by a person. The PO shows board sizes in inches only and the MSF ordered (Trello card 68)."
     },
     "PCKp045": {
       "area": "purchasing",
@@ -2867,23 +2875,25 @@
         "getPurchaseOrder",
         "listBoardOrdersToPrint",
         "markPurchaseOrdersPrinted",
-        "listPurchaseOrdersNotSent"
+        "listPurchaseOrdersNotSent",
+        "getDocumentEmailing",
+        "emailPurchaseOrders"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/print.tsx",
         "apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx",
         "apps/web/src/routes/_staff/purchasing/board-orders.tsx",
-        "apps/web/src/routes/_staff/to-order/not-sent.tsx"
+        "apps/web/src/routes/_staff/to-order/not-sent.tsx",
+        "apps/web/src/routes/_staff/purchasing/index.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/po-documents.spec.ts",
         "apps/e2e/tests/print-board-orders.spec.ts",
         "apps/e2e/tests/board-po-item-code.spec.ts",
-        "apps/e2e/tests/to-order.spec.ts"
+        "apps/e2e/tests/to-order.spec.ts",
+        "apps/e2e/tests/document-emails.spec.ts"
       ],
-      "gaps": [
-        "RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF."
-      ],
+      "gaps": [],
       "notes": "The same screen as PCKp005: ticking orders narrows the batch to those POs, printed again whether or not they were printed before."
     },
     "PCKp023": {
@@ -2897,7 +2907,9 @@
         "updateSupplierRequest",
         "recordSupplierRequestSent",
         "recordSupplierRequestReply",
-        "cancelSupplierRequest"
+        "cancelSupplierRequest",
+        "getDocumentEmailing",
+        "emailSupplierRequest"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/supplier-requests/index.tsx",
@@ -2905,13 +2917,13 @@
       ],
       "e2e": [
         "apps/e2e/tests/po-documents.spec.ts",
-        "apps/e2e/tests/quote-requests.spec.ts"
+        "apps/e2e/tests/quote-requests.spec.ts",
+        "apps/e2e/tests/document-emails.spec.ts"
       ],
       "gaps": [
-        "RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent.",
         "An item's page does not list the supplier quote requests that ask for it; they are found with the Item no. filter on the request list."
       ],
-      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply. The request list filters by item number: it finds the open requests that ask for the item, wherever it is on a kit list (replied and cancelled ones with the tick). The Quoting role can ask too, for one of its quotes, and \"Use these prices\" puts a board price from the reply on the quote or the board list."
+      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is emailed from orders@ by a person, printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply. The request list filters by item number: it finds the open requests that ask for the item, wherever it is on a kit list (replied and cancelled ones with the tick). The Quoting role can ask too, for one of its quotes, and \"Use these prices\" puts a board price from the reply on the quote or the board list."
     },
     "PCKp007": {
       "area": "production",
@@ -3386,12 +3398,18 @@
     "PCKp051": {
       "area": "reports",
       "plan": "phase-1",
-      "rpcs": ["salesByRep", "getCommissionSettings", "setCommissionSettings"],
+      "rpcs": [
+        "salesByRep",
+        "getCommissionSettings",
+        "setCommissionSettings"
+      ],
       "screens": [
         "apps/web/src/routes/_staff/reports/sales-by-rep.tsx",
         "apps/web/src/routes/_staff/setup/sequences.tsx"
       ],
-      "e2e": ["apps/e2e/tests/finance.spec.ts"],
+      "e2e": [
+        "apps/e2e/tests/finance.spec.ts"
+      ],
       "notes": "Moved to phase-1 on 2026-12-30 (owner delegated the choice; the go-live questionnaire R1 had left it out). Sales and the commission base by the rep each invoice was issued under, over any dates; no cost or margin (docs/departures.md, \"Sales by rep and the commission base\")."
     },
     "PCKp062": {
@@ -3666,7 +3684,9 @@
         "getTripSheet",
         "markQuickStopDone",
         "createDespatch",
-        "emailProofOfDelivery"
+        "emailProofOfDelivery",
+        "getDocumentEmailing",
+        "emailPickupReady"
       ],
       "screens": [
         "apps/web/src/routes/_staff/trips/index.tsx",
@@ -3866,7 +3886,9 @@
         "priceIncreaseLetters",
         "listIncreaseOrderLines",
         "raiseOrderLinePrices",
-        "keepOrderLinePrices"
+        "keepOrderLinePrices",
+        "getDocumentEmailing",
+        "emailPriceIncreaseLetter"
       ],
       "screens": [
         "apps/web/src/routes/_staff/price-increases/index.tsx",
@@ -3880,7 +3902,7 @@
       "gaps": [
         "The customer list on a price increase does not show when each customer's prices were last updated (the old Last Updated column), so who is due an increase has to be looked up in the past increases one by one."
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A customer increase is drafted, approved and takes effect on its effective date, by the day goods ship: open orders entered before it are listed to raise or keep, and a despatch on or after it bills the new price (docs/departures.md, \"Price increases apply by ship date\"); a printable letter per customer lists their prices before and after; open order lines can be rolled back to the old price as an exception, recorded on the line (go-live questionnaire Q7, 2026-12-14). An increase changes the prices of approved and live spec versions in place and raises no new version, on the owner's word (go-live questionnaire Q1 and Q5, 2026-12-14; docs/departures.md). A customer increase can be recorded only (`recordOnly`), for one the prices already include such as an increase from before RL One: it changes no price and sends no letter, but counts in the increases since a quote or an item's last order. Single items and board grades can be left out of a customer increase."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A customer increase is drafted, approved and takes effect on its effective date, by the day goods ship: open orders entered before it are listed to raise or keep, and a despatch on or after it bills the new price (docs/departures.md, \"Price increases apply by ship date\"); a letter per customer, printed or emailed by a person, lists their prices before and after; open order lines can be rolled back to the old price as an exception, recorded on the line (go-live questionnaire Q7, 2026-12-14). An increase changes the prices of approved and live spec versions in place and raises no new version, on the owner's word (go-live questionnaire Q1 and Q5, 2026-12-14; docs/departures.md). A customer increase can be recorded only (`recordOnly`), for one the prices already include such as an increase from before RL One: it changes no price and sends no letter, but counts in the increases since a quote or an item's last order. Single items and board grades can be left out of a customer increase."
     },
     "PCKs004": {
       "area": "estimating",
@@ -4316,7 +4338,8 @@
         "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/finance.spec.ts", "apps/e2e/tests/invoice-corrections.spec.ts"
+        "apps/e2e/tests/finance.spec.ts",
+        "apps/e2e/tests/invoice-corrections.spec.ts"
       ],
       "notes": "Issued, not posted invoices only, with a reason; each changed value is kept. Also amends a line's quantity, which the old system only shows, and its income account, and can take the account's address, terms and tax number as they are now (docs/departures.md). Posted invoices are corrected by credit note."
     },

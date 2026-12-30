@@ -191,6 +191,32 @@ describe("Mailer", () => {
     }),
   );
 
+  it.effect("copies and replies to the sender, and on staging copies only staff", () =>
+    Effect.gen(function* () {
+      const ms = microsoft();
+      const production = yield* ms.mailer(true);
+      const staging = yield* ms.mailer(false);
+      const address = (value: string) => [{ emailAddress: { address: value } }];
+      yield* production.send({
+        ...message(["zz.buyer@example.com"]),
+        cc: ["zz.rep@rlpackaging.ca"],
+        replyTo: "zz.rep@rlpackaging.ca",
+      });
+      expect(JSON.parse(ms.sends()[0]!.body).message).toMatchObject({
+        toRecipients: address("zz.buyer@example.com"),
+        ccRecipients: address("zz.rep@rlpackaging.ca"),
+        replyTo: address("zz.rep@rlpackaging.ca"),
+      });
+
+      const held = yield* staging.send({
+        ...message(["zz.staff@rlpackaging.ca"]),
+        cc: ["zz.outside@example.com"],
+      });
+      expect(held.withheld).toEqual(["zz.outside@example.com"]);
+      expect(JSON.parse(ms.sends()[1]!.body).message).not.toHaveProperty("ccRecipients");
+    }),
+  );
+
   it.effect("fails with Microsoft's reason when it refuses", () =>
     Effect.gen(function* () {
       const ms = microsoft(

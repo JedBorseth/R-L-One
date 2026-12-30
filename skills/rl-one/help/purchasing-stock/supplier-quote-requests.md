@@ -9,8 +9,8 @@ roles: [purchasing, manager, admin, estimating]
 
 Ask a supplier to price an item (bought-in work, a product) at up to eight quantities, or a
 list of up to twenty items on one request (a kit: a box, its inserts, its tape), each at its
-own quantities. RL One sends no email: print the request, save it as PDF, or copy the text into
-an email.
+own quantities. Email it from RL One, or print it, save it as PDF, or copy the text into an email
+of your own.
 
 ## Where
 
@@ -29,9 +29,13 @@ Manager, Admin). Entering or seeing the prices that come back needs `costs.view`
    or description and its quantities. **Remove** takes an item off.
 5. Optional **Reply by** and **Notes for the supplier**.
 6. Click **Make request**. Open it from the list.
-7. **Print** it, or **Copy text** and paste it into an email. Both list every item, numbered,
-   with its quantities.
-8. Click **Mark as sent** and say **How** it went and to whom.
+7. Click **Email supplier**. **To** has the supplier's contact marked **Gets quote requests**
+   ([contacts](supplier-contacts-and-addresses.md)), else the supplier's PO email, else its own.
+   Check the message, which lists every item with its quantities, and click **Send email**. It
+   goes from orders@rlpackaging.ca, you get a copy, and replies come to you. Once it has gone the
+   request is marked sent.
+8. Or send it yourself: **Print** it, or **Copy text** and paste it into an email, then click
+   **Mark as sent** and say **How** it went and to whom.
 9. When the supplier replies, enter the price for each quantity (grouped by item on a list of
    items), **Replied on** and a **Note**, and click **Save reply**. A price
    that can't be read stops the save and says which one. Leave a price blank if they

@@ -34,7 +34,7 @@ set in the print dialog (see [Customer's copy](../estimating/quote-customers-cop
 [Print pallet labels](../production/pallet-labels.md),
 [Production tags](../production/production-tags.md),
 [Print or send a purchase order](../purchasing-stock/send-a-purchase-order.md),
-[Print price increase letters](../sales/price-increase-letters.md) and [Reports](reports.md)).
+[Price increase letters](../sales/price-increase-letters.md) and [Reports](reports.md)).
 
 To print a batch (several job sheets, the day's invoices, POs), use the area's print screen
 (for example Purchasing → Print board orders), tick what you want and print once.

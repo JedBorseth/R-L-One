@@ -5,6 +5,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ClipboardCopyIcon, Loader2Icon, PackageCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
+import { useMayEmail } from "@/components/email/email-access";
+import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,6 +23,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatPlace, qty } from "@/lib/format";
 import { despatchKey, setReadyForPickupAtom } from "@/rpc/despatch";
+import { documentEmailKeys, emailPickupReadyMutation } from "@/rpc/document-emails";
 import { companySettingsAtom } from "@/rpc/invoices";
 
 /** What to tell the customer, to paste into an email or a text, or read out. */
@@ -48,15 +52,31 @@ export const pickupMessage = (d: DespatchDetail, company: CompanySettings | null
 
 /**
  * A customer pickup packed and waiting (docs/transport.md, "Ready for pickup"). Marking it tells
- * the staff who look after the customer; the customer is told by a person, with the message
- * here to copy. RL One emails customers nothing about a pickup.
+ * the staff who look after the customer; the customer is told by a person, who emails the
+ * message here from orders@ or copies it. RL One never emails it by itself.
  */
 export function ReadyForPickup({ despatch: d }: { readonly despatch: DespatchDetail }) {
+  if (d.status !== "confirmed" || d.deliveryMethod !== "pickup") return null;
+  return d.delivery === null ? <Waiting despatch={d} /> : <PastEmails despatchNo={d.despatchNo} />;
+}
+
+/** Who was told it was ready, once it has been picked up. Hidden when nobody was emailed. */
+function PastEmails({ despatchNo }: { readonly despatchNo: number }) {
+  const emails = useDocumentEmails("pickup", despatchNo);
+  return emails.length === 0 ? null : (
+    <section aria-label="Pickup emails">
+      <EmailLog emails={emails} />
+    </section>
+  );
+}
+
+function Waiting({ despatch: d }: { readonly despatch: DespatchDetail }) {
   const { canCall, can } = useAccess();
   const setReady = useAtomSet(setReadyForPickupAtom, { mode: "promiseExit" });
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  if (d.status !== "confirmed" || d.deliveryMethod !== "pickup" || d.delivery !== null) return null;
+  const mayEmail = useMayEmail("pickup");
+  const emails = useDocumentEmails("pickup", d.despatchNo);
   const mayMark = canCall("setReadyForPickup");
   const ready = d.readyForPickupAt;
   if (ready === null && !mayMark) return null;
@@ -110,36 +130,82 @@ export function ReadyForPickup({ despatch: d }: { readonly despatch: DespatchDet
           </>
         )}
       </div>
-      <Dialog open={open} onOpenChange={setOpen}>
-        {open && <PickupMessage despatch={d} />}
-      </Dialog>
+      {emails.length > 0 && (
+        <div className="basis-full">
+          <EmailLog emails={emails} />
+        </div>
+      )}
+      {mayEmail ? (
+        open && <EmailPickup despatch={d} onClose={() => setOpen(false)} />
+      ) : (
+        <Dialog open={open} onOpenChange={setOpen}>
+          {open && <PickupMessage despatch={d} />}
+        </Dialog>
+      )}
     </section>
   );
 }
 
-function PickupMessage({ despatch: d }: { readonly despatch: DespatchDetail }) {
-  const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
-  // Until it is typed over, it follows the company's details as they load.
-  const [typed, setTyped] = useState<string | null>(null);
-  const message = typed ?? pickupMessage(d, company);
+/** Who to ask for at the customer, and the phone number, to tell them another way. */
+const pickupContact = (d: DespatchDetail): string => {
   const contact = [
     d.deliveryAddress?.contactName,
     d.proofEmailing.recipient,
     d.deliveryAddress?.phone || d.invoiceAddress.phone,
   ].filter(Boolean);
+  return contact.length > 0
+    ? `Contact: ${contact.join(" · ")}`
+    : "No contact on the delivery address or the order.";
+};
+
+/** Email the customer that it is ready, or copy the message to tell them another way. */
+function EmailPickup({
+  despatch: d,
+  onClose,
+}: {
+  readonly despatch: DespatchDetail;
+  readonly onClose: () => void;
+}) {
+  const send = useAtomSet(emailPickupReadyMutation, { mode: "promiseExit" });
+  const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
+  return (
+    <DocumentEmailDialog
+      open
+      onOpenChange={(next) => !next && onClose()}
+      title={`Tell ${d.customerName} it is ready`}
+      description="Nothing goes until you press Send email. Or copy the message for a text, or phone them."
+      document="pickup"
+      numbers={[d.despatchNo]}
+      name={`the pickup notice for BOL ${d.despatchNo}`}
+      subject={`Ready for pickup: BOL ${d.despatchNo}`}
+      body={pickupMessage(d, company)}
+      options={<p className="text-sm">{pickupContact(d)}</p>}
+      copyable
+      send={({ recipients, subject, body }) =>
+        send({
+          payload: { despatchNo: d.despatchNo, recipients, subject, body },
+          reactivityKeys: documentEmailKeys("pickup", [d.despatchNo]),
+        })
+      }
+    />
+  );
+}
+
+/** The message alone, for staff who can't email the customer. */
+function PickupMessage({ despatch: d }: { readonly despatch: DespatchDetail }) {
+  const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
+  // Until it is typed over, it follows the company's details as they load.
+  const [typed, setTyped] = useState<string | null>(null);
+  const message = typed ?? pickupMessage(d, company);
   return (
     <DialogContent className="sm:max-w-lg" dirty={typed !== null}>
       <DialogHeader>
         <DialogTitle>Tell {d.customerName} it is ready</DialogTitle>
         <DialogDescription>
-          RL One does not email the customer about pickups. Copy this and send it, or phone them.
+          Your role can't email the customer from here. Copy this and send it, or phone them.
         </DialogDescription>
       </DialogHeader>
-      <p className="text-sm">
-        {contact.length > 0
-          ? `Contact: ${contact.join(" · ")}`
-          : "No contact on the delivery address or the order."}
-      </p>
+      <p className="text-sm">{pickupContact(d)}</p>
       <div className="grid gap-2">
         <Label htmlFor="pickup-message">Message</Label>
         <Textarea

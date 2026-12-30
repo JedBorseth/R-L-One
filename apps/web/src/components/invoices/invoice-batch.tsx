@@ -5,10 +5,11 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { BookCheckIcon, Loader2Icon, PrinterIcon, SendIcon, XIcon } from "lucide-react";
+import { BookCheckIcon, Loader2Icon, MailIcon, PrinterIcon, SendIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { useMayEmail } from "@/components/email/email-access";
 import { downloadInvoiceExport } from "@/components/finance/invoice-export";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -32,6 +33,7 @@ import {
   periodLabel,
 } from "@/rpc/finance";
 import { invoicesKey, issueInvoicesMutation, markInvoicesPostedMutation } from "@/rpc/invoices";
+import { EmailInvoiceBatch, isEmailable } from "./email-invoice";
 import { isHeld } from "./invoice-checks";
 import { BatchDeliveryWarning } from "./invoice-delivery-warning";
 import { formatBatchValue } from "./invoice-table";
@@ -61,7 +63,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /**
  * A floating bar for the selected rows (Linear-style), with the two hand-off steps
- * accounting takes: issue, then mark posted to QuickBooks. Each asks first.
+ * accounting takes: issue, then mark posted to QuickBooks. Each asks first. Those issued can be
+ * emailed too, one email for each customer.
  */
 export function InvoiceBatchBar({
   selected,
@@ -71,9 +74,12 @@ export function InvoiceBatchBar({
   readonly onDone: () => void;
 }) {
   const [action, setAction] = useState<Action | null>(null);
+  const [emailing, setEmailing] = useState(false);
+  const mayEmail = useMayEmail("invoice");
   const { canCall } = useAccess();
   const toIssue = selected.filter((r) => r.status === "pending");
   const toPost = selected.filter((r) => r.status === "issued");
+  const toEmail = selected.filter(isEmailable);
   if (selected.length === 0) return null;
 
   return (
@@ -118,6 +124,20 @@ export function InvoiceBatchBar({
             )}
           </Button>
         )}
+        {mayEmail && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={toEmail.length === 0}
+            onClick={() => setEmailing(true)}
+          >
+            <MailIcon />
+            Email
+            {toEmail.length > 0 && toEmail.length !== selected.length && (
+              <span className="text-muted-foreground tabular">({toEmail.length})</span>
+            )}
+          </Button>
+        )}
         <Button size="sm" variant="ghost" asChild>
           <Link to="/invoices/print" search={{ nos: selected.map((r) => r.invoiceNo).join(",") }}>
             <PrinterIcon />
@@ -141,6 +161,15 @@ export function InvoiceBatchBar({
         onClose={() => setAction(null)}
         onDone={onDone}
       />
+      {emailing && (
+        <EmailInvoiceBatch
+          invoices={toEmail}
+          onClose={(finished) => {
+            setEmailing(false);
+            if (finished) onDone();
+          }}
+        />
+      )}
     </>
   );
 }

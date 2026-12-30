@@ -188,4 +188,13 @@ test("holds an invoice for the signed BOL, then prints the two as one PDF", asyn
   const batch = await downloadPdf(page);
   expect(batch.pages.at(-2)).toContain(`Invoice ${invoiceNo}`);
   expect(batch.pages.at(-1)).toContain(`Invoice ${other.invoiceNo}`);
+
+  // Emailed, the two always go together to this customer.
+  await page.goto(`/invoices/${invoiceNo}`);
+  await page.getByRole("button", { name: "Email invoice" }).click();
+  const email = page.getByRole("dialog", { name: `Email invoice ${invoiceNo}` });
+  const withBol = email.getByRole("checkbox", { name: /^With signed BOL/ });
+  await expect(withBol).toBeChecked();
+  await expect(withBol).toBeDisabled();
+  await expect(email).toContainText(`Invoice ${invoiceNo} with signed BOL.pdf`);
 });

@@ -60,7 +60,10 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     `),
   },
   contacts: {
-    open: fields("id customer_code exclude_from_mailshots"),
+    open: fields(`
+      id customer_code exclude_from_mailshots gets_invoices gets_acknowledgements
+      gets_pickup_notices gets_price_letters
+    `),
     contact: fields("surname forename salutation job_title phone mobile email notes position fax"),
   },
   credit_overrides: {
@@ -103,7 +106,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     contact: fields("address_lines postcode phone city region country latitude longitude"),
   },
   supplier_contacts: {
-    open: fields("id supplier_code is_main is_remittance"),
+    open: fields("id supplier_code is_main is_remittance gets_purchase_orders gets_quote_requests"),
     contact: fields(`
       surname forename salutation job_title phone mobile email notes fax contact_code
     `),

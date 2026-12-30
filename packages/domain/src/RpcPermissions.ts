@@ -877,6 +877,17 @@ export const RPC_PERMISSIONS = {
   // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
   emailProofOfDelivery: "despatch.edit",
+  // Documents staff email (docs/email.md). The handlers also need the sender to see what the
+  // document prints (EMAILED_DOCUMENT_SIGHT) and the reader to open the record
+  // (EMAILED_DOCUMENT_PERMISSIONS). The order desk tells customers a pickup is ready too.
+  getDocumentEmailing: "signedIn",
+  emailInvoices: "invoicing.edit",
+  emailOrderAcknowledgement: "orders.edit",
+  emailPurchaseOrders: "purchasing.edit",
+  emailPickupReady: ["despatch.edit", "orders.edit"],
+  emailSupplierRequest: ["purchasing.edit", "estimating.edit"],
+  // Whoever quotes the customer tells them, as with a quote.
+  emailPriceIncreaseLetter: ["prices.edit", "estimating.edit"],
   getProofOfDelivery: "despatch.view",
   getPastReceipt: "despatch.view",
   listDespatchHistory: "despatch.view",

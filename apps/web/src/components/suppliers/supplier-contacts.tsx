@@ -49,6 +49,8 @@ const ContactForm = Schema.Struct({
   notes: Schema.String,
   isMain: Schema.Boolean,
   isRemittance: Schema.Boolean,
+  getsPurchaseOrders: Schema.Boolean,
+  getsQuoteRequests: Schema.Boolean,
 });
 type ContactForm = typeof ContactForm.Type;
 
@@ -246,20 +248,29 @@ function ContactFields({
     notes: contact?.notes ?? "",
     isMain: contact?.isMain ?? startAsMain,
     isRemittance: contact?.isRemittance ?? false,
+    getsPurchaseOrders: contact?.getsPurchaseOrders ?? false,
+    getsQuoteRequests: contact?.getsQuoteRequests ?? false,
   };
   const form = useAppForm({
     defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(ContactForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
-      const { isMain, isRemittance, ...text } = value;
+      const { isMain, isRemittance, getsPurchaseOrders, getsQuoteRequests, ...text } = value;
       const trimmed = Object.fromEntries(
         Object.entries(text).map(([k, v]) => [k, v.trim()] as const),
       );
       const reactivityKeys = [supplierKey(supplierCode)];
       const exit: Exit.Exit<SupplierContact, unknown> = contact
         ? await updateContact({
-            payload: decodeUpdate({ ...trimmed, isMain, isRemittance, id: contact.id }),
+            payload: decodeUpdate({
+              ...trimmed,
+              isMain,
+              isRemittance,
+              getsPurchaseOrders,
+              getsQuoteRequests,
+              id: contact.id,
+            }),
             reactivityKeys,
           })
         : await createContact({
@@ -267,6 +278,8 @@ function ContactFields({
               ...Object.fromEntries(Object.entries(trimmed).filter(([, v]) => v !== "")),
               ...(isMain ? { isMain } : {}),
               ...(isRemittance ? { isRemittance } : {}),
+              ...(getsPurchaseOrders ? { getsPurchaseOrders } : {}),
+              ...(getsQuoteRequests ? { getsQuoteRequests } : {}),
               supplierCode,
             }),
             reactivityKeys,
@@ -327,6 +340,24 @@ function ContactFields({
         </form.AppField>
         <form.AppField name="notes">
           {(f) => <f.TextareaField label="Notes" rows={2} className="sm:col-span-2" />}
+        </form.AppField>
+        <form.AppField name="getsPurchaseOrders">
+          {(f) => (
+            <f.CheckboxField
+              label="Gets purchase orders"
+              description="Offered when a PO is emailed, in place of the supplier's own address."
+              className="sm:col-span-2"
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="getsQuoteRequests">
+          {(f) => (
+            <f.CheckboxField
+              label="Gets quote requests"
+              description="Offered when a request for prices is emailed."
+              className="sm:col-span-2"
+            />
+          )}
         </form.AppField>
         <form.AppField name="isMain">
           {(f) => (

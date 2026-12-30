@@ -57,7 +57,7 @@ Tasks:
 - [Set prices for a delivery address](deliver-to-prices.md)
 - [Run a customer price increase](run-a-customer-price-increase.md)
 - [Record a supplier increase](record-a-supplier-increase.md)
-- [Print price increase letters](price-increase-letters.md)
+- [Price increase letters](price-increase-letters.md)
 - [Roll an order back to the old price](roll-back-a-price-increase.md)
 - [Enter a sales order](enter-a-sales-order.md)
 - [How an order line is priced](how-a-line-is-priced.md)

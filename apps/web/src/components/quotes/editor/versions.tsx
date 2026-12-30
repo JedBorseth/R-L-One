@@ -153,7 +153,12 @@ function SendEntry({
           {s.sentByName ? ` · ${s.sentByName}` : ""}
         </span>
       </div>
-      {email && <p className="text-muted-foreground text-xs">Subject: {email.subject}</p>}
+      {email && (
+        <p className="text-muted-foreground text-xs">
+          Subject: {email.subject}
+          {email.cc.length > 0 && <> · Copy to {email.cc.join(", ")}</>}
+        </p>
+      )}
       {email?.detail && <p className="text-muted-foreground text-xs">{email.detail}</p>}
       {s.note && <p className="text-muted-foreground text-xs">{s.note}</p>}
       {s.prices.length > 0 && <p className="text-xs tabular-nums">{pricesLine(s.prices)}</p>}

@@ -2799,6 +2799,9 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(sent).toEqual([
         {
           to: ["zz.buyer@example.com"],
+          // Whoever sends it sees what went out, and gets the replies.
+          cc: ["zz-test@rlpackaging.ca"],
+          replyTo: "zz-test@rlpackaging.ca",
           subject: `Quote ${quote.reference}`,
           text: "ZZ quote text",
           attachments: [
@@ -2842,9 +2845,7 @@ layer(TestLayer)("quote RPCs", (it) => {
 
       // Who it was addressed to are customer emails.
       const blind = redactQuote(withRoles(["shopfloor"]), again.quote);
-      expect(blind.emails.every((e) => e.recipients.length === 0 && e.withheld.length === 0)).toBe(
-        true,
-      );
+      expect(blind.emails.flatMap((e) => [...e.recipients, ...e.cc, ...e.withheld])).toEqual([]);
 
       // A quote that can't be sent is refused before anything is emailed.
       yield* rpc.setQuoteStatus({

@@ -561,9 +561,10 @@ until it is credited. The warning never stops an invoice: accounts decide.
 
 A BOL the customer picks up has **Ready for pickup** (`setReadyForPickup`, `despatch.edit`) until
 its delivery is recorded. It records who marked it and when, and tells the same people as above and
-the watchers. RL One then shows a message to copy: the PO, the lines, the pallets and weight, the
-BOL number and RL's address. **RL One emails the customer nothing**: whether it should is the
-owner's to decide ([departures.md](departures.md), "Waiting on a decision"). Changing the BOL to
+the watchers. RL One then shows a message for the customer: the PO, the lines, the pallets and
+weight, the BOL number and RL's address. Marking it emails the customer nothing: someone presses
+**Send email** there (`emailPickupReady`, [email.md](email.md), "Documents staff email"), or copies
+it. Changing the BOL to
 another delivery method clears the mark.
 
 Code: `DriverService.recordWithoutTrip`, `apps/server/src/transport/DeliveryFollowUps.ts`,
@@ -595,6 +596,8 @@ the proof of delivery, from our trucks only"):
 - **Who it goes to.** The delivery address's contact email, else the order's contact: who placed
   it (**Ordered by**), else the contact on the item ordered (the spec's contact). With none, nothing is sent and the BOL says "Proof of delivery not emailed: no
   email address".
+- **Who gets the replies.** One sent from the BOL's button copies whoever pressed it, and the
+  replies come to them. One RL One sends by itself copies nobody and takes replies at orders@.
 - **What it says.** Subject "Delivered: your PO <PO> (BOL <no>)", or "Delivered: BOL <no>"
   with no PO. Plain text: delivered on MM/DD/YY at the time, received by whom, the lines and
   quantities, and RL Packaging's closing. No prices, costs, notes, staff names or photo.

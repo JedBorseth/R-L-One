@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ClipboardCopyIcon, MailWarningIcon, SendIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { ORDERS_MAILBOX } from "@/components/email/document-email-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { quotingSetupAtom } from "@/rpc/quote-workflow";
@@ -38,9 +40,6 @@ import {
   useSentHow,
 } from "./sent-how";
 import { quoteFileName, useCanPrintQuotes, useQuotingContext } from "./workflow/print-page";
-
-/** The one address RL One emails from (the server's rule; shown here only). */
-const ORDERS_MAILBOX = "orders@rlpackaging.ca";
 
 /**
  * Send the quote and record the send: how it went, who to, a note, and (kept by the server) the
@@ -146,6 +145,7 @@ function SendForm({
   const [notSent, setNotSent] = useState<QuoteEmail | null>(null);
   const [pending, setPending] = useState(false);
   const canPrint = useCanPrintQuotes();
+  const { user } = useAccess();
   const [pdfInput, setPdfInput] = useState<PdfInputState>("loading");
   const toId = useId();
   const noteId = useId();
@@ -299,8 +299,8 @@ function SendForm({
             autoComplete="off"
           />
           <p className="text-muted-foreground text-xs">
-            Email addresses, separated by commas. It goes from {ORDERS_MAILBOX}, and replies come
-            back there.
+            Email addresses, separated by commas. It goes from {ORDERS_MAILBOX}. You get a copy at{" "}
+            {user.email}, and replies come to you.
           </p>
         </div>
       ) : (

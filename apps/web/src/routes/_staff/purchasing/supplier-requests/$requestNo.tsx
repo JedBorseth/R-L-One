@@ -17,11 +17,16 @@ import {
   ClipboardCopyIcon,
   Loader2Icon,
   MailCheckIcon,
+  MailIcon,
   PencilIcon,
 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
+import { useMayEmail } from "@/components/email/email-access";
+import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
+import { signOff } from "@/components/email/sign-off";
 import { HistoryButton } from "@/components/history/history-sheet";
 import {
   AddressBlock,
@@ -66,6 +71,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate, formatNumber, todayIso } from "@/lib/format";
+import { documentEmailKeys, emailSupplierRequestMutation } from "@/rpc/document-emails";
 import { companySettingsAtom } from "@/rpc/invoices";
 import {
   cancelSupplierRequestAtom,
@@ -78,8 +84,8 @@ import {
 
 /**
  * One supplier quote request (OrderlineBOX `PCKp023`): the request as the supplier gets it,
- * ready to print, save as PDF or copy into an email; marking it sent; and the supplier's
- * prices once they reply. RL One sends no email itself.
+ * ready to email from orders@, print, save as PDF or copy into an email; marking it sent; and
+ * the supplier's prices once they reply.
  */
 export const Route = createFileRoute("/_staff/purchasing/supplier-requests/$requestNo")({
   component: SupplierRequestPage,
@@ -129,8 +135,8 @@ const itemsWithBreaks = (r: SupplierRequest) =>
 const itemName = (item: SupplierRequestItem) =>
   `${item.specNo ? `${item.specNo} ` : ""}${item.description}`;
 
-/** The request as plain text, to paste into an email: every item, each with its quantities. */
-const requestText = (r: SupplierRequest, company: CompanySettings | null) =>
+/** The request as plain text, for an email: every item, each with its quantities, then `end`. */
+const requestText = (r: SupplierRequest, end: string) =>
   [
     `Request for quotation ${r.requestNo}`,
     "",
@@ -150,7 +156,7 @@ const requestText = (r: SupplierRequest, company: CompanySettings | null) =>
     ...(r.replyBy ? ["", `Please reply by ${formatDate(r.replyBy)}.`] : []),
     ...(r.notes ? ["", r.notes] : []),
     "",
-    company?.name ?? "",
+    end,
   ].join("\n");
 
 function RequestView({ requestNo }: { readonly requestNo: number }) {
@@ -201,7 +207,7 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
                 variant="outline"
                 onClick={async () => {
                   try {
-                    await navigator.clipboard.writeText(requestText(request, company));
+                    await navigator.clipboard.writeText(requestText(request, company?.name ?? ""));
                     toast.success("Request copied: paste it into an email");
                   } catch {
                     toast.error("Couldn't copy: your browser blocked the clipboard");
@@ -211,6 +217,7 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
                 <ClipboardCopyIcon />
                 Copy text
               </Button>
+              {open && <EmailRequestButton request={request} company={company} />}
               {open && canCall("recordSupplierRequestSent") && (
                 <Button variant="outline" onClick={() => setDialog("sent")}>
                   <MailCheckIcon />
@@ -230,6 +237,7 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
       }
     >
       <RequestStatus request={request} onCancel={() => setDialog("cancel")} />
+      <RequestEmails requestNo={requestNo} />
       <SupplierDetails supplierCode={request.supplierCode}>
         {(supplier) => (
           <RequestDocument
@@ -254,6 +262,57 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
       {dialog === "use" && <UsePricesDialog request={request} onClose={close} />}
       {dialog === "cancel" && <CancelDialog request={request} onClose={close} />}
     </PrintShell>
+  );
+}
+
+/** Email the request to the supplier: the text itself, no PDF. Once it has gone it is sent. */
+function EmailRequestButton({
+  request,
+  company,
+}: {
+  readonly request: SupplierRequest;
+  readonly company: CompanySettings | null;
+}) {
+  const mayEmail = useMayEmail("supplier_request");
+  const { user } = useAccess();
+  const send = useAtomSet(emailSupplierRequestMutation, { mode: "promiseExit" });
+  const [open, setOpen] = useState(false);
+  if (!mayEmail) return null;
+  const { requestNo } = request;
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <MailIcon />
+        Email supplier
+      </Button>
+      <DocumentEmailDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Email quote request ${requestNo}`}
+        description={`To ${request.supplierName}. Look it over: nothing goes until you press Send email. Once it has gone the request is marked sent.`}
+        document="supplier_request"
+        numbers={[requestNo]}
+        name={`quote request ${requestNo}`}
+        subject={`Request for quotation ${requestNo}`}
+        body={`Hello,\n\n${requestText(request, signOff(user.name, company))}`}
+        send={({ recipients, subject, body }) =>
+          send({
+            payload: { requestNo, recipients, subject, body },
+            reactivityKeys: documentEmailKeys("supplier_request", [requestNo]),
+          })
+        }
+      />
+    </>
+  );
+}
+
+/** Who the request was emailed to. Hidden until someone has tried. */
+function RequestEmails({ requestNo }: { readonly requestNo: number }) {
+  const emails = useDocumentEmails("supplier_request", requestNo);
+  return emails.length === 0 ? null : (
+    <section aria-label="Request emails" className="print:hidden">
+      <EmailLog emails={emails} />
+    </section>
   );
 }
 

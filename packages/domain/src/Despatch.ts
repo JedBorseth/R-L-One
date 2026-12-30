@@ -966,8 +966,8 @@ export class DespatchRpcs extends RpcGroup.make(
   }),
   /**
    * A customer pickup is packed and waiting (or is not after all): the customer's rep, whoever
-   * entered the order and its watchers are told, so someone tells the customer. RL One does not
-   * email the customer itself.
+   * entered the order and its watchers are told, so someone tells the customer
+   * (`emailPickupReady`). RL One never emails the customer by itself.
    */
   Rpc.make("setReadyForPickup", {
     payload: { despatchNo: DespatchNo, ready: Schema.Boolean },
