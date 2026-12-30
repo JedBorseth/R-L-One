@@ -193,7 +193,7 @@ test("reaches an invoice older than the register's 12 months by its date", async
   const { code, invoiceNos } = await makeInvoices(page.request);
   const old = invoiceNos[0]!;
   await rpc(page.request, "issueInvoices", { invoiceNos: [old], invoiceDate: "2020-03-02" });
-  await rpc(page.request, "markInvoicesPosted", { invoiceNos: [old] });
+  await rpc(page.request, "markInvoicesPosted", { invoiceNos: [old], postingRef: "ZZ-OLD" });
 
   // The other one is dated today: the register has it and not the old one.
   await openRegister(page, code);

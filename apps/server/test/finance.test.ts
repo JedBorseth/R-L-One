@@ -594,6 +594,26 @@ layer(
     }),
   );
 
+  it.effect("posts an invoice dated before the first accounting year", () =>
+    withoutCalendar(
+      Effect.gen(function* () {
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        yield* finance.createAccountingYear(thisYear());
+        const { invoiceNo } = yield* invoices.createManualInvoice({
+          customerCode: yield* customer(),
+          lines: [{ description: "ZZ boxes", quantity: 1, price: 2 }],
+        });
+        yield* invoices.issueInvoices({ invoiceNos: [invoiceNo], invoiceDate: day("2020-03-02") });
+        const [posted] = yield* invoices.markInvoicesPosted({
+          invoiceNos: [invoiceNo],
+          postingRef: "ZZ",
+        });
+        expect(posted).toMatchObject({ status: "posted", invoiceDate: "2020-03-02" });
+      }),
+    ),
+  );
+
   // The words left out are company-wide, so this runs rolled back.
   it.effect(
     "adds up each rep's sales, leaving tooling and freight out of the commission base",
