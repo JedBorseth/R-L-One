@@ -51,6 +51,7 @@ import { CloseOutHandlers } from "./production/closeOutHandlers.ts";
 import { ProductionHandlers } from "./production/handlers.ts";
 import { ProductionPlanHandlers } from "./production/ProductionPlanRepo.ts";
 import { ProductionReportHandlers } from "./production/reportHandlers.ts";
+import { BoardSupplierRuleHandlers } from "./purchasing/BoardSupplierRules.ts";
 import { BoardDecisionHandlers } from "./purchasing/boardDecisionHandlers.ts";
 import { ExpectedDeliveryHandlers } from "./purchasing/expectedDeliveryHandlers.ts";
 import { PurchasingHandlers } from "./purchasing/handlers.ts";
@@ -147,6 +148,7 @@ const SeedHandlers = Layer.mergeAll(
   DeliveryBoardHandlers,
   ItemFlagHandlers,
   SheetSizeHandlers,
+  BoardSupplierRuleHandlers,
   ToolingHandlers,
   SummaryHandlers,
   StatusLinkHandlers,

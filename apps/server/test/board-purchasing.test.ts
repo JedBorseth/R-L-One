@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import {
   type BoardProposal,
+  BoardSupplierRuleRpcs,
   bandPrice,
   boardLineValue,
   boardOrderHints,
@@ -15,12 +16,18 @@ import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
+import { BoardSupplierRuleHandlers } from "../src/purchasing/BoardSupplierRules.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { SupplierHandlers } from "../src/suppliers/handlers.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
 
 const TestLive = testLayer(
-  Layer.mergeAll(PurchasingHandlers, SupplierHandlers, ProductionHandlers),
+  Layer.mergeAll(
+    PurchasingHandlers,
+    SupplierHandlers,
+    ProductionHandlers,
+    BoardSupplierRuleHandlers,
+  ),
 );
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
@@ -317,6 +324,82 @@ layer(TestLive)("job board proposals", (it) => {
       const p = yield* proposalFor(woNo);
       // 700 boxes of two half-blanks, 2 up: 700 sheets, no overs.
       expect([p!.numberUp, p!.neededSheets, p!.sheets]).toEqual([2, 700, 700]);
+    }),
+  );
+
+  it.effect("proposes the grade's preferred supplier, by sheet size, before the item's own", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const rules = yield* RpcTest.makeClient(BoardSupplierRuleRpcs);
+      const own = yield* fixtures.supplier();
+      const usual = yield* fixtures.supplier();
+      const wide = yield* fixtures.supplier();
+      const stranger = yield* fixtures.supplier();
+      const { materialId, supplierMaterialIds } = yield* grade([
+        { supplierCode: own, bands: [[0, 99999, 90]] },
+        { supplierCode: usual, bands: [[0, 99999, 100]] },
+        { supplierCode: wide, bands: [[0, 99999, 110]] },
+      ]);
+      // A 37 5/8" x 46" sheet.
+      const { woNo } = yield* job(supplierMaterialIds[own]!, 700);
+      const proposed = Effect.map(proposalFor(woNo), (p) => ({
+        supplier: p!.supplierCode,
+        price: p!.pricePerMsf,
+        byRule: p!.suppliers.filter((s) => s.byRule).map((s) => s.supplierCode as string),
+        own: p!.suppliers.filter((s) => s.preferred).map((s) => s.supplierCode as string),
+      }));
+      expect(yield* proposed).toEqual({ supplier: own, price: 90, byRule: [], own: [own] });
+
+      const anySize = {
+        minWidth16ths: null,
+        maxWidth16ths: null,
+        minLength16ths: null,
+        maxLength16ths: null,
+      };
+      const save = (supplierCode: string, sizes: Partial<Record<keyof typeof anySize, number>>) =>
+        rules.saveBoardSupplierRule({
+          materialId,
+          supplierCode: supplierCode as never,
+          ...anySize,
+          ...sizes,
+          notes: "",
+        });
+      yield* save(usual, {});
+      expect(yield* proposed).toEqual({ supplier: usual, price: 100, byRule: [usual], own: [own] });
+      // A rule for the sheet's size goes first; one for other sizes does not apply.
+      const forWide = yield* save(wide, { minWidth16ths: 602 });
+      expect((yield* proposed).supplier).toBe(wide);
+      yield* rules.saveBoardSupplierRule({ ...forWide, minWidth16ths: 603 });
+      expect((yield* proposed).supplier).toBe(usual);
+
+      // One rule for a sheet, from a supplier that sells the grade.
+      expect((yield* Effect.flip(save(own, {}))).message).toContain("for every size");
+      expect((yield* Effect.flip(save(own, { minLength16ths: 100 }))).message).toContain(
+        "some of these sheet sizes",
+      );
+      expect((yield* Effect.flip(save(stranger, { maxWidth16ths: 100 }))).message).toContain(
+        "doesn't sell",
+      );
+      expect(
+        (yield* Effect.flip(save(own, { minWidth16ths: 300, maxWidth16ths: 200 }))).message,
+      ).toContain("smallest width");
+
+      // A supplier that stops selling the grade is passed over, and the list says so.
+      yield* sql`
+        UPDATE supplier_materials SET active = false WHERE id = ${supplierMaterialIds[usual]!}
+      `.pipe(Effect.orDie);
+      expect((yield* proposed).supplier).toBe(own);
+      const listed = (yield* rules.listBoardSupplierRules()).filter(
+        (r) => r.materialId === materialId,
+      );
+      expect(listed.map((r) => [r.supplierCode, r.sells])).toEqual([
+        [usual, false],
+        [wide, true],
+      ]);
+      yield* rules.removeBoardSupplierRule({ id: forWide.id });
+      expect(yield* Effect.flip(rules.removeBoardSupplierRule({ id: forWide.id }))).toMatchObject({
+        _tag: "NotFound",
+      });
     }),
   );
 

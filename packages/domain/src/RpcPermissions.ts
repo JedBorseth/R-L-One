@@ -178,6 +178,10 @@ export const RPC_PERMISSIONS = {
   listSupplierMaterials: "setup.view",
   upsertSupplierMaterial: "setup.edit",
   deleteSupplierMaterial: "setup.edit",
+  // Who a grade is bought from first (Setup > Board grades > Preferred suppliers).
+  listBoardSupplierRules: "setup.view",
+  saveBoardSupplierRule: "setup.edit",
+  removeBoardSupplierRule: "setup.edit",
   listMachines: "signedIn",
   getMachine: "signedIn",
   createMachine: "setup.edit",
@@ -1002,7 +1006,13 @@ export const permissionNeeded = (rpc: RpcName): string => {
  * RPCs that write although anyone who may read their area may call them: a driver's
  * deliveries, a salesperson turning down a customer's request, a job sent for a board
  * decision (or taken back), a floor notice closed, comments on records, and
- * each user's own notifications, push subscriptions, settings for them and watched records.
+ * each user's own notifications, push subscriptions, settings for them and watched records,
+ * their own dashboard and compact view, and files, whose handlers check the record's own edit
+ * permission.
+ *
+ * A save left out of this list runs without the transaction, the user's name in the record of
+ * changes and the notices to watchers that a save gets (`isSave`), and no error says so. A
+ * domain test (`permissions.test.ts`) fails for one named like a save.
  */
 const WRITES_ON_READ_PERMISSION = [
   "sendForBoardDecision",
@@ -1014,6 +1024,13 @@ const WRITES_ON_READ_PERMISSION = [
   "recordNotDelivered",
   "changeDelivery",
   "markStopCalled",
+  "confirmCollection",
+  "markQuickStopDone",
+  "updateAttachment",
+  "copyAttachments",
+  "deleteAttachment",
+  "setMyDashboard",
+  "setCompactView",
   "addComment",
   "editComment",
   "deleteComment",

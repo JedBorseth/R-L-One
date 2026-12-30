@@ -396,8 +396,10 @@ const customerWithLetters = (code: string, name = "Test Customer") =>
   }).pipe(Effect.orDie);
 
 /**
- * Runs `effect` with these settings stored (over the current ones) and puts the stored
- * settings back afterwards: the settings row is shared by everything on this database.
+ * Runs `effect` with only these settings stored, the rest at their defaults, and clears them
+ * afterwards. The settings row is shared by everything on this database and starts empty: a run
+ * that is cut short leaves its own behind (an approver who no longer exists, say), so what is
+ * found there is not put back.
  */
 const withSettings =
   (patch: Record<string, unknown>) =>
@@ -405,23 +407,11 @@ const withSettings =
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       return yield* Effect.acquireUseRelease(
-        Effect.gen(function* () {
-          const rows = yield* sql<{ value: unknown }>`
-            SELECT value FROM quoting_settings WHERE id = 1
-          `;
-          const before = rows[0]?.value ?? {};
-          yield* sql`
-            UPDATE quoting_settings
-            SET value = ${JSON.stringify({ ...(before as object), ...patch })}::jsonb
-            WHERE id = 1
-          `;
-          return before;
-        }).pipe(Effect.orDie),
+        sql`
+          UPDATE quoting_settings SET value = ${JSON.stringify(patch)}::jsonb WHERE id = 1
+        `.pipe(Effect.orDie),
         () => effect,
-        (before) =>
-          sql`
-            UPDATE quoting_settings SET value = ${JSON.stringify(before)}::jsonb WHERE id = 1
-          `.pipe(Effect.orDie),
+        () => sql`UPDATE quoting_settings SET value = '{}'::jsonb WHERE id = 1`.pipe(Effect.orDie),
       );
     });
 

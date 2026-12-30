@@ -1114,7 +1114,7 @@ function DecideForm({
                   {p.suppliers.map((s) => (
                     <SelectItem key={s.supplierCode} value={s.supplierCode}>
                       {s.supplierName}
-                      {s.preferred ? " (item's supplier)" : ""}
+                      {s.byRule ? " (preferred supplier)" : s.preferred ? " (item's supplier)" : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>

@@ -177,7 +177,8 @@ const callTool = (
       if (Option.isNone(error)) yield* Effect.logError("MCP tool call died", exit.cause);
       return text(describeFailure(Option.getOrUndefined(error)), true);
     }
-    const encoded = yield* Schema.encodeUnknownEffect(successSchema)(exit.value).pipe(Effect.orDie);
+    const whole = yield* Schema.encodeUnknownEffect(successSchema)(exit.value).pipe(Effect.orDie);
+    const encoded = tool.trim ? tool.trim(whole as never) : whole;
     // A change that returns nothing still has to say it was made.
     const body = encoded === undefined ? JSON.stringify({ ok: true }) : JSON.stringify(encoded);
     return body.length > MAX_RESULT_CHARS

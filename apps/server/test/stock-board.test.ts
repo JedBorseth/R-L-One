@@ -102,7 +102,7 @@ layer(TestLive)("board stock", (it) => {
 
   it.effect("lists a stock sheet's figures against its minimum, with priced suppliers", () =>
     Effect.gen(function* () {
-      const { partId, supplierB } = yield* belowMinSheet;
+      const { materialId, partId, supplierA, supplierB } = yield* belowMinSheet;
       const line = yield* lineOf(partId);
       expect(line).toMatchObject({
         width16ths: 768,
@@ -120,6 +120,18 @@ layer(TestLive)("board stock", (it) => {
       const b = line!.suppliers.find((s) => s.supplierCode === supplierB);
       // 70 sheets of 26.667 ft² = 1.867 MSF at $90.
       expect(b?.value).toBeCloseTo(168, 2);
+
+      // The grade's preferred supplier (Setup > Board grades) goes before the cheapest.
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO board_supplier_rules (material_id, supplier_code, max_length_16ths)
+        VALUES (${materialId}, ${supplierA}, 1280)
+      `;
+      const ruled = yield* lineOf(partId);
+      expect(ruled!.supplierCode).toBe(supplierA);
+      expect(ruled!.suppliers.filter((s) => s.byRule).map((s) => s.supplierCode)).toEqual([
+        supplierA,
+      ]);
     }),
   );
 

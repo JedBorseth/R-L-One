@@ -1682,6 +1682,11 @@ the small-order premium if known; when a few more sheets reach a cheaper price b
 how many and what that saves; it names a cheaper supplier; it names a stock sheet on hand that
 works out cheaper once its number up and waste are counted (free stock at its pallet cost);
 and it shows the supplier's shipping tolerance (default ±10%), which also goes in the PO notes.
+Setup > Board grades > Preferred suppliers can say who a grade is bought from first, for every
+sheet or a size range (`board_supplier_rules`); that supplier is then proposed in place of the
+item's own, and in place of the last one ordered from for a stock sheet, wherever it sells the
+grade. It is a choice staff make for the grade, so it stands over the supplier an item was set
+up or quoted with; with no rule nothing changes. The old system has no such rule.
 The buyer changes sheets, supplier, price or date, ticks lines and confirms; RL One then raises
 one board PO per supplier, each line for its job, adding the board part of that grade and size
 when there is none. A spec with a second component's blank has a second line for that

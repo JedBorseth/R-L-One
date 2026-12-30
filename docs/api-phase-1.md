@@ -863,6 +863,18 @@ listed on Tooling to order until a tooling PO is raised for it.
 | `flagToolingRepair`, `markToolingRepaired` | Mark a die or plate set as needing repair (with what is wrong), or clear the flag once it is fixed (Trello card 105). |
 | `listToolingRepairs` | Tooling to order > Repairs: flagged tools that open orders and jobs need, with the lines and jobs, and the repair history. |
 
+### Preferred board suppliers: `BoardSupplierRuleRpcs`
+
+Setup > Board grades > Preferred suppliers: who board of a grade is bought from first. Board to
+order, board decisions and stock sheets propose that supplier (`BoardSupplierOption.byRule`)
+before the item's own or the last one ordered from.
+
+| RPC | Notes |
+| --- | --- |
+| `listBoardSupplierRules` | Each grade's rules: the supplier, the sheet size range (null for no limit), notes, whether the supplier still sells the grade, who changed it and when. `setup.view`. |
+| `saveBoardSupplierRule` | Add a rule, or change the one with `id`. Refused when the supplier has no active price for the grade, or the grade has a rule for some of the same sheets (a rule for every size and rules for sizes may both be there; the sized one goes first). `setup.edit`. |
+| `removeBoardSupplierRule` | Take a rule off. `setup.edit`. |
+
 ### Supplier sheet limits: `SheetSizeRpcs`
 
 Trello card 101 ([sheet-sizes.md](sheet-sizes.md)). Edit item checks an item's order sheet against

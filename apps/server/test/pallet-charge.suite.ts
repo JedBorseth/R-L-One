@@ -112,6 +112,15 @@ const stock = (partId: number, quantities: ReadonlyArray<number>) =>
 
 const slotted: QuoteTypeId = "slotted";
 
+/**
+ * Results less the price books that don't list the board: they name every book on the database,
+ * and other test files add and rename theirs meanwhile.
+ */
+const besidesBooks = (results: unknown): unknown =>
+  JSON.parse(
+    JSON.stringify(results).replaceAll(/ ZZ (?:test )?book[^.]* doesn’t list [^.]*\./g, ""),
+  );
+
 export const palletChargeSuite = () =>
   layer(TestLive)("the pallet charge", (it) => {
     it.effect("starts a new quote at the default price, and leaves older quotes without one", () =>
@@ -149,7 +158,7 @@ export const palletChargeSuite = () =>
         expect(typed.copy.palletSize).toBe("48 × 48");
         // Never in the price: the breaks are what they were.
         expect(typed.breaks).toEqual(quote.breaks);
-        expect(typed.results).toEqual(quote.results);
+        expect(besidesBooks(typed.results)).toEqual(besidesBooks(quote.results));
 
         // A quote from before the charge: reopened, saved, sent and requoted, it gains none.
         const old = yield* quotes.saveQuote({ quoteNo: before.quoteNo, title: "ZZ old" });

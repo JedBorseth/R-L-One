@@ -2,6 +2,7 @@ import { AccessRpcs } from "./Access.ts";
 import { AttachmentRpcs } from "./Attachment.ts";
 import { BoardDecisionRpcs } from "./BoardDecision.ts";
 import { BoardLotRpcs } from "./BoardLot.ts";
+import { BoardSupplierRuleRpcs } from "./BoardSupplierRules.ts";
 import { BriefRpcs } from "./Brief.ts";
 import { CallOffRpcs } from "./CallOff.ts";
 import { ChangeHistoryRpcs } from "./ChangeHistory.ts";
@@ -147,4 +148,5 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   QuickBooksRpcs,
   ItemFlagRpcs,
   SheetSizeRpcs,
+  BoardSupplierRuleRpcs,
 );

@@ -1,6 +1,7 @@
 import { businessDate, type Role } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { addDays } from "../src/lib/format.ts";
+import { trimTripBoard } from "../src/server/mcp/tools/despatch.ts";
 import { callRpc, callTool, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
 
 // Purchasing / Stores plans despatches (`despatch.edit`); Production only sees them.
@@ -252,6 +253,24 @@ describe("the MCP despatch tools: moving due dates", () => {
 });
 
 describe("the MCP despatch tools: trips", () => {
+  it("give a day's trips, and only the first BOLs waiting with how many more there are", async () => {
+    expect(await toolJson(looker, "getTripBoard")).toMatchObject({ date: today });
+
+    const board = (n: number) =>
+      ({
+        date: today,
+        trips: [],
+        waiting: Array.from({ length: n }, (_, i) => ({ despatchNo: i + 1 })),
+      }) as unknown as Parameters<typeof trimTripBoard>[0];
+    expect(trimTripBoard(board(50))).toEqual(board(50));
+    const cut = trimTripBoard(board(1300));
+    expect(cut.waiting).toEqual(board(50).waiting);
+    expect(cut).toMatchObject({
+      waitingTotal: 1300,
+      waitingNote: expect.stringContaining("1250 more are left out"),
+    });
+  });
+
   it("plan a trip: truck, driver, stops, order lines and the call-ahead", async () => {
     const c = await customer();
     const lorry = await truck();
@@ -264,7 +283,8 @@ describe("the MCP despatch tools: trips", () => {
     const first = await despatch(c);
     const second = await despatch(c);
     const waiting = async () =>
-      ((await toolJson(looker, "getTripBoard")).waiting as Row[])
+      // The whole list, not the tool's first 50: the database may hold others of today's.
+      ((await callRpc(["production"], "getTripBoard", { date: today })).waiting as Row[])
         .filter((s) => s.customerCode === c.code)
         .map((s) => s.despatchNo);
     expect(await waiting()).toEqual([first.despatchNo, second.despatchNo]);

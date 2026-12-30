@@ -107,6 +107,7 @@ export const SAVES_ONCE = [
   "requoteQuote",
   "returnToSupplier",
   "reverseMaterialIssue",
+  "saveBoardSupplierRule",
   "saveCourierTrip",
   "saveDeliveryNote",
   "saveDeliveryTag",

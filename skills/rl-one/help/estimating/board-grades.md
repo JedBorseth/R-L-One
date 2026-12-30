@@ -1,6 +1,6 @@
 ---
 title: Board grades and supplier prices
-summary: The board grades RL One knows, with their test, flute and weight, and what each supplier charges for them in area bands for purchasing.
+summary: The board grades RL One knows, with their test, flute and weight, what each supplier charges for them in area bands for purchasing, and which supplier each grade is bought from first.
 screens: ["/setup/materials"]
 roles: [manager, admin, estimating, purchasing]
 ---
@@ -56,6 +56,26 @@ To add or change one, **Add supplier price** or click a row:
 4. Tick **Contract prices** if agreed on a contract rather than taken from the supplier's list.
 5. Untick **Active** to stop offering it; **Delete** removes it unless an item uses it.
 6. **Save prices**.
+
+## Preferred suppliers
+
+Who board of a grade is bought from first. [Board to order](../purchasing-stock/board-to-order.md),
+[board decisions](../purchasing-stock/decide-where-board-comes-from.md) and
+[stock sheets](../purchasing-stock/reorder-stock-sheets.md) start with this supplier, marked
+"(preferred supplier)", instead of the item's own supplier or the last one used. The buyer can
+still pick another on the line.
+
+1. Click **Add preferred supplier** (or a row, to change or **Remove** it).
+2. Pick the **Board grade** (it names the flute) and **Buy from**: only suppliers with a price
+   for the grade are listed.
+3. For every sheet leave the sizes blank. For some sheets type **Width from / to** and
+   **Length from / to** in inches; a blank one is no limit. Width and length are the order
+   sheet's and never swap.
+4. **Save**.
+
+A rule with sizes goes before the grade's rule for every size. Two rules can't cover the same
+sheet. **In use** says No when the supplier no longer sells the grade: the rule is then passed
+over. Adding and changing need `setup.edit`.
 
 ## Good to know
 

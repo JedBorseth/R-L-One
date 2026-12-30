@@ -109,7 +109,7 @@ README: what the area is for, its screens and its words.
 - [Add a style](estimating/add-a-style.md): Add a new box style, or copy one to another flute or number, and give it a standard route.
 - [Add an inner sleeve (laminated box)](estimating/add-an-inner-sleeve.md): Turn an item into a laminated box with an inner sleeve cut to its blank and scores or to a size of its own, pick the sleeve's board and the steps that make it.
 - [Approve an item](estimating/approve-an-item.md): Work through an item's Before approval checklist and approve it so it can be ordered; the Items to approve queue.
-- [Board grades and supplier prices](estimating/board-grades.md): The board grades RL One knows, with their test, flute and weight, and what each supplier charges for them in area bands for purchasing.
+- [Board grades and supplier prices](estimating/board-grades.md): The board grades RL One knows, with their test, flute and weight, what each supplier charges for them in area bands for purchasing, and which supplier each grade is bought from first.
 - [Board price books](estimating/board-price-books.md): Each board supplier's price list as printed (grades by order-size tier, adders, surcharges, set-ups), which quotes and item costing price board from; with history and a price check.
 - [Box sizes, blanks and scores](estimating/box-geometry.md): Plain-words guide to inside sizes, flute allowances, the blank, the glue tab, scores, number up, the press sheet and the order sheet, as the quote and item screens use them.
 - [Change an approved item (new version)](estimating/change-an-approved-item.md): Raise a new version of an approved or live item to change its design or route, leaving the old version as it was ordered, and bring the old version's stock across.
