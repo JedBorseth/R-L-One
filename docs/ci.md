@@ -63,6 +63,30 @@ Each shard keeps Playwright's default of 2 workers. 4 was tried (PR #189): the d
 answered too slowly and tests across the suite failed on their 15-second waits. With the built
 website 3 and 4 workers pass, but no sooner: 2 already keep the runner's CPUs busy.
 
+### Where a browser shard's time goes
+
+Measured on 2026-12-30 on one commit, with `top` sampled through each shard and a reporter that
+timed every Playwright action. The suite was 859 tests, about 59 minutes of test time over the
+four shards:
+
+- The runner has 4 CPUs. With 2 workers they are about 70% busy, with 3 about 85%, and the
+  shards finish no sooner (the 4 are probably two cores counted twice; that was not checked).
+  Of what `top` could name, Chromium takes about half, the app (`workerd`: website and
+  backend) a quarter, Playwright a tenth, and Postgres 1%.
+- Of the tests' own time, 46% is waiting for the app to show something (10,000 `expect`s, 160 ms
+  each on average), 21% clicking (3,800, 200 ms each), 13% calling RPCs, mostly to make the
+  records a test needs (6,300 calls, 70 ms each), 8% opening pages, and 4% fixed pauses, nearly
+  all of them the sideways sweep waiting for the sidebar to slide.
+- No shard is the slow one: over 127 runs each was the slowest between 19 and 42 times. The
+  slowest of four is about two minutes behind the median shard because runners differ, not
+  because the tests are split unevenly.
+
+So there is no single thing to fix: the time is the tests' work on a small machine. Three
+changes were tried on that commit and none made the shards quicker: 3 workers, Chromium started
+with `--disable-gpu`, and animations switched off (which also broke a test). What does shorten
+a run is fewer or shorter browser tests, more shards (which costs job slots, above), or a larger
+limit on jobs: since 24 December one job in ten has waited half an hour or more for a runner.
+
 ### The browser tests run against a build
 
 `pnpm e2e` builds the website (`tools/vite.e2e.config.ts`, about 15 seconds) and `alchemy dev`

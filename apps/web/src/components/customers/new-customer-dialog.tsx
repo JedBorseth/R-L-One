@@ -7,10 +7,11 @@ import {
   regionCountryMismatch,
 } from "@rl-one/domain";
 import { pipelineStages } from "@rl-one/domain/literals";
+import { useStore } from "@tanstack/react-form";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PlusIcon } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
@@ -309,27 +310,28 @@ function NewCustomerFields({
     },
   });
 
+  /** The code Setup > Tax by province has for the billing address as it stands; "" for none. */
+  const suggestedNow = useStore(
+    form.store,
+    ({ values }) => suggestTax({ region: values.region, country: values.country })?.code ?? "",
+  );
   /**
    * The tax code follows the billing address (Setup > Tax by province) until somebody picks one.
-   * The hint under it says so when another one is picked.
+   * The hint under it says so when another one is picked. It follows what is suggested, not the
+   * typing: the tax codes and the province table load after the form opens, and a province typed
+   * before they arrive takes its code when they do.
    */
-  const followTax = () => {
+  useEffect(() => {
     const picked = form.getFieldValue("taxCode");
     if (picked !== suggested.current) return;
-    const { region, country } = form.state.values;
-    const next = suggestTax({ region, country })?.code ?? "";
-    suggested.current = next;
-    if (next !== picked) form.setFieldValue("taxCode", next);
-  };
+    suggested.current = suggestedNow;
+    if (suggestedNow !== picked) form.setFieldValue("taxCode", suggestedNow);
+  }, [form, suggestedNow]);
   /** A US account (a US state, or trading in US dollars): its country is US. */
-  const followUs = () => {
-    form.setFieldValue("country", "US");
-    followTax();
-  };
+  const followUs = () => form.setFieldValue("country", "US");
   const followRegion = (region: string) => {
     const country = countryOfRegion(region);
     if (country !== null) form.setFieldValue("country", country);
-    followTax();
   };
 
   /** Street lines, city, province and postcode of the billing address or the ship-to. */
@@ -391,7 +393,6 @@ function NewCustomerFields({
         {names === BILLING && (
           <form.AppField
             name="country"
-            listeners={{ onChange: followTax }}
             validators={{
               onChangeListenTo: ["region"],
               onChange: ({ value, fieldApi }) =>
