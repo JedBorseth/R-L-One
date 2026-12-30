@@ -11,13 +11,13 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
-| In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 160 | 99% |
-| Has a screen | 160 | 99% |
-| Browser-tested | 159 | 99% |
-| Done | 122 | 76% |
+| In scope (not `wont-build`) | 162 of 192 | |
+| Has an API | 161 | 99% |
+| Has a screen | 161 | 99% |
+| Browser-tested | 160 | 99% |
+| Done | 123 | 76% |
 
-Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
+Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 
 ## sales
 
@@ -238,7 +238,7 @@ Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
 | `PCKp035` | Gross Profit Analysis | `phase-1` | `done` | 1 |  |
 | `PCKp049` | Customer Sales Volume | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp068` | Sales Comparison | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
-| `PCKp051` | Valuation By Rep | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
+| `PCKp051` | Valuation By Rep | `phase-1` | `done` | 3 |  |
 | `WIPp028` | Production Efficiency | `phase-1` | `done` | 4 |  |
 | `PCKp019` | Quote Conversion Analysis | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp063` | Production Valuation | `phase-1` | `done` | 1 |  |

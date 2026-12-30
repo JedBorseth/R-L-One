@@ -326,6 +326,7 @@ README: what the area is for, its screens and its words.
 - [Record a customer return](despatch-finance/record-a-customer-return.md): Take goods back against the BOL they went out on, restock or scrap each line, and reopen the order if they ship again.
 - [Record a delivery (proof of delivery)](despatch-finance/record-a-delivery.md): At the customer's door, record who received the load, whether it was all good, a signature and an optional photo.
 - [Record a delivery from the office](despatch-finance/record-delivery-from-the-office.md): Record how a carrier's delivery or a customer pickup went, on the BOL: who received it, any problem, a signature or the signed BOL.
+- [Sales by rep and commission](despatch-finance/sales-by-rep.md): What each rep sold on issued invoices between two dates, credit notes taken off, the commission base without tooling, plates, freight, pallets and tax, and their commission.
 - [Sales tax for a filing period](despatch-finance/sales-tax.md): The GST, PST and other tax charged on invoices between two dates, less credit notes, and the tax paid to suppliers, for the tax returns.
 - [Send a blind BOL](despatch-finance/blind-bol.md): Ship on a customer's behalf with a packing slip that shows no RL Packaging name, logo or address.
 - [Set up a driver for driver mode](despatch-finance/set-up-a-driver.md): Add a driver with their work email and give their account the Driver role, so their phone shows their own trips.

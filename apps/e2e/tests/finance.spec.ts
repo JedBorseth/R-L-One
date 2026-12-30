@@ -262,6 +262,7 @@ test("shows what each rep sold and their commission, plates left out", async ({
   await expect(page.locator("main")).toContainText(`ZZ Rep ${rep}`);
 
   await page.goto("/setup/codes?kind=rep");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page
     .getByRole("row")
     .filter({ hasText: `ZZ Rep ${rep}` })
