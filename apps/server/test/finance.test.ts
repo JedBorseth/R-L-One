@@ -228,38 +228,16 @@ layer(
         const calendar = yield* finance.getAccountingCalendar();
         expect(calendar.current?.unposted).toBe(1);
 
-        // What the period still has to do: a pending invoice, and a supplier's not yet keyed.
-        const sql = yield* SqlClient.SqlClient;
-        yield* invoices.createManualInvoice({
-          customerCode,
-          lines: [{ description: "ZZ late", quantity: 1, price: 5 }],
-        });
-        const supplierCode = yield* fixtures.supplier();
-        yield* sql`
-          INSERT INTO purchase_invoices (supplier_code, invoice_no, invoice_date, currency_code)
-          VALUES (${supplierCode}, ${zz("SI")}, ${businessDate()}::date, 'CAD')
-        `;
-        const busier = yield* finance.getAccountingCalendar();
-        expect(busier.pendingInCurrent).toBe(calendar.pendingInCurrent + 1);
-        expect(busier.supplierUnpostedInCurrent).toBe(calendar.supplierUnpostedInCurrent + 1);
-        expect(busier.current!.supplierUnposted).toBe(calendar.current!.supplierUnposted + 1);
-        expect(busier.next!.supplierUnposted).toBe(0);
-
         // After period end, an invoice dated today is in the closed period 1, so it goes into
         // the current period 2.
         yield* finance.closeAccountingPeriod({ yearNo: 2627, periodNo: 1 });
         const inSecond = yield* issuedInvoice(customerCode);
         expect(inSecond).toMatchObject({ periodYearNo: 2627, periodNo: 2 });
-        const closes = yield* sql`
-          SELECT unposted_count AS unposted, pending_count AS pending,
-                 supplier_unposted_count AS "supplierUnposted"
-          FROM accounting_period_closes WHERE year_no = 2627 AND period_no = 1
+        const closes = yield* (yield* SqlClient.SqlClient)<{ unposted: number }>`
+          SELECT unposted_count AS unposted FROM accounting_period_closes
+          WHERE year_no = 2627 AND period_no = 1
         `;
-        expect(closes[0]).toEqual({
-          unposted: 1,
-          pending: busier.pendingInCurrent,
-          supplierUnposted: busier.supplierUnpostedInCurrent,
-        });
+        expect(closes[0]?.unposted).toBe(1);
 
         // 'Only update where period matches' refuses period 1's invoice in period 2.
         const mismatch = yield* invoices
@@ -279,6 +257,54 @@ layer(
         expect(posted[0]!.status).toBe("posted");
         // Without matching, any issued invoice posts.
         yield* invoices.markInvoicesPosted({ invoiceNos: [inFirst.invoiceNo], postingRef: "ZZ" });
+      }),
+    ),
+  );
+
+  it.effect("counts what a period has left to do, supplier invoices too, and keeps it", () =>
+    withoutCalendar(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        // Long ago, so no invoice another test raises meanwhile is dated before its end.
+        yield* finance.createAccountingYear({
+          yearNo: 1112,
+          structure: "weeks",
+          beginsOn: day("2011-04-04"),
+          periodWeeks: [4],
+        });
+        const { current } = yield* finance.createNextAccountingYear({});
+        expect(current).toMatchObject({ yearNo: 1112, periodNo: 1, endsOn: "2011-05-01" });
+
+        const customerCode = yield* customer();
+        const supplierCode = yield* fixtures.supplier();
+        for (const on of ["2011-05-01", "2011-05-02"]) {
+          yield* invoices.createManualInvoice({
+            customerCode,
+            invoiceDate: day(on),
+            lines: [{ description: "ZZ late", quantity: 1, price: 5 }],
+          });
+          yield* sql`
+            INSERT INTO purchase_invoices (supplier_code, invoice_no, invoice_date, currency_code)
+            VALUES (${supplierCode}, ${zz("SI")}, ${on}::date, 'CAD')
+          `;
+        }
+        const calendar = yield* finance.getAccountingCalendar();
+        expect(calendar).toMatchObject({
+          pendingInCurrent: 1,
+          supplierUnpostedInCurrent: 1,
+          current: { supplierUnposted: 1 },
+          next: { supplierUnposted: 1 },
+        });
+
+        yield* finance.closeAccountingPeriod({ yearNo: 1112, periodNo: 1 });
+        const closes = yield* sql`
+          SELECT unposted_count AS unposted, pending_count AS pending,
+                 supplier_unposted_count AS "supplierUnposted"
+          FROM accounting_period_closes
+        `;
+        expect(closes).toEqual([{ unposted: 0, pending: 1, supplierUnposted: 1 }]);
       }),
     ),
   );

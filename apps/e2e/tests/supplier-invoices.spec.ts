@@ -236,7 +236,7 @@ test("keys a bill to its accounts, corrects it, and posts it with another by due
     defaultNominal: "ZZ5000",
     paymentTerms: "Net 30",
   });
-  const chargeCode = testCode("SC", 12);
+  const chargeCode = testCode(12);
   await rpc(request, "upsertReferenceCode", {
     kind: "supplier_charge",
     code: chargeCode,
