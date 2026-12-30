@@ -31,18 +31,14 @@ export async function rpc<A = unknown>(
 
 /**
  * A made-up ZZ board grade from a ZZ mill: its supplier material id, for a spec's board.
- * Kraft, unless `white` puts White in the grade; of no known weight, unless `lbsPerMsf` gives one.
+ * Kraft, unless `white` puts White in the grade.
  */
-export async function millBoard(
-  request: APIRequestContext,
-  { white = false, lbsPerMsf = 0 }: { white?: boolean; lbsPerMsf?: number } = {},
-) {
+export async function millBoard(request: APIRequestContext, { white = false } = {}) {
   const mill = testCode();
   await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
   const grade = await rpc<{ id: number }>(request, "createMaterial", {
     grade: `ZZ ${testCode()} C${white ? " White" : ""}`,
     description: "ZZ e2e board",
-    lbsPerMsf,
   });
   const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
     materialId: grade.id,

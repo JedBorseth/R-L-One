@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE, signIn } from "./auth.ts";
-import { millBoard, newJob, rpc, testCode } from "./print-helpers.ts";
+import { newJob, rpc, testCode } from "./print-helpers.ts";
 
 /**
  * Screens that start from what is set up elsewhere: a user's default stock location (Setup ›
@@ -105,9 +105,27 @@ test("says what a BOL's empty pallets weigh beside its gross weight", async ({ p
 
 test("starts a BOL's gross weight from the board's weight until one is typed", async ({ page }) => {
   // 376 x 1022 sixteenths of board at 125 lb per 1,000 ft2: 1.303 lb a box.
-  const job = await newJob(page.request, {
-    supplierMaterialId: await millBoard(page.request, { lbsPerMsf: 125 }),
+  const board = await rpc<{ id: number }>(page.request, "createMaterial", {
+    grade: `${testCode()}W`,
+    description: "ZZ e2e weighed board",
+    lbsPerMsf: 125,
   });
+  const sheet = await rpc<{ id: number }>(page.request, "createPart", {
+    kind: "board",
+    materialId: board.id,
+    deckle16ths: 480,
+    chop16ths: 1040,
+    sheetCost: 1.25,
+  });
+  await rpc(page.request, "adjustStock", {
+    partId: sheet.id,
+    quantityDelta: 1000,
+    reasonText: "ZZ e2e board",
+    confirmSharedStock: true,
+  });
+  const job = await newJob(page.request, { stockBoardPartId: sheet.id });
+  // A job with board takes it before anything is booked to stock.
+  await rpc(page.request, "issueMaterial", { woNo: job.woNo, partId: sheet.id, quantity: 1000 });
   await rpc(page.request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
   const [line] = await rpc<ReadonlyArray<{ orderNo: number; lineNo: number }>>(
     page.request,
