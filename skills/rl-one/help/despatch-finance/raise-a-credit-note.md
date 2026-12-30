@@ -21,7 +21,8 @@ invoice. Needs `invoices.credit` (Accounts, Manager, Admin).
 2. Under **Lines to credit**, each line shows **Invoiced** and **Left to credit**. Enter a
    **Credit** quantity on the lines to credit, or click **Credit everything left**.
 3. **At price**: leave blank to credit at the invoiced price. Type a price to make a **price
-   credit** (an overcharge): it credits that quantity at that price.
+   credit** (an overcharge): it credits that quantity at that price, kept to 3
+   decimals and per the same unit as the invoice line.
 4. **Credit reference** (optional), **Customer PO** (starts as the invoice's), **Reason**
    (printed on the credit note, e.g. "200 cartons damaged in transit") and **Credit date**.
 5. Tick **Goods are coming back** only for goods with no BOL (see below).

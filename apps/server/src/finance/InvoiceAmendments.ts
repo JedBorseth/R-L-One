@@ -5,7 +5,9 @@ import {
   InvoiceAmendment,
   type InvoiceAmendmentField,
   type InvoiceDetail,
+  type IssuedInvoiceLineChange,
   NotFound,
+  roundLinePrice,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -15,6 +17,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
+import { typedLinePrice } from "../sales/priceUnits.ts";
 import { actorId } from "../shared/Actor.ts";
 import { type ReferenceCheck, References } from "../shared/References.ts";
 import { assignPeriods } from "./periods.ts";
@@ -37,6 +40,8 @@ const LineRow = Schema.Struct({
   credited: Schema.Boolean,
   billsAhead: Schema.Boolean,
   isCharge: Schema.Boolean,
+  partId: Schema.NullOr(Schema.Int),
+  partNo: Schema.NullOr(Schema.String),
 });
 const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(HeaderRow));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
@@ -92,6 +97,32 @@ export class InvoiceAmendments extends Context.Service<
       const store = yield* InvoiceStore;
       const references = yield* References;
 
+      /**
+       * A change with its price as the line keeps it: to 3 decimals, and a price per area,
+       * weight or pallet as one per 1,000 pieces. A new unit alone is a new unit for the price
+       * the line has. A price sent back as it was stays, fourth decimal and all.
+       */
+      const asSaved = Effect.fn("InvoiceAmendments.asSaved")(function* (
+        line: typeof LineRow.Type,
+        change: IssuedInvoiceLineChange,
+      ) {
+        const unit = change.priceUnitCode ?? line.priceUnitCode;
+        // A charge has no other unit: the caller refuses one.
+        if (line.isCharge || unit === line.priceUnitCode) {
+          return change.price === undefined || change.price === line.price
+            ? change
+            : { ...change, price: roundLinePrice(change.price) };
+        }
+        const priced = yield* typedLinePrice(sql, {
+          price: change.price ?? line.price,
+          priceUnitCode: unit,
+          partId: line.partId,
+          partNo: line.partNo,
+          where: `Line ${line.lineNo}`,
+        });
+        return { ...change, ...priced };
+      });
+
       const amend = Effect.fn("InvoiceAmendments.amend")(
         function* (input: AmendIssuedInvoicePayload) {
           const lineChanges = input.lines ?? [];
@@ -139,8 +170,9 @@ export class InvoiceAmendments extends Context.Service<
                                JOIN invoices cn ON cn.id = cl.invoice_id
                                WHERE cl.credited_line_id = l.id AND cn.status <> 'void')
                          AS credited,
-                       l.bills_ahead AS "billsAhead"
-                FROM invoice_lines l WHERE l.invoice_id = ${invoice.id}
+                       l.bills_ahead AS "billsAhead", l.part_id AS "partId", p.part_no AS "partNo"
+                FROM invoice_lines l LEFT JOIN parts p ON p.id = l.part_id
+                WHERE l.invoice_id = ${invoice.id}
               `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
               const byId = new Map(lines.map((line) => [line.id, line]));
 
@@ -160,11 +192,13 @@ export class InvoiceAmendments extends Context.Service<
               headerChange("invoiceDate", header_.invoiceDate, input.invoiceDate);
 
               const seen = new Set<number>();
-              for (const change of lineChanges) {
-                const line = byId.get(change.invoiceLineId);
+              /** The changes as saved: prices to 3 decimals, per a number of pieces. */
+              const saved: Array<IssuedInvoiceLineChange> = [];
+              for (const given of lineChanges) {
+                const line = byId.get(given.invoiceLineId);
                 if (!line) {
                   return yield* new ValidationFailed({
-                    message: `Invoice line ${change.invoiceLineId} is not on invoice ${key}`,
+                    message: `Invoice line ${given.invoiceLineId} is not on invoice ${key}`,
                   });
                 }
                 if (seen.has(line.id)) {
@@ -173,6 +207,8 @@ export class InvoiceAmendments extends Context.Service<
                   });
                 }
                 seen.add(line.id);
+                const change = yield* asSaved(line, given);
+                saved.push(change);
                 const candidates: ReadonlyArray<
                   readonly [
                     InvoiceAmendmentField,
@@ -222,7 +258,7 @@ export class InvoiceAmendments extends Context.Service<
                 return yield* new ValidationFailed({ message: "Nothing was changed" });
               }
 
-              for (const change of lineChanges) {
+              for (const change of saved) {
                 const changed = new Set(
                   changes.filter((c) => c.lineId === change.invoiceLineId).map((c) => c.field),
                 );

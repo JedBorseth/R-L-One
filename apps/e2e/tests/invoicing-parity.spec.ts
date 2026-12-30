@@ -13,7 +13,10 @@ test.describe.configure({ timeout: 120_000 });
  * A ZZ customer with an approved spec quoting 500 at 2.25 each and one order, which makes
  * the customer's finished part. The spec has no costs, so the part has no cost price.
  */
-async function customerWithPart(request: Parameters<typeof rpc>[0]) {
+async function customerWithPart(
+  request: Parameters<typeof rpc>[0],
+  blank = { blankWidth16ths: 293, blankLength16ths: 736 },
+) {
   const code = testCode();
   // Zero-rated: an invoice cannot be issued without a tax code.
   const tax = await newTaxCode(request, 0);
@@ -24,8 +27,7 @@ async function customerWithPart(request: Parameters<typeof rpc>[0]) {
     length16ths: 192,
     width16ths: 160,
     depth16ths: 128,
-    blankWidth16ths: 293,
-    blankLength16ths: 736,
+    ...blank,
   });
   await rpc(request, "setSpecQtyBreaks", {
     specNo: spec.specNo,
@@ -99,6 +101,44 @@ test("raises a manual invoice from a part at its item price, then reprints it as
   const original = (await downloadPdf(page)).text;
   expect(original).not.toContain("COPY");
   expect(original).toContain("ZZ Freight");
+});
+
+test("a price per 1,000 ft² is billed by the item's size, not as pieces", async ({ page }) => {
+  // A 48" x 96" blank: 32 ft² each.
+  const { code, partNo } = await customerWithPart(page.request, {
+    blankWidth16ths: 768,
+    blankLength16ths: 1536,
+  });
+  await page.goto("/invoices");
+  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "New manual invoice" }).click();
+  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
+  await chooseInvoiceCustomer(page, dialog, code);
+  const per = dialog.getByRole("combobox", { name: "Price per, line 1" });
+
+  // A line without an item has no size: only the units that count pieces are offered.
+  await per.click();
+  await expect(page.getByRole("option", { name: "Per thousand" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Per 1000 ft²" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await pickInvoiceLineItem(page, dialog, partNo);
+  await expect(dialog.getByLabel("Description, line 1")).toHaveValue("ZZ parity carton");
+  await dialog.getByLabel("Quantity, line 1").fill("1000");
+  await dialog.getByLabel("Price, line 1").fill("50");
+  await dialog.getByLabel("Cost, line 1").fill("1.1");
+  await per.click();
+  // The item has no quantity per pallet, so it can't be priced by one.
+  await expect(page.getByRole("option", { name: "Pallet" })).toHaveCount(0);
+  await page.getByRole("option", { name: "Per 1000 ft²" }).click();
+  await expect(dialog.getByTestId("saved-price-0")).toHaveText("$1,600.00 per 1,000");
+  await expect(dialog.getByTestId("manual-invoice-total")).toContainText("$1,600.00");
+  await dialog.getByRole("button", { name: "Create invoice" }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  const [invoice] = await rpc<ReadonlyArray<{ total: number }>>(page.request, "listInvoices", {
+    customerCode: code,
+  });
+  expect(invoice?.total).toBe(1600);
 });
 
 test("a manual invoice that is not invoice-only issues the part's stock from its pallets", async ({

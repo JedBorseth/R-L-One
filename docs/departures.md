@@ -4305,6 +4305,22 @@ Why: prices with 2, 3 and 4 decimals side by side read as mistakes (business fee
 `roundUnitPrice` and `unitPriceText` in `packages/domain/src/quoting/common.ts`; `roundLinePrice` in
 `packages/domain/src/Spec.ts`.
 
+## A price per 1,000 ft² is converted by the item's size
+
+**The old system** lets a line be priced per any unit in its table (MSF, ft², pallet, pounds) and
+values it as quantity / the unit's per-value x price, whatever the unit measures: $50 per MSF on
+1,000 sheets of 32 ft² comes to $50.
+
+**RL One** copied that at first. **Now** a price typed per area, weight or pallet on a sales line
+or invoice line is saved as the price per 1,000 pieces it comes to ($1,600.00), from the item's
+size, weight or pallet quantity, and is refused when that is not on file. Items, orders and
+invoices are only kept each, per hundred, per 1,000 or as a lot.
+
+Why: the money was wrong, from 1/32 of the right amount to 500 times it. Keeping one kind of unit
+means every total, credit and price list goes on using the same `priced_value` rule, and the
+printed price times the printed quantity comes to the amount. See
+[sales.md](sales.md#how-a-line-is-priced); `packages/domain/src/PriceUnit.ts`.
+
 ## Quotes are emailed from orders@, and only from there
 
 **The old system** prints quotations to PDF (`PCKp004`, `PCKp031` in a batch) and has a

@@ -51,7 +51,8 @@ lines show the income account each is charged to, when they have one.
 - **Print a range**: [print invoices](print-invoices.md) by number, date or customer.
 - **New manual invoice**: [create one](raise-a-manual-invoice.md). Needs `invoicing.edit`.
 - Tick rows for the batch bar: **Issue**, **Mark posted** and **Print**
-  ([issue and post](issue-and-post-invoices.md)).
+  ([issue and post](issue-and-post-invoices.md)). The bar shows the total picked, credit notes
+  taken off, one total for each currency ("$600.00 + $150.00 USD").
 
 ## Good to know
 

@@ -53,6 +53,7 @@ import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/
 import { MADE_QTY } from "../production/rows.ts";
 import { NEXT_PLACE } from "../production/stepSql.ts";
 import { lastOrderOf } from "../sales/lastOrder.ts";
+import { requirePieceUnit } from "../sales/priceUnits.ts";
 import { actorId } from "../shared/Actor.ts";
 import {
   AI_COPY_COLUMNS,
@@ -998,6 +999,7 @@ export class SpecRepo extends Context.Service<
           ["palletTypeCode", "pallet_type", input.palletTypeCode],
           ["priceUnitCode", "unit", input.priceUnitCode],
         ]);
+        if (input.priceUnitCode !== undefined) yield* requirePieceUnit(sql, input.priceUnitCode);
         if (input.styleId != null) {
           const rows = yield* sql`SELECT 1 FROM styles WHERE id = ${input.styleId}`.pipe(
             Effect.orDie,

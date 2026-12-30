@@ -199,7 +199,12 @@ export const IssuedInvoiceLineChange = Schema.Struct({
   invoiceLineId: RowId,
   /** The quantity billed, to 2 decimals. The BOL, the order and stock keep theirs. */
   quantity: Schema.optionalKey(NonNegative),
+  /** To 3 decimals, per `priceUnitCode` (else the line's unit). */
   price: Schema.optionalKey(NonNegative),
+  /**
+   * Per area, weight or pallet, the price is saved as one per 1,000 pieces from the part's
+   * size, weight or pallet quantity; refused when that is not on file.
+   */
   priceUnitCode: Schema.optionalKey(Code),
   taxCode: Schema.optionalKey(Code),
   costPrice: Schema.optionalKey(NonNegative),

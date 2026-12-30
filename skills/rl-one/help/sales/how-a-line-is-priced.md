@@ -39,7 +39,9 @@ does clearing the price box.
   $…". Staff with `prices.edit` can **Roll back to $…** on this order
   ([Roll an order back to the old price](roll-back-a-price-increase.md)).
 - **Units**: an item may be priced each, per 100, per 1,000 or for the lot. The **Price** box says
-  which ("Price per 1,000"). Breaks and price lists hold a price per piece and are converted.
+  which ("Price per 1,000"). Breaks and price lists hold a price per piece and are converted. For a price agreed per
+  1,000 ft², type what it comes to per piece or per 1,000: $50 per 1,000 ft² of a 32 ft² sheet is
+  $1.60 each, $1,600.00 per 1,000.
 - **Decimals**: a price each is to 3 decimals ($1.500); a price per 1,000 or for the lot shows
   dollars and cents. An order made from a quote with a minimum order can show a fourth decimal: it is
   billed at exactly the price quoted.

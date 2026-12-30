@@ -799,7 +799,11 @@ export const CreateOrderFromSpecInput = Schema.Struct({
   price: Schema.optionalKey(NonNegative),
   /** Take the line although its value is below the break's minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
-  /** Defaults to the spec version's price unit. */
+  /**
+   * Defaults to the spec version's price unit. A `price` per area, weight or pallet is saved as
+   * one per 1,000 pieces from the item's size, weight or pallet quantity; refused when that is
+   * not on file.
+   */
   priceUnitCode: Schema.optionalKey(Code),
   /** Defaults to sales_and_works; bought-in specs always become `bought_in`. */
   orderType: Schema.optionalKey(SalesOrderEntryType),

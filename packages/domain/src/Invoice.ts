@@ -20,6 +20,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
+import { PieceMeasures } from "./PriceUnit.ts";
 import { inDifferentProvinces } from "./Province.ts";
 
 /**
@@ -336,7 +337,11 @@ export const ManualInvoiceLineInput = Schema.Struct({
    * has a price.
    */
   price: Schema.optionalKey(NonNegative),
-  /** Defaults to the part's spec price unit with a part, else EAC (each). */
+  /**
+   * Defaults to the part's spec price unit with a part, else EAC (each). A `price` per area,
+   * weight or pallet is saved as one per 1,000 pieces from the part's size, weight or pallet
+   * quantity; refused when that is not on file, or without a part.
+   */
   priceUnitCode: Schema.optionalKey(Code),
   /** Defaults to the customer's tax code. */
   taxCode: Schema.optionalKey(Code),
@@ -552,6 +557,8 @@ export const ManualInvoiceLineDefaults = Schema.Struct({
   /** `break` = the spec's quantity break; `band` = the customer's price list. */
   priceSource: Schema.NullOr(Schema.Literals(["break", "band"])),
   priceUnitCode: Schema.String,
+  /** What one piece comes to: a price typed per MSF, ft², pound or pallet is converted by it. */
+  measures: PieceMeasures,
   /** Null when the part has no cost: the line then needs one typed. */
   costPrice: Schema.NullOr(Schema.Number),
 });

@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { InvoiceDetail, InvoiceLine, IsoDate } from "@rl-one/domain";
+import { roundLinePrice } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon } from "lucide-react";
@@ -55,7 +56,9 @@ const creditValue = (
   const goodsLeft = cents(line.goodsValue ?? 0) - cents(credited?.goods ?? 0);
   const taxLeft = cents(line.taxValue ?? 0) - cents(credited?.tax ?? 0);
   if (price !== undefined && !Number.isNaN(price)) {
-    const goods = round2(per === 0 ? price : (quantity / per) * price);
+    // To 3 decimals, as the server saves it; the line's own price stays as billed.
+    const at = price === line.price ? price : roundLinePrice(price);
+    const goods = round2(per === 0 ? at : (quantity / per) * at);
     return { goods, tax: Math.min(round2((goods * line.taxRatePct) / 100), taxLeft / 100) };
   }
   const whole = cents(quantity) === cents(line.quantity) - cents(credited?.quantity ?? 0);

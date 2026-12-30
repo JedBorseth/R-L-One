@@ -124,7 +124,8 @@ group's title says what its fields do. The groups:
 
 - **Product**: Description, **Customer's name for it** (the customer ref, what the customer calls
   it (BOX32), printed as "Your ref" on their acknowledgement, BOL and invoice), Alt ref,
-  Classification, Selling price unit, Deliver to and Contact.
+  Classification, Selling price unit (each, per hundred, per thousand or a lot), Deliver to and
+  Contact.
 - **Style and size**: Style and flute, Length, Width, Depth, Joint, Closure, Glue flap.
 - **Board**: Board from (No board yet, A mill, or Stock sheets) and **Linerboard combination**
   (the board grade's, or the item's own for a special board, see
