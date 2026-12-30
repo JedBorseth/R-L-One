@@ -61,7 +61,7 @@ export function DeliverToPricingButton({ price }: { readonly price: CustomerPric
         <Button
           variant="ghost"
           size="sm"
-          className="h-8"
+          className="h-8 compact:h-6 compact:px-2 compact:text-xs"
           aria-label={`Margins for ${price.partNo} ${deliverToLabel(price)}`}
         >
           <CalculatorIcon />

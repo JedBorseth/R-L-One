@@ -8,6 +8,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton, useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { SupplierLink } from "@/components/links";
 import { Page } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { formatSixteenths, parseSixteenths, sixteenthsText } from "@/components/specs/spec-format";
@@ -76,20 +77,45 @@ function SheetLimitsPage() {
   const columns: Array<Column<SupplierSheetLimit>> = [
     {
       header: "Supplier",
-      cell: (l) => (
-        <span>
-          {l.supplierName} <span className="text-muted-foreground">({l.supplierCode})</span>
-        </span>
-      ),
+      cell: (l) => <SupplierLink code={l.supplierCode}>{l.supplierName}</SupplierLink>,
+      sort: (l) => l.supplierName,
       wrap: true,
     },
-    { header: "Min width", cell: (l) => formatSixteenths(l.minWidth16ths), numeric: true },
-    { header: "Min length", cell: (l) => formatSixteenths(l.minLength16ths), numeric: true },
-    { header: "Max width", cell: (l) => formatSixteenths(l.maxWidth16ths), numeric: true },
-    { header: "Max length", cell: (l) => formatSixteenths(l.maxLength16ths), numeric: true },
+    { header: "Code", cell: (l) => l.supplierCode, sort: (l) => l.supplierCode },
+    {
+      header: "Min width",
+      cell: (l) => formatSixteenths(l.minWidth16ths),
+      sort: (l) => l.minWidth16ths,
+      numeric: true,
+    },
+    {
+      header: "Min length",
+      cell: (l) => formatSixteenths(l.minLength16ths),
+      sort: (l) => l.minLength16ths,
+      numeric: true,
+    },
+    {
+      header: "Max width",
+      cell: (l) => formatSixteenths(l.maxWidth16ths),
+      sort: (l) => l.maxWidth16ths,
+      numeric: true,
+    },
+    {
+      header: "Max length",
+      cell: (l) => formatSixteenths(l.maxLength16ths),
+      sort: (l) => l.maxLength16ths,
+      numeric: true,
+    },
     {
       header: "Last changed",
-      cell: (l) => changedText(l.updatedBy, l.updatedAt),
+      cell: (l) => formatDate(new Date(l.updatedAt)),
+      sort: (l) => new Date(l.updatedAt).getTime(),
+      priority: 3,
+    },
+    {
+      header: "Changed by",
+      cell: (l) => l.updatedBy ?? "—",
+      sort: (l) => l.updatedBy,
       priority: 3,
     },
   ];

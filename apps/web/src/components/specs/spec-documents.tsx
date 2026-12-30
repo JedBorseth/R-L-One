@@ -45,15 +45,26 @@ const documentColumns = (
       ) : (
         d.reference
       ),
+    sort: (d) => d.reference,
   },
-  { header: "Location", cell: (d) => text(d.url), className: "max-w-xs truncate" },
-  { header: "Notes", cell: (d) => text(d.notes), className: "max-w-xs whitespace-normal" },
+  {
+    header: "Location",
+    cell: (d) => (
+      <span data-whole="" className="block max-w-xs truncate" title={d.url || undefined}>
+        {text(d.url)}
+      </span>
+    ),
+    sort: (d) => d.url,
+    priority: 2,
+  },
+  { header: "Notes", cell: (d) => text(d.notes), wrap: true },
   {
     header: "Reminds on",
     cell: (d) =>
       [d.remindOnJobSheet && "job sheet", d.remindOnAcknowledgement && "acknowledgement"]
         .filter(Boolean)
         .join(", ") || "—",
+    priority: 1,
   },
   {
     header: "",

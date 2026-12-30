@@ -6,6 +6,7 @@ import { AlertCircleIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
+import { condensedTable } from "@/components/data-table/condensed";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -20,6 +21,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { date, qty, todayIso } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { confirmDraftDespatchAtom, despatchKey } from "@/rpc/despatch";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
@@ -211,7 +213,7 @@ export function ConfirmDraftBody({
         </DialogDescription>
       </DialogHeader>
       <div className="overflow-hidden rounded-lg border">
-        <table className="w-full text-sm">
+        <table className={cn("w-full text-sm", condensedTable)}>
           <thead className="bg-muted/40 text-muted-foreground text-xs">
             <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
               <th className="w-8" />

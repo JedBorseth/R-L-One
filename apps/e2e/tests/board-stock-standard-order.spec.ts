@@ -76,7 +76,11 @@ test("orders a stock sheet by MSF or sheets, with its price and a standard order
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
   await expect(standard).toContainText("187 sh · 5.02 MSF");
-  await expect(standard).toContainText(`$451.60 · ${mill.name}`);
+  // Its value and supplier have a column each on a wide screen, and the tooltip on any.
+  await expect(standard).toHaveAttribute("title", `$451.60 · ${mill.name}`);
+  await page.setViewportSize({ width: 2200, height: 1000 });
+  await expect(row.getByRole("cell", { name: "$451.60", exact: true })).toBeVisible();
+  await expect(row.getByRole("cell", { name: mill.name, exact: true })).toBeVisible();
 
   // Re-ordering the size starts from its standard order.
   await row.getByRole("checkbox", { name: `Order ${label}` }).check();

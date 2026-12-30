@@ -10,8 +10,6 @@ import type {
   SalesOrderStatus,
   SalesOrderSummary,
 } from "@rl-one/domain";
-import type { LinkProps } from "@tanstack/react-router";
-import type { RowData } from "@tanstack/react-table";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   CircleAlertIcon,
@@ -36,16 +34,15 @@ import {
   DeliveryAddressActions,
   restrictionLabels,
 } from "@/components/customers/delivery-address-dialog";
+import { RECORD_ROWS, RecordTable } from "@/components/customers/record-table";
 import { AddressTaxWarning } from "@/components/customers/tax-warning";
+import { cellWithNote } from "@/components/data-table/condensed";
 import {
-  DataTable,
   DataTableColumnHeader,
-  type DataTableInstance,
   DataTableSkeleton,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
-import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { OrderLink } from "@/components/links";
 import { AddressPricesButton } from "@/components/prices/address-prices-dialog";
 import { useAccess } from "@/lib/access";
@@ -60,7 +57,6 @@ import {
   formatPlace,
   IN_CAD_NOTE,
   inCad,
-  initials,
   monthKey,
   todayIso,
 } from "@/lib/format";
@@ -98,39 +94,6 @@ function TabResult<A>({
         description="The server didn't answer. Reload the page to try again."
       />
     </Panel>
-  );
-}
-
-/** Rows a record-page table shows at a time. */
-const RECORD_ROWS = 10;
-
-/** A record-page table: no toolbar, and a foot only when there are more than the first rows. */
-function RecordTable<T extends RowData>({
-  table,
-  noun,
-  getRowLink,
-  linkColumn,
-}: {
-  readonly table: DataTableInstance<T>;
-  /** What the rows are, plural ("orders"). */
-  readonly noun: string;
-  /** The record a row opens, as a real link (Ctrl-click opens it in a new tab). */
-  readonly getRowLink?: (row: T) => LinkProps;
-  /** The column holding the record's number, which carries the link. */
-  readonly linkColumn?: string;
-}) {
-  return (
-    <div className="space-y-4">
-      <DataTable<T>
-        table={table}
-        dense
-        {...(getRowLink ? { getRowLink } : {})}
-        {...(linkColumn ? { linkColumn } : {})}
-      />
-      {table.getFilteredRowModel().rows.length > RECORD_ROWS && (
-        <DataTableScrollRows table={table} noun={noun} step={RECORD_ROWS} />
-      )}
-    </div>
   );
 }
 
@@ -246,7 +209,7 @@ function OrdersContent({ orders }: { readonly orders: ReadonlyArray<SalesOrderSu
   const table = useDataTable({
     data: orders,
     columns: orderColumns,
-    pageSize: 10,
+    pageSize: RECORD_ROWS,
     getRowId: (o) => String(o.orderNo),
     ...(showMoney ? {} : { initialState: { columnVisibility: orderMoneyHidden } }),
   });
@@ -393,7 +356,7 @@ function InvoicesContent({ invoices }: { readonly invoices: ReadonlyArray<Invoic
   const table = useDataTable({
     data: invoices,
     columns: invoiceColumns,
-    pageSize: 10,
+    pageSize: RECORD_ROWS,
     getRowId: (i) => String(i.invoiceNo),
     ...(showMoney ? {} : { initialState: { columnVisibility: invoiceMoneyHidden } }),
   });
@@ -438,36 +401,22 @@ const contactColumns = contactColumnHelper.columns([
   contactColumnHelper.accessor((c) => `${c.surname} ${c.forename}`, {
     id: "name",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
-    cell: (info) => {
-      const c = info.row.original;
-      return (
-        <div className="flex items-center gap-2.5 py-1">
-          <span
-            aria-hidden
-            className="bg-muted text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
-          >
-            {initials(`${c.forename} ${c.surname}`)}
-          </span>
-          <div className="min-w-0 leading-tight">
-            <div className="text-foreground font-medium">{fullName(c)}</div>
-            {(c.jobTitle || c.position) && (
-              <div className="text-muted-foreground text-xs">
-                {[c.jobTitle, c.position].filter(Boolean).join(" · ")}
-              </div>
-            )}
-          </div>
-        </div>
-      );
-    },
+    cell: (info) => <span className="font-medium">{fullName(info.row.original)}</span>,
+  }),
+  contactColumnHelper.accessor((c) => [c.jobTitle, c.position].filter(Boolean).join(" · "), {
+    id: "job",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Job" />,
+    cell: (info) => muted(info.getValue()),
+    meta: { label: "Job", priority: 1 },
   }),
   contactColumnHelper.accessor("phone", {
     header: "Phone",
     cell: (info) => {
       const fax = info.row.original.fax;
       return (
-        <div className="leading-tight">
+        <div className={cellWithNote}>
           {contactLink(info.getValue(), "tel", PhoneIcon)}
-          {fax && <div className="text-muted-foreground text-xs tabular">Fax {fax}</div>}
+          {fax && <span className="text-muted-foreground text-xs tabular">Fax {fax}</span>}
         </div>
       );
     },
@@ -487,7 +436,9 @@ const contactColumns = contactColumnHelper.columns([
       return (
         <div className="flex items-center gap-2">
           {c.excludeFromMailshots && <StatusBadge tone="neutral">No mailshots</StatusBadge>}
-          <span className="text-muted-foreground block max-w-[16rem] truncate">{c.notes}</span>
+          <span className="text-muted-foreground block max-w-[28rem] truncate" title={c.notes}>
+            {c.notes}
+          </span>
         </div>
       );
     },
@@ -542,7 +493,7 @@ function ContactsContent({
   const table = useDataTable({
     data: contacts,
     columns: contactColumns,
-    pageSize: 25,
+    pageSize: RECORD_ROWS,
     getRowId: (c) => String(c.id),
     initialState: { sorting: [{ id: "name", desc: false }] },
   });
@@ -596,8 +547,10 @@ const activityColumns = activityColumnHelper.columns([
   activityColumnHelper.accessor("notes", {
     header: "Notes",
     cell: (info) => (
-      <span className="block max-w-[28rem] whitespace-pre-line">{info.getValue() || <Dash />}</span>
+      <span className="block whitespace-pre-line">{info.getValue() || <Dash />}</span>
     ),
+    // The notes are what the log is read for: they take the room the other columns leave.
+    meta: { wrap: true, cellClassName: "w-full" },
   }),
   activityColumnHelper.accessor("loggedBy", {
     header: "Logged by",
@@ -630,7 +583,7 @@ function ContactLogContent({
   const table = useDataTable({
     data: activities,
     columns: activityColumns,
-    pageSize: 25,
+    pageSize: RECORD_ROWS,
     getRowId: (a) => String(a.id),
     initialState: { sorting: [{ id: "occurredOn", desc: true }] },
   });
@@ -699,7 +652,7 @@ export function AddressesTab({
               </p>
               {addAddress}
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {[...addresses]
                 .sort((a, b) => Number(b.active) - Number(a.active) || a.number - b.number)
                 .map((a) => (
@@ -870,17 +823,17 @@ const taskColumns = taskColumnHelper.columns([
     cell: (info) => {
       const t = info.row.original;
       return (
-        <div className="leading-tight">
-          <div className="tabular">{formatDate(t.dueOn)}</div>
+        <div className={cellWithNote}>
+          <span className="tabular">{formatDate(t.dueOn)}</span>
           {!t.completedAt && (
-            <div
+            <span
               className={cn(
                 "text-xs",
                 t.dueOn < todayIso() ? "text-critical-ink" : "text-muted-foreground",
               )}
             >
               {formatDue(t.dueOn)}
-            </div>
+            </span>
           )}
         </div>
       );
@@ -889,23 +842,25 @@ const taskColumns = taskColumnHelper.columns([
   taskColumnHelper.accessor("taskTypeCode", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Task" />,
     cell: (info) => {
-      const t = info.row.original;
-      const text = t.completedAt && t.completionNote ? t.completionNote : t.notes;
+      const { specNo, taskTypeCode } = info.row.original;
       return (
-        <div className="max-w-[12rem] min-w-[8rem] leading-tight">
-          <div className="font-medium">
-            {t.taskTypeCode}
-            {t.specNo && (
-              <span className="text-muted-foreground font-normal"> · item {t.specNo}</span>
-            )}
-          </div>
-          <div className="text-muted-foreground truncate text-xs" title={text}>
-            {text || "—"}
-          </div>
-        </div>
+        <span className="font-medium">
+          {taskTypeCode}
+          {specNo && <span className="text-muted-foreground font-normal"> · item {specNo}</span>}
+        </span>
       );
     },
   }),
+  taskColumnHelper.accessor(
+    (t) => (t.completedAt && t.completionNote ? t.completionNote : t.notes),
+    {
+      id: "notes",
+      header: "Notes",
+      cell: (info) => muted(info.getValue()),
+      enableSorting: false,
+      meta: { label: "Notes", wrap: true, cellClassName: "w-full" },
+    },
+  ),
   taskColumnHelper.accessor("assignedTo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Assigned to" />,
     cell: (info) => {
@@ -963,7 +918,7 @@ function TasksContent({
   const table = useDataTable({
     data: sorted,
     columns: taskColumns,
-    pageSize: 10,
+    pageSize: RECORD_ROWS,
     getRowId: (t) => String(t.id),
   });
   if (tasks.length === 0) {

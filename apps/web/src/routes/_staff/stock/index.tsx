@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { rollFigures } from "@rl-one/domain";
 import { stockCategories } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import {
+  Code,
   EmptyMessage,
   Page,
   PageHeader,
@@ -35,6 +37,7 @@ import { ListHead } from "@/components/data-table/frozen";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { keepTableFilters, tableSearch } from "@/components/data-table/url-state";
 import { stockCsvColumns } from "@/components/exports/list-columns";
+import { OneLine } from "@/components/one-line";
 import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
 import { AdjustStockDialog } from "@/components/stock/adjust-stock-dialog";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
@@ -49,9 +52,9 @@ import {
   type StockRow,
 } from "@/components/stock/model";
 import { PartFormDialog, type PartFormMode } from "@/components/stock/part-form-dialog";
-import { PartNo } from "@/components/stock/part-no";
+import { boardSize } from "@/components/stock/part-no";
 import { PartSheet } from "@/components/stock/part-sheet";
-import { isRoll, RollQuantity } from "@/components/stock/roll-figures";
+import { isRoll, RollTons } from "@/components/stock/roll-figures";
 import { TransferStockDialog } from "@/components/stock/transfer-stock-dialog";
 import { WarehouseUseDialog } from "@/components/stock/warehouse-use-dialog";
 import { Button } from "@/components/ui/button";
@@ -184,49 +187,60 @@ const quantityCell = (value: number, muteZero = true) =>
     formatNumber(value)
   );
 
-/** A stock figure of a row: rolls in tons, pounds, MSF and linear feet. */
+/** A board part's sheet size, "48 × 80 in". */
+const sizeOf = (row: StockRow) => boardSize(row.partNo, row.part.deckle16ths, row.part.chop16ths);
+
+/** A stock figure of a row: a roll's in tons, with its pounds, MSF and linear feet in the title. */
 const stockCell = (row: StockRow, value: number) =>
-  isRoll(row.part) ? (
-    <RollQuantity lbs={value} spec={row.part} muteZero className="items-end" />
-  ) : (
-    quantityCell(value)
-  );
+  isRoll(row.part) ? <RollTons lbs={value} spec={row.part} /> : quantityCell(value);
+
+/** What a roll part has on hand in the units the floor and costing use; null for other parts. */
+const rollOnHand = ({ part, physical }: StockRow) =>
+  isRoll(part) ? rollFigures(physical, part.rollWidthIn, part.lbPerMsf) : null;
 
 const columns = columnHelper.columns([
-  columnHelper.accessor((r) => `${r.partNo} ${r.description}`, {
+  columnHelper.accessor("partNo", {
     id: "part",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Part" />,
-    cell: (info) => {
-      const row = info.row.original;
-      return (
-        <div className="flex max-w-[20rem] flex-col py-1">
-          <PartNo
-            partNo={row.partNo}
-            width16ths={row.part.deckle16ths}
-            length16ths={row.part.chop16ths}
-          />
-          <span className="text-muted-foreground truncate text-xs" title={row.description}>
-            {row.description || "No description"}
-          </span>
-        </div>
-      );
-    },
+    cell: (info) => (
+      <span data-whole="">
+        <Code>{info.getValue()}</Code>
+      </span>
+    ),
     enableHiding: false,
     meta: { label: "Part" },
   }),
+  columnHelper.accessor((r) => sizeOf(r) ?? "", {
+    id: "size",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Size (W × L)" />,
+    cell: (info) => (
+      <span className="font-medium tabular">{info.getValue() || quantityCell(0)}</span>
+    ),
+    sortFn: "alphanumeric",
+    meta: { label: "Size" },
+  }),
+  columnHelper.accessor("description", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
+    cell: (info) => (
+      <OneLine fill className="text-muted-foreground">
+        {info.getValue() || "No description"}
+      </OneLine>
+    ),
+    meta: { label: "Description", cellClassName: "w-full" },
+  }),
   columnHelper.accessor("category", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
-    cell: (info) => {
-      const grade = info.row.original.grade;
-      return (
-        <span className="whitespace-nowrap">
-          {categoryLabels[info.getValue()]}
-          {grade && <span className="text-muted-foreground"> · {grade}</span>}
-        </span>
-      );
-    },
+    cell: (info) => <OneLine className="max-w-36">{categoryLabels[info.getValue()]}</OneLine>,
     filterFn: "oneOf",
     meta: { label: "Type", facet: { options: categoryOptions } },
+  }),
+  columnHelper.accessor((r) => r.grade ?? "", {
+    id: "grade",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Grade" />,
+    cell: (info) => (
+      <span className="text-muted-foreground">{info.getValue() || quantityCell(0)}</span>
+    ),
+    meta: { priority: 3, label: "Grade" },
   }),
   columnHelper.accessor((r) => r.customerName ?? r.customerCode, {
     id: "customer",
@@ -236,7 +250,8 @@ const columns = columnHelper.columns([
       if (!name) return <span className="text-muted-foreground/60">—</span>;
       return (
         <span
-          className="block max-w-[11rem] truncate"
+          data-whole=""
+          className="block max-w-36 truncate"
           title={`${name} (${info.row.original.customerCode})`}
         >
           {name}
@@ -267,6 +282,24 @@ const columns = columnHelper.columns([
       <span className="font-medium">{stockCell(info.row.original, info.getValue())}</span>
     ),
     meta: { label: "On hand", align: "right" },
+  }),
+  columnHelper.accessor((r) => rollOnHand(r)?.lbs ?? 0, {
+    id: "onHandLb",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Pounds" />,
+    cell: (info) => quantityCell(info.getValue()),
+    meta: { priority: 3, label: "Pounds on hand", align: "right" },
+  }),
+  columnHelper.accessor((r) => rollOnHand(r)?.msf ?? 0, {
+    id: "onHandMsf",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="MSF" />,
+    cell: (info) => quantityCell(info.getValue()),
+    meta: { priority: 3, label: "MSF on hand", align: "right" },
+  }),
+  columnHelper.accessor((r) => rollOnHand(r)?.linFt ?? 0, {
+    id: "onHandLinFt",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Linear ft" />,
+    cell: (info) => quantityCell(Math.round(info.getValue())),
+    meta: { priority: 3, label: "Linear ft on hand", align: "right" },
   }),
   columnHelper.accessor("allocated", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Allocated" />,
@@ -307,11 +340,13 @@ const costColumns = columnHelper.columns([
     id: "value",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
     cell: (info) => <span className="font-medium">{formatMoney(info.row.original.value)}</span>,
-    meta: { priority: 2, label: "Value", align: "right" },
+    meta: { priority: 1, label: "Value", align: "right" },
   }),
 ]);
 
 const columnsWithCosts = [...columns, ...costColumns];
+
+const rollColumnIds = ["onHandLb", "onHandMsf", "onHandLinFt"];
 
 /* -------------------------------------------------------------------------------------------- */
 
@@ -365,10 +400,20 @@ function StockScreen() {
     [rows, tab],
   );
 
+  // A column none of the tab's parts fill in only takes room from the others.
+  const shownColumns = useMemo(() => {
+    const empty = new Set<string | undefined>([
+      ...(visible?.some((r) => sizeOf(r) !== null) ? [] : ["size"]),
+      ...(visible?.some((r) => r.grade) ? [] : ["grade"]),
+      ...(tab === "rolls" ? [] : rollColumnIds),
+    ]);
+    return (showCosts ? columnsWithCosts : columns).filter((c) => !empty.has(c.id));
+  }, [visible, tab, showCosts]);
+
   const table = useDataTable({
     urlState: true,
     data: visible,
-    columns: showCosts ? columnsWithCosts : columns,
+    columns: shownColumns,
     getRowId: (r) => r.key,
     initialState: {
       sorting: showCosts ? [{ id: "value", desc: true }] : [{ id: "physical", desc: true }],
@@ -432,7 +477,7 @@ function StockScreen() {
                     >
                       <TabsList
                         aria-label="Type of stock"
-                        className="h-auto max-w-full flex-wrap justify-start"
+                        className="max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto"
                       >
                         {tabs.map((t) => (
                           <TabsTrigger

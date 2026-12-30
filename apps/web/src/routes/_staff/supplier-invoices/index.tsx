@@ -3,9 +3,11 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { FilePlus2Icon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { PurchaseOrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
+import { SupplierCell } from "@/components/purchasing/cells";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -38,40 +40,54 @@ const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
         {i.invoiceNo}
       </Link>
     ),
+    sort: (i) => i.invoiceNo,
   },
   {
     header: "Supplier",
-    cell: (i) => (
-      <span>
-        <SupplierLink code={i.supplierCode} />{" "}
-        <span className="text-muted-foreground">{i.supplierName}</span>
-      </span>
-    ),
+    cell: (i) => <SupplierCell code={i.supplierCode} name={i.supplierName} />,
+    sort: (i) => i.supplierName,
   },
-  { header: "Date", cell: (i) => date(i.invoiceDate) },
-  { header: "Due", cell: (i) => date(i.dueDate) },
-  { header: "Internal ref", cell: (i) => i.internalRef || "—" },
+  { header: "Date", cell: (i) => date(i.invoiceDate), sort: (i) => i.invoiceDate },
+  { header: "Due", cell: (i) => date(i.dueDate), sort: (i) => i.dueDate },
+  {
+    header: "Internal ref",
+    priority: 2,
+    cell: (i) => <OneLine text={i.internalRef} className="max-w-36" />,
+    sort: (i) => i.internalRef,
+  },
   {
     header: "POs",
-    cell: (i) =>
-      i.poNos.length === 0 ? (
-        "—"
-      ) : (
+    priority: 1,
+    cell: (i) => (
+      <OneLine text={i.poNos.join(", ")}>
         <span className="space-x-1">
           {i.poNos.map((poNo) => (
             <PurchaseOrderLink key={poNo} poNo={poNo} />
           ))}
         </span>
-      ),
+      </OneLine>
+    ),
   },
-  { header: "Lines", cell: (i) => i.lineCount, numeric: true },
-  { header: "Total", cell: (i) => `${money(i.total)} ${i.currencyCode}`, numeric: true },
+  {
+    header: "Lines",
+    priority: 3,
+    cell: (i) => i.lineCount,
+    numeric: true,
+    sort: (i) => i.lineCount,
+  },
+  {
+    header: "Total",
+    cell: (i) => `${money(i.total)} ${i.currencyCode}`,
+    numeric: true,
+    sort: (i) => i.total,
+  },
   {
     header: "Variance",
     cell: (i) => (Math.abs(i.variance) >= 0.005 ? money(i.variance) : ""),
     numeric: true,
+    sort: (i) => i.variance,
   },
-  { header: "Status", cell: (i) => <StatusBadge status={i.status} /> },
+  { header: "Status", cell: (i) => <StatusBadge status={i.status} />, sort: (i) => i.status },
 ];
 
 /**

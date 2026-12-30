@@ -285,6 +285,8 @@ test("shows the customer's reference for finished stock on the count list", asyn
   });
 
   // The count list names each box as the customer does, as the old system's sheets do.
+  // Wide enough for that column, which a narrower screen may leave out to fit.
+  await page.setViewportSize({ width: 1800, height: 1000 });
   await page.goto(`/stock/stocktakes/${take.id}`);
   await expect(page.getByRole("columnheader", { name: "Customer ref" })).toBeVisible({
     timeout: 30_000,

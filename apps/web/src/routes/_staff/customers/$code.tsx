@@ -16,7 +16,7 @@ import { type RecordTab, RecordTabs, useOpenRecordTab } from "@/components/app/r
 import { NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
 import { AddContactDialog } from "@/components/customers/add-contact-dialog";
 import { ChangeCodeDialog } from "@/components/customers/change-code-dialog";
-import { useDeliveryCodeOptions } from "@/components/customers/code-choices";
+import { CustomerDetails } from "@/components/customers/customer-details";
 import {
   AccountTypeBadge,
   CashAccountBadge,
@@ -24,7 +24,6 @@ import {
   creditStatusMeta,
   HouseAccountBadge,
   PipelineStageBadge,
-  pipelineStageMeta,
 } from "@/components/customers/customer-meta";
 import { CustomerPrices } from "@/components/customers/customer-prices";
 import { CustomerQuotes } from "@/components/customers/customer-quotes";
@@ -38,21 +37,11 @@ import {
   orderValueByMonth,
   TasksTab,
 } from "@/components/customers/customer-tabs";
-import {
-  DeliveryAddressDialog,
-  restrictionLabels,
-} from "@/components/customers/delivery-address-dialog";
+import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { EditCustomerDialog } from "@/components/customers/edit-customer-dialog";
 import { LogActivityDialog } from "@/components/customers/log-activity-dialog";
-import {
-  ConvertProspectDialog,
-  OnboardingPanel,
-  showOnboarding,
-} from "@/components/customers/onboarding";
-import { RepLabel } from "@/components/customers/rep-label";
+import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { StandingInstructionsPanel } from "@/components/customers/standing-instructions";
-import { deliveryTermsText } from "@/components/delivery/delivery-terms";
-import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -60,7 +49,6 @@ import { useAccess } from "@/lib/access";
 import {
   formatDate,
   formatInteger,
-  formatMoney,
   formatMoneyCompact,
   formatMonthYear,
   formatPlace,
@@ -131,7 +119,7 @@ function NotFound({ code }: { readonly code: string }) {
 
 function CustomerRecord({ code }: { readonly code: CustomerCode }) {
   const result = useAtomValue(customerAtom(code));
-  // The side panels need only the code: start their queries with the customer's.
+  // The figures, tabs and their counts need only the code: start their queries with the customer's.
   const { canCall } = useAccess();
   useAtomMount(queryIf(canCall("pageSalesOrders"), () => customerOrdersAtom(code)));
   useAtomMount(queryIf(canCall("pageInvoices"), () => customerInvoicesAtom(code)));
@@ -165,13 +153,8 @@ function RecordSkeleton() {
           <Skeleton className="h-4 w-40" />
         </div>
       </div>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-6">
-          <Skeleton className="h-[92px] rounded-xl" />
-          <Skeleton className="h-96 rounded-xl" />
-        </div>
-        <Skeleton className="h-96 rounded-xl" />
-      </div>
+      <Skeleton className="h-[92px] rounded-xl" />
+      <Skeleton className="h-96 rounded-xl" />
     </div>
   );
 }
@@ -217,7 +200,7 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
     ? tasks.value.filter((t) => !t.completedAt).length
     : undefined;
 
-  const tabs: ReadonlyArray<RecordTab> = [
+  const lists: ReadonlyArray<RecordTab> = [
     ...(seeOrders
       ? [
           {
@@ -287,36 +270,36 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
     },
   ];
 
+  // Details comes second, whichever lists the user may see.
+  const [firstList, ...otherLists] = lists;
+  const tabs: ReadonlyArray<RecordTab> = [
+    ...(firstList ? [firstList] : []),
+    { value: "details", label: "Details", content: <CustomerDetails customer={customer} /> },
+    ...otherLists,
+  ];
+
   return (
     <>
       <RecordHeader customer={customer} actions={addContact} />
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="@container grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
-          <Highlights orders={orders} invoices={invoices} openTasks={openTasks} />
-          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <AddressesPanel
-              customer={customer}
-              addresses={addresses}
-              onShowAddresses={() => openTab("addresses")}
-            />
-            <StandingInstructionsPanel customer={customer} canEdit={canCall("updateCustomer")} />
-          </div>
-          <RecordTabs
-            kind="customer"
-            recordKey={customer.code}
-            tabs={tabs}
-            notes={{
-              count: customer.notes.trim() ? 1 : 0,
-              content: <NotesPanel customer={customer} />,
-            }}
+      <div className="@container grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
+        <Highlights orders={orders} invoices={invoices} openTasks={openTasks} />
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <AddressesPanel
+            customer={customer}
+            addresses={addresses}
+            onShowAddresses={() => openTab("addresses")}
           />
+          <StandingInstructionsPanel customer={customer} canEdit={canCall("updateCustomer")} />
         </div>
-        <aside className="grid gap-6 lg:sticky lg:top-20">
-          {showOnboarding(customer) && <OnboardingPanel customer={customer} />}
-          <DetailsPanel customer={customer} />
-          <SalesPanel customer={customer} />
-          <StatusLinksPanel scope={{ customerCode: customer.code }} />
-        </aside>
+        <RecordTabs
+          kind="customer"
+          recordKey={customer.code}
+          tabs={tabs}
+          notes={{
+            count: customer.notes.trim() ? 1 : 0,
+            content: <NotesPanel customer={customer} />,
+          }}
+        />
       </div>
     </>
   );
@@ -502,169 +485,6 @@ function Highlight({
       )}
       <div className="text-muted-foreground truncate text-xs">{sub ?? " "}</div>
     </div>
-  );
-}
-
-/* -------------------------------------------------------------------------------------------- */
-/* Sidebar                                                                                      */
-/* -------------------------------------------------------------------------------------------- */
-
-/** A delivery code with its description from Setup > Codes: "ZZA · ZZ north run". */
-function DeliveryCodeLabel({ code }: { readonly code: string }) {
-  const options = useDeliveryCodeOptions(code);
-  return <>{options.find((o) => o.value === code)?.label ?? code}</>;
-}
-
-function Facts({ children }: { readonly children: ReactNode }) {
-  return <dl className="divide-border/70 -my-1 divide-y">{children}</dl>;
-}
-
-function Fact({
-  label,
-  children,
-  mono,
-}: {
-  readonly label: string;
-  readonly children: ReactNode;
-  readonly mono?: boolean;
-}) {
-  const empty = children === "" || children === null || children === undefined;
-  return (
-    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-3 py-2 text-[13px]">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd
-        className={cn(
-          "min-w-0 break-words",
-          empty ? "text-muted-foreground/60" : "text-foreground",
-          mono && "font-mono text-xs",
-        )}
-      >
-        {empty ? "—" : children}
-      </dd>
-    </div>
-  );
-}
-
-function DetailsPanel({ customer: c }: { readonly customer: Customer }) {
-  return (
-    <Panel title="Details">
-      <Facts>
-        <Fact label="Phone">
-          {c.phone ? (
-            <a href={`tel:${c.phone}`} className="tabular hover:underline">
-              {c.phone}
-            </a>
-          ) : null}
-        </Fact>
-        <Fact label="Email">
-          {c.email ? (
-            <a href={`mailto:${c.email}`} className="hover:underline">
-              {c.email}
-            </a>
-          ) : null}
-        </Fact>
-        {c.fax && <Fact label="Fax">{c.fax}</Fact>}
-        <Fact label="Rep">{c.repCode ? <RepLabel code={c.repCode} /> : null}</Fact>
-        <Fact label="Home or export">{c.homeOrExport === "export" ? "Export" : "Home"}</Fact>
-        <Fact label="Cash account">{c.cashAccount ? "Yes" : "No"}</Fact>
-        <Fact label="Delivery">{deliveryTermsText(c)}</Fact>
-        {c.callAhead && (
-          <Fact label="Call ahead">{c.callAheadNote || "Phone before arriving"}</Fact>
-        )}
-        <Fact label="Proof of delivery">
-          {c.emailProofOfDelivery ? "Emailed when our driver delivers" : "Not emailed"}
-        </Fact>
-        <Fact label="Delivery charge">{c.applyDeliveryCharge ? "Applies" : "No"}</Fact>
-        {c.deliveryCode && (
-          <Fact label="Delivery code">
-            <DeliveryCodeLabel code={c.deliveryCode} />
-          </Fact>
-        )}
-        {c.zoneCode && (
-          <Fact label="Zone" mono>
-            {c.zoneCode}
-          </Fact>
-        )}
-        {c.deliveryRestrictions.length > 0 && (
-          <Fact label="Delivery restrictions">
-            {c.deliveryRestrictions.map((r) => restrictionLabels[r]).join(", ")}
-          </Fact>
-        )}
-        <Fact label="Payment terms">{c.paymentTerms}</Fact>
-        <Fact label="Credit limit">
-          {c.creditLimit > 0 ? (
-            <span className="tabular">
-              {formatMoney(c.creditLimit)}{" "}
-              <span className="text-muted-foreground text-xs">{c.currencyCode}</span>
-            </span>
-          ) : null}
-        </Fact>
-        <Fact label="Tax code" mono>
-          {c.taxCode ?? (
-            <span className="text-warning-ink font-sans">Not set: invoices can't be issued</span>
-          )}
-        </Fact>
-        <Fact label="Currency" mono>
-          {c.currencyCode}
-        </Fact>
-        <Fact label="PO number">{c.poRequired ? "Required on every order" : "Optional"}</Fact>
-        <Fact label="Tax number" mono>
-          {c.taxNumber}
-        </Fact>
-        <Fact label="Invoices by email">{c.emailInvoices ? "Yes" : "No"}</Fact>
-        <Fact label="Item letters" mono>
-          {c.itemPrefix}
-        </Fact>
-        {c.altCode && (
-          <Fact label="Alt. code" mono>
-            {c.altCode}
-          </Fact>
-        )}
-        {(c.areaCode ||
-          c.classificationCode ||
-          c.sectorCode ||
-          c.marketCode ||
-          c.enquirySourceCode) && (
-          <Fact label="Segment">
-            {[c.areaCode, c.classificationCode, c.sectorCode, c.marketCode, c.enquirySourceCode]
-              .filter(Boolean)
-              .join(" · ")}
-          </Fact>
-        )}
-      </Facts>
-    </Panel>
-  );
-}
-
-/** Where the account stands with sales: dates worked out from the contact log, specs and orders. */
-function SalesPanel({ customer: c }: { readonly customer: Customer }) {
-  const sales = c.sales;
-  return (
-    <Panel title="Sales">
-      <Facts>
-        {c.pipelineStage && <Fact label="Stage">{pipelineStageMeta[c.pipelineStage].label}</Fact>}
-        <Fact label="Last contact">
-          {sales.noFurtherContact ? (
-            <span className="text-muted-foreground">
-              No further contact
-              {sales.lapsedReasonCode && ` · ${sales.lapsedReasonCode}`}
-            </span>
-          ) : sales.lastContactOn ? (
-            formatDate(sales.lastContactOn)
-          ) : null}
-        </Fact>
-        <Fact label="Last quote">{sales.lastQuoteOn ? formatDate(sales.lastQuoteOn) : null}</Fact>
-        <Fact label="Last order">{sales.lastOrderOn ? formatDate(sales.lastOrderOn) : null}</Fact>
-        <Fact label="Potential / yr">
-          {sales.potentialValue > 0 ? formatMoney(sales.potentialValue) : null}
-        </Fact>
-        {sales.lapsedReasonCode && !sales.noFurtherContact && (
-          <Fact label="Lapsed" mono>
-            {sales.lapsedReasonCode}
-          </Fact>
-        )}
-      </Facts>
-    </Panel>
   );
 }
 

@@ -42,12 +42,12 @@ stocktake at a time.
 **Progress** shows **Lines counted**, **Lines with a variance**, **Counters**, and with costs
 **Variance value**, **Book value** and **Counted value**. The **Count list** shows each line's
 **Location**, **Part**, **Description**, **Unit**, **Book**, **Now**, **Counted**, **Variance**,
-**Counts**, **Last counted** (and with costs **Unit cost**, **Counted value**, **Variance
-value**). When finished stock is on
-the list it also shows **Customer ref**, the customer's own reference for the item; the printed
-sheets and the CSV export carry it too. Filter: **All**, **Not counted**,
-**Variances**, **Moved**. Stock found off the list shows under "Found during the count" with a
-book of 0. A count entered by mistake can be deleted from the counts list.
+**Counts**, **Last counted**, **Counted by** (and with costs **Unit cost**, **Counted value**,
+**Variance value**). When finished stock is on the list it also shows **Customer ref**, the
+customer's own reference for the item; the printed sheets and the CSV export carry it too. Filter:
+**All**, **Not counted**, **Variances**, **Moved**. Stock found off the list shows under "Found
+during the count" with a book of 0. A count entered by mistake can be deleted from the counts
+list.
 
 ## What the stocktake is worth
 
@@ -74,8 +74,9 @@ they are left out of the screen, the print and the CSV.
    it is).
 3. If stock moved on some lines since the list was frozen ("Now" differs from "Book"), confirm
    they were counted after the stock moved (recounted). Otherwise recount them first.
-4. Click **Post N adjustments**. Each line's stock is set to its count, from the stock there now, as **Stocktake**
-   movements in the stock audit. This can't be undone; a later stocktake or adjustment corrects it.
+4. Click **Post N adjustments**. Each line's stock is set to its count, from the stock there now,
+   as **Stocktake** movements in the stock audit. This can't be undone; a later stocktake or
+   adjustment corrects it.
 
 **Cancel stocktake** instead keeps the counts for reference, posts nothing, and frees its parts
 for a new stocktake. **Export CSV** downloads the count list.

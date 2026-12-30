@@ -10,6 +10,7 @@ import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter } from "@/components/filters";
 import { PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { MarkSentDialog } from "@/components/purchasing/po-actions";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { Button } from "@/components/ui/button";
@@ -138,22 +139,37 @@ function NotSentLoaded({ orders }: { readonly orders: ReadonlyArray<PurchaseOrde
   );
 
   const columns: ReadonlyArray<Column<PurchaseOrderNotSent>> = [
-    { header: "PO", cell: (o) => <PurchaseOrderLink poNo={o.poNo} /> },
-    { header: "Buys", cell: (o) => purchaseOrderKindLabels[o.kind] },
+    { header: "PO", cell: (o) => <PurchaseOrderLink poNo={o.poNo} />, sort: (o) => o.poNo },
+    {
+      header: "Buys",
+      cell: (o) => purchaseOrderKindLabels[o.kind],
+      sort: (o) => purchaseOrderKindLabels[o.kind],
+    },
     {
       header: "Supplier",
-      cell: (o) => <SupplierLink code={o.supplierCode}>{o.supplierName}</SupplierLink>,
-      wrap: true,
+      className: fillColumn,
+      cell: (o) => (
+        <OneLine fill text={`${o.supplierName} (${o.supplierCode})`}>
+          <SupplierLink code={o.supplierCode}>{o.supplierName}</SupplierLink>
+        </OneLine>
+      ),
+      sort: (o) => o.supplierName,
     },
-    { header: "Raised", cell: (o) => date(o.orderDate) },
+    { header: "Raised", cell: (o) => date(o.orderDate), sort: (o) => o.orderDate },
     {
       header: "Raised by",
-      cell: (o) => o.createdByName ?? <span className="text-muted-foreground">—</span>,
+      cell: (o) => <OneLine text={o.createdByName} className="max-w-36" />,
       priority: 2,
-      wrap: true,
+      sort: (o) => o.createdByName,
     },
-    { header: "Earliest due", cell: (o) => date(o.earliestDueOn) },
-    { header: "Lines", cell: (o) => formatInteger(o.lineCount), numeric: true, priority: 3 },
+    { header: "Earliest due", cell: (o) => date(o.earliestDueOn), sort: (o) => o.earliestDueOn },
+    {
+      header: "Lines",
+      cell: (o) => formatInteger(o.lineCount),
+      numeric: true,
+      priority: 3,
+      sort: (o) => o.lineCount,
+    },
     {
       header: "",
       cell: (o) => (

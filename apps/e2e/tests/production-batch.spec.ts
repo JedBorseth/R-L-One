@@ -84,7 +84,7 @@ test("books several jobs in one batch and keeps the line it refused", async ({ p
   await expect(lines.getByRole("textbox", { name: `Good, job ${first.woNo} step 10` })).toHaveCount(
     0,
   );
-  const refused = lines.getByRole("row").filter({ hasText: String(second.woNo) });
+  const refused = lines.locator("[data-line]").filter({ hasText: String(second.woNo) });
   await expect(refused.getByRole("alert")).toBeVisible();
   await expect(refused.getByRole("textbox", { name: /^Good/ })).toHaveValue("200");
 

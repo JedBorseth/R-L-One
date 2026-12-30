@@ -1,19 +1,14 @@
-import type {
-  InvoiceDetail,
-  InvoiceLine,
-  InvoiceStatus,
-  InvoiceSummary,
-  InvoiceTax,
-  InvoiceType,
-} from "@rl-one/domain";
+import type { InvoiceLine, InvoiceStatus, InvoiceSummary, InvoiceType } from "@rl-one/domain";
 import { FileMinusIcon, FilePenLineIcon, FileTextIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
-import { formatDate, formatInteger, formatMoney, formatNumber, formatRate } from "@/lib/format";
+import { formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** Labels, tones and sign rules shared by the invoice register and the invoice sheet. */
+
+export { invoiceTaxLabel, lineAdjustments, shipmentFacts } from "./invoice-wording";
 
 export const statusMeta: Record<InvoiceStatus, { label: string; tone: Tone; hint: string }> = {
   pending: {
@@ -92,34 +87,6 @@ export function SignedMoney({
 }
 
 /**
- * What the invoice says about the shipment and its references (SOPe002): despatch date,
- * haulier, note number, weights, volume, stillages and a credit note's own reference. Only
- * the facts it has.
- */
-export const shipmentFacts = (inv: InvoiceDetail): ReadonlyArray<readonly [string, string]> => {
-  const facts: Array<readonly [string, string]> = [];
-  if (inv.despatchedOn) facts.push(["Shipped on", formatDate(inv.despatchedOn)]);
-  if (inv.haulier) facts.push(["Haulier", inv.haulier]);
-  if (inv.noteNo) facts.push(["Note no.", inv.noteNo]);
-  if (inv.creditRef) facts.push(["Credit ref.", inv.creditRef]);
-  if (inv.grossWeight !== null) facts.push(["Gross weight", `${formatNumber(inv.grossWeight)} lb`]);
-  if (inv.netWeight !== null) facts.push(["Net weight", `${formatNumber(inv.netWeight)} lb`]);
-  if (inv.volume !== null) facts.push(["Volume", `${formatNumber(inv.volume)} ft³`]);
-  if (inv.stillages !== null) facts.push(["Stillages", formatInteger(inv.stillages)]);
-  return facts;
-};
-
-/** "+10% plussage · 5% discount", "Price credit", or null for a plain line. */
-export const lineAdjustments = (line: InvoiceLine): string | null => {
-  const parts = [
-    line.priceCredit ? "Price credit" : null,
-    line.plussagePct > 0 ? `+${formatNumber(line.plussagePct)}% plussage` : null,
-    line.discountPct > 0 ? `${formatNumber(line.discountPct)}% discount` : null,
-  ].filter((p): p is string => p !== null);
-  return parts.length === 0 ? null : parts.join(" · ");
-};
-
-/**
  * The pallets a line moved stock on, for staff screens (not the printed invoice): "Pallets
  * 12 (300), 13 (200)", or null when it moved none.
  */
@@ -129,12 +96,3 @@ export const linePallets = (line: InvoiceLine): string | null =>
     : `${line.pallets.length === 1 ? "Pallet" : "Pallets"} ${line.pallets
         .map((p) => `${p.palletId} (${formatNumber(p.quantity)})`)
         .join(", ")}`;
-
-/**
- * How one line of an invoice's tax summary reads: "GST 5%", "PST 7%", "No tax". A code that is
- * not split prints its description, which often names the rate already ("HST 13%").
- */
-export const invoiceTaxLabel = (tax: Pick<InvoiceTax, "name" | "ratePct">): string =>
-  tax.name === "No tax" || tax.name.includes("%")
-    ? tax.name
-    : `${tax.name} ${formatRate(tax.ratePct)}%`;

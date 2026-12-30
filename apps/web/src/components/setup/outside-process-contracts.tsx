@@ -4,6 +4,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type FormEvent, useState } from "react";
 import { StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { SupplierLink } from "@/components/links";
 import { Section } from "@/components/page";
 import { ErrorMessage, QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
@@ -79,14 +80,22 @@ export function OutsideProcessContracts() {
     });
 
   const columns: ReadonlyArray<Column<OutsideProcessContract>> = [
-    { header: "Process", cell: (c) => <span className="font-mono">{c.processCode}</span> },
+    {
+      header: "Process",
+      cell: (c) => <span className="font-mono">{c.processCode}</span>,
+      sort: (c) => c.processCode,
+    },
     {
       header: "Supplier",
-      cell: (c) => (
-        <span>
-          {c.supplierName} <span className="text-muted-foreground font-mono">{c.supplierCode}</span>
-        </span>
-      ),
+      cell: (c) => <SupplierLink code={c.supplierCode}>{c.supplierName}</SupplierLink>,
+      sort: (c) => c.supplierName,
+      wrap: true,
+    },
+    {
+      header: "Code",
+      cell: (c) => <span className="font-mono">{c.supplierCode}</span>,
+      sort: (c) => c.supplierCode,
+      priority: 3,
     },
     {
       header: "Cost",
@@ -96,10 +105,11 @@ export function OutsideProcessContracts() {
           ? "—"
           : `${formatMoney(c.cost)}${c.currencyCode !== "CAD" ? ` ${c.currencyCode}` : ""} per ${c.unitCode}`,
     },
-    { header: "Blanket PO", cell: (c) => c.blanketPo || "—" },
+    { header: "Blanket PO", cell: (c) => c.blanketPo || "—", sort: (c) => c.blanketPo },
     {
-      header: "",
-      cell: (c) => (c.preferred ? <StatusBadge tone="brand">Preferred</StatusBadge> : null),
+      header: "Preferred",
+      cell: (c) => (c.preferred ? <StatusBadge tone="brand">Preferred</StatusBadge> : "—"),
+      sort: (c) => (c.preferred ? 0 : 1),
     },
     ...(canEdit
       ? [

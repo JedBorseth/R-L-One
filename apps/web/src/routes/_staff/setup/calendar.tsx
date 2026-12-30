@@ -36,14 +36,24 @@ export const Route = createFileRoute("/_staff/setup/calendar")({
 });
 
 const baseColumns: ReadonlyArray<Column<CalendarDay>> = [
-  { header: "Day", cell: (d) => date(d.day) },
+  { header: "Day", cell: (d) => date(d.day), sort: (d) => d.day },
   {
     header: "Machine",
     cell: (d) => (d.machineCode ? <span className="font-mono">{d.machineCode}</span> : "Plant"),
+    sort: (d) => d.machineCode ?? "Plant",
   },
-  { header: "Hours", cell: (d) => (d.hours === 0 ? "Closed" : qty(d.hours)), numeric: true },
-  { header: "Kind", cell: (d) => dayClassLabel(d.dayClass) },
-  { header: "Note", cell: (d) => text(d.note) },
+  {
+    header: "Hours",
+    cell: (d) => (d.hours === 0 ? "Closed" : qty(d.hours)),
+    numeric: true,
+    sort: (d) => d.hours,
+  },
+  {
+    header: "Kind",
+    cell: (d) => dayClassLabel(d.dayClass),
+    sort: (d) => dayClassLabel(d.dayClass),
+  },
+  { header: "Note", cell: (d) => text(d.note), sort: (d) => d.note, wrap: true },
 ];
 
 function CalendarPage() {

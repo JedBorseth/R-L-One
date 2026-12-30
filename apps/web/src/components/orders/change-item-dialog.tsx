@@ -12,6 +12,7 @@ import { PrinterIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -37,6 +38,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { each as formatEach } from "@/lib/format";
 import { palletPriceText } from "@/lib/pallet-charge";
+import { cn } from "@/lib/utils";
 import { orderLineItemChangePreviewQuery } from "@/rpc/item-versions";
 import { changeOrderLineItemAtom, salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
@@ -361,7 +363,7 @@ function ChangePreview({
       ) : (
         <div className="grid gap-3 text-sm" data-testid="change-item-preview">
           {(preview.price !== null || preview.costPrice !== null) && (
-            <table className="w-full text-sm">
+            <table className={cn("w-full text-sm", condensedTable)}>
               <thead className="text-muted-foreground text-xs">
                 <tr>
                   <th className="text-left font-normal" />

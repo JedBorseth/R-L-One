@@ -57,7 +57,7 @@ test("lists a machine's outstanding jobs, late ones included, loaded once the sh
   await openJob(page, woNo);
   const step = page.getByRole("table", { name: "Job status" }).locator('tr[data-row="step"]');
   await expect(step).toContainText("1,000");
-  await expect(step).toContainText("Bookable");
+  await expect(step.locator('td[data-col="bookable"]')).toHaveText("Yes");
 });
 
 test("prints and exports a machine's outstanding jobs, overdue ones included", async ({

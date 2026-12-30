@@ -13,11 +13,11 @@ import {
 import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { DueDate } from "@/components/purchasing/po-meta";
-import { PartNo } from "@/components/stock/part-no";
+import { boardSize } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatNumber, todayIso } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { stockOnOrderQuery } from "@/rpc/queues";
 
 /**
@@ -29,7 +29,7 @@ import { stockOnOrderQuery } from "@/rpc/queues";
 const unitOf = (line: StockOnOrderLine) =>
   line.kind === "board" ? "sheets" : line.kind === "roll" ? "lb" : line.unitCode;
 
-/** How a line bears on the plan: what the last column says and the filter offers. */
+/** How a line bears on the plan: what the Plan column says and the filter offers. */
 type Effect = "early" | "waiting" | "covered" | "stock";
 const effectOf = ({ job }: StockOnOrderLine): Effect =>
   job === null ? "stock" : job.runsBeforeStock ? "early" : job.waiting ? "waiting" : "covered";
@@ -41,35 +41,31 @@ const effectOptions: ReadonlyArray<{ readonly value: Effect; readonly label: str
 ];
 const effectLabel = (effect: Effect) => effectOptions.find((o) => o.value === effect)?.label ?? "";
 
+const dash = <span className="text-muted-foreground">—</span>;
+
 function PoCell({ line }: { readonly line: StockOnOrderLine }) {
   const canOpen = useAccess().canCall("getPurchaseOrder");
+  return canOpen ? <PurchaseOrderLink poNo={line.poNo} /> : <Code>{line.poNo}</Code>;
+}
+
+/** The job the line is for, else the order, else stock. */
+function ForCell({ line }: { readonly line: StockOnOrderLine }) {
+  const canOpen = useAccess().canCall("getSalesOrder");
+  if (line.job !== null) return <JobLink woNo={line.job.woNo} />;
+  if (line.orderNo === null) return <span className="text-muted-foreground">For stock</span>;
   return (
-    <div className="flex flex-col leading-tight">
-      {canOpen ? <PurchaseOrderLink poNo={line.poNo} /> : <Code>{line.poNo}</Code>}
-      <span className="text-muted-foreground text-xs">Line {line.lineNo}</span>
-    </div>
+    <OneLine
+      text={[line.customerPo && `PO ${line.customerPo}`, line.orderNo].filter(Boolean).join(" ")}
+      className="max-w-32 2xl:max-w-56"
+    >
+      <OrderRef customerPo={line.customerPo} orderNo={line.orderNo} link={canOpen} />
+    </OneLine>
   );
 }
 
-function JobCell({ line }: { readonly line: StockOnOrderLine }) {
-  const { job } = line;
-  return (
-    <div className="flex max-w-52 flex-col leading-tight">
-      {job !== null ? (
-        <JobLink woNo={job.woNo} />
-      ) : line.orderNo !== null ? (
-        <OrderRef customerPo={line.customerPo} orderNo={line.orderNo} />
-      ) : (
-        <span>For stock</span>
-      )}
-      {(job !== null || line.orderNo !== null) && (
-        <span className="text-muted-foreground truncate text-xs">
-          {line.customerName ?? "Stock job"}
-        </span>
-      )}
-    </div>
-  );
-}
+/** The board's grade and flute, or what any other item is. */
+const describe = (l: StockOnOrderLine) =>
+  [l.grade, l.fluteCode].filter(Boolean).join(" ") || l.description;
 
 const helper = createDataTableColumns<StockOnOrderLine>();
 const columns = helper.columns([
@@ -79,37 +75,58 @@ const columns = helper.columns([
     cell: ({ row }) => <PoCell line={row.original} />,
     meta: { label: "PO" },
   }),
+  helper.accessor("lineNo", {
+    header: "Line",
+    enableSorting: false,
+    enableGlobalFilter: false,
+    cell: (info) => info.getValue(),
+    meta: { label: "Line", align: "right", priority: 3 },
+  }),
   helper.accessor("supplierName", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Supplier" />,
-    cell: (info) => <span className="block max-w-44 truncate">{info.getValue()}</span>,
+    cell: (info) => <OneLine className="max-w-36 2xl:max-w-56">{info.getValue()}</OneLine>,
     meta: { label: "Supplier", facet: {} },
   }),
-  helper.accessor((l) => `${l.partNo} ${l.grade} ${l.description}`, {
+  helper.accessor((l) => `${l.partNo} ${l.description}`, {
     id: "item",
-    header: "Board or item",
-    enableSorting: false,
-    cell: ({ row: { original: l } }) => (
-      <div className="flex max-w-60 flex-col leading-tight">
-        <PartNo partNo={l.partNo} width16ths={l.deckle16ths} length16ths={l.chop16ths} />
-        <span className="text-muted-foreground truncate text-xs">
-          {[l.grade, l.fluteCode].filter(Boolean).join(" ") || l.description}
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Board or item" />,
+    cell: ({ row: { original: l } }) => {
+      const size = boardSize(l.partNo, l.deckle16ths, l.chop16ths);
+      return size === null ? (
+        <Code>{l.partNo}</Code>
+      ) : (
+        <span data-whole="" className="font-medium tabular" title={l.partNo}>
+          {size}
         </span>
-      </div>
-    ),
+      );
+    },
     meta: { label: "Board or item" },
   }),
+  helper.accessor((l) => describe(l), {
+    id: "grade",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Grade" />,
+    cell: (info) => <OneLine className="max-w-40">{info.getValue()}</OneLine>,
+    meta: { label: "Grade or description", priority: 2 },
+  }),
+  helper.accessor("partNo", {
+    header: "Part no.",
+    enableSorting: false,
+    enableGlobalFilter: false,
+    cell: (info) => <Code>{info.getValue()}</Code>,
+    meta: { label: "Part no.", priority: 3 },
+  }),
   helper.accessor("quantity", {
-    header: "Ordered",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
     cell: (info) => formatNumber(info.getValue()),
-    meta: { priority: 2, label: "Ordered", align: "right" },
+    meta: { priority: 3, label: "Ordered", align: "right" },
   }),
   helper.accessor("receivedQty", {
-    header: "Received",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Received" />,
     cell: (info) => formatNumber(info.getValue()),
-    meta: { priority: 2, label: "Received", align: "right" },
+    meta: { priority: 3, label: "Received", align: "right" },
   }),
   helper.accessor("outstandingQty", {
-    header: "To come",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="To come" />,
     cell: ({ row: { original: l } }) => (
       <span>
         <span className="font-semibold">{formatNumber(l.outstandingQty)}</span>{" "}
@@ -125,57 +142,79 @@ const columns = helper.columns([
       l.dueOn === null ? (
         <span className="text-muted-foreground">No date</span>
       ) : (
-        <DueDate dueOn={l.dueOn} stacked />
+        <span data-whole="">
+          <DueDate dueOn={l.dueOn} />
+        </span>
       ),
     meta: { label: "Stock due" },
   }),
-  helper.accessor((l) => `${l.job?.woNo ?? ""} ${l.customerName ?? ""} ${l.customerPo}`, {
+  helper.accessor((l) => `${l.job?.woNo ?? ""} ${l.orderNo ?? ""} ${l.customerPo}`.trim(), {
     id: "job",
-    header: "For",
-    enableSorting: false,
-    cell: ({ row }) => <JobCell line={row.original} />,
+    header: ({ column }) => <DataTableColumnHeader column={column} title="For" />,
+    cell: ({ row }) => <ForCell line={row.original} />,
     meta: { label: "For" },
   }),
+  helper.accessor(
+    (l) => (l.job !== null || l.orderNo !== null ? (l.customerName ?? "Stock job") : ""),
+    {
+      id: "customer",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+      cell: (info) => <OneLine className="max-w-36 2xl:max-w-56">{info.getValue()}</OneLine>,
+      meta: { label: "Customer", priority: 2 },
+    },
+  ),
   helper.accessor((l) => l.job?.dueOn ?? "9999", {
     id: "jobDue",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Job due" />,
-    cell: ({ row: { original: l } }) => <DueDate dueOn={l.job?.dueOn ?? null} stacked />,
-    meta: { priority: 1, label: "Job due" },
+    cell: ({ row: { original: l } }) => (
+      <span data-whole="">
+        <DueDate dueOn={l.job?.dueOn ?? null} />
+      </span>
+    ),
+    meta: { priority: 2, label: "Job due" },
+  }),
+  helper.accessor((l) => l.job?.nextPlannedOn ?? "9999", {
+    id: "next",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Next step" />,
+    enableGlobalFilter: false,
+    cell: ({ row: { original: l } }) => <NextStep line={l} />,
+    meta: { label: "Next step", priority: 1 },
   }),
   helper.accessor((l) => effectOf(l), {
     id: "plan",
-    header: "Next step",
+    header: "Plan",
     enableSorting: false,
     enableGlobalFilter: false,
     filterFn: "oneOf",
-    cell: ({ row: { original: l } }) => <NextStep line={l} />,
+    cell: (info) => {
+      const effect = info.getValue();
+      return effect === "early" ? (
+        <StatusBadge tone="critical">{effectLabel(effect)}</StatusBadge>
+      ) : (
+        <span data-whole="" className="text-muted-foreground">
+          {effectLabel(effect)}
+        </span>
+      );
+    },
     meta: { label: "Plan", facet: { options: effectOptions } },
   }),
 ]);
 
-/** The job's next step and whether its stock will be here for it. */
+/** The job's next step: its machine and the day it is planned. */
 function NextStep({ line }: { readonly line: StockOnOrderLine }) {
   const { job } = line;
-  if (job === null) return <span className="text-muted-foreground">—</span>;
-  const effect = effectOf(line);
+  if (job === null) return dash;
+  if (job.nextMachineCode === null) {
+    return <span className="text-muted-foreground">No step to run</span>;
+  }
   return (
-    <div className="flex flex-col items-start gap-0.5 leading-tight">
-      <span className={cn(effect === "early" && "text-critical-ink font-medium")}>
-        {job.nextMachineCode === null ? (
-          <span className="text-muted-foreground">No step to run</span>
-        ) : (
-          <>
-            <span className="font-mono text-xs font-semibold">{job.nextMachineCode}</span>{" "}
-            {job.nextPlannedOn === null ? "not planned" : formatDate(job.nextPlannedOn)}
-          </>
-        )}
-      </span>
-      {effect === "early" ? (
-        <StatusBadge tone="critical">{effectLabel(effect)}</StatusBadge>
-      ) : (
-        <span className="text-muted-foreground text-xs">{effectLabel(effect)}</span>
-      )}
-    </div>
+    <span
+      data-whole=""
+      className={effectOf(line) === "early" ? "text-critical-ink font-medium" : undefined}
+    >
+      <span className="font-mono text-xs font-semibold">{job.nextMachineCode}</span>{" "}
+      {job.nextPlannedOn === null ? "not planned" : formatDate(job.nextPlannedOn)}
+    </span>
   );
 }
 

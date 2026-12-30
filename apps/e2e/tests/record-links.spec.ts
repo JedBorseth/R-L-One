@@ -166,11 +166,10 @@ test("links a job to its item, customer, board PO and BOLs, and the order to its
   await expect(link(page, job.specNo)).toHaveAttribute("href", new RegExp(`/specs/${job.specNo}`));
 
   // The PO names the order and customer its board is for.
+  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 2200, height: 900 });
   await page.goto(`/purchasing/${job.poNo}`);
-  await expect(link(page, `order ${job.orderNo}/1`)).toHaveAttribute(
-    "href",
-    `/orders/${job.orderNo}`,
-  );
+  await expect(link(page, `${job.orderNo}/1`)).toHaveAttribute("href", `/orders/${job.orderNo}`);
   await expect(link(page, `ZZ Print ${job.code}`)).toHaveAttribute(
     "href",
     `/customers/${job.code}`,

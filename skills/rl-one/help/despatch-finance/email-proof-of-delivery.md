@@ -14,7 +14,7 @@ proof of delivery from orders@rlpackaging.ca.
 
 Sales → Customers → the account → **Edit** → **Delivery** → tick **Email proof of delivery** →
 **Save**. Needs `sales.edit`. It is off for every customer until someone ticks it; only customers
-switched on are ever emailed one. The record's **Details** panel shows "Proof of delivery:
+switched on are ever emailed one. The record's **Details** tab shows "Proof of delivery:
 Emailed when our driver delivers".
 
 ## What happens by itself

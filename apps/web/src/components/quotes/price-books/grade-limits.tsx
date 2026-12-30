@@ -1,4 +1,6 @@
 import type { PriceGradeLimits } from "@rl-one/domain";
+import { condensedTable } from "@/components/data-table/condensed";
+import { cn } from "@/lib/utils";
 import { NumCell } from "./cells";
 import type { DraftBody, DraftGrade } from "./draft";
 
@@ -40,14 +42,15 @@ export function GradeLimits({
   if (!body.grades.length)
     return <p className="text-muted-foreground py-6 text-center text-sm">No grades yet.</p>;
   return (
-    <div className="-mx-5 overflow-x-auto">
-      <table className="min-w-full border-separate border-spacing-0 text-sm">
+    <div className="overflow-x-auto">
+      <table className={cn("min-w-full border-separate border-spacing-0 text-sm", condensedTable)}>
         <caption className="sr-only">Sheet limits by grade</caption>
         <thead>
           <tr className="text-muted-foreground text-xs">
-            <th className="border-b px-2 py-2 pl-5 text-left font-medium">Grade</th>
+            <th className="border-b py-2 text-left font-medium">Grade</th>
+            <th className="border-b py-2 text-left font-medium">Wall</th>
             {LIMITS.map((l) => (
-              <th key={l.key} className="border-b px-1 py-2 text-right font-medium">
+              <th key={l.key} className="border-b py-2 text-right font-medium">
                 {l.label}
               </th>
             ))}
@@ -56,14 +59,10 @@ export function GradeLimits({
         <tbody>
           {body.grades.map((g, i) => (
             <tr key={g.id} className="[&>td]:border-b [&>td]:border-border/50">
-              <td className="px-2 py-1 pl-5">
-                {g.label}
-                <span className="text-muted-foreground ml-2 text-xs">
-                  {g.wall === "DW" ? "Double wall" : "Single wall"}
-                </span>
-              </td>
+              <td className="py-1">{g.label}</td>
+              <td className="py-1">{g.wall === "DW" ? "Double wall" : "Single wall"}</td>
               {LIMITS.map((l) => (
-                <td key={l.key} className="px-1 py-1 text-right">
+                <td key={l.key} className="py-1 text-right">
                   <NumCell
                     label={`${g.label} ${l.label}`}
                     value={g.limits?.[l.key]}

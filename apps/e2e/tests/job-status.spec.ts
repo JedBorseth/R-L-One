@@ -10,7 +10,8 @@ import { businessDaysFromToday } from "./dates.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
-test.use({ storageState: STAFF_STATE });
+// Wide enough for every column of the job status table: a narrower screen leaves some out.
+test.use({ storageState: STAFF_STATE, viewport: { width: 1680, height: 900 } });
 
 /** Calls a staff RPC with the signed-in cookies and returns its success value. */
 async function rpc<A = unknown>(

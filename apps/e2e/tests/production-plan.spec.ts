@@ -173,9 +173,11 @@ test("outstanding job sheets show the customer's reference and print the jobs pi
   request,
 }) => {
   const job = await boardJob(request);
+  // Wide enough for the reference columns, left out of a narrower window.
+  await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto(`/production?list=to-print&q=${job.code}`);
   const row = page.getByRole("row").filter({ hasText: String(job.woNo) });
-  await expect(row).toContainText(`Ref ${job.ref}`);
+  await expect(row.getByRole("cell", { name: job.ref, exact: true })).toBeVisible();
   await expect(row).toContainText(`PO-${job.code}`);
   await expect(page.getByRole("button", { name: "Print picked" })).toBeDisabled();
 

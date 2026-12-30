@@ -20,8 +20,8 @@ booking needs `purchasing.edit`.
 
 1. Enter the **Supplier code**. Optionally narrow by **Due from** / **Due to**; a
    line you have typed on stays on the list.
-2. The **Lines due** list shows each open line with its PO, item, and the job or sales order it
-   is for.
+2. The **Lines due** list shows each open line with its PO, product, the customer, sales order,
+   customer PO and job it is for, and what is ordered, received and outstanding.
 3. Type the **Delivery note no.** and **Received on** date (not one still to come).
 4. Type the quantity received on each line that came; tick **Close** on a line that came in
    short and will get no more. A line nothing came on is closed on its PO, with **Complete** in

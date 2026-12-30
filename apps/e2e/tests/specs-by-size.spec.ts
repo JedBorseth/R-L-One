@@ -102,6 +102,8 @@ test("takes decimals or fractions, and shows the style and the board in their ow
     supplierMaterialId: board.id,
   });
 
+  // Wide enough that the table leaves no column out: the cells are found by their place.
+  await page.setViewportSize({ width: 1600, height: 900 });
   const query = new URLSearchParams({ l: "18.3125", w: "12.5", d: "10 1/2", customer: code });
   await page.goto(`/specs/by-size?${query.toString()}&tol=0`);
   const table = page.getByRole("table");
@@ -140,7 +142,7 @@ test("lists an item's alternate reference, stock and date, and finds quotes not 
   const same = await quote(`ZZ same ${code}`, 14);
   const far = await quote(`ZZ far ${code}`, 30);
 
-  // Wide enough that the items table leaves no column out.
+  // Wide enough that neither table leaves a column out.
   await page.setViewportSize({ width: 1600, height: 900 });
   const query = new URLSearchParams({ l: "14", w: "9", d: "5", customer: code });
   await page.goto(`/specs/by-size?${query.toString()}`);
@@ -158,9 +160,9 @@ test("lists an item's alternate reference, stock and date, and finds quotes not 
   const rows = quotes.getByRole("row");
   await expect(rows.nth(1)).toContainText(same.reference);
   await expect(rows.nth(1)).toContainText(`ZZ same ${code}`);
-  // What the quote worked out, under its title: the style and the size.
+  // What the quote worked out, beside its title: the style and the size.
   await expect(rows.nth(1)).toContainText("RSC 14 × 9 × 5");
-  await expect(rows.nth(1).getByRole("cell").nth(6)).toHaveText("14 × 9 × 5");
+  await expect(rows.nth(1).getByRole("cell").nth(7)).toHaveText("14 × 9 × 5");
   await expect(rows.nth(1)).toContainText("Draft");
   await expect(rows.nth(2)).toContainText(close.reference);
   await expect(rows.nth(2)).toContainText('0.5"');

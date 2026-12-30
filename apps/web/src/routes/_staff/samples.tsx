@@ -1,5 +1,5 @@
 import { type SpecSample, SpecSampleMaking, SpecSampleStatus } from "@rl-one/domain";
-import { specSampleMakings, specSampleStatuses } from "@rl-one/domain/literals";
+import { itemNumber, specSampleMakings, specSampleStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
@@ -7,17 +7,23 @@ import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, SpecLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import {
+  sampleMakingColumns,
+  sampleNotesColumn,
+  sampleReplyColumns,
+  sampleRequestedColumns,
+  sampleStatusColumn,
+} from "@/components/specs/sample-columns";
+import {
   EditSampleDialog,
   NewSampleDialog,
-  PendingSampleActions,
   SampleReplyDialog,
 } from "@/components/specs/sample-dialogs";
-import { SampleMaking, sampleMakingLabel } from "@/components/specs/sample-job";
+import { sampleMakingLabel } from "@/components/specs/sample-job";
 import { formatDimensions } from "@/components/specs/spec-format";
-import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, qty, text } from "@/lib/format";
@@ -35,45 +41,44 @@ export const Route = createFileRoute("/_staff/samples")({
   component: SamplesPage,
 });
 
-/** `onEdit` and `onReply` are omitted for users who can't change requests or record replies. */
-const sampleColumns = (
-  onEdit: ((sample: SpecSample) => void) | undefined,
-  onReply: ((sample: SpecSample) => void) | undefined,
-): ReadonlyArray<Column<SpecSample>> => [
-  { header: "Item", cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} /> },
-  { header: "Sample", cell: (s) => s.sampleNo, numeric: true },
-  { header: "Customer", cell: (s) => <CustomerLink code={s.customerCode} /> },
-  { header: "Ref", cell: (s) => text(s.customerRef) },
-  { header: "Style", priority: 2, cell: (s) => text(s.styleNo) },
-  { header: "Grade", priority: 2, cell: (s) => text(s.grade) },
+const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
+  {
+    header: "Item",
+    cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} />,
+    sort: (s) => itemNumber(s.specNo, s.versionNo),
+  },
+  { header: "Sample", cell: (s) => s.sampleNo, numeric: true, sort: (s) => s.sampleNo },
+  {
+    header: "Customer",
+    cell: (s) => <CustomerLink code={s.customerCode} />,
+    sort: (s) => s.customerCode,
+  },
+  sampleStatusColumn,
+  ...sampleMakingColumns(),
+  { header: "Qty", cell: (s) => qty(s.quantity), numeric: true, sort: (s) => s.quantity },
+  { header: "Due", cell: (s) => date(s.dueOn), sort: (s) => s.dueOn },
+  ...sampleRequestedColumns(2),
+  {
+    header: "Ref",
+    priority: 2,
+    cell: (s) => <OneLine>{s.customerRef}</OneLine>,
+    sort: (s) => s.customerRef,
+  },
   {
     header: "Size",
-    cell: (s) => formatDimensions(s.length16ths, s.width16ths, s.depth16ths),
-  },
-  { header: "Requested", cell: (s) => `${date(s.requestedOn)} · ${text(s.requestedBy)}` },
-  { header: "Due", cell: (s) => date(s.dueOn) },
-  { header: "Qty", cell: (s) => qty(s.quantity), numeric: true },
-  {
-    header: "Status / making",
+    priority: 2,
     cell: (s) => (
-      <span className="flex flex-col items-start gap-1">
-        <StatusBadge status={s.status} />
-        <SampleMaking sample={s} />
-      </span>
+      <span data-whole="">{formatDimensions(s.length16ths, s.width16ths, s.depth16ths)}</span>
     ),
   },
+  { header: "Style", priority: 3, cell: (s) => text(s.styleNo), sort: (s) => s.styleNo },
   {
-    header: "Reply",
-    cell: (s) =>
-      s.status === "pending" ? (
-        <PendingSampleActions sample={s} onEdit={onEdit} onReply={onReply} />
-      ) : s.repliedOn ? (
-        `${date(s.repliedOn)} · ${text(s.repliedBy)}: ${text(s.replyNotes)}`
-      ) : (
-        "—"
-      ),
-    className: "max-w-sm whitespace-normal",
+    header: "Grade",
+    priority: 3,
+    cell: (s) => <OneLine className="max-w-32">{s.grade}</OneLine>,
+    sort: (s) => s.grade,
   },
+  { ...sampleNotesColumn, priority: 2 },
 ];
 
 function SamplesPage() {
@@ -86,10 +91,8 @@ function SamplesPage() {
   const [replying, setReplying] = useState<SpecSample | null>(null);
   const [editing, setEditing] = useState<SpecSample | null>(null);
   const { canCall } = useAccess();
-  const columns = sampleColumns(
-    canCall("updateSpecSample") ? setEditing : undefined,
-    canCall("replySpecSample") ? setReplying : undefined,
-  );
+  const onEdit = canCall("updateSpecSample") ? setEditing : undefined;
+  const onReply = canCall("replySpecSample") ? setReplying : undefined;
 
   const list = specSamplesList({
     ...(search.status ? { status: search.status } : {}),
@@ -140,7 +143,10 @@ function SamplesPage() {
               {(rows) => (
                 <DataTable
                   rows={rows}
-                  columns={columns}
+                  columns={[
+                    ...sampleColumns,
+                    ...sampleReplyColumns(rows, onEdit, onReply, canCall("makeSpecSample")),
+                  ]}
                   rowKey={(s) => s.id}
                   empty="No samples match."
                 />

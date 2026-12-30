@@ -257,10 +257,11 @@ function JobPage({
               </div>
             </div>
           )}
-          {/* Each job's dies and plates still to come show under its status. */}
+          {/* The dies, plates and inks jobs wait for have a column of their own. */}
           <BoardStatusProvider>
             <JobsTable
               rows={shown}
+              complete={!list.hasMore}
               emptyTitle={
                 state.search || state.machine || isFollowing(state.follow)
                   ? "No jobs match"

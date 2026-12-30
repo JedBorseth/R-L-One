@@ -36,7 +36,7 @@ code** is set on the customer too: **Edit**, under Delivery
 
 ## Delivery post codes
 
-Columns: Post code, Covers, Zone, Own price, Colour. **New post code**:
+Columns: Post code, Covers, Zone, Zone name, Own price, Colour. **New post code**:
 
 1. **Post code**: "V5A" or "V5A 1A1" (a Canadian postal code or US ZIP).
 2. **Every post code starting with it**: tick for a prefix; unticked covers this one only.

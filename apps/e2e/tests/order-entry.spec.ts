@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -151,7 +152,7 @@ test("enters a two-line order with different due dates from the order book", asy
 
   await page.getByRole("link", { name: "Order acknowledgement" }).click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}/acknowledgement$`));
-  await expect(page.getByText("ZZPO-100").first()).toBeVisible();
+  expect((await downloadPdf(page)).text).toContain("ZZPO-100");
   // Once it has gone out, the order is one press away.
   await expect(page.getByRole("link", { name: "Back to order" })).toHaveCount(0);
   await page.getByRole("button", { name: "Mark sent" }).click();

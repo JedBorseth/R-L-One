@@ -23,11 +23,19 @@ Needs `invoicing.view`.
    and two dates prints that customer's invoices for the month. A number can have commas
    (700,007); one RL One can't read is named, and nothing is shown until you correct it.
 3. Tick **Reprint: mark every page "Copy"** for documents already sent.
-4. Click **Show invoices**. It says how many documents will print.
-5. Click **Print**.
+4. Click **Show invoices**. It says how many documents will print, and shows them as one PDF,
+   each starting a new page.
+5. Click **Print**, or **Download PDF** to keep or attach the file.
 
 ## Good to know
 
+- The print page shows the PDF itself, made in your browser, with **Print** and **Download PDF**.
+  **Mark as copy** at the top switches the "Copy" mark on or off and makes the PDF again; it
+  waits until the documents have loaded.
+- Each document fits one page when it can: the spacing tightens first, then it shrinks a little,
+  never below readable type. One with more than ten lines that still doesn't fit runs over
+  several pages: the column headings repeat, a line never splits, the last lines go over with
+  the totals, and each page says "Invoice … · Page 2 of 3".
 - Printing doesn't issue: a printed invoice stays To issue until accounts
   [issue it](issue-and-post-invoices.md).
 - Each tax prints on its own line (GST and PST apart).

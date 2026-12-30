@@ -3,7 +3,8 @@ import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 
-test.use({ storageState: STAFF_STATE });
+// Wide enough that neither samples table leaves out who asked, the job's progress or the reply.
+test.use({ storageState: STAFF_STATE, viewport: { width: 2200, height: 1000 } });
 
 /** A made-up account code (tests only use codes starting with ZZ). */
 const testCode = () =>
@@ -87,7 +88,8 @@ test("requests a sample from the samples list and records the customer's approva
   await expect(reply).toBeHidden();
 
   await expect(row).toContainText("Approved");
-  await expect(row).toContainText("ZZ Buyer: Good to go");
+  await expect(row).toContainText("ZZ Buyer");
+  await expect(row).toContainText("Good to go");
   await expect(row.getByRole("button", { name: /Record reply/ })).toHaveCount(0);
 });
 
@@ -180,7 +182,8 @@ test("requests a sample on the item page and records a rejection", async ({ page
   await dialog.getByRole("button", { name: "Request sample" }).click();
   await expect(dialog).toBeHidden();
 
-  const row = panel.getByRole("row").filter({ hasText: "ZZ Rep" });
+  // The item's only sample, under the headings.
+  const row = panel.getByRole("row").nth(1);
   await expect(row).toContainText("Pending");
 
   await row.getByRole("button", { name: /Record reply/ }).click();
@@ -192,7 +195,8 @@ test("requests a sample on the item page and records a rejection", async ({ page
   await expect(reply).toBeHidden();
 
   await expect(row).toContainText("Rejected");
-  await expect(row).toContainText("ZZ Buyer: Flaps too short");
+  await expect(row).toContainText("ZZ Buyer");
+  await expect(row).toContainText("Flaps too short");
 });
 
 test("changes a pending sample request and shows the item's reference and size", async ({
@@ -224,12 +228,10 @@ test("changes a pending sample request and shows the item's reference and size",
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Samples", exact: true }),
   });
-  await expect(panel.getByRole("row").filter({ hasText: "ZZ Rep" })).toContainText(
-    "ZZ six printed",
-  );
+  const panelRow = panel.getByRole("row").nth(1);
+  await expect(panelRow).toContainText("ZZ six printed");
 
   // Once the customer has answered, the request can no longer be changed.
-  const panelRow = panel.getByRole("row").filter({ hasText: "ZZ Rep" });
   await panelRow.getByRole("button", { name: /Record reply/ }).click();
   const reply = page.getByRole("dialog", { name: "Record reply" });
   await reply.getByRole("radio", { name: "Approved" }).click();

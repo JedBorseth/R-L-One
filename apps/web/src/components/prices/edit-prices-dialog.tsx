@@ -103,7 +103,7 @@ export function DeliverToPriceButton({ price }: { readonly price: CustomerPrice 
         <Button
           variant="ghost"
           size="sm"
-          className="h-8"
+          className="h-8 compact:h-6 compact:px-2 compact:text-xs"
           aria-label={`Deliver-to price for ${price.partNo}`}
         >
           <MapPinIcon />
@@ -126,7 +126,7 @@ export function EditPricesButton({ price }: { readonly price: CustomerPrice }) {
         <Button
           variant="ghost"
           size="sm"
-          className="h-8"
+          className="h-8 compact:h-6 compact:px-2 compact:text-xs"
           aria-label={`Edit prices for ${price.partNo}`}
         >
           <PencilIcon />

@@ -131,6 +131,7 @@ test("sells the house account's stock items to any customer, with their stock as
   expect(order.lines.map((l) => [l.partId, l.price])).toEqual([[first.line.partId, 1.5]]);
 
   // The item's order history says who ordered each line, and what each paid.
+  await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto(`/specs/${specNo}`);
   const history = page
     .locator("section", { has: page.getByRole("heading", { name: "Order history" }) })

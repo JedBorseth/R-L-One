@@ -2,7 +2,8 @@ import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { testCode } from "./quotes-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
+// Wide enough for every column: a narrower list leaves out its reference columns.
+test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 900 } });
 
 test("adds a machine, changes it and retires it", async ({ page }) => {
   const code = testCode(6);

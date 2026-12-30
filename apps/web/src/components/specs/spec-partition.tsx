@@ -71,6 +71,7 @@ export function PartitionPiecesTable({
           <TableHeader>
             <TableRow>
               <TableHead>Cut from</TableHead>
+              <TableHead>Supply</TableHead>
               <TableHead>Sheet (W × L)</TableHead>
               <TableHead className="text-right">Up</TableHead>
               {p.method === "diecut" && <TableHead>Die (W × L)</TableHead>}
@@ -82,16 +83,13 @@ export function PartitionPiecesTable({
           <TableBody>
             {sheets.map(({ sheet, sheets: n }) => (
               <TableRow key={sheet.key}>
+                <TableCell>{sheet.label}</TableCell>
                 <TableCell>
-                  {sheet.label}
-                  <span className="text-muted-foreground text-xs">
-                    {" · "}
-                    {sheet.rollWidthIn !== null
-                      ? `off a ${inchesText(sheet.rollWidthIn)}″ roll`
-                      : sheet.stock
-                        ? "stock sheet, plus spoilage"
-                        : "ordered to size"}
-                  </span>
+                  {sheet.rollWidthIn !== null
+                    ? `Off a ${inchesText(sheet.rollWidthIn)}″ roll`
+                    : sheet.stock
+                      ? "Stock sheet, plus spoilage"
+                      : "Ordered to size"}
                 </TableCell>
                 <TableCell className="tabular">{size(sheet.widthIn, sheet.lengthIn)}</TableCell>
                 <TableCell className="text-right tabular">

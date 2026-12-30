@@ -43,7 +43,7 @@ test("a customer sends quote and order requests that staff decide", async ({ pag
   const { code, specNo } = await customerWithItem(request);
 
   // Staff open a customer link to requests.
-  await page.goto(`/customers/${code}`);
+  await page.goto(`/customers/${code}?tab=details`);
   const panel = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });

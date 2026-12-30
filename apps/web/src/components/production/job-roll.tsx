@@ -14,6 +14,7 @@ import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
 import { ConfirmButton } from "@/components/confirm";
+import { type Column, DataTable } from "@/components/data-table";
 import { isOutstanding } from "@/components/production/status";
 import { formatLinFt, formatRollWidth } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
@@ -62,6 +63,53 @@ const layoutText = (p: Pick<JobRollPlan, "across" | "turned" | "cuts" | "cutIn">
   p.across === null || p.cutIn === null
     ? "Sheet does not fit"
     : `${p.across} across${p.turned ? " (turned)" : ""}, ${formatInteger(p.cuts)} cuts × ${formatRollWidth(p.cutIn)}`;
+
+const rowButton = "h-7 compact:h-6 compact:px-2 compact:text-xs";
+
+/** Where a roll's planned feet come from: typed by the planner, or worked out from the sheets. */
+const feetFrom = (p: JobRollPlan) =>
+  p.typed
+    ? `typed (works out at ${formatInteger(p.calculatedLinFt)})`
+    : p.wasteLinFt > 0
+      ? `incl. ${formatInteger(p.wasteLinFt)} set-up waste`
+      : "worked out";
+
+const planColumns: ReadonlyArray<Column<JobRollPlan>> = [
+  {
+    header: "Roll",
+    cell: (p) => (
+      <span data-whole="" className="font-medium">
+        {formatRollWidth(p.widthIn)} roll #{p.palletId}
+      </span>
+    ),
+  },
+  { header: "Part", priority: 3, cell: (p) => p.partNo },
+  { header: "Location", priority: 2, cell: (p) => p.locationCode || "—" },
+  { header: "Layout", priority: 1, cell: (p) => <span data-whole="">{layoutText(p)}</span> },
+  {
+    header: "Trim",
+    numeric: true,
+    priority: 3,
+    cell: (p) => (p.trimIn !== null && p.trimIn > 0 ? formatRollWidth(p.trimIn) : "—"),
+  },
+  {
+    header: "Linear ft",
+    numeric: true,
+    cell: (p) => <span data-testid="planned-feet">{feet(p.linFt)}</span>,
+  },
+  { header: "Feet from", priority: 1, cell: (p) => <span data-whole="">{feetFrom(p)}</span> },
+  {
+    header: "State",
+    cell: (p) =>
+      p.short ? (
+        <StatusBadge tone="warning">
+          Only {feet(Math.max(0, p.rollLinFt - p.heldElsewhereLinFt))} free
+        </StatusBadge>
+      ) : (
+        <StatusBadge tone="info">Held</StatusBadge>
+      ),
+  },
+];
 
 export function JobRollPanel({
   woNo,
@@ -112,8 +160,10 @@ function LoadedJobRoll({
             }`
       }
       action={action}
+      // Its rolls need the page's width to stay on one line each, after the narrow panels.
+      className={job.plans.length > 0 ? "order-last md:col-span-2 xl:col-span-3" : ""}
     >
-      <div className="grid gap-3 text-sm" data-testid="job-roll">
+      <div className="grid grid-cols-1 gap-3 text-sm" data-testid="job-roll">
         {job.plans.length === 0 && job.used.length === 0 && (
           <p className="text-muted-foreground">
             {job.problem !== null
@@ -122,87 +172,57 @@ function LoadedJobRoll({
           </p>
         )}
         {job.plans.length > 0 && (
-          <table className="w-full" aria-label="Rolls planned">
-            <thead className="text-muted-foreground text-xs">
-              <tr className="border-b text-left">
-                <th className="py-1.5 pr-3 font-medium">Roll</th>
-                <th className="hidden py-1.5 pr-3 font-medium sm:table-cell">Layout</th>
-                <th className="py-1.5 pr-3 text-right font-medium">Linear ft</th>
-                <th className="py-1.5 pr-3 font-medium">State</th>
-                {canPlan && <th className="py-1.5" />}
-              </tr>
-            </thead>
-            <tbody className="tabular">
-              {job.plans.map((p) => (
-                <tr key={p.id} className="border-b last:border-0">
-                  <td className="py-1.5 pr-3">
-                    <span className="font-medium">
-                      {formatRollWidth(p.widthIn)} roll #{p.palletId}
-                    </span>
-                    <span className="text-muted-foreground block text-xs">
-                      {p.partNo}
-                      {p.locationCode ? ` · ${p.locationCode}` : ""}
-                    </span>
-                  </td>
-                  <td className="text-muted-foreground hidden py-1.5 pr-3 sm:table-cell">
-                    {layoutText(p)}
-                    {p.trimIn !== null && p.trimIn > 0 && (
-                      <span className="block text-xs">{formatRollWidth(p.trimIn)} trim</span>
-                    )}
-                  </td>
-                  <td className="py-1.5 pr-3 text-right" data-testid="planned-feet">
-                    {feet(p.linFt)}
-                    <span className="text-muted-foreground block text-xs">
-                      {p.typed
-                        ? `typed (works out at ${formatInteger(p.calculatedLinFt)})`
-                        : p.wasteLinFt > 0
-                          ? `incl. ${formatInteger(p.wasteLinFt)} set-up waste`
-                          : "worked out"}
-                    </span>
-                  </td>
-                  <td className="py-1.5 pr-3">
-                    {p.short ? (
-                      <StatusBadge tone="warning">
-                        Only {feet(Math.max(0, p.rollLinFt - p.heldElsewhereLinFt))} free
-                      </StatusBadge>
-                    ) : (
-                      <StatusBadge tone="info">Held</StatusBadge>
-                    )}
-                  </td>
-                  {canPlan && (
-                    <td className="py-1.5 text-right whitespace-nowrap">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Change roll #${p.palletId}`}
-                        onClick={() => setPicking(p)}
-                      >
-                        Change
-                      </Button>
-                      <ConfirmButton
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Remove roll #${p.palletId}`}
-                        title={`Take roll #${p.palletId} off job ${woNo}?`}
-                        description="Its feet are no longer held for the job."
-                        confirmLabel="Remove roll"
-                        onConfirm={async () => {
-                          const exit = await remove({
-                            payload: { planId: p.id },
-                            reactivityKeys: jobRollKeys,
-                          });
-                          if (Exit.isSuccess(exit)) toast.success(`Roll #${p.palletId} removed`);
-                          return exit;
-                        }}
-                      >
-                        Remove
-                      </ConfirmButton>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form fields; this names a table.
+          <div role="group" aria-label="Rolls planned">
+            <DataTable
+              rows={job.plans}
+              rowKey={(p) => p.id}
+              columns={[
+                ...planColumns,
+                ...(canPlan
+                  ? [
+                      {
+                        header: <span className="sr-only">Actions</span>,
+                        cell: (p: JobRollPlan) => (
+                          <span className="flex justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className={rowButton}
+                              aria-label={`Change roll #${p.palletId}`}
+                              onClick={() => setPicking(p)}
+                            >
+                              Change
+                            </Button>
+                            <ConfirmButton
+                              variant="ghost"
+                              size="sm"
+                              className={rowButton}
+                              aria-label={`Remove roll #${p.palletId}`}
+                              title={`Take roll #${p.palletId} off job ${woNo}?`}
+                              description="Its feet are no longer held for the job."
+                              confirmLabel="Remove roll"
+                              onConfirm={async () => {
+                                const exit = await remove({
+                                  payload: { planId: p.id },
+                                  reactivityKeys: jobRollKeys,
+                                });
+                                if (Exit.isSuccess(exit)) {
+                                  toast.success(`Roll #${p.palletId} removed`);
+                                }
+                                return exit;
+                              }}
+                            >
+                              Remove
+                            </ConfirmButton>
+                          </span>
+                        ),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </div>
         )}
         {shortPlan && (
           <p
