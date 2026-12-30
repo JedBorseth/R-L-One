@@ -93,7 +93,14 @@ import {
   withoutBreak,
 } from "./editor/breaks";
 import { CostingTab } from "./editor/costing-tab";
-import { changesOf, changesPricing, draftOf, type QuoteDraft, withBreaks } from "./editor/draft";
+import {
+  changesOf,
+  changesPricing,
+  draftOf,
+  type QuoteDraft,
+  withBreaks,
+  withToolingTicks,
+} from "./editor/draft";
 import { ExchangeRatesField } from "./editor/exchange-rates";
 import { QuoteFacts } from "./editor/facts";
 import { IncreaseBanner } from "./editor/increase-banner";
@@ -267,7 +274,8 @@ export function QuoteEditor({
     if (!notesReadOnly) setDraft(fn);
   };
   const { quoteType } = saved;
-  const setInputs = (inputs: BaseInputs) => edit((d) => withBreaks(d, quoteType, ctx, { inputs }));
+  const setInputs = (inputs: BaseInputs) =>
+    edit((d) => withToolingTicks(d, withBreaks(d, quoteType, ctx, { inputs }), quoteType, ctx));
   const setColumns = (next: ColumnsInput) =>
     edit((d) => withBreaks(d, quoteType, ctx, { inputs: { ...d.inputs, columns: next } }));
   const setBreaks = (change: (b: Breaks, columns: ColumnsInput) => Breaks) =>
@@ -516,7 +524,7 @@ export function QuoteEditor({
     draft.copy.note,
     draft.copy.specialInstructions,
   ].some((t) => t.trim() !== "");
-  const perPallet = run.result.pallet?.perPallet ?? 0;
+  const perPallet = run.result.pallet?.perPallet ?? run.inputs.piecesPerPallet ?? 0;
   const extraCharges = draft.inputs.oneTimeCharges?.length ?? 0;
   const more: ReadonlyArray<MoreSection> = [
     ...(Shipping

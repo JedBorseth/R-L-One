@@ -35,8 +35,8 @@ export function NewToolingFields({
   return (
     <fieldset className="grid gap-2.5 pb-2.5" aria-label="New tooling">
       <p className="text-muted-foreground text-sm">
-        Tick what has to be made for this job. Converting the quote puts it on Tooling to order for
-        a tooling PO; nothing is ordered until the buyer raises it.
+        What has to be made for this job, ticked when the quote charges for it. Converting the quote
+        puts it on Tooling to order for a tooling PO; nothing is ordered until the buyer raises it.
       </p>
       <div className="flex items-center gap-2">
         <Checkbox

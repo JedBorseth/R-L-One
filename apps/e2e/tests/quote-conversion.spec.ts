@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
-import { boardOnFile, newCustomer, newQuote, openQuote, rpc } from "./quotes-helpers.ts";
+import { boardOnFile, newCustomer, newQuote, openQuote, rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -408,4 +408,84 @@ test("an expired draft is dated today before it is sent", async ({ page, request
   await expect(dialog).toBeVisible();
   const dated = await rpc<Priced>(request, "getQuote", { quoteNo: quote.quoteNo });
   expect(dated.quoteDate).toBe(businessToday());
+});
+
+test("a custom quote's print, pallet and tooling go on its item, and its job to Board decisions", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const { grade, book } = await boardOnFile(request);
+  const customer = await newCustomer(request);
+  const palletType = testCode(8);
+  await rpc(request, "upsertReferenceCode", {
+    kind: "pallet_type",
+    code: palletType,
+    description: `ZZ pallet ${palletType}`,
+    attributes: {},
+  });
+  const quote = await newQuote(request, {
+    quoteType: "custom",
+    customerCode: customer.code,
+    title: "ZZ printed insert",
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      style: "Pad",
+      blank: { w: 20, l: 30 },
+      board: [
+        {
+          desc: "ZZ sheet",
+          board: { wall: "SW", flute: "C", grade, liner: "kraft", upgrades: {}, supplier: book },
+          sheetW: 22,
+          sheetL: 32,
+          outs: 1,
+          piecesPerUnit: 1,
+          costPerSheet: null,
+          msfOverride: null,
+        },
+      ],
+      ops: [],
+      tooling: [{ desc: "Printing plates", cost: 120, billing: "separate" }],
+      columns: { mode: "qty", values: [1000] },
+    },
+  });
+
+  // The print is typed on the quote.
+  await openQuote(page, quote);
+  const print = page.getByRole("combobox", { name: "Printed" });
+  await print.click();
+  await page.getByRole("option", { name: "2 colours" }).click();
+  await page.getByRole("textbox", { name: "Colour 1" }).fill("Black");
+  await page.getByRole("textbox", { name: "Colour 2" }).fill("ZZ Blue");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Saved" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
+  // Charged for, so it is on its way to Tooling to order though nobody ticked it.
+  await expect(dialog.getByRole("checkbox", { name: "New print plates" })).toBeChecked();
+  await dialog.getByRole("combobox", { name: "Pallet type" }).click();
+  await page.getByRole("option", { name: `ZZ pallet ${palletType}` }).click();
+  await dialog.getByRole("checkbox", { name: /^Send for a board decision/ }).check();
+  await dialog.getByRole("button", { name: "Create item and order" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
+  await expect(banner).toBeVisible();
+  const match = /item ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
+  const order = await rpc<{ lines: ReadonlyArray<{ worksOrderNo: number | null }> }>(
+    request,
+    "getSalesOrder",
+    { orderNo: Number(match?.[2]) },
+  );
+
+  // The item keeps the quote's costing, to recost.
+  await page.goto(`/specs/${match?.[1]}`);
+  await expect(page.getByText(/^Costed as custom/)).toBeVisible();
+  await expect(page.getByText(/ZZ Blue/).first()).toBeVisible();
+
+  await page.goto(`/production/${order.lines[0]?.worksOrderNo}`);
+  await expect(page.getByText("Waiting for a decision").first()).toBeVisible({ timeout: 30_000 });
 });

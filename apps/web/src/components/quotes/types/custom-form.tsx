@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
   type CalcColumn,
   CUSTOM_BLANK_STYLES,
@@ -12,6 +13,7 @@ import {
   type CustomExtra,
   type CustomInputs,
   type CustomOp,
+  type CustomPrint,
   type CustomRates as CustomRateTable,
   type CustomTooling,
   type CustomWorkCentre,
@@ -19,17 +21,21 @@ import {
   customRates,
   customSuggestBlank,
   defaultBoardSpec,
+  INK_NAME_MAX,
   inchesText,
   isHexBoard,
+  MAX_PRINT_COLOURS,
   mergeRates,
   newCustomBoardLine,
   newCustomOp,
   stockSheetOnLine,
   unitPriceText,
 } from "@rl-one/domain/quoting";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { outsideProcessesAtom } from "@/rpc/outwork";
 import { BoardPicker } from "../board-picker.tsx";
 import {
   CheckChip,
@@ -88,9 +94,10 @@ export function CustomForm({
     <QuoteForm readOnly={readOnly}>
       <BoxSection inputs={inputs} set={set} R={R} ctx={ctx} />
       <BoardSection inputs={inputs} set={set} ctx={ctx} top={top} readOnly={readOnly} />
+      <PrintSection inputs={inputs} onChange={onChange} />
       <OpsSection inputs={inputs} set={set} R={R} top={top} />
       <ExtrasSection inputs={inputs} set={set} top={top} />
-      <ToolingSection inputs={inputs} set={set} />
+      <ToolingSection inputs={inputs} set={set} onChange={onChange} />
     </QuoteForm>
   );
 }
@@ -480,6 +487,69 @@ function BoardLineRow({
 }
 
 // ---------------------------------------------------------------------------------------
+// Print
+
+const colourWord = (n: number) => `${n} colour${n === 1 ? "" : "s"}`;
+
+/** How many colours it prints and which: for the customer's copy and the item, not the price. */
+function PrintSection({
+  inputs,
+  onChange,
+}: {
+  readonly inputs: CustomInputs;
+  readonly onChange: (next: CustomInputs) => void;
+}) {
+  const inks = inputs.print?.inks ?? [];
+  const setInks = (next: CustomPrint["inks"]) => {
+    const { print: _, ...rest } = inputs;
+    onChange(next.length === 0 ? rest : { ...rest, print: { inks: next } });
+  };
+  return (
+    <QuoteSection
+      title="Print"
+      help={
+        <p>
+          Prints on the customer's copy and goes on the item. It adds nothing to the price: cost the
+          printing as an operation, the ink as an extra and the plates as tooling.
+        </p>
+      }
+    >
+      <FieldGrid cols={4}>
+        <SelectInput
+          label="Printed"
+          value={String(inks.length)}
+          options={[
+            { value: "0", label: "Plain" },
+            ...Array.from({ length: MAX_PRINT_COLOURS }, (_, i) => ({
+              value: String(i + 1),
+              label: colourWord(i + 1),
+            })),
+          ]}
+          onChange={(count) =>
+            setInks(
+              Array.from(
+                { length: Number(count) },
+                (_, i) => inks[i] ?? { name: "", kind: "stock" as const },
+              ),
+            )
+          }
+        />
+        {inks.map((ink, i) => (
+          <TextInput
+            // A colour is its place in the list: two can share a name while being typed.
+            key={i}
+            label={`Colour ${i + 1}`}
+            value={ink.name}
+            placeholder="Black, PMS 186…"
+            onChange={(name) => setInks(replace(inks, i, { name: name.slice(0, INK_NAME_MAX) }))}
+          />
+        ))}
+      </FieldGrid>
+    </QuoteSection>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
 // Operations
 
 function OpsSection({
@@ -798,12 +868,27 @@ const BILLING: ReadonlyArray<{ readonly value: CustomTooling["billing"]; readonl
     { value: "absorb", label: "We absorb it" },
   ];
 
-function ToolingSection({ inputs, set }: SectionProps) {
+function ToolingSection({
+  inputs,
+  set,
+  onChange,
+}: SectionProps & { readonly onChange: (next: CustomInputs) => void }) {
   const setTooling = (tooling: ReadonlyArray<CustomTooling>) => set({ tooling });
   const add = (desc: string) =>
     setTooling([...inputs.tooling, { desc, cost: 0, billing: "separate" }]);
   return (
     <QuoteSection title="Tooling & freight">
+      <FieldGrid cols={3}>
+        <TextInput
+          label="Existing die"
+          value={inputs.dieRef ?? ""}
+          placeholder="Die number, if there is one"
+          onChange={(typed) => {
+            const { dieRef: _, ...rest } = inputs;
+            onChange(typed === "" ? rest : { ...rest, dieRef: typed });
+          }}
+        />
+      </FieldGrid>
       {inputs.tooling.map((t, i) => (
         <LineItem
           key={i}
@@ -893,6 +978,8 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
   const set = (patch: Partial<CustomRateTable>) => onChange({ ...R, ...patch });
   const setWc = (i: number, patch: Partial<CustomWorkCentre>) =>
     set({ workcenters: replace(R.workcenters, i, patch) });
+  const outside = useAtomValue(outsideProcessesAtom);
+  const processes = AsyncResult.isSuccess(outside) ? outside.value : [];
   const [newKey, setNewKey] = useState("");
   const keyOk = /^[a-z0-9_]+$/.test(newKey) && !R.workcenters.some((w) => w.key === newKey);
   const same = (k: keyof CustomRateTable) => R[k] === CUSTOM_DEFAULT_RATES[k];
@@ -1013,6 +1100,30 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
                   setWc(i, { machineCode: code.trim() ? code.trim().toUpperCase() : null })
                 }
               />
+              {w.kind === "outside" && (
+                <SelectInput
+                  label="Outside process"
+                  value={w.outsideProcessCode ?? ""}
+                  options={[
+                    { value: "", label: "— None —" },
+                    ...processes.map((p) => ({
+                      value: p.code,
+                      label: p.description || p.code,
+                    })),
+                    ...(w.outsideProcessCode &&
+                    !processes.some((p) => p.code === w.outsideProcessCode)
+                      ? [{ value: w.outsideProcessCode, label: w.outsideProcessCode }]
+                      : []),
+                  ]}
+                  onChange={(code) => setWc(i, { outsideProcessCode: code || null })}
+                  hint={
+                    w.outsideProcessCode && !w.machineCode
+                      ? "Name an RL One machine too, or the step stays off the route"
+                      : undefined
+                  }
+                  className="col-span-2"
+                />
+              )}
               <div className="flex items-end">
                 <CheckChip checked={w.active} onChange={(active) => setWc(i, { active })}>
                   Active

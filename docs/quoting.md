@@ -754,6 +754,36 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
   no order for an account on stop.
 - **Bought in.** "Buy it in" makes a bought-in spec (receive to stock, or the supplier ships)
   with no board or route, so its order line raises no job.
+- **What it was costed from.** The quote's engine inputs become the item's costing
+  (`spec_costings`), at the quantities the item takes, whatever the quote's type. See "Costing a
+  spec".
+- **Files.** Every file on the quote is copied to the item
+  ([attachments.md](attachments.md#a-quotes-files-on-its-item)).
+- **Pallets.** The pallet type (Setup › Codes) whose description has the quote's pallet size
+  (`palletTypeOfSize`), so Pallets to order counts the item's jobs; the dialog says when none
+  has. The pallet quantity is on every quote type: boxes and partitions lay their pallet out, and
+  the others have a **Pieces per pallet** field (`withPiecesPerPallet`), which changes no price.
+- **Hand holes and the join.** Hand holes on the quote are hand holes on the item, cut right out.
+  A Join typed on the quote (Glued, Stitched…) is the item's closure where it is one an item has
+  (`closureOfJoin`); anything else is a line in the job notes.
+- **The minimum order.** Each break carries the smaller of its own quoted value and the quoting
+  settings' minimum for a break (or a custom quote's minimum order charge, when that is more), so
+  later order entry warns under it and the quoted quantities themselves never do.
+- **Price unit.** A quote that shows its prices per 1,000 makes an item sold by the thousand
+  (`THO`), and an order at the price per 1,000.
+- **Outside work.** A custom quote's step on a work centre of kind Outside goes on the route as
+  outwork, with the outside process and machine named on its Quoting rates row.
+- **Print and die on a custom quote.** Its **Print** section (`CustomInputs.print`) says how many
+  colours and which: they print on the customer's copy and go on the item. The cost stays where
+  it was, in operations, extras and tooling. A custom or partition quote can also name the
+  existing die it runs on (`dieRef`).
+- **Tooling to order.** A die or plates the quote charges for, or leaves to be confirmed, ticks
+  **New die needed** or **New print plate needed** on the quote (`chargedTooling`), and the
+  dialog's **New die** and **New print plates** for a quote saved before. A die that has a number
+  is not made again.
+- **Board decisions.** With an order, **Send for a board decision** sends its jobs that need
+  board, a kit's component jobs too. It starts as the system setting says (Setup › Document
+  numbers › Order entry, `getOrderEntrySettings`), as the tick on an order line does.
 
 "Also raise a sales order" starts ticked for staff who may enter orders. Converting without
 one leaves a pending spec: the quote says it waits for approval and links to it.
@@ -872,6 +902,12 @@ The old system costs every spec from its style formula, board price bands and ro
   price, except a pinned price, which stays (its markup follows the new cost); a break's minimum
   order value stays. The inputs are kept (`spec_costings`), reopen next time, and travel with a
   new version or a copy.
+- **Items from a quote.** A converted item is costed already, as its quote's own type, so **Recost**
+  opens what it was quoted from. A partition, laminated, sheeter, kitted or custom item is costed
+  only as that type, and it changes the item's costs and prices alone: its blank, board and route
+  stay, as one engine sheet does not describe them. A box type's blank and scores are written only
+  when the costing changes them. Items converted before this got their costing from their quote
+  where the quantities still matched.
 - **Recosting many** (`previewSpecRecost`, `applySpecRecost`, Sales › Recost items). After a
   price book, quoting rate or the FX changes, the latest version of every costed spec in scope
   (all, a customer's, those whose route runs on a machine, those made from a stock board) is

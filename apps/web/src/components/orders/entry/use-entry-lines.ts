@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { describeError } from "@/lib/errors";
 import { addDays, todayIso } from "@/lib/format";
+import { useSendForBoardDecision } from "@/lib/order-entry-settings";
 import { useSalesLeadDays } from "@/lib/sales-lead-days";
 import {
   awaitsPrice,
@@ -46,6 +47,7 @@ export function useEntryLines(orderDate?: string) {
   const [error, setError] = useState<string | null>(null);
   // The sales lead time (PCKs014) is added to the order date to propose a new line's due date.
   const salesDays = useSalesLeadDays() ?? 0;
+  const boardDecision = useSendForBoardDecision();
   const base = orderDate !== undefined && isDate(orderDate) ? orderDate : todayIso();
   const proposedDue = addDays(base, salesDays);
   /** Lines whose due date is still the proposed one, so it follows the order date. */
@@ -63,7 +65,7 @@ export function useEntryLines(orderDate?: string) {
   const add = (item: OrderItem) => {
     const key = nextKey.current++;
     proposed.current.add(key);
-    setLines((prev) => [...prev, { ...newLine(key, item), dueOn: proposedDue }]);
+    setLines((prev) => [...prev, { ...newLine(key, item, boardDecision), dueOn: proposedDue }]);
     const quoted = item.quoteCharges.map(
       (charge): ChargeDraft => ({
         key: nextKey.current++,

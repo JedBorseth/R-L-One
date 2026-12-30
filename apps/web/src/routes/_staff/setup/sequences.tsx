@@ -12,6 +12,7 @@ import { useAppForm } from "@/components/form";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { LeadTimesForm } from "@/components/setup/lead-times";
+import { OrderEntrySettingsForm } from "@/components/setup/order-entry-settings";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -105,6 +106,12 @@ function SequencesPage() {
         description="Sales: days added to the order date to propose a new sales order line's due date (0: the order date itself). Purchase: days added to today for a purchase order line entered without one (0 proposes nothing)."
       >
         <LeadTimesForm />
+      </Section>
+      <Section
+        title="Order entry"
+        description="Ticked: every new job that needs board goes to Board decisions, where someone picks stock sheets or a supplier, unless whoever enters the order or converts the quote unticks it. Unticked: jobs go to Board to order unless it is ticked for them."
+      >
+        <OrderEntrySettingsForm />
       </Section>
     </Page>
   );

@@ -13,7 +13,7 @@ system, but never lowered, so numbers are never reused."
 ## Where
 
 Setup → Company and access → **Document numbers**. Anyone who can view setup can look; Admin and Manager can raise a
-series. The same screen holds [Lead times](lead-times.md).
+series. The same screen holds [Lead times](lead-times.md) and the **Order entry** setting.
 
 ## The series
 
@@ -41,6 +41,14 @@ To raise a series:
 3. Check the warning: "Numbers … to … will never be used. A series can't be lowered again
    afterwards."
 4. Click **Raise to …**.
+
+## Order entry: send new jobs for a board decision
+
+**Send new jobs for a board decision** sets how **Send for a board decision** starts on a new order
+line and when [converting a quote](../estimating/convert-a-quote.md). Ticked, every new job that
+needs board goes to [Board decisions](../purchasing-stock/decide-where-board-comes-from.md) unless someone unticks
+it; unticked (as it starts), jobs go to Board to order unless someone ticks it. It saves as you
+click. Admin and Manager can change it. Orders already entered don't change.
 
 ## Good to know
 

@@ -845,6 +845,18 @@ export function PartitionForm({
                 onChange(on ? { ...rest, dieToConfirm: true } : rest);
               }}
             />
+            {!(I.dieCost > 0) && !I.dieToConfirm && (
+              <TextInput
+                aria-label="Existing die"
+                className="w-40"
+                value={I.dieRef ?? ""}
+                placeholder="Existing die number"
+                onChange={(typed) => {
+                  const { dieRef: _, ...rest } = I;
+                  onChange(typed === "" ? rest : { ...rest, dieRef: typed });
+                }}
+              />
+            )}
             {cut && h.dies === 2 && (
               <>
                 <span

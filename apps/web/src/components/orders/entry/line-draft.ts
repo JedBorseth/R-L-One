@@ -43,7 +43,8 @@ export interface LineDraft {
   readonly buy: boolean;
 }
 
-export const newLine = (key: number, item: OrderItem): LineDraft => ({
+/** `sendForBoardDecision`: the default on Setup, for a line that makes a job. */
+export const newLine = (key: number, item: OrderItem, sendForBoardDecision = false): LineDraft => ({
   key,
   item,
   quantity: "",
@@ -61,7 +62,7 @@ export const newLine = (key: number, item: OrderItem): LineDraft => ({
   callOffs: [],
   boardRequiredOn: "",
   orderBoard: false,
-  sendForBoardDecision: false,
+  sendForBoardDecision,
   buy: false,
 });
 

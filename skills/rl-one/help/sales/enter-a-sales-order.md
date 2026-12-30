@@ -67,6 +67,14 @@ in a new tab). Add its board, route and prices there and approve it
 ([Approve an item](../estimating/approve-an-item.md)); then **Add line** finds it. Needs
 permission to create items.
 
+## Send for a board decision
+
+Under each line that makes a job is **Send for a board decision**: ticked, the job goes to
+[Board decisions](../purchasing-stock/decide-where-board-comes-from.md), where someone chooses stock sheets or an
+order and the supplier. For a kit, its components' jobs go. It starts ticked or not as
+[Document numbers](../general/document-numbers.md) says. A job that isn't sent goes to Board to
+order.
+
 ## More on a line
 
 The arrow button at the end of a line opens the line's options. A dot on it means there is a
@@ -86,7 +94,6 @@ price choice to make. It shows:
 - With `purchasing.edit`: **Order the board now** raises the job's board PO with the order
   (free sheets of the job's own size are held for it instead of bought);
   **Raise the supplier PO now** for a bought-in item.
-- **Send for a board decision**: lets purchasing choose stock sheets or an order.
 - **Call-offs**: see [Schedule call-offs](call-offs.md).
 
 ## Good to know

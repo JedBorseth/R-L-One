@@ -54,6 +54,13 @@ export const leadTimesAtom = RlOneClient.query("getLeadTimes", undefined, {
 });
 export const setLeadTimesMutation = RlOneClient.mutation("setLeadTimes");
 
+/** How a new order is filled in: whether its jobs start ticked for Board decisions. */
+export const orderEntrySettingsKey = "orderEntrySettings";
+export const orderEntrySettingsAtom = RlOneClient.query("getOrderEntrySettings", undefined, {
+  reactivityKeys: [orderEntrySettingsKey],
+});
+export const setOrderEntrySettingsMutation = RlOneClient.mutation("setOrderEntrySettings");
+
 /** The working week: the company's, and one machine's overrides when `machineCode` is set. */
 export const workingWeekQuery = (machineCode: string | undefined) =>
   RlOneClient.query("workingWeek", machineCode ? { machineCode } : {}, {

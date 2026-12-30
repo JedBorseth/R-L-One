@@ -364,5 +364,7 @@ const boxPacking = (inp: BoxesInputs, perPallet: number, bundleQty: number): Par
     ...(perPallet > 0 ? { palletQty: perPallet } : {}),
     ...(bundleQty > 0 ? { bundleQty } : {}),
     ...(st.dieCut && inp.die.existingId ? { dieRef: inp.die.existingId } : {}),
+    // The extra is for hand holes cut out; cut and creased ones or slits are set on the item.
+    ...(st.extras && inp.extras.handholes ? { handHoles: "full_cut" as const } : {}),
   };
 };

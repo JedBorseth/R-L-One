@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { ContractRepo } from "./ContractRepo.ts";
 import { LeadTimesRepo } from "./LeadTimesRepo.ts";
+import { OrderEntrySettingsRepo } from "./OrderEntrySettingsRepo.ts";
 import { ReferenceRepo } from "./ReferenceRepo.ts";
 import { keepHiddenAttributes, redactReferenceCode } from "./redact.ts";
 
@@ -18,6 +19,7 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
     const repo = yield* ReferenceRepo;
     const contracts = yield* ContractRepo;
     const leadTimes = yield* LeadTimesRepo;
+    const orderEntry = yield* OrderEntrySettingsRepo;
     /** Supplier costs are blanked for staff without `costs.view`. */
     const redactContract = Effect.fn("ReferenceHandlers.redactContract")(function* (
       contract: OutsideProcessContract,
@@ -80,8 +82,17 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
         contracts.remove(processCode, supplierCode),
       getLeadTimes: () => leadTimes.get,
       setLeadTimes: (input) => leadTimes.set(input),
+      getOrderEntrySettings: () => orderEntry.get,
+      setOrderEntrySettings: (input) => orderEntry.set(input),
       listNumberSequences: () => repo.listSequences,
       setNumberSequence: ({ name, nextValue }) => repo.setSequence(name, nextValue),
     };
   }),
-).pipe(Layer.provide([ReferenceRepo.layer, ContractRepo.layer, LeadTimesRepo.layer]));
+).pipe(
+  Layer.provide([
+    ReferenceRepo.layer,
+    ContractRepo.layer,
+    LeadTimesRepo.layer,
+    OrderEntrySettingsRepo.layer,
+  ]),
+);

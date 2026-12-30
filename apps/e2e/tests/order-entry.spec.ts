@@ -575,6 +575,10 @@ test("dates new lines from the order date and makes a new item without leaving t
   await due.fill(typed);
   await page.getByLabel("Order date").fill(orderDate);
   await expect(due).toHaveValue(typed);
+  // Whether the job goes to Board decisions shows without opening the line's options.
+  await expect(
+    line(page, 1).getByRole("checkbox", { name: /^Send for a board decision/ }),
+  ).toBeVisible();
 
   // A new item is made pending from the lines, and the order stays as it was.
   await page.getByRole("button", { name: "New item" }).click();

@@ -110,6 +110,9 @@ lost: click **Discard changes** to see it, then make your change again.
 A box marked red holds something it can't take (0 days, a minus, letters): put it right before
 saving. Leaving the page with changes not saved asks first.
 
+On the Custom table, a work centre of kind **Outside** also takes the **Outside process**: a won
+custom quote's step on it then goes on the item's route as outwork.
+
 The box table holds:
 
 - **Machines**: a row per machine with its speed (DW pcs / hr), its rates (Total $/h, Set-up $), and the

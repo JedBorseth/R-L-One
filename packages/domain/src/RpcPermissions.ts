@@ -48,6 +48,9 @@ export const RPC_PERMISSIONS = {
   // Lead times propose due dates on order entry and purchase orders: anyone may read them.
   getLeadTimes: "signedIn",
   setLeadTimes: "setup.edit",
+  // What order entry and Convert start with: anyone may read them.
+  getOrderEntrySettings: "signedIn",
+  setOrderEntrySettings: "setup.edit",
   // The company's own details print on every document (invoices, despatch notes, quotes).
   getCompanySettings: "signedIn",
   // Only admins change the company's legal details and tax numbers; `users.manage` is the

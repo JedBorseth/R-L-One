@@ -232,7 +232,8 @@ export const NewOrderLineInput = Schema.Struct({
   orderBoard: Schema.optionalKey(Schema.Boolean),
   /**
    * Send the job to whoever decides where its board comes from (`BoardDecision.ts`) instead
-   * of ordering it now; not with `orderBoard`. A job that takes no mill board sends none.
+   * of ordering it now; not with `orderBoard`. A kit sends its components' jobs. A job that
+   * takes no mill board sends none.
    */
   sendForBoardDecision: Schema.optionalKey(Schema.Boolean),
   /**

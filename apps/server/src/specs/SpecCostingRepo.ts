@@ -3,7 +3,7 @@ import {
   type CurrentUser,
   type InvalidState,
   type NotFound,
-  type QuoteTypeId,
+  QuoteTypeId,
   SpecCosting,
   type SpecDesignPatch,
   type SpecDetail,
@@ -17,6 +17,7 @@ import {
 } from "@rl-one/domain";
 import {
   type BaseInputs,
+  costingSetsBlank,
   type QuotingContext,
   runSpecCosting,
   type SpecCostingFacts,
@@ -76,9 +77,7 @@ const TABBED: ReadonlyArray<string> = ["rsc", "hsc", "fol", "sleeve"];
 /** Layouts whose blank the engine works out from L x W x D (die cut and keyed blanks: none). */
 const CALCULATED: ReadonlyArray<string> = ["rsc", "hsc", "fol", "sleeve", "tray", "wrap", "pad"];
 
-const isQuoteType = Schema.is(
-  Schema.Literals(["slotted", "pad", "tray", "wrap", "specialty", "diecut"]),
-);
+const isQuoteType = Schema.is(QuoteTypeId);
 
 const inches = (sixteenths: number) => sixteenths / 16;
 
@@ -254,11 +253,6 @@ export class SpecCostingRepo extends Context.Service<
       const cost = Effect.fn("SpecCostingRepo.cost")(function* (
         ref: SpecRef & { readonly quoteType: QuoteTypeId; readonly inputs: unknown },
       ) {
-        if (!isQuoteType(ref.quoteType)) {
-          return yield* new ValidationFailed({
-            message: `A spec is costed as a box quote type, not ${ref.quoteType}`,
-          });
-        }
         const ctx = yield* context;
         const costing = yield* run(ref.quoteType, ref.inputs, ctx);
         if (costing.breaks.length === 0) {
@@ -277,10 +271,28 @@ export class SpecCostingRepo extends Context.Service<
             Effect.gen(function* () {
               const found = yield* specs.findEditable(ref);
               const spec = yield* specs.get(ref);
+              const saved = yield* versionCosting(spec);
+              // An item is one of the other types only by coming from such a quote.
+              if (!costingSetsBlank(ref.quoteType) && saved?.quoteType !== ref.quoteType) {
+                return yield* new ValidationFailed({
+                  message: `This item is costed as a box, not as a ${registry[ref.quoteType].title.toLowerCase()} quote`,
+                });
+              }
               const style = yield* styleOf(spec.styleId);
               const mode = style?.dimsMode ?? "manual";
-              const g = costing.geometry;
-              if (g && mode !== "manual") {
+              // Only a box type works out the item's blank and scores. They are written when this
+              // costing changes them: recosting what is saved leaves the item's as they are,
+              // among them a pad turned on its sheet and scores typed on the item.
+              const g = costingSetsBlank(ref.quoteType) ? costing.geometry : null;
+              const before =
+                g !== null && saved?.quoteType === ref.quoteType
+                  ? yield* run(ref.quoteType, saved.inputs, ctx).pipe(
+                      Effect.map((r) => r.geometry),
+                      Effect.catchTag("ValidationFailed", () => Effect.succeed(null)),
+                    )
+                  : null;
+              const same = JSON.stringify(before) === JSON.stringify(g);
+              if (g && !same && mode !== "manual") {
                 yield* specs.update({
                   ...ref,
                   ...(g.blankWidth16ths > 0 && g.blankLength16ths > 0

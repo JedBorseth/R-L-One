@@ -66,6 +66,15 @@ reaches them. For anyone else, `listAttachments` and the Documents tab's count l
 and opening, renaming or deleting one answers "not found". The shop floor's job screen never
 shows them, whoever is signed in: a CAD in an old quote folder is not the item's current CAD.
 
+## A quote's files on its item
+
+Converting a quote copies its files to the item (`carryFiles` in `ConvertQuote.ts`), so the
+artwork, the CAD and the customer's PO are there for the job. The quote keeps its own. Images,
+drawings and CAD or artwork files are ordinary files of the item, which the job's screens show
+too. Any other document (a PDF not marked as a drawing, an office file, an email, a zip) can show
+prices or contacts, so on the item it is marked `original_quote` and has the rules above; the item
+page lists those under **Quote documents**.
+
 ## Storage
 
 A file's content is kept in a private Cloudflare R2 bucket (`infra/files.ts`,

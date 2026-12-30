@@ -37,6 +37,13 @@ import type {
   SpecPieceDraft,
   SpecRouteDraft,
 } from "../types.ts";
+import {
+  coloursLabel,
+  coloursText,
+  INK_NAME_MAX,
+  MAX_PRINT_COLOURS,
+  type PrintInk,
+} from "./boxes/print.ts";
 
 /**
  * Custom (free-form) quote: rl-erp's round-1 costing engine (`legacy/js/calc.js`) and the custom
@@ -126,6 +133,15 @@ export interface CustomTooling {
   readonly toConfirm?: true;
 }
 
+/**
+ * What the job prints. It says so on the customer's copy and on the item; the cost of printing
+ * stays in the operations, extras (ink) and tooling (plates), as before.
+ */
+export interface CustomPrint {
+  /** A row per colour, "" for one not named yet. Never empty: a plain job has no print. */
+  readonly inks: ReadonlyArray<PrintInk>;
+}
+
 export interface CustomInputs extends BaseInputs {
   /** RSC, HSC, FOL, Tray, Die-cut, Pad, Partition, Display, Insert, Custom. */
   readonly style: string;
@@ -133,6 +149,10 @@ export interface CustomInputs extends BaseInputs {
   readonly dims: { readonly L: number; readonly W: number; readonly D: number };
   /** The blank chosen with "Suggest blank", inches. */
   readonly blank: { readonly w: number; readonly l: number } | null;
+  /** Left out for a plain job. */
+  readonly print?: CustomPrint;
+  /** The number of the existing cutting die it runs on; left out when none is given. */
+  readonly dieRef?: string;
   readonly board: ReadonlyArray<CustomBoardLine>;
   readonly ops: ReadonlyArray<CustomOp>;
   readonly extras: ReadonlyArray<CustomExtra>;
@@ -165,6 +185,11 @@ export interface CustomWorkCentre {
   readonly active: boolean;
   /** RL One machine a won quote's route step lands on. */
   readonly machineCode: string | null;
+  /**
+   * The outside process a supplier does this work with (`kind` "outside"): a won quote's step
+   * is then outwork, on the machine named above. Null when none is set.
+   */
+  readonly outsideProcessCode?: string | null;
 }
 
 export interface CustomRates {
@@ -492,6 +517,19 @@ const normalizeExtra = (v: unknown): CustomExtra => {
     per: o.per === "job" ? "job" : "unit",
     markup: o.markup !== false,
   };
+};
+
+const normalizePrint = (v: unknown): CustomPrint | undefined => {
+  const inks = arr(isRecord(v) ? v.inks : undefined)
+    .filter(isRecord)
+    .slice(0, MAX_PRINT_COLOURS)
+    .map(
+      (k): PrintInk => ({
+        name: str(k.name).slice(0, INK_NAME_MAX),
+        kind: k.kind === "custom" ? "custom" : "stock",
+      }),
+    );
+  return inks.length > 0 ? { inks } : undefined;
 };
 
 const normalizeTooling = (v: unknown): CustomTooling => {
@@ -1097,9 +1135,12 @@ const describe = (I: CustomInputs, ctx: QuotingContext): QuoteDescription => {
     lines: [
       [words, dims ? `${dimText.replace(/ ID$/, "")} in (inside)` : ""].filter(Boolean).join(" · "),
       ...(material.length ? [`Material: ${material.join("; ")}`] : []),
+      ...(I.print ? [`Printed ${coloursText(I.print.inks.length, I.print.inks)}`] : []),
+      ...(I.dieRef ? ["Uses your existing cutting die"] : []),
     ].filter(Boolean),
     boardLabel: labels.length ? labels.join("; ") : null,
-    colours: 0,
+    colours: I.print?.inks.length ?? 0,
+    ...(I.print ? { inks: I.print.inks } : {}),
   };
 };
 
@@ -1133,6 +1174,9 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
       basis: op.basis === "sheets" ? "sheets" : "pieces",
       operators: op.crew !== null && op.crew > 0 ? op.crew : (w?.crew ?? 0) || 1,
       machineCode: w?.machineCode ?? null,
+      ...(w?.kind === "outside" && w.outsideProcessCode
+        ? { outsideProcessCode: w.outsideProcessCode }
+        : {}),
     };
   });
   const dims = dimsOf(I);
@@ -1152,6 +1196,8 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
       `Board ${i + 1}: ${[ln.desc, boardLabelOf(ln, ctx)].filter(Boolean).join(" — ")}${ln.sheetW > 0 ? ` ${inchesText(ln.sheetW)}×${inchesText(ln.sheetL)}` : ""} · ${ln.outs > 0 ? ln.outs : 1} out · ${ln.piecesPerUnit} pc/unit · ${intText(sheetsByLine[i] ?? 0)} sheets incl. waste`,
     );
   });
+  if (I.print) notes.push(`Print: ${coloursLabel(I.print.inks.length, I.print.inks)}`);
+  if (I.dieRef) notes.push(`Die: ${I.dieRef}`);
   I.ops.forEach((op, i) => {
     const o = b.opsDetail[i];
     if (o) notes.push(`Step ${i + 1}: ${op.desc || op.workcenterId} · ${o.hrs.toFixed(2)} h`);
@@ -1163,6 +1209,8 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
   }
   if (I.tooling.length)
     notes.push(`Tooling: ${I.tooling.map((t) => t.desc || "tooling").join("; ")}`);
+  // A quote on an existing die is die cut, whatever its style is called.
+  const dieCut = I.style === "Die-cut" || !!I.dieRef;
   const share =
     !I.blank && first && first.sheetW > 0 && first.sheetL > 0 ? sheetShare(first) : null;
   const d = describe(I, ctx);
@@ -1192,7 +1240,11 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
       ...(own ? {} : { layout: share.layout }),
       orderedSheet: { widthIn: ln.sheetW, lengthIn: ln.sheetL, custom: true },
       ...lineStockSheet(ln),
-      dieCut: I.style === "Die-cut",
+      dieCut,
+      // The print is on the box: the first line. An insert or a pad goes in plain.
+      ...(i === made[0]?.i && I.print
+        ? { print: { colours: I.print.inks.length, inks: I.print.inks } }
+        : {}),
       board: ln.board,
       boardLabel,
       route: route.filter((_, k) => {
@@ -1218,9 +1270,11 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
     blankLengthIn: I.blank?.l ?? share?.l ?? 0,
     numberUp: first && first.outs > 0 ? first.outs : 1,
     ...(share ? { layout: share.layout } : {}),
-    dieCut: I.style === "Die-cut",
-    printed: false,
-    colours: 0,
+    dieCut,
+    ...(I.dieRef ? { dieRef: I.dieRef } : {}),
+    printed: I.print !== undefined,
+    colours: I.print?.inks.length ?? 0,
+    ...(I.print ? { inks: I.print.inks, printMethod: "flexo" as const } : {}),
     board: first?.board ?? null,
     boardLabel: d.boardLabel,
     ...lineStockSheet(first),
@@ -1268,6 +1322,8 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomInputs => {
       : null;
   const freight = isRecord(raw.freight) ? raw.freight : {};
   const columns = normalizeColumns(raw.columns, d.columns);
+  const print = normalizePrint(raw.print);
+  const dieRef = str(raw.dieRef).trim();
   return {
     columns: { mode: "qty", values: columns.values },
     style: str(raw.style, d.style) || d.style,
@@ -1277,6 +1333,8 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomInputs => {
       D: Math.max(0, num(dims.D)),
     },
     blank,
+    ...(print ? { print } : {}),
+    ...(dieRef ? { dieRef } : {}),
     board: Array.isArray(raw.board) ? raw.board.map(normalizeLine) : d.board,
     ops: arr(raw.ops).map(normalizeOp),
     extras: arr(raw.extras).map(normalizeExtra),

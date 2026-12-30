@@ -182,6 +182,8 @@ export interface PartitionInputs extends BaseInputs {
   readonly dieCost: number;
   /** The new die's cost is still to be confirmed. */
   readonly dieToConfirm?: true;
+  /** The existing die's number; left out when none is given. */
+  readonly dieRef?: string;
   /** Unticked = shipped knocked down. */
   readonly assembly: boolean;
   readonly sheet: {
@@ -1684,6 +1686,7 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
     stripDiff: Math.max(1, Math.min(3, Math.round(numIn(raw.stripDiff, d.stripDiff)))),
     dieCost: Math.max(0, numIn(raw.dieCost, d.dieCost)),
     ...(raw.dieToConfirm === true ? { dieToConfirm: true as const } : {}),
+    ...(str(raw.dieRef, "").trim() ? { dieRef: str(raw.dieRef, "").trim() } : {}),
     assembly: bool(raw.assembly, d.assembly),
     sheet: {
       mode,
@@ -1958,6 +1961,10 @@ const partitionToSpec = (
   } else if ((on.rotary || on.flatbed) && num(I.dieCost) > 0) {
     layTxt.push(`Die: new die needed (quoted ${money(num(I.dieCost))})`);
   }
+  // The number is of a die RL has, so it says nothing once a new one is quoted.
+  const dieRef =
+    (on.rotary || on.flatbed) && !I.dieToConfirm && !(num(I.dieCost) > 0) ? I.dieRef : undefined;
+  if (dieRef) layTxt.push(`Die: ${dieRef}`);
   // Round 22: chipboard sheets come off rolls, ordered by width and weight.
   const rolls = partitionRollOrders(I, g, R, sheets);
   const orderTxt = [
@@ -2048,6 +2055,7 @@ const partitionToSpec = (
     numberUp: firstSheet.up,
     ...(firstSheet.orderedSheet ? { orderedSheet: firstSheet.orderedSheet } : {}),
     dieCut: on.rotary || on.flatbed,
+    ...(dieRef ? { dieRef } : {}),
     printed: false,
     colours: 0,
     board,

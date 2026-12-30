@@ -1,5 +1,6 @@
 import type { SpecPartition } from "../PartitionPieces.ts";
 import type { BoardSpec, QuoteTypeId, QuotingSettingsValue } from "../Quote.ts";
+import type { SpecHandHoles } from "../Spec.ts";
 import type { BoardPricer } from "./board.ts";
 import type { PalletFacts } from "./pallet.ts";
 import type { PrintInk } from "./types/boxes/print.ts";
@@ -187,6 +188,8 @@ export interface SpecRouteDraft {
   readonly operators: number;
   /** RL One machine code, when the rate row links one. */
   readonly machineCode: string | null;
+  /** The outside process a supplier does the step with (Setup > Codes); in-house without one. */
+  readonly outsideProcessCode?: string;
   /** A laminated box's step that makes the inner sleeve (default: the outer). */
   readonly piece?: "outer" | "inner";
 }
@@ -291,6 +294,8 @@ export interface SpecDraft {
   readonly rollGrade?: string;
   /** The existing cutting die the quote uses. */
   readonly dieRef?: string;
+  /** Hand holes, when the quote prices them (a box quote's hand holes extra). */
+  readonly handHoles?: SpecHandHoles;
   readonly printMethod?: "flexo";
   /**
    * A stock sheet the quote cuts the job from (any box quote, a laminated box's outer, a
@@ -363,6 +368,8 @@ export interface SpecPieceDraft {
   };
   readonly stockSheet?: { readonly w: number; readonly l: number };
   readonly dieCut: boolean;
+  /** What is printed on the piece: how many colours and which. Left out for a plain piece. */
+  readonly print?: { readonly colours: number; readonly inks?: ReadonlyArray<PrintInk> };
   readonly board: BoardSpec | null;
   readonly boardLabel: string | null;
   readonly route: ReadonlyArray<SpecRouteDraft>;
@@ -409,6 +416,11 @@ export interface BaseInputs {
    * once. Left out when there are none, so an older quote reads back as it was saved.
    */
   readonly oneTimeCharges?: ReadonlyArray<OneTimeInput>;
+  /**
+   * Pieces per pallet typed on a quote type that works out no pallet of its own
+   * (`pallet-quantity.ts`). Left out when none is typed.
+   */
+  readonly piecesPerPallet?: number;
 }
 
 /** A plate, die or tooling charge typed on a quote. */

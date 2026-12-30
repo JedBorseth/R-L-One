@@ -330,6 +330,15 @@ export class LeadTimes extends Schema.Class<LeadTimes>("LeadTimes")({
   updatedAt: Schema.Date,
 }) {}
 
+/**
+ * How a new order is filled in before anyone changes it, kept with the system parameters.
+ * `sendForBoardDecision`: its jobs that need board are ticked to go to whoever decides where the
+ * board comes from (Board decisions), on order entry and when a quote is converted.
+ */
+export class OrderEntrySettings extends Schema.Class<OrderEntrySettings>("OrderEntrySettings")({
+  sendForBoardDecision: Schema.Boolean,
+}) {}
+
 /** `from` plus `days` calendar days, as an ISO date. */
 export const addLeadDays = (from: string, days: number): string => {
   const d = new Date(`${from}T00:00:00Z`);
@@ -406,6 +415,13 @@ export class ReferenceRpcs extends RpcGroup.make(
   Rpc.make("setLeadTimes", {
     payload: { salesDays: LeadDays, purchaseDays: LeadDays },
     success: LeadTimes,
+  }),
+  Rpc.make("getOrderEntrySettings", {
+    success: OrderEntrySettings,
+  }),
+  Rpc.make("setOrderEntrySettings", {
+    payload: { sendForBoardDecision: Schema.Boolean },
+    success: OrderEntrySettings,
   }),
   Rpc.make("listNumberSequences", {
     success: Schema.Array(NumberSequence),
