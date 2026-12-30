@@ -16,7 +16,8 @@ import { ShipProvider } from "@/components/despatch/ship-line-dialog";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { ReportActions, ReportParameters, ReportTable } from "@/components/report/report";
+import { ReportActions, ReportTable } from "@/components/report/report";
+import { printTable } from "@/components/report/report-print";
 import { DeliveryBoardView } from "@/components/trips/delivery-board";
 import { DeliveryTagsButton } from "@/components/trips/delivery-card-tags";
 import { DeliveryTripsTab } from "@/components/trips/delivery-trips-tab";
@@ -24,7 +25,11 @@ import { scheduleColumns } from "@/components/trips/schedule";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { FollowFilterFields, followPayload, RepName } from "@/components/watching/follow-filters";
+import {
+  FollowFilterFields,
+  followPayload,
+  useRepName,
+} from "@/components/watching/follow-filters";
 import { starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import { addDays, formatDate, todayIso } from "@/lib/format";
@@ -250,24 +255,27 @@ function TablePage() {
           <TripsNav current="schedule" />
           <ViewToggle view="table" />
           <ClientOnly
-            fallback={<ReportActions filename={name} columns={columns} rows={undefined} />}
+            fallback={
+              <ReportActions filename={name} columns={columns} rows={undefined} print={undefined} />
+            }
           >
-            <LoadedActions atom={atom} filename={name} columns={columns} />
+            <LoadedActions
+              atom={atom}
+              filename={name}
+              columns={columns}
+              rep={search.rep}
+              facts={[
+                ["Due", `${formatDate(from)} to ${formatDate(to)}`],
+                ["Trips", search.planned ? PLANNED_LABELS[search.planned] : "Planned or unplanned"],
+                ["Stock", search.stock ? STOCK_LABELS[search.stock] : "Sufficient or insufficient"],
+                ...(search.starred ? ([["Starred", "Only"]] as const) : []),
+                ["Sorted by", SORT_LABELS[search.sort ?? "due"]],
+              ]}
+            />
           </ClientOnly>
         </>
       }
     >
-      <ReportParameters
-        facts={[
-          ["Due", `${formatDate(from)} to ${formatDate(to)}`],
-          ["Trips", search.planned ? PLANNED_LABELS[search.planned] : "Planned or unplanned"],
-          ["Stock", search.stock ? STOCK_LABELS[search.stock] : "Sufficient or insufficient"],
-          ["Rep", <RepName key="rep" rep={search.rep} />],
-          ...(search.starred ? ([["Starred", "Only"]] as const) : []),
-          ["Sorted by", SORT_LABELS[search.sort ?? "due"]],
-          ["Printed", formatDate(todayIso())],
-        ]}
-      />
       <Section title="Orders due for delivery" className="print:shadow-none">
         <div className="space-y-4">
           <ListHead className="print:hidden">
@@ -321,6 +329,9 @@ function TablePage() {
   );
 }
 
+const scheduleKey = (r: ScheduleRow) => `${r.salesOrderLineId}-${r.callOffSeq ?? 0}`;
+const EMPTY = "No order lines are due for delivery between these dates.";
+
 /** The schedule's table, each row with its order's comment button. */
 function ScheduleTable({
   rows,
@@ -342,14 +353,14 @@ function ScheduleTable({
       label="Delivery schedule"
       rows={rows}
       columns={scheduleColumns(trips, comments, canShip)}
-      rowKey={(r) => `${r.salesOrderLineId}-${r.callOffSeq ?? 0}`}
+      rowKey={scheduleKey}
       rowProps={(r) =>
         // A post code's colour is the truck's: it stays, and the star alone says starred.
         r.postcodeColour === null
           ? starredRowProps(starred({ orderNo: r.orderNo }))
           : postCodeRowProps(r.postcodeColour)
       }
-      empty="No order lines are due for delivery between these dates."
+      empty={EMPTY}
     />
   );
 }
@@ -358,12 +369,33 @@ function LoadedActions({
   atom,
   filename,
   columns,
+  rep,
+  facts,
 }: {
   readonly atom: ReturnType<typeof deliveryScheduleAtom>;
   readonly filename: string;
   readonly columns: ReturnType<typeof scheduleColumns>;
+  readonly rep: string | undefined;
+  readonly facts: ReadonlyArray<readonly [string, string]>;
 }) {
   // The whole schedule: the buttons wait for the last page.
   const rows = everyRow(useAtomValue(atom));
-  return <ReportActions filename={filename} columns={columns} rows={rows} />;
+  const repName = useRepName(rep);
+  return (
+    <ReportActions
+      filename={filename}
+      columns={columns}
+      rows={rows}
+      print={
+        rows && {
+          title: "Delivery schedule",
+          eyebrow: "Trips",
+          description:
+            "Open order lines due for delivery, with their stock, where the job is and their trip.",
+          parameters: [...facts, ["Rep", repName]],
+          tables: [printTable({ columns, rows, rowKey: scheduleKey, empty: EMPTY })],
+        }
+      }
+    />
+  );
 }

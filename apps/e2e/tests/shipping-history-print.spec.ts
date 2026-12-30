@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, printCount, rpc, stubPrint } from "./print-helpers.ts";
+import { newJob, rpc, stubPrint } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -62,9 +62,13 @@ test("shipping history exports and prints its lines, and prints their BOLs in on
   expect(lateLine).toMatch(/,400,600,400,Late,\d+$/);
   expect(lines.find((l) => l.includes(`,${early.despatchNo},`))).toMatch(/,100,150,,Early,-\d+$/);
 
-  // Print: the list as it stands, through the browser.
+  // Print: the list as it stands, as a PDF.
   await page.getByRole("button", { name: "Print list" }).click();
-  expect(await printCount(page)).toBe(1);
+  const pdf = await downloadPdf(page);
+  expect(pdf.text).toContain(`PO-${code}`);
+  expect(pdf.text).toContain(String(late.despatchNo));
+  expect(pdf.text).toContain(String(early.despatchNo));
+  await page.keyboard.press("Escape");
 
   // Batch reprint: both BOLs in one run, lowest number first, a page each.
   await page.getByRole("link", { name: "Print 2 BOLs" }).click();

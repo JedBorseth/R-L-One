@@ -1,10 +1,13 @@
 import { Text, View } from "@react-pdf/renderer";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { renderPdf } from "@/components/pdf/kit/layout";
 import { PdfDocument, PdfPage } from "@/components/pdf/kit/page";
 import { quotePdfFile } from "@/components/quotes/pdf/quote-pdf-file";
 import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
 import { quoteFixtures } from "../scripts/pdf/quote-fixtures.ts";
+
+// PDF renders (and fits that render several times) outlast vitest's 5 s on a slow CI runner.
+vi.setConfig({ testTimeout: 30_000 });
 
 /**
  * The PDF kit fits documents to pages by reading back what react-pdf laid out, which react-pdf

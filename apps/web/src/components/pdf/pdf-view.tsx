@@ -2,12 +2,14 @@ import { DownloadIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { DocumentSkeleton, PrintButton, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 /**
  * A document's print page when the document is a PDF made in the browser (kit/README.md):
  * the PDF in the browser's own viewer, with Download PDF and Print (the PDF, not the page)
  * beside the page's other actions. `useMadePdf` makes the PDF; `PdfPrintPage` shows it. The
- * quote has its own (quotes/pdf/quote-pdf-view.tsx); the transport paperwork uses this one.
+ * quote has its own (quotes/pdf/quote-pdf-view.tsx); the transport paperwork and the printed
+ * lists use this one, and a report's Print dialog (pdf/report/viewer.tsx) its parts.
  */
 
 /** A made PDF: its bytes and how many pages it took. */
@@ -55,6 +57,36 @@ export function useMadePdf<I>(input: I | null, make: (input: I) => Promise<MadeP
   return input !== null && made?.input === input ? made.state : { status: "making" };
 }
 
+/** How long Print waits for the frame to say it loaded the PDF before turning on anyway. */
+const FRAME_WAIT_MS = 3000;
+
+/**
+ * Whether Print may print the PDF at `url`: once the frame has loaded it (Print waits for the
+ * viewer, or it prints a blank), or once it has had a few seconds to, since a browser with no
+ * PDF viewer never says it loaded. `print` prints the frame when it loaded, else opens the PDF
+ * in a tab of its own.
+ */
+export function useFramePrint(frame: RefObject<HTMLIFrameElement | null>, url: string | null) {
+  const [shown, setShown] = useState<string | null>(null);
+  const [waited, setWaited] = useState<string | null>(null);
+  useEffect(() => {
+    if (url === null) return;
+    const timer = setTimeout(() => setWaited(url), FRAME_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [url]);
+  return {
+    ready: url !== null && (shown === url || waited === url),
+    onLoad: () => {
+      if (url !== null) setShown(url);
+    },
+    print: () => {
+      if (url === null) return;
+      if (shown === url) printFrame(frame.current, url);
+      else window.open(url, "_blank", "noopener");
+    },
+  };
+}
+
 /** A print page that shows a PDF and prints or downloads it. */
 export function PdfPrintPage({
   pdf,
@@ -78,9 +110,8 @@ export function PdfPrintPage({
   readonly children?: ReactNode;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  // The URL the frame has finished loading: Print waits for the viewer, or it prints a blank.
-  const [shown, setShown] = useState<string | null>(null);
   const url = pdf.status === "ready" ? pdf.url : null;
+  const printing = useFramePrint(frame, url);
   return (
     <PrintShell
       fileName={fileName}
@@ -90,22 +121,12 @@ export function PdfPrintPage({
         <>
           {actions}
           <DownloadPdf url={url} fileName={fileName} />
-          <PrintButton
-            disabled={url === null || shown !== url}
-            print={() => url !== null && printFrame(frame.current, url)}
-          />
+          <PrintButton disabled={!printing.ready} print={printing.print} />
         </>
       }
     >
       {children}
-      <PdfFrame
-        pdf={pdf}
-        frame={frame}
-        title={frameTitle}
-        onLoad={() => {
-          if (url !== null) setShown(url);
-        }}
-      />
+      <PdfFrame pdf={pdf} frame={frame} title={frameTitle} onLoad={printing.onLoad} />
     </PrintShell>
   );
 }
@@ -114,7 +135,7 @@ export function PdfPrintPage({
  * Prints the PDF in `frame` through the browser's PDF viewer; where the browser won't print a
  * frame (or shows no viewer), the PDF opens in a tab of its own to print from there.
  */
-const printFrame = (frame: HTMLIFrameElement | null, url: string) => {
+export const printFrame = (frame: HTMLIFrameElement | null, url: string) => {
   try {
     const view = frame?.contentWindow;
     if (!view) throw new Error("No PDF viewer");
@@ -125,7 +146,7 @@ const printFrame = (frame: HTMLIFrameElement | null, url: string) => {
   }
 };
 
-function DownloadPdf({
+export function DownloadPdf({
   url,
   fileName,
 }: {
@@ -151,16 +172,19 @@ function DownloadPdf({
   );
 }
 
-function PdfFrame({
+export function PdfFrame({
   pdf,
   frame,
   title,
   onLoad,
+  className = "h-[calc(100dvh-14rem)] min-h-[32rem]",
 }: {
   readonly pdf: PdfState;
   readonly frame: RefObject<HTMLIFrameElement | null>;
   readonly title: string;
   readonly onLoad: () => void;
+  /** The frame's height. */
+  readonly className?: string;
 }) {
   if (pdf.status === "failed") {
     return (
@@ -186,7 +210,7 @@ function PdfFrame({
       src={pdf.url}
       title={title}
       onLoad={onLoad}
-      className="bg-card shadow-card h-[calc(100dvh-14rem)] min-h-[32rem] w-full rounded-xl"
+      className={cn("bg-card shadow-card w-full rounded-xl", className)}
     />
   );
 }

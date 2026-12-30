@@ -18,9 +18,9 @@ import {
   ReportActions,
   type ReportColumn,
   type ReportGrouping,
-  ReportParameters,
   ReportTable,
 } from "@/components/report/report";
+import { printTable } from "@/components/report/report-print";
 import { useAccess } from "@/lib/access";
 import { date, formatInteger, formatMoney } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
@@ -88,6 +88,9 @@ const ranked = (lines: ReadonlyArray<Line>, label: (l: Line) => string) => {
     .sort((a, b) => b.value - a.value);
 };
 
+const DESCRIPTION =
+  "Down hours booked against jobs, by reason and by machine, biggest first. A correction counts on the day of the booking it corrects, for that booking's reason.";
+
 const lineKey = (l: Line) =>
   `${l.day}-${l.machineCode}-${l.reasonCode}-${l.operatorCode}-${l.woNo}-${l.seq}`;
 
@@ -106,24 +109,27 @@ function DowntimePage() {
   const by = search.group ?? "reason";
   const columns = columnsFor(showCosts);
 
+  const facts: ReadonlyArray<readonly [string, string]> = [
+    ["Dates", rangeText(search)],
+    ["Machine", search.machine ?? "All"],
+    ["By", by === "reason" ? "Reason" : "Machine"],
+  ];
+
   return (
     <Page>
       <PageHeader
         eyebrow="Reports"
         title="Downtime"
-        description="Down hours booked against jobs, by reason and by machine, biggest first. A correction counts on the day of the booking it corrects, for that booking's reason."
+        description={DESCRIPTION}
         actions={
-          <ClientOnly fallback={<ReportActions filename="" columns={columns} rows={undefined} />}>
-            <Actions atom={atom} search={search} columns={columns} />
+          <ClientOnly
+            fallback={
+              <ReportActions filename="" columns={columns} rows={undefined} print={undefined} />
+            }
+          >
+            <Actions atom={atom} search={search} facts={facts} by={by} columns={columns} />
           </ClientOnly>
         }
-      />
-      <ReportParameters
-        facts={[
-          ["Dates", rangeText(search)],
-          ["Machine", search.machine ?? "All"],
-          ["By", by === "reason" ? "Reason" : "Machine"],
-        ]}
       />
       <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
         <ProductionReportFilters search={search} setSearch={setSearch}>
@@ -192,13 +198,40 @@ function Actions({
   atom,
   search,
   columns,
+  facts,
+  by,
 }: {
   readonly atom: ReturnType<typeof productionDowntimeQuery>;
   readonly search: ProductionReportSearch;
   readonly columns: ReadonlyArray<ReportColumn<Line>>;
+  readonly facts: ReadonlyArray<readonly [string, string]>;
+  /** How the screen groups the rows, as the print does. */
+  readonly by: Grouping;
 }) {
   const result = useAtomValue(atom);
   const lines = AsyncResult.isSuccess(result) ? result.value : undefined;
   const { from, to } = reportInput(search);
-  return <ReportActions filename={`downtime-${from}-to-${to}`} columns={columns} rows={lines} />;
+  return (
+    <ReportActions
+      filename={`downtime-${from}-to-${to}`}
+      columns={columns}
+      rows={lines}
+      print={
+        lines && {
+          title: "Downtime",
+          description: DESCRIPTION,
+          parameters: facts,
+          tables: [
+            printTable({
+              columns,
+              rows: lines,
+              rowKey: lineKey,
+              groupBy: groupBy(by),
+              empty: "No down hours were booked on these dates.",
+            }),
+          ],
+        }
+      }
+    />
+  );
 }

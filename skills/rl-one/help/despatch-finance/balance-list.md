@@ -22,7 +22,8 @@ Delivery and invoicing → Shipping lists → **Balance list**. Needs `despatch.
 4. Tick the lines that go, and change each one's **Ship qty** if needed. Each line shows its
    call-off (when any line has one), Customer PO, Deliver to, Item, Customer ref and Description;
    its order number opens the order.
-5. Click **Print balance list**.
+5. Click **Print balance list**. The list opens as a PDF to **Print** or **Download PDF**; a long
+   list runs onto a second page, headings repeated.
 
 The sheet shows Customer, Deliver to, Due by and Printed, then for each line: Due, Order /
 line, Customer PO, Customer ref, Item, **Required**, **Ship** and **Balance**.

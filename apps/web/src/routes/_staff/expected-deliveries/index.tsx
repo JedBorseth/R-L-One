@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { DownloadIcon, PrinterIcon, TabletIcon } from "lucide-react";
+import { DownloadIcon, TabletIcon } from "lucide-react";
 import { ExpectedDeliveriesView } from "@/components/purchasing/expected/expected-deliveries-view";
 import { Button } from "@/components/ui/button";
 import { code, literal, searchParams, string } from "@/lib/search-params";
@@ -30,7 +30,7 @@ function ExpectedDeliveriesPage() {
       setSearch={(patch) =>
         void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true })
       }
-      headerActions={(onExport) => (
+      headerActions={({ onExport, print }) => (
         <div className="flex flex-wrap gap-2 print:hidden">
           <Button variant="outline" asChild>
             <Link to="/expected-deliveries/forklift">
@@ -42,10 +42,7 @@ function ExpectedDeliveriesPage() {
             <DownloadIcon />
             Export CSV
           </Button>
-          <Button variant="outline" onClick={() => window.print()}>
-            <PrinterIcon />
-            Print
-          </Button>
+          {print}
         </div>
       )}
     />

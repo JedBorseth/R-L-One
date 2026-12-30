@@ -16,15 +16,15 @@ import { sampleText } from "@/components/production/job-sample";
 import { QueryView } from "@/components/query-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { codeOf } from "@/components/report/order-report";
-import {
-  ReportActions,
-  type ReportColumn,
-  ReportParameters,
-  ReportTable,
-} from "@/components/report/report";
+import { ReportActions, type ReportColumn, ReportTable } from "@/components/report/report";
+import { printTable } from "@/components/report/report-print";
 import { CustomerCodeFilter } from "@/components/report/stock-filters";
 import { Label } from "@/components/ui/label";
-import { FollowFilterFields, followPayload, RepName } from "@/components/watching/follow-filters";
+import {
+  FollowFilterFields,
+  followPayload,
+  useRepName,
+} from "@/components/watching/follow-filters";
 import { useAccess } from "@/lib/access";
 import { addDays, date, formatInteger, todayIso } from "@/lib/format";
 import { everyRow } from "@/lib/paged-list";
@@ -189,6 +189,10 @@ function ProductionPlanPage() {
     ...followPayload(search),
   });
 
+  const empty = orderNo
+    ? `No outstanding jobs for order ${orderNo} due by ${date(to)} with these filters. If it is due later, move Due by later.`
+    : "No jobs due in this range.";
+
   return (
     <Page width="full">
       <PageHeader
@@ -196,23 +200,29 @@ function ProductionPlanPage() {
         title="Production plan"
         description="Jobs due by a date with their order, route and board: the grade, its supplier and PO, when it is due and the board in stock. Pick Board in stock to see what can run now."
         actions={
-          <ClientOnly fallback={<ReportActions filename="" columns={columns} rows={undefined} />}>
-            <Actions atom={atom} to={to} />
+          <ClientOnly
+            fallback={
+              <ReportActions filename="" columns={columns} rows={undefined} print={undefined} />
+            }
+          >
+            <Actions
+              atom={atom}
+              to={to}
+              rep={search.rep}
+              facts={[
+                ["Due", search.from ? `${date(search.from)} to ${date(to)}` : `by ${date(to)}`],
+                ["Customer", customerCode ?? "All"],
+                ...(orderNo ? ([["Sales order", String(orderNo)]] as const) : []),
+                ["Board", search.board ? boardLabel[search.board] : "All"],
+                ...(search.machine
+                  ? ([["Current machine", currentMachineText(search.machine)]] as const)
+                  : []),
+                ...(search.starred ? ([["Starred", "Only"]] as const) : []),
+              ]}
+              empty={empty}
+            />
           </ClientOnly>
         }
-      />
-      <ReportParameters
-        facts={[
-          ["Due", search.from ? `${date(search.from)} to ${date(to)}` : `by ${date(to)}`],
-          ["Customer", customerCode ?? "All"],
-          ...(orderNo ? ([["Sales order", String(orderNo)]] as const) : []),
-          ["Board", search.board ? boardLabel[search.board] : "All"],
-          ...(search.machine
-            ? ([["Current machine", currentMachineText(search.machine)]] as const)
-            : []),
-          ["Rep", <RepName key="rep" rep={search.rep} />],
-          ...(search.starred ? ([["Starred", "Only"]] as const) : []),
-        ]}
       />
       <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
         <ListHead className="print:hidden">
@@ -277,11 +287,7 @@ function ProductionPlanPage() {
               rows={rows}
               columns={columns}
               rowKey={(r) => String(r.woNo)}
-              empty={
-                orderNo
-                  ? `No outstanding jobs for order ${orderNo} due by ${date(to)} with these filters. If it is due later, move Due by later.`
-                  : "No jobs due in this range."
-              }
+              empty={empty}
             />
           )}
         </QueryView>
@@ -343,12 +349,33 @@ function CurrentMachineFilter({
 function Actions({
   atom,
   to,
+  rep,
+  facts,
+  empty,
 }: {
   readonly atom: ReturnType<typeof productionPlanQuery>;
   readonly to: string;
+  readonly rep: string | undefined;
+  readonly facts: ReadonlyArray<readonly [string, string]>;
+  readonly empty: string;
 }) {
   const result = useAtomValue(atom);
+  const repName = useRepName(rep);
   // Every job: the buttons wait for the last page.
   const rows = everyRow(result);
-  return <ReportActions filename={`production-plan-to-${to}`} columns={columns} rows={rows} />;
+  return (
+    <ReportActions
+      filename={`production-plan-to-${to}`}
+      columns={columns}
+      rows={rows}
+      print={
+        rows && {
+          title: "Production plan",
+          eyebrow: "Planning",
+          parameters: [...facts, ["Rep", repName]],
+          tables: [printTable({ columns, rows, rowKey: (r) => String(r.woNo), empty })],
+        }
+      }
+    />
+  );
 }

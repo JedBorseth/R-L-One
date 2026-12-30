@@ -35,6 +35,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { DateInput } from "@/components/date-input";
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { mondayOf } from "@/components/planning/model";
 import {
   addJob,
@@ -62,12 +63,7 @@ import {
   trackFromPlan,
   withTempRows,
 } from "@/components/planning/morning";
-import {
-  DocumentSkeleton,
-  PrintButton,
-  PrintNotice,
-  PrintShell,
-} from "@/components/print/print-page";
+import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -512,10 +508,16 @@ function DailyTasksEditor({
               Start again
             </ConfirmButton>
           )}
-          <PrintButton
+          <PrintPdfDialog
+            title={title}
+            fileName={`daily-tasks-${day}`}
             disabled={sheet.people.length === 0}
-            printOnOpen={false}
-            onPrint={keepPrinted}
+            make={async () => {
+              // A sheet that is printed is kept, as it was printed.
+              await keepPrinted();
+              const { renderMorningPdf } = await import("@/components/pdf/report/render");
+              return renderMorningPdf({ day, sheet, machines, orders });
+            }}
           />
         </>
       }

@@ -36,10 +36,11 @@ Loaded, Booked, **Bookable** and **Labels**.
 
 ### Print or export the list
 
-- **Print** opens the list as a landscape sheet: the machine, the **Planned through** day, how
+- **Print** opens the list as a landscape PDF: the machine, the **Planned through** day, how
   many jobs, how many of them are overdue and the hours of all of them, then each step with its
   job, customer and PO, item, quantities, due date and whether it is bookable. A step planned
-  before today says **Overdue**. Press **Print** on that page.
+  before today says **Overdue**. A long list runs onto more pages, headings on each. Press
+  **Print** or **Download PDF** on that page.
 - **Export CSV** saves the same rows for Excel, with an Overdue column.
 
 Both list everything still to run on that one machine code through that day, however far back

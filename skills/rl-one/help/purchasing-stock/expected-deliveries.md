@@ -56,8 +56,8 @@ Filters: **Show** picks what kinds of goods to list: **Sheets** (the default), *
 together. **Supplier** shows one supplier. **Sort each day by** ETA (morning first),
 Supplier, PO number or Job run date. Lines drop shipped straight to a customer are not listed.
 
-**Export CSV** saves the list as shown, every column in its own, for Excel. **Print** prints it
-landscape without the filters.
+**Export CSV** saves the list as shown, every column in its own, for Excel. **Print** opens it
+as a landscape PDF, grouped by day as on screen, with the filters in words above it.
 
 ## Change an ETA
 

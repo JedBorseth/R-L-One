@@ -65,9 +65,14 @@ const useRepOptions = (value: string | undefined): ReadonlyArray<readonly [strin
 };
 
 /** How the filters read on paper: "Everyone", "My customers", a rep's name. */
-export function RepName({ rep }: { readonly rep: string | undefined }) {
+/** The rep filter's choice as words: the rep's name, or "Everyone". */
+export function useRepName(rep: string | undefined): string {
   const options = useRepOptions(rep);
-  return <>{options.find(([value]) => value === rep)?.[1] ?? "Everyone"}</>;
+  return options.find(([value]) => value === rep)?.[1] ?? "Everyone";
+}
+
+export function RepName({ rep }: { readonly rep: string | undefined }) {
+  return <>{useRepName(rep)}</>;
 }
 
 interface FollowFilterProps {

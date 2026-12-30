@@ -1,8 +1,11 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { TripPdf } from "@/components/trips/pdf/trip-pdf-doc";
 import { tripPdfFile } from "@/components/trips/pdf/trip-pdf-file";
 import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
 import { collectionTrip, longTrip, shortTrip } from "../scripts/pdf/trip-fixtures.ts";
+
+// PDF renders (and fits that render several times) outlast vitest's 5 s on a slow CI runner.
+vi.setConfig({ testTimeout: 30_000 });
 
 /**
  * Trip, pick, drop and collection sheets are floor paperwork: one page, always. The HTML sheets

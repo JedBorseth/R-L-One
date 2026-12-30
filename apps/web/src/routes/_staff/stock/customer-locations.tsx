@@ -248,6 +248,8 @@ function CustomerLocationStockPage() {
                 <ListReportBar
                   atom={atom}
                   name="customer-location-inventory"
+                  title="Customer location inventory"
+                  rowKey={rowKey}
                   criteria={criteria}
                   rows={lines}
                   columns={csvColumns}

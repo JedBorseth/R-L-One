@@ -18,7 +18,7 @@ Trips → **By day** tab. Needs `despatch.view`.
 Ten of the plant's working days from **From**, a table a day with Order, Customer, Zone,
 Quantity and Flags (Late, board flags). A line stock covers is shaded. Hover a line to see
 where its job is. **Rep** and **Starred only** narrow it, and the star beside an order follows it
-([Follow orders to delivery](../sales/follow-orders.md)). **Print** prints it.
+([Follow orders to delivery](../sales/follow-orders.md)). **Print** opens it as a PDF, a table a day, to print or download.
 
 ## Good to know
 

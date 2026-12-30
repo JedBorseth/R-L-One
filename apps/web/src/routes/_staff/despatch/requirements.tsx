@@ -7,7 +7,6 @@ import {
   CalendarClockIcon,
   DownloadIcon,
   MessageSquareTextIcon,
-  PrinterIcon,
   StickyNoteIcon,
   XIcon,
 } from "lucide-react";
@@ -21,15 +20,11 @@ import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-import { PrintStyles } from "@/components/print/print-page";
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { QueryView } from "@/components/query-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
-import {
-  REPORT_PAGE,
-  type ReportColumn,
-  ReportParameters,
-  ReportTable,
-} from "@/components/report/report";
+import type { ReportColumn } from "@/components/report/report";
+import { printTable } from "@/components/report/report-print";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -44,7 +39,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { FollowFilterFields, followPayload, RepName } from "@/components/watching/follow-filters";
+import {
+  FollowFilterFields,
+  followPayload,
+  useRepName,
+} from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
@@ -188,6 +187,8 @@ const dueBetween = (from: string | undefined, to: string | undefined) =>
         ? `up to ${formatDate(to)}`
         : "All dates";
 
+const DESCRIPTION = "Open order lines due to ship, whether or not their stock is ready.";
+
 function DeliveryRequirementsPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -213,6 +214,7 @@ function DeliveryRequirementsPage() {
   const atom = wholeListAtom("pageDespatchableLines", payload, { ...keys, rowKey });
   const result = useAtomValue(atom);
   const listed = AsyncResult.isSuccess(result) ? result.value : [];
+  const repName = useRepName(search.rep);
   // Every row that matches: the file and the printed list wait for the last page.
   const every = everyRow(result);
 
@@ -420,7 +422,7 @@ function DeliveryRequirementsPage() {
   return (
     <Page
       title="Delivery requirements"
-      description="Open order lines due to ship, whether or not their stock is ready."
+      description={DESCRIPTION}
       actions={
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <Button asChild variant="outline" size="sm">
@@ -430,29 +432,48 @@ function DeliveryRequirementsPage() {
             <DownloadIcon />
             Export CSV
           </Button>
-          <Button size="sm" disabled={!every?.length} onClick={() => window.print()}>
-            <PrinterIcon />
-            Print list
-          </Button>
+          <PrintPdfDialog
+            title="Delivery requirements"
+            fileName={`delivery-requirements-${todayIso()}`}
+            label="Print list"
+            disabled={!every?.length}
+            make={
+              every === undefined
+                ? null
+                : () =>
+                    import("@/components/pdf/report/render").then((m) =>
+                      m.renderReportPdf({
+                        title: "Delivery requirements",
+                        eyebrow: "Delivery and invoicing",
+                        description: DESCRIPTION,
+                        parameters: [
+                          ["Customer", search.customer?.toUpperCase() ?? "All"],
+                          ["Due", dueBetween(search.from, search.to)],
+                          [
+                            "Report",
+                            reportOptions.find(([value]) => value === search.report)?.[1] ??
+                              "All requirements",
+                          ],
+                          ...(search.rep ? ([["Rep", repName]] as const) : []),
+                          ...(search.starred ? ([["Starred", "Only"]] as const) : []),
+                        ],
+                        tables: [
+                          printTable({
+                            columns: printColumns(prices && search.value === true),
+                            rows: every,
+                            rowKey,
+                            empty: "Nothing is due to ship in these dates.",
+                          }),
+                        ],
+                      }),
+                    )
+            }
+          />
         </div>
       }
     >
-      <PrintStyles page={REPORT_PAGE} />
       <Section title="Due to ship">
         <div className="space-y-4">
-          <ReportParameters
-            facts={[
-              ["Customer", search.customer?.toUpperCase() ?? "All"],
-              ["Due", dueBetween(search.from, search.to)],
-              [
-                "Report",
-                reportOptions.find(([value]) => value === search.report)?.[1] ?? "All requirements",
-              ],
-              ...(search.rep ? ([["Rep", <RepName key="rep" rep={search.rep} />]] as const) : []),
-              ...(search.starred ? ([["Starred", "Only"]] as const) : []),
-              ["Printed", formatDate(todayIso())],
-            ]}
-          />
           <ListHead className="print:hidden">
             <FilterBar>
               <div className="grid w-full gap-1.5 sm:w-64">
@@ -488,8 +509,9 @@ function DeliveryRequirementsPage() {
               )}
             </FilterBar>
           </ListHead>
-          {/* The screen's list: its tick boxes, stars and note buttons are not for paper. */}
-          <div className="mb-0! print:hidden">
+          {/* The screen's list; Print list makes the PDF, without the tick boxes, stars and
+              note buttons. */}
+          <div>
             <QueryView atom={atom}>
               {(rows) => (
                 <DataTable
@@ -501,24 +523,6 @@ function DeliveryRequirementsPage() {
                 />
               )}
             </QueryView>
-          </div>
-          {/* The printed list: every column, wrapped to the page and never cut off. */}
-          <div
-            className="hidden space-y-2 print:block print:[&_[data-slot=table-container]]:overflow-visible"
-            data-testid="printed-requirements"
-          >
-            <ReportTable
-              label="Delivery requirements, printed"
-              rows={listed}
-              columns={printColumns(prices && search.value === true)}
-              rowKey={rowKey}
-              empty="Nothing is due to ship in these dates."
-            />
-            {AsyncResult.isSuccess(result) && result.waiting && (
-              <p className="text-xs">
-                Printed before every row had loaded: print it again for the whole list.
-              </p>
-            )}
           </div>
         </div>
       </Section>

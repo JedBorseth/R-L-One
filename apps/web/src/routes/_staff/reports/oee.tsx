@@ -14,9 +14,9 @@ import {
   formatHours,
   ReportActions,
   type ReportColumn,
-  ReportParameters,
   ReportTable,
 } from "@/components/report/report";
+import { printTable } from "@/components/report/report-print";
 import { formatInteger, formatPercent } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { productionOeeQuery } from "@/rpc/production-reports";
@@ -45,6 +45,9 @@ const weightedOee = (rows: ReadonlyArray<Row>) => {
     ? Math.round((sumOf(rated, (r) => (r.oee ?? 0) * r.plannedHours) / planned) * 1e4) / 1e4
     : null;
 };
+
+const DESCRIPTION =
+  "Overall equipment effectiveness: how much of each machine's planned time went into good work at its standard speed.";
 
 const columns: ReadonlyArray<ReportColumn<Row>> = [
   { header: "Machine", value: (r) => r.machineCode },
@@ -139,23 +142,26 @@ function OeePage() {
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const atom = productionOeeQuery(reportInput(search));
 
+  const facts: ReadonlyArray<readonly [string, string]> = [
+    ["Dates", rangeText(search)],
+    ["Machine", search.machine ?? "All"],
+  ];
+
   return (
     <Page>
       <PageHeader
         eyebrow="Reports"
         title="OEE by machine"
-        description="Overall equipment effectiveness: how much of each machine's planned time went into good work at its standard speed."
+        description={DESCRIPTION}
         actions={
-          <ClientOnly fallback={<ReportActions filename="" columns={columns} rows={undefined} />}>
-            <Actions atom={atom} search={search} />
+          <ClientOnly
+            fallback={
+              <ReportActions filename="" columns={columns} rows={undefined} print={undefined} />
+            }
+          >
+            <Actions atom={atom} search={search} facts={facts} />
           </ClientOnly>
         }
-      />
-      <ReportParameters
-        facts={[
-          ["Dates", rangeText(search)],
-          ["Machine", search.machine ?? "All"],
-        ]}
       />
       <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
         <ProductionReportFilters search={search} setSearch={setSearch} />
@@ -224,14 +230,40 @@ function OeeHelp() {
 function Actions({
   atom,
   search,
+  facts,
 }: {
   readonly atom: ReturnType<typeof productionOeeQuery>;
   readonly search: ProductionReportSearch;
+  readonly facts: ReadonlyArray<readonly [string, string]>;
 }) {
   const result = useAtomValue(atom);
   const report = AsyncResult.isSuccess(result) ? result.value : undefined;
   const { from, to } = reportInput(search);
   return (
-    <ReportActions filename={`oee-${from}-to-${to}`} columns={columns} rows={report?.machines} />
+    <ReportActions
+      filename={`oee-${from}-to-${to}`}
+      columns={columns}
+      rows={report?.machines}
+      print={
+        report && {
+          title: "OEE by machine",
+          description: DESCRIPTION,
+          parameters: [
+            ...facts,
+            ...(report.plantOee !== null
+              ? ([["Plant OEE", formatPercent(report.plantOee)]] as const)
+              : []),
+          ],
+          tables: [
+            printTable({
+              columns,
+              rows: report.machines,
+              rowKey: (r) => r.machineCode,
+              empty: "Nothing was booked on these dates.",
+            }),
+          ],
+        }
+      }
+    />
   );
 }
