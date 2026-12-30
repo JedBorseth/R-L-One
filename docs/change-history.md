@@ -179,7 +179,7 @@ numbers documents take, the order of things on a trip or a list, and tables that
 
 Those logs say "via AI MCP" too: each that shows who made a change (stock movements, stocktake and
 ink counts, order line amendments and date moves, quote, item and board decision events, invoice
-amendments, expected delivery changes, supplier price history, recosts, item deletions, staff
+amendments and sends, expected delivery changes, supplier price history, recosts, item deletions, staff
 access) has a `via_ai` column whose default reads the save's transaction, so no insert names it,
 and its query shows the name through `said_by(name, via_ai)`
 (`20270211072125_logs_say_via_ai.sql`). Give a new log both. Rows from before don't say. Customer

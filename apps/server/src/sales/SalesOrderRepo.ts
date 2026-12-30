@@ -1663,7 +1663,8 @@ export class SalesOrderRepo extends Context.Service<
         const invoices = yield* sql`
           SELECT id FROM invoices
           WHERE status = 'pending' AND type <> 'credit_note'
-            AND id IN (SELECT id FROM invoices WHERE sales_order_no = ${orderNo}
+            AND id IN (SELECT id FROM invoices
+                           WHERE sales_order_no = ${orderNo} OR deposit_order_no = ${orderNo}
                        UNION
                        SELECT il.invoice_id FROM sales_order_lines sl
                        JOIN invoice_lines il ON il.sales_order_line_id = sl.id

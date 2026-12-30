@@ -292,7 +292,7 @@ layer(TestLive)("customer returns", (it) => {
       expect(note).toMatchObject({
         type: "credit_note",
         creditedInvoiceNo: d.invoiceNo,
-        returnGoods: false,
+        goodsBack: "on_return",
         goodsTotal: 100,
         taxTotal: 13,
         creditRef: `Return ${ret.returnNo}`,
@@ -327,7 +327,7 @@ layer(TestLive)("customer returns", (it) => {
       const restocking = yield* invoices.createCreditNote({
         invoiceNo: d.invoiceNo,
         narrative: "ZZ goods back",
-        returnGoods: true,
+        goodsBack: "restocked",
         lines: [{ invoiceLineId: lineId, quantity: 5 }],
       });
       const twice = yield* returns
@@ -342,6 +342,7 @@ layer(TestLive)("customer returns", (it) => {
       const plain = yield* invoices.createCreditNote({
         invoiceNo: d.invoiceNo,
         narrative: "ZZ over-delivery",
+        goodsBack: "not_returned",
         lines: [{ invoiceLineId: lineId, quantity: 10 }],
       });
       const linked = yield* returns.linkCustomerReturnCredit({
@@ -362,6 +363,7 @@ layer(TestLive)("customer returns", (it) => {
       const otherCredit = yield* invoices.createCreditNote({
         invoiceNo: other.invoiceNo,
         narrative: "ZZ other",
+        goodsBack: "not_returned",
         lines: [{ invoiceLineId: otherInvoice.lines[0]!.id, quantity: 1 }],
       });
       const foreign = yield* returns

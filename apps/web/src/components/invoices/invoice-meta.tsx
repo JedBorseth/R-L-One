@@ -1,4 +1,11 @@
-import type { InvoiceLine, InvoiceStatus, InvoiceSummary, InvoiceType } from "@rl-one/domain";
+import type {
+  GoodsBack,
+  InvoiceLine,
+  InvoiceSendMethod,
+  InvoiceStatus,
+  InvoiceSummary,
+  InvoiceType,
+} from "@rl-one/domain";
 import { FileMinusIcon, FilePenLineIcon, FileTextIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import { StatusBadge, type Tone } from "@/components/app/page";
@@ -8,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 /** Labels, tones and sign rules shared by the invoice register and the invoice sheet. */
 
-export { invoiceTaxLabel, lineAdjustments, shipmentFacts } from "./invoice-wording";
+export { invoiceTaxLabel, lineAdjustments, shipmentFacts, taxedGoods } from "./invoice-wording";
 
 export const statusMeta: Record<InvoiceStatus, { label: string; tone: Tone; hint: string }> = {
   pending: {
@@ -28,6 +35,21 @@ export const typeMeta: Record<
   invoice: { label: "Invoice", short: "Invoice", icon: FileTextIcon },
   manual_invoice: { label: "Manual invoice", short: "Manual", icon: FilePenLineIcon },
   credit_note: { label: "Credit note", short: "Credit", icon: FileMinusIcon },
+};
+
+/** What became of the goods a credit note credits. */
+export const goodsBackLabel: Record<GoodsBack, string> = {
+  not_returned: "Not returned",
+  restocked: "Back in stock",
+  scrapped: "Returned and scrapped",
+  on_return: "On a return against its BOL",
+};
+
+export const sendMethodLabel: Record<InvoiceSendMethod, string> = {
+  email: "Email",
+  post: "Post",
+  portal: "Customer portal",
+  other: "Another way",
 };
 
 export const statusOptions: ReadonlyArray<FacetOption> = (

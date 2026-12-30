@@ -7,10 +7,12 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { downloadInvoiceExport } from "@/components/finance/invoice-export";
 import { PostingTotalsView } from "@/components/finance/posting-totals";
+import { VoidNumbers } from "@/components/finance/void-numbers";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -24,6 +26,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, formatInteger, monthKey, todayIso } from "@/lib/format";
 import { exportInvoiceLinesLookup, postingTotalsAtom } from "@/rpc/finance";
+import { invoicesKey, markInvoicesExportedMutation } from "@/rpc/invoices";
 
 export const Route = createFileRoute("/_staff/finance/export")({ component: ExportPage });
 
@@ -35,6 +38,10 @@ type DateUsed = "invoice" | "posting";
  */
 function ExportPage() {
   const run = useAtomSet(exportInvoiceLinesLookup, { mode: "promiseExit" });
+  const mark = useAtomSet(markInvoicesExportedMutation, { mode: "promiseExit" });
+  const mayNote = useAccess().canCall("markInvoicesExported");
+  const [given, setGiven] = useState(true);
+  const note = mayNote && given;
   const [from, setFrom] = useState(`${monthKey(todayIso())}-01`);
   const [to, setTo] = useState(todayIso());
   const [dateUsed, setDateUsed] = useState<DateUsed>("invoice");
@@ -47,6 +54,24 @@ function ExportPage() {
   const canTotal = useAccess().canCall("getPostingTotals");
   /** The dates the control totals below are of; null until asked for. */
   const [totalled, setTotalled] = useState<InvoiceExportPayload | null>(null);
+
+  /**
+   * The lines, noted as given to accounting first and then read again, so a change made in
+   * between is in the file or is shown as corrected since, never neither. With them, how many
+   * of the documents changed since an earlier file and are still to be corrected there.
+   */
+  const runExport = async (payload: InvoiceExportPayload) => {
+    const found = await run({ payload });
+    if (Exit.isFailure(found)) return { error: describeExit(found) };
+    if (!note || found.value.length === 0) return { rows: found.value, toCorrect: 0 };
+    const invoiceNos = [...new Set(found.value.map((row) => row.invoiceNo))];
+    const noted = await mark({ payload: { invoiceNos }, reactivityKeys: [invoicesKey] });
+    if (Exit.isFailure(noted)) return { error: describeExit(noted) };
+    const again = await run({ payload: { invoiceNos } });
+    if (Exit.isFailure(again)) return { error: describeExit(again) };
+    const toCorrect = noted.value.filter((invoice) => invoice.changedSinceExport).length;
+    return { rows: again.value, toCorrect };
+  };
 
   /** What the form asks for, or null with what is wrong now on show. */
   const asked = (): InvoiceExportPayload | null => {
@@ -61,18 +86,25 @@ function ExportPage() {
     const payload = asked();
     if (!payload) return;
     setBusy(true);
-    const exit = await run({ payload });
+    const result = await runExport(payload);
     setBusy(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeExit(exit));
+    if ("error" in result) {
+      setError(result.error);
       return;
     }
-    if (exit.value.length === 0) {
+    const { rows, toCorrect } = result;
+    if (rows.length === 0) {
       setError("No issued invoices or credit notes in those dates.");
       return;
     }
-    downloadInvoiceExport(`invoice-lines-${from}-to-${to}.csv`, exit.value);
-    toast.success(`${formatInteger(exit.value.length)} invoice lines exported`);
+    downloadInvoiceExport(`invoice-lines-${from}-to-${to}.csv`, rows);
+    const lines = `${formatInteger(rows.length)} invoice lines exported`;
+    if (toCorrect === 0) toast.success(lines);
+    else {
+      toast.success(lines, {
+        description: `${toCorrect === 1 ? "One document" : `${formatInteger(toCorrect)} documents`} changed since an earlier file: see Corrected since export on Invoices.`,
+      });
+    }
   };
 
   return (
@@ -125,6 +157,23 @@ function ExportPage() {
             By posting date, only invoices marked posted count. Pending and void invoices are never
             in the file.
           </p>
+          {mayNote && (
+            <div className="flex items-start gap-2 text-sm">
+              <Checkbox
+                id="export-given"
+                checked={given}
+                onCheckedChange={(next) => setGiven(next === true)}
+                className="mt-0.5"
+              />
+              <Label htmlFor="export-given" className="grid gap-0.5 font-normal">
+                <span>Note these as given to accounting</span>
+                <span className="text-muted-foreground text-xs">
+                  One amended or voided afterwards then shows on Invoices under Corrected since
+                  export, to correct in QuickBooks. Untick for a file only you will read.
+                </span>
+              </Label>
+            </div>
+          )}
           <FormAlert message={error} />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy || !ready}>
@@ -169,6 +218,7 @@ function ExportPage() {
           </QueryView>
         </Section>
       )}
+      {ready && <VoidNumbers />}
     </Page>
   );
 }

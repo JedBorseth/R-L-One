@@ -1305,6 +1305,9 @@
         "listInvoices",
         "pageInvoices",
         "markInvoicesPosted",
+        "markInvoicesSent",
+        "undoInvoicesPosted",
+        "listVoidInvoices",
         "invoiceSummary",
         "invoiceRegister",
         "exportInvoiceLines",
@@ -1312,7 +1315,8 @@
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
-        "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
+        "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx",
+        "apps/web/src/routes/_staff/finance/export.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/invoices.spec.ts",
@@ -2200,22 +2204,27 @@
         "createManualInvoice",
         "voidInvoice",
         "manualInvoiceLineDefaults",
-        "invoiceableOrders"
+        "invoiceableOrders",
+        "createDeposit",
+        "moveDeposit",
+        "orderDeposits"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
-        "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
+        "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx",
+        "apps/web/src/routes/_staff/orders/$orderNo.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/invoices.spec.ts",
         "apps/e2e/tests/invoicing-parity.spec.ts",
+        "apps/e2e/tests/deposits.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/charge-items.spec.ts",
         "apps/e2e/tests/manual-invoice-from-order.spec.ts",
         "apps/e2e/tests/usd-orders.spec.ts",
         "apps/e2e/tests/manual-invoice-new-address.spec.ts"
       ],
-      "notes": "'Our order no.' picks one of the customer's open orders and fills the invoice from it (as Sage does); its lines are billed ahead of despatch and its one-off charges marked invoiced, so the despatch bills only the rest (docs/departures.md). Unticking 'Invoice only' issues each part line's quantity from the part's free pallets (oldest first, or named pallets), recorded on the line; no BOL is raised. Voiding the pending invoice puts the stock back. A stock item's part (the house account's) can be invoiced to any customer. A line can also be a charge item (Setup > Codes, charge_type), which fills its description, price, unit, tax code and income account; every line is charged to an income account, which the old system has no notion of (docs/departures.md, 'Income accounts on invoice lines, and charge items'). A price typed per 1000 ft², ft², pound or pallet is saved as the price per 1,000 pieces it comes to from the part's size, weight or pallet quantity, and refused when that is not on file; the old system bills it as pieces (docs/departures.md). A manual invoice naming an order is in the order's currency at its rate; one without is in the account's currency, at today's US$ selling divisor for US dollars. New address under Delivered to (on its own when the customer has no delivery address yet) adds a delivery address to the customer without leaving the invoice and picks it (the old screen's New); it needs sales.edit. Each line can have its own slip number, printed as the delivery reference.",
+      "notes": "'Our order no.' picks one of the customer's open orders and fills the invoice from it (as Sage does); its lines are billed ahead of despatch and its one-off charges marked invoiced, so the despatch bills only the rest (docs/departures.md). Unticking 'Invoice only' issues each part line's quantity from the part's free pallets (oldest first, or named pallets), recorded on the line; no BOL is raised. Voiding the pending invoice puts the stock back. A stock item's part (the house account's) can be invoiced to any customer. A line can also be a charge item (Setup > Codes, charge_type), which fills its description, price, unit, tax code and income account; every line is charged to an income account, which the old system has no notion of (docs/departures.md, 'Income accounts on invoice lines, and charge items'). A price typed per 1000 ft², ft², pound or pallet is saved as the price per 1,000 pieces it comes to from the part's size, weight or pallet quantity, and refused when that is not on file; the old system bills it as pieces (docs/departures.md). A manual invoice naming an order is in the order's currency at its rate; one without is in the account's currency, at today's US$ selling divisor for US dollars. New address under Delivered to (on its own when the customer has no delivery address yet) adds a delivery address to the customer without leaving the invoice and picks it (the old screen's New); it needs sales.edit. Each line can have its own slip number, printed as the delivery reference. A deposit on an order is a manual invoice of its own kind, which the invoices billing the order take off until it is used up (docs/departures.md, 'Deposits').",
       "gaps": [
         "Staff on the Accounts role alone cannot add a delivery address from the manual invoice: New address needs sales.edit, which Accounts does not hold (whether to let invoicing staff add addresses is the owner's decision)."
       ]
@@ -2223,9 +2232,11 @@
     "SAGESOPs001": {
       "area": "finance",
       "plan": "later",
-      "why": "RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). The connection to QuickBooks Online is built (Setup > QuickBooks, 2026-12-17); what RL One sends over it and reads back is still open (A3, A4), so sending invoices waits for that answer. Until then posting marks a batch posted with a reference, for the current period only if ticked, and downloads its export file (markInvoicesPosted, exportInvoiceLines).",
+      "why": "RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). The connection to QuickBooks Online is built (Setup > QuickBooks, 2026-12-17); what RL One sends over it and reads back is still open (A3, A4), so sending invoices waits for that answer. Until then posting marks a batch posted with a reference, for the current period only if ticked, and downloads its export file (markInvoicesPosted, exportInvoiceLines). A posting marked by mistake is undone with a reason (undoInvoicesPosted), and what changed after accounting was given it is listed to correct in QuickBooks (markInvoicesExported).",
       "rpcs": [
         "markInvoicesPosted",
+        "undoInvoicesPosted",
+        "markInvoicesExported",
         "exportInvoiceLines"
       ],
       "screens": [
@@ -2245,6 +2256,9 @@
       "plan": "phase-1",
       "rpcs": [
         "createCreditNote",
+        "createCreditOnAccount",
+        "setCreditReplacement",
+        "listBilledNotShipped",
         "voidInvoice",
         "recordCustomerReturn",
         "makeReturnReplacements",
@@ -2282,7 +2296,7 @@
         "apps/e2e/tests/invoice-corrections.spec.ts",
         "apps/e2e/tests/record-links.spec.ts"
       ],
-      "notes": "'Return Goods' puts each credited part line's quantity back on a new pallet at the line's cost (WHSE unless another location is given); price credits and charges return nothing. Voiding the pending credit note takes the stock off again, and is refused once it has gone. Goods back from a despatch are a customer return instead (docs/quote-to-invoice-gaps.md 5.10, docs/departures.md): recorded on the BOL by line with a reason, each line restocked on a new labelled pallet at the despatched cost or scrapped as a loss, optionally reopening the order lines to ship again (with a job raised to make scrapped goods again, makeReturnReplacements), and credited by a credit note raised from the return (without restocking twice) or an existing one linked to it. A return keyed by mistake is cancelled with a reason until it is credited. An issued credit note is amended or voided with a reason until it is posted. A complaint (a record the old system does not have) links the return, the redo order or job and the credit note that answered it. A return waits on Returns to credit until it has a credit note or a reason why it needs none, and the invoices that bill the goods, or bill them again after they ship a second time, warn until then (docs/transport.md, \"Returns to credit\"). Reports > Redo cost gives the material issued to redo jobs by week (redoCosts)."
+      "notes": "A credit of a part's quantity says what became of the goods (docs/departures.md, 'A credit note says whether the goods came back'): not returned, scrapped, or restocked (the old 'Return Goods'), which puts each credited part line's quantity back on a new pallet at the line's cost (WHSE unless another location is given); price and percentage credits and charges return nothing. A credit can take a percentage of what was billed, and names the invoice raised in its place. Goods billed ahead that never ship are listed to credit. Voiding the pending credit note takes the stock off again, and is refused once it has gone. Goods back from a despatch are a customer return instead (docs/quote-to-invoice-gaps.md 5.10, docs/departures.md): recorded on the BOL by line with a reason, each line restocked on a new labelled pallet at the despatched cost or scrapped as a loss, optionally reopening the order lines to ship again (with a job raised to make scrapped goods again, makeReturnReplacements), and credited by a credit note raised from the return (without restocking twice) or an existing one linked to it. A return keyed by mistake is cancelled with a reason until it is credited. An issued credit note is amended or voided with a reason until it is posted. A credit with no invoice in RL One (one the old system billed, or goodwill) is a credit on account: typed lines, a reason and optionally the old invoice number, marked as not checked against an invoice (docs/departures.md, 'Credit notes on account'). A credit can take tax alone, for one tax or all, leaving the goods billed. A complaint (a record the old system does not have) links the return, the redo order or job and the credit note that answered it. A return waits on Returns to credit until it has a credit note or a reason why it needs none, and the invoices that bill the goods, or bill them again after they ship a second time, warn until then (docs/transport.md, \"Returns to credit\"). Reports > Redo cost gives the material issued to redo jobs by week (redoCosts)."
     },
     "SAGESOPs008": {
       "area": "finance",
@@ -2290,6 +2304,8 @@
       "why": "RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). The connection to QuickBooks Online is built (Setup > QuickBooks, 2026-12-17); what RL One sends over it and reads back is still open (A3, A4), so sending credit notes waits for that answer. Until then credit notes are posted from the invoice register like invoices: marked posted with a reference, with an export file (markInvoicesPosted, exportInvoiceLines).",
       "rpcs": [
         "markInvoicesPosted",
+        "undoInvoicesPosted",
+        "markInvoicesExported",
         "exportInvoiceLines"
       ],
       "screens": [
@@ -2572,6 +2588,7 @@
         "exportPurchaseInvoiceLines",
         "getPurchaseInvoice",
         "markPurchaseInvoicesPosted",
+        "undoPurchaseInvoicesPosted",
         "listPurchaseVariances",
         "updatePurchaseInvoice",
         "purchaseInvoiceTotals",
@@ -2592,7 +2609,7 @@
       "e2e": [
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Export CSV gives accounting the lines as a file, and Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged). Matching stays in RL One and Accounts may do it (docs/departures.md, \"Supplier invoices are matched in RL One\"). Allocating needs purchasing.edit or invoicing.edit, and costs.view; marking posted needs invoices.issue. Supplier price differences lists what was billed off the PO price, and charges, by supplier, PO or job. Every line has an expense account (the PO line's, else the supplier's default nominal; a charge's from the Supplier charges code table); the due date fills from the supplier's payment terms; the list filters by due date with totals; an entered invoice's number, dates, reference, notes and accounts can be corrected (docs/departures.md, \"Supplier invoices: expense accounts, terms and corrections\"); several are marked posted at once. Tax is recorded by tax code and a supplier's credit note is a document of its own. A charge can bill one on the PO, or name a PO or a job, whose cost it goes on (docs/departures.md, \"Landed cost\"). None can be dated in a closed period. Control totals give counts and totals to check against QuickBooks."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Export CSV gives accounting the lines as a file, and Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged); one marked by mistake is undone with a reason. Matching stays in RL One and Accounts may do it (docs/departures.md, \"Supplier invoices are matched in RL One\"). Allocating needs purchasing.edit or invoicing.edit, and costs.view; marking posted needs invoices.issue. Supplier price differences lists what was billed off the PO price, and charges, by supplier, PO or job. Every line has an expense account (the PO line's, else the supplier's default nominal; a charge's from the Supplier charges code table); the due date fills from the supplier's payment terms; the list filters by due date with totals; an entered invoice's number, dates, reference, notes and accounts can be corrected (docs/departures.md, \"Supplier invoices: expense accounts, terms and corrections\"); several are marked posted at once. Tax is recorded by tax code and a supplier's credit note is a document of its own. A charge can bill one on the PO, or name a PO or a job, whose cost it goes on (docs/departures.md, \"Landed cost\"). None can be dated in a closed period. Control totals give counts and totals to check against QuickBooks."
     },
     "SAGEpops001": {
       "area": "finance",
@@ -2600,6 +2617,7 @@
       "why": "Matching supplier invoices to receipts and marking them posted are built (PCKt017). Matching stays in RL One; what is sent to QuickBooks Online (A3) is still open, so nothing is sent: a file and control totals to check it against are the hand-off. Accounting runs on QuickBooks Online (go-live questionnaire A1, 2026-12-14).",
       "rpcs": [
         "markPurchaseInvoicesPosted",
+        "undoPurchaseInvoicesPosted",
         "getSupplierPostingTotals"
       ],
       "screens": [

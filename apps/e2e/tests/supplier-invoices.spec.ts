@@ -229,6 +229,15 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await expect(page.getByText(/reference ZZQBO-7/)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: /^Clear/ })).toHaveCount(0);
 
+  // Posted by mistake: undone with a reason, it can change again.
+  await page.getByRole("button", { name: "Undo posting" }).click();
+  const undoDialog = page.getByRole("dialog", { name: `Undo posting invoice ${invoiceNo}?` });
+  await undoDialog.getByLabel("Reason").fill("ZZ not in QuickBooks yet");
+  await undoDialog.getByRole("button", { name: "Undo posting" }).click();
+  await expect(undoDialog).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByText(/ZZ not in QuickBooks yet/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: /^Clear/ }).first()).toBeVisible();
+
   // Keyed in again, in another case: the page says the invoice is already entered.
   await page.goto(`/supplier-invoices/new?supplier=${r.supplierCode}`);
   await expect(

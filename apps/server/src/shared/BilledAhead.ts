@@ -1,3 +1,5 @@
+import { IS_LOT_UNIT, KEPT_QTY, LINE_VALUE, VALUE_TO_SHIP } from "./LineValue.ts";
+
 /**
  * Order lines billed ahead of despatch: a manual invoice line picked from an open order
  * (`invoice_lines.bills_ahead`) counts as invoiced on its order line, and the despatch that
@@ -37,3 +39,14 @@ export const LEFT_TO_INVOICE = (l = "l") => `
   (CASE WHEN ${l}.status <> 'open' OR ${l}.order_type = 'works_only' THEN 0
         ELSE greatest(${l}.quantity - ${l}.despatched_qty - ${BILLED_AHEAD_LEFT(`${l}.id`)}, 0)
    END)`;
+
+/** Whether order line `l` was invoiced, by a despatch or ahead of one, and the goods kept. */
+export const LOT_BILLED = `EXISTS (
+  SELECT 1 FROM invoice_lines il JOIN invoices i ON i.id = il.invoice_id
+  WHERE il.sales_order_line_id = l.id AND (i.type = 'invoice' OR il.bills_ahead)
+    AND i.status <> 'void' AND il.goods_value > 0 AND ${KEPT_QTY("il")} > 0)`;
+/** What is left to invoice on order line `l`: a lot price is billed whole, then nothing. */
+export const VALUE_LEFT_TO_INVOICE = `
+  (CASE WHEN NOT ${IS_LOT_UNIT("l.price_unit_code")} THEN ${VALUE_TO_SHIP(LEFT_TO_INVOICE("l"))}
+        WHEN ${LEFT_TO_INVOICE("l")} <= 0 OR ${LOT_BILLED} THEN 0
+        ELSE ${LINE_VALUE("l")} END)`;

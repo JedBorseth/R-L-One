@@ -37,6 +37,7 @@ import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { amendIssuedInvoiceMutation, amendmentsKey } from "@/rpc/finance";
 import { invoiceKey, invoicesKey, invoiceTaxCodesAtom, priceUnitsAtom } from "@/rpc/invoices";
+import { DepositRow } from "./deposit-row";
 
 /**
  * An issued invoice or credit note that accounting has not posted yet can be amended in place
@@ -52,9 +53,9 @@ const lockedOn = (line: InvoiceDetail["lines"][number]) => {
   const credits = line.creditedLineId !== null;
   return {
     unitAndTax: credits,
-    price: credits && !line.priceCredit,
-    // Its goods went back into stock with it.
-    quantity: credits && line.pallets.length > 0,
+    price: line.taxCredit || (credits && !line.priceCredit),
+    // Its goods went back into stock with it, or it credits tax alone.
+    quantity: line.taxCredit || (credits && line.pallets.length > 0),
   };
 };
 
@@ -92,9 +93,11 @@ export function AmendInvoiceDialog({
           <DialogDescription>
             Issued and not yet posted. Every change is recorded with your reason; goods, tax and the
             total are worked out again.{" "}
-            {credit
-              ? "A line can't credit more than its invoice line has left. A quantity of 0 takes a line off. Only a price credit's price can change."
-              : "A new quantity changes what is billed, not the BOL or stock. A price per 1,000 ft², pound or pallet is saved as a price per 1,000 pieces."}{" "}
+            {credit && invoice.onAccount
+              ? "It is on account, so nothing checks what it credits against an invoice. A quantity of 0 takes a line off."
+              : credit
+                ? "A line can't credit more than its invoice line has left. A quantity of 0 takes a line off. Only a price credit's price can change."
+                : "A new quantity changes what is billed, not the BOL or stock. A price per 1,000 ft², pound or pallet is saved as a price per 1,000 pieces."}{" "}
             The customer already has the issued copy, so send them the amended one.
           </DialogDescription>
         </DialogHeader>
@@ -181,6 +184,7 @@ function AmendForm({
     }
     const changes = [];
     for (const line of invoice.lines) {
+      if (line.depositInvoiceNo !== null) continue;
       const draft = lines[line.id]!;
       const quantity = Number(draft.quantity);
       const price = Number(draft.price);
@@ -310,12 +314,23 @@ function AmendForm({
             {invoice.lines.map((line) => {
               const draft = lines[line.id]!;
               const locked = lockedOn(line);
+              if (line.depositInvoiceNo !== null) {
+                return (
+                  <DepositRow key={line.id} line={line} columns={10} amount={line.goodsValue} />
+                );
+              }
               return (
                 <tr key={line.id} className="border-t [&>td]:px-2 [&>td]:py-1.5">
                   <td className="text-muted-foreground text-right tabular">{line.lineNo}</td>
                   <td className="text-muted-foreground">
                     <OneLine className="max-w-40">
-                      {[line.partNo, line.isCharge && "Charge", line.priceCredit && "Price credit"]
+                      {[
+                        line.partNo,
+                        line.isCharge && "Charge",
+                        line.taxCredit
+                          ? "Tax only: void it to change it"
+                          : line.priceCredit && "Price credit",
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
                     </OneLine>

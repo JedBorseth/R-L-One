@@ -51,6 +51,9 @@ export const itemAccountsAtom = RlOneClient.query("listItemAccounts", undefined,
   reactivityKeys: [incomeAccountRulesKey, keys.referenceCodes],
 });
 export const setItemAccountsAtom = RlOneClient.mutation("setItemAccounts");
+/** Void invoice and credit note numbers dated from/to, with why. */
+export const voidInvoicesAtom = (range: { readonly from?: IsoDate; readonly to?: IsoDate }) =>
+  RlOneClient.query("listVoidInvoices", range, { reactivityKeys: [invoicesKey] });
 
 /** Sales by rep changes with the invoices, a rep's name or percentage, and the words left out. */
 export const commissionSettingsKey = "commissionSettings";

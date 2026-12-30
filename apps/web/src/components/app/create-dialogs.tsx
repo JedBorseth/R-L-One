@@ -47,6 +47,9 @@ const NewStockJobDialog = preloadable(() =>
 const ManualInvoiceDialog = preloadable(() =>
   import("@/components/invoices/manual-invoice-dialog").then((m) => m.ManualInvoiceDialog),
 );
+const CreditOnAccountDialog = preloadable(() =>
+  import("@/components/invoices/credit-on-account-dialog").then((m) => m.CreditOnAccountDialog),
+);
 const PartFormDialog = preloadable(() =>
   import("@/components/stock/part-form-dialog").then((m) => m.PartFormDialog),
 );
@@ -112,6 +115,19 @@ const dialogs: { readonly [Id in CreateDialogId]: ComponentType<DialogProps> } =
     const navigate = useNavigate();
     return (
       <ManualInvoiceDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        onCreated={(invoice) => {
+          onOpenChange(false);
+          void navigate({ to: "/invoices", search: { invoice } });
+        }}
+      />
+    );
+  },
+  "credit-on-account": function CreditOnAccount({ open, onOpenChange }) {
+    const navigate = useNavigate();
+    return (
+      <CreditOnAccountDialog
         open={open}
         onOpenChange={onOpenChange}
         onCreated={(invoice) => {

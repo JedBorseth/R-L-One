@@ -44,7 +44,7 @@ time" with the return's number.
 
 - Raising one needs the BOL's invoice to be issued. If the BOL has no invoice, link a credit
   note raised by hand.
-- A credit note that ticked "Goods are coming back" can't be linked to a return, so goods are
+- A credit note that answered "Back in stock" can't be linked to a return, so goods are
   never restocked twice.
 
 ## Related

@@ -305,12 +305,12 @@ README: what the area is for, its screens and its words.
 - [Driver mode](despatch-finance/driver-mode.md): The driver's phone screen: today's trips and stops in order, with navigation, calling and recording each delivery.
 - [Driver mode with no signal](despatch-finance/driver-mode-offline.md): How deliveries recorded without signal wait on the phone and send themselves, and what to do when one is refused.
 - [Email proof of delivery to the customer](despatch-finance/email-proof-of-delivery.md): Which customers are emailed the signed proof when our driver delivers, who it goes to, and how to send one by hand from the BOL.
-- [Export invoices for accounting](despatch-finance/invoice-export.md): Download issued and posted invoices and credit notes as a CSV file, one row per line, and check its control totals by day, account and tax code against QuickBooks.
+- [Export invoices for accounting](despatch-finance/invoice-export.md): Download issued and posted invoices and credit notes as a CSV file, check its control totals against QuickBooks, see what was corrected since, and list void numbers for the auditor.
 - [Fix a wrong shipment or invoice (which correction?)](despatch-finance/which-correction.md): Pick the right fix for a wrong BOL or invoice: cancel, edit, amend, credit or void, depending on its status.
 - [Freight setup (delivery charges and post codes)](despatch-finance/freight-setup.md): Choose how freight is added to shipment invoices, keep the default pallet delivery costs, and map post codes to zones.
 - [Income accounts and charge items](despatch-finance/income-accounts-and-charge-items.md): Set up the accounts invoice lines are charged to, which income, stock and cost accounts each style or item goes to, and the charge items (admin fee, tariff charge) an invoice or order can bill.
 - [Invoices](despatch-finance/invoices.md): The invoice register, with what accounts still has to issue or post to QuickBooks, monthly figures and the batch actions.
-- [Issue and post invoices](despatch-finance/issue-and-post-invoices.md): Mark checked invoices as issued (sent to the customer), then posted once keyed into QuickBooks, with the export file.
+- [Issue and post invoices](despatch-finance/issue-and-post-invoices.md): Mark checked invoices as issued, record when they were sent to the customer, then mark them posted once keyed into QuickBooks, with the export file.
 - [Not delivered (a load that came back)](despatch-finance/not-delivered.md): Record that a load couldn't be delivered and came back, with why, then put its BOL on another trip.
 - [Orders due](despatch-finance/orders-due.md): What open orders still have to deliver, late and week by week, by customer, item or machine.
 - [Outstanding orders by customer](despatch-finance/outstanding-orders-by-customer.md): Each customer's open order lines, totalled per customer, by outstanding value or free stock.
@@ -324,7 +324,8 @@ README: what the area is for, its screens and its words.
 - [Print a trip's pick and drop lists](despatch-finance/trip-pick-and-drop-lists.md): Print or download the loading list (last drop first, with pallets and locations) and the driver's stop list for a trip, each a one-page PDF.
 - [Print invoices](despatch-finance/print-invoices.md): Print one invoice or credit note, a ticked batch, or a range by number, date or customer, marked "Copy" for reprints.
 - [Proof of delivery](despatch-finance/proof-of-delivery.md): Keep the signed BOL or the driver's signed receipt on the shipment, and find BOLs still missing one.
-- [Raise a credit note](despatch-finance/raise-a-credit-note.md): Credit some or all of an issued or posted invoice, by quantity or as a price credit, never more than was invoiced.
+- [Raise a credit note](despatch-finance/raise-a-credit-note.md): Credit some or all of an issued or posted invoice, by quantity, by percentage, as a price credit or tax only, never more than was invoiced.
+- [Raise a credit on account](despatch-finance/credit-on-account.md): Credit a customer with no invoice in RL One, such as for an old system invoice or goodwill, with typed lines and a reason.
 - [Record a customer return](despatch-finance/record-a-customer-return.md): Take goods back against the BOL they went out on, restock or scrap each line, and reopen the order if they ship again.
 - [Record a delivery (proof of delivery)](despatch-finance/record-a-delivery.md): At the customer's door, record who received the load, whether it was all good, a signature and an optional photo.
 - [Record a delivery from the office](despatch-finance/record-delivery-from-the-office.md): Record how a carrier's delivery or a customer pickup went, on the BOL: who received it, any problem, a signature or the signed BOL.
@@ -336,6 +337,7 @@ README: what the area is for, its screens and its words.
 - [Ship a trip's drops](despatch-finance/despatch-a-trips-drops.md): Make the BOLs for order lines planned on a trip from the trip card, line by line, straight onto the trip.
 - [Ship from the planning views](despatch-finance/ship-from-planning.md): The Ship button on each delivery on Trips, the delivery schedule table, the delivery board and its Trips tab: make (or confirm) the BOL in a dialog over the screen, with the lines going together ticked and quantities to change for a part load.
 - [Ship order lines (create a BOL)](despatch-finance/despatch-order-lines.md): Ship one or more order lines of a customer on a BOL, which takes the stock and raises the invoice.
+- [Take a deposit on an order](despatch-finance/deposits.md): Bill a deposit on an open order by percentage or amount, have its invoices take it off, and carry over or credit what is left.
 - [The Shipping screen](despatch-finance/despatch-screen.md): Lines ready to ship from stock, draft notes waiting to be confirmed, and the BOLs already made.
 - [Transport setup (trucks, drivers, trip settings)](despatch-finance/transport-setup.md): Keep the trucks with their capacity and restrictions, the drivers and their sign-in emails, and how trips are timed.
 - [Trips day board](despatch-finance/trips-day-board.md): One day of our own truck's deliveries: the trips, their stops and load, and the BOLs still waiting for a trip.

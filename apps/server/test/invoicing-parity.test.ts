@@ -355,6 +355,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
         const overcharge = yield* client.createCreditNote({
           invoiceNo: invoice.invoiceNo,
           narrative: "ZZ overcharge",
+          goodsBack: "not_returned",
           creditRef: "CR-ZZ1",
           customerPo: "PO-ZZ2",
           lines: [{ invoiceLineId: lineId, quantity: 400, price: 0.5 }],
@@ -372,6 +373,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
           .createCreditNote({
             invoiceNo: invoice.invoiceNo,
             narrative: "x",
+            goodsBack: "not_returned",
             lines: [{ invoiceLineId: lineId, quantity: 400, price: 2.1 }],
           })
           .pipe(Effect.flip);
@@ -381,6 +383,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
         const rest = yield* client.createCreditNote({
           invoiceNo: invoice.invoiceNo,
           narrative: "ZZ returned",
+          goodsBack: "not_returned",
           lines: [{ invoiceLineId: lineId, quantity: 400 }],
         });
         expect(rest).toMatchObject({ goodsTotal: 800, taxTotal: 104, customerPo: "PO-ZZ1" });
@@ -395,6 +398,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
         const half = client.createCreditNote({
           invoiceNo: odd.invoiceNo,
           narrative: "ZZ overcharge",
+          goodsBack: "not_returned",
           lines: [{ invoiceLineId: odd.lines[0]!.id, quantity: 1, price: 5.05 }],
         });
         expect([odd.taxTotal, (yield* half).taxTotal, (yield* half).taxTotal]).toEqual([
@@ -536,6 +540,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
         const kept = yield* client.createCreditNote({
           invoiceNo: invoice.invoiceNo,
           narrative: "ZZ damaged, scrapped",
+          goodsBack: "not_returned",
           lines: [{ invoiceLineId: partLine!.id, quantity: 10 }],
         });
         expect(kept.lines[0]!.pallets).toEqual([]);
@@ -543,6 +548,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
           .createCreditNote({
             invoiceNo: invoice.invoiceNo,
             narrative: "ZZ",
+            goodsBack: "not_returned",
             returnLocationCode: "WHSE",
             lines: [{ invoiceLineId: partLine!.id, quantity: 10 }],
           })
@@ -553,13 +559,13 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
         const credit = yield* client.createCreditNote({
           invoiceNo: invoice.invoiceNo,
           narrative: "ZZ returned",
-          returnGoods: true,
+          goodsBack: "restocked",
           lines: [
             { invoiceLineId: partLine!.id, quantity: 100 },
             { invoiceLineId: setupLine!.id, quantity: 1 },
           ],
         });
-        expect(credit.returnGoods).toBe(true);
+        expect(credit.goodsBack).toBe("restocked");
         const [returned] = credit.lines[0]!.pallets;
         expect(returned).toMatchObject({ quantity: 100 });
         expect(credit.lines[1]!.pallets).toEqual([]);

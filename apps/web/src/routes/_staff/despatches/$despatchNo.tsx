@@ -33,7 +33,7 @@ import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { date, dateTime, formatMoney, formatPlace, money, qty, text } from "@/lib/format";
+import { date, dateTime, formatMoney, formatMoneyIn, formatPlace, qty, text } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
@@ -316,11 +316,18 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                                 "—"
                               ),
                             ],
-                            ...(prices ? [["Invoice total", money(d.invoiceTotal)] as const] : []),
+                            ...(prices
+                              ? [
+                                  [
+                                    "Invoice total",
+                                    formatMoneyIn(d.invoiceTotal, d.invoiceCurrencyCode),
+                                  ] as const,
+                                ]
+                              : []),
                             [
                               "Freight",
                               d.freight
-                                ? `${d.freight.description}${d.freight.amount === null ? "" : ` · ${money(d.freight.amount)}`}${d.freight.method === "manual" ? " (typed)" : ""}`
+                                ? `${d.freight.description}${d.freight.amount === null ? "" : ` · ${formatMoneyIn(d.freight.amount, d.invoiceCurrencyCode)}`}${d.freight.method === "manual" ? " (typed)" : ""}`
                                 : "None",
                             ],
                             ["Lines", d.lineCount],

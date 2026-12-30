@@ -332,6 +332,7 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
       const credit = yield* invoices.createCreditNote({
         invoiceNo: early.invoiceNo,
         narrative: "ZZ damaged",
+        goodsBack: "not_returned",
         lines: [{ invoiceLineId: early.lines[0]!.id, quantity: 2 }],
       });
       yield* sql`UPDATE invoices SET invoice_date = ${`${y}-03-04`}::date WHERE invoice_no = ${credit.invoiceNo}`;

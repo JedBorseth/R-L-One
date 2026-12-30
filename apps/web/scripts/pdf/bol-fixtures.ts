@@ -123,6 +123,7 @@ const despatch = (o: Partial<Mutable<DespatchDetail>>): DespatchDetail => {
     invoiceNo: null,
     invoiceStatus: null,
     invoiceTotal: null,
+    invoiceCurrencyCode: "CAD",
     invoiceExchangeRate: null,
     createdAt: new Date("2026-12-29T16:00:00Z"),
     blind: false,

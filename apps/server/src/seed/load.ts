@@ -1933,7 +1933,7 @@ export const loadSeed = Effect.gen(function* () {
       invoiceNo: invoice.invoiceNo,
       narrative: reason,
       creditDate: iso(weekdayOnOrBefore(creditOn)),
-      returnGoods: i % 3 === 0,
+      goodsBack: i % 3 === 0 ? "restocked" : i % 3 === 1 ? "scrapped" : "not_returned",
       lines: [
         {
           invoiceLineId: line.id,

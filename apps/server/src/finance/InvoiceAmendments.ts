@@ -69,6 +69,10 @@ const LineRow = Schema.Struct({
   /** On a credit note: the invoice line it credits, at a price of its own or the invoiced one. */
   creditedLineId: Schema.NullOr(Schema.Int),
   priceCredit: Schema.Boolean,
+  /** On a credit note: it credits tax alone. */
+  taxCredit: Schema.Boolean,
+  /** It takes a deposit off. */
+  takesDeposit: Schema.Boolean,
   /** On a credit note: its goods came back into stock with it. */
   restocked: Schema.Boolean,
 });
@@ -115,6 +119,7 @@ const creditRefusal = (
 ): string | null => {
   if (!MONEY_FIELDS.has(field)) return null;
   const again = "void this credit note and raise another";
+  if (line.taxCredit) return `Line ${line.lineNo} credits tax alone: to change it, ${again}`;
   if (field === "taxCode" || field === "priceUnit") {
     return `Line ${line.lineNo} is credited in the unit and tax code it was invoiced in`;
   }
@@ -259,12 +264,21 @@ export class InvoiceAmendments extends Context.Service<
                          AS credited,
                        l.bills_ahead AS "billsAhead", l.part_id AS "partId", p.part_no AS "partNo",
                        l.credited_line_id AS "creditedLineId", l.price_credit AS "priceCredit",
+                       l.tax_credit AS "taxCredit",
+                       l.deposit_invoice_id IS NOT NULL AS "takesDeposit",
                        EXISTS (SELECT 1 FROM invoice_line_pallets ilp
                                WHERE ilp.invoice_line_id = l.id) AS restocked
                 FROM invoice_lines l LEFT JOIN parts p ON p.id = l.part_id
                 WHERE l.invoice_id = ${invoice.id}
               `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
               const byId = new Map(lines.map((line) => [line.id, line]));
+              /** An invoice that takes this one off, when this is a deposit. */
+              const [depositOn] = yield* sql`
+                SELECT ui.id, ui.invoice_no AS "invoiceNo"
+                FROM invoice_lines ul JOIN invoices ui ON ui.id = ul.invoice_id
+                WHERE ul.deposit_invoice_id = ${invoice.id} AND ui.status <> 'void'
+                ORDER BY ui.invoice_no LIMIT 1
+              `.pipe(Effect.flatMap(decodeCredited), Effect.orDie);
               /** What each line of the invoice a credit note credits has left, without this one. */
               const creditable = credits
                 ? yield* creditableLines(sql, credits.id, invoice.id)
@@ -337,6 +351,15 @@ export class InvoiceAmendments extends Context.Service<
                   if (refusal !== null) {
                     return yield* new InvalidState({ entity: "Invoice", key, message: refusal });
                   }
+                  if (MONEY_FIELDS.has(field) && (line.takesDeposit || depositOn)) {
+                    return yield* new InvalidState({
+                      entity: "Invoice",
+                      key,
+                      message: line.takesDeposit
+                        ? `Line ${line.lineNo} takes off a deposit, so its amount and tax stay as they are`
+                        : `Invoice ${depositOn!.invoiceNo} takes this deposit off, so its amount and tax stay as they are`,
+                    });
+                  }
                   if (line.isCharge && field === "priceUnit") {
                     return yield* new ValidationFailed({
                       message: `Line ${line.lineNo} is a charge: its quantity times its price, so it has no other unit`,
@@ -399,7 +422,7 @@ export class InvoiceAmendments extends Context.Service<
                   credited === undefined || !regoods
                     ? null
                     : quantity === 0
-                      ? { goodsValue: 0, taxValue: 0 }
+                      ? { goodsValue: 0, taxValue: 0, taxSplit: null }
                       : line.priceCredit
                         ? yield* priceCredit(sql, credited, quantity, change.price ?? line.price)
                         : yield* quantityCredit(credited, quantity);
@@ -415,7 +438,10 @@ export class InvoiceAmendments extends Context.Service<
                       goods_value = v.goods,
                       tax_value = CASE WHEN ${credit !== null} THEN ${credit?.taxValue ?? null}::numeric
                                        WHEN ${retax} THEN round(v.goods * v.rate / 100, 2)
-                                       ELSE l.tax_value END
+                                       ELSE l.tax_value END,
+                      tax_split = CASE WHEN ${credit !== null}
+                                       THEN ${credit?.taxSplit ? JSON.stringify(credit.taxSplit) : null}::jsonb
+                                       ELSE l.tax_split END
                   FROM (
                     SELECT x.*,
                            CASE WHEN NOT ${regoods} THEN x.goods_value
@@ -460,9 +486,21 @@ export class InvoiceAmendments extends Context.Service<
                 yield* assignPeriods(sql, [invoice.id]);
               }
               yield* store.refreshTotals(invoice.id);
-              if (credits) {
+              if (lines.some((line) => line.takesDeposit)) {
+                const [short] = yield* sql`
+                  SELECT id FROM invoices WHERE id = ${invoice.id} AND total < 0
+                `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+                if (short) {
+                  return yield* new ValidationFailed({
+                    message:
+                      "That comes to less than the deposit already taken off: raise a credit note for the difference instead",
+                  });
+                }
+              }
+              if (invoice.type === "credit_note") {
                 const [left] = yield* sql`
-                  SELECT id FROM invoice_lines WHERE invoice_id = ${invoice.id} AND quantity > 0
+                  SELECT id FROM invoice_lines
+                  WHERE invoice_id = ${invoice.id} AND (quantity > 0 OR tax_credit)
                   LIMIT 1
                 `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
                 if (!left) {

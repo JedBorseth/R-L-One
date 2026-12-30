@@ -72,8 +72,8 @@ the old system's posting made (`OPT=sage`).
 Columns: invoice no, type, status, invoice date, payment terms and due date (as the invoice was
 issued; blank on credit notes), posting date, posting reference, period,
 customer code and name, currency, exchange rate, BOL, the invoice a credit note credits,
-narrative, line, order no, customer PO (the line's, else the invoice's), product, description,
-whether it is a charge, the income account and its name, quantity, price, per, goods value, tax
+whether it is on account and the old invoice number typed on it, narrative, line, order no, customer PO (the line's, else the invoice's), product, description,
+whether it is a charge or takes tax only, the income account and its name, quantity, price, per, goods value, tax
 code, tax rate, tax value, cost price, and the invoice's goods, tax, each tax on its own (GST, PST
 and so on) and total. Credit notes count negative (quantity and money), so the file adds up.
 Prices and money are blank for staff without `prices.view`, costs without
@@ -96,7 +96,8 @@ Invoice export (`getPostingTotals`, the same dates; needs `prices.view`) and on 
   has there. A supplier invoice's tax is on the invoice, not its lines, so by account shows none.
 - **Look at these before keying**: documents with a line on no account, a line or a supplier invoice
   with no tax code, no exchange rate, a total its lines don't add up to, or an amendment since it was
-  issued (a file made before then has its old values; RL One keeps no record of files made).
+  issued (a file made before then has its old values). [Corrected since export](#corrected-since-export)
+  has only those changed after a file noted as given to accounting.
 
 ## Sales tax
 
@@ -105,7 +106,8 @@ PST returns: the tax charged on issued and posted invoices dated from one day to
 notes, all in C$. The invoice export repeats an invoice's taxes on each of its lines, so adding its
 tax columns up counts an invoice of three lines three times; this counts each invoice once.
 
-- A code of two taxes (GST + PST) is split as the printed invoice splits it (`taxBreakdown`).
+- A code of two taxes (GST + PST) is split as the printed invoice splits it (`taxBreakdown`). A
+  credit of one tax alone counts against that tax.
 - A foreign-currency invoice counts at its own exchange rate, rounded to the cent for each tax code
   on it. One with no rate is named and left out.
 - Pending invoices dated in the period are counted in a warning, not in the figures.
@@ -113,6 +115,104 @@ tax columns up counts an invoice of three lines three times; this counts each in
   dated in the period, less their credit notes, split the same way, at the rate of the PO an invoice
   bills or the Bank of Canada's. It says how many have no tax recorded. Which of it can be claimed back
   is accounting's to say, and bills keyed only in the accounting system are not in it.
+
+### Corrected since export
+
+Accounting keys what it is given into QuickBooks, so a document changed afterwards is wrong there.
+`invoices.exported_at` says when accounting was first given it: by a file from **Finance > Invoice
+export** (the tick **Note these as given to accounting**, for staff with `invoices.issue`), or by
+being posted. An issued document amended after that, or one voided after it, is
+`changedSinceExport`: the register lists them under **Corrected since export**, the invoice says so,
+and posting one warns. Another export leaves it on the list; it comes off with **Corrected in
+QuickBooks** or by being posted. Supplier invoices have no such mark.
+
+The export notes the documents first and reads their lines after, so a change made in between is in
+the file or on the list. Documents posted before this was built count as given on the day they were
+posted; ones only exported before it have no mark.
+
+### Void numbers
+
+**Finance > Invoice export > Void numbers** lists every void invoice and credit note number by
+invoice date (`listVoidInvoices`), with its amount, why, who voided it and when, and exports it.
+The reason, who and when are kept on the invoice (`void_reason`, `voided_by`, `voided_at`); for
+those voided before the columns existed they were filled in from the narrative and the history,
+where these had them.
+
+## Credit on account
+
+**New credit on account** (Invoices; `createCreditOnAccount`, `invoices.credit`) raises a credit
+note with no invoice behind it: for an invoice of the old system, or goodwill. Its lines are typed,
+each with a price, tax code and income account; the reason is required and the old invoice number
+optional. It is marked **On account, not checked against an invoice** wherever it shows, and goes
+through the same issue, post, amend, void and export steps. It moves no stock. An invoice that is
+in RL One is still credited from the invoice, where the amount left is checked
+([departures.md](departures.md), "Credit notes on account").
+
+## Tax-only credits
+
+**Raise credit note > Tax only** credits tax charged by mistake and leaves the goods billed: all
+the tax, or one tax (PST and not GST), by line, up to what is left of it. The line keeps how its
+tax splits (`invoice_lines.tax_split`), so the printed credit note, the invoice's tax summary and
+the export file put it under the right tax. Goods credited later on that line take the tax that is
+left in proportion, never more.
+
+## Percentage credits
+
+**Raise credit note > Percentage** credits a share of what each line billed (an allowance). The value
+is worked out from the line's goods value, to the cent, with its tax, up to what credit notes left of
+it. It is stored as a price credit, so the goods stay billed and their quantity can still be credited.
+
+## Goods back
+
+A credit note that credits a quantity of a part says what became of the goods (`invoices.goods_back`):
+not returned, restocked (on new pallets, at the line's cost) or scrapped (no stock moves). A credit
+note raised from a customer return, or linked to one, reads `on_return`: the return says so line by
+line and moved the stock. Goods billed ahead never went with the invoice, so nothing is asked.
+
+## Deposits
+
+**New deposit** on an open order (`createDeposit`, `invoicing.edit`) raises a manual invoice of one
+line, `invoices.deposit_order_no` naming the order that takes it off. Every invoice raised for the
+order after that, by a BOL or by hand, bills what it bills and gets a line for each deposit with
+something left (`invoice_lines.deposit_invoice_id`, less than nothing, with its share of the deposit's
+tax), oldest first, never below zero. The lines are worked out again whenever a pending invoice
+changes, and go with an invoice that is voided, so what is left is always the deposit less what live
+invoices took off and credit notes gave back (`shared/DepositValue.ts`). **Move** carries the rest to
+another open order of the customer. The export file has the deposit's invoice and each deduction as
+lines of their own, on the deposit's income account, so that account comes back to nothing. That
+is the account set for **Deposits** under **What goes to each account**: a deposit is owed to the
+customer until the goods ship, so accounting should point it at their customer deposits (liability)
+account. Blank, it is the default account.
+
+## Billed, not shipped
+
+Goods billed ahead on an order line that has closed or been cancelled since, and deposits left on an
+order that is no longer open, are billed for nothing. `listBilledNotShipped` lists them for the
+**Invoices** page and the order, and the accounts dashboard counts them. It is worked out from the
+records as they stand, so a credit note or a line opened again takes a row off, and nothing else does.
+RL One credits nothing by itself.
+
+## Marking an invoice sent
+
+**Mark sent** (`markInvoicesSent`, `invoices.issue`) records that an issued invoice or credit note went
+to its customer: when, who, how, to whom, and whether the signed BOL went with it (`invoice_sends`, a
+row each time). Emailing an invoice from RL One
+([email.md](email.md)) writes the same row once the email has gone. **Not sent** in the register lists what was issued and neither emailed nor marked. Invoices imported from the
+old system are left out of it.
+
+## Replaced invoices
+
+**Replaced by** on a credit note (`setCreditReplacement`, `invoices.credit`) names the invoice raised in
+place of the one it credits (`invoices.replacement_invoice_id`). Each shows the other. No amount changes.
+
+## Undoing a posting
+
+**Undo posting** on a posted invoice, credit note or supplier invoice (`invoices.issue`, as
+posting) puts back one marked posted by mistake, with a reason: it waits for posting again, can be
+amended, and loses its posting date and reference. The undoing is listed under **Amendments**; a
+supplier invoice shows it with its dates. Nothing is sent to QuickBooks, so whatever was keyed
+there has to be put right there. A document exported before stays noted as given to accounting. One
+whose period has closed keeps its period.
 
 ## Income accounts and charge items
 
@@ -137,7 +237,8 @@ never prints on the customer's invoice.
   accounts**, `item_accounts`), or the charge item's when it bills an order's charge that is one. Then
   the account set for what it bills under **What goes
   to each account** (Setup > Codes > Income accounts, `income_account_rules`): the item's style,
-  whatever its flute; items with no style (bought-in goods); pallets; an order's charges; freight.
+  whatever its flute; items with no style (bought-in goods); pallets; an order's charges; freight;
+  deposits (the line that takes one off goes to the account the deposit went to).
   Where none is set, or the one set has been retired, it takes the default. A credit note line takes the account of the line it credits.
   Lines raised before any account existed have none.
 - The account can be changed while the invoice is pending (**Edit**) and, until it is posted,
@@ -202,14 +303,15 @@ needs the `invoices.amend` permission (Accounts, Manager, Admin).
   **Use the customer's address, terms and tax number as they are now** takes them again
   (`accountDetails`; [departures.md](departures.md), "An issued invoice keeps the account's
   details").
-- A posted invoice is corrected by a credit note.
+- A posted invoice is corrected by a credit note, unless it was marked posted by mistake
+  ("Undoing a posting").
 - An issued credit note is amended or voided (`voidInvoice`) the same way, until it is posted. Its
   lines stay within what their invoice lines have left to credit and keep the invoice's unit and
   tax code; a line that restocked goods keeps its quantity. Voiding one is kept in
   `invoice_amendments` too (`status`, issued to void). A posted one stands: bill it back on a
   manual invoice.
-- "Posted" is the only thing that stops a correction. The CSV export and QuickBooks leave no mark
-  on a document, so one exported while issued and corrected since has to be exported again.
+- "Posted" is the only thing that stops a correction. One exported while issued and corrected since
+  is listed under "Corrected since export".
 - A new quantity changes what is billed only: the BOL, the order, stock and the pallets a manual
   invoice issued stay as they are. Goods that came back are recorded as a return.
 - A line a credit note has credited keeps its quantity, price, per and tax code.

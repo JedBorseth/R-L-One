@@ -25,6 +25,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { nextDueOn, shipmentDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
+import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
@@ -268,6 +269,8 @@ export class DraftDespatches extends Context.Service<
                  ddl.quantity::float8 AS quantity, ddl.pallet_count AS "palletCount",
                  ddl.complete_line AS "completeLine", ddl.drop_ship AS "dropShip",
                  greatest(sol.quantity - sol.despatched_qty, 0)::float8 AS outstanding,
+                 greatest(${sql.literal(BILLED_AHEAD_LEFT("sol.id"))}, 0)::float8
+                   AS "billedAheadQty",
                  coalesce((SELECT sum(pa.quantity) FROM pallets pa
                            WHERE pa.part_id = sol.part_id AND pa.quantity > 0
                              AND (pa.works_order_no IS NULL OR pa.works_order_no = wo.wo_no)

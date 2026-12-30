@@ -46,6 +46,8 @@ The invoice or credit note → **Amend**. Shown while it is **Issued**. Needs
   new, and why.
 - Changing the date can move the invoice to another accounting period.
 - A line a credit note has credited keeps its quantity, price, per and tax code.
+- One already given to accounting goes on
+  [Corrected since export](invoice-export.md#corrected-since-export) until QuickBooks is corrected.
 - Once posted, correct it with a [credit note](raise-a-credit-note.md).
 
 ## An issued credit note

@@ -474,6 +474,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         .createCreditNote({
           invoiceNo,
           narrative: "Damaged",
+          goodsBack: "not_returned",
           lines: [{ invoiceLineId: lineId, quantity: 1 }],
         })
         .pipe(Effect.flip);
@@ -483,14 +484,14 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
       const credit = yield* client.createCreditNote({
         invoiceNo,
         narrative: "Damaged",
-        returnGoods: true,
+        goodsBack: "restocked",
         lines: [{ invoiceLineId: lineId, quantity: 100 }],
       });
       expect(credit.invoiceNo).toBeGreaterThanOrEqual(900000);
       expect(credit).toMatchObject({
         type: "credit_note",
         creditedInvoiceNo: invoiceNo,
-        returnGoods: true,
+        goodsBack: "restocked",
         goodsTotal: 250,
         taxTotal: 32.5,
         total: 282.5,
@@ -501,12 +502,18 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         .createCreditNote({
           invoiceNo,
           narrative: "More",
+          goodsBack: "not_returned",
           lines: [{ invoiceLineId: lineId, quantity: 301 }],
         })
         .pipe(Effect.flip);
       expect(tooMuch._tag).toBe("ValidationFailed");
       const foreignLine = yield* client
-        .createCreditNote({ invoiceNo, narrative: "x", lines: [{ invoiceLineId: 1, quantity: 1 }] })
+        .createCreditNote({
+          invoiceNo,
+          narrative: "x",
+          goodsBack: "not_returned",
+          lines: [{ invoiceLineId: 1, quantity: 1 }],
+        })
         .pipe(Effect.flip);
       expect(foreignLine._tag).toBe("ValidationFailed");
 
@@ -515,6 +522,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
       const rest = yield* client.createCreditNote({
         invoiceNo,
         narrative: "All of it",
+        goodsBack: "not_returned",
         lines: [{ invoiceLineId: lineId, quantity: 400 }],
       });
       expect(rest.total).toBe(1130);
@@ -531,6 +539,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         .createCreditNote({
           invoiceNo: rest.invoiceNo,
           narrative: "x",
+          goodsBack: "not_returned",
           lines: [{ invoiceLineId: rest.lines[0]!.id, quantity: 1 }],
         })
         .pipe(Effect.flip);
@@ -640,6 +649,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
       const note = yield* client.createCreditNote({
         invoiceNo,
         narrative: "ZZ test",
+        goodsBack: "not_returned",
         lines: [{ invoiceLineId: line.id, quantity: 10 }],
       });
       const credit = yield* client

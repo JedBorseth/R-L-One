@@ -77,6 +77,9 @@ Above the lines, notices when something needs deciding:
   one, the PO it went out for repair on. It goes when the die is marked repaired. See
   [Flag a die or plate for repair](../production/die-or-plate-repairs.md).
 
+- **Billed, not shipped**: goods billed ahead that will not ship, or a deposit left over. Accounts
+  [credit the difference](../despatch-finance/invoices.md#billed-not-shipped).
+
 Then the panels:
 
 - **Lines**, one line each: #, Part, Description, **Type** (Make only, Sell from stock…), Ordered,
@@ -107,6 +110,8 @@ Then the panels:
 - **Purchase orders**: PO lines raised for the order, such as board for its jobs, bought-in
   goods, or a sundry PO that names the order: the PO, supplier, the order line and job it is for, quantity, due date and status (for
   staff with `purchasing.view`).
+- **Deposits**: what was billed before the goods ship, what the order's invoices have taken off and
+  what is left ([Take a deposit](../despatch-finance/deposits.md)). For staff with `invoicing.view`.
 - **Details**: customer, account, order date, **Customer PO** (pencil to edit; "Required, not given" when the customer wants one on every
   order), **Ordered by** (the customer's contact who placed it), **Quote** (the quotes it was
   priced on, each a link), acknowledgement (Not sent, sent date, or **Changed since sent**),

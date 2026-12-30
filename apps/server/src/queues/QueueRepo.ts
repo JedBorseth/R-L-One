@@ -20,6 +20,7 @@ import { buyingRates } from "../purchasing/buyingRate.ts";
 import { SUNDRY_POS_NOT_SENT_WHERE } from "../purchasing/sendState.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
 import { PREPAYMENT_DUE } from "../sales/prepayment.ts";
+import { BILLED_NOT_SHIPPED } from "../shared/BilledNotShipped.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { INK_BELOW_MIN_COUNT, INK_TO_ORDER_COUNT, jobInk } from "../stock/inkSql.ts";
 import {
@@ -75,6 +76,7 @@ const decodeCounts = Schema.decodeUnknownEffect(
       tripsToday: Schema.Int,
       invoicesToIssue: Schema.Int,
       invoicesToPost: Schema.Int,
+      billedNotShipped: Schema.Int,
       supplierInvoicesToPost: Schema.Int,
       toolingToOrder: Schema.Int,
       toolingPosNotSent: Schema.Int,
@@ -276,6 +278,8 @@ export class QueueRepo extends Context.Service<
               AS "invoicesToIssue",
             (SELECT count(*)::int FROM invoices i WHERE i.status = 'issued')
               AS "invoicesToPost",
+            (SELECT count(*)::int FROM (${sql.literal(BILLED_NOT_SHIPPED)}) bns)
+              AS "billedNotShipped",
             (SELECT count(*)::int FROM purchase_invoices pi WHERE pi.status = 'entered')
               AS "supplierInvoicesToPost",
             ${sql.literal(INK_TO_ORDER_COUNT)} AS "inkToOrder",

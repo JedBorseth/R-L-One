@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
+import { UndoPostedButton } from "@/components/invoices/undo-posted";
 import {
   GoodsReceiptLink,
   JobLink,
@@ -42,6 +43,7 @@ import {
   markPurchaseInvoicesPostedAtom,
   purchaseInvoiceAtom,
   removePurchaseInvoiceLineAtom,
+  undoPurchaseInvoicesPostedAtom,
 } from "@/rpc/supplier-invoices";
 
 export const Route = createFileRoute("/_staff/supplier-invoices/$id")({
@@ -234,8 +236,8 @@ function MarkPostedAction({ invoice }: { readonly invoice: PurchaseInvoice }) {
           <DialogHeader>
             <DialogTitle>Mark invoice {invoice.invoiceNo} posted?</DialogTitle>
             <DialogDescription>
-              Once accounting has keyed it. Nothing is sent from here; a posted invoice no longer
-              changes.
+              Once accounting has keyed it. Nothing is sent from here; a posted invoice changes only
+              if its posting is undone.
             </DialogDescription>
           </DialogHeader>
           <Field>
@@ -261,6 +263,23 @@ function MarkPostedAction({ invoice }: { readonly invoice: PurchaseInvoice }) {
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** Takes a posting back, so the invoice waits for posting and can change again. */
+function UndoPostedAction({ invoice }: { readonly invoice: PurchaseInvoice }) {
+  const undo = useAtomSet(undoPurchaseInvoicesPostedAtom, { mode: "promiseExit" });
+  return (
+    <UndoPostedButton
+      document={`invoice ${invoice.invoiceNo}`}
+      undo={async (reason) => {
+        const exit = await undo({
+          payload: { ids: [invoice.id], reason },
+          reactivityKeys: [purchasingKey],
+        });
+        return Exit.isSuccess(exit) ? null : describeExit(exit);
+      }}
+    />
   );
 }
 
@@ -294,13 +313,16 @@ function SupplierInvoicePage() {
             description={
               entered
                 ? `${isCredit ? "Counts below zero in every total." : "Matched to the receipts below."} Mark it posted once accounting has keyed it.`
-                : `Posted ${dateTime(invoice.postedAt)}${invoice.postedByName ? ` by ${invoice.postedByName}` : ""}${invoice.postingRef ? `, reference ${invoice.postingRef}` : ""}. It no longer changes.`
+                : `Posted ${dateTime(invoice.postedAt)}${invoice.postedByName ? ` by ${invoice.postedByName}` : ""}${invoice.postingRef ? `, reference ${invoice.postingRef}` : ""}. It changes only if the posting is undone.`
             }
             actions={
               <>
                 {canCredit && !isCredit && <RecordSupplierCreditAction invoice={invoice} />}
                 {entered && canEdit && <EditSupplierInvoiceAction invoice={invoice} />}
                 {entered && canPost && <MarkPostedAction invoice={invoice} />}
+                {!entered && access.canCall("undoPurchaseInvoicesPosted") && (
+                  <UndoPostedAction invoice={invoice} />
+                )}
               </>
             }
           >
@@ -360,6 +382,14 @@ function SupplierInvoicePage() {
                               `${dateTime(invoice.createdAt)}${invoice.createdByName ? ` by ${invoice.createdByName}` : ""}`,
                             ],
                             ["Notes", text(invoice.notes)],
+                            ...(invoice.unpostedAt === null
+                              ? []
+                              : [
+                                  [
+                                    "Posting undone",
+                                    `${dateTime(invoice.unpostedAt)}${invoice.unpostedByName ? ` by ${invoice.unpostedByName}` : ""}: ${invoice.unpostedReason}`,
+                                  ] as const,
+                                ]),
                           ]}
                         />
                       </Section>

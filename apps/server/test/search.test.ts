@@ -554,7 +554,9 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
         Effect.orDie,
       );
       const suppliers = yield* rpc.globalSearch({ query, kinds: ["supplier"] });
-      expect(suppliers).toMatchObject({ approximate: true, hits: [{ key: supplier }] });
+      // Closest first: another test's random name can be a little like it too.
+      expect(suppliers.approximate).toBe(true);
+      expect(suppliers.hits[0]?.key).toBe(supplier);
 
       // The words must be like a name, and the kinds asked for must include accounts.
       const nothing = { hits: [], approximate: false };

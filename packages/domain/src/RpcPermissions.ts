@@ -609,6 +609,7 @@ export const RPC_PERMISSIONS = {
   getSupplierPostingTotals: "purchasing.view",
   getPurchaseInvoice: "purchasing.view",
   markPurchaseInvoicesPosted: "invoices.issue",
+  undoPurchaseInvoicesPosted: "invoices.issue",
   // Roll needs carry the quoted $ per ton, a cost.
   rollNeeds: "costs.view",
   raiseRollPurchaseOrder: "purchasing.edit",
@@ -919,9 +920,18 @@ export const RPC_PERMISSIONS = {
   createManualInvoice: "invoicing.edit",
   updatePendingInvoice: "invoicing.edit",
   setInvoicePriceHold: "invoicing.edit",
+  createDeposit: "invoicing.edit",
+  moveDeposit: "invoicing.edit",
+  orderDeposits: "invoicing.view",
+  listBilledNotShipped: "invoicing.view",
+  markInvoicesSent: "invoices.issue",
+  setCreditReplacement: "invoices.credit",
   createCreditNote: "invoices.credit",
+  createCreditOnAccount: "invoices.credit",
   issueInvoices: "invoices.issue",
   markInvoicesPosted: "invoices.issue",
+  undoInvoicesPosted: "invoices.issue",
+  markInvoicesExported: "invoices.issue",
   voidInvoice: "invoices.credit",
 
   // Finance routines (docs/finance.md)
@@ -944,6 +954,7 @@ export const RPC_PERMISSIONS = {
   salesByRep: "periods.close",
   getCommissionSettings: "setup.view",
   setCommissionSettings: "setup.edit",
+  listVoidInvoices: "invoicing.view",
   amendIssuedInvoice: "invoices.amend",
   listInvoiceAmendments: "invoicing.view",
   // Who let which account on stop through is a credit-control matter.

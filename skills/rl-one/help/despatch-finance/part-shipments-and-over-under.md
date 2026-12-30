@@ -27,6 +27,10 @@ before **Ship and invoice**. Example: ZZ1001 ordered 1,000 and 950 came off the 
 Ready to ship, Delivery requirements and Outstanding orders. The order still shows the 1,000
 ordered. **Confirm shipment…** on a [draft](draft-despatch-notes.md) has the same tick.
 
+If some of what won't ship was [billed ahead](raise-a-manual-invoice.md#invoice-from-an-open-order),
+the dialog says how many. Accounts then find it under
+[Billed, not shipped](invoices.md#billed-not-shipped) and credit it.
+
 The tick only shows when less than what is outstanding ships. A line with call-offs has it on
 the last one still to deliver, not while others are to come: to drop those, take them off the
 order and amend the line's quantity. Cancelling the BOL opens the line again.

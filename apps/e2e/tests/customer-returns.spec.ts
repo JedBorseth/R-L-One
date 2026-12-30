@@ -237,3 +237,24 @@ test("raises a job to make scrapped goods again, with the return or after", asyn
   await expect(make).toBeHidden();
   await expect(page.getByText("No job yet")).toHaveCount(0);
 });
+
+test("a credit for goods asks whether they came back, and records them scrapped", async ({
+  page,
+  request,
+}) => {
+  const { invoiceNo } = await shipped(request);
+  await page.goto(`/invoices/${invoiceNo}`);
+  await page.getByRole("button", { name: "Raise credit note" }).click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: "Raise credit note" });
+  await dialog.getByLabel("Quantity to credit on line 1").fill("40");
+  await dialog.getByLabel("Reason").fill("ZZ crushed corners");
+  await dialog.getByRole("button", { name: "Raise credit note" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Say whether the goods came back");
+  await dialog.getByRole("radio", { name: "Returned and scrapped" }).click();
+  await dialog.getByRole("button", { name: "Raise credit note" }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: /^Credit note 9\d{5}/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText("Returned and scrapped", { exact: true })).toBeVisible();
+});

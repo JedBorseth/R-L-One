@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { confirmDraftDespatchAtom, despatchKey } from "@/rpc/despatch";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
+import { BilledAheadShort } from "./billed-ahead-short";
 import { draftLabel } from "./model";
 import { useDespatchCustomer } from "./use-despatch-customer";
 
@@ -293,6 +294,12 @@ export function ConfirmDraftBody({
                         />
                         Close {qty(shortBy(line, entry))} short
                       </Label>
+                    )}
+                    {shortBy(line, entry) > 0 && entry?.close && (
+                      <BilledAheadShort
+                        billedAhead={line.billedAheadQty}
+                        shipping={entry.quantity ?? 0}
+                      />
                     )}
                   </td>
                   <td className="text-right">

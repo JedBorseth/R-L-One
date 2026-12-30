@@ -29,6 +29,9 @@ the credit note put goods back into stock, they come out again. An **Issued** cr
 reached the customer: tell them it no longer stands. Who voided it and why is listed under
 **Amendments**.
 
+Every void number, with why and who, is listed under **Void numbers** on
+[Invoice export](invoice-export.md#void-numbers), for the auditor.
+
 ## When you can't
 
 - A **shipment invoice** is voided by [cancelling its BOL](cancel-a-bol.md), which also puts

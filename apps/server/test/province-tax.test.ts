@@ -177,6 +177,17 @@ layer(
           price: 1,
           orderType: "sales_only",
         });
+        // A deposit is taxed by where its order goes: 13% in Ontario.
+        yield* sql`UPDATE sales_orders SET delivery_address_id = ${ontario}
+                   WHERE order_no = ${line.orderNo}`.pipe(Effect.orDie);
+        const deposit = yield* invoices.createDeposit({
+          salesOrderNo: line.orderNo,
+          of: { amount: 100 },
+        });
+        expect(deposit).toMatchObject({ goodsTotal: 100, taxTotal: 13 });
+        yield* invoices.voidInvoice({ invoiceNo: deposit.invoiceNo, reason: "ZZ" });
+        yield* sql`UPDATE sales_orders SET delivery_address_id = NULL
+                   WHERE order_no = ${line.orderNo}`.pipe(Effect.orDie);
         yield* (yield* StockLedger)
           .receive({
             type: "production_receipt",

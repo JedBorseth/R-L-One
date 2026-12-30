@@ -16,6 +16,7 @@ import {
   Positive,
   PrintedAddress,
   RowId,
+  UndoReason,
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
@@ -29,7 +30,8 @@ import { inDifferentProvinces } from "./Province.ts";
  * Sales invoices and credit notes. A despatch raises an invoice (500000+, not the
  * BOL's number); manual invoices (700000+) and credit notes (900000+) have their own series.
  * Lifecycle: pending (raised, not yet sent) -> issued (sent; amended only with a reason,
- * `amendIssuedInvoice`) -> posted (handed to accounting; corrections only by credit note); void
+ * `amendIssuedInvoice`) -> posted (handed to accounting; corrections only by credit note, unless
+ * the posting itself is undone, `undoInvoicesPosted`); void
  * cancels a pending one, or a credit note not posted yet (docs/departures.md).
  */
 
@@ -61,6 +63,8 @@ export const InvoiceLine = Schema.Struct({
   despatchLineId: Schema.NullOr(RowId),
   /** Credit notes: the invoice line this line credits. */
   creditedLineId: Schema.NullOr(RowId),
+  /** A deposit taken off (less than nothing): the deposit's invoice. Never credited or changed. */
+  depositInvoiceNo: Schema.NullOr(RowId),
   /** Order charges: the charge this line bills. */
   salesOrderChargeId: Schema.NullOr(RowId),
   /**
@@ -124,6 +128,15 @@ export const InvoiceLine = Schema.Struct({
    * rather than returning quantity, so it leaves the quantity left to credit alone.
    */
   priceCredit: Schema.Boolean,
+  /** Credit notes: the line credits tax alone (tax charged by mistake): no quantity, no goods. */
+  taxCredit: Schema.Boolean,
+  /**
+   * `taxValue` by tax: GST and PST apart for a combined code, one part for any other, none for
+   * a line without tax. What credit notes left of an invoice line's tax is this less theirs.
+   */
+  taxParts: Schema.Array(
+    Schema.Struct({ name: Schema.String, taxValue: Schema.NullOr(Schema.Number) }),
+  ),
   /**
    * The pallets the line moved stock on: a manual invoice that is not invoice-only issues
    * from them, a credit note that returns goods puts them on a new pallet. Empty otherwise.
@@ -181,6 +194,30 @@ export const invoiceTaxWarning = (
     : null;
 };
 
+/** How an invoice went to its customer. */
+export const InvoiceSendMethod = Schema.Literals(["email", "post", "portal", "other"]);
+export type InvoiceSendMethod = typeof InvoiceSendMethod.Type;
+
+/** One time an invoice or credit note went to its customer. */
+export const InvoiceSend = Schema.Struct({
+  sentAt: Schema.Date,
+  /** Who sent it, or marked it sent; null for someone no longer on file. */
+  sentBy: Schema.NullOr(Schema.String),
+  method: InvoiceSendMethod,
+  /** The email address or name it went to; "" when not given. */
+  sentTo: Schema.String,
+  /** The signed BOL went with it. */
+  withSignedBol: Schema.Boolean,
+});
+export type InvoiceSend = typeof InvoiceSend.Type;
+
+/**
+ * What became of the goods a credit note credits. `on_return`: a customer return on their BOL
+ * says, line by line, and moved the stock.
+ */
+export const GoodsBack = Schema.Literals(["not_returned", "restocked", "scrapped", "on_return"]);
+export type GoodsBack = typeof GoodsBack.Type;
+
 export const InvoiceSummary = Schema.Struct({
   invoiceNo: InvoiceNo,
   type: InvoiceType,
@@ -192,6 +229,24 @@ export const InvoiceSummary = Schema.Struct({
   salesOrderNo: Schema.NullOr(RowId),
   /** Credit notes: the invoice they credit. */
   creditedInvoiceNo: Schema.NullOr(RowId),
+  /**
+   * A credit note on account (`createCreditOnAccount`): it credits the customer, not an invoice,
+   * so nothing checked it against what was billed.
+   */
+  onAccount: Schema.Boolean,
+  /** On account: the old system's invoice it is for, as typed; "" when none was given. */
+  oldInvoiceNo: Schema.String,
+  /** Credit notes: the invoice raised in place of the one it credits (`setCreditReplacement`). */
+  replacementInvoiceNo: Schema.NullOr(RowId),
+  /**
+   * A deposit: the order whose invoices take it off. The one it was raised on is
+   * `salesOrderNo`; a leftover moved to another order (`moveDeposit`) goes to that one.
+   */
+  depositOrderNo: Schema.NullOr(RowId),
+  /** The last time it went to the customer (`markInvoicesSent`); null when never. */
+  lastSent: Schema.NullOr(InvoiceSend),
+  /** Issued or posted, raised in RL One, and never marked sent. */
+  notSent: Schema.Boolean,
   customerPo: Schema.String,
   currencyCode: Schema.String,
   /**
@@ -207,6 +262,16 @@ export const InvoiceSummary = Schema.Struct({
   issuedAt: Schema.NullOr(Schema.Date),
   postedAt: Schema.NullOr(Schema.Date),
   postingRef: Schema.String,
+  /**
+   * When accounting was given it as it is in QuickBooks: in a file it downloaded
+   * (`markInvoicesExported`), by posting it, or corrected there since. Null when never.
+   */
+  exportedAt: Schema.NullOr(Schema.Date),
+  /**
+   * Amended, or voided, after accounting was given it, so QuickBooks has the old values. Until
+   * it is marked corrected there or posted.
+   */
+  changedSinceExport: Schema.Boolean,
   /**
    * The accounting period it was issued in (UTLm009 calendar): year 2627, period 4. Null
    * while pending, and for documents issued before a calendar was set up.
@@ -328,10 +393,26 @@ export const InvoiceDetail = Schema.Struct({
   /** When something it prints was last amended after issue; null if never. Its reprint says so. */
   amendedOn: Schema.NullOr(IsoDate),
   /**
-   * Credit notes: whether the goods come back. They go back on a new pallet per part line
-   * (PCKt013 'Return Goods'); the lines' `pallets` name them.
+   * Credit notes: what became of the goods it credits. Restocked goods go back on a new pallet
+   * per part line (PCKt013 'Return Goods'); the lines' `pallets` name them. Null when it credits
+   * no goods, and on ones raised before it was asked.
    */
-  returnGoods: Schema.Boolean,
+  goodsBack: Schema.NullOr(GoodsBack),
+  /** Invoices: the credit notes this one was raised in place of (`setCreditReplacement`). */
+  replacesCreditNos: Schema.Array(RowId),
+  /** Each time it went to the customer, newest first. */
+  sends: Schema.Array(InvoiceSend),
+  /** A deposit: what invoices have taken off it and what is left; null on every other. */
+  deposit: Schema.NullOr(
+    Schema.Struct({
+      /** Goods taken off on invoices not void; null for staff without `prices.view`. */
+      used: Schema.NullOr(Schema.Number),
+      usedTax: Schema.NullOr(Schema.Number),
+      /** Less what credit notes gave back too. */
+      left: Schema.NullOr(Schema.Number),
+      usedOn: Schema.Array(InvoiceNo),
+    }),
+  ),
   /**
    * Manual invoices: true when the invoice only bills (PCKt007 'Invoice Only?'); false when it
    * also issued its parts' stock from pallets. True on every other kind of invoice.
@@ -368,6 +449,8 @@ export const ListInvoicesPayload = Schema.Struct({
   salesOrderNo: Schema.optionalKey(RowId),
   /** With a line for this part. */
   partId: Schema.optionalKey(RowId),
+  /** Only those issued and never marked sent. */
+  notSent: Schema.optionalKey(Schema.Boolean),
   /** Invoice numbers from/to, inclusive. */
   fromInvoiceNo: Schema.optionalKey(InvoiceNo),
   toInvoiceNo: Schema.optionalKey(InvoiceNo),
@@ -540,6 +623,29 @@ export const CreditNoteLineInput = Schema.Struct({
 });
 export type CreditNoteLineInput = typeof CreditNoteLineInput.Type;
 
+/** Credit tax alone on an invoice line: tax charged by mistake. The goods stay billed. */
+export const TaxCreditLineInput = Schema.Struct({
+  invoiceLineId: RowId,
+  /** The tax to take off, up to what credit notes left of it. */
+  taxValue: Positive,
+  /**
+   * Which tax, by its name in the line's `taxParts` ("PST" alone of GST and PST). Omitted: the
+   * line's tax as a whole.
+   */
+  taxName: Schema.optionalKey(Schema.String),
+});
+export type TaxCreditLineInput = typeof TaxCreditLineInput.Type;
+
+/**
+ * Credit a percentage of what an invoice line billed (an allowance): the goods stay billed, and
+ * its quantity stays available to credit. Never more than credit notes left of the line's value.
+ */
+export const PercentCreditLineInput = Schema.Struct({
+  invoiceLineId: RowId,
+  percent: Positive.check(Schema.isLessThanOrEqualTo(100)),
+});
+export type PercentCreditLineInput = typeof PercentCreditLineInput.Type;
+
 export const CreateCreditNotePayload = Schema.Struct({
   /** The issued or posted invoice (or manual invoice) to credit. */
   invoiceNo: InvoiceNo,
@@ -547,19 +653,138 @@ export const CreateCreditNotePayload = Schema.Struct({
   /** Defaults to today. */
   creditDate: Schema.optionalKey(IsoDate),
   /**
-   * 'Return Goods': each line returning a part's quantity (not a price credit or a charge)
-   * puts it back on a new pallet, at the line's cost.
+   * What became of the goods: `not_returned`, `restocked` (each line crediting a part's quantity
+   * puts it back on a new pallet, at the line's cost) or `scrapped` (they came back and went to
+   * scrap: no stock moves). Required when a line credits a part's quantity.
    */
-  returnGoods: Schema.optionalKey(Schema.Boolean),
-  /** Where returned goods go; defaults to the warehouse (WHSE). */
+  goodsBack: Schema.optionalKey(Schema.Literals(["not_returned", "restocked", "scrapped"])),
+  /** Where restocked goods go; defaults to the warehouse (WHSE). */
   returnLocationCode: Schema.optionalKey(Code),
   /** The credit note's own reference ('creditref'). */
   creditRef: Schema.optionalKey(Schema.String),
   /** Defaults to the credited invoice's PO. */
   customerPo: Schema.optionalKey(Schema.String),
-  lines: Schema.Array(CreditNoteLineInput).check(Schema.isMinLength(1)),
+  lines: Schema.Array(
+    Schema.Union([CreditNoteLineInput, PercentCreditLineInput, TaxCreditLineInput]),
+  ).check(Schema.isMinLength(1)),
 });
 export type CreateCreditNotePayload = typeof CreateCreditNotePayload.Type;
+
+/** A typed line of a credit note on account. */
+export const CreditOnAccountLineInput = Schema.Struct({
+  description: Schema.String.check(
+    Schema.isTrimmed(),
+    Schema.isMinLength(1),
+    Schema.isMaxLength(200),
+  ),
+  quantity: Positive,
+  price: Positive,
+  /** Per a number of pieces, or a lot price; defaults to EAC (each). */
+  priceUnitCode: Schema.optionalKey(Code),
+  /** Defaults to the customer's tax code. */
+  taxCode: Schema.optionalKey(Code),
+  /** An active `income_account` code; defaults to the default income account. */
+  incomeAccount: Schema.optionalKey(Code),
+});
+export type CreditOnAccountLineInput = typeof CreditOnAccountLineInput.Type;
+
+/**
+ * A credit note for a customer rather than against an invoice in RL One: for an invoice of the
+ * old system, or a goodwill credit. Nothing limits it to what was billed. In the customer's
+ * currency.
+ */
+export const CreateCreditOnAccountPayload = Schema.Struct({
+  customerCode: AccountCode,
+  /** Why the customer is credited; printed on it. */
+  narrative: Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1)),
+  /** Defaults to today. */
+  creditDate: Schema.optionalKey(IsoDate),
+  /**
+   * The old system's invoice it is for: a reference only. Refused when it is an invoice of the
+   * customer's in RL One, which is credited from the invoice, where what is left is checked.
+   */
+  oldInvoiceNo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(40))),
+  /** The credit note's own reference ('creditref'). */
+  creditRef: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
+  customerPo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
+  lines: Schema.Array(CreditOnAccountLineInput).check(Schema.isMinLength(1)),
+});
+export type CreateCreditOnAccountPayload = typeof CreateCreditOnAccountPayload.Type;
+
+/**
+ * A deposit on an open order: a manual invoice of one line, billed before the goods ship. Each
+ * invoice that bills the order then takes off what is left of it, up to what it bills for the
+ * order, until it is used up (docs/departures.md, "Deposits").
+ */
+export const CreateDepositPayload = Schema.Struct({
+  salesOrderNo: RowId,
+  /** Before tax: an amount, or a percentage of the order's value (its lines and charges). */
+  of: Schema.Union([
+    Schema.Struct({ amount: Positive }),
+    Schema.Struct({ percent: Positive.check(Schema.isLessThanOrEqualTo(100)) }),
+  ]),
+  /** Defaults to "Deposit on order N". */
+  description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+  /** Defaults to the code goods going where the order goes take. */
+  taxCode: Schema.optionalKey(Code),
+  /** An active `income_account` code; else the one Setup gives deposits, else the default. */
+  incomeAccount: Schema.optionalKey(Code),
+  /** Defaults to today. */
+  invoiceDate: Schema.optionalKey(IsoDate),
+  narrative: Schema.optionalKey(Schema.String),
+});
+export type CreateDepositPayload = typeof CreateDepositPayload.Type;
+
+/** A deposit an order's invoices take off, or that was raised on it. */
+export const OrderDeposit = Schema.Struct({
+  invoiceNo: InvoiceNo,
+  status: InvoiceStatus,
+  invoiceDate: IsoDate,
+  /** The order it was raised on. */
+  raisedOnOrderNo: Schema.NullOr(RowId),
+  /** The order whose invoices take off what is left. */
+  orderNo: RowId,
+  currencyCode: Schema.String,
+  /** Before tax; amounts are null for staff without `prices.view`. */
+  amount: Schema.NullOr(Schema.Number),
+  used: Schema.NullOr(Schema.Number),
+  credited: Schema.NullOr(Schema.Number),
+  left: Schema.NullOr(Schema.Number),
+});
+export type OrderDeposit = typeof OrderDeposit.Type;
+
+export const OrderDeposits = Schema.Struct({
+  /** What a percentage is taken of: the order's lines and one-off charges, before tax. */
+  orderValue: Schema.NullOr(Schema.Number),
+  /** The most a new deposit can be: what is left to invoice, less deposits not used yet. */
+  mostDeposit: Schema.NullOr(Schema.Number),
+  deposits: Schema.Array(OrderDeposit),
+});
+export type OrderDeposits = typeof OrderDeposits.Type;
+
+/**
+ * Something a customer was billed for that will not ship: goods billed ahead on an order line
+ * that has closed (or was cancelled) since, or a deposit left on an order that has.
+ */
+export const BilledNotShipped = Schema.Struct({
+  kind: Schema.Literals(["goods", "deposit"]),
+  orderNo: RowId,
+  /** Goods: the order line. */
+  lineNo: Schema.NullOr(RowId),
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  description: Schema.String,
+  /** The invoice that billed it, and its line: what to credit. */
+  invoiceNo: InvoiceNo,
+  invoiceStatus: InvoiceStatus,
+  invoiceLineId: RowId,
+  /** Goods: how many were billed and did not ship. */
+  quantity: Schema.NullOr(Schema.Number),
+  /** Before tax; null for staff without `prices.view`. */
+  goodsValue: Schema.NullOr(Schema.Number),
+  currencyCode: Schema.String,
+});
+export type BilledNotShipped = typeof BilledNotShipped.Type;
 
 const InvoiceNos = Schema.Array(InvoiceNo).check(Schema.isMinLength(1));
 
@@ -718,6 +943,49 @@ export class InvoiceRpcs extends RpcGroup.make(
     success: InvoiceDetail,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
+  /** A credit note for a customer, not checked against an invoice (docs/departures.md). */
+  Rpc.make("createCreditOnAccount", {
+    payload: CreateCreditOnAccountPayload,
+    success: InvoiceDetail,
+    error: Schema.Union([NotFound, ValidationFailed, UnknownReference]),
+  }),
+  /** A deposit on an open order, which its invoices then take off (docs/finance.md). */
+  Rpc.make("createDeposit", {
+    payload: CreateDepositPayload,
+    success: InvoiceDetail,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+  }),
+  /** Carry what is left of a deposit to another open order of the same customer. */
+  Rpc.make("moveDeposit", {
+    payload: { invoiceNo: InvoiceNo, salesOrderNo: RowId },
+    success: InvoiceDetail,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** An order's deposits, and how much more one can be. */
+  Rpc.make("orderDeposits", {
+    payload: { salesOrderNo: RowId },
+    success: OrderDeposits,
+    error: NotFound,
+  }),
+  /** Goods and deposits billed for orders that will not ship them: to credit, oldest first. */
+  Rpc.make("listBilledNotShipped", { success: Schema.Array(BilledNotShipped) }),
+  /** Record that issued invoices went to their customers; again each time they go. */
+  Rpc.make("markInvoicesSent", {
+    payload: {
+      invoiceNos: InvoiceNos,
+      method: InvoiceSendMethod,
+      sentTo: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(200))),
+      withSignedBol: Schema.optionalKey(Schema.Boolean),
+    },
+    success: Schema.Array(InvoiceSummary),
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Name the invoice raised in place of the one a credit note credits; null takes it off. */
+  Rpc.make("setCreditReplacement", {
+    payload: { creditNoteNo: InvoiceNo, replacementInvoiceNo: Schema.NullOr(InvoiceNo) },
+    success: InvoiceDetail,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
   /**
    * Issue pending invoices: they become final (sent to the customer). All or none: refused with
    * `InvalidState` while one is on a price hold (its own or its order's), or misses a PO its
@@ -751,6 +1019,25 @@ export class InvoiceRpcs extends RpcGroup.make(
       postingRef: Schema.String,
       currentPeriodOnly: Schema.optionalKey(Schema.Boolean),
     },
+    success: Schema.Array(InvoiceSummary),
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Undo `markInvoicesPosted`: posted ones wait for posting again, with their posting reference
+   * cleared. The reason, who and when are kept with the invoice's amendments. All or none.
+   */
+  Rpc.make("undoInvoicesPosted", {
+    payload: { invoiceNos: InvoiceNos, reason: UndoReason },
+    success: Schema.Array(InvoiceSummary),
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Record that accounting is given these, in a file about to be downloaded. An amendment after
+   * it sets `changedSinceExport`, which a later file leaves set: only `corrected` clears it, once
+   * someone has changed these in QuickBooks too.
+   */
+  Rpc.make("markInvoicesExported", {
+    payload: { invoiceNos: InvoiceNos, corrected: Schema.optionalKey(Schema.Boolean) },
     success: Schema.Array(InvoiceSummary),
     error: Schema.Union([NotFound, InvalidState]),
   }),

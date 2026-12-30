@@ -91,6 +91,8 @@ export const DespatchableLine = Schema.Struct({
   dueOn: IsoDate,
   quantity: Schema.Number,
   despatchedQty: Schema.Number,
+  /** Of the line, what an invoice billed ahead and has not shipped: closed short, it is credited. */
+  billedAheadQty: Schema.Number,
   outstanding: Schema.Number,
   worksOrderNo: Schema.NullOr(RowId),
   /** On open pallets of the line's job. */
@@ -378,6 +380,8 @@ export const DespatchSummary = Schema.Struct({
   invoiceTotal: Schema.NullOr(Schema.Number),
   /** Canadian dollars to one of the invoice's currency; null on a Canadian dollar invoice. */
   invoiceExchangeRate: Schema.NullOr(Schema.Number),
+  /** The invoice's currency; without an invoice, the customer's. */
+  invoiceCurrencyCode: Schema.String,
   createdAt: Schema.Date,
   /** The despatch note prints without RL Packaging's details. */
   blind: Schema.Boolean,
@@ -798,6 +802,8 @@ export const DraftDespatchLine = Schema.Struct({
   palletCount: Schema.NullOr(Schema.Int),
   completeLine: Schema.Boolean,
   dropShip: Schema.Boolean,
+  /** Of the line, what an invoice billed ahead and has not shipped: closed short, it is credited. */
+  billedAheadQty: Schema.Number,
   /** What the order line still owes now. */
   outstanding: Schema.Number,
   /** Stock on the line's job pallets and free pallets of the part now. */

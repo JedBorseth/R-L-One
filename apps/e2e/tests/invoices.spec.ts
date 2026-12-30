@@ -131,6 +131,12 @@ test("issues a batch, then marks it posted to QuickBooks", async ({ page }) => {
   await expect(confirm).toBeHidden({ timeout: 15_000 });
   for (const no of invoiceNos) await expect(rowOf(page, no)).toContainText("Posted");
 
+  // Posted, but not yet sent to the customers: they can be picked once more, to mark them sent.
+  for (const no of invoiceNos) await page.getByLabel(`Select invoice ${no}`).check();
+  await bar.getByRole("button", { name: /Mark sent/ }).click();
+  await confirm.getByRole("button", { name: "Mark sent" }).click();
+  await expect(confirm).toBeHidden({ timeout: 15_000 });
+
   // Posted documents have no next step: they can only be printed or emailed again.
   await page.getByLabel(`Select invoice ${invoiceNos[0]}`).check();
   await expect(bar.getByRole("button", { name: /Issue/ })).toBeDisabled();
@@ -337,11 +343,9 @@ test("raises credit notes against an issued invoice, never more than was invoice
   await expect(second.getByLabel("Quantity to credit on line 2")).toHaveValue("1");
   // 600 x 0.55 + 50 tooling.
   await expect(second.getByTestId("credit-total")).toContainText("380.00");
-  await second.getByLabel("Goods are coming back").check();
   await second.getByRole("button", { name: "Raise credit note" }).click();
   await expect(second).toBeHidden({ timeout: 15_000 });
   await expect(page.getByRole("heading", { name: /^Credit note 9\d{5}/ })).toBeVisible({
     timeout: 15_000,
   });
-  await expect(page.getByRole("dialog").getByText("Returned", { exact: true })).toBeVisible();
 });

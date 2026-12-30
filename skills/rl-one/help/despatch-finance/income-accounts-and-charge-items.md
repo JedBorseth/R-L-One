@@ -30,10 +30,12 @@ tables; the other code tables stay with Manager and Admin.
 ## Say what goes to each account
 
 Below the accounts, **What goes to each account** lists every live style, then **Items with no style
-(bought-in goods)**, **Pallets charged**, **Charges on an order** and **Freight**. Pick an account
+(bought-in goods)**, **Pallets charged**, **Charges on an order**, **Freight** and **Deposits**. Pick an account
 beside each one that shouldn't go to the default; it saves as you pick. New invoice lines get it by
 themselves. Lines already on invoices keep the account they have.
 
+- **Deposits**: point it at your **customer deposits** account (a liability), not a sales account. The
+  line that takes a [deposit](deposits.md) off goes to the same account.
 - A style is one row whatever its flute.
 - Pick **The default (…)** to take a style's account off again.
 - An account you retire stays shown, with a note: its lines go to the default until you pick another.

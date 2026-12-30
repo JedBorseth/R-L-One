@@ -179,16 +179,16 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm008` | Sage Customer Details | `later` | `e2e` | 6 | Customers are not matched to QuickBooks customers or sent to QuickBooks (the old system's 'Upload Customer To XERO'). |
 | `SOPe002` | Invoice/Credit Notes | `phase-1` | `done` | 9 |  |
-| `PCKe013` | Invoices Not Updated | `phase-1` | `done` | 7 |  |
+| `PCKe013` | Invoices Not Updated | `phase-1` | `done` | 10 |  |
 | `PCKt021` | Approve Proformas | `later` | `none` | 0 | Pro-forma orders and their approval are left for later; the pro-forma module is off at RL (docs/api-phase-1.md, Sales). |
 | `SOPp016` | Print Invoice Batch / Print Invoices | `phase-1` | `done` | 9 |  |
 | `PCKm012` | Print Invoices | `phase-1` | `done` | 8 |  |
-| `PCKt007` | Create Manual Invoice | `phase-1` | `e2e` | 4 | Staff on the Accounts role alone cannot add a delivery address from the manual invoice: New address needs sales.edit, which Accounts does not hold (whether to let invoicing staff add addresses is the owner's decision). |
-| `SAGESOPs001` | Update Invoices | `later` | `e2e` | 2 | Posting does not send invoices to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks the batch posted and downloads its export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
-| `PCKt013` | Create Manual Credit | `phase-1` | `done` | 18 |  |
-| `SAGESOPs008` | Update Credit Notes | `later` | `ui` | 2 | Posting does not send credit notes to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks them posted and downloads their export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
-| `PCKt017` | Allocate PO Invoice | `phase-1` | `done` | 16 |  |
-| `SAGEpops001` | Update PO Invoice to Sage | `later` | `e2e` | 2 | Supplier invoices are not sent to the accounting system: Export CSV on Supplier invoices downloads their lines for accounting to key or import, but the old system's Update can write them to it (PO invoices are N/A at RL), and RL One only marks one posted once accounting has keyed it (what goes to QuickBooks Online is open, A3). |
+| `PCKt007` | Create Manual Invoice | `phase-1` | `e2e` | 7 | Staff on the Accounts role alone cannot add a delivery address from the manual invoice: New address needs sales.edit, which Accounts does not hold (whether to let invoicing staff add addresses is the owner's decision). |
+| `SAGESOPs001` | Update Invoices | `later` | `e2e` | 4 | Posting does not send invoices to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks the batch posted and downloads its export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
+| `PCKt013` | Create Manual Credit | `phase-1` | `done` | 21 |  |
+| `SAGESOPs008` | Update Credit Notes | `later` | `ui` | 4 | Posting does not send credit notes to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks them posted and downloads their export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
+| `PCKt017` | Allocate PO Invoice | `phase-1` | `done` | 17 |  |
+| `SAGEpops001` | Update PO Invoice to Sage | `later` | `e2e` | 3 | Supplier invoices are not sent to the accounting system: Export CSV on Supplier invoices downloads their lines for accounting to key or import, but the old system's Update can write them to it (PO invoices are N/A at RL), and RL One only marks one posted once accounting has keyed it (what goes to QuickBooks Online is open, A3). |
 | `SOPp043` | Reprint Invoices | `phase-1` | `done` | 3 |  |
 | `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 3 |  |
 | `PCKs013` | Export Invoice Details | `phase-1` | `done` | 7 |  |

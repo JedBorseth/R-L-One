@@ -15,6 +15,7 @@ import {
   Positive,
   PositiveInt,
   RowId,
+  UndoReason,
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
@@ -35,7 +36,7 @@ import { PostingTotals } from "./PostingTotals.ts";
  * Every value here is a cost: the RPCs need `costs.view`.
  */
 
-/** `entered` until accounting has keyed it; a `posted` invoice no longer changes. */
+/** `entered` until accounting has keyed it; a `posted` one changes only once that is undone. */
 export const PurchaseInvoiceStatus = Schema.Literals(["entered", "posted"]);
 export type PurchaseInvoiceStatus = typeof PurchaseInvoiceStatus.Type;
 
@@ -159,6 +160,10 @@ const invoiceFields = {
   postedAt: Schema.NullOr(Schema.Date),
   postedByName: Schema.NullOr(Schema.String),
   postingRef: Schema.String,
+  /** The last time a posting was undone, by whom and why; null and "" when never. */
+  unpostedAt: Schema.NullOr(Schema.Date),
+  unpostedByName: Schema.NullOr(Schema.String),
+  unpostedReason: Schema.String,
   createdAt: Schema.Date,
   createdByName: Schema.NullOr(Schema.String),
   /** Every line's invoiced value, before tax. */
@@ -595,6 +600,13 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
     },
     success: Schema.Array(PurchaseInvoiceSummary),
     /** InvalidState: one is posted already; none is marked then. */
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Undo it: the invoices wait for posting again and can change. The reason is kept. */
+  Rpc.make("undoPurchaseInvoicesPosted", {
+    payload: { ids: Schema.Array(RowId).check(Schema.isMinLength(1)), reason: UndoReason },
+    success: Schema.Array(PurchaseInvoiceSummary),
+    /** InvalidState: one is not posted; none is undone then. */
     error: Schema.Union([NotFound, InvalidState]),
   }),
 ).middleware(Authentication) {}

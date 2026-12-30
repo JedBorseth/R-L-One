@@ -14,7 +14,12 @@ What you do depends on what is wrong and how far the invoice has got.
 | Goods didn't go, or went on the wrong BOL, invoice still **To issue** | [Cancel the BOL](cancel-a-bol.md): stock back, line reopened, invoice voided | `despatch.edit` |
 | Price, tax code or PO wrong, invoice **To issue** | [Edit](correct-a-pending-invoice.md) | `invoicing.edit` |
 | Quantity billed, price, per, tax, cost, PO, date or notes wrong, invoice **Issued** | [Amend](amend-an-issued-invoice.md) with a reason | `invoices.amend` |
-| Anything wrong, invoice **Posted** | [Credit note](raise-a-credit-note.md), and a manual invoice if more is owed | `invoices.credit` |
+| Only the tax is wrong, invoice **Posted** | [Credit note, tax only](raise-a-credit-note.md#tax-only) | `invoices.credit` |
+| Marked posted by mistake; it isn't in QuickBooks | [Undo posting](issue-and-post-invoices.md#marked-posted-by-mistake) with a reason | `invoices.issue` |
+| The customer is given a percentage off, invoice **Issued** or **Posted** | [Credit note, percentage](raise-a-credit-note.md#a-percentage) | `invoices.credit` |
+| Goods were billed ahead and won't ship, or a deposit is left over | [Billed, not shipped](invoices.md#billed-not-shipped): **Credit the difference**, or [move the deposit](deposits.md#what-is-left-over) | `invoices.credit` |
+| Credit owed on an invoice from the old system, or for goodwill | [Credit on account](credit-on-account.md) | `invoices.credit` |
+| Anything else wrong, invoice **Posted** | [Credit note](raise-a-credit-note.md), and a manual invoice if more is owed | `invoices.credit` |
 | The driver couldn't deliver and brought the load back, to go again | [Not delivered](not-delivered.md), then put the BOL on another trip | `despatch.edit` |
 | The load was short, damaged or refused | [Deal with the problem](deliveries-with-a-problem.md): a return, a credit note, or say why neither is needed | `despatch.edit`, `invoices.credit` |
 | Who received it, or how the delivery went, is recorded wrong | [Correct delivery record](change-a-delivery-record.md) on the BOL | `despatch.edit` |

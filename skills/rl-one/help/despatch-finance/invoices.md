@@ -30,14 +30,16 @@ Delivery and invoicing → **Invoices**. Needs `invoicing.view`. Money shows onl
 
 ## The register
 
-Views: **All**, **To issue**, **Awaiting posting**, **Posted**. Search by number, customer or
+Views: **All**, **To issue**, **Not sent** (issued, and neither emailed
+from RL One nor [marked sent](issue-and-post-invoices.md#mark-sent)), **Awaiting posting**, **Posted** and **Corrected since export** (changed
+after accounting was given them: [correct them in QuickBooks](invoice-export.md#corrected-since-export)). Search by number, customer or
 PO; filter by Type, Customer or Status. In To issue, sort **By customer** or **By BOL no.**
 
 Columns: Number, Type (Invoice, Manual invoice, Credit note), Code, Customer, Date, Customer PO,
-Order, BOL, Credits (the invoice a credit note credits), Total and Status (**To issue**,
+Order, BOL, Credits (the invoice a credit note credits, or On account), Total and Status (**To issue**,
 **Issued**, **Posted**, **Void**). Beside a To issue status, **Price hold** means the invoice or its
 order is held for a price dispute, and **No PO** that its customer wants a PO and it has none
-([issue and post](issue-and-post-invoices.md)). Tick Email, Items, Goods excl. charges, Charges, Goods and Tax
+([issue and post](issue-and-post-invoices.md)). **Not sent** marks one issued and not sent yet. Tick Email, Items, Goods excl. charges, Charges, Goods and Tax
 under **View → Columns** to see them too.
 
 An order's **All invoices** link opens the register for that order only, headed **Order 123**;
@@ -50,13 +52,26 @@ was raised.
 Click a row to open it in a side sheet (lines, tax, totals, credit notes; **Open full page**). Its
 lines show the income account each is charged to, when they have one.
 
+## Billed, not shipped
+
+Above the register when there are any: goods [billed ahead](raise-a-manual-invoice.md#invoice-from-an-open-order)
+on an order line that closed or was cancelled before they shipped, and [deposits](deposits.md) left
+on an order that has closed. The customer has been billed for something they won't get. Accounts also
+see how many under **Waiting on you** on their dashboard, and the order shows its own.
+
+**Credit the difference** (needs `invoices.credit`) opens a credit note for that invoice, with the
+quantity and reason filled in. One still **To issue** has to be issued first. It leaves the list once
+credited, or if the line is opened again. Nothing is credited on its own.
+
 ## Buttons
 
 - **Print a range**: [print invoices](print-invoices.md) by number, date or customer.
 - **New manual invoice**: [create one](raise-a-manual-invoice.md). Needs `invoicing.edit`.
-- Tick rows for the batch bar: **Issue**, **Mark posted**, **Email** and **Print**
+- **New credit on account**: [credit a customer without an invoice](credit-on-account.md). Needs
+  `invoices.credit`.
+- Tick rows for the batch bar: **Issue**, **Mark posted**, **Email**, **Mark sent** and **Print**
   ([issue and post](issue-and-post-invoices.md)). A posted one can be ticked to email or print it
-  again. The bar shows the total picked, credit notes
+  again, or to mark it sent. The bar shows the total picked, credit notes
   taken off, one total for each currency ("$600.00 + $150.00 USD").
 
 ## Email several invoices

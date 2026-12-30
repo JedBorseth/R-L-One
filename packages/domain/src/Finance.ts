@@ -161,6 +161,9 @@ export const InvoiceExportRow = Schema.Struct({
   exchangeRate: Schema.NullOr(Schema.Number),
   despatchNo: Schema.NullOr(RowId),
   creditedInvoiceNo: Schema.NullOr(RowId),
+  /** A credit note not against an invoice, and the old invoice number typed on it ("" for none). */
+  onAccount: Schema.Boolean,
+  oldInvoiceNo: Schema.String,
   narrative: Schema.String,
   lineNo: RowId,
   orderNo: Schema.NullOr(RowId),
@@ -169,6 +172,8 @@ export const InvoiceExportRow = Schema.Struct({
   partNo: Schema.String,
   description: Schema.String,
   isCharge: Schema.Boolean,
+  /** A credit note line of tax alone: its quantity and goods are 0. */
+  taxCredit: Schema.Boolean,
   /** The income account the line is charged to, and its description; "" for none. */
   incomeAccount: Schema.String,
   incomeAccountName: Schema.String,
@@ -275,7 +280,7 @@ export type SalesTaxSummary = typeof SalesTaxSummary.Type;
 
 /**
  * What a rule covers: the items of one style, items with no style (bought-in goods), a line that
- * is not an item (pallets, an order's charges, freight), or stock that is no item (board, rolls,
+ * is not an item (pallets, an order's charges, freight, a deposit), or stock that is no item (board, rolls,
  * other supplies). The lines that are not items have an income account only, and that stock an
  * asset and a cost account only.
  */
@@ -285,6 +290,8 @@ export const IncomeAccountFor = Schema.Literals([
   "pallets",
   "orderCharge",
   "freight",
+  /** A deposit, and the line that takes it off: a liability, as a rule, until the goods ship. */
+  "deposits",
   "board",
   "rolls",
   "supplies",
@@ -293,7 +300,10 @@ export type IncomeAccountFor = typeof IncomeAccountFor.Type;
 
 /** What a rule's stock and cost of sales accounts cover: not a line that is no item. */
 export const keepsStock = (appliesTo: IncomeAccountFor) =>
-  appliesTo !== "pallets" && appliesTo !== "orderCharge" && appliesTo !== "freight";
+  appliesTo !== "pallets" &&
+  appliesTo !== "orderCharge" &&
+  appliesTo !== "freight" &&
+  appliesTo !== "deposits";
 /** What a rule's income account covers: not stock that is no item. */
 export const earnsIncome = (appliesTo: IncomeAccountFor) =>
   appliesTo !== "board" && appliesTo !== "rolls" && appliesTo !== "supplies";
@@ -362,6 +372,34 @@ export const SetItemAccountsPayload = Schema.Struct({
 });
 export type SetItemAccountsPayload = typeof SetItemAccountsPayload.Type;
 
+/** Void numbers, by invoice date (both days inclusive); every one without dates. */
+export const ListVoidInvoicesPayload = Schema.Struct({
+  from: Schema.optionalKey(IsoDate),
+  to: Schema.optionalKey(IsoDate),
+});
+export type ListVoidInvoicesPayload = typeof ListVoidInvoicesPayload.Type;
+
+/** A void invoice or credit note number and why it is void, for the auditor. */
+export const VoidInvoice = Schema.Struct({
+  invoiceNo: InvoiceNo,
+  type: InvoiceType,
+  invoiceDate: IsoDate,
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  /** What it came to, in `currencyCode`; null without `prices.view`. */
+  total: Schema.NullOr(Schema.Number),
+  currencyCode: Schema.String,
+  /** The BOL whose cancelling voided a shipment invoice. */
+  despatchNo: Schema.NullOr(RowId),
+  /** Whether the customer had it: a credit note voided after it was issued. */
+  issued: Schema.Boolean,
+  reason: Schema.String,
+  /** Null for one voided before RL One kept a history. */
+  voidedAt: Schema.NullOr(Schema.Date),
+  voidedBy: Schema.NullOr(Schema.String),
+});
+export type VoidInvoice = typeof VoidInvoice.Type;
+
 // ---- Amending issued invoices ----------------------------------------------------------------
 
 export const InvoiceAmendmentField = Schema.Literals([
@@ -379,7 +417,7 @@ export const InvoiceAmendmentField = Schema.Literals([
   "shipTo",
   "paymentTerms",
   "customerTaxNumber",
-  /** An issued credit note voided. */
+  /** An issued credit note voided, or a posting undone. */
   "status",
 ]);
 export type InvoiceAmendmentField = typeof InvoiceAmendmentField.Type;
@@ -555,6 +593,11 @@ export class FinanceRpcs extends RpcGroup.make(
   Rpc.make("setCommissionSettings", {
     payload: CommissionSettings,
     success: CommissionSettings,
+  }),
+  /** Lowest number first. */
+  Rpc.make("listVoidInvoices", {
+    payload: ListVoidInvoicesPayload,
+    success: Schema.Array(VoidInvoice),
   }),
   Rpc.make("amendIssuedInvoice", {
     payload: AmendIssuedInvoicePayload,
