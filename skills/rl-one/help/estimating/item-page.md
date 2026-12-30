@@ -156,7 +156,7 @@ the step still has to be done. A job's page shows the same notice.
   and plate the item names ([Dies and printing plates](../production/dies-and-plates.md)),
   for staff with `tooling.view`. Upload there and the file is kept with the die or plate,
   so every item that uses it shows it. Whoever keeps dies and plates (`tooling.edit`: Order
-  desk, Production / Planning, Outside designer, Manager, Admin) can also add files to the
+  desk, Production / Planning, Manager, Admin) can also add files to the
   item itself, without being able to change the item.
 - **Comments**: the [conversation about the item](../general/comments-and-notifications.md).
 - **History**: copies, moves, archiving and AI checks, then every change, with who and when.

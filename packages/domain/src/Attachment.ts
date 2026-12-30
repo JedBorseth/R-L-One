@@ -33,6 +33,7 @@ export const ATTACHMENT_KINDS = [
   "trip",
   "crmTask",
   "quoteRequest",
+  "designRequest",
   "supplierRequest",
 ] as const;
 
@@ -51,7 +52,7 @@ export interface AttachmentKindAccess {
   /**
    * A permission that may only add files (with `view`), when someone without `edit` should:
    * the shop floor adds the photo of a job's last-off, and whoever keeps dies and plates
-   * (`tooling.edit`, the outside designer among them) adds an item's CAD and drawings.
+   * (`tooling.edit`) adds an item's CAD and drawings, and the outside designer adds theirs.
    */
   readonly upload?: Permission;
 }
@@ -117,6 +118,13 @@ export const ATTACHMENT_KIND_ACCESS: { readonly [Kind in AttachmentKind]: Attach
     label: "quote request",
     view: ["sales.view", "contacts.view"],
     edit: "estimating.edit",
+  },
+  // What we send the outside designer and the drawings they send back, so nothing private.
+  designRequest: {
+    label: "design request",
+    view: ["designs.view"],
+    edit: "designs.edit",
+    upload: "designs.draw",
   },
   // Quoting ask suppliers for prices as well as Purchasing.
   supplierRequest: {
@@ -230,6 +238,8 @@ export const ATTACHMENT_FILE_TYPES: { readonly [extension: string]: AttachmentFi
   ps: { contentType: "application/postscript", preview: null },
   svg: { contentType: "image/svg+xml", preview: null },
   ard: { contentType: "application/vnd.artioscad", preview: null },
+  acd: { contentType: "application/vnd.artioscad.canvas", preview: null },
+  a3d: { contentType: "application/vnd.artioscad.3d", preview: null },
   cf2: { contentType: "application/vnd.cff2", preview: null },
   // A bundle of artwork.
   zip: { contentType: "application/zip", preview: null },
@@ -290,6 +300,7 @@ export const DRAWING_KINDS: ReadonlyArray<AttachmentKind> = [
   "purchaseOrder",
   "tooling",
   "supplierRequest",
+  "designRequest",
 ];
 
 /** A drawing's revision as staff write it ("B", "3", "rev 2"): at most 20 characters. */

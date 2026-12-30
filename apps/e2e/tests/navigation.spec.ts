@@ -21,6 +21,7 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/specs/by-size", "Search items by size"],
   ["/specs/recost", "Recost items"],
   ["/samples", "Samples"],
+  ["/design-requests", "Design requests"],
   ["/prices", "Customer prices"],
   ["/price-increases", "Price increases"],
   ["/orders", "Sales orders"],

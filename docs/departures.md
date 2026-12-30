@@ -755,6 +755,23 @@ Whoever logged it is told when it is quoted or closed.
 Requests that customers send themselves from their order-status page stay on **Customer requests**:
 those are answered to the customer there, and some are not for a price at all.
 
+## Design requests are records
+
+**The old system** has no record of the drawings we ask an outside designer for. They were cards on
+a Trello board the designer could open, with everything else on the board.
+
+**RL One** keeps a design request (`/design-requests`): what to draw, for whom, the item, the box in
+words, files, the day it is due (a week on, as the board set it) and whether it is a rush. The
+designer starts it, asks about it, adds the drawing and sends it to be checked; we accept it, send it
+back or cancel it. It is all the designer sees of RL One, so the form says who reads it.
+
+The board's later lists (ordering print and steel, cutting the sample) are not steps of a request:
+those are ours, and RL One has them as tooling to order and samples.
+
+Why: owner decision (2026-12-30). The designer had read access to every item and could change the
+die and plate register; they need only what they are asked for. `DesignRequestRepo`, migration
+`20270212213913_design_requests.sql`; [auth.md](auth.md), "People outside the company".
+
 ## A line's price stays on the line
 
 **The old system** asks "Update Customer Special Price?" when someone changes the price on an
@@ -3273,9 +3290,8 @@ Users and roles; a user can hold several and their permissions add up. Every RPC
 permission it needs, and the server refuses the call without it, so locking a menu entry is never
 the only protection. Prices and costs are blanked on the server for users without permission to see
 them, which replaces Spec Pricing Access. So are customer contact details (addresses, phone numbers,
-emails, contact people, payment terms and credit standing) for the Shop floor and Outside designer
-roles, which the old system shows to anyone who can open the screen: the plant owner's rule is that
-operators see a customer's name, to label skids, and nothing else about it ([auth.md](auth.md)).
+emails, contact people, payment terms and credit standing) for the Shop floor role, which the old
+system shows to anyone who can open the screen: the plant owner's rule is that operators see a customer's name, to label skids, and nothing else about it ([auth.md](auth.md)).
 Approving prices (The old system's Approve Prices, `PCKt015`, limited by Spec Pricing Access) needs
 `quotes.approve`: moving a spec to approved is refused without it (`setSpecStatus`), and a quote
 approver must both be named in the quoting settings and hold it (while nobody named holds it, anyone
@@ -3290,8 +3306,8 @@ rates all needed Manager, which gave them everything. So:
 - **Order desk** holds what an order passes through, and **Warehouse / Shipping** receives,
   issues board, keeps stock and ships, with customer addresses but no customers, quotes,
   invoices, prices or costs.
-- **Quotes are split from items** (`quotes.view`). The floor, the warehouse and an outside
-  designer need the item and its drawings; a quote carries prices and the customer.
+- **Quotes are split from items** (`quotes.view`). The floor and the warehouse need the
+  item and its drawings; a quote carries prices and the customer.
 - **Receiving is split from buying** (`goods.receive`): the warehouse books goods in and
   returns them without being able to raise or change a purchase order. Purchasing no longer
   ships.
@@ -3306,8 +3322,8 @@ rates all needed Manager, which gave them everything. So:
 - **Deleting items for good and archiving old items in bulk are a manager's** (`setup.edit`);
   the old system leaves Delete Specifications (`PCKs004`) and Archive Specifications
   (`PCKs020`) to whoever has the menu entry.
-- **An outside designer gets the least access**: items without prices or contact details, the
-  dies and plates, and adding drawings to an item. They sign in with their own address, as a
+- **An outside designer gets one page**: the design requests we send them ("Design requests are
+  records"). They sign in with their own address, as a
   guest of the company's Microsoft 365, only after an admin adds them, and can hold no other
   role ([auth.md](auth.md), "People outside the company").
 

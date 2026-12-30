@@ -27,6 +27,7 @@ export * from "./DeliverToPricing.ts";
 export * from "./Delivery.ts";
 export * from "./DeliveryBoard.ts";
 export * from "./DeliverySchedule.ts";
+export * from "./DesignRequest.ts";
 export * from "./Despatch.ts";
 export * from "./DocumentEmail.ts";
 export * from "./DriverMode.ts";

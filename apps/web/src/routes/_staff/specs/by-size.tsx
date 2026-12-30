@@ -370,7 +370,7 @@ function Matches({
     },
     { rowKey: (m) => m.spec.specNo },
   );
-  // Quotes are the office's: the shop floor, the warehouse and outside designers see items only.
+  // Quotes are the office's: the shop floor and the warehouse see items only.
   const seesQuotes = useAccess().canCall("pageQuotesBySize");
   return (
     <CustomerCodeQuery customer={customer}>

@@ -89,6 +89,7 @@ export const customerMergeRecords = [
   "orders",
   "quotes",
   "quoteRequests",
+  "designRequests",
   "items",
   "bols",
   "invoices",

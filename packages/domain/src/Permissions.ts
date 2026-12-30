@@ -14,6 +14,9 @@ export const PERMISSIONS = [
   "estimating.view",
   "estimating.edit",
   "quotes.view",
+  "designs.view",
+  "designs.edit",
+  "designs.draw",
   "orders.view",
   "orders.edit",
   "production.view",
@@ -62,6 +65,9 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "estimating.view": "View items and samples",
   "estimating.edit": "Edit items, quotes and samples",
   "quotes.view": "View quotes",
+  "designs.view": "View design requests",
+  "designs.edit": "Send and change design requests, and accept the drawings",
+  "designs.draw": "Work on design requests: start them, ask about them, add drawings",
   "orders.view": "View sales orders",
   "orders.edit": "Edit sales orders",
   "production.view": "View jobs and planning",
@@ -164,6 +170,7 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
       ...views,
       "sales.edit",
       "estimating.edit",
+      "designs.edit",
       "orders.edit",
       "prices.view",
       "margins.view",
@@ -177,6 +184,7 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
       ...views,
       "sales.edit",
       "estimating.edit",
+      "designs.edit",
       "orders.edit",
       "production.edit",
       "tooling.edit",
@@ -198,6 +206,7 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
       ...views,
       "sales.edit",
       "estimating.edit",
+      "designs.edit",
       "rates.edit",
       "prices.view",
       "prices.edit",
@@ -212,6 +221,7 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
       "Jobs, planning, bookings, machines, dies and plates, stock and its adjustments, and planning deliveries.",
     permissions: [
       ...views,
+      "designs.edit",
       "production.edit",
       "production.book",
       "tooling.edit",
@@ -301,8 +311,8 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
   designer: {
     label: "Outside designer",
     description:
-      "For someone outside the company who draws CADs and dies: items and their drawings, and dies and plates. No quotes, orders, prices, costs or customer contact details.",
-    permissions: ["estimating.view", "tooling.view", "tooling.edit"],
+      "For someone outside the company who draws for us: the design requests we send them, with their files and comments. Nothing else in RL One.",
+    permissions: ["designs.view", "designs.draw"],
   },
 };
 
@@ -315,6 +325,15 @@ export const OUTSIDE_ROLES: ReadonlyArray<Role> = ["designer"];
 /** True when every one of `roles` may be held by someone outside the company. */
 export const areOutsideRoles = (roles: ReadonlyArray<Role>): boolean =>
   roles.every((role) => OUTSIDE_ROLES.includes(role));
+
+/**
+ * True when `permissions` are an outside role's and no more: someone who sees one page of RL One
+ * and none of what every member of staff may read (docs/auth.md, "People outside the company").
+ */
+export const isOutsideOnly = (permissions: ReadonlyArray<Permission>): boolean => {
+  const outside = permissionsFor(OUTSIDE_ROLES);
+  return permissions.length > 0 && permissions.every((p) => outside.includes(p));
+};
 
 /**
  * The roles that grant `permission`, by label, for telling someone who can do what they

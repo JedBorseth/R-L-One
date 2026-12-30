@@ -38,6 +38,7 @@ Screens:
 - [A sales order](sales-order-record.md): one order, its lines, call-offs, shipments and invoices.
 - [Order schedule](order-lines.md): lines across every order, filtered by dates and status.
 - [Quote requests](quote-requests.md): what people asked us to price, who has it and by when.
+- [Design requests](design-requests.md): drawings we ask the outside designer for.
 - [Customer requests](customer-requests.md): quotes and repeat orders customers asked for.
 - [Complaints](complaints.md): what a customer was unhappy with, and what was done about it.
 

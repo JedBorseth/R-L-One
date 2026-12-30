@@ -33,7 +33,7 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
 - **Admins and managers** get every dashboard as a tab, starting on Overview.
 - RL One remembers the tab you picked last, on that computer, and opens on it next time.
 - **Drivers** have no dashboard: RL One opens on driver mode. An **Outside designer** has none
-  either: RL One opens on the Items list.
+  either: RL One opens on their one page, [Design requests](../sales/design-requests.md).
 - **Order desk** opens on Overview, with every hand-off from quote to invoice. **Warehouse /
   Shipping** opens on Purchasing and sees the queues it can clear there (goods due in, lines
   ready to ship, trips, proofs of delivery), not the buying ones.

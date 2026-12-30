@@ -47,6 +47,7 @@ import {
   PackageIcon,
   PackageOpenIcon,
   PackageSearchIcon,
+  PenToolIcon,
   PercentIcon,
   PhoneCallIcon,
   PlugZapIcon,
@@ -244,6 +245,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["dimensions"],
       },
       { title: "Samples", to: "/samples", requires: "estimating.view", icon: FlaskConicalIcon },
+      {
+        title: "Design requests",
+        to: "/design-requests",
+        requires: "designs.view",
+        icon: PenToolIcon,
+        keywords: ["cad", "cad drawings", "trello", "designer", "drawing", "dieline"],
+      },
       {
         title: "Customer prices",
         group: pricing,

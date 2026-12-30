@@ -53,6 +53,7 @@ export const SAVES_ONCE = [
   "createCustomer",
   "createDeliveryAddress",
   "createDeposit",
+  "createDesignRequest",
   "createDraftDespatch",
   "createMachine",
   "createManualInvoice",

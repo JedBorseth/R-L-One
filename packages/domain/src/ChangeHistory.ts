@@ -29,6 +29,7 @@ export const HISTORY_KINDS = [
   "part",
   "tooling",
   "quoteRequest",
+  "designRequest",
   "supplierRequest",
   "priceIncrease",
 ] as const;
@@ -56,6 +57,7 @@ export const HISTORY_KIND_PERMISSIONS: { readonly [Kind in HistoryKind]: Permiss
   part: "stock.view",
   tooling: "tooling.view",
   quoteRequest: "sales.view",
+  designRequest: "designs.view",
   supplierRequest: "purchasing.view",
   priceIncrease: "prices.view",
 };
@@ -81,6 +83,7 @@ export const HISTORY_ROOT_TABLES: { readonly [Kind in HistoryKind]: string } = {
   part: "parts",
   tooling: "tooling",
   quoteRequest: "quote_requests",
+  designRequest: "design_requests",
   supplierRequest: "supplier_requests",
   priceIncrease: "price_increases",
 };
@@ -259,7 +262,7 @@ export const ListRecordHistoryInput = Schema.Struct({
   /**
    * The record as its page names it: a customer or supplier code, a spec's item number, or
    * a quote, order, job, purchase order, despatch, invoice, goods received note, return, trip,
-   * complaint, quote request or supplier quote request number. A price increase, supplier invoice, CRM task, stock part, die or plate is named by its row id.
+   * complaint, quote request, design request or supplier quote request number. A price increase, supplier invoice, CRM task, stock part, die or plate is named by its row id.
    */
   key: Schema.NonEmptyString,
   /** An entry id from `nextBefore`: entries older than it. */
@@ -364,6 +367,7 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   parts: "Part",
   tooling: "Tool",
   quote_requests: "Quote request",
+  design_requests: "Design request",
   attachments: "File",
   comments: "Comment",
   supplier_requests: "Supplier quote request",

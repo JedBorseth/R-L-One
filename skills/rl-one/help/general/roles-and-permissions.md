@@ -27,7 +27,7 @@ roles; nobody can make up new ones.
 | **Accounts** | Match supplier invoices, with their tax and credit notes; invoices, credit notes and voids, issue and post, amend issued invoices, accounting calendar and period end, credit overrides for accounts on stop; edit customers, and set their credit status, credit limit and payment terms; view every other area | Prices and costs |
 | **Read-only** | Look at every area, change nothing | No |
 | **Driver** | Driver mode on a phone only: their own trips, with addresses and phone numbers, and recording deliveries | No |
-| **Outside designer** | For someone outside the company who draws CADs and dies: view items, keep dies and plates and their files, add drawings to an item. Nothing else: no dashboard, quotes, customers, orders, jobs or stock | No; no customer contact details either |
+| **Outside designer** | For someone outside the company who draws for us: the [design requests](../sales/design-requests.md) sent to them, with their files and comments. Nothing else: no dashboard, items, dies, quotes, customers, orders, jobs or stock | No; no customer contact details either |
 
 Sales / CSR, Order desk, Quoting, Production / Planning, Purchasing, Accounts and Read-only can
 view every area (customers, items and quotes, orders, production, purchasing, stock, shipping,
@@ -72,14 +72,16 @@ role with every permission it grants. Some you'll hear about:
   supplier prices** are separate. Sales / CSR have the first two.
 - **See customer addresses, phone numbers, emails, contacts, terms and credit**: every role but
   Shop floor and Outside designer.
-- **View quotes** is separate from **View items and samples**: Shop floor, Warehouse / Shipping
-  and Outside designer see items but no quotes.
+- **View quotes** is separate from **View items and samples**: Shop floor and Warehouse / Shipping
+  see items but no quotes.
+- **Send and change design requests, and accept the drawings**: Sales / CSR, Order desk, Quoting,
+  Production / Planning, Manager, Admin.
 - **Approve or reject quotes**: Quoting, Manager, Admin.
 - **Decide board sourcing**: Purchasing, Manager, Admin.
 - **Receive goods, and return them to the supplier**: Purchasing, Warehouse / Shipping, Manager,
   Admin.
 - **Keep dies and printing plates, and add drawings to items**: Order desk, Production /
-  Planning, Outside designer, Manager, Admin.
+  Planning, Manager, Admin.
 - **Set a customer's credit status, credit limit and payment terms**: Accounts, Manager, Admin.
 - **Let one order or shipment through for an account on stop**: Accounts, Manager, Admin.
 - **Manage users and roles**: Admin only.
@@ -95,7 +97,8 @@ costs and contact details are permissions of their own.
 
 The **Outside designer** role is for a person who is not staff and has no @rlpackaging.ca
 address. They sign in with their own address, as a guest of the company's Microsoft 365, once
-an admin has added them, and they can hold no other role
+an admin has added them, and they can hold no other role. They get one page, with no sidebar and
+no search: the [design requests](../sales/design-requests.md) sent to them
 ([Give someone a role](give-someone-a-role.md#someone-outside-the-company)).
 
 ## Related

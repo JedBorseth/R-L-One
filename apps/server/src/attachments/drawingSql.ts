@@ -17,6 +17,7 @@ const RECORD_COLUMNS = [
   "despatch_no",
   "tooling_id",
   "supplier_request_no",
+  "design_request_id",
 ] as const;
 
 /**
@@ -47,6 +48,7 @@ export const copiedFromSql = (a: string) => `(SELECT CASE
     WHEN src.tooling_id IS NOT NULL THEN (SELECT CASE ct.kind WHEN 'die' THEN 'die ' ELSE 'plates ' END || ct.number
                                           FROM tooling ct WHERE ct.id = src.tooling_id)
     WHEN src.wo_no IS NOT NULL THEN 'job ' || src.wo_no
+    WHEN src.design_request_id IS NOT NULL THEN 'design request ' || src.design_request_id
     ELSE 'another record' END
   FROM attachments src WHERE src.id = ${a}.copied_from_id)`;
 

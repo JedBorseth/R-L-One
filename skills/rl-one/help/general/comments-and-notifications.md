@@ -128,6 +128,9 @@ Edge show an install button in the address bar.
 - **Quote requests**: everyone in Quoting hears of a new one nobody is assigned to; whoever is
   assigned hears it is theirs, and that the price is due on the morning of the day; whoever recorded it
   hears when it is quoted or closed. See [Quote requests](../sales/quote-requests.md).
+- **Design requests**: the outside designer hears of new ones and changes; whoever sent one, and
+  anyone who commented on it, hears of the designer's questions and drawings. The designer reads
+  every comment on one. See [Design requests](../sales/design-requests.md).
 - **Supplier quote requests**: whoever asked, and whoever wrote the quote it is for, hears when the
   supplier's reply is due and when it comes in. See
   [Supplier quote requests](../purchasing-stock/supplier-quote-requests.md).

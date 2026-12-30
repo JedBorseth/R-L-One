@@ -17,8 +17,8 @@ Who uses it: staff with the Quoting role build and approve quotes and items; Sal
 send, chase and convert. Quoting also keeps what quotes are priced from (board grades, price
 books, supplier prices, the quoting rate tables); Managers and Admins look after the rest of the
 setup (flutes, styles, the quoting settings). Read-only, Production and Purchasing staff can look
-at items and see a read-only summary of a quote. Shop floor, Warehouse / Shipping and an Outside
-designer see items but no quotes.
+at items and see a read-only summary of a quote. Shop floor and Warehouse / Shipping see items but
+no quotes.
 
 The old system called this area Estimating.
 
@@ -32,6 +32,7 @@ The old system called this area Estimating.
 | Sales → Items, **By size** tab | [Find an item by size](find-an-item-by-size.md) |
 | Sales → Recost items | [Recost items](recost-items.md) |
 | Sales → Samples | [Samples](samples.md) |
+| Sales → Design requests | [Design requests](../sales/design-requests.md) |
 | Setup → Flutes | [Flutes](flutes.md) |
 | Setup → Styles | [Styles](styles.md) |
 | Setup → Item flags | [Item flags](item-flags.md) |

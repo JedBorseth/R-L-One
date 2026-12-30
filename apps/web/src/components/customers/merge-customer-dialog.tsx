@@ -45,6 +45,7 @@ const recordNames: Readonly<
   orders: ["order", "orders"],
   quotes: ["quote", "quotes"],
   quoteRequests: ["quote request", "quote requests"],
+  designRequests: ["design request", "design requests"],
   items: ["item", "items"],
   bols: ["BOL", "BOLs"],
   invoices: ["invoice or credit note", "invoices and credit notes"],

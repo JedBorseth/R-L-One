@@ -13,8 +13,8 @@ its condition, when a job last used it, and the items that use it.
 ## Where
 
 Production → Dies and plates → **Dies**, or Production → Dies and plates → **Printing plates**.
-Needs `tooling.view` to look; `tooling.edit` (Order desk, Production / Planning, Outside
-designer, Manager, Admin) to add, edit or retire.
+Needs `tooling.view` to look; `tooling.edit` (Order desk, Production / Planning,
+Manager, Admin) to add, edit or retire.
 
 ## Find a die or plate
 
@@ -100,7 +100,7 @@ latest approved is **Current**, older ones are marked **Old revision: don't use*
 A die or plate set received on a tooling PO gets the PO's files by itself, its CAD included.
 
 Anyone with `tooling.view` sees and downloads the files; `tooling.edit` (Order desk, Production /
-Planning, Outside designer, Manager, Admin) uploads, renames and deletes them. The files belong to
+Planning, Manager, Admin) uploads, renames and deletes them. The files belong to
 that one die or plate set: a retired die keeps its own, and a new die given the old number starts
 with none. Every item that names the die or plate shows its files on the item's **Documents** tab.
 

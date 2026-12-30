@@ -84,6 +84,17 @@ describe("MCP OAuth", () => {
     expect(result.user.permissions).toEqual([]);
   });
 
+  it("gives somebody from outside the company no permissions: they have no Claude", async () => {
+    const { accessToken } = await issueMcpAccessToken({
+      pool,
+      email: "zz-mcp-designer@rlpackaging.ca",
+      roles: ["designer"],
+    });
+    const result = await staffUserFromAccessToken(auth, pool, mcpRequest(accessToken), config);
+    if (!result.ok) throw new Error("refused");
+    expect(result.user.permissions).toEqual([]);
+  });
+
   it("answers a request without a token with a 401 pointing at the resource metadata", async () => {
     const result = await staffUserFromAccessToken(auth, pool, mcpRequest(), config);
     if (result.ok) throw new Error("accepted");

@@ -15,6 +15,7 @@ const routes = join(import.meta.dirname, "../src/routes/_staff");
 const RECORD_PAGES: Readonly<Record<string, string>> = {
   "complaints/$complaintNo": "complaint",
   "customers/$code": "customer",
+  "design-requests/$requestNo": "designRequest",
   "despatches/$despatchNo": "despatch",
   "goods-in/$grnNo": "goodsReceipt",
   "invoices/$invoiceNo": "invoice",

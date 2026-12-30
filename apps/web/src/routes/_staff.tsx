@@ -1,3 +1,4 @@
+import { isOutsideOnly } from "@rl-one/domain";
 import {
   createFileRoute,
   Outlet,
@@ -11,6 +12,7 @@ import { AppHeader, CommandMenu, type CommandMenuHandle } from "@/components/app
 import { AppSidebar } from "@/components/app/app-sidebar";
 import { useCountScreens } from "@/components/app/menu-usage";
 import { navItemFor } from "@/components/app/nav";
+import { isOutsidePage, OutsideShell } from "@/components/app/outside-shell";
 import { PageEditing } from "@/components/app/page-editing";
 import { usePwa } from "@/components/app/use-pwa";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -38,7 +40,8 @@ import { getSessionUser } from "@/server/session";
  *
  * The user comes with their access (roles, permissions, status). A pending or disabled
  * user sees only a page saying so; a screen whose nav entry needs a permission the user
- * lacks shows "no access" (the backend refuses its RPCs regardless).
+ * lacks shows "no access" (the backend refuses its RPCs regardless). Somebody from outside the
+ * company gets a shell of their own, with their one page (`OutsideShell`).
  */
 export const Route = createFileRoute("/_staff")({
   beforeLoad: ({ location }) => {
@@ -104,6 +107,15 @@ function StaffShell() {
       : required === undefined || user.permissions.includes(required);
 
   if (user.status !== "active") return <NoAccessYet user={user} onSignOut={signOut} />;
+
+  // Somebody from outside the company has the one page, with none of RL One around it.
+  if (isOutsideOnly(user.permissions)) {
+    return (
+      <OutsideShell user={user} onSignOut={signOut}>
+        {isOutsidePage(pathname) ? <Outlet /> : <NoAccess />}
+      </OutsideShell>
+    );
+  }
 
   // A machine's tablet shows its jobs and clock on the whole screen; so do a driver's phone and
   // the forklift drivers' tablets.

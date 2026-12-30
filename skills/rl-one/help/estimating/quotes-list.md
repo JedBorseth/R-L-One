@@ -144,7 +144,7 @@ Needs `estimating.edit`. What carries across, and one quote at a time:
 - The coloured dots after a quote number are its [item flags](item-flags.md): those of its quote sheet type, and its item's own.
 - Staff without `estimating.edit` and without both `costs.view` and `prices.view` (Read-only,
   Production / Planning, Purchasing) open a read-only overview of a quote instead of the
-  editor. Shop floor, Warehouse / Shipping and Outside designer don't see quotes at all.
+  editor. Shop floor and Warehouse / Shipping don't see quotes at all.
 - The dashboard's **Quotes to approve** card opens the Needs my approval tab.
 
 ## Coming from the old system

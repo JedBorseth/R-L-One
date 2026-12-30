@@ -42,6 +42,7 @@ can't see the files, and its buttons from staff who can't change them.
 | Despatch | `despatch.view` + `contacts.view` | `despatch.edit` |
 | Die or plate | `tooling.view` | `tooling.edit` |
 | Goods receipt, return to a supplier | `purchasing.view` | `purchasing.edit`; `goods.receive` may also upload |
+| Design request | `designs.view` | `designs.edit`; `designs.draw` may also upload |
 | Supplier quote request | `purchasing.view` | `purchasing.edit` or `estimating.edit` |
 | Supplier invoice | `purchasing.view` + `costs.view` | `purchasing.edit`; `invoices.issue` may also upload |
 | Customer return, trip | `despatch.view` + `contacts.view` | `despatch.edit` |
@@ -55,9 +56,10 @@ returns, trips and CRM tasks also need
 need only the area's `view`, because operators read them at the machine. The shop floor
 (`production.book`) may add a file to a job, but not rename, note or delete one, so the photo of
 a job's last-off can be taken at the machine when its stock is booked ([departures.md](departures.md#close-out-checks)).
-In the same way whoever keeps the dies and plates (`tooling.edit`, the outside designer among
-them) may add a file to an item, such as its CAD, without being able to change the item or its
-other files ([auth.md](auth.md#people-outside-the-company)).
+In the same way whoever keeps the dies and plates (`tooling.edit`) may add a file to an item, such
+as its CAD, without being able to change the item or its other files. The outside designer
+(`designs.draw`) adds drawings to a design request, and sees every file on it: they are the only
+files that leave the company this way ([auth.md](auth.md#people-outside-the-company)).
 
 ## Original quote files
 
@@ -181,7 +183,7 @@ no type for most artwork files:
 - Word, Excel, PowerPoint, CSV, text, RTF
 - saved emails: EML, MSG
 - CAD and artwork: DXF, DWG, AI, EPS, PS, SVG
-- ArtiosCAD (ARD) and CFF2 dielines
+- ArtiosCAD (ARD, ACD, A3D) and CFF2 dielines
 - ZIP
 
 Anything else is refused, in the browser before it is sent and again on the server.
