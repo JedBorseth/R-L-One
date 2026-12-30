@@ -19,9 +19,6 @@ import {
   MailIcon,
   MapPinIcon,
   PencilIcon,
-  PhoneIcon,
-  PrinterIcon,
-  SmartphoneIcon,
   UsersIcon,
 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
@@ -37,8 +34,10 @@ import {
 } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { SupplierDeliveriesPanel } from "@/components/dashboard/supplier-on-time";
+import { type Column, DataTable as PlainTable } from "@/components/data-table";
 import { DataTable, useDataTable } from "@/components/data-table/data-table";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { errorTag } from "@/components/purchasing/po-meta";
 import { buildPoRows, poColumns } from "@/components/purchasing/po-table";
 import { BoardPrices } from "@/components/suppliers/board-prices";
@@ -54,7 +53,6 @@ import {
 import { EditSupplierDialog } from "@/components/suppliers/supplier-form";
 import { SupplierMark } from "@/components/suppliers/supplier-mark";
 import { SupplierPartPrices } from "@/components/suppliers/supplier-part-prices";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
@@ -65,7 +63,6 @@ import {
   formatMoneyCompact,
   formatNumber,
   formatPlace,
-  initials,
   todayIso,
 } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
@@ -466,62 +463,14 @@ function ContactsPanel({
               description="People you deal with at this supplier show here."
             />
           ) : (
-            <ul className="divide-border/70 divide-y">
-              {contacts.map((c) => {
-                const name = contactName(c);
-                return (
-                  <li
-                    key={c.id}
-                    className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5"
-                  >
-                    <Avatar className="size-9">
-                      <AvatarFallback className="bg-brand-soft text-foreground text-xs font-semibold">
-                        {initials(`${c.forename} ${c.surname}`)}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="min-w-40 flex-1">
-                      <div className="flex items-center gap-2 text-sm font-medium">
-                        {name}
-                        {c.isMain && <StatusBadge tone="info">Main</StatusBadge>}
-                        {c.isRemittance && <StatusBadge tone="neutral">Remittances</StatusBadge>}
-                        {c.getsPurchaseOrders && (
-                          <StatusBadge tone="neutral">Purchase orders</StatusBadge>
-                        )}
-                        {c.getsQuoteRequests && (
-                          <StatusBadge tone="neutral">Quote requests</StatusBadge>
-                        )}
-                        {c.contactCode && <Code>{c.contactCode}</Code>}
-                      </div>
-                      <div className="text-muted-foreground text-xs">{c.jobTitle || "—"}</div>
-                    </div>
-                    <div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                      {c.phone && (
-                        <ContactLink href={`tel:${c.phone}`} icon={<PhoneIcon />}>
-                          {c.phone}
-                        </ContactLink>
-                      )}
-                      {c.mobile && (
-                        <ContactLink href={`tel:${c.mobile}`} icon={<SmartphoneIcon />}>
-                          {c.mobile}
-                        </ContactLink>
-                      )}
-                      {c.fax && (
-                        <span className="inline-flex items-center gap-1.5 [&_svg]:size-3.5">
-                          <PrinterIcon />
-                          <span className="tabular">{c.fax}</span>
-                        </span>
-                      )}
-                      {c.email && (
-                        <ContactLink href={`mailto:${c.email}`} icon={<MailIcon />}>
-                          {c.email}
-                        </ContactLink>
-                      )}
-                    </div>
-                    {canEdit && <SupplierContactActions contact={c} />}
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="px-5 pb-4">
+              <PlainTable
+                rows={contacts}
+                columns={contactColumns(contacts, canEdit)}
+                rowKey={(c) => c.id}
+                label="Contacts"
+              />
+            </div>
           ),
         )
         .render()}
@@ -529,22 +478,91 @@ function ContactsPanel({
   );
 }
 
+const contactColumns = (
+  contacts: ReadonlyArray<SupplierContact>,
+  canEdit: boolean,
+): ReadonlyArray<Column<SupplierContact>> => [
+  {
+    header: "Name",
+    cell: (c) => <span className="font-medium">{contactName(c)}</span>,
+    sort: contactName,
+  },
+  ...(contacts.some((c) => c.contactCode)
+    ? [
+        {
+          header: "Code",
+          priority: 3 as const,
+          cell: (c: SupplierContact) =>
+            c.contactCode ? <Code>{c.contactCode}</Code> : <OneLine />,
+          sort: (c: SupplierContact) => c.contactCode,
+        },
+      ]
+    : []),
+  {
+    header: "Job title",
+    priority: 2,
+    cell: (c) => <OneLine text={c.jobTitle} />,
+    sort: (c) => c.jobTitle,
+  },
+  {
+    header: "Used for",
+    cell: (c) => (
+      <span className="flex flex-wrap items-center gap-1">
+        {c.isMain && <StatusBadge tone="info">Main</StatusBadge>}
+        {c.isRemittance && <StatusBadge tone="neutral">Remittances</StatusBadge>}
+        {c.getsPurchaseOrders && <StatusBadge tone="neutral">Purchase orders</StatusBadge>}
+        {c.getsQuoteRequests && <StatusBadge tone="neutral">Quote requests</StatusBadge>}
+      </span>
+    ),
+  },
+  {
+    header: "Phone",
+    cell: (c) => <ContactLink kind="tel" value={c.phone} />,
+    sort: (c) => c.phone,
+  },
+  {
+    header: "Mobile",
+    priority: 1,
+    cell: (c) => <ContactLink kind="tel" value={c.mobile} />,
+    sort: (c) => c.mobile,
+  },
+  ...(contacts.some((c) => c.fax)
+    ? [
+        {
+          header: "Fax",
+          priority: 3 as const,
+          cell: (c: SupplierContact) => <OneLine text={c.fax} />,
+          sort: (c: SupplierContact) => c.fax,
+        },
+      ]
+    : []),
+  {
+    header: "Email",
+    cell: (c) => <ContactLink kind="mailto" value={c.email} />,
+    sort: (c) => c.email,
+  },
+  ...(canEdit
+    ? [
+        {
+          header: "",
+          cell: (c: SupplierContact) => <SupplierContactActions contact={c} />,
+        },
+      ]
+    : []),
+];
+
+/** A number to call or an address to write to; a dash for none. */
 function ContactLink({
-  href,
-  icon,
-  children,
+  kind,
+  value,
 }: {
-  readonly href: string;
-  readonly icon: ReactNode;
-  readonly children: ReactNode;
+  readonly kind: "tel" | "mailto";
+  readonly value: string | null | undefined;
 }) {
+  if (!value) return <OneLine />;
   return (
-    <a
-      href={href}
-      className="hover:text-foreground inline-flex items-center gap-1.5 transition-colors [&_svg]:size-3.5"
-    >
-      {icon}
-      <span className="tabular">{children}</span>
+    <a href={`${kind}:${value}`} className="tabular underline-offset-4 hover:underline">
+      {value}
     </a>
   );
 }
@@ -568,12 +586,12 @@ function AddressesPanel({
           />
         </div>
       )}
-      <AddressCards result={result} canEdit={canCall("updateSupplierAddress")} />
+      <AddressTable result={result} canEdit={canCall("updateSupplierAddress")} />
     </div>
   );
 }
 
-function AddressCards({
+function AddressTable({
   result,
   canEdit,
 }: {
@@ -581,12 +599,7 @@ function AddressCards({
   readonly canEdit: boolean;
 }) {
   return AsyncResult.builder(result)
-    .onInitial(() => (
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Skeleton className="h-32 rounded-xl" />
-        <Skeleton className="h-32 rounded-xl" />
-      </div>
-    ))
+    .onInitial(() => <Skeleton className="h-32 rounded-xl" />)
     .onFailure(() => (
       <Panel>
         <EmptyMessage icon={CircleAlertIcon} title="Couldn't load addresses" />
@@ -602,42 +615,66 @@ function AddressCards({
           />
         </Panel>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {addresses.map((a) => (
-            <section
-              key={a.id}
-              className={cn("bg-card shadow-card rounded-xl p-5", !a.active && "opacity-60")}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="bg-muted text-muted-foreground flex size-6 shrink-0 items-center justify-center rounded-md font-mono text-[11px] font-semibold">
-                    {a.number}
-                  </span>
-                  <span className="truncate text-sm font-semibold">{a.name || "Unnamed"}</span>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  {!a.active && <StatusBadge tone="neutral">Inactive</StatusBadge>}
-                  {canEdit && <SupplierAddressActions address={a} />}
-                </div>
-              </div>
-              <address className="text-muted-foreground mt-3 text-sm leading-relaxed not-italic">
-                {[...a.addressLines, ...formatPlace(a)].map((line, i) => (
-                  <div key={i}>{line}</div>
-                ))}
-              </address>
-              {a.phone && (
-                <div className="text-muted-foreground mt-3 flex items-center gap-1.5 text-sm">
-                  <PhoneIcon className="size-3.5" />
-                  <span className="tabular">{a.phone}</span>
-                </div>
-              )}
-            </section>
-          ))}
-        </div>
+        <Panel>
+          <PlainTable
+            rows={addresses}
+            columns={addressColumns(canEdit)}
+            rowKey={(a) => a.id}
+            label="Addresses"
+            rowProps={(a) => (a.active ? {} : { className: "opacity-60" })}
+          />
+        </Panel>
       ),
     )
     .render();
 }
+
+const addressText = (a: SupplierAddress) =>
+  [...a.addressLines, ...formatPlace(a)].filter(Boolean).join(", ");
+
+const addressColumns = (canEdit: boolean): ReadonlyArray<Column<SupplierAddress>> => [
+  { header: "No.", numeric: true, cell: (a) => a.number, sort: (a) => a.number },
+  {
+    header: "Name",
+    cell: (a) => (
+      <span className="font-medium">
+        <OneLine text={a.name || "Unnamed"} />
+      </span>
+    ),
+    sort: (a) => a.name,
+  },
+  {
+    header: "Address",
+    wrap: true,
+    className: fillColumn,
+    cell: (a) => <address className="not-italic">{addressText(a) || "—"}</address>,
+    sort: addressText,
+  },
+  {
+    header: "Phone",
+    priority: 1,
+    cell: (a) => <ContactLink kind="tel" value={a.phone} />,
+    sort: (a) => a.phone,
+  },
+  {
+    header: "Status",
+    cell: (a) =>
+      a.active ? (
+        <StatusBadge tone="success">Active</StatusBadge>
+      ) : (
+        <StatusBadge tone="neutral">Inactive</StatusBadge>
+      ),
+    sort: (a) => (a.active ? "Active" : "Inactive"),
+  },
+  ...(canEdit
+    ? [
+        {
+          header: "",
+          cell: (a: SupplierAddress) => <SupplierAddressActions address={a} />,
+        },
+      ]
+    : []),
+];
 
 function DetailsPanel({ supplier }: { readonly supplier: Supplier }) {
   const address = [...supplier.addressLines, ...formatPlace(supplier)];

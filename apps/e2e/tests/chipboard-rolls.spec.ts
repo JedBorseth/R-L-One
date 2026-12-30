@@ -87,9 +87,9 @@ test("orders a won partition's rolls in one action and receives them by weight",
   await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
 
   // The extra stays on the PO line as a follow-up, in tons.
-  const followUps = page.getByRole("list", { name: "Supplier follow-ups" });
+  const followUps = page.getByRole("table", { name: "Supplier follow-ups" });
   await expect(
-    followUps.getByRole("listitem").filter({ hasText: /Over-received [\d.]+ t/ }),
+    followUps.getByRole("row").filter({ hasText: /Over-received\s*[\d.]+ t/ }),
   ).toContainText("more than the 10% tolerance (whole rolls)");
 
   // The rolls are in general stock, shown in tons, MSF and linear feet.

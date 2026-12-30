@@ -33,7 +33,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatNumber, qty } from "@/lib/format";
-import { sheetSizeText } from "@/lib/units";
+import { boardSizeOf, describePartNo, sheetSizeText } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { boardDecisionKeys, processBoardDecisionAtom } from "@/rpc/board-decisions";
 import { worksOrderQuery } from "@/rpc/production";
@@ -89,9 +89,12 @@ export const useAsksToIssue = () => {
  */
 export function ProcessDecisionDialog({
   decision: d,
+  changed,
   onClose,
 }: {
   readonly decision: BoardDecision;
+  /** It was decided again since the user opened this. */
+  readonly changed: boolean;
   readonly onClose: () => void;
 }) {
   const size =
@@ -104,10 +107,21 @@ export function ProcessDecisionDialog({
         <DialogHeader>
           <DialogTitle>Process job {d.woNo}</DialogTitle>
           <DialogDescription>
-            {qty(d.sheets)} stock sheets{size ? ` of ${size}` : ""} ({d.stockPartNo})
+            {qty(d.sheets)} stock sheets
+            {boardSizeOf(d.stockPartNo) !== null && d.stockPartNo !== null
+              ? `: ${describePartNo(d.stockPartNo)}`
+              : `${size ? ` of ${size}` : ""} (${d.stockPartNo})`}
             {d.withOtherComponents ? ". The job's other components' board is ordered too." : ""}
           </DialogDescription>
         </DialogHeader>
+        {changed && (
+          <p
+            role="status"
+            className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2 text-sm"
+          >
+            This decision was just changed. Check the sheets before you go on.
+          </p>
+        )}
         {d.boardIssued > 0 ? (
           <AlreadyIssued decision={d} onClose={onClose} />
         ) : (
@@ -227,6 +241,7 @@ function IssueThenPrint({
     setBusy("issue");
     const failed = await process(d, {
       quantity,
+      wasDecidedAt: d.decidedAt,
       ...(fromPoRef !== undefined ? { fromPoRef } : {}),
       ...(standardPct !== null ? { overagePct } : {}),
     });

@@ -85,6 +85,7 @@ test("orders a stock sheet by MSF or sheets, with its price and a standard order
   // Re-ordering the size starts from its standard order.
   await row.getByRole("checkbox", { name: `Order ${label}` }).check();
   const size = page.getByTestId(`reorder-${partId}`);
+  const details = page.getByTestId(`reorder-${partId}-detail`);
   const sheets = size.getByLabel(`Sheets of ${label}`);
   const msf = size.getByLabel(`MSF of ${label}`);
   await expect(sheets).toHaveValue("187");
@@ -92,7 +93,7 @@ test("orders a stock sheet by MSF or sheets, with its price and a standard order
   await expect(size.getByRole("combobox", { name: `Supplier for ${label}` })).toContainText(
     mill.name,
   );
-  const price = size.getByTestId("sheet-price");
+  const price = details.getByTestId("sheet-price");
   await expect(price).toContainText("$90.00 / MSF");
 
   // Typed as MSF: 2 MSF is 74.5 sheets, so 75, at $100/MSF ($2.68 a sheet) = $201.25.
@@ -115,11 +116,12 @@ test("says when a supplier has no price on file for a stock sheet", async ({ pag
   await expect(row).toBeVisible({ timeout: 30_000 });
   await row.getByRole("checkbox", { name: `Order ${label}` }).check();
   const size = page.getByTestId(`reorder-${partId}`);
-  await expect(size.getByTestId("sheet-price")).toHaveText("No price on file");
-  await expect(size.getByRole("list", { name: `Notes on ${label}` })).toContainText(
+  const details = page.getByTestId(`reorder-${partId}-detail`);
+  await expect(details.getByTestId("sheet-price")).toHaveText("No price on file");
+  await expect(details.getByRole("list", { name: `Notes on ${label}` })).toContainText(
     "has no price on file for this grade",
   );
   // A price typed over it prices the line.
   await size.getByLabel(`Price per MSF for ${label}`).fill("120");
-  await expect(size.getByTestId("sheet-price")).toContainText("$120.00 / MSF");
+  await expect(details.getByTestId("sheet-price")).toContainText("$120.00 / MSF");
 });

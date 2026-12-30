@@ -4227,7 +4227,17 @@ goes on listing them after a stock decision. Decisions made before this existed 
 first component. "Use stock board" on Board to order is for the first component's line.
 Migration `20270210083845_board_decision_other_components.sql`.
 
-Not done: the stock sheets are not issued to the job by the decision, nor held on its pallets
+**Issuing while processing.** Processing a stock decision offers to issue its sheets to the job
+before the docket opens, so the docket prints the quantity issued: the sheets decided and the
+usual extra (see "Stock board is issued with an overage"), from the oldest PO first, each
+changeable. "Print docket without issuing" leaves the board to be issued later, as before. The
+issue and the processing are one transaction: an issue that is refused leaves the decision to
+process, and nothing prints. So is one from a dialog opened before the decision was changed or
+sent back: the sheets it would issue are not the ones decided now. It is not offered for board ordered from a supplier, which is not
+here yet, nor for a job with board already issued, and it needs what issuing from the job page
+needs (`production.book` or `stock.edit`), so the Order desk role prints without it.
+
+Not done: the stock sheets are not issued to the job by the decision itself, nor held on its pallets
 (they are promised to it: see "Stock sheets are promised to one job at a time"), and the order
 takes the item's grade and sheet size:
 changing either means changing the item. Who processes a stock decision is

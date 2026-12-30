@@ -126,12 +126,7 @@ test("a grade's combination prints on the item, its Board to order PO and the jo
   // Board to order raises the PO; the PO the mill gets prints the combination.
   const woNo = await jobFor(request, specNo);
   await page.goto("/board-to-order");
-  const card = page
-    .getByRole("list", { name: "Board to order" })
-    .getByRole("listitem")
-    .filter({
-      has: page.getByRole("checkbox", { name: `Order board for job ${woNo}`, exact: true }),
-    });
+  const card = page.getByTestId(`proposal-${woNo}`);
   await expect(card).toBeVisible({ timeout: 30_000 });
   await card.getByRole("checkbox", { name: `Order board for job ${woNo}`, exact: true }).click();
   await page.getByRole("button", { name: "Raise board PO" }).click();

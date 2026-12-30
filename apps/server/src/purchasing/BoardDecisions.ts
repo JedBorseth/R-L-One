@@ -732,10 +732,15 @@ export class BoardDecisions extends Context.Service<
       /** Issues a stock decision's sheets to its job, unless it is an order or has board already. */
       const issueDecided = Effect.fn("BoardDecisions.issueDecided")(function* (
         decision: BoardDecision,
-        issue: IssueDecidedBoardInput,
+        { wasDecidedAt, ...issue }: IssueDecidedBoardInput,
       ) {
         const refused = (message: string) =>
           new InvalidState({ entity: "BoardDecision", key: String(decision.id), message });
+        if (decision.decidedAt?.getTime() !== wasDecidedAt?.getTime()) {
+          return yield* refused(
+            `The board decision for job ${decision.woNo} has just been changed: check its sheets, then process it`,
+          );
+        }
         if (decision.choice !== "stock" || decision.stockPartId === null) {
           return yield* refused(
             `Can't issue board to job ${decision.woNo}: its board is being ordered from a supplier`,

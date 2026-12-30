@@ -70,7 +70,7 @@ test("shows a stock sheet below its minimum and raises the board PO for it", asy
 
   // Tick it: the re-order brings it back to its minimum, from the mill that sells the grade.
   await row.getByRole("checkbox", { name: `Order ${grade} ${size}` }).check();
-  const reorder = page.getByRole("list", { name: "Sizes to order" });
+  const reorder = page.getByRole("table", { name: "Sizes to order" });
   await expect(reorder.getByLabel(`Sheets of ${grade} ${size}`)).toHaveValue("70");
   await expect(
     reorder.getByRole("combobox", { name: `Supplier for ${grade} ${size}` }),

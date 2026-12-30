@@ -262,7 +262,7 @@ layer(TestLive)("board sourcing decisions", (it) => {
       // 175 needed and 5% more is 184: off stock, and on the docket as issued.
       const processed = yield* c.decisions.processBoardDecision({
         id: decided.id,
-        issue: { quantity: 184, overagePct: 5 },
+        issue: { quantity: 184, overagePct: 5, wasDecidedAt: decided.decidedAt },
       });
       expect(processed).toMatchObject({ issuedSheets: 184, purchaseOrder: null });
       expect(processed.decision).toMatchObject({ status: "processed", boardIssued: 184 });
@@ -277,7 +277,10 @@ layer(TestLive)("board sourcing decisions", (it) => {
 
       // Pressing it again takes no more.
       const twice = yield* c.decisions
-        .processBoardDecision({ id: decided.id, issue: { quantity: 184 } })
+        .processBoardDecision({
+          id: decided.id,
+          issue: { quantity: 184, wasDecidedAt: decided.decidedAt },
+        })
         .pipe(Effect.flip);
       expect(twice).toMatchObject({ _tag: "InvalidState" });
       expect(yield* onHand).toBe(416);
@@ -287,7 +290,7 @@ layer(TestLive)("board sourcing decisions", (it) => {
       const other = yield* decide(second, 90);
       const chosen = yield* c.decisions.processBoardDecision({
         id: other.id,
-        issue: { quantity: 90, fromPoRef: "ZZ2" },
+        issue: { quantity: 90, fromPoRef: "ZZ2", wasDecidedAt: other.decidedAt },
       });
       expect(chosen.decision.events.at(-1)?.summary).toContain(
         "90 sheets issued to the job from PO ZZ2",
@@ -305,7 +308,10 @@ layer(TestLive)("board sourcing decisions", (it) => {
         sheets: 175,
       });
       const short = yield* c.decisions
-        .processBoardDecision({ id: decided.id, issue: { quantity: 501 } })
+        .processBoardDecision({
+          id: decided.id,
+          issue: { quantity: 501, wasDecidedAt: decided.decidedAt },
+        })
         .pipe(Effect.flip);
       expect(short).toMatchObject({ _tag: "InsufficientStock", requested: 501, available: 500 });
       const [waiting] = yield* c.decisions.listBoardDecisions({ woNo: s.woNo });
@@ -314,7 +320,10 @@ layer(TestLive)("board sourcing decisions", (it) => {
 
       // Who may process but not issue board is refused the issue, and may still process.
       const notTheirs = yield* c.decisions
-        .processBoardDecision({ id: decided.id, issue: { quantity: 175 } })
+        .processBoardDecision({
+          id: decided.id,
+          issue: { quantity: 175, wasDecidedAt: decided.decidedAt },
+        })
         .pipe(asRoles(["orderdesk"]), Effect.flip);
       expect(notTheirs).toMatchObject({ _tag: "Forbidden", permission: "production.book" });
 
@@ -325,7 +334,10 @@ layer(TestLive)("board sourcing decisions", (it) => {
         quantity: 184,
       });
       const again = yield* c.decisions
-        .processBoardDecision({ id: decided.id, issue: { quantity: 184 } })
+        .processBoardDecision({
+          id: decided.id,
+          issue: { quantity: 184, wasDecidedAt: decided.decidedAt },
+        })
         .pipe(Effect.flip);
       expect(again).toMatchObject({ _tag: "InvalidState" });
       const processed = yield* c.decisions
@@ -336,19 +348,58 @@ layer(TestLive)("board sourcing decisions", (it) => {
     }),
   );
 
+  it.effect(
+    "does not issue the sheets of a decision changed or sent back since it was opened",
+    () =>
+      Effect.gen(function* () {
+        const c = yield* clients;
+        const s = yield* setup;
+        const opened = yield* c.decisions.useStockBoardForJob({
+          woNo: s.woNo,
+          stockPartId: s.stockPartId,
+          sheets: 175,
+        });
+        yield* c.production.markJobSheetPrinted({ woNo: s.woNo });
+        const changed = yield* c.decisions.decideBoardSourcing({
+          id: opened.id,
+          choice: "stock",
+          stockPartId: s.stockPartId,
+          sheets: 200,
+        });
+        expect(changed.jobSheetVoidNote).toContain("from 175 stock sheets");
+
+        const issue = (wasDecidedAt: Date | null) =>
+          c.decisions
+            .processBoardDecision({ id: opened.id, issue: { quantity: 184, wasDecidedAt } })
+            .pipe(Effect.flip);
+        const outdated = yield* issue(opened.decidedAt);
+        expect(outdated).toMatchObject({ _tag: "InvalidState" });
+        expect(outdated.message).toContain("has just been changed");
+
+        yield* c.decisions.returnBoardDecision({ id: opened.id, note: "Which flute?" });
+        expect(yield* issue(changed.decidedAt)).toMatchObject({ _tag: "InvalidState" });
+
+        const [waiting] = yield* c.decisions.listBoardDecisions({ woNo: s.woNo });
+        expect(waiting).toMatchObject({ status: "returned", boardIssued: 0 });
+      }),
+  );
+
   it.effect("does not issue board that is being ordered from a supplier", () =>
     Effect.gen(function* () {
       const c = yield* clients;
       const s = yield* setup;
       const sent = yield* c.decisions.sendForBoardDecision({ woNo: s.woNo });
-      yield* c.decisions.decideBoardSourcing({
+      const ordered = yield* c.decisions.decideBoardSourcing({
         id: sent.id,
         choice: "order",
         supplierCode: s.supplier,
         sheets: 350,
       });
       const refused = yield* c.decisions
-        .processBoardDecision({ id: sent.id, issue: { quantity: 350 } })
+        .processBoardDecision({
+          id: sent.id,
+          issue: { quantity: 350, wasDecidedAt: ordered.decidedAt },
+        })
         .pipe(Effect.flip);
       expect(refused).toMatchObject({ _tag: "InvalidState" });
       const [waiting] = yield* c.decisions.listBoardDecisions({ woNo: s.woNo });

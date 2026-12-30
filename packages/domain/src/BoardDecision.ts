@@ -366,6 +366,11 @@ export const IssueDecidedBoardInput = Schema.Struct({
   /** Sheets issued to the job. */
   quantity: Positive,
   /**
+   * The decision's `decidedAt` when the user opened it: refused if it was decided again since, on
+   * other sheets than the ones they saw.
+   */
+  wasDecidedAt: Schema.NullOr(Schema.Date),
+  /**
    * The PO lot they come from, as on the load tag (null = the PO unknown lot). Omit to take the
    * job's held sheets, then free sheets oldest PO first.
    */
@@ -446,8 +451,8 @@ export class BoardDecisionRpcs extends RpcGroup.make(
    *
    * With `issue`, a stock decision's sheets are also issued to the job, in the same save, so its
    * docket prints what was issued: when they can't be (`InsufficientStock`), nothing is saved and
-   * the decision still waits. Refused for an order decision, whose sheets are not here yet, and
-   * for a job that already has board issued. Whoever sends it may also issue board (`issueMaterial`).
+   * the decision still waits. Refused for an order decision, whose sheets are not here yet, for a
+   * decision changed since the user saw it, and for a job that already has board issued. Whoever sends it may also issue board (`issueMaterial`).
    */
   Rpc.make("processBoardDecision", {
     payload: { id: RowId, issue: Schema.optionalKey(IssueDecidedBoardInput) },

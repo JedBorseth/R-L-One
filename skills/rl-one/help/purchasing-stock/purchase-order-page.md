@@ -57,7 +57,8 @@ On **Details**:
 - **Files** (tooling POs): the CADs and artwork that go to the die maker or plate supplier with
   the PO; the printed PO lists them. See
   [Tooling to order and tooling POs](tooling-to-order.md).
-- **Goods received**: every GRN booked against the PO, with **Cancel receipt** on each.
+- **Goods received**: every GRN booked against the PO, a row each, with **Cancel receipt**. The
+  arrow at the start of a row opens the lines it booked.
 - **Summary**: value (with its charges), **Received**, **Outstanding**, **Charges**, currency (costs only; others see lines
   received and to come).
 - **Cost vs charge** (tooling POs, costs only): each line's cost next to the charge billed to

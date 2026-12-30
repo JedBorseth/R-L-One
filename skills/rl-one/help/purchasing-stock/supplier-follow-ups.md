@@ -23,14 +23,15 @@ supplier. They stay open until someone clears them.
 ## Where they show
 
 On Goods received (**Supplier follow-ups**, across all POs), on the PO's page, on each GRN, and
-as a **Follow up** flag on the PO and its line.
+as a **Follow up** flag on the PO and its line. Each is a row: what to ask for, the reason and
+quantity, the line and item, the GRN, when it was raised and any note.
 
 ## Clear one
 
 Needs `purchasing.edit`.
 
 1. Take it up with the supplier.
-2. Click **Clear** on the follow-up.
+2. Click **Clear** at the end of its row.
 3. Optionally say **How it was resolved** (for example "Credit note received, or the rest
    arrives Friday").
 4. Click **Clear follow-up**.
