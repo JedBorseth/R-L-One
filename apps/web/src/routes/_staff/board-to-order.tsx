@@ -179,7 +179,7 @@ const draftOf = (p: BoardProposal): Draft => ({
 
 function BoardToOrderPage() {
   return (
-    <Page>
+    <Page width="full">
       <ToOrderTabs current="board" />
       <PageHeader
         title="Board to order"

@@ -5,8 +5,7 @@ import { downloadPdf } from "./pdf-text.ts";
 import { newStyle } from "./print-helpers.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
-// Wide enough for every column: a laptop leaves the grade and the value out, and puts a line's price
-// and due date in its details.
+// Wide enough for a line's price and due date to be on its row: a laptop puts them in its details.
 test.use({ storageState: STAFF_STATE, viewport: { width: 2200, height: 1000 } });
 
 /**
@@ -93,6 +92,14 @@ const proposal = (page: Page, woNo: number, component?: Component) =>
     .getByRole("table", { name: "Board to order" })
     .getByTestId(`proposal-${tagOf(woNo, component)}`);
 
+/** Brings back the columns a table left out to fit; more can be left out when some come back. */
+const showEveryColumn = (page: Page) =>
+  expect(async () => {
+    const leftOut = page.getByRole("button", { name: "Show them" });
+    if ((await leftOut.count()) > 0) await leftOut.first().click({ timeout: 1000 });
+    await expect(leftOut).toHaveCount(0, { timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+
 /** Opens a job's row to its details: the hints in full, and mill scores. */
 const openDetails = async (page: Page, woNo: number) => {
   await proposal(page, woNo)
@@ -112,6 +119,7 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
   await expect(page.getByRole("heading", { name: "Board to order", level: 1 })).toBeVisible();
   const line = proposal(page, woNo);
   await expect(line).toBeVisible({ timeout: 30_000 });
+  await showEveryColumn(page);
 
   // Exactly the sheets the job needs, from the spec's mill, at its price for that area.
   await expect(page.getByTestId(`needs-${woNo}`)).toHaveText("350");
@@ -293,6 +301,7 @@ test("proposes a second component's sheet as its own line and orders it", async 
   const box = proposal(page, woNo);
   const insert = proposal(page, woNo, 2);
   await expect(insert).toBeVisible({ timeout: 30_000 });
+  await showEveryColumn(page);
   await expect(box.getByTestId(`needs-${woNo}`)).toHaveText("350");
   await expect(insert).toContainText("Component 2");
   await expect(insert.getByTestId(`needs-${woNo}-2`)).toHaveText("234");
@@ -340,6 +349,7 @@ test("proposes a laminated job's inner sleeve on its own grade", async ({ page, 
   const outer = proposal(page, woNo);
   const sleeve = proposal(page, woNo, "sleeve");
   await expect(sleeve).toBeVisible({ timeout: 30_000 });
+  await showEveryColumn(page);
   await expect(outer.getByTestId(`needs-${woNo}`)).toHaveText("350");
   await expect(outer.getByRole("combobox", { name: `Supplier for job ${woNo}` })).toContainText(
     millA.name,

@@ -168,8 +168,11 @@ test("adds trim by hand with its PO, and names board by grade and inches to move
   });
 
   // Move to trim: the board is found by its size in inches, and its part number is not shown.
-  await page.getByRole("button", { name: "Move stock board to trim" }).click();
   const move = page.getByRole("dialog", { name: "Move to trim" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Move stock board to trim" }).click({ timeout: 1000 });
+    await expect(move).toBeVisible({ timeout: 2000 });
+  }).toPass();
   await move.getByRole("combobox", { name: "Stock board" }).click();
   const search = page.getByPlaceholder("Search size or grade, e.g. 48 x 96…");
   await search.fill(`${grade.grade} 60 x 30`);
