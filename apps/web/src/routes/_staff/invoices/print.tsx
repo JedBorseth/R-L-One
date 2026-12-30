@@ -129,68 +129,48 @@ function RangePrint({
       ...(search.customer === undefined ? {} : { customerCode: search.customer as CustomerCode }),
     }),
   );
-  const form = <RangeForm search={search} />;
-  const back = <BackToInvoices invoiceNo={null} />;
-  if (AsyncResult.isFailure(result)) {
-    return (
-      <PrintShell title="Print invoices" back={back}>
-        {form}
-        <PrintNotice title="Can't print" reasons={["The invoices couldn't be loaded."]} />
-      </PrintShell>
-    );
-  }
-  if (!AsyncResult.isSuccess(result)) {
-    return (
-      <PrintShell title="Print invoices" back={back}>
-        {form}
-        <DocumentSkeleton />
-      </PrintShell>
-    );
-  }
   const numbersOrDates =
     search.fromNo !== undefined ||
     search.toNo !== undefined ||
     search.from !== undefined ||
     search.to !== undefined;
+  const found = AsyncResult.isSuccess(result) ? result.value : null;
   // Void documents are never printed in a batch.
-  const rows = result.value.filter((r) => r.status !== "void");
-  // The query asks for one more than a run takes: when it comes back full there are more
+  const rows = found?.filter((r) => r.status !== "void") ?? null;
+  const notice = AsyncResult.isFailure(result) ? (
+    <PrintNotice title="Can't print" reasons={["The invoices couldn't be loaded."]} />
+  ) : // The query asks for one more than a run takes: when it comes back full there are more
   // than were fetched, void or not, and printing what came would leave the later ones out.
-  if (result.value.length > MAX_INVOICES) {
-    return (
-      <PrintShell title="Print invoices" back={back}>
-        {form}
-        <PrintNotice
-          title="Too many to print at once"
-          reasons={[`More than ${MAX_INVOICES} documents match. Narrow it down.`]}
-        />
-      </PrintShell>
-    );
-  }
-  if (rows.length === 0) {
-    return (
-      <PrintShell title="Print invoices" back={back}>
-        {form}
-        <PrintNotice
-          title="Nothing to print"
-          reasons={[
-            search.customer === undefined
-              ? "No invoices are in this range."
-              : numbersOrDates
-                ? `No invoices for ${search.customer} are in this range.`
-                : `${search.customer} has no invoices.`,
-          ]}
-        />
-      </PrintShell>
-    );
-  }
+  found !== null && found.length > MAX_INVOICES ? (
+    <PrintNotice
+      title="Too many to print at once"
+      reasons={[`More than ${MAX_INVOICES} documents match. Narrow it down.`]}
+    />
+  ) : rows?.length === 0 ? (
+    <PrintNotice
+      title="Nothing to print"
+      reasons={[
+        search.customer === undefined
+          ? "No invoices are in this range."
+          : numbersOrDates
+            ? `No invoices for ${search.customer} are in this range.`
+            : `${search.customer} has no invoices.`,
+      ]}
+    />
+  ) : undefined;
+  // One view whatever has loaded, so the form above it is never rebuilt with what is typed in it.
   return (
     <InvoicesPrint
-      invoiceNos={rows.map((r) => r.invoiceNo)}
+      invoiceNos={notice || rows === null ? null : rows.map((r) => r.invoiceNo)}
       copy={copy}
       onCopyChange={onCopyChange}
-      title={`${rows.length} ${rows.length === 1 ? "document" : "documents"} to print`}
-      before={form}
+      title={
+        notice || rows === null
+          ? "Print invoices"
+          : `${rows.length} ${rows.length === 1 ? "document" : "documents"} to print`
+      }
+      before={<RangeForm search={search} />}
+      instead={notice}
     />
   );
 }

@@ -237,7 +237,9 @@ const tableSearchOf = <TData extends RowData>(
 
 /**
  * A URL write still waiting for the user to stop typing. Leaving the search box writes it at
- * once, so clicking a row straight after typing keeps the search for Back.
+ * once, so clicking a row straight after typing keeps the search for Back. Kept under the
+ * table's store: `useTable` hands out a new table each time the page renders, as it does when
+ * rows arrive between the typing and the click.
  */
 const pendingWrites = new WeakMap<object, () => void>();
 
@@ -285,7 +287,7 @@ function useUrlSync<TData extends RowData>(
     const page = window.location.pathname;
     const write = () => {
       clearTimeout(timer);
-      pendingWrites.delete(table);
+      pendingWrites.delete(table.store);
       if (window.location.pathname !== page) return;
       synced.current = tableKey;
       void navigate({
@@ -299,10 +301,10 @@ function useUrlSync<TData extends RowData>(
       });
     };
     const timer = setTimeout(write, typing ? 300 : 0);
-    pendingWrites.set(table, write);
+    pendingWrites.set(table.store, write);
     return () => {
       clearTimeout(timer);
-      if (pendingWrites.get(table) === write) pendingWrites.delete(table);
+      if (pendingWrites.get(table.store) === write) pendingWrites.delete(table.store);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, tableKey]);
@@ -657,7 +659,7 @@ export function DataTableToolbar<TData extends RowData>({
         <Input
           value={globalFilter}
           onChange={(e) => table.setGlobalFilter(e.target.value)}
-          onBlur={() => pendingWrites.get(table)?.()}
+          onBlur={() => pendingWrites.get(table.store)?.()}
           placeholder={searchPlaceholder}
           aria-label="Search"
           className="h-8 pl-8"

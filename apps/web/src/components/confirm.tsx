@@ -267,7 +267,10 @@ export function useDirtyGuard<OutsideEvent extends Event>(
           entered.current.set(box, box.value);
         }
       },
-      onInputCapture: (event: FormEvent<HTMLElement>) => {
+      // Not in the capture phase: React would draw `typed` before the box's own `onChange` ran,
+      // and any other render waiting then (a refetch just landed) put the box back as it was,
+      // losing what was typed.
+      onInput: (event: FormEvent<HTMLElement>) => {
         const box = event.target;
         if (!(box instanceof Element) || !isTextBox(box)) return;
         if (event.currentTarget.contains(box) && box.closest("form")) setTyped(true);

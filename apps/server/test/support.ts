@@ -150,6 +150,21 @@ export const rolledBack = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     );
   });
 
+/**
+ * `rolledBack`, seeing the database as it stood at the start and its own changes only. For
+ * comparing a count over every record before and after a change: other test files add and change
+ * theirs meanwhile. No other file takes a number (`next_number`) until it ends, as one that did
+ * would leave this unable to, so keep it short.
+ */
+export const inSnapshot = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`;
+    // Before the first read, which fixes what is seen; the lock itself does not.
+    yield* sql`LOCK TABLE number_sequences IN EXCLUSIVE MODE`;
+    return yield* effect;
+  }).pipe(rolledBack);
+
 /** Runs `effect` and counts the SQL statements it sent, from the span each one makes. */
 export const countStatements = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.suspend(() => {

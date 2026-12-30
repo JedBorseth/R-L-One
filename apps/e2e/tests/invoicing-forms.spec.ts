@@ -63,6 +63,30 @@ test("a print range reads a number with a comma, and says when it can't read one
   await expect(page).toHaveURL(new RegExp(`toNo=${second.invoiceNo}`));
 });
 
+test("a print range keeps what is typed while its invoices are still loading", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newCustomer(request);
+  await newInvoice(request, code);
+  // Holds the list of matching invoices until something has been typed.
+  let release = () => {};
+  const typed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
+    if (route.request().postData()?.includes('"listInvoices"')) await typed;
+    await route.continue();
+  });
+  await page.goto(`/invoices/print?customer=${code}`);
+  const to = page.getByLabel("To invoice no.");
+  await to.fill("12x");
+  await expect(page.getByRole("heading", { name: "Print invoices" })).toBeVisible();
+  release();
+  await expect(page.getByRole("heading", { name: "1 document to print" })).toBeVisible();
+  await expect(to).toHaveValue("12x");
+});
+
 test("a manual invoice shows the total it will be saved with", async ({ page, request }) => {
   const { code } = await newCustomer(request, { ratePct: 12 });
   const dialog = await newManualInvoice(page, code);

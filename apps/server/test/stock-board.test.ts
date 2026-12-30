@@ -23,7 +23,7 @@ import {
 import { StockBoardHandlers } from "../src/purchasing/stockBoardHandlers.ts";
 import { QueueHandlers } from "../src/queues/handlers.ts";
 import { StockHandlers, StockReportHandlers } from "../src/stock/handlers.ts";
-import { asRoles, fixtures, freeEct, rolledBack, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, freeEct, inSnapshot, rolledBack, testLayer, zz } from "./support.ts";
 
 const TestLive = testLayer(
   Layer.mergeAll(
@@ -281,7 +281,7 @@ layer(TestLive)("board stock", (it) => {
   );
 
   it.effect("counts stock board below its minimum on the purchasing queue", () =>
-    rolledBack(
+    inSnapshot(
       Effect.gen(function* () {
         const queues = yield* RpcTest.makeClient(QueueRpcs);
         const today = new Date().toISOString().slice(0, 10) as never;
