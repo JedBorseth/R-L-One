@@ -37,7 +37,11 @@ test("shows who changed a customer, and the field before and after", async ({ pa
 test("shows what was changed and removed on a Setup screen", async ({ page }) => {
   const name = testCode("H", 10);
   await page.goto("/setup/item-flags");
-  await page.getByRole("button", { name: "New flag" }).click({ timeout: 15_000 });
+  // The flags list in the browser only: once they show, React has hydrated and New flag works.
+  await expect(page.getByRole("button", { name: /^Edit / }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByRole("button", { name: "New flag" }).click();
   const add = page.getByRole("dialog", { name: "New flag" });
   await add.getByLabel("Name").fill(name);
   await add.getByRole("button", { name: "Teal" }).click();
