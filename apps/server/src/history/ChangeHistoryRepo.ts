@@ -45,6 +45,7 @@ const NUMBERED: ReadonlySet<HistoryKind> = new Set([
   "part",
   "tooling",
   "quoteRequest",
+  "designRequest",
   "supplierRequest",
   "priceIncrease",
 ]);

@@ -27,10 +27,12 @@ import {
   ValidationFailed,
 } from "@rl-one/domain";
 import {
+  boardMakeText,
   type CalcColumn,
   type CalcResult,
   chargedTooling,
   closureOfJoin,
+  combinationOfMake,
   costingInputsOf,
   customRates,
   inchesText,
@@ -95,6 +97,7 @@ import { chooseStyle, ensureStyle, readStyles } from "./conversionStyle.ts";
 import { type EngineRun, QuoteEngines } from "./QuoteEngines.ts";
 import { QuoteRepo, refusedQuantities } from "./QuoteRepo.ts";
 import { quoteChargeItems } from "./quoteChargeItems.ts";
+import { soldTheOtherWay } from "./secondPrice.ts";
 
 /** A spec holds at most this many quantity breaks. */
 const MAX_SPEC_BREAKS = 10;
@@ -458,6 +461,8 @@ export class ConvertQuote extends Context.Service<
   {
     readonly preview: (
       quoteNo: number,
+      /** At the quote's second price; omit for what its copy gives. */
+      otherPrice?: boolean,
     ) => Effect.Effect<QuoteConversionPreview, NotFound, CurrentUser>;
     readonly convert: (
       input: ConvertQuoteInput,
@@ -628,10 +633,19 @@ export class ConvertQuote extends Context.Service<
         return chooseStyle(styles, flutes, draft.style, draft.board?.flute ?? null);
       });
 
-      const preview = Effect.fn("ConvertQuote.preview")(function* (quoteNo: number) {
-        const quote = yield* quotes.get(quoteNo);
-        const ctx = yield* quotes.context(quote);
-        const quoteType = quote.quoteType as QuoteTypeId;
+      const preview = Effect.fn("ConvertQuote.preview")(function* (
+        quoteNo: number,
+        otherPrice?: boolean,
+      ) {
+        const saved = yield* quotes.get(quoteNo);
+        const ctx = yield* quotes.context(saved);
+        const quoteType = saved.quoteType as QuoteTypeId;
+        const other =
+          (otherPrice ?? saved.copy.prices === "other")
+            ? soldTheOtherWay({ ...saved, quoteType, breaks: [] }, ctx)
+            : null;
+        const quote =
+          other === null ? saved : { ...saved, inputs: other.inputs, results: other.results };
         const first = quote.breaks.find((b) => b.quantity > 0) ?? quote.breaks[0];
         const a = yield* analyse(
           quoteType,
@@ -773,7 +787,32 @@ export class ConvertQuote extends Context.Service<
               "job",
             );
           }
-          const locked = yield* quotes.lock(input.quoteNo);
+          const saved = yield* quotes.lock(input.quoteNo);
+          const wantsOther = input.otherPrice ?? saved.row.copyPrices === "other";
+          const other = wantsOther
+            ? soldTheOtherWay(
+                {
+                  quoteType: saved.row.quoteType as QuoteTypeId,
+                  inputs: saved.row.inputs,
+                  results: saved.row.results,
+                  breaks: saved.breaks,
+                },
+                yield* quotes.context(saved.row),
+              )
+            : null;
+          if (other === null && input.otherPrice === true) {
+            return yield* new ValidationFailed({
+              message: "The quote has no second price to sell",
+            });
+          }
+          const locked =
+            other === null
+              ? saved
+              : {
+                  ...saved,
+                  row: { ...saved.row, inputs: other.inputs, results: other.results },
+                  breaks: other.breaks,
+                };
           const { row } = locked;
           const key = row.reference;
           const refuse = (message: string) =>
@@ -1032,6 +1071,41 @@ export class ConvertQuote extends Context.Service<
             readonly stockBoardPartId: number | null;
           }
           const noBoard: PickedBoard = { supplierMaterialId: null, stockBoardPartId: null };
+          const quotedMsf = column?.msf ?? 0;
+          /**
+           * The linerboard combination an item needs of its own: the one typed on the quote, or
+           * what the board is made of with the liners upgraded that the quote prices per liner
+           * (docs/quoting.md, "Liner upgrades"), so the board order and the job sheet ask the mill
+           * for them. None when the item's grade has the same one already, and none of the upgrades
+           * when another board was picked for the item, or a stock sheet, which comes as it is.
+           */
+          const combinationFor = Effect.fn("ConvertQuote.combinationFor")(function* (
+            board: BoardSpec | null | undefined,
+            picked: PickedBoard,
+          ) {
+            if (!board || (picked.supplierMaterialId === null && picked.stockBoardPartId === null))
+              return undefined;
+            const matches = matcherFor(board);
+            const asQuoted = rows.some(
+              (r) => r.kind === "supplier" && r.id === picked.supplierMaterialId && matches(r),
+            );
+            const make = asQuoted ? ctx.board.resolve(board, quotedMsf).make : undefined;
+            if (board.combination === undefined && make === undefined) return undefined;
+            const [material] = yield* sql<{ combination: unknown }>`
+              SELECT m.board_combination AS combination FROM materials m
+              WHERE m.id = coalesce(
+                (SELECT sm.material_id FROM supplier_materials sm
+                 WHERE sm.id = ${picked.supplierMaterialId}),
+                (SELECT bp.material_id FROM parts bp WHERE bp.id = ${picked.stockBoardPartId}))
+            `.pipe(Effect.orDie);
+            const grades = isBoardCombination(material?.combination) ? material.combination : null;
+            const quoted =
+              board.combination ??
+              (make ? combinationOfMake(make, board.flute, grades) : undefined);
+            return quoted === undefined || (grades && sameCombination(grades, quoted))
+              ? undefined
+              : quoted;
+          });
           // A job cut from a roll: its roll grade, unless another board was picked. With no grade
           // to match, the item has none until someone picks it, as the dialog says.
           const rollGrade =
@@ -1251,28 +1325,13 @@ export class ConvertQuote extends Context.Service<
                 dieSize: draft?.dieSize,
               });
           const glueFlap16ths = kitPieces ? 0 : sixteenths(draft?.glueFlapIn ?? 0);
-          // A linerboard combination typed on the quote goes on the item when its grade
-          // doesn't already have the same one, so the grade's own still reaches its other items.
-          const quotedCombination =
-            mainBoard.supplierMaterialId === null && mainBoard.stockBoardPartId === null
-              ? undefined
-              : (draft?.board?.combination ?? undefined);
-          const gradeCombination =
-            quotedCombination === undefined
-              ? null
-              : ((yield* sql<{ combination: unknown }>`
-                  SELECT m.board_combination AS combination FROM materials m
-                  WHERE m.id = coalesce(
-                    (SELECT sm.material_id FROM supplier_materials sm
-                     WHERE sm.id = ${mainBoard.supplierMaterialId}),
-                    (SELECT bp.material_id FROM parts bp WHERE bp.id = ${mainBoard.stockBoardPartId}))
-                `.pipe(Effect.orDie))[0]?.combination ?? null);
-          const boardCombination =
-            quotedCombination === undefined ||
-            (isBoardCombination(gradeCombination) &&
-              sameCombination(gradeCombination, quotedCombination))
-              ? undefined
-              : quotedCombination;
+          const boardCombination = yield* combinationFor(draft?.board, mainBoard);
+          // An item keeps one combination of its own, its outer board's: a sleeve whose liners
+          // were upgraded is spelled out for the floor and whoever buys it.
+          const sleeve =
+            inner && innerBoard.stockBoardPartId === null
+              ? ctx.board.resolve(inner.board, quotedMsf).make
+              : undefined;
           const spec = yield* specs.create({
             customerCode: row.customerCode,
             ...(row.itemNo === null
@@ -1339,6 +1398,7 @@ export class ConvertQuote extends Context.Service<
               : {}),
             jobNotes: [
               ...(joinNote === null ? [] : [`Join: ${joinNote}`]),
+              ...(sleeve ? [`Inner sleeve board: ${boardMakeText(sleeve)}`] : []),
               ...outsideNotes(draft?.outsideWork ?? []),
               ...(unroutedLabels.length > 0 ? [unroutedNote(unroutedLabels)] : []),
             ].join("\n"),
@@ -1385,6 +1445,7 @@ export class ConvertQuote extends Context.Service<
               scores: undefined,
               dieSize: p.dieSize,
             });
+            const pieceCombination = yield* combinationFor(p.board, pieceBoards[i]!);
             const created = yield* specs.create({
               customerCode: row.customerCode,
               description: p.description,
@@ -1401,6 +1462,7 @@ export class ConvertQuote extends Context.Service<
               joint: "none",
               closure: "none",
               ...pieceBoards[i]!,
+              ...(pieceCombination === undefined ? {} : { boardCombination: pieceCombination }),
               printed: p.print !== undefined,
               printMethod: p.print ? "flexo" : null,
               colours: p.print ? itemColours(p.print.colours, p.print.inks) : [],
@@ -1478,6 +1540,10 @@ export class ConvertQuote extends Context.Service<
                   ...(row.contactId === null ? {} : { contactId: row.contactId }),
                 },
                 currency.rate ?? undefined,
+                // A pallet too is charged what the quote said, not the standard US$ price.
+                row.palletPrice === null || !isForeign(currency)
+                  ? undefined
+                  : amountIn(row.palletPrice, currency),
               )
               .pipe(
                 // Taken below the minimum above, so this cannot happen.
@@ -1557,10 +1623,10 @@ export class ConvertQuote extends Context.Service<
                 ),
             );
           // Whoever converts says which; else the quote's ticks, and what it charges for when the
-          // job is made here. A die it already has a number for is not made again.
+          // job is made here. A die's number doesn't say it exists: a new one can have its number.
           const charged = chargedTooling(quoteType, run.inputs, oneTime);
           const { newDie, newPlates } = input.newTooling ?? {
-            newDie: row.newDieNeeded || (made && charged.die && dieRef === ""),
+            newDie: row.newDieNeeded || (made && charged.die),
             newPlates: row.newPlateNeeded || (made && charged.plates),
           };
           const plateColours =

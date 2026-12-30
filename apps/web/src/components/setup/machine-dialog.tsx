@@ -652,6 +652,10 @@ function MachineFormBody({
                 {(f) => <f.NumberField label="Fixed overheads" step="any" />}
               </form.AppField>
             </div>
+            <p className="text-muted-foreground text-sm">
+              Labour is for one operator, everything included. Once a rate is entered, quotes cost
+              this machine at these rates, its operators, its set-up and its run speed.
+            </p>
           </FieldSet>
         )}
 

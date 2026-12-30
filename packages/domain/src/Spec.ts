@@ -42,11 +42,11 @@ export { SPEC_SIZE_TOLERANCE_16THS } from "./literals.ts";
  * template in one record, versioned), their samples, and per-customer price bands for parts.
  *
  * A spec is named on the wire by `specNo`, its item number (ItemNumber.ts), plus an optional `versionNo` (default: the latest
- * version). Design, price, route and charge edits apply only to the latest version while it
- * is pending or unapproved and has never been ordered. An approved or ordered version is
- * frozen: raise a new version to change it (docs/departures.md, "Spec versions
- * are frozen"). An
- * approved version with no orders can go back to unapproved to be reworked.
+ * version). Staff with `prices.edit` change any version of an item that is not archived, in
+ * place (docs/departures.md, "An item is edited in place"); without it, only the latest
+ * version while it is pending or unapproved and has never been ordered. Work already started
+ * and documents already sent keep the item as it was. An approved version with no orders can
+ * go back to unapproved to be reworked.
  */
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
@@ -424,6 +424,8 @@ const SpecVersionFields = {
   latestVersion: PositiveInt,
   customerCode: AccountCode,
   customerName: Schema.String,
+  /** What the customer is billed in. The item's own prices and costs are in CAD whatever it is. */
+  currencyCode: Code,
   archived: Schema.Boolean,
   status: SpecStatus,
   lostReasonCode: Schema.NullOr(Code),
@@ -481,6 +483,51 @@ export const SpecRevisions = Schema.Struct({
 });
 export type SpecRevisions = typeof SpecRevisions.Type;
 
+/**
+ * What a US dollar order of exactly each break's quantity is priced at today, worked out as
+ * order entry does (docs/sales.md, "Orders in US dollars").
+ */
+export const SpecUsdPrices = Schema.Struct({
+  /** The US$ selling divisor a new order takes: Canadian dollars per US dollar. */
+  rate: Schema.Number,
+  breaks: Schema.Array(
+    Schema.Struct({
+      /** The break's (`SpecQtyBreak`). */
+      seq: PositiveInt,
+      /** US dollars per piece, as `priceEach` is Canadian ones; null when nothing prices it. */
+      priceEach: Schema.NullOr(NonNegative),
+      /** The break's price / `rate`, or the customer's price list, which can come before it. */
+      from: Schema.Literals(["break", "priceList"]),
+      /** An approved increase has raised the price on file but is not in effect yet. */
+      beforeIncrease: Schema.Boolean,
+    }),
+  ),
+});
+export type SpecUsdPrices = typeof SpecUsdPrices.Type;
+
+/** What a change to the version reaches: the edit window says so before it is saved. */
+export const SpecInUse = Schema.Struct({
+  /** Ordered or made, samples aside: a change to what is made needs a reason. */
+  ordered: Schema.Boolean,
+  /** Open jobs nobody has started: they are made to the item as changed. */
+  jobsToStart: Schema.Array(Schema.Int),
+  /** Jobs under way, made to the item as it was when they started. */
+  jobsStarted: Schema.Array(Schema.Int),
+  /** Purchase orders with board still to come for `jobsToStart`. */
+  boardPoNos: Schema.Array(Schema.Int),
+});
+export type SpecInUse = typeof SpecInUse.Type;
+
+/**
+ * What changed on the version ("size", "board") since its costing and its route were last
+ * worked out or checked (`markSpecChecked`); empty when they are up to date.
+ */
+export const SpecOutdated = Schema.Struct({
+  costing: Schema.Array(Schema.String),
+  route: Schema.Array(Schema.String),
+});
+export type SpecOutdated = typeof SpecOutdated.Type;
+
 /** One spec version with its breaks, route, charges and the list of all versions. */
 export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   ...SpecVersionFields,
@@ -502,11 +549,15 @@ export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
    */
   gradeBoardCombination: Schema.NullOr(BoardCombination),
   qtyBreaks: Schema.Array(SpecQtyBreak),
+  /** Null unless the customer is billed in US dollars, and for callers without `prices.view`. */
+  usdPrices: Schema.NullOr(SpecUsdPrices),
   route: Schema.Array(SpecRouteOp),
   charges: Schema.Array(SpecCharge),
   /** What each part holds now, to send back as `seen` when saving it. */
   revisions: SpecRevisions,
   versions: Schema.Array(SpecVersionSummary),
+  inUse: SpecInUse,
+  outdated: SpecOutdated,
   /** The customer's last order of the item (any version), with the increases since. */
   lastOrder: Schema.NullOr(LastOrder),
   /**
@@ -598,12 +649,14 @@ export const SpecEventKind = Schema.Literals([
   "restored",
   "ai_reviewed",
   "renumbered",
+  "design_changed",
 ]);
 export type SpecEventKind = typeof SpecEventKind.Type;
 
 /**
  * One entry of a spec's history: copied from or to another spec, moved to another customer,
- * renumbered, archived or restored, or its AI conversion checked. Design and price changes are kept by its versions instead.
+ * renumbered, archived or restored, its AI conversion checked, or why an ordered version was
+ * changed in place (what each field was is in the item's changes).
  */
 export class SpecEvent extends Schema.Class<SpecEvent>("SpecEvent")({
   id: RowId,
@@ -881,6 +934,9 @@ const SpecRef = {
  */
 const Seen = { seen: Schema.optionalKey(Schema.String) };
 
+/** Why an ordered version is changed in place. */
+const ChangeReason = Schema.String.pipe(Schema.check(Schema.isMaxLength(500)));
+
 const SpecWriteError = Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]);
 
 /** What `searchSpecsBySize` and `pageSpecsBySize` filter by. */
@@ -971,13 +1027,39 @@ export class SpecRpcs extends RpcGroup.make(
     success: SpecDetail,
     error: SpecWriteError,
   }),
+  /**
+   * Changes a version's design. With `prices.edit`, any version of an item not archived: open
+   * jobs nobody has started follow it and their printed job sheets are void; started jobs and
+   * issued documents keep the item as it was. `reason` is needed to change what is made, or the
+   * price unit, of a version that has been ordered (`specChanges`).
+   */
   Rpc.make("updateSpecVersion", {
-    payload: Schema.Struct({ ...SpecRef, ...Seen, ...SpecDesignPatch.fields }),
+    payload: Schema.Struct({
+      ...SpecRef,
+      ...Seen,
+      reason: Schema.optionalKey(ChangeReason),
+      ...SpecDesignPatch.fields,
+    }),
     success: SpecDetail,
     error: SpecWriteError,
   }),
+  /**
+   * A new pending version, copied from the latest. `design` changes it on the way: what the
+   * edit window saves when staff choose a new version over changing an ordered one.
+   */
   Rpc.make("raiseSpecVersion", {
-    payload: { specNo: ItemNo, versionReason: Schema.NonEmptyString },
+    payload: {
+      specNo: ItemNo,
+      versionReason: Schema.NonEmptyString,
+      ...Seen,
+      design: Schema.optionalKey(SpecDesignPatch),
+    },
+    success: SpecDetail,
+    error: SpecWriteError,
+  }),
+  /** Someone checked the version's costing, or its route, against what changed: it still holds. */
+  Rpc.make("markSpecChecked", {
+    payload: { ...SpecRef, part: Schema.Literals(["costing", "route"]) },
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState]),
   }),

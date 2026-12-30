@@ -40,6 +40,7 @@ import {
   SpecSize,
   VersionList,
 } from "@/components/specs/spec-detail";
+import { SpecEditDialog } from "@/components/specs/spec-edit-dialog";
 import {
   BoardCell,
   formatDimensions,
@@ -51,6 +52,7 @@ import {
   DeleteSpecsButton,
   RestoreSpecButton,
 } from "@/components/specs/spec-housekeeping";
+import { OutdatedNotice, useCanEditDesign } from "@/components/specs/spec-in-place";
 import { specReadiness } from "@/components/specs/spec-readiness";
 import { SpecOrderButton, SpecStatusActions } from "@/components/specs/spec-status-actions";
 import { Button } from "@/components/ui/button";
@@ -484,6 +486,7 @@ function SpecQuickLook({
   const [version, setVersion] = useState<number | undefined>(undefined);
   const result = useAtomValue(specQuery(specNo, version));
   const showPrices = useAccess().can("prices.view");
+  const canEditDesign = useCanEditDesign();
 
   return AsyncResult.builder(result)
     .onInitial(() => (
@@ -538,17 +541,20 @@ function SpecQuickLook({
               spec={spec}
               checks={specReadiness(spec, { seesPrices: showPrices })}
             />
+            {canEditDesign(spec) && <SpecEditDialog spec={spec} />}
             <SpecOrderButton spec={spec} />
           </div>
         </SheetHeader>
         <div className="space-y-6 p-5">
+          <OutdatedNotice spec={spec} part="costing" />
+          <OutdatedNotice spec={spec} part="route" />
           <SpecAiConversion spec={spec} />
           <SpecSize spec={spec} />
           <SpecFacts spec={spec} summary={summary} />
           <Separator />
           <section>
             <SectionTitle>{showPrices ? "Price breaks" : "Quantity breaks"}</SectionTitle>
-            <QtyBreaks breaks={spec.qtyBreaks} priceUnitCode={spec.priceUnitCode} />
+            <QtyBreaks spec={spec} />
           </section>
           <section>
             <SectionTitle>Route</SectionTitle>

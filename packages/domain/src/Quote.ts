@@ -138,15 +138,19 @@ export const PriceGrade = Schema.Struct({
 });
 export type PriceGrade = typeof PriceGrade.Type;
 
-/** An upgrade or extra priced per MSF (or per medium) on top of the base grid. */
+/** An upgrade or extra priced per MSF (or per medium, or per liner) on top of the base grid. */
 export const PriceAdder = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
   /** What it does: 'white', 'coated', 'medium33', 'wra', 'waxMedium', 'waxLiner', 'waxOutside', 'nonskid', 'oilResist', 'extra', ... */
   on: Schema.String,
   perMSF: Schema.Number,
-  /** 'medium' multiplies by the grade's mediums (double wall has two). */
-  per: Schema.optionalKey(Schema.Literals(["msf", "medium"])),
+  /**
+   * 'medium' multiplies by the grade's mediums (double wall has two). 'liner' is an extra priced
+   * for each liner it is put on (`BoardSpec.linerUpgrades`); a label that says "per liner" reads
+   * the same.
+   */
+  per: Schema.optionalKey(Schema.Literals(["msf", "medium", "liner"])),
   wall: Schema.optionalKey(Wall),
   topMin: Schema.optionalKey(Schema.Number),
   topMax: Schema.optionalKey(Schema.Number),
@@ -399,6 +403,10 @@ export const CustomBoard = Schema.Struct({
 });
 export type CustomBoard = typeof CustomBoard.Type;
 
+/** One of a board's liners; `centre` on double wall only. */
+export const LinerSide = Schema.Literals(["outside", "centre", "inside"]);
+export type LinerSide = typeof LinerSide.Type;
+
 /** What the estimator picked: base grade + liner + upgrades, priced from the books. */
 export const BoardSpec = Schema.Struct({
   wall: Wall,
@@ -408,6 +416,11 @@ export const BoardSpec = Schema.Struct({
   upgrades: Schema.Record(Schema.String, Schema.Union([Schema.Boolean, Schema.String])),
   /** Ids of extra adders picked from the "every upgrade" list. */
   extras: Schema.optionalKey(Schema.Array(Schema.String)),
+  /**
+   * The liners each extra the supplier prices per liner goes on, by adder id. One not named here
+   * is on one liner, the side not said: every quote before this was asked.
+   */
+  linerUpgrades: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(LinerSide))),
   whiteTo: Schema.optionalKey(Schema.String),
   /** Ordered sheet size in inches, for size adders. */
   sheetW: Schema.optionalKey(Schema.Number),
@@ -626,6 +639,12 @@ export const QuotingSettingsValue = Schema.Struct({
           : undefined,
     ),
   ),
+  /**
+   * US$ a pallet on orders in US dollars, whatever the item's Canadian price comes to; an item
+   * with no pallet charge, or free pallets, keeps that. Null (the default) converts the item's
+   * price at the order's rate. Null too for staff without `prices.view`.
+   */
+  usdPalletPrice: PalletPrice,
   /** Print an "Approved by" line on the customer's copy (off: customers send a PO instead). */
   printApprovalLine: Schema.Boolean,
   /** Print "Prices are valid until ..." after the terms. */
@@ -655,6 +674,21 @@ export class FxRate extends Schema.Class<FxRate>("FxRate")({
   fetchedAt: Schema.Date,
 }) {}
 
+/** A machine as the quote types read it from Setup › Machines (docs/quoting.md, "Machine rates"). */
+export class QuotingMachine extends Schema.Class<QuotingMachine>("QuotingMachine")({
+  code: Schema.String,
+  description: Schema.String,
+  operators: Schema.Number,
+  /** Blanks (or sheets, on a machine that runs sheets) an hour. */
+  runSpeed: Schema.Number,
+  setupMinutes: Schema.Number,
+  /** $ an hour for each operator, everything included. */
+  labourRate: Schema.Number,
+  /** $ an hour for the machine. */
+  variableRate: Schema.Number,
+  fixedRate: Schema.Number,
+}) {}
+
 /**
  * Settings and every saved rate table (raw, merged over engine defaults by the engine). Staff
  * with neither `costs.view` nor the workings (`seesQuoteWorkings`) get no rate tables or
@@ -673,6 +707,8 @@ export class QuotingSetup extends Schema.Class<QuotingSetup>("QuotingSetup")({
    * board has no supplier picked is priced from them. Goes with the price books.
    */
   supplierRules: Schema.Array(BoardSupplierPreference),
+  /** Setup's active machines, which rate rows naming one read. Goes with the rate tables. */
+  machines: Schema.Array(QuotingMachine),
 }) {}
 
 /**
@@ -737,6 +773,8 @@ export const QuoteEventAction = Schema.Literals([
   "ai_reviewed",
   /** A box quote's blank size set by hand, changed or reset (the score editor). */
   "sheet_size",
+  /** Moved to another quote type (`changeQuoteType`), with what it had no place for. */
+  "type_changed",
 ]);
 export type QuoteEventAction = typeof QuoteEventAction.Type;
 
@@ -971,6 +1009,14 @@ export const pricesStayApproved = (
 export const QuotePriceUnit = Schema.Literals(["each", "per_m", "per_set"]);
 export type QuotePriceUnit = typeof QuotePriceUnit.Type;
 
+/**
+ * Which of a quote's two prices the customer's copy gives, on a quote with a second one (a
+ * partition assembled or not): both, the quote's own, or only the other. Converting starts from
+ * the same one.
+ */
+export const QuoteCopyPrices = Schema.Literals(["both", "own", "other"]);
+export type QuoteCopyPrices = typeof QuoteCopyPrices.Type;
+
 /** The joins a quote offers; the field takes any text, and a quote keeps the one it has. */
 export const QUOTE_JOINS = ["Glued", "Stitched", "Unglued"] as const;
 
@@ -1005,6 +1051,8 @@ export class QuoteCopy extends Schema.Class<QuoteCopy>("QuoteCopy")({
   hiddenQuantities: Schema.Array(NonNegative),
   /** Print the delivered price beside the price (when the quote prices freight). */
   showDelivered: Schema.Boolean,
+  /** Which prices it gives, on a quote with a second one. */
+  prices: QuoteCopyPrices,
   /** A note to the customer, at the top of the copy. */
   note: Schema.String,
   /** Attention; blank = the quote's contact. Empty for staff without `contacts.view`. */
@@ -1037,6 +1085,7 @@ export const QuoteCopyPatch = Schema.Struct({
   shipToAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   hiddenQuantities: Schema.optionalKey(Schema.Array(NonNegative)),
   showDelivered: Schema.optionalKey(Schema.Boolean),
+  prices: Schema.optionalKey(QuoteCopyPrices),
   note: Schema.optionalKey(Schema.String),
   attention: Schema.optionalKey(Schema.String),
   specialInstructions: Schema.optionalKey(Schema.String),
@@ -1460,6 +1509,46 @@ export class QuoteListSummary extends Schema.Class<QuoteListSummary>("QuoteListS
   aiUnreviewedCount: NonNegativeInt,
 }) {}
 
+/** The quote types a Custom quote can be moved to (docs/quoting.md, "Changing a quote's type"). */
+export const QuoteMoveType = Schema.Literals(["tray", "diecut", "slotted", "pad"]);
+export type QuoteMoveType = typeof QuoteMoveType.Type;
+
+/** The most quotes one preview takes: a page of the list. */
+export const MAX_QUOTE_TYPE_CHANGES = 100;
+
+/** A break of a quote before and after its type changes. */
+export class QuoteTypeChangeBreak extends Schema.Class<QuoteTypeChangeBreak>(
+  "QuoteTypeChangeBreak",
+)({
+  quantity: NonNegative,
+  /** Null for staff without `prices.view`, as is the new one. */
+  unitPrice: Schema.NullOr(Schema.Number),
+  newUnitPrice: Schema.NullOr(Schema.Number),
+  /** Typed by a person: it stays as it is. */
+  typed: Schema.Boolean,
+}) {}
+
+/** What moving a quote to another type does, before anyone agrees to it. */
+export class QuoteTypeChange extends Schema.Class<QuoteTypeChange>("QuoteTypeChange")({
+  quoteNo: QuoteNo,
+  reference: Schema.String,
+  title: Schema.String,
+  quoteType: QuoteTypeId,
+  /** Its own words for what it is, on a Custom quote: "Tray". */
+  style: Schema.String,
+  /** The type asked for, else the one its style says; null when a person has to pick. */
+  to: Schema.NullOr(QuoteMoveType),
+  /** Why it cannot be moved; null when it can. */
+  blocked: Schema.NullOr(Schema.String),
+  /** What the new type has no place for, each named. */
+  lost: Schema.Array(Schema.String),
+  /** What to look at after: figures the quote never had, and what stands in for them. */
+  check: Schema.Array(Schema.String),
+  breaks: Schema.Array(QuoteTypeChangeBreak),
+  /** The approval it has goes, as after any change to what is priced. */
+  clearsApproval: Schema.Boolean,
+}) {}
+
 export const CreateQuoteInput = Schema.Struct({
   quoteType: QuoteTypeId,
   customerCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
@@ -1487,6 +1576,8 @@ export const SaveQuoteInput = Schema.Struct({
   quoteDate: Schema.optionalKey(IsoDate),
   validDays: Schema.optionalKey(PositiveInt),
   inputs: Schema.optionalKey(Json),
+  /** The type `inputs` are for: refused when the quote has been moved to another since. */
+  quoteType: Schema.optionalKey(QuoteTypeId),
   priceOverrides: Schema.optionalKey(Schema.Record(Schema.String, NonNegative)),
   /** The quote's own US$ buying rate (CA$ per US$); its board is costed at it. */
   fxUSDCAD: Schema.optionalKey(Positive),
@@ -1537,6 +1628,11 @@ export const ConvertQuoteInput = Schema.Struct({
   supplierMaterialId: Schema.optionalKey(RowId),
   stockBoardPartId: Schema.optionalKey(RowId),
   /**
+   * Sell the quote's second price (a partition shipped the other way): the item, its price breaks
+   * and the order are that one. Omit for what the customer's copy gives (`QuoteCopy.prices`).
+   */
+  otherPrice: Schema.optionalKey(Schema.Boolean),
+  /**
    * The RL One style; omit for the quote's own (`previewQuoteConversion`'s `suggestedStyle`,
    * added to Styles when RL One does not have it in the quote's flute), null for none.
    */
@@ -1559,7 +1655,7 @@ export const ConvertQuoteInput = Schema.Struct({
   dieRef: Schema.optionalKey(Schema.String),
   /**
    * New die or plates to put on Tooling to order. Omit for the quote's ticks, and for what it
-   * charges when the job is made here and names no existing die.
+   * charges when the job is made here, whether or not the die has a number.
    */
   newTooling: Schema.optionalKey(
     Schema.Struct({ newDie: Schema.Boolean, newPlates: Schema.Boolean }),
@@ -2360,6 +2456,29 @@ export class QuoteRpcs extends RpcGroup.make(
     success: Quote,
     error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
   }),
+  /**
+   * What `changeQuoteType` would do to each quote, in the order asked: what does not carry
+   * across, what to check, and each break's price before and after. Quotes not on file are left
+   * out. Without `to`, each goes where its own style says.
+   */
+  Rpc.make("previewQuoteTypeChange", {
+    payload: {
+      quoteNos: Schema.Array(QuoteNo).pipe(
+        Schema.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_QUOTE_TYPE_CHANGES)),
+      ),
+      to: Schema.optionalKey(QuoteMoveType),
+    },
+    success: Schema.Array(QuoteTypeChange),
+  }),
+  /**
+   * Moves a draft Custom quote to the type it really is. The quote stays the same record; typed
+   * prices and quantities do not move, and History names what did not carry across.
+   */
+  Rpc.make("changeQuoteType", {
+    payload: { ...QuoteRef, to: QuoteMoveType },
+    success: Quote,
+    error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
+  }),
   Rpc.make("duplicateQuote", {
     payload: {
       ...QuoteRef,
@@ -2534,7 +2653,11 @@ export class QuoteRpcs extends RpcGroup.make(
    * the convert dialog has to ask for.
    */
   Rpc.make("previewQuoteConversion", {
-    payload: { quoteNo: QuoteNo },
+    payload: {
+      quoteNo: QuoteNo,
+      /** At the quote's second price, as `convertQuote` takes it. */
+      otherPrice: Schema.optionalKey(Schema.Boolean),
+    },
     success: QuoteConversionPreview,
     error: NotFound,
   }),

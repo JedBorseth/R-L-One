@@ -52,7 +52,7 @@ layer(TestLive)("Record tabs", (it) => {
       yield* addFile("spec_id", specId);
       yield* sql`INSERT INTO spec_documents ${sql.insert({ spec_id: specId, reference: "ZZ art" })}`;
       const counts = yield* tabs.countRecordTabs({ kind: "spec", key: specNo });
-      expect(counts).toEqual({ documents: 2, comments: 0 });
+      expect(counts).toMatchObject({ documents: 2, comments: 0 });
 
       // An original quote file counts only for staff who may see it.
       yield* sql`
@@ -72,6 +72,64 @@ layer(TestLive)("Record tabs", (it) => {
       expect(yield* documents(["estimating"])).toBe(3);
       expect(yield* documents(["shopfloor"])).toBe(2);
     }),
+  );
+
+  it.effect("counts an item's order lines, jobs and samples over its versions", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const tabs = yield* RpcTest.makeClient(RecordTabsRpcs);
+      const customerCode = yield* fixtures.customer(zz("TE"));
+      const { specId, specVersionId, specNo } = yield* fixtures.spec(customerCode);
+      const other = yield* fixtures.spec(customerCode);
+      const item = (key: string) =>
+        tabs.countRecordTabs({ kind: "spec", key }).pipe(Effect.map((counts) => counts.item));
+      expect(yield* item(specNo)).toEqual({ orderLines: 0, jobs: 0, samples: 0 });
+
+      const [second] = yield* sql<{ id: number }>`
+        INSERT INTO spec_versions ${sql.insert({ spec_id: specId, version_no: 2, status: "pending" })}
+        RETURNING id`;
+      const orderNo = 89_999_998;
+      yield* sql`
+        INSERT INTO sales_orders ${sql.insert({ order_no: orderNo, customer_code: customerCode })}`;
+      for (const [i, versionId] of [specVersionId, second!.id].entries()) {
+        const partId = yield* fixtures.finishedPart(versionId, customerCode);
+        yield* sql`
+          INSERT INTO sales_order_lines ${sql.insert({
+            order_no: orderNo,
+            line_no: i + 1,
+            part_id: partId,
+            order_type: "sales_and_works",
+            quantity: 500,
+            price: 1.5,
+            due_on: "2034-07-15",
+          })}`;
+        yield* sql`
+          INSERT INTO works_orders ${sql.insert({
+            wo_no: 89_999_990 + i,
+            part_id: partId,
+            quantity: 500,
+            due_on: "2034-07-15",
+          })}`;
+      }
+      yield* sql`
+        INSERT INTO spec_samples ${sql.insert({
+          spec_id: specId,
+          sample_no: 1,
+          version_no: 1,
+          requested_on: "2034-07-01",
+          quantity: 1,
+        })}`;
+      expect(yield* item(specNo.toLowerCase())).toEqual({ orderLines: 2, jobs: 2, samples: 1 });
+      expect(yield* item(other.specNo)).toEqual({ orderLines: 0, jobs: 0, samples: 0 });
+      // Staff who may not open the lists get no counts, and an outside designer nothing at all.
+      expect(yield* item(specNo).pipe(asRoles(["driver"]))).toEqual({
+        orderLines: null,
+        jobs: null,
+        samples: null,
+      });
+      const refused = yield* item(specNo).pipe(asRoles(["designer"]), Effect.flip);
+      expect(refused).toMatchObject({ _tag: "Forbidden" });
+    }).pipe(rolledBack),
   );
 
   it.effect("counts nothing for a record that isn't there, and finds one by a padded key", () =>

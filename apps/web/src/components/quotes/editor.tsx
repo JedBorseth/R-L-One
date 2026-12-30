@@ -30,6 +30,7 @@ import {
   PrinterIcon,
   SaveIcon,
   SendIcon,
+  ShapesIcon,
   Trash2Icon,
   TruckIcon,
   UndoIcon,
@@ -94,6 +95,7 @@ import {
 } from "./approval-bar";
 import { useQuoteApprovers } from "./approvers";
 import { BoardCompareOff } from "./board-picker";
+import { ChangeQuoteTypeDialog } from "./change-type-dialog";
 import { ConvertQuoteDialog } from "./convert-dialog";
 import { CustomerCopyFields } from "./copy-fields";
 import { ApprovalBadge, approvalBesideStatus, isExpired } from "./editor/badges";
@@ -128,6 +130,7 @@ import { Alternatives, NearBreaks, Warnings } from "./editor/result-panels";
 import { SameSizeItems } from "./editor/same-size-items";
 import { TargetHourlyField } from "./editor/target-hourly";
 import { QuoteVersions, SentLog } from "./editor/versions";
+import { ZoneFreightFields } from "./editor/zone-freight-fields";
 import { QField, QuoteForm } from "./fields";
 import { LostQuoteDialog } from "./lost-dialog";
 import { NotesEditor } from "./notes-editor";
@@ -199,7 +202,16 @@ export function QuoteEditor({
   const [conflict, setConflict] = useState<Quote | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [dialog, setDialog] = useState<
-    "won" | "lost" | "convert" | "delete" | "send" | "requote" | "submit" | "takeBack" | null
+    | "won"
+    | "lost"
+    | "convert"
+    | "delete"
+    | "send"
+    | "requote"
+    | "submit"
+    | "type"
+    | "takeBack"
+    | null
   >(() => {
     if (opens === "requote") {
       return access.canCall("requoteQuote") && quote.status !== "draft" && !quote.replacedBy
@@ -357,6 +369,8 @@ export function QuoteEditor({
         payload: {
           quoteNo,
           ...changes,
+          // The inputs are this type's: someone else may have moved the quote to another since.
+          ...(changes.inputs === undefined ? {} : { quoteType: savedRef.current.quoteType }),
           ...(hiddenQuantities === null ? {} : { copy: { ...changes.copy, hiddenQuantities } }),
         },
         reactivityKeys: quoteKeys(quoteNo),
@@ -410,7 +424,7 @@ export function QuoteEditor({
 
   const [requoteWithIncrease, setRequoteWithIncrease] = useState(false);
   const openDialog = async (
-    which: "won" | "lost" | "convert" | "send" | "requote" | "submit" | "takeBack",
+    which: "won" | "lost" | "convert" | "send" | "requote" | "submit" | "type" | "takeBack",
     withIncrease = false,
   ) => {
     setRequoteWithIncrease(withIncrease);
@@ -586,7 +600,21 @@ export function QuoteEditor({
             says: run.inputs.piecesPerPallet
               ? `${formatInteger(run.inputs.piecesPerPallet)} a pallet`
               : undefined,
-            content: <Shipping {...form} />,
+            content: (
+              <>
+                <Shipping {...form} />
+                {seePrices && (
+                  <ZoneFreightFields
+                    inputs={draft.inputs}
+                    onChange={setInputs}
+                    result={run.result}
+                    customerCode={draft.header.customerCode}
+                    shipToAddressId={draft.copy.shipToAddressId}
+                    readOnly={readOnly}
+                  />
+                )}
+              </>
+            ),
           },
         ]
       : []),
@@ -639,6 +667,7 @@ export function QuoteEditor({
           hasFreight={run.result.columns.some(
             (c) => typeof c.values.freightPc === "number" && c.values.freightPc > 0,
           )}
+          twoPrices={run.result.otherPrice ?? null}
           printedDefault={printedText(run.description)}
           approvalLine={ctx.settings.printApprovalLine}
           ordering={draft.ordering}
@@ -968,6 +997,7 @@ export function QuoteEditor({
               onSubmit={maySubmitAnyway ? () => void openDialog("submit") : undefined}
               onPrint={print}
               onDuplicate={duplicate}
+              onChangeType={() => openDialog("type")}
               ownRates={ownRates}
               onDelete={() => setDialog("delete")}
             />
@@ -1266,6 +1296,12 @@ export function QuoteEditor({
         onChanged={accept}
         onRequoted={(q) => void onRequoted(q)}
       />
+      <ChangeQuoteTypeDialog
+        quotes={[saved]}
+        open={dialog === "type"}
+        onOpenChange={(o) => setDialog(o ? "type" : null)}
+        onDone={(q) => q && accept(q)}
+      />
       <Dialog open={dialog === "delete"} onOpenChange={(o) => setDialog(o ? "delete" : null)}>
         <DialogContent>
           <DialogHeader>
@@ -1314,6 +1350,7 @@ function EditorActions({
   onSubmit,
   onPrint,
   onDuplicate,
+  onChangeType,
   ownRates,
   onDelete,
 }: {
@@ -1338,6 +1375,8 @@ function EditorActions({
    * the quote request named.
    */
   readonly onDuplicate: (keepRates: boolean, requestNo?: number) => void;
+  /** Moves a Custom quote to the type it really is. */
+  readonly onChangeType: () => void;
   /** The saved quote's exchange rates when they are not Setup's; null when they are. */
   readonly ownRates: QuoteRates | null;
   readonly onDelete: () => void;
@@ -1356,6 +1395,9 @@ function EditorActions({
     quote.specNo === null;
   const canDuplicate = access.canCall("duplicateQuote");
   const canAsk = access.canCall("createSupplierRequest");
+  // Only a Custom quote can be another type's work written the long way.
+  const canChangeType =
+    access.canCall("changeQuoteType") && s === "draft" && quote.quoteType === "custom";
   const canPrint = access.can("prices.view");
   const working = busy !== null;
   return (
@@ -1420,7 +1462,12 @@ function EditorActions({
           Print
         </ActionButton>
       )}
-      {(canDuplicate || canAsk || onSubmit || (canSend && s === "sent") || canDelete) && (
+      {(canDuplicate ||
+        canChangeType ||
+        canAsk ||
+        onSubmit ||
+        (canSend && s === "sent") ||
+        canDelete) && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="icon-sm" aria-label="More actions" disabled={working}>
@@ -1448,6 +1495,12 @@ function EditorActions({
                 Duplicate at this quote's exchange rates
               </DropdownMenuItem>
             )}
+            {canChangeType && (
+              <DropdownMenuItem disabled={locked} onSelect={onChangeType}>
+                <ShapesIcon />
+                Change quote type
+              </DropdownMenuItem>
+            )}
             {canSend && s === "sent" && (
               <DropdownMenuItem onSelect={onSend}>
                 <SendIcon />
@@ -1470,7 +1523,7 @@ function EditorActions({
             )}
             {canDelete && (
               <>
-                {(canDuplicate || canAsk || onSubmit) && <DropdownMenuSeparator />}
+                {(canDuplicate || canChangeType || canAsk || onSubmit) && <DropdownMenuSeparator />}
                 <DropdownMenuItem variant="destructive" disabled={locked} onSelect={onDelete}>
                   <Trash2Icon />
                   Delete draft

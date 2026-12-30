@@ -539,7 +539,7 @@ export const boardUpgradeTable = (
 ): BoardUpgradeTable => {
   const quote = normalizeBoardSpec(spec);
   const at = Math.max(0, num(msf));
-  const { whiteTo: _whiteTo, ...rest } = quote;
+  const { whiteTo: _whiteTo, linerUpgrades: _linerUpgrades, ...rest } = quote;
   const plain: BoardSpec = { ...rest, liner: "kraft", upgrades: {}, extras: [], supplier: "auto" };
 
   const ranked = pricer.compare(plain, at);

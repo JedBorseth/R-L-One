@@ -115,7 +115,7 @@ export const readJobCheckFacts = (sql: SqlClient.SqlClient, woNo: number) =>
         (v.spec_id IS NOT NULL AND NOT EXISTS (
            SELECT 1 FROM works_orders ow
            JOIN parts op ON op.id = ow.part_id
-           JOIN spec_versions ov ON ov.id = op.spec_version_id
+           JOIN LATERAL job_design(op.spec_version_id, ow.kept_design) ov ON true
            WHERE ov.spec_id = v.spec_id AND ow.wo_no <> w.wo_no AND ow.status <> 'cancelled'
              AND ow.created_at < w.created_at)) AS "newItem",
         EXISTS (SELECT 1 FROM attachments a
@@ -182,7 +182,7 @@ export const readJobCheckFacts = (sql: SqlClient.SqlClient, woNo: number) =>
           WHERE ip.kind = 'board' AND t.sheets > 0), '[]'::json) AS boards
       FROM works_orders w
       JOIN parts p ON p.id = w.part_id
-      LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+      LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
       LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
       WHERE w.wo_no = ${woNo}
     `.pipe(Effect.flatMap(decodeFacts));

@@ -157,6 +157,36 @@ export const optionLabel = (option: LinePriceOption) => {
   return option.fromQuantity > 0 ? `${list}, from ${formatInteger(option.fromQuantity)}` : list;
 };
 
+/**
+ * What to say beside a line's price while it is the one proposed and not one quoted for the
+ * quantity: `check` when nobody quoted that few, or when there is no price at all. Null once a
+ * price is typed or picked.
+ */
+export const priceNote = (
+  line: LineDraft,
+  preview: OrderLinePreview,
+): { readonly text: string; readonly check: boolean } | null => {
+  if (preview.price === null) {
+    return { text: "This item has no price on file: type one", check: true };
+  }
+  const { proposed, orderQuantity, quantity } = preview;
+  if (line.priceText !== null || proposed === null) return null;
+  const { source, fromQuantity, deliverTo } = proposed;
+  const from = formatInteger(fromQuantity);
+  if (fromQuantity > orderQuantity) {
+    return {
+      text:
+        source === "break"
+          ? `Below the first break of ${from}: check the price`
+          : `Below ${from}, where ${deliverTo ? `the ${deliverTo.name}` : "the customer's"} price list starts: check the price`,
+      check: true,
+    };
+  }
+  return source === "break" && fromQuantity !== orderQuantity && fromQuantity !== quantity
+    ? { text: `The price for ${from}, the break below`, check: false }
+    : null;
+};
+
 /** How many of a line's item the other lines being entered take: together they set its break. */
 export const quantityOnOthers = (line: LineDraft, lines: ReadonlyArray<LineDraft>) =>
   lines.reduce(
@@ -182,7 +212,7 @@ export function lineProblem(line: LineDraft, preview: OrderLinePreview | null): 
   if (!isDate(line.dueOn)) return "Pick a due date";
   if (line.priceText !== null && parsePrice(line.priceText) === null) return "Enter a price";
   if (preview === null) return "The price could not be checked";
-  if (preview.price === null) return "Enter a price: none is on file for this quantity";
+  if (preview.price === null) return "Enter a price: the item has none on file";
   if (rollBackOf(line, preview) && line.rollBack?.reason.trim() === "") {
     return "Say why the price increase is rolled back";
   }

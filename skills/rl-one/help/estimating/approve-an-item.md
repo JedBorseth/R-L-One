@@ -59,8 +59,9 @@ and can be **Revive as pending** later. The first order makes an item **Live**.
 
 ## Good to know
 
-- Once approved, the item's design, prices, route and charges are frozen; change them with a
-  [new version](change-an-approved-item.md).
+- Once approved, the item's design, prices and charges change only by staff with `prices.edit`
+  (Order desk, Quoting, Manager, Admin), or on a new version
+  ([Change an approved item](change-an-approved-item.md)).
 - Converting a quote with an order approves the item for you.
 
 ## Coming from the old system

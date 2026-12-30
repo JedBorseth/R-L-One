@@ -45,7 +45,7 @@ sheets** tab of Purchasing → [To order](to-order.md), with the To order tabs a
 ## Re-order
 
 1. Tick the sizes to order, or **Tick all N due a re-order**.
-2. In the **Re-order** panel each size gets a proposal: its **standard order** (sheets and
+2. In the **Re-order** panel each size gets a row with a proposal: its **standard order** (sheets and
    supplier) when it has one; else the sheets that bring it back up to the higher of its
    minimum and re-order level (a size that isn't due starts at what its usage suggests), from
    the grade's [preferred supplier](../estimating/board-grades.md), else the supplier it was last
@@ -53,13 +53,13 @@ sheets** tab of Purchasing → [To order](to-order.md), with the To order tabs a
 3. Type the quantity as **Sheets** or as **MSF** (thousand square feet): whichever you type, the
    other follows. MSF = sheets × width × length (in) ÷ 144 ÷ 1,000. MSF rounds up to whole
    sheets, or to whole bundles when the size has **Sheets per bundle**.
-4. The price shows on the right: the supplier's **$ / MSF** for that quantity and the
+4. The price shows under the row: the supplier's **$ / MSF** for that quantity and the
    **$ / sheet**, with the line total under them. It comes from the supplier's own board prices
    for the grade; a supplier with none is priced from the price book linked to it on
    **Setup › Board prices** (the same lists quotes use), and the line says "From price book …".
    **No price on file** means neither has a price: type the **$ / MSF**, or link the supplier's
    price book (see [Board price books](../estimating/board-price-books.md)).
-5. Under each size:
+5. Under each size (the arrow at the start of its row folds this away):
    - A summary: **On hand**, **Held for jobs**, **On order**, **Use / week** (the 4, 13 and 52
      week averages after it), **Weeks of cover**, **Lead time** with the weeks to order and the
      most to hold, **Last price**, **Price tier** (for example "1 of 3 · $100.00 / MSF") and
@@ -84,7 +84,7 @@ sheets** tab of Purchasing → [To order](to-order.md), with the To order tabs a
 
 ## Re-order settings for a size
 
-Click the gear at the end of a size's row, or **Settings** under a ticked size:
+Click the gear at the end of a size's row, or the settings button on its row under **Re-order**:
 
 - **Minimum** and **Re-order level** (sheets). "From usage" shows the levels its use suggests,
   and **Use these** fills them in: the minimum covers the supplier's lead time plus a week; the

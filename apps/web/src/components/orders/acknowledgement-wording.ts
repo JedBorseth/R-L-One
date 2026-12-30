@@ -15,19 +15,26 @@ export const chargeNote = (c: SalesOrderCharge) =>
   c.recurring ? "Billed with each shipment" : "One-time, billed on the first invoice";
 
 /**
- * The pallets of each line that charges for them: an estimate, since the final count is what
- * ships. With no quantity per pallet on the item only the price is known.
+ * The pallets of each line that charges for them, each listed straight under its line
+ * (`palletsUnder`): an estimate, since the final count is what ships. With no quantity per pallet
+ * on the item only the price is known.
  */
 export const palletRows = (ack: OrderAcknowledgement) =>
   palletLines(isCancelled(ack) ? [] : ack.lines).map(({ line, estimate }) => ({
     lineNo: line.lineNo,
-    title: `Pallets for line ${line.lineNo}${estimate.total === null ? "" : " (estimate)"}`,
+    title: estimate.total === null ? "Pallets" : "Pallets (estimate)",
     note:
       estimate.total === null
         ? "Charged per pallet. The final pallet count is billed on the invoice."
         : "Estimate: the final pallet count is billed on the invoice.",
     ...estimate,
   }));
+
+/** Of `palletRows`, those to list under a line. */
+export const palletsUnder = (
+  pallets: ReturnType<typeof palletRows>,
+  line: OrderAcknowledgement["lines"][number],
+) => pallets.filter((p) => p.lineNo === line.lineNo);
 
 /** What the total leaves out; null when nothing. */
 export const notInTotal = (recurring: boolean, pallets: boolean): string | null =>
@@ -176,6 +183,14 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
           p.amount,
         ),
         ...lineDetails(ack, l).map((detail) => `  ${detail}`),
+        ...palletsUnder(pallets, l).flatMap((row) =>
+          textRow(
+            row.title,
+            row.pallets === null ? "" : qty(row.pallets),
+            `${amount(row.price)} a pallet`,
+            row.total === null ? "" : amount(row.total),
+          ),
+        ),
       ];
     }),
     ...chargeRows(ack).flatMap((c) =>
@@ -184,14 +199,6 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
         "1",
         amount(c.value),
         amount(c.value),
-      ),
-    ),
-    ...pallets.flatMap((p) =>
-      textRow(
-        p.title,
-        p.pallets === null ? "" : qty(p.pallets),
-        `${amount(p.price)} a pallet`,
-        p.total === null ? "" : amount(p.total),
       ),
     ),
   ];

@@ -80,10 +80,22 @@ async function twoJobsOnOneGrade(
     if (woNo === null) throw new Error("the order line raised no works order");
     return woNo;
   };
-  return { mill, stockPartNo, stockPartId: stock.id, stockJob: await job(), orderJob: await job() };
+  return {
+    mill,
+    stockPartNo,
+    stockSheet: `ZZ ${code} C · 48 × 96 in`,
+    stockPartId: stock.id,
+    stockJob: await job(),
+    orderJob: await job(),
+  };
 }
 
-const decisionCard = (page: Page, woNo: number) =>
+/** A job's row on Board decisions. */
+const decisionRow = (page: Page, woNo: number) =>
+  page.getByRole("row", { name: `Board decision for job ${woNo}` });
+
+/** The decision on the job's own page. */
+const decisionOnJob = (page: Page, woNo: number) =>
   page.getByRole("article", { name: `Board decision for job ${woNo}` });
 
 test("sends jobs for a board decision, decides stock and order, and processes both", async ({
@@ -91,7 +103,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   request,
 }) => {
   test.setTimeout(120_000);
-  const { mill, stockPartNo, stockJob, orderJob } = await twoJobsOnOneGrade(request);
+  const { mill, stockPartNo, stockSheet, stockJob, orderJob } = await twoJobsOnOneGrade(request);
   await stubPrint(page);
 
   // The office sends the first job from its page, the second through the API.
@@ -104,7 +116,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   await send.getByLabel("Note for the decider (optional)").fill("Customer wants it Friday");
   await send.getByRole("button", { name: "Send for decision" }).click();
   await expect(send).toBeHidden();
-  const onJob = decisionCard(page, stockJob);
+  const onJob = decisionOnJob(page, stockJob);
   await expect(onJob).toContainText("Waiting for a decision", { timeout: 30_000 });
   await expect(onJob).toContainText("Customer wants it Friday");
   await expect(page.getByRole("button", { name: "Send for board decision" })).toHaveCount(0);
@@ -113,7 +125,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   // The decider: stock sheets for the first job.
   await page.goto("/board-decisions?view=decide");
   await expect(page.getByRole("heading", { name: "Board decisions", level: 1 })).toBeVisible();
-  const first = decisionCard(page, stockJob);
+  const first = decisionRow(page, stockJob);
   await expect(first).toBeVisible({ timeout: 30_000 });
   await first.getByRole("button", { name: "Decide" }).click();
   let decide = page.getByRole("dialog", { name: `Board for job ${stockJob}` });
@@ -126,14 +138,14 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   await expect(row).not.toContainText("Not the item's board");
   await expect(decide).toContainText("% used is the area of the blanks cut from one sheet");
   await expect(decide.getByTestId("chosen-stock-sheet")).toHaveText(
-    `${stockPartNo}: 4 up, 73.1% of the sheet used, 175 sheets`,
+    `${stockSheet}: 4 up, 73.1% of the sheet used, 175 sheets`,
   );
   await expect(decide.getByLabel("Sheets to use")).toHaveValue("175");
   await decide.getByRole("button", { name: "Use stock sheets" }).click();
   await expect(decide).toBeHidden();
 
   // An order for the second, from the mill, with a few sheets over.
-  const second = decisionCard(page, orderJob);
+  const second = decisionRow(page, orderJob);
   await second.getByRole("button", { name: "Decide" }).click();
   decide = page.getByRole("dialog", { name: `Board for job ${orderJob}` });
   await expect(decide.getByRole("radio", { name: "Order board" })).toBeChecked();
@@ -146,7 +158,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
 
   // The office processes both: the order raises the board PO.
   await page.goto("/board-decisions?view=process");
-  const ordered = decisionCard(page, orderJob);
+  const ordered = decisionRow(page, orderJob);
   await expect(ordered.getByTestId(`decision-${orderJob}`)).toContainText(
     `Order 360 sheets of 37.625 × 46 in, 2 up, from ${mill.name}`,
     { timeout: 30_000 },
@@ -159,11 +171,13 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   await expect(ordered).toHaveCount(0);
 
   // The stock decision prints the job sheet with the stock sheet on it.
-  const fromStock = decisionCard(page, stockJob);
+  const fromStock = decisionRow(page, stockJob);
   await expect(fromStock.getByTestId(`decision-${stockJob}`)).toContainText(
     `Stock sheets: 175 of 48 × 96 in, 4 up (${stockPartNo})`,
   );
-  await fromStock.getByRole("button", { name: "Process and print job sheet" }).click();
+  await fromStock.getByRole("button", { name: "Process and print" }).click();
+  const process = page.getByRole("dialog", { name: `Process job ${stockJob}` });
+  await process.getByRole("button", { name: "Print docket without issuing" }).click();
   await expect(page).toHaveURL(new RegExp(`/production/${stockJob}/print$`), { timeout: 30_000 });
   // The part code as Inter sets it: its "x" between figures prints as "×".
   const sheet = squashed((await downloadPdf(page)).text).replace(/×/g, "x");
@@ -172,12 +186,45 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
 
   // Both jobs keep the history; the ordered one links its PO.
   await page.goto(`/production/${orderJob}`);
-  const history = decisionCard(page, orderJob);
+  const history = decisionOnJob(page, orderJob);
   await expect(history).toContainText("Processed", { timeout: 30_000 });
   await expect(history.getByRole("link", { name: /^PO \d+$/ })).toBeVisible();
   await expect(
     history.getByRole("list", { name: `History of the board decision for job ${orderJob}` }),
   ).toContainText("Sent for a decision");
+});
+
+test("issues a stock decision's board before its docket prints", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const { stockPartId, stockJob } = await twoJobsOnOneGrade(request);
+  await stubPrint(page);
+  await rpc(request, "useStockBoardForJob", { woNo: stockJob, stockPartId, sheets: 175 });
+
+  await page.goto("/board-decisions?view=process");
+  const row = decisionRow(page, stockJob);
+  await row.getByRole("button", { name: "Process and print" }).click({ timeout: 30_000 });
+  const process = page.getByRole("dialog", { name: `Process job ${stockJob}` });
+  // The 175 sheets the job needs and the usual 5%, from the one lot there is.
+  const quantity = process.getByLabel("Sheets to issue");
+  await expect(quantity).toHaveValue("184", { timeout: 30_000 });
+  await expect(process.getByTestId("sheets-from")).toContainText("184 from");
+
+  // More than there is: it says so, and neither processes the decision nor opens the docket.
+  await quantity.fill("501");
+  await process.getByRole("button", { name: "Issue board and print docket" }).click();
+  await expect(process.getByRole("alert")).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/board-decisions/);
+
+  await quantity.fill("184");
+  await process.getByRole("button", { name: "Issue board and print docket" }).click();
+  await expect(page).toHaveURL(new RegExp(`/production/${stockJob}/print$`), { timeout: 30_000 });
+  const docket = squashed((await downloadPdf(page)).text);
+  expect(docket).toContain(squashed("Sheets needed 175 (4 out)"));
+  expect(docket).toContain(squashed("Issued 184"));
+
+  // The sheets are off stock.
+  await page.goto(`/stock/${stockPartId}`);
+  await expect(page.getByText("316").first()).toBeVisible({ timeout: 30_000 });
 });
 
 test("shows stock sheets promised to another job, and orders the second component with the first", async ({
@@ -202,7 +249,7 @@ test("shows stock sheets promised to another job, and orders the second componen
 
   // 400 of the 500 sheets are the first job's: 100 are left for this one.
   await page.goto("/board-decisions?view=decide");
-  await decisionCard(page, orderJob).getByRole("button", { name: "Decide" }).click();
+  await decisionRow(page, orderJob).getByRole("button", { name: "Decide" }).click();
   const decide = page.getByRole("dialog", { name: `Board for job ${orderJob}` });
   await decide.getByRole("radio", { name: "Use stock sheets" }).click();
   await expect(decide.getByRole("columnheader", { name: "Promised" })).toBeVisible();
@@ -221,7 +268,7 @@ test("shows stock sheets promised to another job, and orders the second componen
   await expect(decide).toBeHidden();
 
   await page.goto("/board-decisions?view=process");
-  const ordered = decisionCard(page, orderJob);
+  const ordered = decisionRow(page, orderJob);
   await expect(ordered.getByTestId(`decision-${orderJob}`)).toContainText(
     "its other components' board is ordered too",
     { timeout: 30_000 },
@@ -230,7 +277,7 @@ test("shows stock sheets promised to another job, and orders the second componen
   await expect(ordered).toHaveCount(0, { timeout: 30_000 });
   await page.goto(`/production/${orderJob}`);
   await expect(
-    decisionCard(page, orderJob).getByRole("list", {
+    decisionOnJob(page, orderJob).getByRole("list", {
       name: `History of the board decision for job ${orderJob}`,
     }),
   ).toContainText(/Board PO (\d+) raised; component 2 on board PO \1/, { timeout: 30_000 });
@@ -249,11 +296,10 @@ test("sends a job back with a question, the office answers it from the dashboard
   // The decider sees the customer's due date beside when the board is needed: nothing is
   // planned for the job, so that is an estimate.
   await page.goto("/board-decisions?view=decide");
-  const card = decisionCard(page, orderJob);
-  await expect(card.getByTestId("customer-due")).toHaveText(`Customer due ${shownDate(due)}`, {
+  const card = decisionRow(page, orderJob);
+  await expect(card.getByTestId("customer-due")).toHaveText(shownDate(due), {
     timeout: 30_000,
   });
-  await expect(card.getByTestId("board-needed-by")).toContainText("Board needed by");
   await expect(card.getByTestId("board-needed-by")).toContainText("(estimate)");
 
   // Whether the docket is printed, and the docket itself, without leaving the queue.
@@ -265,7 +311,8 @@ test("sends a job back with a question, the office answers it from the dashboard
   await expect(docket).toHaveCount(0);
 
   // Send back needs the question.
-  await card.getByRole("button", { name: "Send back" }).click();
+  await card.getByRole("button", { name: `More for job ${orderJob}` }).click();
+  await page.getByRole("menuitem", { name: "Send back" }).click();
   const back = page.getByRole("dialog", { name: `Send job ${orderJob} back to the office?` });
   await back.getByRole("button", { name: "Send back" }).click();
   await expect(back.getByRole("alert")).toHaveText("Enter the question or reason.");
@@ -293,7 +340,7 @@ test("sends a job back with a question, the office answers it from the dashboard
 
   // Back with the decider, the question and the answer together.
   await page.goto("/board-decisions?view=decide");
-  const thread = decisionCard(page, orderJob).getByRole("list", {
+  const thread = decisionRow(page, orderJob).getByRole("list", {
     name: `Questions and answers on the board decision for job ${orderJob}`,
   });
   await expect(thread).toContainText(question, { timeout: 30_000 });

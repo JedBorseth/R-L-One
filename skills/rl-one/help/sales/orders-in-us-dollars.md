@@ -31,12 +31,21 @@ rate, which is only for buying US$ board.
   It is rounded as a quote's US$ price is (3 decimals) and then fixed on the
   line. While entering, the line says "In USD: Canadian prices converted at C$… = US$1", and
   the price box reads "(USD)".
+- **To see both prices before ordering**, open the item: its price breaks show **Price (CAD)** and
+  **Price (USD)** side by side, the USD one being what an order for that quantity gets today
+  ([Item page](../estimating/item-page.md#price-breaks-for-a-us-dollar-customer)).
 - **Typed prices, charges and freight** on a USD order are US dollars.
 - **What the item keeps in Canadian dollars** is turned into US dollars at the order's rate: its
   pallet price, the one-time charges of its quote that order entry fills in, and the minimum
   order value a line is held to. A line shows the converted pallet price before you save, and you
   can type a US dollar one over it, then or later with **Edit pallet price** on the order's
   Charges panel ([Charges on an order](order-charges.md#pallets)).
+- **The standard US$ price per pallet**, when one is set (Estimating → Setup → Machines and rates →
+  **Quoting rates**, **US$ price per pallet**), is what every US$ order line starts at instead of
+  the item's price converted; the line says "The standard US$ price per pallet". A price typed on
+  the order still wins, and an item with no pallet charge still has none. An order made from a
+  quote keeps the quote's pallet price. Blank, there is no standard. Changing it changes no order
+  already entered.
 - **Lines added later, amendments and freight** use the order's own rate, not today's.
 - **Changing the divisor** affects orders entered after the change only. **Changing the
   account's currency** affects new orders only; orders already entered keep theirs.

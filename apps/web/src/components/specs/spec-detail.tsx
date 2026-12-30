@@ -4,7 +4,6 @@ import type {
   SpecDetail,
   SpecHandHoles,
   SpecJoint,
-  SpecQtyBreak,
   SpecRouteOp,
   SpecShroud,
   SpecSummary,
@@ -13,22 +12,15 @@ import type {
 import { combinationText, dieCutTypeLabel } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { itemColoursText } from "@rl-one/domain/quoting";
-import { PinIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAccess } from "@/lib/access";
-import {
-  formatDate,
-  each as formatEach,
-  formatInteger,
-  formatMoney,
-  formatNumber,
-} from "@/lib/format";
+import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { palletPriceText } from "@/lib/pallet-charge";
 import { scoresInches, scoresMm } from "@/lib/units";
 import { cn } from "@/lib/utils";
+import { BreakPrice, ForeignQtyBreaks } from "./break-price";
 import {
   formatDimensions,
   formatSixteenths,
@@ -386,18 +378,14 @@ function None({ children = "—" }: { readonly children?: ReactNode }) {
  * Quantity-break price list. Cost shows only with `costs.view`, the markup with that or
  * `margins.view`, the price only with `prices.view` (the server sends them null otherwise).
  */
-export function QtyBreaks({
-  breaks,
-  priceUnitCode,
-}: {
-  readonly breaks: ReadonlyArray<SpecQtyBreak>;
-  readonly priceUnitCode: string;
-}) {
+export function QtyBreaks({ spec }: { readonly spec: SpecDetail }) {
+  const { qtyBreaks: breaks, priceUnitCode } = spec;
   const { can } = useAccess();
   const showCosts = can("costs.view");
   const showMarkup = showCosts || can("margins.view");
   const showPrices = can("prices.view");
   if (breaks.length === 0) return <SectionEmpty>No prices set yet.</SectionEmpty>;
+  if (spec.currencyCode !== "CAD") return <ForeignQtyBreaks spec={spec} />;
   return (
     <div className="overflow-hidden rounded-lg border">
       <table className={cn("w-full text-sm", condensedTable)}>
@@ -430,24 +418,7 @@ export function QtyBreaks({
               )}
               {showPrices && (
                 <td className="h-9 px-3 text-right font-medium">
-                  <span className="inline-flex items-center gap-1.5">
-                    {b.priceFixed && (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <PinIcon
-                            className="text-muted-foreground size-3"
-                            aria-label="Fixed price"
-                          />
-                        </TooltipTrigger>
-                        <TooltipContent>Fixed: a recost keeps this price</TooltipContent>
-                      </Tooltip>
-                    )}
-                    {b.priceEach !== null
-                      ? priceUnitCode === "THO"
-                        ? formatMoney(b.priceEach * 1000)
-                        : `$${formatEach(b.priceEach)}`
-                      : "—"}
-                  </span>
+                  <BreakPrice of={b} priceUnitCode={priceUnitCode} />
                 </td>
               )}
               {showPrices && (

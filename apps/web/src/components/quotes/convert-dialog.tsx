@@ -20,8 +20,10 @@ import {
   coloursText,
   ectOfGradeKey,
   inchesText,
+  otherWayBreak,
   quotedPriceFor,
   roundUnitPrice,
+  storedOtherPrice,
   unitPriceText,
 } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
@@ -131,12 +133,19 @@ const choiceOf = (b: ConversionBoard | null): ConversionBoardChoice | null =>
 
 const boardText = (b: ConversionBoard) =>
   b.kind === "stock"
-    ? `${b.grade} · stock ${b.partNo ?? ""}${
+    ? `${b.grade} · stock ${
         b.sheetW !== null && b.sheetL !== null
-          ? ` (${inchesText(b.sheetW)} × ${inchesText(b.sheetL)} in)`
-          : ""
+          ? `sheet ${inchesText(b.sheetW)} × ${inchesText(b.sheetL)} in`
+          : (b.partNo ?? "sheet")
       }`
     : `${b.grade} · ${b.supplierName ?? b.supplierCode ?? ""}`;
+
+/** A stock sheet's size as staff type it: "48 x 96" or "48x96". */
+const sizeKeywords = (b: ConversionBoard): string[] => {
+  if (b.sheetW === null || b.sheetL === null) return [];
+  const [width, length] = [inchesText(b.sheetW), inchesText(b.sheetL)];
+  return [`${width} x ${length}`, `${width}x${length}`];
+};
 
 /** The print colours the item gets, and whether any is still to be named there. */
 const printNote = (colours: number, names: ReadonlyArray<string>) => {
@@ -211,12 +220,20 @@ function ConvertForm({
   const canConvert = access.canCall("convertProspect");
   const proposedDue = useProposedDueDate(todayIso());
   // A price the approver refused can't go on the item.
-  const breaks = quote.breaks.filter(
+  const twoPrices = storedOtherPrice(quote.results);
+  // Which of its two prices the customer took: the one their copy gave, until another is picked.
+  const [otherPicked, setOther] = useState<boolean | undefined>(undefined);
+  const otherPrice = twoPrices !== null && (otherPicked ?? quote.copy.prices === "other");
+  const breaks = (
+    twoPrices !== null && otherPrice
+      ? quote.breaks.flatMap((b) => otherWayBreak(twoPrices, b) ?? [])
+      : quote.breaks
+  ).filter(
     (b) =>
       b.quantity > 0 &&
       !quote.priceApprovals.some((a) => !a.approved && sameQuantity(a.quantity, b.quantity)),
   );
-  const previewResult = useAtomValue(conversionPreviewQuery(quote.quoteNo));
+  const previewResult = useAtomValue(conversionPreviewQuery(quote.quoteNo, otherPrice));
   const preview = AsyncResult.isSuccess(previewResult) ? previewResult.value : null;
   const stylesResult = useAtomValue(stylesAtom({}));
   const styles = AsyncResult.isSuccess(stylesResult) ? stylesResult.value : [];
@@ -327,6 +344,7 @@ function ConvertForm({
     inner: useId(),
     charge: useId(),
     problem: useId(),
+    way: useId(),
   };
 
   const making = supply === "make";
@@ -382,11 +400,9 @@ function ConvertForm({
   const dieRef = diePicked ?? preview?.dieRef ?? "";
   const palletType =
     palletTypePicked !== undefined ? palletTypePicked : (preview?.suggestedPalletType ?? null);
-  // What goes on Tooling to order: the quote's ticks, and what it charges new tooling for. A die
-  // that has a number already is not made again.
-  const newDie =
-    newDiePicked ??
-    (quote.tooling.newDie || (preview?.chargedTooling.die === true && dieRef.trim() === ""));
+  // What goes on Tooling to order: the quote's ticks, and what it charges new tooling for, a die
+  // that has its number already included.
+  const newDie = newDiePicked ?? (quote.tooling.newDie || preview?.chargedTooling.die === true);
   const newPlates =
     newPlatesPicked ?? (quote.tooling.newPlates || preview?.chargedTooling.plates === true);
   // What the quote leaves open is asked for in the form, and stays there once it is answered.
@@ -444,8 +460,7 @@ function ConvertForm({
   const orderBreak = breaks.find((b) => b.seq === orderSeq);
   const qty = parseWholeQuantity(orderQty) ?? 0;
   const qtyOk = qty > 0;
-  // Priced as order entry prices it: a quoted quantity takes its price, one between breaks
-  // only offers the break below.
+  // A quoted quantity takes its price; one between breaks only offers the break below.
   const quoted = qtyOk ? quotedPriceFor(breaks, qty) : null;
   const below = quoted?.below;
   const priceBreak = quoted?.exact ?? (belowFor === qty ? below : undefined);
@@ -503,6 +518,7 @@ function ConvertForm({
     const allChosen = chosen.size === breaks.length;
     const payload: ConvertQuoteInput = {
       quoteNo: quote.quoteNo,
+      ...(twoPrices === null ? {} : { otherPrice }),
       ...(allChosen
         ? {}
         : { breakSeqs: breaks.filter((b) => chosen.has(b.seq)).map((b) => b.seq) }),
@@ -818,6 +834,27 @@ function ConvertForm({
               Convert with the increase ({increasePctText(increase.pct)})
             </Label>
           </div>
+        </div>
+      )}
+
+      {twoPrices !== null && (
+        <div className="grid gap-1.5">
+          <Label htmlFor={ids.way}>Which price the customer took</Label>
+          <Select
+            value={otherPrice ? "other" : "own"}
+            onValueChange={(v) => setOther(v === "other")}
+          >
+            <SelectTrigger id={ids.way} className="w-full sm:w-72">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="own">{twoPrices.ownLabel}</SelectItem>
+              <SelectItem value="other">{twoPrices.label}</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-muted-foreground text-xs">
+            The item, its route and the order are made at this price.
+          </p>
         </div>
       )}
 
@@ -1526,7 +1563,8 @@ function BoardPicker({
   const item = (b: ConversionBoard) => (
     <CommandItem
       key={boardKey(b)}
-      value={`${boardKey(b)} ${boardText(b)}`}
+      value={`${boardKey(b)} ${boardText(b)} ${b.partNo ?? ""}`}
+      keywords={sizeKeywords(b)}
       onSelect={() => {
         onChange(boardKey(b));
         setOpen(false);

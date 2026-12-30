@@ -160,7 +160,7 @@ permissions they grant are fixed in `packages/domain/src/Permissions.ts`:
 | Accounts | match suppliers' invoices and record their tax and credit notes, create invoices, issue and post them, credit notes and voids, amend issued invoices, the accounting calendar and period end, credit overrides for accounts on stop; edit customers, and set their credit status, credit limit and payment terms (`credit.edit`); view the rest; see prices and costs |
 | Read-only | view every area; change nothing; no prices or costs |
 | Driver | driver mode only: their own trips, with addresses and phones, and recording deliveries; no prices |
-| Outside designer | for someone outside the company who draws CADs and dies: view specs, keep dies and plates and their files, add drawings to a spec; nothing else ([People outside the company](#people-outside-the-company)) |
+| Outside designer | for someone outside the company who draws for us: the design requests sent to them, with their files and comments; nothing else ([People outside the company](#people-outside-the-company)) |
 
 Every role but Shop floor and Outside designer can see customer contact details
 (`contacts.view`); see [Customer contact details](#customer-contact-details).
@@ -171,8 +171,9 @@ exist to draw those lines:
 
 | Permission | What it separates |
 | --- | --- |
-| `quotes.view` | Quotes from specs. `estimating.view` shows specs and samples to the floor, the warehouse and an outside designer; quotes, with their prices and customers, need this, which only the office roles hold. |
+| `quotes.view` | Quotes from specs. `estimating.view` shows specs and samples to the floor and the warehouse; quotes, with their prices and customers, need this, which only the office roles hold. |
 | `tooling.view`, `tooling.edit` | The die and plate register from jobs. Whoever keeps it can also add files to a spec (its CAD) without being able to change the spec or its other files (`ATTACHMENT_KIND_ACCESS.spec.upload`). |
+| `designs.edit`, `designs.draw` | Sending design requests and accepting the drawings (ours) from working on them (the outside designer's: start, ask, add a drawing, send it to be checked). |
 | `machines.edit` | Machines, operators' sign-ins and the floor's switches (sheet requests, problems and who they alert) from the rest of setup: the production office's. |
 | `goods.receive` | Receiving, and returning to the supplier, from buying (`purchasing.edit`): the warehouse books goods in without being able to raise or change a purchase order. The one receipt `purchasing.edit` allows, to record or to cancel, is of goods a supplier delivered straight to the customer, which add no stock (`directToCustomer`). Board goes to a job with `production.book` or `stock.edit`. |
 | `credit.edit` | A customer's credit status, orders paid before shipping, credit limit and payment terms from the rest of the account (`sales.edit`): `createCustomer` and `updateCustomer` refuse a change to those four without it, and the form shows them greyed out. |
@@ -233,7 +234,7 @@ built from the same panels, with the work that role acts on first:
   shows: a queue (`workQueues`) is null for staff who don't hold the permission of the action
   that clears it (`QUEUE_PERMISSIONS`), and money needs `prices.view` as everywhere else.
 - **A driver's home is driver mode**, so the Driver role has no dashboard. Nor has the Outside
-  designer, who sees no orders or jobs: their home is the item list (`/specs`).
+  designer, who sees no orders or jobs: their home is the design requests (`/design-requests`).
 - **Two roles share a dashboard with another.** The Order desk takes an order from entry to
   invoice, so it opens on the Overview with every hand-off. Warehouse / Shipping opens on
   Purchasing, which has goods due in and what is ready to go out; the buying queues there are
@@ -312,7 +313,7 @@ What a user without it gets (`apps/server/src/shared/Contacts.ts` and each area'
 - **Quotes** (`getQuote` and the calls returning a quote): no recipients on each send, and
   notes without phone numbers or emails. (Without `prices.view` the prices each send and
   version went out at are blanked too.) No role holds `quotes.view` without `contacts.view`
-  today: Shop floor, Warehouse / Shipping and Outside designer don't see quotes at all.
+  today: Shop floor and Warehouse / Shipping don't see quotes at all.
 - **Samples** (`listSpecSamples`, `getSamplePackingSlip`): no "requested by" or "replied by",
   which are usually the customer's people, no address it was sent to, and notes without phone
   numbers or emails.
@@ -358,8 +359,8 @@ cache.
 
 ## People outside the company
 
-Someone who works for us but is not staff (the person who draws our CADs and dies) can be let
-in with their own address, and holds the least access there is.
+Someone who works for us but is not staff (the person who draws for us) can be let in with their
+own address, and holds the least access there is: one page.
 
 - **Microsoft first.** The Entra app stays single tenant, so the person must be a **guest** of
   RL Packaging's Microsoft 365 directory (Entra → Users → Invite external user). A guest signs
@@ -374,11 +375,20 @@ in with their own address, and holds the least access there is.
   a person no other role, the server refuses any other (`AccessRepo.setRoles`,
   `setExpectedRoles`), and a check on `expected_staff_roles` refuses an outside address waiting
   for anything else. A company address can hold any role, Outside designer included.
-- **What they get.** `estimating.view`, `tooling.view` and `tooling.edit`: the item list and
-  item pages without prices, costs or customer contact details; the dies and printing plates,
-  which they add, edit, retire, flag for repair, link to inks and attach files to; and adding
-  files to an item. No dashboard, quotes, customers, orders, jobs, purchasing, stock, despatch or
-  invoices. Their home page is the item list.
+- **What they get.** `designs.view` and `designs.draw`: the design requests we send them
+  (`/design-requests`), with their files and comments, the bell and their own notification
+  settings. A request names the customer, for the drawing's title block, but not the account's
+  code. Every holder of the role sees every request.
+- **What the server refuses them.** `isOutsideOnly` (`packages/domain/src/Permissions.ts`) is true
+  of someone who holds an outside role's permissions and no more. What any member of staff may read
+  (`signedIn` in `RPC_PERMISSIONS`: the staff list, company settings, suppliers' contracts, lookups,
+  search, History) is closed to them, but for the calls listed in `OUTSIDE_RPCS`. A new `signedIn`
+  RPC is closed to them until it is added there, and `apps/server/test/access.test.ts` compares
+  the whole list. Claude connections get no permissions either (`apps/web/src/server/bearer.ts`).
+- **What the screen shows.** A shell of its own (`components/app/outside-shell.tsx`): no sidebar,
+  no search, no page editing; any other address says they have no access. An admin can look with
+  **Preview as role**. A colleague who holds the role beside a staff role is staff, and sees RL One
+  as usual.
 - **Taking it away.** Disable them on Users and roles, as for staff; removing their guest
   account in Microsoft 365 stops new sign-ins only.
 

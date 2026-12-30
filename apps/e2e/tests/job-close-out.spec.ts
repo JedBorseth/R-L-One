@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { boardName, newJob, rpc, testCode } from "./print-helpers.ts";
 
 /**
  * Close-out checks: the booking that finishes a job is checked against its board, the order,
@@ -149,7 +149,7 @@ test("reconciles a job: returns unused sheets and corrects the stock count", asy
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Reconcile job" }).click();
   const dialog = page.getByRole("dialog", { name: "Reconcile job" });
-  await expect(dialog.getByTestId("board-run")).toHaveText(sheet.partNo);
+  await expect(dialog.getByTestId("board-run")).toHaveText(boardName(sheet.partNo));
   await expect(dialog.getByRole("textbox", { name: "Sheets used" })).toHaveValue("520");
   await expect(dialog.getByRole("textbox", { name: "Good boxes" })).toHaveValue("960");
 
@@ -159,7 +159,7 @@ test("reconciles a job: returns unused sheets and corrects the stock count", asy
   await dialog.getByRole("textbox", { name: "Scrap" }).fill("20");
   await expect(dialog.getByTestId("unaccounted")).toHaveText("30 (3%)");
   const moves = dialog.getByTestId("reconcile-moves");
-  await expect(moves).toContainText(`Returns 20 unused sheets of ${sheet.partNo}`);
+  await expect(moves).toContainText(`Returns 20 unused sheets of ${boardName(sheet.partNo)}`);
   await expect(moves).toContainText("Corrects the stock from the job from 960 to 950");
   await dialog.getByRole("textbox", { name: "Last-off checked by" }).fill("ZZ");
   // A new item's last-off has no photo: that still needs a reason.

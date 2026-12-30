@@ -10,7 +10,7 @@ import { formatDate } from "@/lib/format";
 const extension = (fileName: string) => fileName.split(".").pop()?.toUpperCase() ?? "";
 
 /** Extensions that are CAD drawings whatever they are called. */
-const CAD_EXTENSIONS = new Set(["DXF", "DWG", "ARD", "CF2"]);
+const CAD_EXTENSIONS = new Set(["DXF", "DWG", "ARD", "ACD", "CF2"]);
 
 /**
  * A CAD drawing: one marked as a CAD (Trello card 114), or, for a file not marked as a drawing,

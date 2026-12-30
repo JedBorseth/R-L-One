@@ -10,7 +10,8 @@ test.describe.configure({ timeout: 150_000 });
  * Board by the sheet, by PO, and trim at $0 (Trello cards 98 and 100; docs/departures.md,
  * "Board is tracked by the sheet, by PO" and "Trim is reused at $0"): a size on two POs is one
  * total, issuing picks the PO, a PO traces to the jobs that used it, a job's leftovers move to
- * trim at $0, rack trim is marked with its PO, and a finished pallet splits in two.
+ * trim at $0, trim that was never in RL One is added by hand, rack trim is marked with its PO,
+ * and a finished pallet splits in two.
  */
 
 interface Po {
@@ -25,7 +26,7 @@ interface Po {
 async function boardOnTwoPos(request: APIRequestContext) {
   const supplierCode = testCode("M", 10);
   await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Mill ${supplierCode}` });
-  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+  const grade = await rpc<{ id: number; grade: string }>(request, "createMaterial", {
     grade: `ZZ ${testCode()} B`,
     description: "ZZ e2e trim board",
   });
@@ -56,7 +57,7 @@ async function boardOnTwoPos(request: APIRequestContext) {
     quantityDelta: 100,
     reasonText: "ZZ e2e board, PO unknown",
   });
-  return { part, poNo: po.poNo };
+  return { part, grade, poNo: po.poNo };
 }
 
 async function openJob(page: Page, woNo: number) {
@@ -152,7 +153,67 @@ test("issues board by PO, traces the PO to the job, and moves leftovers to trim 
   await expect(jobs.first()).toBeVisible({ timeout: 30_000 });
   await expect(jobs.filter({ hasText: String(orderNo) }).first()).toBeVisible();
   await expect(jobs.filter({ hasText: "Rack trim" })).toHaveCount(1);
-  await expect(page.getByText("Moved to trim").first()).toBeVisible();
+  await expect(page.getByText("Moved or added to trim")).toBeVisible();
+});
+
+test("adds trim by hand with its PO, and names board by grade and inches to move to trim", async ({
+  page,
+  request,
+}) => {
+  const { part, grade } = await boardOnTwoPos(request);
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await page.goto("/stock/trim");
+  await expect(page.getByRole("heading", { name: "Trim", level: 1 })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  // Move to trim: the board is found by its size in inches, and its part number is not shown.
+  const move = page.getByRole("dialog", { name: "Move to trim" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Move stock board to trim" }).click({ timeout: 1000 });
+    await expect(move).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  await move.getByRole("combobox", { name: "Stock board" }).click();
+  const search = page.getByPlaceholder("Search size or grade, e.g. 48 x 96…");
+  await search.fill(`${grade.grade} 60 x 30`);
+  await expect(page.getByText("No free stock board matches.")).toBeVisible();
+  await search.fill(`${grade.grade} 30 x 60`);
+  const option = page.getByRole("option", { name: `${grade.grade} · 30 × 60 in` });
+  await expect(option).toContainText("400 free");
+  await expect(option).not.toContainText(part.partNo);
+  await option.click();
+  await expect(move.getByRole("combobox", { name: "Stock board" })).toHaveText(
+    `${grade.grade} · 30 × 60 in`,
+  );
+  await move.getByRole("button", { name: "Cancel" }).click();
+  await expect(move).toBeHidden();
+
+  // Add trim: under the cut-off it warns, and goes in only once told to track it anyway.
+  const po = testCode("P", 10);
+  await page.getByRole("button", { name: "Add trim" }).click();
+  const add = page.getByRole("dialog", { name: "Add trim" });
+  await expect(add).toContainText("go through Move to trim instead");
+  await add.getByRole("combobox", { name: "Grade" }).click();
+  await page.getByRole("option", { name: grade.grade }).click();
+  await add.getByLabel("Width (in)").fill("20");
+  await add.getByLabel("Length (in)").fill("30");
+  await expect(add.getByTestId("add-trim-sheet")).toHaveText(`${grade.grade} · 20 × 30 in`);
+  await add.getByLabel("Sheets", { exact: true }).fill("30");
+  await add.getByLabel("PO on the load tag").fill(`PO ${po}`);
+  await add.getByLabel("Reason").fill("Opening count");
+  await expect(add).toContainText("30 sheets is under the trim cut-off");
+  await add.getByRole("button", { name: "Add trim" }).click();
+  await expect(add.getByRole("alert")).toContainText("Track it anyway");
+  await add.getByLabel("Track it anyway").check();
+  await add.getByRole("button", { name: "Add trim" }).click();
+  await expect(add).toBeHidden();
+
+  // In stock with its PO, and in the history with where it came from and who added it.
+  const rows = page.getByRole("row").filter({ hasText: `PO ${po}` });
+  await expect(rows).toHaveCount(2, { timeout: 30_000 });
+  const added = rows.filter({ hasText: "Added by hand" });
+  await expect(added).toContainText(`TRIM ${grade.grade} · 20 × 30 in`);
+  await expect(added).toContainText("Opening count");
 });
 
 test("splits a finished pallet in two, keeping both in stock", async ({ page, request }) => {

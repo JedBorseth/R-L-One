@@ -213,12 +213,12 @@ export interface PartitionInputs extends DieProcessInputs {
   readonly strip: boolean;
   /** 1 easy, 2 medium, 3 hard. */
   readonly stripDiff: number;
-  /** A new cutting die, one-time $ (0 = existing die). */
+  /** A new cutting die, one-time $ (0 = no charge: an existing die). */
   readonly dieCost: number;
   /** The new die's cost is still to be confirmed. */
   readonly dieToConfirm?: true;
   readonly dieStatus?: ToolingStatus;
-  /** The existing die's number; left out when none is given. */
+  /** The die's number, new or existing; left out when none is given. */
   readonly dieRef?: string;
   /** Unticked = shipped knocked down. */
   readonly assembly: boolean;
@@ -1470,7 +1470,13 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
       const charge = charges.find((c) => c.key === key);
       summary.push({
         label: label ?? "",
-        value: charge ? oneTimeAmountText(charge) : "enter the die cost (or 0 for an existing die)",
+        value: `${key === "die" && I.dieRef ? `die ${I.dieRef}: ` : ""}${
+          charge
+            ? oneTimeAmountText(charge)
+            : key === "die" && I.dieRef
+              ? "no charge"
+              : "enter the die cost (or 0 for an existing die)"
+        }`,
       });
     }
   }
@@ -2144,11 +2150,8 @@ const partitionToSpec = (
   } else if (dieCuts(on) && num(I.dieCost) > 0) {
     layTxt.push(`Die: new die needed (quoted ${money(num(I.dieCost))})`);
   }
-  // The number is of a die RL has, so it says nothing once a new one is quoted.
-  const dieRef =
-    dieCuts(on) && (isFreeTooling(I.dieStatus) || (!I.dieToConfirm && !(num(I.dieCost) > 0)))
-      ? I.dieRef
-      : undefined;
+  // The number names the die, whether it is one RL has or the new one this quote charges for.
+  const dieRef = dieCuts(on) ? I.dieRef : undefined;
   if (dieRef) layTxt.push(`Die: ${dieRef}`);
   // Round 22: chipboard sheets come off rolls, ordered by width and weight.
   const rolls = I.boardSupplied ? [] : partitionRollOrders(I, g, R, sheets);
@@ -2340,6 +2343,7 @@ export const withOtherAssembly = (
   engine: QuoteEngine<PartitionInputs>,
 ): QuoteEngine<PartitionInputs> => ({
   ...engine,
+  otherWay: (inputs) => ({ ...inputs, assembly: !inputs.assembly }),
   calc: (inputs, ctx) => {
     const result = engine.calc(inputs, ctx);
     const { cell } = partitionGeometry(inputs, partitionRates(ctx));

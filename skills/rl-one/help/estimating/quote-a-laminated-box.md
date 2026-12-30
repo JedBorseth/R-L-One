@@ -88,8 +88,9 @@ cutting** (both types):
      piece to lay out, so it asks only for the **Number out on the die**, which cuts the strokes and
      not the sheets. The same goes for a piece joined from two sheets, or an inner of its own size.
    - A quote saved before keeps its price until you press **Set the sheet size and trim**.
-3. Type the **Customer's existing die** number (no charge), or what the **New die (one-time)**
-   costs. Tick **To be confirmed** when you don't know yet.
+3. Type the **Die number** if the die has one, and what a **New die (one-time)** costs. A number
+   with no cost is a die they already have: no charge. Both together is a new die whose number you
+   know. Tick **To be confirmed** when you don't know the cost yet.
 
 It is cut at the cutter's double-wall speed from the Boxes card on
 [Quoting rates](quoting-rates.md). Set-up, running and stripping go in the price; the die is billed

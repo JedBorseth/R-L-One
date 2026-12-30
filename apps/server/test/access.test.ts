@@ -1,12 +1,16 @@
 import { describe, expect, layer } from "@effect/vitest";
 import {
+  canCall,
   OUTSIDE_ROLES,
+  OUTSIDE_RPCS,
   type Permission,
   permissionsFor,
   plantTimeOfDay,
   RlOneRpcs,
   ROLES,
   type Role,
+  RPC_PERMISSIONS,
+  type RpcName,
   resolveAccess,
   STAFF_USER_HEADER,
   type StaffUser,
@@ -53,15 +57,24 @@ layer(RpcHandlers.pipe(Layer.provideMerge(SqlLive)))("roles and permissions", (i
           expect(holding(permission), `${role} ${permission}`).not.toContain(role);
         }
       }
-      // Someone outside the company sees items and keeps dies, plates and drawings: no more.
-      expect(permissionsFor(OUTSIDE_ROLES)).toEqual([
-        "estimating.view",
-        "tooling.view",
-        "tooling.edit",
-      ]);
+      // Someone outside the company sees the design requests we send them: no more.
+      expect(permissionsFor(OUTSIDE_ROLES)).toEqual(["designs.view", "designs.draw"]);
       // An account's credit terms are accounting's; the rates quotes are priced from, quoting's.
       expect(holding("credit.edit")).toEqual(["admin", "manager", "accounts"]);
       expect(holding("rates.edit")).toEqual(["admin", "manager", "estimating"]);
+    });
+
+    // What anybody signed in may read is our suppliers, staff and rates: not for outsiders. An RPC
+    // that joins this list is one somebody outside the company can call.
+    it("leaves someone outside the company the design requests and nothing else", () => {
+      const outside = permissionsFor(OUTSIDE_ROLES);
+      const may = (Object.keys(RPC_PERMISSIONS) as Array<RpcName>).filter((r) =>
+        canCall(outside, r),
+      );
+      const requests = ["getDesignRequest", "moveDesignRequest", "pageDesignRequests"];
+      expect(may.sort()).toEqual([...OUTSIDE_RPCS, ...requests].sort());
+      // A colleague who also draws keeps what every member of staff may read.
+      expect(canCall(permissionsFor(["designer", "shopfloor"]), "listStaffDirectory")).toBe(true);
     });
   });
 

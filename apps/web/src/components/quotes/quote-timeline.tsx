@@ -8,6 +8,7 @@ import {
   RotateCcwIcon,
   RulerIcon,
   SendIcon,
+  ShapesIcon,
   SparklesIcon,
   ThumbsDownIcon,
   TrophyIcon,
@@ -48,6 +49,7 @@ export const QUOTE_EVENT_LABELS: Record<QuoteEventAction, ActionLook> = {
   requoted: { label: "Requoted", icon: CopyIcon, tone: "info" },
   ai_reviewed: { label: "AI conversion checked", icon: SparklesIcon, tone: "success" },
   sheet_size: { label: "Sheet size changed", icon: RulerIcon, tone: "warning" },
+  type_changed: { label: "Quote type changed", icon: ShapesIcon, tone: "info" },
 };
 
 const toneDot: Record<Tone, string> = {

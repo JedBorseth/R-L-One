@@ -38,6 +38,9 @@ checking.
 2. Answer anything the quote leaves open. These show only when there is something to answer:
    - **Expired** quote: **Re-date to today** (a draft) or **Requote from today** (a sent quote,
      which makes a new version) gives it today's date; or carry on.
+   - **Which price the customer took**, when a partition was priced both ways: assembled or
+     unassembled. It starts at the one the customer's copy gave. The item, its price, cost and steps
+     follow it.
    - A **price increase since the quote's date**: tick **Convert with the increase** to raise the
      item's prices and the order's price by it. Left unticked, the quote's own prices are used.
    - **Board**, when "No RL One board matches it": pick one, or the job can't reach Board to order.
@@ -83,10 +86,14 @@ Staff who can't enter orders get the same dialog without the order's details, an
 - **Style**: the quote's own, in its flute. "RL One doesn't have it in BC yet: converting adds it to
   Styles" means it is copied from the same style in another flute. Nothing to do; change it only if
   the job is made another way.
-- **Pallet quantity**, **Pallet type** and **Die number** (blank = new die).
+- **Pallet quantity**, **Pallet type** and **Die number** (the
+  quote's; it can be a new die's).
 - **Tooling to order**: **New die** and **New print plates** start ticked when the quote charges for
-  them (or was ticked for them). Typing a **Die number** unticks a die that was only charged for.
-  Untick anything RL already has.
+  them (or was ticked for them), also when the new die has its **Die number** already. Untick
+  anything RL already has.
+- **Liner upgrades**: one on the quote (one liner or both) goes on the item as its own linerboard
+  combination, so the board order and the job sheet say it. Not if you pick another board or a stock
+  sheet: those come as they are. A laminated box's sleeve has it in the job notes.
 - **Pieces**: a quote made of pieces (a custom quote with several board lines, or one line at more
   than one piece per unit) becomes a kit with one item per piece, each with its board. A partition
   becomes one item. Cut separately, its long pieces are the item's blank and its short pieces its
@@ -129,7 +136,7 @@ It also gets:
   ([Cost an item](cost-an-item.md)).
 - **How it is ordered**: the quote's **Minimum order**, **Lead time** and **How often they order**,
   shown when the item is put on an order.
-- **The quote's samples**: those asked for from the quote are on the item's **Samples**, and a job
+- **The quote's samples**: those asked for from the quote are on the item's **Samples** tab, and a job
   can be raised for them.
 - **The quote's files**: artwork, CAD and pictures under **Files**, for the job too. Other documents
   (the customer's PO, letters, emails) are under **Quote documents**, hidden from the shop floor

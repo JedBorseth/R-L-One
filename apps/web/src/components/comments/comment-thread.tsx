@@ -105,6 +105,7 @@ function CommentList({
   readonly kind: CommentKind;
 }) {
   const linked = linkedComment(useLocationHash());
+  const mayMention = useAccess().canCall("listStaffDirectory");
   const scrolledTo = useRef<number | null>(null);
   const present = linked !== null && comments.some((c) => c.id === linked);
   useEffect(() => {
@@ -119,7 +120,9 @@ function CommentList({
         <MessageSquareIcon className="size-5" />
         <p className="text-foreground font-medium">No comments yet</p>
         <p className="text-xs">
-          Leave a note or ask a question. Type @ to mention someone and they'll be notified.
+          {mayMention
+            ? "Leave a note or ask a question. Type @ to mention someone and they'll be notified."
+            : "Leave a note or ask a question. R&L Packaging is notified."}
         </p>
       </div>
     );
@@ -311,6 +314,7 @@ function Composer({
   readonly recordKey: string;
   readonly autoFocus: boolean;
 }) {
+  const mayMention = useAccess().canCall("listStaffDirectory");
   const draftKey = `${kind} ${recordKey}`;
   const [draft, setDraft] = useState(() => commentDraft(draftKey));
   const { body, picked } = draft;
@@ -356,7 +360,7 @@ function Composer({
     <div className="grid gap-2">
       <MentionTextarea
         aria-label="Add a comment"
-        placeholder="Write a comment… type @ to mention someone"
+        placeholder={mayMention ? "Write a comment… type @ to mention someone" : "Write a comment…"}
         value={body}
         onChange={(next) => change({ body: next })}
         picked={picked}

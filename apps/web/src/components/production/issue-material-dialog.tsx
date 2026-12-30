@@ -3,8 +3,6 @@ import {
   type BoardUse,
   boardUse,
   jobSheetsOf,
-  MAX_BOARD_OVERAGE_PCT,
-  poRefText,
   type StockPartKind,
   sheetsOfBoard,
   type WorksOrder,
@@ -18,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
 import { PartNo } from "@/components/stock/part-no";
-import { PartPicker } from "@/components/stock/part-picker";
+import { PartPicker, type PickablePart } from "@/components/stock/part-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,13 +28,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatNumber, todayIso } from "@/lib/format";
@@ -45,6 +36,7 @@ import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { issueMaterialAtom, jobPalletsQuery, productionKey } from "@/rpc/production";
 import { boardLotsAtom, partsOfKindAtom, stockKey } from "@/rpc/stock";
+import { OverageField, PoLotSelect, parseOverage, poValue, sheetsByPo } from "./issue-parts";
 import { SampleBoardChooser, SampleBoardNotInStock } from "./sample-board-chooser";
 import { describeFailure } from "./status";
 
@@ -191,6 +183,9 @@ export function IssueMaterialDialog({
 interface BoardChoice {
   readonly id: number;
   readonly partNo: string;
+  /** Its board grade; null when only the pallets held for the job say what it is. */
+  readonly grade: string | null;
+  readonly isTrim: boolean;
   readonly description: string;
   readonly kind: StockPartKind;
   readonly width16ths: number | null;
@@ -245,6 +240,8 @@ function useBoardChoices(job: WorksOrder): {
     choices.push({
       id: p.id,
       partNo: p.partNo,
+      grade: p.grade,
+      isTrim: p.isTrim,
       description: p.description,
       kind: p.kind,
       width16ths: p.deckle16ths,
@@ -259,6 +256,8 @@ function useBoardChoices(job: WorksOrder): {
     choices.push({
       id,
       partNo: h.partNo,
+      grade: null,
+      isTrim: false,
       description: h.description,
       kind: h.kind,
       width16ths: null,
@@ -317,19 +316,6 @@ const newLine = (
   typed: false,
   ...(fromPoRef !== undefined ? { fromPoRef } : {}),
 });
-
-/** A select value for a PO lot: the oldest first, a PO, or the PO unknown lot. */
-const OLDEST_PO = "oldest";
-const UNKNOWN_PO = "unknown";
-const poValue = (poRef: string | null | undefined) =>
-  poRef === undefined ? OLDEST_PO : poRef === null ? UNKNOWN_PO : poRef;
-
-/** The overage typed, percent to two places; null when it is not 0 to 10. */
-const parseOverage = (text: string): number | null => {
-  const trimmed = text.trim().replace(/%$/, "").trim();
-  const value = trimmed === "" ? Number.NaN : Number(trimmed);
-  return value >= 0 && value <= MAX_BOARD_OVERAGE_PCT ? Math.round(value * 100) / 100 : null;
-};
 
 /** What the job gets out of a sheet of the board; null when the job needs no board. */
 const useOfBoard = (job: WorksOrder, choice: BoardChoice | undefined, partId: number | null) => {
@@ -398,19 +384,7 @@ function IssueMaterialForm({
       useAtomValue(queryIf(canCall("listBoardLots"), () => boardLotsAtom({ woNo: job.woNo }))),
       () => null,
     ) ?? [];
-  const lotsOf = (partId: number | null) => {
-    const byPo = new Map<string | null, { poRef: string | null; sheets: number; held: number }>();
-    for (const lot of lots) {
-      if (lot.partId !== partId) continue;
-      const prev = byPo.get(lot.poRef) ?? { poRef: lot.poRef, sheets: 0, held: 0 };
-      byPo.set(lot.poRef, {
-        poRef: lot.poRef,
-        sheets: prev.sheets + lot.sheets,
-        held: prev.held + (lot.worksOrderNo === null ? 0 : lot.sheets),
-      });
-    }
-    return [...byPo.values()];
-  };
+  const lotsOf = (partId: number | null) => sheetsByPo(lots, partId);
   const choiceOf = (partId: number | null) =>
     partId === null ? undefined : choices?.find((c) => c.id === partId);
   const useOf = (partId: number | null) => useOfBoard(job, choiceOf(partId), partId);
@@ -640,16 +614,15 @@ function IssueMaterialForm({
     return {
       id: c.id,
       partNo: c.partNo,
+      grade: c.grade,
+      isTrim: c.isTrim,
+      deckle16ths: c.width16ths,
+      chop16ths: c.length16ths,
       description: c.description,
       note: `${formatNumber(c.available)} available`,
       ...(use ? { detail: boardUseText(use) } : {}),
     };
   });
-  const overageChoices =
-    standardPct === null
-      ? []
-      : [...new Set([0, standardPct, MAX_BOARD_OVERAGE_PCT])].sort((a, b) => a - b);
-
   return (
     <form
       onSubmit={(e) => {
@@ -687,59 +660,14 @@ function IssueMaterialForm({
           ))}
 
         {standardPct !== null && need && (
-          <div className="grid gap-1.5">
-            <span id="issue-overage-label" className="text-sm font-medium">
-              Extra sheets
-            </span>
-            {/* biome-ignore lint/a11y/useSemanticElements: a fieldset can't be laid out as a row */}
-            <div
-              role="group"
-              aria-labelledby="issue-overage-label"
-              className="flex flex-wrap items-center gap-1.5"
-            >
-              {overageChoices.map((pct) => {
-                const on = !overageInvalid && pct === overagePct;
-                return (
-                  <Button
-                    key={pct}
-                    type="button"
-                    variant={on ? "secondary" : "outline"}
-                    size="sm"
-                    aria-pressed={on}
-                    onClick={() => changeOverage(String(pct))}
-                  >
-                    {on && <CheckIcon className="size-3.5" />}
-                    {pct === 0 ? "None" : `${formatNumber(pct)}%`}
-                  </Button>
-                );
-              })}
-              <Input
-                inputMode="decimal"
-                autoComplete="off"
-                aria-label="Extra percent"
-                aria-invalid={overageInvalid}
-                aria-describedby="issue-overage-note"
-                className="h-8 w-16 tabular"
-                value={overageText}
-                onChange={(e) => changeOverage(e.target.value)}
-              />
-              <span className="text-muted-foreground text-sm">%</span>
-            </div>
-            <span
-              id="issue-overage-note"
-              role={overageInvalid ? "alert" : undefined}
-              className={cn(
-                "text-xs",
-                overageInvalid ? "text-critical-ink" : "text-muted-foreground",
-              )}
-            >
-              {overageInvalid
-                ? `Enter a percent from 0 to ${MAX_BOARD_OVERAGE_PCT}.`
-                : overagePct > 0
-                  ? `${formatInteger(need.required - need.needed)} extra sheets on the ${formatInteger(need.needed)} the job needs. The standard is ${formatNumber(standardPct)}%.`
-                  : `No extra: issue exactly the ${formatInteger(need.needed)} sheets the job needs.`}
-            </span>
-          </div>
+          <OverageField
+            standardPct={standardPct}
+            text={overageText}
+            overagePct={overagePct}
+            needed={need.needed}
+            required={need.required}
+            onChange={changeOverage}
+          />
         )}
 
         {quickPicks.length > 0 && (
@@ -822,33 +750,12 @@ function IssueMaterialForm({
                 <span className="text-muted-foreground">
                   {describePartNo(choiceOf(line.partId)?.partNo ?? "")} from
                 </span>
-                <Select
-                  value={poValue(line.fromPoRef)}
-                  onValueChange={(v) =>
-                    edit(line.key, {
-                      fromPoRef: v === OLDEST_PO ? undefined : v === UNKNOWN_PO ? null : v,
-                    })
-                  }
-                >
-                  <SelectTrigger
-                    size="sm"
-                    className="h-7 w-auto text-xs"
-                    aria-label={`PO for line ${lines.indexOf(line) + 1}`}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={OLDEST_PO}>
-                      Oldest PO first ({poRefText(pos[0]?.poRef ?? null)})
-                    </SelectItem>
-                    {pos.map((p) => (
-                      <SelectItem key={poValue(p.poRef)} value={poValue(p.poRef)}>
-                        {poRefText(p.poRef)} · {formatNumber(p.sheets)}
-                        {p.held > 0 ? " (held for this job)" : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <PoLotSelect
+                  pos={pos}
+                  value={line.fromPoRef}
+                  onChange={(fromPoRef) => edit(line.key, { fromPoRef })}
+                  label={`PO for line ${lines.indexOf(line) + 1}`}
+                />
                 {next && (
                   <Button
                     type="button"
@@ -993,12 +900,7 @@ function LineRow({
   readonly use: BoardUse | null;
   readonly overagePct: number;
   readonly canChoose: boolean;
-  readonly pickable: ReadonlyArray<{
-    id: number;
-    partNo: string;
-    description: string;
-    note: string;
-  }>;
+  readonly pickable: ReadonlyArray<PickablePart>;
   /** Set once the line went to the job. */
   readonly issuedAs: string | undefined;
   readonly removable: boolean;
@@ -1030,7 +932,7 @@ function LineRow({
             value={line.partId ?? 0}
             onChange={(partId) => onChange({ partId })}
             placeholder="Choose a board…"
-            searchPlaceholder="Search board grade or size…"
+            searchPlaceholder="Search size or grade, e.g. 48 x 96…"
             emptyText="No board in stock matches."
           />
         ) : (

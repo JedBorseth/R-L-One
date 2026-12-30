@@ -550,6 +550,11 @@ export const calcBoxes = (
       warnings.push(noCutterRate(inp.dcMachine));
     }
   }
+  for (const m of ticked) {
+    // "To be decided" is never priced, and the die cutter is said above.
+    if (m.key === "tbd" || (dc && m.key === inp.dcMachine)) continue;
+    if (!(m.hourly > 0 && num(m.pcsPerHr) > 0)) warnings.push(noMachineRate(m.label));
+  }
   const light = isLight(inp.board, R);
   const print = !!inp.machines.jumboprint || dcPrinted;
   // Custom inks, $ for the run. The small-run set-up multiplier is for machine time, not ink.
@@ -964,26 +969,33 @@ export const calcBoxes = (
   };
 };
 
-/** The one-time charge of a die: none for one they already have by its number. */
+/** The one-time charge of a die: none for one named by its number alone, which they have. */
 export const dieCharges = (die: CuttingDie): ReadonlyArray<OneTimeCharge> =>
-  die.existingId
-    ? []
-    : oneTimeCharge(
-        { key: "die", label: "Cutting die", kind: "die" },
-        die.cost,
-        die.toConfirm,
-        die.status,
-      );
+  oneTimeCharge(
+    { key: "die", label: "Cutting die", kind: "die" },
+    die.cost,
+    die.toConfirm,
+    die.status,
+  );
+
+/** The job runs on a die they already have: it has a number and nothing is said of its cost. */
+export const isExistingDie = (die: CuttingDie): boolean =>
+  die.number !== "" && dieCharges(die).length === 0;
 
 /** What to say of a die cutter whose rate row is empty. */
 export const noCutterRate = (cutter: DieCutter, table = "Boxes"): string =>
   `${DIE_CUTTER_LABELS[cutter]} die cutting has no rate, so the price leaves it out: enter its wage and speed on Quoting rates, under ${table}.`;
 
+/** The same of any other machine ticked on the quote. */
+export const noMachineRate = (label: string): string =>
+  `${label} has no rate yet, so the price leaves it out: enter its wage and speed on Quoting rates, under Boxes.`;
+
 /** What the die comes to, for staff. */
 export const dieText = (die: CuttingDie): string => {
-  if (die.existingId) return `existing die ${die.existingId}: no charge`;
+  if (isExistingDie(die)) return `existing die ${die.number}: no charge`;
   const [charge] = dieCharges(die);
-  return charge ? oneTimeAmountText(charge) : "enter the die cost";
+  if (!charge) return "enter the die cost";
+  return `${die.number ? `die ${die.number}: ` : ""}${oneTimeAmountText(charge)}`;
 };
 
 /**

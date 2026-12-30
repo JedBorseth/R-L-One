@@ -1,11 +1,12 @@
 import type { quoteChargeKinds } from "../literals.ts";
 import type { SpecPartition } from "../PartitionPieces.ts";
-import type { BoardSpec, QuoteTypeId, QuotingSettingsValue } from "../Quote.ts";
+import type { BoardSpec, QuoteTypeId, QuotingMachine, QuotingSettingsValue } from "../Quote.ts";
 import type { SpecHandHoles } from "../Spec.ts";
 import type { BoardPricer } from "./board.ts";
 import type { SetupFigures } from "./copied-rates.ts";
 import type { PalletFacts } from "./pallet.ts";
 import type { PrintInk } from "./types/boxes/print.ts";
+import type { QuoteZoneFreight } from "./zone-freight.ts";
 
 /**
  * The quoting engine's interfaces (docs/quoting.md). Every quote type is a pure
@@ -329,7 +330,7 @@ export interface SpecDraft {
    * in roll demand.
    */
   readonly rollGrade?: string;
-  /** The existing cutting die the quote uses. */
+  /** The number of the cutting die the quote names, existing or new. */
   readonly dieRef?: string;
   /** Hand holes, when the quote prices them (a box quote's hand holes extra). */
   readonly handHoles?: SpecHandHoles;
@@ -455,6 +456,8 @@ export interface QuotingContext {
   }) => QuotingContext;
   /** The same context for one customer's quotes, when a preferred supplier is theirs alone. */
   readonly forCustomer?: (customerCode: string | null) => QuotingContext;
+  /** Setup's active machines, for a Custom quote's operations (`custom-centres.ts`). */
+  readonly machines?: ReadonlyArray<QuotingMachine>;
 }
 
 /** How a quote's price columns are chosen. Every engine's inputs carry it as `columns`. */
@@ -504,6 +507,11 @@ export interface BaseInputs {
    * is worked out from the gross profit.
    */
   readonly targetHourly?: number;
+  /**
+   * The freight zone picked from the rate card, with its rates (`zone-freight.ts`): what the
+   * delivered price is worked out from. Left out when none is picked.
+   */
+  readonly zoneFreight?: QuoteZoneFreight;
 }
 
 /** A cost from outside in a quote's unit price: work a supplier does, or a part bought in. */
@@ -565,6 +573,11 @@ export interface QuoteEngine<I extends BaseInputs = BaseInputs> {
    * somebody typed (`copied-rates.ts`). Only on types that copy any.
    */
   atTodaysRates?(inputs: I, ctx: QuotingContext): I;
+  /**
+   * The same job at the quote's second price (`CalcResult.otherPrice`): a partition shipped the
+   * other way. Only on types that give one.
+   */
+  otherWay?(inputs: I): I;
   calc(inputs: I, ctx: QuotingContext): CalcResult;
   describe(inputs: I, ctx: QuotingContext): QuoteDescription;
   toSpec(inputs: I, column: CalcColumn, ctx: QuotingContext): SpecDraft;

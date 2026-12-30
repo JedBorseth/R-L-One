@@ -16,7 +16,6 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowLeftIcon,
   BanIcon,
-  ChevronRightIcon,
   CircleAlertIcon,
   FileSearchIcon,
   LockIcon,
@@ -1101,91 +1100,108 @@ function ReceiptsList({ poNo, lines }: { readonly poNo: number; readonly lines: 
           description="Book a receipt when the goods arrive."
         />
       ) : (
-        <ul className="divide-border/70 divide-y">
-          {receipts.map((r) => (
-            <ReceiptItem key={r.grnNo} receipt={r} lines={lines} />
-          ))}
-        </ul>
+        <ReceiptTable receipts={receipts} lines={lines} />
       ),
     )
     .render();
 }
 
-function ReceiptItem({
-  receipt,
+/** A PO's receipts, one row each; a row opens to the lines it booked. */
+function ReceiptTable({
+  receipts,
   lines,
 }: {
-  readonly receipt: GoodsReceiptSummary;
+  readonly receipts: ReadonlyArray<GoodsReceiptSummary>;
   readonly lines: PoLines;
 }) {
-  const canCancel = useCanCancelReceipt()(receipt);
-  const [open, setOpen] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
-  const cancelled = receipt.cancelledAt !== null;
+  const canCancel = useCanCancelReceipt();
+  const [cancelling, setCancelling] = useState<GoodsReceiptSummary | null>(null);
+  const columns: ReadonlyArray<Column<GoodsReceiptSummary>> = [
+    {
+      header: "GRN",
+      cell: (r) => (
+        <Link
+          to="/goods-in/$grnNo"
+          params={{ grnNo: String(r.grnNo) }}
+          className="underline-offset-4 hover:underline"
+        >
+          <Code>{r.grnNo}</Code>
+        </Link>
+      ),
+      sort: (r) => r.grnNo,
+    },
+    {
+      header: "Received",
+      cell: (r) => formatDate(r.receivedOn),
+      sort: (r) => r.receivedOn,
+    },
+    {
+      header: "Advice",
+      priority: 2,
+      cell: (r) => <OneLine text={r.supplierAdviceNo} />,
+      sort: (r) => r.supplierAdviceNo,
+    },
+    {
+      header: "Lines",
+      priority: 1,
+      numeric: true,
+      cell: (r) => formatInteger(r.lineCount),
+      sort: (r) => r.lineCount,
+    },
+    {
+      header: "Total qty",
+      numeric: true,
+      cell: (r) => <span className="font-medium">{formatNumber(r.totalQuantity)}</span>,
+      sort: (r) => r.totalQuantity,
+    },
+    ...(receipts.some((r) => r.cancelledAt !== null)
+      ? [
+          {
+            header: "Cancelled",
+            wrap: true,
+            cell: (r: GoodsReceiptSummary) =>
+              r.cancelledAt === null
+                ? "—"
+                : `Cancelled ${formatDate(r.cancelledAt)}${
+                    r.cancelledByName ? ` by ${r.cancelledByName}` : ""
+                  }${r.cancelReason ? `: ${r.cancelReason}` : ""}`,
+            sort: (r: GoodsReceiptSummary) => r.cancelledAt?.getTime(),
+          },
+        ]
+      : []),
+    ...(receipts.some(canCancel)
+      ? [
+          {
+            header: "",
+            cell: (r: GoodsReceiptSummary) =>
+              canCancel(r) && (
+                <Button variant="outline" size="sm" onClick={() => setCancelling(r)}>
+                  <Undo2Icon />
+                  Cancel receipt
+                </Button>
+              ),
+          },
+        ]
+      : []),
+  ];
   return (
-    <li className={cn(cancelled && "opacity-70")}>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="hover:bg-muted/40 flex w-full items-center gap-4 px-5 py-3 text-left transition-colors"
-      >
-        <div className="bg-success-soft text-success-ink flex size-8 shrink-0 items-center justify-center rounded-lg">
-          <PackageCheckIcon className="size-4" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2 text-sm">
-            <span className="font-medium">GRN</span>
-            <Code>{receipt.grnNo}</Code>
-            {cancelled && (
-              <span className="bg-muted text-muted-foreground rounded px-1.5 text-xs">
-                Cancelled
-              </span>
-            )}
-            {receipt.supplierAdviceNo && (
-              <span className="text-muted-foreground truncate text-xs">
-                Advice {receipt.supplierAdviceNo}
-              </span>
-            )}
-          </div>
-          <div className="text-muted-foreground text-xs">
-            {formatDate(receipt.receivedOn)} · {formatInteger(receipt.lineCount)}{" "}
-            {receipt.lineCount === 1 ? "line" : "lines"}
-            {receipt.cancelledAt !== null && (
-              <>
-                {" "}
-                · cancelled {formatDate(receipt.cancelledAt)}
-                {receipt.cancelledByName && <> by {receipt.cancelledByName}</>}
-                {receipt.cancelReason && <>: {receipt.cancelReason}</>}
-              </>
-            )}
-          </div>
-        </div>
-        <div className="text-right text-sm font-medium tabular">
-          {formatNumber(receipt.totalQuantity)}
-          <div className="text-muted-foreground text-xs font-normal">total qty</div>
-        </div>
-        <ChevronRightIcon
-          className={cn("text-muted-foreground size-4 transition-transform", open && "rotate-90")}
-        />
-      </button>
-      {open && (
-        <>
-          <ReceiptLines grnNo={receipt.grnNo} lines={lines} />
-          {canCancel && (
-            <div className="bg-muted/30 flex justify-end px-5 pb-3">
-              <Button variant="outline" size="sm" onClick={() => setCancelling(true)}>
-                <Undo2Icon />
-                Cancel receipt
-              </Button>
-            </div>
-          )}
-        </>
+    <div className="px-5 pb-4">
+      <DataTable
+        rows={receipts}
+        columns={columns}
+        rowKey={(r) => r.grnNo}
+        label="Receipts"
+        rowProps={(r) => (r.cancelledAt === null ? {} : { className: "opacity-70" })}
+        expand={{
+          label: (r) => `Lines of GRN ${r.grnNo}`,
+          testId: (r) => `receipt-${r.grnNo}-lines`,
+          detail: (r) => <ReceiptLines grnNo={r.grnNo} lines={lines} />,
+        }}
+      />
+      {cancelling && (
+        <CancelReceiptDialog receipt={cancelling} open onOpenChange={() => setCancelling(null)} />
       )}
-      {canCancel && (
-        <CancelReceiptDialog receipt={receipt} open={cancelling} onOpenChange={setCancelling} />
-      )}
-    </li>
+    </div>
   );
 }
 
@@ -1193,46 +1209,57 @@ function ReceiptLines({ grnNo, lines }: { readonly grnNo: number; readonly lines
   const poLines = new Map(lines.map((l) => [l.id, l]));
   const result = useAtomValue(goodsReceiptAtom(grnNo));
   return (
-    <div className="bg-muted/30 px-5 py-3 pl-[4.25rem]">
+    <>
       {AsyncResult.builder(result)
         .onInitial(() => <Skeleton className="h-8" />)
         .onFailure(() => (
           <span className="text-muted-foreground text-sm">Couldn't load the lines.</span>
         ))
         .onSuccess((grn) => (
-          <ul className="space-y-1.5 text-sm">
-            {grn.lines.map((l) => (
-              <li key={l.id} className="flex items-center gap-3">
-                <span className="text-muted-foreground w-6 font-mono text-xs">{l.lineNo}</span>
-                <span className="min-w-0 flex-1 truncate">{l.description || l.partNo || "—"}</span>
-                {l.markComplete && (
-                  <span className="text-muted-foreground text-xs">closed short</span>
-                )}
-                {l.damagedQty > 0 && (
-                  <span className="text-warning-ink text-xs">
-                    {receiptQuantity(l.damagedQty, poLines.get(l.poLineId))} damaged
+          <DataTable
+            rows={grn.lines}
+            rowKey={(l) => l.id}
+            label={`Lines of GRN ${grnNo}`}
+            columns={[
+              { header: "Line", numeric: true, cell: (l) => l.lineNo },
+              {
+                header: "Item received",
+                className: fillColumn,
+                cell: (l) => <OneLine fill text={l.description || l.partNo} />,
+              },
+              { header: "Closed", cell: (l) => (l.markComplete ? "Closed short" : "—") },
+              {
+                header: "Damaged",
+                numeric: true,
+                cell: (l) =>
+                  l.damagedQty > 0 ? (
+                    <span className="text-warning-ink">
+                      {receiptQuantity(l.damagedQty, poLines.get(l.poLineId))}
+                    </span>
+                  ) : (
+                    "—"
+                  ),
+              },
+              {
+                header: grn.lines.some((l) => rollOf(poLines.get(l.poLineId)))
+                  ? "Rolls"
+                  : "Pallets",
+                numeric: true,
+                cell: (l) => (l.palletIds.length > 0 ? formatInteger(l.palletIds.length) : "—"),
+              },
+              {
+                header: "Quantity",
+                numeric: true,
+                cell: (l) => (
+                  <span className="font-medium">
+                    {receiptQuantity(l.quantity, poLines.get(l.poLineId))}
                   </span>
-                )}
-                {l.palletIds.length > 0 && (
-                  <span className="text-muted-foreground text-xs">
-                    {l.palletIds.length}{" "}
-                    {rollOf(poLines.get(l.poLineId))
-                      ? l.palletIds.length === 1
-                        ? "roll"
-                        : "rolls"
-                      : l.palletIds.length === 1
-                        ? "pallet"
-                        : "pallets"}
-                  </span>
-                )}
-                <span className="font-medium tabular">
-                  {receiptQuantity(l.quantity, poLines.get(l.poLineId))}
-                </span>
-              </li>
-            ))}
-          </ul>
+                ),
+              },
+            ]}
+          />
         ))
         .render()}
-    </div>
+    </>
   );
 }

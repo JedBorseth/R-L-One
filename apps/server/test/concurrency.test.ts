@@ -6,6 +6,7 @@ import {
   OrderEntryRpcs,
   OutworkRpcs,
   ProductionRpcs,
+  RollStockRpcs,
   SalesOrderRpcs,
   SpecRpcs,
   TripRpcs,
@@ -25,6 +26,7 @@ import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { type SequenceName, StockLedger } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
+import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
 import { TripHandlers } from "../src/transport/tripHandlers.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
 
@@ -177,6 +179,7 @@ const TestLive = testLayer(
     PurchasingHandlers,
     SpecHandlers,
     TripHandlers,
+    RollStockHandlers,
   ),
 );
 
@@ -461,6 +464,34 @@ layer(TestLive)("two members of staff at once", (it) => {
       expect(saved._tag).toBe("Success");
       expect(waiting).toEqual({ holds: false });
     });
+
+  it.effect("orders a new size of roll for two buyers at once, as one part", () =>
+    Effect.gen(function* () {
+      const rolls = yield* RpcTest.makeClient(RollStockRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const grade = zz("G");
+      yield* rolls.upsertRollGrade({
+        code: grade,
+        lbPerMsf: 125,
+        widths: [{ widthIn: 42, minRolls: 0, rollLbs: 2000 }],
+      });
+      const truck = rolls.raiseRollStockOrder({
+        supplierCode,
+        lines: [{ grade, widthIn: 42, rolls: 1 }],
+        pricePerTon: 800,
+      });
+      // The first buyer's order makes the roll's part. The second waits for it and uses that part;
+      // it was refused, as a part of that number "already exists as another part".
+      expect(yield* whileLocked(truck, truck)).toMatchObject({ _tag: "Success" });
+      const sql = yield* SqlClient.SqlClient;
+      const [bought] = yield* sql`
+        SELECT count(DISTINCT l.part_id)::int AS n, count(*)::int AS lines
+        FROM purchase_order_lines l JOIN purchase_orders po ON po.po_no = l.po_no
+        WHERE po.supplier_code = ${supplierCode}
+      `.pipe(Effect.flatMap(decodeOne({ n: Schema.Int, lines: Schema.Int })));
+      expect(bought).toEqual({ n: 1, lines: 2 });
+    }).pipe(Effect.orDie),
+  );
 
   it.effect("holds nothing while a save waits for its document number", () =>
     Effect.gen(function* () {

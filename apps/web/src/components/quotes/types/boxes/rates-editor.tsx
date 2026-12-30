@@ -7,7 +7,7 @@ import {
   inchesText,
   unitPriceText,
 } from "@rl-one/domain/quoting";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -21,7 +21,7 @@ import {
   TextInput,
 } from "../../fields.tsx";
 import type { RatesEditorProps } from "../form-types.ts";
-import { MachineCodeField } from "../machine-code-field.tsx";
+import { fedBy, MachineCodeField, useMachineFedRates } from "../machine-code-field.tsx";
 
 /**
  * The boxes rate table on the Quoting rates screen (rl-erp's "B&P Hourly" and box & pad rules).
@@ -40,14 +40,19 @@ type MachineNumber =
   | "setupHrs"
   | "pcsPerHr"
   | "smallSetupX";
-const MACHINE_FIELDS: ReadonlyArray<{ readonly key: MachineNumber; readonly label: string }> = [
-  { key: "wages", label: "Wages $/h" },
+const MACHINE_FIELDS: ReadonlyArray<{
+  readonly key: MachineNumber;
+  readonly label: string;
+  /** What a row on a machine reads from Setup › Machines instead. */
+  readonly from?: "rate" | "setup" | "speed";
+}> = [
+  { key: "wages", label: "Wages $/h", from: "rate" },
   { key: "glue", label: "Glue $/h" },
   { key: "dies", label: "Dies $/h" },
-  { key: "hydro", label: "Hydro $/h" },
+  { key: "hydro", label: "Hydro $/h", from: "rate" },
   { key: "ink", label: "Ink $/h" },
-  { key: "setupHrs", label: "Set-up hrs" },
-  { key: "pcsPerHr", label: "Pcs / hr" },
+  { key: "setupHrs", label: "Set-up hrs", from: "setup" },
+  { key: "pcsPerHr", label: "Pcs / hr", from: "speed" },
   { key: "smallSetupX", label: "Small set-up ×" },
 ];
 
@@ -103,7 +108,8 @@ function Placeholder({ on, children }: { readonly on: boolean; readonly children
 }
 
 export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
-  const R = boxesRates(value);
+  const R = useMemo(() => boxesRates(value), [value]);
+  const { shown, machineOf } = useMachineFedRates("boxes", R);
   const set = (patch: Partial<BoxesRateTable>) => onChange({ ...R, ...patch });
   const setMachine = (i: number, patch: Partial<BoxMachineRate>) =>
     set({ machines: R.machines.map((m, j) => (j === i ? { ...m, ...patch } : m)) });
@@ -180,7 +186,9 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
               </tr>
             </thead>
             <tbody>
-              {R.machines.map((m, i) => {
+              {R.machines.map((saved, i) => {
+                const m = shown.machines[i] ?? saved;
+                const from = machineOf(m.machineCode);
                 const c = boxMachineCost(m, ctx.settings);
                 return (
                   <tr key={m.key} className="border-border/60 border-t">
@@ -192,6 +200,9 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                         {m.basis === "sheet" ? "per sheet ÷ number up" : "per piece"}
                       </span>
                       <Placeholder on={defaultMachine(m)} />
+                      {from && (
+                        <span className="text-info-ink text-[11px]">rates from {from.code}</span>
+                      )}
                     </td>
                     {MACHINE_FIELDS.map((f) => (
                       <td key={f.key} className="w-24 px-1 py-1.5">
@@ -199,6 +210,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                           aria-label={`${m.label} ${f.label}`}
                           value={m[f.key]}
                           min={0}
+                          disabled={f.from !== undefined && fedBy(from, f.from)}
                           onChange={(v) => setMachine(i, { [f.key]: v ?? 0 })}
                         />
                       </td>
@@ -218,6 +230,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                         aria-label={`${m.label}: rate is a total $/h, no benefits`}
                         className="accent-foreground size-4 align-middle"
                         checked={m.noBen}
+                        disabled={from !== null}
                         onChange={(e) => setMachine(i, { noBen: e.target.checked })}
                       />
                     </td>
@@ -246,8 +259,9 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
         </div>
         <QuoteHint>
           Set-up charge = set-up hrs × wages incl. benefits; small runs × the small set-up factor.
-          Die cutters take a total $/h (no benefits) and run sheets. The RL One machine puts the
-          step on a won quote's route.
+          Die cutters take a total $/h (no benefits) and run sheets. A row on an RL One machine
+          takes its rates, set-up and speed from Setup › Machines (its hydro is the machine's
+          overheads) and puts the step on a won quote's route.
         </QuoteHint>
       </QuoteSection>
 
@@ -365,6 +379,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
           {rule("stripPerPc", "Hand stripping $/pc", { prefix: "$", hint: "per difficulty level" })}
           <MachineCodeField
             label="Stripping: RL One machine"
+            rates={false}
             value={R.stripMachineCode}
             onChange={(stripMachineCode) => set({ stripMachineCode })}
           />

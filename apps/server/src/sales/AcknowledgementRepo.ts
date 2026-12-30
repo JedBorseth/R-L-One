@@ -113,9 +113,10 @@ export class AcknowledgementRepo extends Context.Service<
 
         const linesQuery = sql`
           SELECT l.line_no AS "lineNo", p.part_no AS "partNo",
-                 coalesce(nullif(l.description, ''), nullif(p.description, ''),
+                 coalesce(nullif(l.description, ''), nullif(l.kept_item ->> 'description', ''),
+                          nullif(p.description, ''),
                           v.description, '') AS description,
-                 coalesce(v.customer_ref, '') AS "customerRef",
+                 coalesce(l.kept_item ->> 'customerRef', v.customer_ref, '') AS "customerRef",
                  CASE WHEN l.customer_po <> so.customer_po THEN l.customer_po ELSE '' END
                    AS "customerPo",
                  coalesce((SELECT q.description FROM quotes q
@@ -128,7 +129,8 @@ export class AcknowledgementRepo extends Context.Service<
                       ELSE 'per ' || to_char(un.per, 'FM999,999,990') END AS "priceUnitText",
                  round(priced_value(l.quantity, l.price, l.price_unit_code), 2)::float8
                    AS "lineValue",
-                 l.pallet_price::float8 AS "palletPrice", nullif(v.pallet_qty, 0) AS "palletQty",
+                 l.pallet_price::float8 AS "palletPrice", nullif(coalesce((l.kept_item ->> 'palletQty')::integer, v.pallet_qty), 0)
+                   AS "palletQty",
                  l.order_type AS "orderType",
                  l.due_on::text AS "dueOn", l.delivery_ref AS "deliveryRef",
                  CASE WHEN l.own_ship_to THEN coalesce(

@@ -30,8 +30,12 @@ const daysBefore = (days: number) =>
 const makeClient = RpcTest.makeClient(RlOneRpcs);
 type Client = Effect.Success<typeof makeClient>;
 
-/** A member of staff with `roles` and a sign-in row. */
-const staff = (name: string, roles: ReadonlyArray<Role> = ["sales"]) =>
+/**
+ * A member of staff with `roles` and a sign-in row. Purchasing opens every record followed here,
+ * and nothing is ever sent to everyone who holds it: test files running at the same time tell all
+ * of Sales of a customer's request, and all managers of a stopped machine or returned goods.
+ */
+const staff = (name: string, roles: ReadonlyArray<Role> = ["purchasing"]) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const id = `zz-${zz("F").toLowerCase()}`;
@@ -380,8 +384,8 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
   it.effect("tells a PO's watchers, and those of the order it is for, that goods arrived", () =>
     Effect.gen(function* () {
       const client = yield* makeClient;
-      const watcher = yield* staff("ZZ Buyer", ["manager"]);
-      const rep = yield* staff("ZZ Rep", ["sales"]);
+      const watcher = yield* staff("ZZ Buyer");
+      const rep = yield* staff("ZZ Rep");
       const { orderNo, lineId } = yield* makeOrder(client, yield* customerOf(null));
       const other = yield* makeOrder(client, yield* customerOf(null));
       const supplierCode = yield* fixtures.supplier();

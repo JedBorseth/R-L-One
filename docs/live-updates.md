@@ -41,7 +41,7 @@ breadcrumbs, and above an open dialog or sheet. It is a warning, not a lock: bot
   report themselves (`useDirtyGuard`); a form on the page itself calls `useReportEditing(dirty)`
   beside its `useHoldLiveUpdates(dirty)`.
 - **The same page** is the same record, whichever of its pages is open (`/orders/12` and
-  `/orders/12/add-lines`), or a page people change together (`SHARED_PAGES`: setup, tooling,
+  `/orders/12/acknowledgement`), or a page people change together (`SHARED_PAGES`: setup, tooling,
   planning and the like). Other lists don't count, as two dialogs there are at two records. Nor
   does a "New …" form opened from ⌘K (`NotEditingThisPage`).
 - **How it travels.** `setPageEditing` keeps a row in `page_editors` for each such tab. Starting

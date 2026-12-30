@@ -29,7 +29,7 @@ export const INK_JOB_WHERE = `jw.status IN ('open', 'in_progress')
 
 export const INK_JOBS_FROM = `works_orders jw
   JOIN parts jp ON jp.id = jw.part_id
-  JOIN spec_versions jv ON jv.id = jp.spec_version_id`;
+  JOIN LATERAL job_design(jp.spec_version_id, jw.kept_design) jv ON true`;
 
 /**
  * Ink `i`'s figures as `f`: physical and free stock (free: not held for a job), outstanding on

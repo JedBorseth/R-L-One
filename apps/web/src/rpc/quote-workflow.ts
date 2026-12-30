@@ -24,10 +24,10 @@ export const convertQuoteKeys = (quoteNo: number) => [
 ];
 
 /** What converting a quote will carry to the spec, and what the convert dialog must ask. */
-export const conversionPreviewQuery = (quoteNo: number) =>
+export const conversionPreviewQuery = (quoteNo: number, otherPrice = false) =>
   RlOneClient.query(
     "previewQuoteConversion",
-    { quoteNo },
+    { quoteNo, otherPrice },
     { reactivityKeys: [quoteKey(quoteNo), estimatingKey] },
   );
 

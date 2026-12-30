@@ -42,7 +42,8 @@ Value, Last ordered.
    it, **New address**, adds one). An address with its own price list is priced from that list.
 5. **Special instructions**, if any, for this order only. What the customer wants on every
    order belongs in its standing instructions on the customer's record.
-6. Press **Add line** and pick the item. The search covers the customer's approved and live items
+6. The order starts with one empty line. Type in its item box and pick the item; you can type the
+   quantity and due date first if you like. The search covers the customer's approved and live items
    and the **Stock items** ("Item, part number, their reference or description…"), last ordered
    first, the customer's own before stock items. A match with no approved version is listed under
    **Not approved yet, so can't be ordered**: pick it to open the item in a new tab, approve it
@@ -54,18 +55,21 @@ Value, Last ordered.
    for the order and any increases since); **Use $…** there puts the last price plus those
    increases on the line.
    Under the line, **Price per pallet** starts at the item's price, in the order's currency, with
-   about how many pallets it makes. For a US dollar customer it also shows the item's Canadian
-   price and the exchange rate. With `prices.edit` (Order desk, Manager, Admin) you can type
+   about how many pallets it makes. For a US dollar customer it also says where the price is
+   from: the item's Canadian price at the exchange rate, or the standard US$ price per pallet when
+   one is set ([Quoting rates](../estimating/quoting-rates.md)). With `prices.edit` (Order desk, Manager, Admin) you can type
    another for this order, such as 12 for US$12: it is not converted, and the item keeps its own.
    0 is free, blank is no pallet charge.
    Under the line, **Past problems** lists this customer's complaints, bad returns and redo jobs for
    the item, newest first, each a link that opens in a new tab. **Notes on job …** are the notes on
    the item's last job, such as a correction to make next time.
-8. Add more lines the same way. The same item on another date, or to another ship-to, is another
+   **Below the first break of …: check the price** means nobody quoted so few.
+8. Press **Add line**, under the lines, for each one more. The same item on another date, or to another ship-to, is another
    line, with its own job. Its lines share a price break
    ([Split deliveries](how-a-line-is-priced.md#good-to-know)).
 9. Add **Charges** if needed (plates, dies, freight): **Add charge**, a description and value,
-   and tick **Every shipment** for one billed on each shipment.
+   and tick **Every shipment** for one billed on each shipment. **Work out freight** proposes the
+   freight from the rate card ([Order charges](order-charges.md)).
 10. Check the totals and press **Enter order**.
 
 The order opens as "Order … entered", listing each line with links to its item and job. From

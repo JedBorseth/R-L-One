@@ -20,8 +20,8 @@ test("shows who changed a customer, and the field before and after", async ({ pa
   await expect(edit).toBeHidden();
   await expect(page.getByRole("heading", { level: 1, name: `${name} Renamed` })).toBeVisible();
 
-  await page.getByRole("tab", { name: "History" }).click();
-  const history = page.getByRole("tabpanel", { name: "History" });
+  await page.getByRole("tab", { name: "History", exact: true }).click();
+  const history = page.getByRole("tabpanel", { name: "History", exact: true });
   const entries = history.getByTestId("history-entry");
   const changed = entries.first();
   await expect(changed).toContainText("Changed customer");

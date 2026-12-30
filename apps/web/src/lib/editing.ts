@@ -110,7 +110,7 @@ const decoded = (segment: string) => {
 
 /**
  * What the page at `pathname` edits, as one name for everyone: a record's address without what
- * follows it (/orders/12 for /orders/12/add-lines), or a shared page's own. Undefined where
+ * follows it (/orders/12 for /orders/12/acknowledgement), or a shared page's own. Undefined where
  * nobody edits the same thing.
  */
 export const editedPage = (

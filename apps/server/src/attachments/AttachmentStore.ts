@@ -162,6 +162,11 @@ const RECORDS: {
     numbered: true,
     lookup: "SELECT id AS value FROM quote_requests WHERE id = $1",
   },
+  designRequest: {
+    column: "design_request_id",
+    numbered: true,
+    lookup: "SELECT id AS value FROM design_requests WHERE id = $1",
+  },
   supplierRequest: {
     column: "supplier_request_no",
     numbered: true,

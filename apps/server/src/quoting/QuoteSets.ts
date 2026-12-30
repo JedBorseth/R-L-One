@@ -15,6 +15,15 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { jsonRows } from "../shared/JsonRows.ts";
 
+/**
+ * What part `pq` sells at break `b`: its second price when the customer's copy gives only that
+ * one (a partition shipped the other way), else its own.
+ */
+const SOLD_PRICE = `CASE WHEN pq.copy_prices = 'other'
+  THEN round(b.unit_price + coalesce(
+         (pq.results->'otherPrice'->'addByQty'->>(trim_scale(b.quantity)::text))::numeric, 0), 3)
+  ELSE b.unit_price END`;
+
 /** The parts of set `s`, as a JSON column: `QuoteSetPart`s in order. */
 const PARTS_JSON = jsonRows(
   `SELECT sp.seq, pq.quote_no AS "quoteNo", pq.reference, pq.quote_type AS "quoteType", pq.title,
@@ -24,7 +33,7 @@ const PARTS_JSON = jsonRows(
            WHERE pp.set_id = sp.set_id AND pp.seq = sp.included_in) AS "includedIn",
           ps.item_no AS "specNo",
           coalesce((SELECT json_agg(json_build_object('quantity', b.quantity::float8,
-                                                      'unitPrice', b.unit_price::float8)
+                                                      'unitPrice', ${SOLD_PRICE}::float8)
                                     ORDER BY b.quantity, b.seq)
                     FROM quote_breaks b
                     WHERE b.quote_id = pq.id AND b.quantity > 0

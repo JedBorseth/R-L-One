@@ -1,10 +1,12 @@
 import { NO_ORDERING, type Quote, QuoteBreak, QuoteCopy, QuoteSet } from "@rl-one/domain";
+import { makeQuotingContext, quoteEngine, runQuote } from "@rl-one/domain/quoting";
 import { describe, expect, it } from "vitest";
 import {
   groupedBySet,
   type PdfDocItem,
   termsOf,
 } from "../src/components/quotes/pdf/quote-pdf-data.ts";
+import { describeQuote } from "../src/components/quotes/quote-copy.ts";
 import { type QuoteTextInput, quotesText, quoteText } from "../src/components/quotes/quote-text.ts";
 
 const copy = {
@@ -16,6 +18,7 @@ const copy = {
   shipToAddressId: null,
   hiddenQuantities: [],
   showDelivered: false,
+  prices: "both",
   note: "",
   attention: "",
   specialInstructions: "",
@@ -267,6 +270,53 @@ describe("a multi-part quote", () => {
     expect(groupedBySet([lid!, tray!]).map((g) => g.map((i) => i.quote.quoteNo))).toEqual([[1, 2]]);
     const apart = items("part", { includedIn: 1, quantities: [1000, 2000], status: "lost" });
     expect(groupedBySet(apart).map((g) => g.map((i) => i.quote.quoteNo))).toEqual([[1], [2]]);
+  });
+});
+
+describe("a partition priced both ways", () => {
+  const ctx = makeQuotingContext({ settings: {}, rates: {}, books: [] }, "2026-12-30");
+  const inputs = {
+    ...quoteEngine("partition").defaults(ctx),
+    columns: { mode: "qty", values: [2000] },
+    material: "chip",
+    assembly: true,
+    bothWays: true,
+  };
+  const { result } = runQuote("partition", inputs, ctx);
+  const own = Math.round(result.columns[0]!.pricePerPc * 1000) / 1000;
+  const described = (prices: "both" | "own") =>
+    describeQuote(
+      {
+        quoteType: "partition",
+        inputs,
+        results: result,
+        fxUSDCAD: null,
+        usdSell: null,
+        copy: new QuoteCopy({ ...copy, prices } as ConstructorParameters<typeof QuoteCopy>[0]),
+        breaks: [
+          new QuoteBreak({
+            seq: 1,
+            quantity: 2000,
+            unitCost: null,
+            calcUnitPrice: null,
+            unitPrice: own,
+            priceOverride: false,
+            total: own * 2000,
+            marginPct: null,
+            labourHours: 0,
+            deliveredUnitPrice: null,
+          }),
+        ],
+      } as unknown as Quote,
+      ctx,
+    );
+
+  it("prints both prices, or its own only", () => {
+    expect(described("both").otherPrice?.label).toBe("Shipped unassembled");
+    const assembled = described("own");
+    expect(assembled.otherPrice).toBeNull();
+    expect(assembled.quote.breaks[0]?.unitPrice).toBe(own);
+    expect(assembled.description?.lines).toContain("Assembled");
   });
 });
 

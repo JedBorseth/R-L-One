@@ -36,7 +36,7 @@ import {
   Undo2Icon,
   XCircleIcon,
 } from "lucide-react";
-import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { LinePrice } from "@/components/app/line-price";
 import {
   Code,
@@ -88,6 +88,7 @@ import { DepositsPanel } from "@/components/orders/deposits-panel";
 import { chargesBillable, EditChargesDialog } from "@/components/orders/edit-charges-dialog";
 import { EditOrderDialog } from "@/components/orders/edit-order-dialog";
 import { EditPoDialog } from "@/components/orders/edit-po-dialog";
+import { AddLines } from "@/components/orders/entry/add-lines";
 import {
   OutdatedVersionNotices,
   PriceChangeNotices,
@@ -114,6 +115,7 @@ import {
   palletPriceLines,
 } from "@/components/orders/pallet-prices-dialog";
 import { LinePriceNotes } from "@/components/orders/price-notes";
+import { PrintAllJobSheets } from "@/components/orders/print-job-sheets";
 import { RepeatOrderButton } from "@/components/orders/repeat-order";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
@@ -147,7 +149,7 @@ import {
   todayIso,
 } from "@/lib/format";
 import { palletLines, palletPriceText, palletSumText } from "@/lib/pallet-charge";
-import { recordTab, searchParams } from "@/lib/search-params";
+import { boolean, recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
@@ -156,7 +158,8 @@ import { orderDespatchesQuery, orderInvoicesQuery, salesOrderQuery } from "@/rpc
 import { orderPurchaseLinesAtom } from "@/rpc/purchasing";
 
 export const Route = createFileRoute("/_staff/orders/$orderNo")({
-  validateSearch: searchParams(recordTab),
+  // `add`: opens with a line to add, from the old address of the page that added them.
+  validateSearch: searchParams({ ...recordTab, add: boolean }),
   component: OrderPage,
 });
 
@@ -292,14 +295,6 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         actions={
           <>
             <RecordNav list="pageSalesOrders" current={String(order.orderNo)} />
-            {order.status === "open" && canCall("addSalesOrderLines") && (
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/orders/$orderNo/add-lines" params={{ orderNo: String(order.orderNo) }}>
-                  <PlusIcon />
-                  Add lines
-                </Link>
-              </Button>
-            )}
             <Button variant="outline" size="sm" asChild>
               <Link
                 to="/orders/$orderNo/acknowledgement"
@@ -309,6 +304,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
                 {order.ackSentAt ? "Acknowledgement" : "Order acknowledgement"}
               </Link>
             </Button>
+            <PrintAllJobSheets order={order} />
             <RepeatOrderButton order={order} />
             <OrderActions order={order} />
           </>
@@ -421,16 +417,12 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
       {order.status === "open" && <OutdatedVersionNotices filter={{ orderNo: order.orderNo }} />}
       {order.status === "open" && <ToolingRepairNotices filter={{ salesOrderNo: order.orderNo }} />}
 
-      <OrderLineJobsProvider orderNo={order.orderNo}>
-        <LinesPanel
-          lines={order.lines}
-          orderAddressId={order.deliveryAddressId}
-          priceChanges={order.priceChanges}
-          prices={prices}
-          jobs={hasJobs}
-          progress={hasJobs && canCall("listOrderLineJobs")}
-        />
-      </OrderLineJobsProvider>
+      <OrderLines
+        order={order}
+        prices={prices}
+        jobs={hasJobs}
+        progress={hasJobs && canCall("listOrderLineJobs")}
+      />
       {order.amendments.length > 0 && <AmendmentsPanel amendments={order.amendments} />}
       <OrderKits orderNo={order.orderNo} />
       <OutworkPanel
@@ -574,29 +566,31 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
 
   return (
     <Page>
-      {header}
-      <RecordTabs
-        kind="salesOrder"
-        recordKey={order.orderNo}
-        tabs={[{ value: "details", label: "Details", content: details }]}
-        notes={{
-          count: [order.specialInstructions, standing].filter((n) => n.trim() !== "").length,
-          content: (
-            <Panel title="Special instructions" description="For this order only">
-              <div className="grid gap-3">
-                {order.specialInstructions ? (
-                  <p className="text-sm leading-relaxed whitespace-pre-line">
-                    {order.specialInstructions}
-                  </p>
-                ) : (
-                  <p className="text-muted-foreground text-sm">None for this order.</p>
-                )}
-                <CustomerStandingInstructions code={order.customerCode} />
-              </div>
-            </Panel>
-          ),
-        }}
-      />
+      <OrderLineJobsProvider orderNo={order.orderNo}>
+        {header}
+        <RecordTabs
+          kind="salesOrder"
+          recordKey={order.orderNo}
+          tabs={[{ value: "details", label: "Details", content: details }]}
+          notes={{
+            count: [order.specialInstructions, standing].filter((n) => n.trim() !== "").length,
+            content: (
+              <Panel title="Special instructions" description="For this order only">
+                <div className="grid gap-3">
+                  {order.specialInstructions ? (
+                    <p className="text-sm leading-relaxed whitespace-pre-line">
+                      {order.specialInstructions}
+                    </p>
+                  ) : (
+                    <p className="text-muted-foreground text-sm">None for this order.</p>
+                  )}
+                  <CustomerStandingInstructions code={order.customerCode} />
+                </div>
+              </Panel>
+            ),
+          }}
+        />
+      </OrderLineJobsProvider>
     </Page>
   );
 }
@@ -959,6 +953,43 @@ function OrderKits({ orderNo }: { readonly orderNo: number }) {
   );
 }
 
+/** The order's lines and, under them, the lines being added: "Add line" opens those in place. */
+function OrderLines({
+  order,
+  ...shown
+}: {
+  readonly order: SalesOrder;
+  readonly prices: boolean;
+  readonly jobs: boolean;
+  readonly progress: boolean;
+}) {
+  const canAdd = useAccess().canCall("addSalesOrderLines") && order.status === "open";
+  const { add } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const [adding, setAdding] = useState(canAdd && add === true);
+  // Asked for once: reloading the page, or coming back to it, doesn't open them again.
+  useEffect(() => {
+    if (!add) return;
+    void navigate({
+      search: ({ add: _, ...rest }) => rest,
+      replace: true,
+      resetScroll: false,
+    });
+  }, [add, navigate]);
+  return (
+    <div className="grid min-w-0 gap-2">
+      <LinesPanel
+        lines={order.lines}
+        orderAddressId={order.deliveryAddressId}
+        priceChanges={order.priceChanges}
+        onAddLine={canAdd && !adding ? () => setAdding(true) : undefined}
+        {...shown}
+      />
+      {adding && <AddLines order={order} onClose={() => setAdding(false)} />}
+    </div>
+  );
+}
+
 function LinesPanel({
   lines,
   orderAddressId,
@@ -966,6 +997,7 @@ function LinesPanel({
   prices,
   jobs,
   progress,
+  onAddLine,
 }: {
   readonly lines: ReadonlyArray<SalesOrderLine>;
   /** Where the order goes; null for the account's own address. */
@@ -977,6 +1009,8 @@ function LinesPanel({
   readonly jobs: boolean;
   /** The user may follow the lines' jobs: shows the Production column. */
   readonly progress: boolean;
+  /** Opens a line to add; none for an order that can't take one, or while it is open. */
+  readonly onAddLine: (() => void) | undefined;
 }) {
   const byLine = useOrderLineJobs();
   // A column with nothing in it on any of the lines only takes room from the others.
@@ -1025,6 +1059,14 @@ function LinesPanel({
           emptyState={<EmptyMessage icon={FileTextIcon} title="This order has no lines" />}
         />
       </LineMenuContext.Provider>
+      {onAddLine && (
+        <div className="flex justify-end pt-2">
+          <Button type="button" variant="outline" size="sm" onClick={onAddLine}>
+            <PlusIcon />
+            Add line
+          </Button>
+        </div>
+      )}
     </Panel>
   );
 }

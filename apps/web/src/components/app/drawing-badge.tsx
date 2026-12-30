@@ -16,7 +16,7 @@ export const drawingLabel = (file: Pick<Attachment, "drawing" | "revision">): st
     : `${drawingNames[file.drawing]}${file.revision ? ` rev ${file.revision}` : ""}`;
 
 /** Extensions that are CAD drawings whatever they are called: uploaded as a CAD. */
-const CAD_EXTENSIONS = new Set(["dxf", "dwg", "ard", "cf2"]);
+const CAD_EXTENSIONS = new Set(["dxf", "dwg", "ard", "acd", "cf2"]);
 
 /** A file named like a CAD drawing (DXF, DWG, ArtiosCAD, CFF2). */
 export const hasCadExtension = (fileName: string) =>

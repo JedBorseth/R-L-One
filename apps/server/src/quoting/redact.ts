@@ -7,11 +7,14 @@ import {
   QuoteCopy,
   QuoteEmail,
   QuoteEmailed,
+  QuoteEvent,
   QuoteListSummary,
   QuotePriceApproval,
   QuoteSend,
   QuoteSet,
   QuoteSummary,
+  QuoteTypeChange,
+  QuoteTypeChangeBreak,
   QuoteVersion,
   QuotingSetup,
   type StaffUser,
@@ -51,6 +54,9 @@ const redactBreak = (b: QuoteBreak, sight: Sight): QuoteBreak =>
     marginPct: sight.margins ? b.marginPct : null,
     deliveredUnitPrice: sight.prices ? b.deliveredUnitPrice : null,
   });
+
+/** Starts the part of a `type_changed` event's note that names what did not carry across. */
+export const TYPE_CHANGE_LOST = ". Not carried across: ";
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -150,7 +156,8 @@ export const redactQuoteSet = (user: StaffUser, set: QuoteSet): QuoteSet =>
  * needs `contacts.view`, as do phone numbers and emails in its notes, and the customer's
  * copy's ship-to address and attention (and phone numbers and emails in its note and special
  * instructions). The price per pallet needs `prices.view`. `canApprove` also needs `quotes.approve`.
- * The quote's buying rate goes with the workings, its selling divisor with `prices.view`.
+ * The quote's buying rate goes with the workings, as does what a change of type left behind; its
+ * selling divisor with `prices.view`.
  */
 export const redactQuote = (user: StaffUser, q: Quote): Quote => {
   const sight = sightOf(user);
@@ -184,6 +191,14 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
         }),
     ),
     emails: q.emails.map((e) => redactEmail(contacts, e)),
+    // What a change of type left behind is read off the inputs, board and tooling costs included.
+    events: workings
+      ? q.events
+      : q.events.map((e) =>
+          e.action === "type_changed"
+            ? new QuoteEvent({ ...e, note: e.note.split(TYPE_CHANGE_LOST)[0] ?? "" })
+            : e,
+        ),
     set: q.set === null ? null : redactQuoteSet(user, q.set),
     versions: sight.prices
       ? q.versions
@@ -214,6 +229,17 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
         ),
   });
 };
+
+/** What changing a quote's type does, as `user` may see it: its prices need `prices.view`. */
+export const redactQuoteTypeChange = (user: StaffUser, c: QuoteTypeChange): QuoteTypeChange =>
+  sightOf(user).prices
+    ? c
+    : new QuoteTypeChange({
+        ...c,
+        breaks: c.breaks.map(
+          (b) => new QuoteTypeChangeBreak({ ...b, unitPrice: null, newUnitPrice: null }),
+        ),
+      });
 
 /** What emailing a quote did, as `user` may see it. */
 export const redactQuoteEmailed = (user: StaffUser, r: QuoteEmailed): QuoteEmailed =>
@@ -246,6 +272,7 @@ export const redactQuotingSetup = (user: StaffUser, setup: QuotingSetup): Quotin
     : {
         ...setup.settings,
         palletPrices: setup.settings.palletPrices.map((o) => ({ ...o, price: null })),
+        usdPalletPrice: null,
         // A margin is one too, on prices they don't see.
         startingMargins: [],
       };
@@ -263,6 +290,7 @@ export const redactQuotingSetup = (user: StaffUser, setup: QuotingSetup): Quotin
     rates: {},
     books: [],
     supplierRules: [],
+    machines: [],
     fx: null,
   });
 };

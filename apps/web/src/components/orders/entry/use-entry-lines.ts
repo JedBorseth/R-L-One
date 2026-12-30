@@ -28,18 +28,38 @@ const quoted = (charge: OrderItem["quoteCharges"][number]) => ({
 
 const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
+/** The empty line waiting for its item: it becomes a line once one is picked. */
+export interface BlankLine {
+  readonly quantity: string;
+  /** Null follows the due date proposed. */
+  readonly dueOn: string | null;
+}
+const EMPTY: BlankLine = { quantity: "", dueOn: null };
+
 /**
  * The lines and charges being entered, for a new order and for adding to one: their drafts,
  * the price the server gave each line, and what still stops them being saved.
  *
- * A new line is due on `requiredBy`, the date typed for the whole order. Until there is one it is
- * `orderDate` (today when there is none, as on lines added to a saved order) plus the sales lead
- * time, on a day the plant works. A line keeps following both until someone types a due date of
- * its own.
+ * A new line is due on `requiredBy`: the date typed for the whole order, or on a saved order what
+ * the rest of it is due. Until there is one it is `orderDate` (today when there is none) plus the
+ * sales lead time, on a day the plant works. A line keeps following both until someone types a due
+ * date of its own.
+ *
+ * `blank` is the empty line under them, ready to type: `startBlank` opens with one.
  */
-export function useEntryLines(orderDate?: string, requiredBy?: string) {
+export function useEntryLines(
+  orderDate?: string,
+  {
+    requiredBy,
+    startBlank = true,
+  }: {
+    readonly requiredBy?: string | null | undefined;
+    readonly startBlank?: boolean;
+  } = {},
+) {
   const nextKey = useRef(1);
   const [lines, setLines] = useState<ReadonlyArray<LineDraft>>([]);
+  const [blank, setBlank] = useState<BlankLine | null>(startBlank ? EMPTY : null);
   const [charges, setCharges] = useState<ReadonlyArray<ChargeDraft>>([]);
   const [prices, setPrices] = useState<Readonly<Record<number, OrderLinePreview | null>>>({});
   /** Lines whose price could not be fetched. */
@@ -55,7 +75,7 @@ export function useEntryLines(orderDate?: string, requiredBy?: string) {
   const base = orderDate !== undefined && isDate(orderDate) ? orderDate : todayIso();
   // The sales lead time (PCKs014) from the order date; the order date itself until it is known.
   const leadDue = useProposedDueDate(base) ?? base;
-  const proposedDue = requiredBy !== undefined && isDate(requiredBy) ? requiredBy : leadDue;
+  const proposedDue = requiredBy && isDate(requiredBy) ? requiredBy : leadDue;
   /** Lines whose due date is still the proposed one, so it follows the order's dates. */
   const proposed = useRef(new Set<number>());
 
@@ -71,7 +91,7 @@ export function useEntryLines(orderDate?: string, requiredBy?: string) {
   /** `draft` is what the line starts with, for one copied from an earlier order. */
   const add = (item: OrderItem, draft: Partial<LineDraft> = {}) => {
     const key = nextKey.current++;
-    proposed.current.add(key);
+    if (draft.dueOn === undefined) proposed.current.add(key);
     setLines((prev) => [
       ...prev,
       { ...newLine(key, item, boardDecision), dueOn: proposedDue, ...draft },
@@ -89,6 +109,17 @@ export function useEntryLines(orderDate?: string, requiredBy?: string) {
     );
     setCharges((prev) => [...prev, ...charged]);
     return key;
+  };
+  /** Shows the empty line, keeping what is typed on one already there. */
+  const addBlank = () => setBlank((prev) => prev ?? EMPTY);
+  const updateBlank = (patch: Partial<BlankLine>) =>
+    setBlank((prev) => ({ ...(prev ?? EMPTY), ...patch }));
+  const removeBlank = () => setBlank(null);
+  /** Puts an item on the empty line, which becomes a line of the order; returns its key. */
+  const fillBlank = (item: OrderItem) => {
+    const { quantity, dueOn: typed } = blank ?? EMPTY;
+    setBlank(null);
+    return add(item, { quantity, ...(typed === null ? {} : { dueOn: typed }) });
   };
   const update = (key: number, patch: Partial<LineDraft>) => {
     if (patch.dueOn !== undefined) proposed.current.delete(key);
@@ -123,7 +154,9 @@ export function useEntryLines(orderDate?: string, requiredBy?: string) {
     });
   }, []);
 
-  const addCharge = () =>
+  const addCharge = (
+    charge: Partial<Pick<ChargeDraft, "chargeType" | "description" | "value">> = {},
+  ) =>
     setCharges((prev) => [
       ...prev,
       {
@@ -133,6 +166,7 @@ export function useEntryLines(orderDate?: string, requiredBy?: string) {
         description: "",
         value: "",
         recurring: false,
+        ...charge,
       },
     ]);
   const updateCharge = (key: number, patch: Partial<ChargeDraft>) =>
@@ -153,6 +187,10 @@ export function useEntryLines(orderDate?: string, requiredBy?: string) {
         ? lineProblem(line, priceOf(line.key))
         : null;
 
+  /** Something is typed on the empty line, so it isn't one to leave out without a word. */
+  const blankTyped = blank !== null && (blank.quantity.trim() !== "" || blank.dueOn !== null);
+  const blankProblem = checked && blankTyped ? "Pick an item, or remove this line" : null;
+
   /** The lines and charges to save, or null with the problems now on show. */
   const collect = () => {
     setChecked(true);
@@ -163,7 +201,12 @@ export function useEntryLines(orderDate?: string, requiredBy?: string) {
       const price = priceOf(l.key);
       return price === null || lineProblem(l, price) !== null ? null : lineInput(l, price);
     });
-    if (!first || rest.includes(null) || charges.some((c) => chargeProblem(c) !== null)) {
+    if (
+      !first ||
+      rest.includes(null) ||
+      blankTyped ||
+      charges.some((c) => chargeProblem(c) !== null)
+    ) {
       return null;
     }
     // A quoted charge whose break charges nothing at this quantity is left off.
@@ -206,6 +249,10 @@ export function useEntryLines(orderDate?: string, requiredBy?: string) {
 
   return {
     lines,
+    blank,
+    blankProblem,
+    /** Something typed would be lost by leaving. */
+    dirty: lines.length > 0 || blankTyped,
     charges,
     /** The due date a new line starts with. */
     proposedDue,
@@ -216,6 +263,10 @@ export function useEntryLines(orderDate?: string, requiredBy?: string) {
     goods,
     chargesValue,
     add,
+    addBlank,
+    updateBlank,
+    removeBlank,
+    fillBlank,
     update,
     remove,
     priced,

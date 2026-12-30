@@ -10,6 +10,7 @@ import { RemoveButton } from "./price-grid";
 const PER = [
   { value: "msf", label: "per MSF" },
   { value: "medium", label: "per medium" },
+  { value: "liner", label: "per liner" },
 ] as const;
 const WALLS = [
   { value: "", label: "Any" },

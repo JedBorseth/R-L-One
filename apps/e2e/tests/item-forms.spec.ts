@@ -167,9 +167,8 @@ test("an item's form stays open while it saves, so a refusal is seen", async ({
     await route.continue();
   });
   await sheet.getByLabel("Description").fill("ZZ carton, renamed");
-  // Approved by someone else before the save arrives, so the save is refused.
-  await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 500, priceEach: 1 }] });
-  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  // Someone else changes the design before the save arrives, so the save is refused.
+  await rpc(request, "updateSpecVersion", { specNo, altRef: "ZZ-THEIRS" });
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect.poll(() => asked).toBe(true);
   await page.keyboard.press("Escape");
@@ -282,7 +281,7 @@ test("a die retired while its form was open stays retired, and Needs repair asks
 
 test("an archived item offers no sample", async ({ page, request }) => {
   const { specNo } = await newItem(request);
-  await page.goto(`/specs/${specNo}`);
+  await page.goto(`/specs/${specNo}?tab=samples`);
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Samples", exact: true }),
   });

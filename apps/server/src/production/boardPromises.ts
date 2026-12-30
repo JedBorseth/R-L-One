@@ -54,7 +54,13 @@ const JOBS_MAYBE_ON = `
       JOIN spec_versions mv ON mv.stock_board_part_id = msb.id
       JOIN parts mfp ON mfp.spec_version_id = mv.id
       JOIN works_orders mw ON mw.part_id = mfp.id AND mw.status IN ('open', 'in_progress')
-      WHERE msb.id = p.id OR msb.material_id = p.material_id`;
+      WHERE msb.id = p.id OR msb.material_id = p.material_id
+      UNION ALL
+      -- Started before the item was changed, so still made to the board it had.
+      SELECT kw.wo_no FROM works_orders kw
+      JOIN parts ksb ON ksb.id = (kw.kept_design ->> 'stock_board_part_id')::integer
+      WHERE kw.kept_design IS NOT NULL AND kw.status IN ('open', 'in_progress')
+        AND (ksb.id = p.id OR ksb.material_id = p.material_id)`;
 
 /**
  * What each open job still needs of board part `p`, as `need`, and the sheets held or on order
@@ -81,7 +87,7 @@ export const BOARD_NEEDS = `
          ${coveredFor("w.wo_no")} AS covered
   FROM works_orders w
   JOIN parts fp ON fp.id = w.part_id
-  JOIN spec_versions v ON v.id = fp.spec_version_id
+  JOIN LATERAL job_design(fp.spec_version_id, w.kept_design) v ON true
   LEFT JOIN parts sbp ON sbp.id = v.stock_board_part_id
   CROSS JOIN LATERAL (
     SELECT CASE WHEN v.stock_board_part_id IS NOT NULL THEN v.stock_board_part_id = p.id
@@ -123,7 +129,7 @@ export const PROMISED_AHEAD = (part: string) => `coalesce(((
       WHERE p.id IN (
         SELECT ov.stock_board_part_id FROM works_orders ow
         JOIN parts op ON op.id = ow.part_id
-        JOIN spec_versions ov ON ov.id = op.spec_version_id
+        JOIN LATERAL job_design(op.spec_version_id, ow.kept_design) ov ON true
         WHERE ow.status IN ('open', 'in_progress') AND ov.stock_board_part_id IS NOT NULL
         UNION
         SELECT od.stock_part_id FROM works_orders ow

@@ -6,7 +6,7 @@ import { CommentKind } from "./Comment.ts";
 
 /**
  * The counts on a record page's tabs (docs/ui.md, "Record pages"): how much the record has
- * behind its Documents and Comments tabs, without loading either.
+ * behind its Documents and Comments tabs, and an item its lists, without loading any of them.
  */
 
 export const RecordTabsInput = Schema.Struct({
@@ -28,6 +28,18 @@ export const RecordTabCounts = Schema.Struct({
   documents: Schema.NullOr(Schema.Int),
   /** Its comments; null for staff who can't open the kind of record. */
   comments: Schema.NullOr(Schema.Int),
+  /**
+   * An item's own lists, each a tab on its page: its order lines, jobs (sample jobs too) and
+   * sample requests, over every version. Each is null for staff who may not see it. Left out
+   * for every other kind.
+   */
+  item: Schema.optionalKey(
+    Schema.Struct({
+      orderLines: Schema.NullOr(Schema.Int),
+      jobs: Schema.NullOr(Schema.Int),
+      samples: Schema.NullOr(Schema.Int),
+    }),
+  ),
 });
 export type RecordTabCounts = typeof RecordTabCounts.Type;
 

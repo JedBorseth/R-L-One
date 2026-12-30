@@ -44,8 +44,9 @@ import { SpecEditDialog } from "@/components/specs/spec-edit-dialog";
 import { SpecFlags } from "@/components/specs/spec-flags";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
-import { SpecJobs } from "@/components/specs/spec-jobs";
+import { OutdatedNotice, useCanEditDesign } from "@/components/specs/spec-in-place";
 import { SpecLamination } from "@/components/specs/spec-lamination";
+import { useSpecListTabs } from "@/components/specs/spec-lists";
 import { SpecOrdering } from "@/components/specs/spec-ordering";
 import {
   QtyBreaksDialog,
@@ -59,7 +60,6 @@ import {
   SpecReadinessPanel,
   specReadiness,
 } from "@/components/specs/spec-readiness";
-import { SpecSamples } from "@/components/specs/spec-samples";
 import { SpecOrderButton, SpecStatusActions } from "@/components/specs/spec-status-actions";
 import { SpecStock } from "@/components/specs/spec-stock";
 import { SpecTooling } from "@/components/specs/spec-tooling";
@@ -176,13 +176,15 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   const { can, canCall } = useAccess();
   const seesPrices = can("prices.view");
   const checks = specReadiness(spec, { seesPrices });
-  // Only the latest pending or unapproved version's design changes; an approved one needs a
-  // new version. Prices change in place at any status, for staff who may change prices.
+  // The design and the prices change in place at any status, for staff who may change prices
+  // (docs/departures.md, "An item is edited in place"). The route is the latest pending or
+  // unapproved version's, or one a change to the design left out of date.
   const editable = isSpecEditable(spec);
   const repriceable = editable || (!spec.archived && can("prices.edit"));
-  const canEditDesign = editable && canCall("updateSpecVersion");
+  const canEditDesign = useCanEditDesign()(spec);
   const canEditBreaks = repriceable && seesPrices && canCall("setSpecQtyBreaks");
-  const canEditRoute = editable && canCall("setSpecRoute");
+  const canEditRoute =
+    (editable || (canEditDesign && spec.outdated.route.length > 0)) && canCall("setSpecRoute");
   const canEditCharges = repriceable && seesPrices && canCall("setSpecCharges");
   const closeEditor = (open: boolean) => {
     if (!open) setEditing(null);
@@ -193,6 +195,10 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   const summary = AsyncResult.isSuccess(summaryResult)
     ? summaryResult.value.find((s) => s.specNo === spec.specNo)
     : undefined;
+  const lists = useSpecListTabs(
+    spec,
+    <OrderHistory specNo={spec.specNo} customerCode={spec.customerCode} />,
+  );
   const notes: ReadonlyArray<[string, string]> = (
     [
       ["Job notes", spec.jobNotes],
@@ -283,7 +289,10 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
           <OutdatedLinesPanel specNo={spec.specNo} />
-          <Panel title="Design">
+          <Panel
+            title="Design"
+            action={canEditDesign && <SpecEditDialog spec={spec} label="Edit design" />}
+          >
             <div className="space-y-5">
               <SpecSize spec={spec} />
               <SpecFacts
@@ -316,7 +325,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               </div>
             }
           >
-            <QtyBreaks breaks={spec.qtyBreaks} priceUnitCode={spec.priceUnitCode} />
+            <QtyBreaks spec={spec} />
             {spec.lastOrder && (
               <LastOrderNote lastOrder={spec.lastOrder} link className="mt-4 border-t pt-3" />
             )}
@@ -333,17 +342,6 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           {spec.altRef.startsWith("Quote ") && canCall("rollNeeds") && (
             <RollNeedsPanel source={{ specNo: spec.specNo }} />
           )}
-          {canCall("pageOrderLines") && (
-            <OrderHistory specNo={spec.specNo} customerCode={spec.customerCode} />
-          )}
-          <SpecJobs specNo={spec.specNo} />
-          {/* In the wide column: a table with buttons in it needs the room. */}
-          <SpecSamples
-            specNo={spec.specNo}
-            versionNo={spec.versionNo}
-            versions={spec.versions}
-            archived={spec.archived}
-          />
         </div>
         <div className="min-w-0 space-y-6">
           {editable && <SpecReadinessPanel checks={checks} />}
@@ -359,7 +357,10 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               canEditRoute && <EditButton label="Edit route" onClick={() => setEditing("route")} />
             }
           >
-            <RouteSteps route={spec.route} />
+            <div className="space-y-4">
+              <OutdatedNotice spec={spec} part="route" />
+              <RouteSteps route={spec.route} />
+            </div>
             {canEditRoute && (
               <SpecRouteDialog spec={spec} open={editing === "route"} onOpenChange={closeEditor} />
             )}
@@ -406,7 +407,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
       <RecordTabs
         kind="spec"
         recordKey={spec.specNo}
-        tabs={[{ value: "details", label: "Details", content: details }]}
+        tabs={[{ value: "details", label: "Details", content: details }, ...lists]}
         documents={
           <>
             <OriginalQuoteFiles
@@ -562,9 +563,6 @@ function LinePrice({ line }: { readonly line: SalesOrderLine }) {
   return <>{line.price === null ? "—" : unitPrice(line.price, line.priceUnitCode)}</>;
 }
 
-/** Order lines shown at a time: the rest of the page is under them. */
-const HISTORY_ROWS = 10;
-
 /** Needs `orders.view`; values and prices show with `prices.view`, costs with `costs.view`. */
 function OrderHistory({
   specNo,
@@ -589,7 +587,6 @@ function OrderHistory({
   const table = useDataTable({
     data: rows,
     columns: otherCustomers ? historyColumns : historyColumnsOneCustomer,
-    pageSize: HISTORY_ROWS,
     getRowId: (l) => String(l.id),
     initialState: {
       columnVisibility: {
@@ -639,14 +636,7 @@ function OrderHistory({
                 />
               }
             />
-            {(rows?.length ?? 0) > HISTORY_ROWS && (
-              <DataTableScrollRows
-                table={table}
-                noun="order lines"
-                step={HISTORY_ROWS}
-                auto={false}
-              />
-            )}
+            {(rows?.length ?? 0) > 0 && <DataTableScrollRows table={table} noun="order lines" />}
           </>
         ))
         .render()}

@@ -27,6 +27,7 @@ Shared by every quote type; new prices use them as soon as you click **Save sett
 | Benefits on wages | Added to every wage rate to give the burdened labour cost per hour. |
 | Currency and costing | **Follow the Bank of Canada daily rate** (see below), **FX US$ → CA$** (CA$ per US$ when buying from a US$ price book), **Buffer on the bank's rate** (a % added to the bank's rate; see below), **US$ selling divisor** (CA$ price ÷ this = the US$ price on a quote, and on orders for customers on US dollars, which keep the divisor of the day they were entered: [Orders in US dollars](../sales/orders-in-us-dollars.md); always typed in, with the bank's latest rate shown under it for reference; a quote can use its own), **Overhead** (on labour, custom quotes), **Overs** (extra sheets; RL uses 0), **Near break** (offer a quantity within this % of a cheaper board tier), **Price breaks by MSF** (the bands a quote priced by sq ft starts with: 5, 10, 25, 50 and 100). |
 | Customer's quote | **Valid for**, **Over or under** (how far quantities may run over or under an order, printed on acknowledgements), **Minimum order value** (each quantity break is billed at least this; 0 = none), **Print an approval line** (off: customers send a PO instead), **Print "Prices are valid until …" with the terms** (turn it off when your terms already say so). |
+| US$ price per pallet | Under Pallet prices: what a pallet costs on [orders in US dollars](../sales/orders-in-us-dollars.md), in US dollars. Blank converts the item's Canadian price at the order's rate. An item with no pallet charge still has none, a price typed on the order wins, and orders already entered keep theirs. Needs `prices.view`. |
 | Pallet prices | What each pallet costs the customer, by name (Standard, Oversize…), with its **Size** (e.g. 40 × 48) and the **Default** a new quote starts at. Up to 12. The standard is a 40 × 48 pallet at $12, the default, so every new quote charges it until staff change it on the quote. While the default has no price, new quotes have no pallet charge. Changing one here changes no quote, item or order already made; **Apply to items** does that for items (below). Needs `prices.view`. |
 | Quote terms | **Closing (printed above the terms)** and **Terms**: see below. |
 | Starting margins by customer type | Where a new quote's margin starts for customers of a **Classification** (end user, distributor…), for one quote type or every type. A row for one type goes before the one for every type. Empty to begin with: a quote then starts at its rate table's margin. Quotes already made keep theirs. Needs `prices.view`. |
@@ -115,6 +116,12 @@ lost: click **Discard** to see it, then make your change again.
 A box marked red holds something it can't take (0 days, a minus, letters): put it right before
 saving. Leaving the page with changes not saved asks first.
 
+A Custom quote's steps offer more than the Custom table: the box table's machines too (AOpack,
+Guillotine, Jumbo, Sheeter, Laminator…), at the box table's rates, and then any other active
+machine on Setup › Machines, at its rate there. Enter each rate once, where it lives; don't add a
+box machine to the Custom table as well. A machine with no rate shows as **no rate yet**, and a
+quote that uses it warns that the price leaves it out.
+
 On the Custom table, a work centre of kind **Outside** also takes the **Outside process**: a won
 custom quote's step on it then goes on the item's route as outwork. It needs both the process and an
 **RL One machine**: with either missing the table says so, and so does a quote that uses it.
@@ -187,9 +194,14 @@ pallets**:
 - Changing the exchange rates here changes no quote already made: each keeps its own.
 - Saved quotes keep their prices until recalculated; items keep theirs until
   [recosted](recost-items.md).
-- Machine rates on Setup › Machines are for planning and stock valuation; quotes and items cost
-  from the machine rows here.
-- Route steps on a quote whose rate row names no RL One machine are asked for when converting.
+- A row that names an RL One machine takes that machine's hourly rates, crew, set-up and run speed
+  from Setup › Machines once the machine has an hourly rate there. Those boxes are greyed here and say
+  which machine they come from: change them on [Machines](../production/machines.md). A set-up or
+  speed of 0 there keeps the one here, and a machine with no hourly rate changes nothing.
+- Route steps on a quote whose rate row names no RL One machine are asked for when converting. The
+  machine picked then goes on its rate here, so later quotes take that machine's figures too when it
+  has an hourly rate.
+- A Custom quote's step on a machine no row here names costs at the machine's own rate in Setup.
 - **History** at the top lists every change made here, by whom, with the old values
   ([A record's History](../general/record-history.md)).
 

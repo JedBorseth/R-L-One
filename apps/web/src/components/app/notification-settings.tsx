@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   alwaysOnBell,
   channelsFor,
+  isOutsideOnly,
   NOTIFICATION_KINDS,
   type NotificationChannels,
   type NotificationKind,
@@ -27,6 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
 import {
@@ -80,12 +82,23 @@ const KINDS: { readonly [Kind in NotificationKind]: { label: string; hint: strin
   },
   request: {
     label: "Customer and quote requests",
-    hint: "One of your customers asks for a quote or a repeat order from their status page (sales staff with no rep code hear of every customer's); a quote request nobody has yet, for staff who quote; and one you logged is quoted or closed.",
+    hint: "One of your customers asks for a quote or a repeat order from their status page (sales staff with no rep code hear of every customer's); a quote request nobody has yet, for staff who quote; one you logged is quoted or closed; and a design request you are on changes or moves.",
   },
   alert: {
     label: "Staff alerts",
     hint: "An admin tells everybody, or you among some, something. Always on in the bell.",
   },
+};
+
+/** The news somebody from outside the company can get: the design requests, and an admin's alert. */
+const OUTSIDE_KINDS: Partial<typeof KINDS> = {
+  request: {
+    label: "Design requests",
+    hint: "R&L Packaging sends you a request, changes one or moves it along.",
+  },
+  mention: { label: "Mentions", hint: "Someone mentions you in a comment." },
+  reply: { label: "Comments", hint: "Someone comments on a design request." },
+  alert: KINDS.alert,
 };
 
 /**
@@ -133,6 +146,8 @@ function SettingsForm({ saved }: { readonly saved: NotificationSettings }) {
   const [clicked, setClicked] = useState<NotificationSettingsPatch>({});
   const settings: NotificationSettings = { ...saved, ...clicked };
   const linked = !!useMyRepCode();
+  const outside = isOutsideOnly(useAccess().user.permissions);
+  const kinds: Partial<typeof KINDS> = outside ? OUTSIDE_KINDS : KINDS;
 
   const change = async (patch: NotificationSettingsPatch) => {
     const before = clicked;
@@ -156,7 +171,9 @@ function SettingsForm({ saved }: { readonly saved: NotificationSettings }) {
         </div>
         <ul className="divide-y border-y">
           {NOTIFICATION_KINDS.map((kind) => {
-            const { label, hint } = KINDS[kind];
+            const shown = kinds[kind];
+            if (shown === undefined) return null;
+            const { label, hint } = shown;
             const channels = channelsFor(settings, kind);
             const set = (next: Partial<NotificationChannels>) =>
               void change({ [kind]: { ...settings[kind], ...next } });
@@ -191,32 +208,36 @@ function SettingsForm({ saved }: { readonly saved: NotificationSettings }) {
           bell. It needs the bell on.
         </p>
       </div>
-      <fieldset className="grid gap-3 compact:gap-2">
-        <legend className="mb-2 text-sm font-semibold">Watch records automatically when I…</legend>
-        <AutoWatch
-          id="auto-watch-create"
-          label="Create a quote, sales order or item"
-          checked={settings.autoWatchCreate}
-          onChange={(autoWatchCreate) => void change({ autoWatchCreate })}
-        />
-        <AutoWatch
-          id="auto-watch-comment"
-          label="Comment on a record"
-          checked={settings.autoWatchComment}
-          onChange={(autoWatchComment) => void change({ autoWatchComment })}
-        />
-        {linked && (
+      {!outside && (
+        <fieldset className="grid gap-3 compact:gap-2">
+          <legend className="mb-2 text-sm font-semibold">
+            Watch records automatically when I…
+          </legend>
           <AutoWatch
-            id="auto-watch-customers"
-            label="Get a new sales order from one of my customers"
-            checked={settings.autoWatchCustomers}
-            onChange={(autoWatchCustomers) => void change({ autoWatchCustomers })}
+            id="auto-watch-create"
+            label="Create a quote, sales order or item"
+            checked={settings.autoWatchCreate}
+            onChange={(autoWatchCreate) => void change({ autoWatchCreate })}
           />
-        )}
-        <p className="text-muted-foreground text-xs">
-          A record you stopped watching stays stopped until you watch it again yourself.
-        </p>
-      </fieldset>
+          <AutoWatch
+            id="auto-watch-comment"
+            label="Comment on a record"
+            checked={settings.autoWatchComment}
+            onChange={(autoWatchComment) => void change({ autoWatchComment })}
+          />
+          {linked && (
+            <AutoWatch
+              id="auto-watch-customers"
+              label="Get a new sales order from one of my customers"
+              checked={settings.autoWatchCustomers}
+              onChange={(autoWatchCustomers) => void change({ autoWatchCustomers })}
+            />
+          )}
+          <p className="text-muted-foreground text-xs">
+            A record you stopped watching stays stopped until you watch it again yourself.
+          </p>
+        </fieldset>
+      )}
     </div>
   );
 }

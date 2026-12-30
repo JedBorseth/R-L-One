@@ -17,8 +17,8 @@ Who uses it: staff with the Quoting role build and approve quotes and items; Sal
 send, chase and convert. Quoting also keeps what quotes are priced from (board grades, price
 books, supplier prices, the quoting rate tables); Managers and Admins look after the rest of the
 setup (flutes, styles, the quoting settings). Read-only, Production and Purchasing staff can look
-at items and see a read-only summary of a quote. Shop floor, Warehouse / Shipping and an Outside
-designer see items but no quotes.
+at items and see a read-only summary of a quote. Shop floor and Warehouse / Shipping see items but
+no quotes.
 
 The old system called this area Estimating.
 
@@ -32,6 +32,7 @@ The old system called this area Estimating.
 | Sales → Items, **By size** tab | [Find an item by size](find-an-item-by-size.md) |
 | Sales → Recost items | [Recost items](recost-items.md) |
 | Sales → Samples | [Samples](samples.md) |
+| Sales → Design requests | [Design requests](../sales/design-requests.md) |
 | Setup → Flutes | [Flutes](flutes.md) |
 | Setup → Styles | [Styles](styles.md) |
 | Setup → Item flags | [Item flags](item-flags.md) |
@@ -64,7 +65,7 @@ Items:
 - [Cost an item on the quote engine](cost-an-item.md)
 - [Set an item's route](set-an-item-route.md)
 - [Approve an item](approve-an-item.md)
-- [Change an approved item (new version)](change-an-approved-item.md)
+- [Change an approved item](change-an-approved-item.md)
 - [Make an item a kit](make-a-kit.md)
 - [Add an inner sleeve (laminated box)](add-an-inner-sleeve.md)
 - [Copy, move, archive or delete items](copy-move-archive-items.md)
@@ -85,8 +86,8 @@ Background: [Box sizes, blanks and scores](box-geometry.md), [Die-cut sheet size
   board, print, route, packing and price breaks. The old system called it a specification; RL One
   screens say item. Its number is the customer's letters plus a count from 1000 (`ZZ1001`).
 - **Version**: an item's numbered revision. The first is the bare number, later ones add a
-  decimal (`ZZ1001.1`). Only the latest pending or unapproved version can be changed; an
-  approved one is changed by raising a **new version**.
+  decimal (`ZZ1001.1`). An approved one can be changed in place or by raising a
+  **new version**.
 - **Item status**: **Pending** (new), **Unapproved** (being reworked), **Approved** (prices
   agreed, can be ordered), **Live** (has been ordered), **Dead** (lost, can't be ordered).
 - **Quote**: a priced worksheet for a box, kept apart from the item. It takes the number the

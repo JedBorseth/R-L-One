@@ -21,7 +21,7 @@ import {
   sampleProgress,
 } from "./sample-job";
 
-/** The columns the samples list and an item's Samples panel share: one fact in each. */
+/** The columns the samples list and an item's Samples tab share: one fact in each. */
 
 type SampleColumn = Column<SpecSample>;
 

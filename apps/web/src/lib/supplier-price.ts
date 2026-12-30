@@ -1,5 +1,16 @@
-import type { BoardSpec } from "@rl-one/domain";
-import { MAX_ONE_TIME_CHARGES, MAX_PRICE_EXTRAS } from "@rl-one/domain/quoting";
+import {
+  type BoardSpec,
+  LB_PER_TON,
+  perTonToPerMsf,
+  poundsIn,
+  type RollFit,
+  rollFitAt,
+} from "@rl-one/domain";
+import {
+  MAX_ONE_TIME_CHARGES,
+  MAX_PRICE_EXTRAS,
+  PARTITION_CHIP_BRACKETS,
+} from "@rl-one/domain/quoting";
 
 /** How many a unit's price is for; null for a unit that says nothing about one sheet. */
 const PIECES: Readonly<Record<string, number>> = { EAC: 1, HUN: 100, THO: 1000 };
@@ -7,23 +18,132 @@ const PIECES: Readonly<Record<string, number>> = { EAC: 1, HUN: 100, THO: 1000 }
 /** Whether a price in this unit is for sheets of a size, so the size is needed to compare it. */
 export const pricedBySheet = (unitCode: string) => unitCode in PIECES || unitCode === "LOT";
 
+/** Whether a price in this unit is for a weight, so what the stock weighs is needed to use it. */
+export const pricedByWeight = (unitCode: string) => poundsIn(unitCode) !== null;
+
+/** What roll stock priced by weight weighs, and what the job trims off the roll. */
+export interface RollStock {
+  /** Pounds per MSF. */
+  readonly lbPerMsf: number | null;
+  /** The part of the roll that is waste, 0 to 1; 0 when no roll width is given. */
+  readonly trim: number;
+}
+
 /**
  * A supplier's price per MSF (1,000 sq ft), which is how a quote and the price books keep board:
- * as given, or worked out from a price for sheets of a size in inches. Null when it can't be.
+ * as given, worked out from a price for sheets of a size in inches, or from a price by weight
+ * and what the stock weighs. Null when it can't be.
  */
-export const perMsf = (
+export const perMsfExact = (
   price: { readonly price: number; readonly unitCode: string; readonly quantity: number },
   sheet: { readonly width: number; readonly length: number } | null,
+  roll: RollStock = NO_ROLL,
 ): number | null => {
-  if (price.unitCode === "MSF") return price.price;
-  if (price.unitCode === "FT2") return round(price.price * 1000);
+  if (price.unitCode === "MSF") return withTrim(price.price, roll);
+  if (price.unitCode === "FT2") return withTrim(price.price * 1000, roll);
+  const pounds = poundsIn(price.unitCode);
+  if (pounds !== null) {
+    return (roll.lbPerMsf ?? 0) > 0
+      ? withTrim(perTonToPerMsf((price.price / pounds) * LB_PER_TON, roll.lbPerMsf ?? 0), roll)
+      : null;
+  }
   if (!pricedBySheet(price.unitCode) || sheet === null) return null;
   const area = (sheet.width * sheet.length) / 144;
   const each = price.price / (PIECES[price.unitCode] ?? price.quantity);
-  return area > 0 && Number.isFinite(each) ? round((each / area) * 1000) : null;
+  return area > 0 && Number.isFinite(each) ? (each / area) * 1000 : null;
+};
+/** `perMsfExact` to the cent, as a board's price is kept. */
+export const perMsf = (...of: Parameters<typeof perMsfExact>): number | null => {
+  const exact = perMsfExact(...of);
+  return exact === null ? null : round(exact);
 };
 
+const NO_ROLL: RollStock = { lbPerMsf: null, trim: 0 };
 const round = (v: number) => Math.round(v * 100) / 100;
+/** The price of what is used: the trim off the roll is paid for too. */
+const withTrim = (price: number, { trim }: RollStock) => (trim < 1 ? price / (1 - trim) : price);
+
+/**
+ * How the quote's sheet comes off a roll of a width, as roll stock is planned (`rollFitAt`): for
+ * a long run, so a part row at the end doesn't count. Null when the sheet doesn't fit.
+ */
+export const rollTrimOf = (
+  sheet: { readonly width: number; readonly length: number },
+  rollWidthIn: number,
+): RollFit | null =>
+  rollFitAt({
+    sheetWidthIn: sheet.width,
+    sheetLengthIn: sheet.length,
+    sheets: 100_000,
+    widthIn: rollWidthIn,
+    directional: false,
+  });
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const positive = (v: unknown) => (typeof v === "number" && v > 0 ? v : null);
+
+/** What a quote made from roll stock says of it, to start from. */
+export interface QuoteRoll {
+  /** What it weighs, lb per MSF; null when the quote doesn't say. */
+  readonly lbPerMsf: number | null;
+  /** The sheet cut off it, inches; null when it has none yet. */
+  readonly sheet: { readonly width: number; readonly length: number } | null;
+}
+
+/**
+ * The roll stock a quote is made from: a sheeter quote's, or a chipboard partition's; null on
+ * every other, which prices board. `chipLbPerMsf` is what Setup says chipboard weighs.
+ */
+export const quoteRoll = (
+  quote: { readonly quoteType: string; readonly inputs: unknown; readonly results: unknown },
+  chipLbPerMsf: number,
+): QuoteRoll | null => {
+  const inputs = isRecord(quote.inputs) ? quote.inputs : {};
+  const size = (width: unknown, length: unknown) => {
+    const [w, l] = [positive(width), positive(length)];
+    return w === null || l === null ? null : { width: w, length: l };
+  };
+  if (quote.quoteType === "sheeter") {
+    return {
+      lbPerMsf: positive(inputs.weightPerMSF),
+      sheet: size(inputs.sheetW, inputs.sheetL),
+    };
+  }
+  if (quote.quoteType !== "partition" || inputs.material !== "chip") return null;
+  const column = list(isRecord(quote.results) ? quote.results.columns : undefined)[0];
+  const sheet = list(column?.orderSheets)[0];
+  return { lbPerMsf: positive(chipLbPerMsf), sheet: size(sheet?.sheetW, sheet?.sheetL) };
+};
+
+/**
+ * The inputs with a supplier's roll price on them, in CAD: a sheeter quote keeps it per ton with
+ * what the stock weighs, a chipboard partition per MSF, at every sq ft bracket (the supplier gave
+ * the one price). Null on a quote not made from roll stock.
+ */
+export const withRollPrice = (
+  quote: { readonly quoteType: string; readonly inputs: unknown },
+  name: string,
+  cadPerMsf: number,
+  lbPerMsf: number,
+): Record<string, unknown> | null => {
+  const inputs = isRecord(quote.inputs) ? quote.inputs : {};
+  if (quote.quoteType === "sheeter") {
+    return {
+      ...inputs,
+      material: name,
+      costPerTon: round((cadPerMsf * LB_PER_TON) / lbPerMsf),
+      weightPerMSF: lbPerMsf,
+    };
+  }
+  if (quote.quoteType !== "partition" || inputs.material !== "chip") return null;
+  const price = round(cadPerMsf);
+  return {
+    ...inputs,
+    chipLabel: name,
+    chipPrices: PARTITION_CHIP_BRACKETS.map(() => price),
+  };
+};
 
 const isBoard = (v: unknown): v is BoardSpec =>
   typeof v === "object" &&
@@ -68,17 +188,19 @@ export const withBoardAt = (
 export type SupplierCostUse = "outside" | "bought_in" | "one_time";
 
 /** What a supplier's price is for on a quote. */
-export type PriceUse = "board" | SupplierCostUse;
+export type PriceUse = "board" | "roll" | SupplierCostUse;
 
 /** What a price is most likely for, from its unit and what was asked for; staff change it. */
 export const guessPriceUse = (description: string, unitCode: string): PriceUse =>
-  unitCode === "MSF" || unitCode === "FT2"
-    ? "board"
-    : /\b(dies?|plates?|tooling|cylinders?)\b/i.test(description)
-      ? "one_time"
-      : /\b(boards?|sheets?|corrugated|corrugate|ect\s?\d+)\b/i.test(description)
-        ? "board"
-        : "bought_in";
+  pricedByWeight(unitCode)
+    ? "roll"
+    : unitCode === "MSF" || unitCode === "FT2"
+      ? "board"
+      : /\b(dies?|plates?|tooling|cylinders?)\b/i.test(description)
+        ? "one_time"
+        : /\b(boards?|sheets?|corrugated|corrugate|ect\s?\d+)\b/i.test(description)
+          ? "board"
+          : "bought_in";
 
 /** A supplier's price as a cost on a quote: for one piece, for the order, or charged once. */
 export interface SupplierCost {

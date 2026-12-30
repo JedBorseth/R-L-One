@@ -48,13 +48,13 @@ const dashboardSearch = searchParams({
 
 export const Route = createFileRoute("/_staff/")({
   validateSearch: dashboardSearch,
-  // A driver's home is driver mode, and an outside designer's is the item list: neither sees
+  // A driver's home is driver mode, and an outside designer's the design requests: neither sees
   // the orders and jobs a dashboard is made of.
   beforeLoad: ({ context }) => {
     const can = (p: string) => context.user.permissions.some((q) => q === p);
     if (can("deliveries.drive") && !can("despatch.view")) throw redirect({ to: "/driver" });
-    if (can("estimating.view") && !can("orders.view") && !can("production.view")) {
-      throw redirect({ to: "/specs" });
+    if (can("designs.draw") && !can("orders.view") && !can("production.view")) {
+      throw redirect({ to: "/design-requests" });
     }
   },
   component: DashboardPage,

@@ -29,6 +29,7 @@ export const HISTORY_KINDS = [
   "part",
   "tooling",
   "quoteRequest",
+  "designRequest",
   "supplierRequest",
   "priceIncrease",
 ] as const;
@@ -56,6 +57,7 @@ export const HISTORY_KIND_PERMISSIONS: { readonly [Kind in HistoryKind]: Permiss
   part: "stock.view",
   tooling: "tooling.view",
   quoteRequest: "sales.view",
+  designRequest: "designs.view",
   supplierRequest: "purchasing.view",
   priceIncrease: "prices.view",
 };
@@ -81,6 +83,7 @@ export const HISTORY_ROOT_TABLES: { readonly [Kind in HistoryKind]: string } = {
   part: "parts",
   tooling: "tooling",
   quoteRequest: "quote_requests",
+  designRequest: "design_requests",
   supplierRequest: "supplier_requests",
   priceIncrease: "price_increases",
 };
@@ -171,7 +174,10 @@ export const HISTORY_AREA_TABLES: {
   // How long unused tooling is kept is a system parameter, set on the Die types screen.
   dieTypes: { permission: "setup.view", tables: ["die_types", "system_parameters"] },
   transport: { permission: "setup.view", tables: ["trucks", "drivers", "transport_settings"] },
-  freight: { permission: "setup.view", tables: ["freight_settings", "delivery_post_codes"] },
+  freight: {
+    permission: "setup.view",
+    tables: ["freight_settings", "delivery_post_codes", "freight_zones", "freight_zone_rates"],
+  },
   calendar: {
     permission: "setup.view",
     tables: ["calendar_days", "working_week_days", "planning_settings"],
@@ -256,7 +262,7 @@ export const ListRecordHistoryInput = Schema.Struct({
   /**
    * The record as its page names it: a customer or supplier code, a spec's item number, or
    * a quote, order, job, purchase order, despatch, invoice, goods received note, return, trip,
-   * complaint, quote request or supplier quote request number. A price increase, supplier invoice, CRM task, stock part, die or plate is named by its row id.
+   * complaint, quote request, design request or supplier quote request number. A price increase, supplier invoice, CRM task, stock part, die or plate is named by its row id.
    */
   key: Schema.NonEmptyString,
   /** An entry id from `nextBefore`: entries older than it. */
@@ -361,6 +367,7 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   parts: "Part",
   tooling: "Tool",
   quote_requests: "Quote request",
+  design_requests: "Design request",
   attachments: "File",
   comments: "Comment",
   supplier_requests: "Supplier quote request",
@@ -422,6 +429,8 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   transport_settings: "Transport settings",
   freight_settings: "Freight settings",
   delivery_post_codes: "Postal code",
+  freight_zones: "Freight zone",
+  freight_zone_rates: "Freight zone rate",
   calendar_days: "Calendar day",
   working_week_days: "Working day",
   planning_settings: "Planning settings",

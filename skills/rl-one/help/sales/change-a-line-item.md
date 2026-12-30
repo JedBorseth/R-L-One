@@ -7,10 +7,11 @@ roles: [sales, manager, admin]
 
 # Change an order line's item or version
 
-The item on an order line was built wrong (wrong size, wrong flute, wrong drawing). An ordered
-version is frozen, so the fix is a new version of the item, or a new item. The order line and
-its job stay on the old version until you move them: until then the job sheet still prints the
-old size and drawing. Move the line with **Switch to latest version** or **Change item or
+The item on an order line was built wrong (wrong size, wrong flute, wrong drawing). With
+`prices.edit` you can [change the item itself](../estimating/change-an-approved-item.md): jobs not
+started follow it and there is nothing to move. When the fix is a new version, or another item, the
+order line and its job stay on the old one until you move them: until then the job sheet still
+prints the old size and drawing. Move the line with **Switch to latest version** or **Change item or
 version…**.
 
 ## Where
@@ -111,6 +112,6 @@ order line, so it doesn't lock a line: the dialog warns instead.
 ## Related
 
 - [A sales order](sales-order-record.md)
-- [Change an approved item (new version)](../estimating/change-an-approved-item.md)
+- [Change an approved item](../estimating/change-an-approved-item.md)
 - [Cancel an order line](cancel-an-order-line.md)
 - [Print job sheets](../production/print-job-sheets.md)

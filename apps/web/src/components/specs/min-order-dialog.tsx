@@ -85,6 +85,8 @@ export function MinOrderDialog({
           <DialogDescription>
             The smallest order value (quantity × price) taken at each break. An order line below it
             needs someone to accept it. Leave a break blank for no minimum.
+            {spec.currencyCode !== "CAD" &&
+              ` In Canadian dollars; a ${spec.currencyCode} order is held to it at its own rate.`}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">

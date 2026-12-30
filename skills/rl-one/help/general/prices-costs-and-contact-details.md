@@ -51,8 +51,12 @@ Without it:
 - Files on customers, quotes, orders and BOLs are hidden ([Files](files-on-records.md)).
 - The contact exports aren't offered ([Exports](exports.md)).
 - Customers and CRM aren't in the sidebar (they need **View customers and CRM**, which Shop
-  floor, Warehouse / Shipping and Outside designer don't hold).
-- Quotes aren't in the sidebar either (**View quotes**, which the same three don't hold).
+  floor and Warehouse / Shipping don't hold).
+- Quotes aren't in the sidebar either (**View quotes**, which the same two don't hold).
+
+An **Outside designer** sees no customers at all, only the company's name on a
+[design request](../sales/design-requests.md) sent to them. Whatever you type or attach there, they
+read: leave out prices and costs.
 
 ## Need to see them?
 

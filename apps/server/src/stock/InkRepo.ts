@@ -554,7 +554,7 @@ export class InkRepo extends Context.Service<
                  t.id AS "toolingId", t.number AS "plateNumber", t.colours
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
-          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
           LEFT JOIN tooling t ON t.kind = 'plate' AND t.condition <> 'retired'
             AND v.print_ref <> '' AND upper(t.number) = upper(btrim(v.print_ref))
           WHERE w.wo_no = ${woNo}

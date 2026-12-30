@@ -1,5 +1,5 @@
 import type * as RpcGroup from "effect/rpc/RpcGroup";
-import type { Permission } from "./Permissions.ts";
+import { isOutsideOnly, type Permission } from "./Permissions.ts";
 import type { PortalRequestRpcs } from "./PortalRequest.ts";
 import type { RlOneRpcs } from "./Rpcs.ts";
 import type { OrderStatusRpcs } from "./StatusLink.ts";
@@ -14,9 +14,9 @@ export type RpcName = Exclude<
 >;
 
 /**
- * What a call needs: a permission, or `signedIn` for lookups any active member of staff
- * may read (code tables, flutes, styles, board grades, machines, the calendar), because
- * screens across every area fill their pickers from them.
+ * What a call needs: a permission, or `signedIn` for lookups any active member of staff may
+ * read (code tables, flutes, styles, board grades, machines, the calendar), because screens across
+ * every area fill their pickers from them. Nobody from outside the company may (`OUTSIDE_RPCS`).
  */
 export type RpcPermission = Permission | "signedIn" | AnyOf;
 
@@ -221,7 +221,9 @@ export const RPC_PERMISSIONS = {
   // handler for staff who may not see them, as `getQuote`).
   getSpecCosting: "estimating.view",
   costSpec: "estimating.edit",
+  // Changing an approved or ordered version in place also needs `prices.edit` (the handler).
   updateSpecVersion: "estimating.edit",
+  markSpecChecked: "estimating.edit",
   raiseSpecVersion: "estimating.edit",
   cloneSpec: "estimating.edit",
   setSpecQtyBreaks: "estimating.edit",
@@ -364,8 +366,8 @@ export const RPC_PERMISSIONS = {
   productionDowntime: "production.view",
   productionWaste: "production.view",
   productionOee: "production.view",
-  // Dies and plates: their own permissions, so someone who only draws CADs and dies (the
-  // Outside designer role) can keep the register without seeing jobs or planning.
+  // Dies and plates: their own permissions, so whoever keeps the register need not see jobs or
+  // planning.
   listTooling: "tooling.view",
   getTooling: "tooling.view",
   createTooling: "tooling.edit",
@@ -672,6 +674,8 @@ export const RPC_PERMISSIONS = {
   // A job's leftovers go to trim when it is reconciled (production); stock board moved to trim
   // is a write-off, which the handler holds to `stock.adjust`.
   moveToTrim: ["stock.adjust", "production.book"],
+  // Adds to the count, as an adjustment does.
+  addTrimLot: "stock.adjust",
   moveTrimToRack: "stock.adjust",
   listTrimMoves: "stock.view",
   getJobTrim: "production.view",
@@ -802,6 +806,13 @@ export const RPC_PERMISSIONS = {
   listDeliveryPostCodes: "setup.view",
   saveDeliveryPostCode: "setup.edit",
   deleteDeliveryPostCode: "setup.edit",
+  // The zone rate card: quotes pick a zone from it and orders are priced from it, so both are
+  // open to whoever sees customers, with no amounts without `prices.view`. Changing it also
+  // needs `prices.view`.
+  getFreightRateCard: "signedIn",
+  saveFreightZone: "setup.edit",
+  deleteFreightZone: "setup.edit",
+  proposeFreight: "sales.view",
   // Item flags (Setup > Item flags): every list shows them, so anyone signed in reads them;
   // the flags and what each type gets are setup tables. An item's own flags are part of it.
   listItemFlags: "signedIn",
@@ -1024,8 +1035,16 @@ export const RPC_PERMISSIONS = {
   updateQuoteRequest: ["estimating.edit", "sales.edit"],
   pageQuoteRequests: "sales.view",
   getQuoteRequest: "sales.view",
+  // Design requests: all the outside designer sees of RL One. The handler narrows their moves.
+  createDesignRequest: "designs.edit",
+  updateDesignRequest: "designs.edit",
+  moveDesignRequest: ["designs.edit", "designs.draw"],
+  pageDesignRequests: "designs.view",
+  getDesignRequest: "designs.view",
   createQuote: "estimating.edit",
   saveQuote: "estimating.edit",
+  previewQuoteTypeChange: "estimating.edit",
+  changeQuoteType: "estimating.edit",
   rateQuote: "estimating.edit",
   duplicateQuote: "estimating.edit",
   deleteQuote: "estimating.edit",
@@ -1111,10 +1130,43 @@ export const RPC_PERMISSIONS = {
   listAccessAudit: "users.manage",
 } as const satisfies { readonly [Name in RpcName]: RpcPermission };
 
+/**
+ * The `signedIn` calls somebody from outside the company may make (`isOutsideOnly`): comments,
+ * files and watching, whose handlers check the kind of record, and their own notifications and
+ * settings. Every other one is for staff: our suppliers, staff list, rates and the like. A new
+ * `signedIn` RPC is closed to them until it is listed here.
+ */
+export const OUTSIDE_RPCS = [
+  "listAttachments",
+  "listComments",
+  "countComments",
+  "addComment",
+  "editComment",
+  "deleteComment",
+  "getRecordWatch",
+  "setRecordWatch",
+  "listWatchedRecords",
+  "listNotifications",
+  "markNotificationsRead",
+  "getPushSetup",
+  "subscribePush",
+  "unsubscribePush",
+  "sendTestPush",
+  "getNotificationSettings",
+  "setNotificationSettings",
+  "getMyPreferences",
+  "setCompactView",
+] as const satisfies ReadonlyArray<RpcName>;
+
 /** True when `permissions` allow calling `rpc`. */
 export const canCall = (permissions: ReadonlyArray<Permission>, rpc: RpcName): boolean => {
   const needed: RpcPermission = RPC_PERMISSIONS[rpc];
-  if (needed === "signedIn") return permissions.length > 0;
+  if (needed === "signedIn") {
+    return (
+      permissions.length > 0 &&
+      (!isOutsideOnly(permissions) || (OUTSIDE_RPCS as ReadonlyArray<RpcName>).includes(rpc))
+    );
+  }
   return typeof needed === "string"
     ? permissions.includes(needed)
     : needed.some((p) => permissions.includes(p));
@@ -1222,6 +1274,7 @@ export const READS_ON_WRITE_PERMISSION = [
   "previewOrderLineAmendment",
   "previewOrderLineItemChange",
   "previewQuoteConversion",
+  "previewQuoteTypeChange",
   "previewSpecArchive",
   "previewSpecDeletion",
   "proposeDespatchFreight",

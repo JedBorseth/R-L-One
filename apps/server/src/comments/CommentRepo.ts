@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { designerIds, requesterId } from "../design-requests/DesignRequestNotices.ts";
 import {
   excerptOf,
   type NewNotification,
@@ -230,7 +231,8 @@ export class CommentRepo extends Context.Service<
             return new CommentPosted({ comment: toComment(last), notNotified: [] });
           }
         }
-        // Everyone in the conversation so far: who commented, and who was mentioned.
+        // Everyone in the conversation so far: who commented, and who was mentioned. A design
+        // request is one between whoever sent it and the designers from the start.
         const participants = yield* staffWhere(
           sql,
           sql`u.id IN (
@@ -238,6 +240,11 @@ export class CommentRepo extends Context.Service<
           UNION
           SELECT m.user_id FROM comment_mentions m JOIN comments c ON c.id = m.comment_id
           WHERE c.record_kind = ${input.kind} AND c.record_key = ${record.key}
+          ${
+            input.kind === "designRequest"
+              ? sql`UNION ${requesterId(sql, record.key)} UNION ${designerIds(sql)}`
+              : sql``
+          }
         )`,
         );
         const inserted = yield* sql`

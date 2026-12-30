@@ -281,6 +281,8 @@ test("lines for one item share its price break, and re-price together", async ({
   await expect(others).toContainText("Line 1 · 500: $2.000 ea → $1.500 ea");
   await expect(page.getByRole("radio", { name: "Re-price it too" })).toBeChecked();
   await page.getByRole("button", { name: "Add to order" }).click();
+  // The lines were typed on the order's own page: saved once the form is gone.
+  await expect(page.getByRole("form", { name: "Add lines" })).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
   expect(await pricesOf()).toEqual([1.5, 1.5]);
 

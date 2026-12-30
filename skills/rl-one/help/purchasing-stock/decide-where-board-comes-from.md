@@ -16,12 +16,19 @@ Purchasing → Board orders → **Board decisions**. Anyone with `purchasing.vie
 
 - **Send** a job and **cancel** a decision: the office (`orders.edit` or `purchasing.edit`).
 - **Decide** and **Send back**: `purchasing.decide` (Purchasing, Manager, Admin).
-- **Process** (raise the PO or print the job sheet): `purchasing.edit`.
+- **Process** (raise the PO or print the job sheet): `purchasing.edit`. Issuing the board as you
+  process also needs `production.book` or `stock.edit` (Purchasing, Manager, Admin; not Order
+  desk, who go straight to the docket).
 
 ## Tabs
 
 **Awaiting decision** (the decider's queue), **Ready to process** and **Sent back** (the
 office's), and **All**. The page opens on the tab that is yours.
+
+Each tab is a table with a row per job: the order, customer, item, **Board needed by**,
+**Customer due**, the **Decision**, and **Notes and questions**. Click a heading to sort. The
+button at the end of the row is the next thing to do; **⋯** has the rest (**Change decision**,
+**Send back**, **Cancel decision**). The arrow at the start of a row opens its history.
 
 ## 1. Send a job for a decision
 
@@ -31,9 +38,9 @@ order.) The job shows **Waiting for a decision**.
 
 ## 2. Decide
 
-You don't need the printed docket to decide. **Job sheet (docket)** on each job says whether it is
-**Printed** (and when), **Not printed yet**, or **Reprint needed**, and **View job sheet** opens it
-beside the list. Viewing records nothing.
+You don't need the printed docket to decide. **Job sheet** (the docket) on each row says whether it is
+**Printed** (and when), **Not printed yet**, or **Reprint needed**, and **View job sheet** (the clipboard at the end of the row)
+opens it beside the list. Viewing records nothing.
 
 1. On **Awaiting decision**, click **Decide** on the job.
 2. The dialog shows what the job needs, **Board needed by** and **Customer due** (see
@@ -55,7 +62,7 @@ The job moves to **Decided, to process**. **Change decision** changes it until i
 
 ## Send back with a question
 
-To ask the office something instead, click **Send back**, enter a **Question or reason**, and
+To ask the office something instead, click **⋯** on the row, then **Send back**, enter a **Question or reason**, and
 confirm. The question is required: **Send back** with it empty is refused. Send back orders
 nothing, so until the office answers, the job has no board on the way. What happens next:
 
@@ -66,14 +73,14 @@ nothing, so until the office answers, the job has no board on the way. What happ
 - The office clicks **Answer** (on the dashboard) or **Send again** (here), types the
   **Answer**, and clicks **Send again**. The job goes back to **Awaiting decision**, and whoever
   sent it back is told the answer on the bell.
-- The questions and answers stay together on the decision: the card shows them under
-  **Questions**, and the **Decide** dialog shows them at the top.
+- The questions and answers stay together on the decision: the row shows them under
+  **Notes and questions**, and the **Decide** dialog shows them at the top.
 
 ## The stock board picker
 
 Lists every stock board with free sheets, of any grade, best use first. For each sheet:
 
-- **Sheet** (part number and size), **Board** (its grade), **Free** sheets (red when fewer
+- **Sheet** (its size in inches), **Board** (its grade), **Free** sheets (red when fewer
   than the job needs). Free leaves out sheets promised to other jobs, which **Promised** shows
   when any sheet listed has some.
 - **Up**: how many of the job's blanks one sheet gives.
@@ -102,9 +109,29 @@ On **Ready to process**:
   every board PO does.
 - Either way, when the decision orders the other components too, their sheets go on the same PO
   (or their own supplier's), or free sheets of their size are held for the job. One that can't be
-  ordered (no supplier, say) stays on Board to order, and **History** says so.
-- Stock sheets: click **Process and print job sheet**. The job sheet prints with the stock
-  sheet, its size, number up and sheets. **Print job sheet** reprints it later.
+  ordered (no supplier, say) stays on Board to order, and the row's history says so.
+- Stock sheets: click **Process and print**, and choose whether to issue the board first (below).
+  The job sheet then opens to print, with the stock sheet, its size, number up and sheets.
+  **Print job sheet** reprints it later.
+
+### Issue the board before the docket prints
+
+**Process and print** asks whether to issue the sheets to the job now, so the docket prints the
+quantity **Issued**:
+
+1. **Sheets to issue** starts at the sheets the job needs plus the usual 5%. Change it, or the
+   **Extra sheets** percent (0 to 10), as when
+   [issuing from the job's page](../production/issue-board.md).
+2. **Take from** shows which PO the sheets come from: the oldest first, unless you pick one.
+3. Click **Issue board and print docket**. The sheets come off stock, the decision is processed
+   and the docket opens.
+
+**Print docket without issuing** processes the job and leaves the board to be issued later, from
+the job's page. If the decision is changed while you have it open, the dialog starts over on the
+new sheets and says so; the old ones can't be issued. If the issue is refused (another job took the sheets, say), the dialog says why:
+nothing is issued or processed and the docket does not open, so change the sheets or the PO and
+try again. A job with board already issued shows how much instead of asking. Board being ordered
+from a supplier is not offered: it is issued once it has come in.
 
 On **Sent back**, read the question and click **Send again** with an **Answer**, or
 **Cancel decision** if it is no longer needed.
@@ -129,7 +156,7 @@ Each job shows **Board needed by** and **Customer due** side by side, the same a
   … covers this job at $0"). Quotes still price the job at full board cost. See
   [Trim](trim.md).
 
-- Each step is kept with who and when; **History** on a card, and the job's page, show it.
+- Each step is kept with who and when; the arrow at the start of a row, and the job's page, show it.
 - The dashboard panel **Board decisions sent back** shows on the Overview, Sales and Purchasing
   dashboards for the office. If you arranged your own dashboard before it existed, add it with
   **Customize**.
@@ -146,7 +173,7 @@ Each job shows **Board needed by** and **Customer due** side by side, the same a
   the other job. The sheets stay in free stock until production issues them.
 - The decision comes before the docket, because the docket prints the stock sheet chosen. If the
   docket was printed first, choosing stock sheets (or changing or dropping them) makes that copy
-  void: the job says **Reprint needed** until it is printed again. Choosing **Order board** does not.
+  void: its row says **Reprint needed** until it is printed again. Choosing **Order board** does not.
 - The order uses the item's grade and sheet size: to change either, change the item.
 - The job's page (**Board needed**) and its job sheet show the board's MSF, before and after
   the decision.

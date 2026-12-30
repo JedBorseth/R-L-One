@@ -22,8 +22,8 @@ import { Panel } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { fillColumn, OneLine } from "@/components/one-line";
-import { inchesTo16ths } from "@/components/stock/move-to-trim-dialog";
 import { PartPicker, type PickablePart } from "@/components/stock/part-picker";
+import { inchesTo16ths } from "@/components/stock/trim-fields";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatNumber } from "@/lib/format";
+import { describePart, describePartNo } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { closeOutJobAtom, jobCheckFactsQuery, jobCloseOutsQuery } from "@/rpc/close-out";
@@ -144,6 +145,8 @@ function ReconcileForm({
     partNo: b.partNo,
     description: "",
     detail: `${formatNumber(b.sheets)} issued to the job`,
+    deckle16ths: b.width16ths,
+    chop16ths: b.length16ths,
     width16ths: b.width16ths,
     length16ths: b.length16ths,
     materialId: null,
@@ -153,6 +156,10 @@ function ReconcileForm({
     const option: BoardOption = {
       id: p.id,
       partNo: p.partNo,
+      grade: p.grade,
+      isTrim: p.isTrim,
+      deckle16ths: p.deckle16ths,
+      chop16ths: p.chop16ths,
       description: p.description,
       physical: p.free,
       width16ths: p.deckle16ths,
@@ -386,11 +393,17 @@ function ReconcileForm({
         <TableBody>
           {facts.needsBoard && (
             <>
-              <Row label="Board used" planned={facts.plannedBoardText ?? dash} sofar={null}>
+              <Row
+                label="Board used"
+                planned={
+                  facts.plannedBoardText === null ? dash : describePartNo(facts.plannedBoardText)
+                }
+                sofar={null}
+              >
                 <div className="grid gap-1.5">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm" data-testid="board-run">
-                      {chosen?.partNo ?? "None"}
+                    <span className="text-sm" data-testid="board-run">
+                      {chosen ? describePart(chosen) : "None"}
                     </span>
                     {switched && <Badge variant="outline">Substitute</Badge>}
                   </div>
@@ -405,6 +418,7 @@ function ReconcileForm({
                         setChanging(false);
                       }}
                       placeholder="Choose the board run…"
+                      searchPlaceholder="Search size or grade, e.g. 48 x 96…"
                     />
                   ) : (
                     <Button
@@ -695,16 +709,18 @@ const describeMoves = (
   if (input.boardId !== null) {
     for (const b of facts.boards) {
       if (b.partId !== input.boardId && b.sheets > 0) {
-        moves.push(`Returns the ${formatNumber(b.sheets)} sheets of ${b.partNo} issued`);
+        moves.push(
+          `Returns the ${formatNumber(b.sheets)} sheets of ${describePart({ partNo: b.partNo, deckle16ths: b.width16ths, chop16ths: b.length16ths })} issued`,
+        );
       }
     }
     const issued = facts.boards.find((b) => b.partId === input.boardId)?.sheets ?? 0;
     const delta = input.sheets - issued;
-    const partNo = input.chosen?.partNo ?? "the board";
-    if (delta > 0) moves.push(`Issues ${formatNumber(delta)} more sheets of ${partNo}`);
+    const board = input.chosen ? describePart(input.chosen) : "the board";
+    if (delta > 0) moves.push(`Issues ${formatNumber(delta)} more sheets of ${board}`);
     const back = -delta - (Number.isFinite(input.trimSheets) ? input.trimSheets : 0);
     if (delta < 0 && back > 0)
-      moves.push(`Returns ${formatNumber(back)} unused sheets of ${partNo}`);
+      moves.push(`Returns ${formatNumber(back)} unused sheets of ${board}`);
   }
   if (input.scrap !== facts.scrapQty) {
     moves.push(
@@ -767,10 +783,12 @@ function ReconciliationRow({ row }: { readonly row: JobCloseOut }) {
       <TableCell>
         <OneLine className="max-w-36">{row.createdBy}</OneLine>
       </TableCell>
-      <TableCell className="font-mono text-xs">
-        <span data-whole="">{row.actualBoardPartNo ?? "—"}</span>
+      <TableCell>
+        <span data-whole="">
+          {row.actualBoardPartNo === null ? "—" : describePartNo(row.actualBoardPartNo)}
+        </span>
         {row.boardSwitched && (
-          <Badge variant="outline" className="ml-2 font-sans">
+          <Badge variant="outline" className="ml-2">
             Substitute
           </Badge>
         )}

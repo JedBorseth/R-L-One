@@ -20,6 +20,7 @@ import {
   customFluteListed,
   customOutsOnSheet,
   customRates,
+  customRatesInUse,
   customSuggestBlank,
   type DieSheet,
   type DieSheetLayout,
@@ -31,6 +32,7 @@ import {
   newCustomBoardLine,
   newCustomOp,
   newDieSheet,
+  noCentreRate,
   outText,
   stockSheetOnLine,
   unitPriceText,
@@ -39,7 +41,7 @@ import {
   withSheetSize,
 } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { outsideProcessesAtom } from "@/rpc/outwork";
@@ -66,7 +68,7 @@ import { ratesFor } from "./boxes/shared.tsx";
 import { DieSheetFields } from "./die-sheet-fields.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { InksSection } from "./job-print-section.tsx";
-import { MachineCodeField } from "./machine-code-field.tsx";
+import { fedBy, fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
 import { PricingField } from "./pricing.tsx";
 
 /**
@@ -117,7 +119,7 @@ export function CustomForm({
         }}
         costing="cost the printing as an operation, the ink as an extra and the plates as tooling"
       />
-      <OpsSection inputs={inputs} set={set} R={R} top={top} />
+      <OpsSection inputs={inputs} set={set} R={customRatesInUse(ctx)} top={top} />
       {inputs.extras.length > 0 && <OwnExtrasSection inputs={inputs} set={set} top={top} />}
       <ToolingSection inputs={inputs} set={set} onChange={onChange} />
     </QuoteForm>
@@ -690,8 +692,10 @@ function OpsSection({
       hint={top ? `labour and machine hours at ${formatInteger(top.qty)}` : "labour and machine"}
       help={
         <p>
-          Rates are burdened for the work centre's standard crew. Only fill crew to change it (3
-          people on a 2-person table = 1.5× the rate).
+          Every machine is listed: the Custom rates' work centres, the Boxes rates' machines at the
+          same rates, then any other machine in Setup. One with no rate yet says so. Rates are
+          burdened for the work centre's standard crew. Only fill crew to change it (3 people on a
+          2-person table = 1.5× the rate).
         </p>
       }
     >
@@ -797,9 +801,13 @@ function OpRow({
   readonly onRemove: () => void;
 }) {
   const w = all.find((x) => x.key === op.workcenterId);
+  const unrated = w ? noCentreRate(w) : null;
   const wcOptions = [
     { value: "", label: "— Work centre —" },
-    ...wcs.map((x) => ({ value: x.key, label: `${x.name} · ${formatMoney(x.ratePerHr)}/h` })),
+    ...wcs.map((x) => ({
+      value: x.key,
+      label: `${x.name} · ${x.ratePerHr > 0 ? `${formatMoney(x.ratePerHr)}/h` : "no rate yet"}`,
+    })),
     ...(op.workcenterId && !wcs.some((x) => x.key === op.workcenterId)
       ? [{ value: op.workcenterId, label: w ? `${w.name} (inactive)` : "(missing work centre)" }]
       : []),
@@ -823,9 +831,11 @@ function OpRow({
   const v = top?.values ?? {};
   const hrs = v[`ops.${i}.hrs`];
   const hint =
-    typeof hrs === "number"
-      ? `${formatNumber(hrs)} h · ${formatMoney(n(v[`ops.${i}.cost`]))} @ ${formatMoney(n(v[`ops.${i}.rate`]))}/h`
-      : undefined;
+    typeof hrs === "number" && unrated !== null
+      ? `${formatNumber(hrs)} h · no rate yet`
+      : typeof hrs === "number"
+        ? `${formatNumber(hrs)} h · ${formatMoney(n(v[`ops.${i}.cost`]))} @ ${formatMoney(n(v[`ops.${i}.rate`]))}/h`
+        : undefined;
   return (
     <LineItem
       title={op.desc || w?.name || `Step ${i + 1}`}
@@ -886,6 +896,7 @@ function OpRow({
           hint={op.crew === null ? `Standard ${w?.crew ?? 1}` : undefined}
         />
       </FieldGrid>
+      {unrated !== null && <p className="text-warning-ink text-xs">{unrated}</p>}
     </LineItem>
   );
 }
@@ -980,9 +991,9 @@ function ToolingSection({
     <QuoteSection title="Tooling & freight">
       <FieldGrid cols={3}>
         <TextInput
-          label="Existing die"
+          label="Die number"
           value={inputs.dieRef ?? ""}
-          placeholder="Die number, if there is one"
+          placeholder="New or existing, if it has one"
           onChange={(typed) => {
             const { dieRef: _, ...rest } = inputs;
             onChange(typed === "" ? rest : { ...rest, dieRef: typed });
@@ -1076,7 +1087,8 @@ const isPlaceholder = (key: string, field: keyof CustomWorkCentre, value: unknow
 };
 
 export function CustomRates({ value, onChange }: RatesEditorProps) {
-  const R = mergeRates(CUSTOM_DEFAULT_RATES, value);
+  const R = useMemo(() => mergeRates(CUSTOM_DEFAULT_RATES, value), [value]);
+  const { shown, machineOf } = useMachineFedRates("custom", R);
   const set = (patch: Partial<CustomRateTable>) => onChange({ ...R, ...patch });
   const setWc = (i: number, patch: Partial<CustomWorkCentre>) =>
     set({ workcenters: replace(R.workcenters, i, patch) });
@@ -1126,115 +1138,127 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
       >
         <QuoteHint>
           The starting numbers are placeholders, not RL Packaging's rates: enter your own. A work
-          centre can name an RL One machine so a won quote's route lands on it.
+          centre that names an RL One machine takes its rate, crew, set-up and speed from Setup ›
+          Machines, and a won quote's route lands on it.
         </QuoteHint>
-        {R.workcenters.map((w, i) => (
-          <LineItem
-            key={w.key}
-            title={w.name || w.key}
-            hint={<code className="font-mono">{w.key}</code>}
-            onRemove={
-              CUSTOM_DEFAULT_RATES.workcenters.some((d) => d.key === w.key)
-                ? undefined
-                : () => set({ workcenters: R.workcenters.filter((_, j) => j !== i) })
-            }
-          >
-            <FieldGrid cols={6}>
-              <TextInput
-                label="Name"
-                value={w.name}
-                onChange={(name) => setWc(i, { name })}
-                className="col-span-2"
-              />
-              <NumberInput
-                label="Rate"
-                prefix="$"
-                suffix="/hr"
-                min={0}
-                value={w.ratePerHr}
-                onChange={(v) => setWc(i, { ratePerHr: v ?? 0 })}
-                hint={isPlaceholder(w.key, "ratePerHr", w.ratePerHr) ? PLACEHOLDER : undefined}
-              />
-              <NumberInput
-                label="Standard crew"
-                min={0}
-                value={w.crew}
-                onChange={(v) => setWc(i, { crew: v ?? 1 })}
-              />
-              <NumberInput
-                label="Set-up"
-                suffix="min"
-                min={0}
-                value={w.defaultSetupMin}
-                onChange={(v) => setWc(i, { defaultSetupMin: v ?? 0 })}
-              />
-              <NumberInput
-                label="Run / hr"
-                min={0}
-                value={w.defaultRunPerHr}
-                onChange={(v) => setWc(i, { defaultRunPerHr: v ?? 0 })}
-              />
-              <SelectInput
-                label="Kind"
-                value={w.kind}
-                options={[
-                  { value: "machine", label: "Machine" },
-                  { value: "manual", label: "Manual" },
-                  { value: "outside", label: "Outside" },
-                ]}
-                // A step made in-house has no outside process.
-                onChange={(kind) =>
-                  setWc(i, kind === "outside" ? { kind } : { kind, outsideProcessCode: null })
-                }
-              />
-              <SelectInput
-                label="Counts"
-                value={w.unitLabel}
-                options={[
-                  { value: "sheets", label: "Sheets" },
-                  { value: "pcs", label: "Pieces" },
-                  { value: "boxes", label: "Boxes" },
-                ]}
-                onChange={(unitLabel) => setWc(i, { unitLabel })}
-              />
-              <MachineCodeField
-                value={w.machineCode}
-                onChange={(machineCode) => setWc(i, { machineCode })}
-              />
-              {w.kind === "outside" && (
-                <SelectInput
-                  label="Outside process"
-                  value={w.outsideProcessCode ?? ""}
-                  options={[
-                    { value: "", label: "— None —" },
-                    ...processes.map((p) => ({
-                      value: p.code,
-                      label: p.description || p.code,
-                    })),
-                    ...(w.outsideProcessCode &&
-                    !processes.some((p) => p.code === w.outsideProcessCode)
-                      ? [{ value: w.outsideProcessCode, label: w.outsideProcessCode }]
-                      : []),
-                  ]}
-                  onChange={(code) => setWc(i, { outsideProcessCode: code || null })}
-                  hint={
-                    !w.outsideProcessCode
-                      ? "Pick a process, or Outwork doesn't know the step is sent out"
-                      : !w.machineCode
-                        ? "Pick an RL One machine too, or the step stays off the route"
-                        : undefined
-                  }
+        {shown.workcenters.map((w, i) => {
+          const from = w.kind === "outside" ? null : machineOf(w.machineCode);
+          return (
+            <LineItem
+              key={w.key}
+              title={w.name || w.key}
+              hint={<code className="font-mono">{w.key}</code>}
+              onRemove={
+                CUSTOM_DEFAULT_RATES.workcenters.some((d) => d.key === w.key)
+                  ? undefined
+                  : () => set({ workcenters: R.workcenters.filter((_, j) => j !== i) })
+              }
+            >
+              <FieldGrid cols={6}>
+                <TextInput
+                  label="Name"
+                  value={w.name}
+                  onChange={(name) => setWc(i, { name })}
                   className="col-span-2"
                 />
-              )}
-              <div className="flex items-end">
-                <CheckChip checked={w.active} onChange={(active) => setWc(i, { active })}>
-                  Active
-                </CheckChip>
-              </div>
-            </FieldGrid>
-          </LineItem>
-        ))}
+                <NumberInput
+                  label="Rate"
+                  prefix="$"
+                  suffix="/hr"
+                  min={0}
+                  value={w.ratePerHr}
+                  onChange={(v) => setWc(i, { ratePerHr: v ?? 0 })}
+                  disabled={from !== null}
+                  hint={
+                    fedHint(from) ??
+                    (isPlaceholder(w.key, "ratePerHr", w.ratePerHr) ? PLACEHOLDER : undefined)
+                  }
+                />
+                <NumberInput
+                  label="Standard crew"
+                  min={0}
+                  value={w.crew}
+                  disabled={from !== null}
+                  onChange={(v) => setWc(i, { crew: v ?? 1 })}
+                />
+                <NumberInput
+                  label="Set-up"
+                  suffix="min"
+                  min={0}
+                  value={w.defaultSetupMin}
+                  disabled={fedBy(from, "setup")}
+                  onChange={(v) => setWc(i, { defaultSetupMin: v ?? 0 })}
+                />
+                <NumberInput
+                  label="Run / hr"
+                  min={0}
+                  value={w.defaultRunPerHr}
+                  disabled={fedBy(from, "speed")}
+                  onChange={(v) => setWc(i, { defaultRunPerHr: v ?? 0 })}
+                />
+                <SelectInput
+                  label="Kind"
+                  value={w.kind}
+                  options={[
+                    { value: "machine", label: "Machine" },
+                    { value: "manual", label: "Manual" },
+                    { value: "outside", label: "Outside" },
+                  ]}
+                  // A step made in-house has no outside process.
+                  onChange={(kind) =>
+                    setWc(i, kind === "outside" ? { kind } : { kind, outsideProcessCode: null })
+                  }
+                />
+                <SelectInput
+                  label="Counts"
+                  value={w.unitLabel}
+                  options={[
+                    { value: "sheets", label: "Sheets" },
+                    { value: "pcs", label: "Pieces" },
+                    { value: "boxes", label: "Boxes" },
+                  ]}
+                  onChange={(unitLabel) => setWc(i, { unitLabel })}
+                />
+                <MachineCodeField
+                  rates={w.kind !== "outside"}
+                  value={w.machineCode}
+                  onChange={(machineCode) => setWc(i, { machineCode })}
+                />
+                {w.kind === "outside" && (
+                  <SelectInput
+                    label="Outside process"
+                    value={w.outsideProcessCode ?? ""}
+                    options={[
+                      { value: "", label: "— None —" },
+                      ...processes.map((p) => ({
+                        value: p.code,
+                        label: p.description || p.code,
+                      })),
+                      ...(w.outsideProcessCode &&
+                      !processes.some((p) => p.code === w.outsideProcessCode)
+                        ? [{ value: w.outsideProcessCode, label: w.outsideProcessCode }]
+                        : []),
+                    ]}
+                    onChange={(code) => setWc(i, { outsideProcessCode: code || null })}
+                    hint={
+                      !w.outsideProcessCode
+                        ? "Pick a process, or Outwork doesn't know the step is sent out"
+                        : !w.machineCode
+                          ? "Pick an RL One machine too, or the step stays off the route"
+                          : undefined
+                    }
+                    className="col-span-2"
+                  />
+                )}
+                <div className="flex items-end">
+                  <CheckChip checked={w.active} onChange={(active) => setWc(i, { active })}>
+                    Active
+                  </CheckChip>
+                </div>
+              </FieldGrid>
+            </LineItem>
+          );
+        })}
         <div className="flex flex-wrap items-end gap-2">
           <TextInput
             label="New work centre code"

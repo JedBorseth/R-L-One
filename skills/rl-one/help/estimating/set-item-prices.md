@@ -29,6 +29,10 @@ On the item page, the **Price breaks** and **Additional charges** panels.
    breaks; **Add break** adds a row, the bin removes one.
 3. Click **Save breaks**.
 
+Prices, costs and minimums are always typed in Canadian dollars, for a US dollar customer too: the
+item page then shows the USD price beside the CAD one
+([Item page](item-page.md#price-breaks-for-a-us-dollar-customer)).
+
 A break that keeps its quantity keeps its fixed-price pin and its minimum.
 
 On an approved or live item:
@@ -66,8 +70,9 @@ Orders for the item carry these charges.
 
 - An item is approved at its prices: every break needs a price before **Approve** works.
 - To price from the board books and rates instead of typing, use [Cost it](cost-an-item.md).
-- An approved or live item's prices and charges change in place, but its design and route need a
-  [new version](change-an-approved-item.md), and so does a recost.
+- An approved or live item's prices and charges change in place, and so does its design
+  ([Change an approved item](change-an-approved-item.md)). It can be recosted only after its design
+  changed; otherwise a recost needs a new version.
 - To raise all of a customer's prices at once, use a customer price increase (Sales → Price
   increases). Once you change a price it raised, that increase can't be undone.
 - A converted quote's break prices are pinned (a pin icon): a recost keeps them.

@@ -162,7 +162,8 @@ export type ItemHistory = typeof ItemHistory.Type;
  * What a line would cost the customer. The spec's quoted break for exactly the quantity comes
  * first, then the customer's price bands, the delivery address's own before the default ones
  * (go-live questionnaire Q2 and S6). Both as they stand on the order date, and for everything the
- * order takes of the item (`orderQuantity`), unless the line's own quantity is cheaper.
+ * order takes of the item (`orderQuantity`), unless the line's own quantity is cheaper. A quantity
+ * neither prices takes the nearest: the break below it, else the first break or band above it.
  */
 export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLinePreview")({
   specNo: ItemNo,
@@ -181,7 +182,11 @@ export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLineP
   exchangeRate: ExchangeRate,
   /** The part has no price list yet, so only the spec's breaks price it. */
   firstOrder: Schema.Boolean,
-  /** The price the line takes unless another is given; null when one must be typed. */
+  /**
+   * The price the line takes unless another is given; null only when the item has no price on
+   * file, so one must be typed. Its `fromQuantity` is above `orderQuantity` when that is below the
+   * first break: staff are told to check it.
+   */
   proposed: Schema.NullOr(LinePriceOption),
   /** Every price on file that covers the quantity or `orderQuantity`, the proposed one first. */
   options: Schema.Array(LinePriceOption),
@@ -195,8 +200,13 @@ export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLineP
     Schema.Struct({ breakQuantity: Schema.Number, minOrderValue: Schema.Number }),
   ),
   belowMinimum: Schema.Boolean,
-  /** What the line would charge per pallet unless another is given: the item's price, converted. */
+  /** What the line would charge per pallet unless another is given, from `palletPriceFrom`. */
   palletPrice: PalletPrice,
+  /**
+   * Where `palletPrice` is from: the item (converted at `exchangeRate` when the line is in US
+   * dollars), or the standard US$ pallet price (quoting settings `usdPalletPrice`).
+   */
+  palletPriceFrom: Schema.Literals(["item", "usd_standard"]),
   /** The item's own price per pallet, in Canadian dollars. */
   palletPriceCad: PalletPrice,
   /** Pieces per pallet; null when the item has none, so its pallets can't be counted. */

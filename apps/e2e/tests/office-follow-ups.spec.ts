@@ -326,7 +326,6 @@ test("the order desk cancels a receipt of goods the customer never got, saying w
   await expect(cancel).toHaveCount(0);
 
   await page.goto(`/purchasing/${direct.poNo}`);
-  await page.getByRole("button", { name: new RegExp(`GRN\\s*${direct.grnNo}`) }).click(SEEN);
   await cancel.click(SEEN);
   const dialog = page.getByRole("dialog", { name: `Cancel GRN ${direct.grnNo}?` });
   const confirm = dialog.getByRole("button", { name: "Cancel receipt" });
@@ -334,7 +333,7 @@ test("the order desk cancels a receipt of goods the customer never got, saying w
   await dialog.getByLabel("Reason").fill("ZZ the truck never came");
   await confirm.click();
   await expect(dialog).toBeHidden(SEEN);
-  await expect(page.getByText(/cancelled .*: ZZ the truck never came/)).toBeVisible(SEEN);
+  await expect(page.getByText(/^Cancelled .*: ZZ the truck never came/)).toBeVisible(SEEN);
   await page.context().close();
 });
 

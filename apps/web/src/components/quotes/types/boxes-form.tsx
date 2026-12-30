@@ -699,38 +699,34 @@ export function DiecutForm(props: BoxFormProps) {
         hint="a new die is billed separately"
         help={
           <p>
-            A new die is billed as its own line, like plates. With the customer's existing die there
-            is no die charge on this quote.
+            The number names the die, new or existing. A new die is billed as its own line, like
+            plates. A number with no cost is a die they already have: no die charge on this quote.
           </p>
         }
       >
         <FieldRow>
           <TextInput
-            label="Customer's existing die"
+            label="Die number"
             className={span(6)}
-            value={inputs.die.existingId}
-            placeholder="Die number, if they have one"
-            onChange={(existingId) => set({ die: { ...inputs.die, existingId } })}
+            value={inputs.die.number}
+            placeholder="New or existing, if it has one"
+            onChange={(number) => set({ die: { ...inputs.die, number } })}
           />
-          {!inputs.die.existingId.trim() && (
-            <>
-              <NumberInput
-                label="New die (one-time)"
-                className={span(3)}
-                prefix="$"
-                min={0}
-                disabled={hasNoAmount(inputs.die)}
-                value={inputs.die.cost}
-                onChange={(v) => set({ die: { ...inputs.die, cost: v ?? 0 } })}
-              />
-              <ToolingStateFields
-                what="New die"
-                className={`self-end ${span(3)}`}
-                value={inputs.die}
-                onChange={(state) => set({ die: withToolingState(inputs.die, state) })}
-              />
-            </>
-          )}
+          <NumberInput
+            label="New die (one-time)"
+            className={span(3)}
+            prefix="$"
+            min={0}
+            disabled={hasNoAmount(inputs.die)}
+            value={inputs.die.cost}
+            onChange={(v) => set({ die: { ...inputs.die, cost: v ?? 0 } })}
+          />
+          <ToolingStateFields
+            what="New die"
+            className={`self-end ${span(3)}`}
+            value={inputs.die}
+            onChange={(state) => set({ die: withToolingState(inputs.die, state) })}
+          />
         </FieldRow>
         <DieProcessesFields
           value={dieProcesses}

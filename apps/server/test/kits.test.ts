@@ -150,7 +150,7 @@ layer(TestLive)("kit RPCs", (it) => {
         .pipe(Effect.flip);
       expect(nested._tag).toBe("ValidationFailed");
 
-      // An approved kit is frozen like any spec.
+      // An approved kit's components are fixed.
       yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}`;
       const frozen = yield* kits
         .setSpecComponents({ specNo: kit.specNo, components: [] })

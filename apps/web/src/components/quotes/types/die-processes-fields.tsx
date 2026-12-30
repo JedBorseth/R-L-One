@@ -57,7 +57,7 @@ export function DieProcessesFields({
         fromQty: last > 0 ? last * 2 : 5000,
         machine: cutters[0] ?? "rotary",
         stripDiff: 0,
-        die: { cost: 0, existingId: "" },
+        die: { cost: 0, number: "" },
       },
     ]);
   };
@@ -127,31 +127,27 @@ export function DieProcessesFields({
                 </>
               )}
               <TextInput
-                aria-label={`${what} existing die`}
-                label="Existing die"
-                value={p.die.existingId}
-                placeholder="Die number"
-                onChange={(existingId) => change(i, { ...p, die: { ...p.die, existingId } })}
+                aria-label={`${what} die number`}
+                label="Its die number"
+                value={p.die.number}
+                placeholder="New or existing"
+                onChange={(number) => change(i, { ...p, die: { ...p.die, number } })}
               />
-              {!p.die.existingId.trim() && (
-                <>
-                  <NumberInput
-                    aria-label={`${what} new die`}
-                    label="Its new die"
-                    prefix="$"
-                    min={0}
-                    disabled={hasNoAmount(p.die)}
-                    value={p.die.cost}
-                    onChange={(cost) => change(i, { ...p, die: { ...p.die, cost: cost ?? 0 } })}
-                  />
-                  <ToolingStateFields
-                    what={`${what} die`}
-                    className="col-span-2 self-end"
-                    value={p.die}
-                    onChange={(state) => change(i, { ...p, die: withToolingState(p.die, state) })}
-                  />
-                </>
-              )}
+              <NumberInput
+                aria-label={`${what} new die`}
+                label="Its new die"
+                prefix="$"
+                min={0}
+                disabled={hasNoAmount(p.die)}
+                value={p.die.cost}
+                onChange={(cost) => change(i, { ...p, die: { ...p.die, cost: cost ?? 0 } })}
+              />
+              <ToolingStateFields
+                what={`${what} die`}
+                className="col-span-2 self-end"
+                value={p.die}
+                onChange={(state) => change(i, { ...p, die: withToolingState(p.die, state) })}
+              />
             </FieldGrid>
           </LineItem>
         );

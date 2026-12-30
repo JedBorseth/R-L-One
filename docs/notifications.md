@@ -325,6 +325,20 @@ Never whoever did it, never a disabled account. The notices use the switches **W
 you**, **Follow-ups and prices due** and **Customer and quote requests**. Starting a quote takes the
 unread ones back from the others. `apps/server/src/quote-requests/QuoteRequestNotices.ts`.
 
+## Design requests
+
+A design request (docs/departures.md, "Design requests are records") is a conversation with the
+outside designer, so it tells people without anybody watching it:
+
+- **New or changed.** Every active holder of the Outside designer role, with what is new.
+- **Moved.** The designers, whoever sent it, and anyone who commented on it or watches it, with the
+  note typed with the move. The note is a comment too, but sends no second notice.
+- **Commented on.** The same people, as a reply ([Who is notified](#who-is-notified)).
+
+Never whoever did it, never a disabled account. Only the latest news of a request stays unread. The
+notices use the switch **Customer and quote requests**.
+`apps/server/src/design-requests/DesignRequestNotices.ts`.
+
 ## Supplier quote requests
 
 What we asked a supplier to price ([quoting.md](quoting.md)) tells whoever asked for it, and
@@ -451,6 +465,7 @@ The service worker caches nothing: RL One always needs the network.
 | Customer requests | `apps/server/src/portal-requests/RequestNotices.ts` |
 | Staff alerts | `apps/server/src/notifications/StaffAlerts.ts`, `alertImageRoutes.ts`, `apps/web/src/routes/_staff/setup/alerts.tsx` |
 | Quote requests | `apps/server/src/quote-requests/QuoteRequestNotices.ts`, reminders on the same morning run |
+| Design requests | `apps/server/src/design-requests/DesignRequestNotices.ts` |
 | Supplier quote requests | `apps/server/src/purchasing/SupplierRequestNotices.ts`, reminders on the same morning run |
 | Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql`, `20270210033243_quote_approval_notices.sql`, `20270211014032_customer_merge_and_notices.sql`, `20270211080012_staff_alerts.sql`, `20270211125306_alert_audience_and_pictures.sql`, `20270212113648_quote_flow_gaps.sql` |
 | Comment thread, mention box, buttons | `apps/web/src/components/comments/` |

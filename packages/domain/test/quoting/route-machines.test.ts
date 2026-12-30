@@ -34,6 +34,8 @@ describe("the machine kept on a rate", () => {
     expect(put("partition", "slotter", {}, { machines: { slotter: { rate: 9 } } })).toEqual({
       machines: { slotter: { machineCode: "ZZ1" } },
     });
+    // So is a Custom quote's step on one of the box quotes' machines.
+    expect(machineSlotOf("custom", "box:aopack")).toEqual(machineSlotOf("boxes", "aopack"));
     // A rate since deleted from the table is not brought back.
     const saved = { workcenters: [] };
     expect(put("custom", "zzgone", saved)).toBe(saved);
@@ -42,6 +44,8 @@ describe("the machine kept on a rate", () => {
   it("is not kept where the machine differs from job to job", () => {
     expect(machineSlotOf("boxes", "tbd")).toBeNull();
     expect(machineSlotOf("partition", "assembly")).toBeNull();
+    // Nor where the step is on the machine itself.
+    expect(machineSlotOf("custom", "machine:ZZ1")).toBeNull();
   });
 });
 

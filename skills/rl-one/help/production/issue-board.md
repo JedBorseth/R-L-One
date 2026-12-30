@@ -17,6 +17,9 @@ On the job → **Issue material**, or **Issue** on the "Material issued" row of 
 tablet: **Issue board**. Needs `production.book` or `stock.edit` (Production / Planning, Shop
 floor, Purchasing, Warehouse / Shipping, Manager, Admin).
 
+A job put on stock sheets by a [board decision](../purchasing-stock/decide-where-board-comes-from.md)
+can have them issued as the decision is processed, before its docket prints.
+
 ## Steps
 
 1. The dialog opens with the job's board as the first line, filled in with the sheets still to

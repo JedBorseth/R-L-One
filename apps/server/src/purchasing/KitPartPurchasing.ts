@@ -108,7 +108,7 @@ export class KitPartPurchasing extends Context.Service<
             ON sp.part_id = k.part_id AND sp.supplier_code = k.supplier_code
                AND sp.unit_code = 'EAC'
           JOIN parts kp ON kp.id = w.part_id
-          LEFT JOIN spec_versions kv ON kv.id = kp.spec_version_id
+          LEFT JOIN LATERAL job_design(kp.spec_version_id, w.kept_design) kv ON true
           LEFT JOIN spec_components sc ON sc.spec_version_id = kp.spec_version_id
                                       AND sc.seq = k.seq
           LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)

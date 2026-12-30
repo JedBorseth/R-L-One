@@ -179,7 +179,7 @@ export class ToolingRepo extends Context.Service<
           SELECT max(ran.at)::date AS last_used, count(ran.at)::int AS jobs_run
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
-          JOIN spec_versions v ON v.id = p.spec_version_id
+          JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
           CROSS JOIN LATERAL (
             SELECT coalesce(
               (SELECT max(b.booked_at) FROM job_operations o
@@ -455,6 +455,7 @@ export class ToolingRepo extends Context.Service<
                v.description AS "itemDescription", s.customer_code AS "customerCode",
                c.name AS "customerName", n.sales_order_no AS "salesOrderNo",
                q.quote_no AS "quoteNo", q.reference AS "quoteReference", n.colours,
+               CASE WHEN n.kind = 'die' THEN v.die_ref ELSE '' END AS "dieNumber",
                n.charge::float8 AS charge,
                sug.supplier_code AS "suggestedSupplierCode",
                sug.supplier_name AS "suggestedSupplierName",

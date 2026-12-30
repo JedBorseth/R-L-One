@@ -271,6 +271,29 @@ it ("#35", "56#"), and falls back to any white adder for the grade as before. A 
 weight, with a warning when the shown book has none for the grade. The list is a shadcn Select
 rather than a native one, because a native option can't be bold in every browser.
 
+**Liner upgrades** (Trello card: "ECT32 upgraded from 35# liner to a 42# liner for BOTH sides, not
+just 1"). Some extras are priced for each liner they go on: the adder's `per` is `"liner"`, or its
+label says "per liner" (`isPerLiner`). Their chip asks which: **One liner**, **Outside liner**,
+**Inside liner** or **Both liners** (double wall has a centre one). `BoardSpec.linerUpgrades` keeps
+the answer by adder id; the price is the book's figure times the liners, shown once ("+ 5.00 ZZ
+kraft 35K → 42K, both liners (2 × 2.50)"). The rules are in `quoting/liner-upgrades.ts`:
+
+- **One liner** says nothing about the side. It is what the upgrade meant before it was asked, so a
+  saved quote keeps its price and its words. The books don't say which liner that is.
+- **What fits** comes from the book: the liners in the grade's combination that are the adder's
+  `from` (35K-23M-35K has two; 35K-23M-26K one), else the ones its label names, else every liner of
+  the wall. A white or coated outside liner is not one of them, and a liner takes one upgrade, so
+  the two sides can have different ones when the book lists both.
+- **When the board changes** (`fitLinerUpgrades`), an upgrade that no longer fits is lowered to the
+  liners left or taken off, and the picker says so. The pricer checks too, and warns, for a book
+  that changed under a saved quote.
+- **What is bought.** The price line shows the upgraded combination (42K-23M-42K), and the board's
+  label names the liners, on the copy and in the job notes. Converting gives the item that combination as
+  its own (`combinationOfMake`; the grade's fills in what the book leaves out), so the board PO,
+  the job sheet and the item page all say it. Not when another board, or a stock sheet, was
+  picked. With the side not said, its note is "one 35K liner upgraded to 42K". A laminated
+  item keeps one combination, its outer board's: its sleeve's goes in the job notes.
+
 ### A board that isn't listed
 
 Office feedback: an unusual board (say 93 ECT) meant leaving the quote in the old system to
@@ -391,6 +414,20 @@ someone changed. A machine row can name an RL One machine (`machineCode`) so a w
 lands on real machines. Every rate table picks it from Setup's active machines
 (`MachineCodeField`); a code saved before that is not one of them stays, marked, until changed.
 
+**Machine rates** (`quoting/machine-rates.ts`). Setup › Machines is the one table of what a machine
+costs. A row that names a machine with an hourly rate there takes these from it, and the rates
+editor shows them greyed:
+
+- $ an hour, or crew, wages and machine rate where the row keeps them apart; work priced by the
+  person (kitting, laminating, partition assembly) takes the hourly rate ÷ crew;
+- set-up and run speed, where the machine has them. A speed is read as sheets an hour on a row
+  counted in sheets, and a double-wall speed is never faster than it.
+
+A machine whose rates are all 0 changes nothing, so a rate entered there is what reprices quotes. A
+row with no machine, or an outside one, keeps its own figures. Glue, ink, dies, small-run factors
+and prices per piece are always the row's. A sent quote keeps its price; a draft reprices when it is
+saved. Rates with a date to come (below) are the row's own, so they apply where no machine does.
+
 **Rates copied onto a quote** (`quoting/copied-rates.ts`). Most rates are read from Setup each time
 a quote is priced. Some are copied onto a new quote so an estimator can change them for the job: a
 partition's chipboard prices, a sheeter quote's roll price, weight, convert, transport and
@@ -474,6 +511,35 @@ card 121 with "Cost from ordered sheets" ticked (a partition quoted slotted or d
 the sheets it uses, not the sheets ordered; see "Partition cutting"): there material is the ordered sheets (overs included) × $/MSF, so
 dropping overs lowers that cost about in proportion, unless the smaller ordered MSF falls into
 a dearer $/MSF bracket, which can raise it.
+
+### Every machine on a Custom quote
+
+A Custom quote's operations pick from every machine RL has (`types/custom-centres.ts`). Nobody
+keeps a second list: `customRatesInUse(ctx)` is the custom rate table's own work centres, unchanged
+and first, then
+
+- the Boxes rate table's machines (AOpack, guillotine, Jumbo, sheeter, laminator…), keyed
+  `box:<row>`, at the row's own $ an hour, set-up and speed. The flatbed, rotary and slitter are left
+  out, as the custom table has a work centre for each; one of those that names no RL One machine
+  takes the Boxes row's;
+- each active machine in Setup that neither table names, keyed `machine:<code>`, at Setup's rate:
+  labour for its operators plus the variable and fixed rates (`QuotingSetup.machines`).
+
+They are added when a quote is priced and never saved with the custom table, so a rate has one
+home, a table saved years ago gains a new machine, and saved quotes price as they did. The Quoting
+rates screen and new quotes' defaults read `customRates(ctx)`, the table alone.
+
+A machine with no rate is still offered, as "no rate yet". A step on one costs $0 and the form and
+the warnings say so, naming where its rate is entered (`noCentreRate`); one with no speed says that
+only its set-up is counted. No figure is ever made up for it. A won quote's step lands on the
+machine its work centre names.
+
+The box types list the machines each can run on (`BOX_STYLES[…].machineKeys`), trays and wraps the
+guillotine, slitter, stapler and gluer included. The ones most jobs don't run on
+(`lessUsedMachineKeys`) are behind **More** until ticked, so a box quote still fits a
+1440 × 900 screen. A ticked machine with no rate or speed is
+warned about the same way. The list only decides which chips the form offers and which of an item's
+route steps its costing ticks: a machine ticked on a saved quote is priced whether it is listed or not.
 
 ### Quotes
 
@@ -835,7 +901,8 @@ RL's machines answer for: gluing (GL1), AOPACK (AOL), Jumbo (JSP), guillotine, s
 sheeter, rotary, flatbed and hand fed die cutting, and the partition slotter. A machine picked in
 the convert dialog for any other step goes on this item, and on the rate when the rate names none,
 so the next quote does not ask (a change to the rates waiting for its day gets it too). A machine
-somebody set is never replaced. "To be decided", hand stripping and hand assembly run on a
+somebody set is never replaced. A Custom quote's step on a box quotes' machine keeps it on that
+machine's Boxes rate. "To be decided", hand stripping and hand assembly run on a
 different machine from job to job, so those are asked each time (`machineSlotOf` answers null).
 
 **Steps left off the route** (`MissingSteps`, `getMissingRouteSteps`, `addMissingRouteSteps`). An
@@ -887,7 +954,7 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
 - **Style, packing, die and print.** The quote's style ("The quote's style on its item" below);
   the joint and closure
   where the quote says (flat work has no joint; glued or stapled boxes are closed that way);
-  pallet quantity from box freight; the existing die's number; flexo print in the quote's ink
+  pallet quantity from box freight; the die's number, new or existing; flexo print in the quote's ink
   colours, with a placeholder (`Colour 2`) for each one the quote leaves unnamed, to be named on
   the spec. The dialog lets the user change each but the colours, which it lists.
 - **Steps with no machine.** The dialog asks for the machine of each route step whose rate row
@@ -929,11 +996,12 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
 - **Print and die on a custom quote.** Its **Ink colours** section (`CustomInputs.print`) says how many
   colours and which: they print on the customer's copy and go on the item. The cost stays where
   it was, in operations, extras and tooling. A custom or partition quote can also name the
-  existing die it runs on (`dieRef`).
+  die it runs on (`dieRef`), new or existing.
 - **Tooling to order.** A die or plates the quote charges for, or leaves to be confirmed, ticks
   **New die needed** or **New print plate needed** on the quote (`chargedTooling`), and the
-  dialog's **New die** and **New print plates** for a quote saved before. A die that has a number
-  is not made again.
+  dialog's **New die** and **New print plates** for a quote saved before. A die that has its number
+  already is ordered all the same when the quote charges for it: the number goes on the item, and
+  Tooling to order shows it beside the die (`ToolingNeed.dieNumber`).
 - **Board decisions.** With an order, **Send for a board decision** sends its jobs that need
   board, a kit's component jobs too. It starts as the system setting says (Setup › Document
   numbers › Order entry, `getOrderEntrySettings`), as the tick on an order line does.
@@ -1033,6 +1101,36 @@ The hand-off to the order follows rl-erp's CONTRACT-10 round 22:
   over/under % (`overUnderPct`). Copy text pastes it into an email; Mark sent records when and by
   whom (`markOrderAcknowledgementSent`).
 
+### Changing a quote's type
+
+A quote made or imported as Custom that is really a tray, a slotted box, a pad or die cut can be
+moved to that type while it is a draft (`changeQuoteType`; the editor's **⋯** menu, or several from
+the quotes list). It stays the same record, so its number, customer, title, notes, tooling ticks,
+files, comments and history stay with it. No migration moves any: a person does, seeing first what
+each one loses.
+
+- *Where it goes.* `suggestedMove` reads the quote's own style: Tray, RSC / HSC / FOL, Pad or
+  Die-cut. One with a die, or a step on a die cutter, goes to Die cut. A telescopic box or tray (a
+  lid and a base, two pieces) and every other style need a person to pick.
+- *What goes across* (`moveCustomQuote`). Sizes, quantities, margins, print colours, the first
+  board line with its sheet and typed price ($ a sheet becomes the $/MSF it is), a flat die's number
+  out, finished size and trim when it goes to Die cut, steps on a machine the type offers, tooling and freight billed apart, and tooling, extras and freight in the price.
+- *What does not* is named, never dropped silently: a second board line, a step the type has no
+  machine for, set-up and speeds typed on the quote, overhead, a waste % of its own, tooling RL
+  absorbs. The dialog lists them (`previewQuoteTypeChange`), History keeps them, and staff who don't
+  see the workings see only that the type changed.
+- *What to check.* Where the quote is silent (no board picked, no machines, no blank) the type's
+  usual start stands in and the dialog says so.
+- *Prices.* A typed price stays to the cent, and so does its total. If any would move, the quote is
+  refused and left as it was. Worked-out prices are worked out again by the new type, shown before
+  and after. An approval is cleared as by any other change to what is priced.
+
+`saveQuote` takes the `quoteType` its inputs are for and refuses them when the quote has since been
+moved, so an editor left open can't save Custom inputs over a tray's.
+
+Until it is moved, a Custom quote is also found under the type its style names: the type filter of
+`listQuotes` and `pageQuotes` matches both (`customStylesOf`).
+
 ### Costing a spec
 
 The old system costs every spec from its style formula, board price bands and route
@@ -1058,7 +1156,8 @@ The old system costs every spec from its style formula, board price bands and ro
   with every grade, liner, upgrade and extra the active books offer, print, gluing difficulty,
   extras, die, pallets and stock sheets, with "Quantities and prices" (margins can be typed,
   prices can't) and the cost breakdown, all running the engine in the browser.
-- **Applying** (`costSpec`, an editable version only). The server runs the engine again and
+- **Applying** (`costSpec`: an editable version, or with `prices.edit` one changed in place since it
+  was costed, whose blank and scores stay). The server runs the engine again and
   writes the first column's blank, scores and glue flap (a style with manual dimensions keeps
   its blank and scores; manual scores keeps its scores), and turns each column into a quantity
   break: cost per 1000 = the engine's unit cost × 1000, price each = the engine's rounded unit
@@ -1444,6 +1543,21 @@ that will also determine the collapsed thickness of an assembled partition."
   pallet charge and the quote's facts work as on a box quote, and Convert gives the item its
   pallet and bundle quantities.
 
+### Freight from the rate card
+
+Every quote type can take its delivery freight from the zone rate card
+([transport.md](transport.md), "The zone rate card"), under **Pallets and freight**
+(`zoneFreight`, `quoting/zone-freight.ts`). For each break of Q pieces:
+
+    pallets = Q ÷ pieces per pallet, rounded up
+    freight = the zone's rate for that many pallets (at least its minimum) + fuel
+    delivered price = unit price + freight ÷ Q
+
+The unit price never changes; the copy prints the delivered price when **Show delivered price** is
+ticked. The quote offers the zone its ship-to is in. It keeps the rates it was given, and offers
+today's when they differ. Freight typed on the quote (a box quote's truck, a custom quote's freight)
+is used instead, with a warning. Converting bills no freight by itself: work it out on the order.
+
 ### The pallet charge
 
 Sales feedback (December 2026): each pallet is normally charged to the customer on its own, and
@@ -1465,6 +1579,9 @@ needs `prices.view`.
   `20270203000000_standard_pallet` gave a stored default with no amount the standard's $12 and
   size; an amount someone typed stays. While the default has no amount, new quotes have no pallet
   charge. No price is kept on the customer.
+- **US dollars.** `settings.usdPalletPrice` (blank as shipped) is what a pallet costs on a US$ order
+  entered in RL One, instead of the item's price converted ([sales.md](sales.md#orders-in-us-dollars)).
+  Quotes don't use it: a US$ quote converts its own pallet price, and its order keeps that.
 - **The quote.** `copy.palletPrice` (`quotes.pallet_price`) and `copy.palletSize`
   (`quotes.pallet_size`, blank says nothing), picked beside the margin under the prices: one of
   the list, Free, a custom pallet (its own size and price), or no pallet charge (which clears the
@@ -1503,7 +1620,7 @@ needs `prices.view`.
   another while entering the line, or change it on the saved order, in the order's currency
   ([sales.md](sales.md), "Order entry"). Putting the line on
   another item or version at the new item's price takes its price per pallet too. The order's Charges
-  panel and the acknowledgement show `palletEstimate`: whole pallets of the line's quantity × the
+  panel and the acknowledgement (under each item) show `palletEstimate`: whole pallets of the line's quantity × the
   price, labelled an estimate and left out of the total. It is worked out when shown, so it follows
   an amended quantity. With no quantity per pallet it is the price alone.
 - **The invoice** (`DespatchService.palletCharges`). A despatch's invoice gets a "Pallets" charge
@@ -1566,6 +1683,21 @@ Each can also say what it is (`status`, `TOOLING_STATUSES`), printed after its n
 | Shared cost | your share | the amount, which is the customer's share |
 | One-time | nothing more: every one of them prints as one-time | the amount |
 
+**A die's number and its cost** are two answers (`CuttingDie`; the staff's request, December 2026: "there
+will be times that we need to order a new die but we already have the die number for it"). The
+number names the die: it goes on the job and the item. The cost, or to be confirmed, or on file or
+the customer's own, says what is billed, whether or not there is a number (`isExistingDie`):
+
+| Number | Cost | Means |
+| --- | --- | --- |
+| yes | none | a die there already is: no charge, "Uses your existing cutting die" on the copy |
+| yes | an amount, or to be confirmed | a new die whose number is known: billed, and ordered at conversion |
+| none | an amount, or to be confirmed | a new die, numbered when it is bought |
+
+It is the same on die cut boxes, each break's own process, laminated boxes, partitions and custom
+quotes. A quote saved before kept the number as `existingId` and hid any cost under it: it reads as
+an existing die with no cost, so it doesn't reprice.
+
 A charge can belong to some breaks only (`quantities`), as a die does when each break has its own
 process. `oneTimeForQty` is what an order at one break pays: converting bills those and lists the
 others in the internal notes.
@@ -1593,7 +1725,10 @@ empty, so an older quote reads back as it was saved.
 **From a supplier's reply.** "Use these prices" on a supplier quote request puts everything the
 supplier priced on a draft quote in one save (`lib/supplier-price.ts`): board on the quote's board,
 outside work and bought-in parts here (or over the line of that name in an older quote's own list), and a
-die, plates or tooling as a one-time charge. A price for the lot goes on per order, a US$ one at the
+die, plates or tooling as a one-time charge. **Roll stock** priced by weight (per ton, tonne, pound
+or kilogram) becomes $/MSF from the stock's weight, `$/ton × lb/MSF ÷ 2,000`, ÷ (1 − trim) when a
+roll width is typed. It goes on a sheeter quote as $/ton and weight, and on a chipboard partition as
+the chipboard price at every bracket. A board priced by weight goes on the quote's board the same way. A price for the lot goes on per order, a US$ one at the
 quote's buying rate, and a row of the same name is replaced, so using a price twice does not count
 it twice (docs/departures.md, "A supplier's whole reply goes on the quote").
 
@@ -1643,8 +1778,10 @@ margin.
   it. At the ends they add two short pieces, at the sides two long ones, and the product's cells
   share what is left of the box. The width starts at the Partitions rates' `airCell` (0.5").
 - **Both prices** (`bothWays`): the same partition priced assembled and unassembled
-  (`CalcResult.otherPrice`), both printed on the copy. The item is made the way the quote says;
-  to sell it the other way, change **Assembly** and requote.
+  (`CalcResult.otherPrice`). **Prices on the copy** (`copy.prices`) prints both, or only the
+  quote's own or only the other, and the send record keeps what was given. Converting asks which
+  one the customer took (`otherPrice`), starting on the copy's: the other way sells at its price and
+  cost, with its own steps (`otherWayRun`, `soldTheOtherWay`).
 
 ### Die cutting a laminated quote
 
@@ -1669,7 +1806,7 @@ A Laminated quote by its inside size has no flat piece to lay out, and a quote s
 `sheet`: there the number out (`numberOut`) sets only the strokes, and each piece's blank and sheet
 stay as typed.
 
-The die is a one-time charge, to be confirmed if need be, and none for the customer's existing die.
+The die is a one-time charge, to be confirmed if need be, and none for a number with no cost.
 Converting adds the die-cutting step (and hand stripping) after laminating, and the die's number.
 
 ### Gluing a laminated quote

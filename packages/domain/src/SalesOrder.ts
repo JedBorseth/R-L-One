@@ -1102,8 +1102,8 @@ export const UpdateOrderLineInput = Schema.Struct({
 export type UpdateOrderLineInput = typeof UpdateOrderLineInput.Type;
 
 /**
- * Put an open order line on another item: a newer version of its item (an ordered version is
- * frozen, so a correction is a new version) or another item of the order's customer. Without
+ * Put an open order line on another item: a newer version of its item (when a correction was
+ * made as a new version) or another item of the order's customer. Without
  * `versionNo`, the item's latest version. The item must be approved or live. The line keeps
  * its quantity, price and dates. Its job moves with it while nothing has been done on it.
  */

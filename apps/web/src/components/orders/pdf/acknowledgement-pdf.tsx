@@ -13,6 +13,7 @@ import {
   NO_PO_TEXT,
   notInTotal,
   palletRows,
+  palletsUnder,
   shipDateText,
   termsText,
 } from "@/components/orders/acknowledgement-wording";
@@ -46,8 +47,8 @@ import { acknowledgementsTitle } from "./make-acknowledgement-pdf";
 /**
  * The order acknowledgement as the customer gets it, a PDF drawn by react-pdf with no browser:
  * bill-to and ship-to, their PO (or a request for it), our quote, the ship date, the terms
- * F.O.B. our plant, each line with its price and amount, the charges, the pallets, the total
- * with taxes extra, and the over/under tolerance. Staff without `prices.view` get it with the
+ * F.O.B. our plant, each line with its price and amount and its pallets under it, the charges, the
+ * total with taxes extra, and the over/under tolerance. Staff without `prices.view` get it with the
  * prices and total blank (the server leaves them out). Pure: no hooks, no RPC; the fonts must be
  * registered first, Inter's italic too (kit/fonts-italic.ts).
  *
@@ -282,24 +283,39 @@ interface Row {
   readonly amount: string;
   /** Small and muted after the amount: "each shipment". */
   readonly amountNote: string;
+  /** A line's pallets: never on another page than the line, which is the row before. */
+  readonly underLine?: boolean;
 }
 
 const tableRows = (
   ack: OrderAcknowledgement,
   pallets: ReturnType<typeof palletRows>,
 ): ReadonlyArray<Row> => [
-  ...ack.lines.map((l) => {
+  ...ack.lines.flatMap((l): ReadonlyArray<Row> => {
     const p = linePrice(ack, l);
-    return {
-      key: `line-${l.lineNo}`,
-      title: timesSigns(l.description || "—"),
-      notes: lineDetails(ack, l).map(timesSigns),
-      qty: qty(l.quantity),
-      price: p.price,
-      priceUnit: p.unit,
-      amount: p.amount,
-      amountNote: "",
-    };
+    return [
+      {
+        key: `line-${l.lineNo}`,
+        title: timesSigns(l.description || "—"),
+        notes: lineDetails(ack, l).map(timesSigns),
+        qty: qty(l.quantity),
+        price: p.price,
+        priceUnit: p.unit,
+        amount: p.amount,
+        amountNote: "",
+      },
+      ...palletsUnder(pallets, l).map((row) => ({
+        key: `pallets-${row.lineNo}`,
+        title: row.title,
+        notes: [row.note],
+        qty: row.pallets === null ? "—" : qty(row.pallets),
+        price: amount(row.price),
+        priceUnit: "a pallet",
+        amount: row.total === null ? "—" : amount(row.total),
+        amountNote: "",
+        underLine: true,
+      })),
+    ];
   }),
   ...chargeRows(ack).map((c) => ({
     key: `charge-${c.id}`,
@@ -311,17 +327,18 @@ const tableRows = (
     amount: amount(c.value),
     amountNote: c.recurring ? "each shipment" : "",
   })),
-  ...pallets.map((p) => ({
-    key: `pallets-${p.lineNo}`,
-    title: p.title,
-    notes: [p.note],
-    qty: p.pallets === null ? "—" : qty(p.pallets),
-    price: amount(p.price),
-    priceUnit: "a pallet",
-    amount: p.total === null ? "—" : amount(p.total),
-    amountNote: "",
-  })),
 ];
+
+/** The rows by what must stay on one page: a line with its pallets, and each other row alone. */
+const together = (rows: ReadonlyArray<Row>): ReadonlyArray<ReadonlyArray<Row>> => {
+  const groups: Array<Array<Row>> = [];
+  for (const row of rows) {
+    const last = groups[groups.length - 1];
+    if (row.underLine && last) last.push(row);
+    else groups.push([row]);
+  }
+  return groups;
+};
 
 const BODY_FONT = { family: FONT.sans, weight: 400, size: BASE } as const;
 const NOTE_FONT = { family: FONT.sans, weight: 400, size: px(11) } as const;
@@ -386,8 +403,8 @@ const muted = { color: COLORS.muted } as const;
 
 /**
  * The lines, then `closing` (the notes, the total and the footer). The last `fit.carry` rows
- * and the closing stay together, so the last page of one that runs over carries rows with the
- * total.
+ * (one more when the first of them is a line's pallets) and the closing stay together, so the last
+ * page of one that runs over carries rows with the total.
  */
 function LinesTable({
   ack,
@@ -446,7 +463,8 @@ function LinesTable({
       </Text>
     </View>
   );
-  const split = Math.max(0, rows.length - fit.carry);
+  const carried = Math.max(0, rows.length - fit.carry);
+  const split = rows[carried]?.underLine ? carried - 1 : carried;
   return (
     <View style={{ marginTop: gap }}>
       {/* At the top of each page the lines run onto. */}
@@ -467,7 +485,11 @@ function LinesTable({
         </Text>
         <Text style={[headCell, figure, { width: r(w.amount) }]}>Amount</Text>
       </View>
-      {rows.slice(0, split).map(row)}
+      {together(rows.slice(0, split)).map((group) => (
+        <View key={group[0]?.key} wrap={false}>
+          {group.map(row)}
+        </View>
+      ))}
       <View wrap={fit.loose}>
         {rows.slice(split).map(row)}
         {ack.lines.length === 0 ? (

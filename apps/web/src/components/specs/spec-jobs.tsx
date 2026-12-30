@@ -11,8 +11,8 @@ import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger } from "@/lib/format";
 import { worksOrdersQuery } from "@/rpc/production";
 
-/** Jobs a panel lists, newest due first. */
-const SPEC_JOBS = 20;
+/** Jobs the tab lists, newest due first. */
+const SPEC_JOBS = 100;
 
 /**
  * The jobs that make an item, sample jobs among them, newest due first: each links to the job,

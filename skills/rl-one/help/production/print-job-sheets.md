@@ -17,13 +17,28 @@ job to the floor.
   They print **grouped by docket type** (all the box dockets, then laminated, and so on), so each
   coloured card goes in the printer once. To print one type at a time, pick it under **Dockets
   to print**, for example **Box dockets (4)**. The choice shows when the jobs have more than one type.
-- From a sales order: click the line → **Print job sheet** (Order desk, Production / Planning,
+- Every job on a sales order: open the order → **Print all job sheets**
+  ([below](#every-job-on-a-sales-order)).
+- One job from a sales order: click the line → **Print job sheet** (Order desk, Production / Planning,
   Manager and Admin only). It opens the same print page. Anyone who can see the order can **View job
   sheet** there instead, which opens the docket beside the order and records nothing; see [A sales
   order](../sales/sales-order-record.md#a-lines-job).
 
 Anyone who can see production can print. Only staff with `production.edit` (Order desk, Production /
 Planning, Manager, Admin) record the print.
+
+## Every job on a sales order
+
+On the sales order, **Print all job sheets (3)** prints the sheet of every open job of the order:
+the page opens, makes one PDF and opens the print dialog by itself.
+
+- The sheets come in **line order**, not grouped by docket type. A kit's component jobs and jobs
+  split off a line follow the line's own job.
+- Complete and cancelled jobs are left out.
+- Jobs already printed print again, as reprints. The button counts them ("3, 1 printed before");
+  hover it, or read the note on the print page, for which ones.
+- Each job is marked printed, as when you print it alone, and that releases it to the floor.
+- The button isn't there when the order has no open job, or for staff who can't release jobs.
 
 ## From the shop floor tablet
 
@@ -118,6 +133,9 @@ straight to the tablet's default printer.
 - The sheet prints the version of the item the order line is for. A new version of the item
   does not change it: [change the line's item](../sales/change-a-line-item.md) to the new
   version, then print the sheet again (it is marked not printed).
+- When the item itself is changed, a job nobody has started prints the new design, and a sheet
+  already printed for it is void: print it again. A job already started keeps the design it began
+  with.
 
 ## Coming from the old system
 

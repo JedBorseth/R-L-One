@@ -133,12 +133,11 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   await expect(page.getByRole("listitem").filter({ hasText: machine }).first()).toBeVisible();
 
   // The job is on Board to order, to buy from the mill.
+  // Wide enough for the grade, which a laptop may leave out to fit.
+  await page.setViewportSize({ width: 2200, height: 1000 });
   await page.goto("/board-to-order");
   await expect(page.getByRole("heading", { name: "Board to order", level: 1 })).toBeVisible();
-  const card = page
-    .getByRole("list", { name: "Board to order" })
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("checkbox", { name: `Order board for job ${woNo}` }) });
+  const card = page.getByTestId(`proposal-${woNo}`);
   await expect(card).toBeVisible({ timeout: 30_000 });
   await expect(card).toContainText(grade);
 
@@ -318,6 +317,64 @@ test("a partition cut separately converts to one item, its pieces underneath (ca
   await expect(pieces.getByRole("row", { name: /^Short pieces 3 / })).toBeVisible();
   await expect(pieces).toContainText("25 × 31″");
   await expect(pieces).toContainText("21 × 41″");
+});
+
+test("a new die that has its number is billed, on the item, and on Tooling to order", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const { grade, book } = await boardOnFile(request);
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, {
+    quoteType: "diecut",
+    customerCode: customer.code,
+    title: "ZZ new die with a number",
+  });
+  const { inputs } = await rpc<{ inputs: object }>(request, "getQuote", {
+    quoteNo: quote.quoteNo,
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...inputs,
+      L: 10,
+      W: 8,
+      D: 3,
+      board: { wall: "SW", flute: "C", grade, liner: "kraft", upgrades: {}, supplier: book },
+      columns: { mode: "qty", values: [1000] },
+    },
+  });
+
+  await openQuote(page, quote);
+  const number = testCode();
+  await page.getByRole("textbox", { name: "Die number", exact: true }).fill(number);
+  await page.getByRole("textbox", { name: "New die (one-time)" }).fill("350");
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  const saved = await rpc<{ results: { oneTime: unknown } }>(request, "getQuote", {
+    quoteNo: quote.quoteNo,
+  });
+  expect(saved.results.oneTime).toEqual(
+    expect.arrayContaining([expect.objectContaining({ kind: "die", amount: 350 })]),
+  );
+
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
+  await dialog.getByRole("button", { name: "Change", exact: true }).click();
+  await expect(dialog.getByRole("textbox", { name: "Die number" })).toHaveValue(number);
+  await expect(dialog.getByRole("checkbox", { name: "New die", exact: true })).toBeChecked();
+  await dialog.getByRole("button", { name: "Create order" }).click();
+  await expect(dialog).toHaveCount(0);
+  const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
+  await expect(banner).toBeVisible();
+  const specNo = /item ([A-Z]{2,5}\d+)/.exec((await banner.textContent()) ?? "")?.[1] ?? "";
+
+  await page.goto("/tooling/to-order");
+  await expect(page.getByRole("row").filter({ hasText: specNo })).toContainText(
+    `New cutting die ${number}`,
+    { timeout: 30_000 },
+  );
 });
 
 const increasesToUndo: Array<number> = [];

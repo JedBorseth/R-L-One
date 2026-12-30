@@ -149,7 +149,7 @@ describe("a die cut box", () => {
 });
 
 describe("a laminated quote die cut out of a sheet", () => {
-  const die = { cost: 0, existingId: "" };
+  const die = { cost: 0, number: "" };
   const layered = (type: "lamination" | "custom_lamination", sheet?: object) => {
     const d = quoteEngine(type).defaults(ctx) as unknown as LaminationInputs & {
       layers?: ReadonlyArray<object>;

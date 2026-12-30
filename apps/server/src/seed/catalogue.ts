@@ -5,6 +5,8 @@
  * 10-character random codes the tests use. Prices are illustrative only.
  */
 
+import type { SaveFreightZonePayload } from "@rl-one/domain";
+
 // ---- deterministic randomness and dates -------------------------------------------------
 
 /** mulberry32: a small seeded PRNG, so every run produces the same data. */
@@ -1676,3 +1678,37 @@ export const marketSeason = (market: string, month: number): number => {
     return [0, 0.7, 0.7, 0.8, 0.9, 0.9, 0.9, 0.9, 1.0, 1.2, 1.5, 1.8, 1.4][month]!;
   return 1;
 };
+
+/** The freight rate card (Setup › Freight): made-up rates for the demo zones. */
+export const freightZones: ReadonlyArray<SaveFreightZonePayload> = [
+  {
+    zoneCode: "Z1" as SaveFreightZonePayload["zoneCode"],
+    ratePer: "pallet",
+    minimum: 60,
+    cities: ["Port Alder", "Stonebridge"],
+    rates: [
+      { fromPallets: 1, standard: 30, heavy: 40, rush: 55 },
+      { fromPallets: 5, standard: 24, heavy: 34, rush: 48 },
+    ],
+  },
+  {
+    zoneCode: "Z2" as SaveFreightZonePayload["zoneCode"],
+    ratePer: "pallet",
+    minimum: 110,
+    cities: ["Millbrook", "Cedar Bend"],
+    rates: [
+      { fromPallets: 1, standard: 55, heavy: 70, rush: null },
+      { fromPallets: 5, standard: 45, heavy: 60, rush: null },
+    ],
+  },
+  {
+    zoneCode: "Z3" as SaveFreightZonePayload["zoneCode"],
+    ratePer: "trip",
+    minimum: 0,
+    cities: ["Riverbend"],
+    rates: [
+      { fromPallets: 1, standard: 320, heavy: null, rush: null },
+      { fromPallets: 13, standard: 540, heavy: null, rush: null },
+    ],
+  },
+];

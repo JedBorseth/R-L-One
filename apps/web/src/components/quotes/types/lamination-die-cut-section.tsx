@@ -71,7 +71,7 @@ export function LaminationDieCutSection({
           Boxes rates, as many to a stroke as the die has out. The boards are bought, printed and
           laminated at the sheet size: the finished size (the die, every piece it cuts out) and the
           trim, which starts at {inchesText(R.dcTrim)}" (both sides together). A new die is billed
-          as its own line; with the customer's existing die there is no die charge.
+          as its own line; a die number with no cost is one they already have, at no charge.
         </p>
       }
     >
@@ -148,29 +148,25 @@ export function LaminationDieCutSection({
           )}
           <FieldGrid cols={3}>
             <TextInput
-              label="Customer's existing die"
-              value={value.die.existingId}
-              placeholder="Die number, if they have one"
-              onChange={(existingId) => set({ die: { ...value.die, existingId } })}
+              label="Die number"
+              value={value.die.number}
+              placeholder="New or existing, if it has one"
+              onChange={(number) => set({ die: { ...value.die, number } })}
             />
-            {!value.die.existingId.trim() && (
-              <>
-                <NumberInput
-                  label="New die (one-time)"
-                  prefix="$"
-                  min={0}
-                  disabled={hasNoAmount(value.die)}
-                  value={value.die.cost}
-                  onChange={(cost) => set({ die: { ...value.die, cost: cost ?? 0 } })}
-                />
-                <ToolingStateFields
-                  what="New die"
-                  className="self-end"
-                  value={value.die}
-                  onChange={(state) => set({ die: withToolingState(value.die, state) })}
-                />
-              </>
-            )}
+            <NumberInput
+              label="New die (one-time)"
+              prefix="$"
+              min={0}
+              disabled={hasNoAmount(value.die)}
+              value={value.die.cost}
+              onChange={(cost) => set({ die: { ...value.die, cost: cost ?? 0 } })}
+            />
+            <ToolingStateFields
+              what="New die"
+              className="self-end"
+              value={value.die}
+              onChange={(state) => set({ die: withToolingState(value.die, state) })}
+            />
           </FieldGrid>
           <DieProcessesFields
             value={processes}

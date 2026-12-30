@@ -116,7 +116,7 @@ const STEP_COLUMNS = `
 const JOB_JOINS = `
   JOIN works_orders w ON w.wo_no = o.wo_no
   JOIN parts p ON p.id = w.part_id
-  LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+  LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
   LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
   LEFT JOIN sales_orders so ON so.order_no = l.order_no
   LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)`;
@@ -250,7 +250,7 @@ export class OutworkRepo extends Context.Service<
             FROM job_operations o
             JOIN works_orders w ON w.wo_no = o.wo_no
             JOIN parts p ON p.id = w.part_id
-            LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+            LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
             WHERE o.id = ${input.operationId}
             FOR UPDATE OF w, o
           `.pipe(Effect.flatMap(decodeSteps), Effect.orDie);

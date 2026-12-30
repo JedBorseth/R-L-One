@@ -29,7 +29,7 @@ Setup → Company and access → **Users and roles** → Users tab. Admins only.
 
 ### Someone outside the company
 
-For a person who is not staff, such as an outside designer who draws CADs and dies, and who has
+For a person who is not staff, such as an outside designer who draws for us, and who has
 no @rlpackaging.ca address:
 
 1. Have them invited as a **guest** of the company's Microsoft 365 first (whoever looks after
@@ -39,7 +39,8 @@ no @rlpackaging.ca address:
    the invitation went to.
 3. Only **Outside designer** is offered: "This is not an @rlpackaging.ca address, so it can only
    be given a role meant for someone outside the company." Tick it and click **Save roles**.
-4. They sign in to RL One with that address and land on the Items list.
+4. They sign in to RL One with that address and land on **Design requests**, the only page they have
+   ([Design requests](../sales/design-requests.md)).
 
 An outside address that hasn't been added here is refused at sign-in. To end their access,
 **Disable** them on the Users tab.
@@ -57,9 +58,9 @@ To take a role away, untick it and save. With no roles ticked they're back to wa
   loads trucks and needs addresses can also have Warehouse / Shipping.
 - **Order desk** is for whoever takes an order from entry to invoice; **Warehouse / Shipping**
   for receiving, stock and shipping. Neither needs Manager.
-- An Outside designer sees items without prices or customer contact details, and the dies and
-  plates. They can add, edit and retire dies and plates, attach files to them, and add files to
-  an item; they can't change an item, or see quotes, customers, orders, jobs or stock.
+- An Outside designer sees the [design requests](../sales/design-requests.md) you send them, with
+  their files and comments, and nothing else: no items, dies, customers, quotes, orders or stock,
+  no staff list and no search.
 - Drivers get **Driver** only, and their email must be on their driver record (Setup → Transport).
 - Machine operators get **Shop floor**; link their account to their operator code
   ([Operator accounts](operator-accounts.md)).

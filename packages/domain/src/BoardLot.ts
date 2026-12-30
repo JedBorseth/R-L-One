@@ -46,6 +46,10 @@ export const poRefText = (poRef: string | null) => (poRef === null ? "PO unknown
 export class BoardLot extends Schema.Class<BoardLot>("BoardLot")({
   partId: RowId,
   partNo: Schema.String,
+  /** Its board grade and sheet size, to name it by; null when its record does not say. */
+  grade: Schema.NullOr(Schema.String),
+  width16ths: Schema.NullOr(Schema.Int),
+  length16ths: Schema.NullOr(Schema.Int),
   /** The board PO number on the load tag; null = PO unknown. */
   poRef: Schema.NullOr(Schema.String),
   /** The job the sheets are held for; null = free stock. */
@@ -88,26 +92,37 @@ export const trimBelowCutOff = (
   return reasons;
 };
 
-/** Where trim came from: a job's leftover sheets, or stock board taken out and written off. */
+/** Where moved trim came from: a job's leftover sheets, or stock board taken out, written off. */
 export const TrimSource = Schema.Literals(["job", "stock"]);
 export type TrimSource = typeof TrimSource.Type;
 
-/** One Move to trim. */
+/** A move's source, or `added`: put in by hand (`addTrimLot`), from no job or stock board. */
+export const TrimMoveSource = Schema.Literals(["job", "stock", "added"]);
+export type TrimMoveSource = typeof TrimMoveSource.Type;
+
+/** Sheets put into trim: one Move to trim, or a lot added by hand. */
 export class TrimMove extends Schema.Class<TrimMove>("TrimMove")({
   id: RowId,
-  source: TrimSource,
+  source: TrimMoveSource,
   /** The job whose leftovers these were; it keeps the board's full cost. */
   fromWoNo: Schema.NullOr(Schema.Int),
-  /** The board they were cut from, and its sheets: the job's, or stock board taken out. */
+  /**
+   * The board they were cut from, and its sheets: the job's, or stock board taken out. Null and
+   * 0 for a lot added by hand.
+   */
   fromPartNo: Schema.NullOr(Schema.String),
   fromQuantity: Schema.Number,
   /** The trim part (size and grade) and the lot it went into. */
   partId: RowId,
   partNo: Schema.String,
+  /** Its board grade and sheet size, to name it by; null when its record does not say. */
+  grade: Schema.NullOr(Schema.String),
+  width16ths: Schema.NullOr(Schema.Int),
+  length16ths: Schema.NullOr(Schema.Int),
   palletId: RowId,
   quantity: Schema.Number,
   poRef: Schema.NullOr(Schema.String),
-  /** Stock board's cost written off; 0 for a job's leftovers. Null without `costs.view`. */
+  /** Stock board's cost written off, else 0. Null without `costs.view`. */
   writeOffValue: Schema.NullOr(Schema.Number),
   reason: Schema.String,
   /** Moved though under the cut-off or the minimum sheet size, after the warning. */
@@ -166,7 +181,7 @@ export class BoardTrace extends Schema.Class<BoardTrace>("BoardTrace")({
   jobs: Schema.Array(BoardTraceJob),
   /** Its sheets, rolls and trim still in stock. */
   inStock: Schema.Array(BoardLot),
-  /** Sheets of it moved to trim. */
+  /** Sheets of it moved to trim, and trim added by hand with its number. */
   movedToTrim: Schema.Array(TrimMove),
 }) {}
 
@@ -202,6 +217,21 @@ export const MoveToTrimInput = Schema.Struct({
   acceptBelowCutOff: Schema.optionalKey(Schema.Boolean),
 });
 export type MoveToTrimInput = typeof MoveToTrimInput.Type;
+
+export const AddTrimLotInput = Schema.Struct({
+  /** The sheet's grade (board material) and size. */
+  materialId: RowId,
+  width16ths: Sixteenths.pipe(Schema.check(Schema.isGreaterThan(0))),
+  length16ths: Sixteenths.pipe(Schema.check(Schema.isGreaterThan(0))),
+  quantity: PositiveInt,
+  /** The PO on the load tag; null or "unknown" = not known. */
+  poRef: Schema.NullOr(Schema.String.check(Schema.isMaxLength(40))),
+  /** Where the sheets turned up: "Opening count", "Found on floor". */
+  reason: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+  /** Add a lot under the cut-off or smaller than the minimum sheet anyway. */
+  acceptBelowCutOff: Schema.optionalKey(Schema.Boolean),
+});
+export type AddTrimLotInput = typeof AddTrimLotInput.Type;
 
 export class BoardLotRpcs extends RpcGroup.make(
   /**
@@ -247,6 +277,17 @@ export class BoardLotRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, InsufficientStock]),
   }),
   /**
+   * Add trim that was never on a job or in stock in RL One (an opening count, sheets found on
+   * the floor): into trim stock at $0, on the same trim part `moveToTrim` uses for the grade and
+   * size. Nothing is taken from a job or stock board, and nothing is written off. The cut-off is
+   * `moveToTrim`'s.
+   */
+  Rpc.make("addTrimLot", {
+    payload: AddTrimLotInput,
+    success: TrimMove,
+    error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  /**
    * A tracked trim lot run down to a few sheets: move what is left to the trim rack and clear
    * the count (a `trim` movement; trim is at $0, so nothing is written off). Free sheets only.
    */
@@ -255,7 +296,7 @@ export class BoardLotRpcs extends RpcGroup.make(
     success: Schema.Struct({ sheets: Schema.Number }),
     error: Schema.Union([NotFound, InvalidState]),
   }),
-  /** Trim moves, newest first: all, or from one job. */
+  /** Moves to trim and lots added by hand, newest first: all, or from one job. */
   Rpc.make("listTrimMoves", {
     payload: { woNo: Schema.optionalKey(PositiveInt) },
     success: Schema.Array(TrimMove),

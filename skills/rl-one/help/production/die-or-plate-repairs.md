@@ -14,7 +14,7 @@ before the job runs.
 ## Where
 
 Production → Dies and plates → **Dies** (or **Printing plates**). Flagging and clearing need
-`tooling.edit` (Order desk, Production / Planning, Outside designer, Manager, Admin). Anyone
+`tooling.edit` (Order desk, Production / Planning, Manager, Admin). Anyone
 with `tooling.view` sees the flag; the warnings on jobs show to anyone who sees the job.
 
 ## Flag it

@@ -29,6 +29,7 @@ import { CommentHandlers } from "./comments/handlers.ts";
 import { CompanyHandlers } from "./company/handlers.ts";
 import { ComplaintHandlers } from "./complaints/handlers.ts";
 import { CustomerHandlers } from "./customers/handlers.ts";
+import { DesignRequestHandlers } from "./design-requests/handlers.ts";
 import { DespatchHandlers } from "./despatch/handlers.ts";
 import { CustomerReturnHandlers } from "./despatch/returnHandlers.ts";
 import { EstimatingHandlers } from "./estimating/handlers.ts";
@@ -73,6 +74,7 @@ import { SearchHandlers } from "./search/handlers.ts";
 import { backdateSeeded } from "./seed/backdate.ts";
 import { customerCodes, seedUserEmail, seedUserId, supplierCodes } from "./seed/catalogue.ts";
 import { seedComplaints } from "./seed/complaints.ts";
+import { seedDesignRequests } from "./seed/designRequests.ts";
 import { seedFollowing } from "./seed/following.ts";
 import { loadSeed, ORDER_CONCURRENCY } from "./seed/load.ts";
 import { seedQuoteRequests } from "./seed/quoteRequests.ts";
@@ -151,6 +153,7 @@ const SeedHandlers = Layer.mergeAll(
   CompanyHandlers,
   QuoteHandlers,
   QuoteRequestHandlers,
+  DesignRequestHandlers,
   DeliveryBoardHandlers,
   ItemFlagHandlers,
   SheetSizeHandlers,
@@ -326,6 +329,7 @@ const program = Effect.gen(function* () {
   yield* seedFollowing;
   yield* seedComplaints;
   yield* seedQuoteRequests;
+  yield* seedDesignRequests;
   yield* report;
   yield* Effect.log(`Seeded in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BoardSpec } from "../../src/Quote.ts";
+import { type BoardSpec, QuotingMachine } from "../../src/Quote.ts";
 import type { BoardPricer, BoardResolution } from "../../src/quoting/board.ts";
 import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
 import { runQuote } from "../../src/quoting/index.ts";
@@ -10,6 +10,7 @@ import {
   customEngine,
   customOutsOnSheet,
   customRates,
+  customRatesInUse,
   customSuggestBlank,
   newCustomBoardLine,
   newCustomOp,
@@ -94,13 +95,21 @@ const ZZ_RATES = {
 };
 
 const makeCtx = (
-  opts: { overheadPct?: number; rates?: Record<string, unknown>; setupCharge?: number } = {},
+  opts: {
+    overheadPct?: number;
+    rates?: Record<string, unknown>;
+    boxes?: unknown;
+    machines?: ReadonlyArray<QuotingMachine>;
+    setupCharge?: number;
+  } = {},
 ) => {
   const fake = fakePricer(opts.setupCharge ?? 0);
   const ctx: QuotingContext = {
     settings: { ...DEFAULT_SETTINGS, overheadPct: opts.overheadPct ?? 0 },
-    savedRates: (key) => (key === "custom" ? { ...ZZ_RATES, ...opts.rates } : undefined),
+    savedRates: (key) =>
+      key === "custom" ? { ...ZZ_RATES, ...opts.rates } : key === "boxes" ? opts.boxes : undefined,
     board: fake.pricer,
+    machines: opts.machines ?? [],
     today: "2026-12-12",
   };
   return { ctx, calls: fake.calls };
@@ -619,6 +628,108 @@ describe("custom engine: inputs, rates, describe, item", () => {
     );
     expect(run.result.columns.map((c) => c.key)).toEqual(["q250", "q500"]);
     expect(run.result.columns[0]?.values.sheets).toBe(250);
+  });
+});
+
+describe("every machine on a custom quote", () => {
+  const machine = (code: string, over: Partial<QuotingMachine>) =>
+    new QuotingMachine({
+      code,
+      description: `ZZ ${code}`,
+      operators: 1,
+      runSpeed: 0,
+      setupMinutes: 0,
+      labourRate: 0,
+      variableRate: 0,
+      fixedRate: 0,
+      ...over,
+    });
+  const boxes = {
+    machines: [
+      // $100 of wages with no benefits on them and $5 of running cost: $105 an hour.
+      { key: "aopack", wages: 100, noBen: true, hydro: 5, machineCode: "ZZAO" },
+      { key: "rotary", machineCode: "ZZROT" },
+    ],
+  };
+  const { ctx } = makeCtx({
+    boxes,
+    machines: [
+      machine("ZZAO", { operators: 2 }),
+      machine("ZZROT", {}),
+      machine("ZZCUT", {}),
+      machine("ZZBAND", { description: "ZZ band saw" }),
+      // 2 people at $40 and the machine at $10 + $5: $95 an hour.
+      machine("ZZWRAP", { operators: 2, labourRate: 40, variableRate: 10, fixedRate: 5 }),
+    ],
+  });
+  const centre = (key: string) => customRatesInUse(ctx).workcenters.find((w) => w.key === key);
+  const costed = (over: Partial<CustomOp>) => {
+    const I = inputs(ctx, {
+      columns: { mode: "qty", values: [100] },
+      board: [line({ outs: 2, costPerSheet: 2 })],
+      ops: [op(over)],
+    });
+    const column = col(ctx, I, 100);
+    return {
+      values: column.values,
+      warnings: customEngine.calc(I, ctx).warnings,
+      step: customEngine.toSpec(I, column, ctx).route[0],
+    };
+  };
+
+  it("adds the Boxes rates' machines and Setup's others, each once, to a saved table too", () => {
+    const keys = customRatesInUse(ctx).workcenters.map((w) => w.key);
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        "box:aopack",
+        "box:guillotine",
+        "box:jumbo",
+        "box:jumboprint",
+        "box:sheeter",
+        "box:laminator",
+        "box:handfed",
+      ]),
+    );
+    expect(new Set(keys).size).toBe(keys.length);
+    // Those the custom table has a work centre for are not offered twice, and that centre
+    // takes the machine its own row leaves out.
+    expect(keys.filter((k) => /rotary|flatbed|slitter|tbd/.test(k))).toEqual([
+      "wc_flatbed",
+      "wc_rotary",
+      "wc_slitter",
+    ]);
+    expect(centre("wc_rotary")?.machineCode).toBe("ZZROT");
+    expect(keys.filter((k) => k.startsWith("machine:"))).toEqual([
+      "machine:ZZBAND",
+      "machine:ZZWRAP",
+    ]);
+    // The rates screen still edits, and saves, the custom table's own rows alone.
+    expect(customRates(ctx).workcenters.some((w) => w.key.includes(":"))).toBe(false);
+  });
+
+  it("costs a step at the machine's own rate and sends it to that machine", () => {
+    // 30 min + 55 sheets at 100 an hour = 1.05 h: × $105 = $110.25, × $95 = $99.75.
+    const ao = costed({ workcenterId: "box:aopack" });
+    expect(ao.values.labourCost).toBe(110.25);
+    expect(ao.step).toMatchObject({ machineCode: "ZZAO", operators: 2 });
+    const wrap = costed({ workcenterId: "machine:ZZWRAP" });
+    expect(wrap.values.labourCost).toBe(99.75);
+    expect(wrap.step?.machineCode).toBe("ZZWRAP");
+  });
+
+  it("says so of a machine with no rate or speed, and names where each is entered", () => {
+    const band = costed({ workcenterId: "machine:ZZBAND", runPerHr: 0 });
+    expect(band.values.labourCost).toBe(0);
+    expect(band.warnings).toEqual(
+      expect.arrayContaining([
+        "Cut: ZZ band saw has no rate yet, so the price has nothing in it for this step. Enter its rate in Setup › Machines.",
+        "Cut: ZZ band saw has no speed yet, so only its set-up is counted. Type how many it runs an hour.",
+      ]),
+    );
+    expect(costed({ workcenterId: "box:handfed" }).warnings).toContainEqual(
+      expect.stringContaining("Enter its rate on Quoting rates, under Boxes."),
+    );
+    expect(costed({ workcenterId: "box:aopack" }).warnings.join()).not.toContain("no rate yet");
   });
 });
 

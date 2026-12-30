@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { boardName, newJob, rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 // The job screen loads several RPCs; a cold dev server can take a while.
@@ -82,7 +82,7 @@ test("issues two boards at once from their stock, one as a substitute", async ({
   await issue.getByRole("button", { name: "Add board" }).click();
   await expect(issue.getByRole("spinbutton", { name: "Sheets 2" })).toHaveValue("150");
   await issue.getByRole("combobox", { name: "Board 2" }).click();
-  await page.getByRole("option", { name: new RegExp(other.partNo) }).click();
+  await page.getByRole("option", { name: boardName(other.partNo) }).click();
   await expect(issue.getByText("Substitute", { exact: true })).toBeVisible();
   await expect(issue.getByText("the job is costed with this board")).toBeVisible();
 
@@ -240,20 +240,20 @@ test("shows how many out of each board and the % of the sheet used", async ({ pa
 
   // Two out: half the sheets, filled in for that board, and what the job will still count.
   await issue.getByRole("combobox", { name: "Board 1" }).click();
-  await expect(page.getByRole("option", { name: new RegExp(two.partNo) })).toContainText(
+  await expect(page.getByRole("option", { name: boardName(two.partNo) })).toContainText(
     "2 out · 97.7% of sheet used",
   );
-  await expect(page.getByRole("option", { name: new RegExp(small.partNo) })).toContainText(
+  await expect(page.getByRole("option", { name: boardName(small.partNo) })).toContainText(
     "Blank doesn't fit this sheet",
   );
-  await page.getByRole("option", { name: new RegExp(two.partNo) }).click();
+  await page.getByRole("option", { name: boardName(two.partNo) }).click();
   await expect(use).toContainText("2 out · 97.7% of sheet used · 525 sheets for the whole job");
   await expect(sheets).toHaveValue("525");
   await expect(issue.getByText(/The job counts 1,050 of its own sheets/)).toBeVisible();
 
   // A sheet the blank does not fit gets no number out and no suggested sheets.
   await issue.getByRole("combobox", { name: "Board 1" }).click();
-  await page.getByRole("option", { name: new RegExp(small.partNo) }).click();
+  await page.getByRole("option", { name: boardName(small.partNo) }).click();
   await expect(use).toHaveText("Blank doesn't fit this sheet");
   await expect(sheets).toHaveValue("");
 });

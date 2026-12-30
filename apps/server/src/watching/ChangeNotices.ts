@@ -73,6 +73,8 @@ const RECORD_CHANGES: { readonly [Kind in CommentKind]: Readonly<Record<string, 
   customerReturn: {},
   crmTask: {},
   quoteRequest: {},
+  // Its own notices say when it moves (DesignRequestNotices).
+  designRequest: {},
 };
 
 /**

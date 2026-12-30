@@ -42,7 +42,7 @@ test("the item's order history shows cost beside value, only to staff who may se
 }) => {
   const specNo = await itemWithOrder(request);
 
-  await page.goto(`/specs/${specNo}`);
+  await page.goto(`/specs/${specNo}?tab=orders`);
   const history = page
     .locator("section", {
       has: page.getByRole("heading", { name: "Order history" }),
@@ -64,7 +64,7 @@ test("the item's order history shows cost beside value, only to staff who may se
   const sales = await pageAs(browser, ["sales"]);
   try {
     await sales.setViewportSize(WIDE);
-    await sales.goto(`/specs/${specNo}`);
+    await sales.goto(`/specs/${specNo}?tab=orders`);
     const theirs = sales
       .locator("section", {
         has: sales.getByRole("heading", { name: "Order history" }),

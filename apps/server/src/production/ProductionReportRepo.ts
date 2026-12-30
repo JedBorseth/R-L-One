@@ -410,7 +410,7 @@ export class ProductionReportRepo extends Context.Service<
           JOIN machines m ON m.code = o.machine_code
           JOIN works_orders w ON w.wo_no = o.wo_no
           JOIN parts p ON p.id = w.part_id
-          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
           LEFT JOIN specs s ON s.id = v.spec_id
           LEFT JOIN sales_order_lines sol ON sol.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           LEFT JOIN sales_orders so ON so.order_no = sol.order_no
@@ -571,7 +571,7 @@ export class ProductionReportRepo extends Context.Service<
             JOIN parts p ON p.id = w.part_id
             LEFT JOIN sales_order_lines sol ON sol.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
             LEFT JOIN sales_orders so ON so.order_no = sol.order_no
-            LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+            LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
             LEFT JOIN reference_codes op ON op.kind = 'operator' AND op.code = l.operator_code
             LEFT JOIN reference_codes r ON r.kind = 'waste_reason' AND r.code = l.reason
             WHERE ${machineFilter(input)} AND l.scrap_qty <> 0

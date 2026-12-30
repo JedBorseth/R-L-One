@@ -71,6 +71,7 @@ export const resetSeeded = Effect.gen(function* () {
     yield* sql`
       DELETE FROM quote_requests WHERE customer_code IN ${c} OR company = ${seedRequestCompany}
     `;
+    yield* sql`DELETE FROM design_requests WHERE customer_code IN ${c}`;
     yield* sql`DELETE FROM price_increase_changes WHERE customer_code IN ${c}`;
     yield* sql`DELETE FROM price_increase_customers WHERE customer_code IN ${c}`;
     yield* sql`DELETE FROM price_increases WHERE book_code IN ${sql.in(seedPriceBookCodes)}`;

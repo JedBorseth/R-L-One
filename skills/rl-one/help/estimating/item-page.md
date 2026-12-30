@@ -31,12 +31,12 @@ of the item's own.
 | **Approve** | Pending or unapproved; needs `quotes.approve` | [Approve an item](approve-an-item.md). |
 | **New version** | Approved or live | [Change an approved item](change-an-approved-item.md). |
 | **Change status** | Latest version | Mark unapproved, Back to pending, Back to unapproved, Mark dead (lost), Revive as pending, as the status allows. |
-| **Edit** | Latest version, pending or unapproved | The design form (below). |
+| **Edit** | Pending or unapproved latest version; any version not archived with `prices.edit` | The design form (below). Also on the **Design** panel. |
 | **New order** | Approved or live, needs `orders.edit` | Opens a new sales order for this item. |
 | **Copy**, **Move**, **Archive** / **Restore** | | [Copy, move, archive or delete](copy-move-archive-items.md). |
 
-Under the header are the item's tabs, **Details**, **Documents**, **Comments**, **History** and
-**Notes**. A tab with something in it is tinted and shows how many; see
+Under the header are the item's tabs: **Details**, **Order history**, **Jobs**, **Samples**,
+**Documents**, **Comments**, **History** and **Notes**. A tab with something in it is tinted and shows how many; see
 [A record's tabs](../general/record-tabs.md).
 
 ## Details
@@ -49,6 +49,8 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   orders take it; orders already entered keep theirs. New versions and copies keep it.
 - **Price breaks** (Quantity breaks without `prices.view`): quantity, cost / 1,000 and markup
   (cost with `costs.view`; Sales / CSR see the markup without it), price, minimum order. A pin marks a fixed price a recost keeps.
+  For a customer billed in US dollars the price shows twice, in CAD and in USD
+  ([below](#price-breaks-for-a-us-dollar-customer)).
   **Edit** and **Minimums**, at any status ([Set prices](set-item-prices.md)). Under it, the last order and any
   price increases since.
 - **Price history** (only when the item has one): the prices the item was given at on each
@@ -69,20 +71,6 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   line opens the switch dialog; **Switch all that can** switches every line whose job hasn't
   started, each keeping its price. A lock says why a line stays. See
   [Change an order line's item or version](../sales/change-a-line-item.md).
-- **Order history**: every order line for the item, however many, newest order first (needs
-  `orders.view`). It shows ten at a time; **Load more** shows the next ten. Each line has its
-  order, the date it was ordered, the version, the quantity, how much has shipped, and its
-  status; click a line to open the order. With `prices.view`, **Value** is the line's value
-  and **Price** what it sold at ("$1.50 ea", "$1,500.00 / 1,000"); with `costs.view`, **Cost** is
-  the line's cost and **Cost each** the cost of one. Use **Price** and **Cost each** to compare
-  what was charged per box from one order to the next. On a stock item, which any customer can
-  order, a **Customer** column says who ordered each line; click the code to open the customer.
-  The heading counts the lines and totals what was ordered and what it cost, leaving out
-  cancelled lines from the totals, and gives the date of the last order.
-- **Jobs**: the item's latest 20 jobs, sample jobs included, each with its order (or Sample or
-  Stock job), the version it was made to, quantity, due date and status (needs `production.view`).
-- **Samples**: sample requests and the customer's replies, with **New sample**
-  ([Request a sample](request-a-sample.md)); an archived item takes no new ones.
 - **Before approval**: the readiness checklist, while the item can still change.
 - **Potential value**: estimated value of the item's business a year (`prices.view` to see,
   `sales.edit` or `prices.edit` to set: Sales / CSR, Order desk, Quoting, Accounts, Manager,
@@ -99,7 +87,8 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   many a partition takes. Requote the item to change how it is cut.
 - **Lamination** ([Add an inner sleeve](add-an-inner-sleeve.md)).
 - **Costing**: costed on the quote engine or not, with **Cost it** / **Recost**
-  ([Cost an item](cost-an-item.md)).
+  ([Cost an item](cost-an-item.md)). An amber note here or on **Route** says the design changed
+  since: see [Change an approved item](change-an-approved-item.md#costing-and-route).
 - **Tooling**: the die and plates and where they are kept; a die or plate number opens it on
   the Dies or Plates list. Changing a location needs
   `production.edit`.
@@ -110,6 +99,24 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   ([Change an approved item](change-an-approved-item.md)).
 - **Versions**: every version, with what it has in stock; click one to view it.
 - **Additional charges**: plates, dies, set-up, charged **Per order** or **Each**, with **Edit**.
+
+### Price breaks for a US dollar customer
+
+When the customer's **Currency** is USD, each price break has two prices, and every heading names
+its currency:
+
+- **Price each (CAD)** (or **Price / 1,000 (CAD)**): the item's own price. Items are priced in
+  Canadian dollars whoever they are for. **Cost / 1,000 (CAD)** and **Min. order (CAD)** are
+  Canadian too.
+- **Price each (USD)**: what an order for exactly that quantity is priced at today. It is the CAD
+  price ÷ the **US$ selling divisor**, to 3 decimals; the line under the table gives the divisor.
+- **Price list** under a USD price means it comes from the customer's own US dollar price list,
+  which orders use before the break, so it is not the CAD price converted.
+- **Before increase** means a price increase is on file but not in effect yet: the CAD price is
+  the new one, the USD price is what an order pays today.
+
+**Edit** and **Minimums** take Canadian dollars and say so. A Canadian customer's item shows one
+price, as before. More in [Orders in US dollars](../sales/orders-in-us-dollars.md).
 
 ## Steps not on the route
 
@@ -128,6 +135,20 @@ the step still has to be done. A job's page shows the same notice.
 
 ## The other tabs
 
+- **Order history**: every order line for the item, however many, newest order first (needs
+  `orders.view`); more load as you scroll. Each line has its
+  order, the date it was ordered, the version, the quantity, how much has shipped, and its
+  status; click a line to open the order. With `prices.view`, **Value** is the line's value
+  and **Price** what it sold at ("$1.50 ea", "$1,500.00 / 1,000"); with `costs.view`, **Cost** is
+  the line's cost and **Cost each** the cost of one. Use **Price** and **Cost each** to compare
+  what was charged per box from one order to the next. On a stock item, which any customer can
+  order, a **Customer** column says who ordered each line; click the code to open the customer.
+  The heading counts the lines and totals what was ordered and what it cost, leaving out
+  cancelled lines from the totals, and gives the date of the last order.
+- **Jobs**: the item's latest 100 jobs, sample jobs included, each with its order (or Sample or
+  Stock job), the version it was made to, quantity, due date and status (needs `production.view`).
+- **Samples**: sample requests and the customer's replies, with **New sample**
+  ([Request a sample](request-a-sample.md)); an archived item takes no new ones.
 - **Documents**: links to artwork, drawings and instructions kept elsewhere (a web address or a
   `\\server\share` path), each with notes and **Remind on job sheet** / **Remind on
   acknowledgement** (**Add document**); and under them the item's uploaded
@@ -136,10 +157,11 @@ the step still has to be done. A job's page shows the same notice.
   and plate the item names ([Dies and printing plates](../production/dies-and-plates.md)),
   for staff with `tooling.view`. Upload there and the file is kept with the die or plate,
   so every item that uses it shows it. Whoever keeps dies and plates (`tooling.edit`: Order
-  desk, Production / Planning, Outside designer, Manager, Admin) can also add files to the
+  desk, Production / Planning, Manager, Admin) can also add files to the
   item itself, without being able to change the item.
 - **Comments**: the [conversation about the item](../general/comments-and-notifications.md).
-- **History**: copies, moves, archiving and AI checks, then every change, with who and when.
+- **History**: copies, moves, archiving, AI checks and the reasons given for changes to an
+  ordered item, then every change, old value to new, with who and when.
 - **Notes**: job notes and special requirements (both printed on every job sheet: keep them
   short, for the floor), internal notes (for the office, never printed; a converted quote's
   details), notes for the customer.
@@ -239,9 +261,11 @@ scores drops the ticks on lines that are no longer there. The item page lists th
 
 ## Good to know
 
-- Only the latest version, while pending or unapproved and never ordered, can have its design or
-  route changed. Prices and charges change at any status (`prices.edit`: Order desk, Quoting,
-  Manager, Admin).
+- With `prices.edit` (Order desk, Quoting, Manager, Admin) the design, prices and charges change
+  at any status except archived; an ordered item asks for a reason when what is made changes
+  ([Change an approved item](change-an-approved-item.md)). Without it, only the latest version,
+  while pending or unapproved and never ordered, can be changed. The route of an approved item
+  opens only when a change to its design left it out of date.
 - If someone else saves the item's design, price breaks, route or charges while you have the same
   form open, your save is refused: "… after you opened this, so yours was not saved". Note what
   you typed, close the form and make your change again. Nothing of theirs is lost.
@@ -252,7 +276,8 @@ scores drops the ticks on lines that are no longer there. The item page lists th
 ## Coming from the old system
 
 Replaces Specifications (`PCKt001`). The old system let staff save over an approved or ordered
-version; RL One freezes it and raises a new version instead. The **Stock** panel is its stock
+version, and old orders and job sheets changed with it. RL One lets you change it too, but
+started jobs and papers already sent keep the item as it was. The **Stock** panel is its stock
 quantity, previous versions' stock and the stock icon.
 
 ## Related

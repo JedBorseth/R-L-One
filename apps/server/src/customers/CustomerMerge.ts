@@ -28,6 +28,7 @@ export const MOVED_TABLES = [
   "crm_tasks",
   "customer_activities",
   "customer_returns",
+  "design_requests",
   "despatch_notes",
   "draft_despatches",
   "email_sends",
@@ -173,6 +174,7 @@ export class CustomerMerge extends Context.Service<
           ${count("orders", "sales_orders")} UNION ALL
           ${count("quotes", "quotes")} UNION ALL
           ${count("quoteRequests", "quote_requests")} UNION ALL
+          ${count("designRequests", "design_requests")} UNION ALL
           ${count("items", "specs")} UNION ALL
           ${count("bols", "despatch_notes")} UNION ALL
           ${count("invoices", "invoices")} UNION ALL

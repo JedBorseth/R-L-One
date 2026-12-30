@@ -1,18 +1,10 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import {
-  materialOptionLabel,
-  normalisePoRef,
-  poRefText,
-  TrimSettings,
-  trimBelowCutOff,
-} from "@rl-one/domain";
-import { parseInches } from "@rl-one/domain/quoting";
+import { normalisePoRef, poRefText, trimBelowCutOff } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -32,18 +24,14 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney, formatNumber } from "@/lib/format";
+import { describePart, describeSheets } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { productionKey } from "@/rpc/production";
-import {
-  boardLotsAtom,
-  moveToTrimAtom,
-  partsOfKindAtom,
-  stockKey,
-  stockMaterialsAtom,
-  trimSettingsAtom,
-} from "@/rpc/stock";
+import { boardLotsAtom, moveToTrimAtom, partsOfKindAtom, stockKey } from "@/rpc/stock";
 import { FormAlert } from "./form-alert";
+import { PartPicker } from "./part-picker";
 import { mutationErrorMessage } from "./rpc-errors";
+import { CutOffWarning, inchesTo16ths, TrimSheetFields, useTrimSettings } from "./trim-fields";
 
 /** Where the sheets come from: a job's leftovers (the job keeps their cost), or stock board. */
 export type TrimFrom =
@@ -56,12 +44,6 @@ export type TrimFrom =
       readonly poRefs?: ReadonlyArray<string | null>;
     }
   | { readonly kind: "stock" };
-
-/** Sheet size typed in inches ("48 1/2", "48.5") as sixteenths; null when unreadable. */
-export const inchesTo16ths = (text: string): number | null => {
-  const inches = parseInches(text);
-  return Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : null;
-};
 
 const OLDEST = "oldest";
 const UNKNOWN = "unknown";
@@ -95,11 +77,7 @@ function MoveToTrimBody({
   readonly onDone: () => void;
 }) {
   const move = useAtomSet(moveToTrimAtom, { mode: "promiseExit" });
-  const materials = AsyncResult.getOrElse(useAtomValue(stockMaterialsAtom), () => []);
-  const settings = AsyncResult.getOrElse(
-    useAtomValue(trimSettingsAtom),
-    () => new TrimSettings({ minSheets: 50, minWidth16ths: null, minLength16ths: null }),
-  );
+  const settings = useTrimSettings();
   const allBoards = AsyncResult.getOrElse(useAtomValue(partsOfKindAtom("board")), () => []);
   const boards = allBoards.filter((p) => !p.isTrim && p.free > 0);
   const jobGrade =
@@ -137,10 +115,23 @@ function MoveToTrimBody({
   const chosenBoard = boards.find((b) => String(b.id) === fromPartId);
   const chosenLot = lots.find((l) => (l.poRef ?? UNKNOWN) === fromLot);
 
-  const pickBoard = (id: string) => {
-    setFromPartId(id);
+  // By grade and size; the part number is kept only to search by.
+  const boardOptions = boards
+    .map((b) => ({
+      id: b.id,
+      partNo: b.partNo,
+      grade: b.grade,
+      deckle16ths: b.deckle16ths,
+      chop16ths: b.chop16ths,
+      description: "",
+      note: `${formatNumber(b.free)} free`,
+    }))
+    .sort((a, b) => describePart(a).localeCompare(describePart(b), "en", { numeric: true }));
+
+  const pickBoard = (id: number) => {
+    setFromPartId(String(id));
     setFromLot(OLDEST);
-    const board = boards.find((b) => String(b.id) === id);
+    const board = boards.find((b) => b.id === id);
     if (board?.materialId && materialId === "") setMaterialId(String(board.materialId));
   };
 
@@ -194,7 +185,7 @@ function MoveToTrimBody({
     if (Exit.isSuccess(exit)) {
       const m = exit.value;
       toast.success(`${formatNumber(m.quantity)} sheets moved to trim at $0`, {
-        description: `${m.partNo} · ${poRefText(m.poRef)}${
+        description: `${describeSheets(m)} · ${poRefText(m.poRef)}${
           m.source === "stock" && m.writeOffValue !== null
             ? ` · ${formatMoney(m.writeOffValue)} written off`
             : ""
@@ -227,18 +218,15 @@ function MoveToTrimBody({
           <div className="grid gap-4 sm:grid-cols-2">
             <Field className="sm:col-span-2">
               <FieldLabel htmlFor="trim-from-board">Stock board</FieldLabel>
-              <Select value={fromPartId} onValueChange={pickBoard}>
-                <SelectTrigger id="trim-from-board" className="w-full">
-                  <SelectValue placeholder="Choose the board" />
-                </SelectTrigger>
-                <SelectContent>
-                  {boards.map((b) => (
-                    <SelectItem key={b.id} value={String(b.id)}>
-                      {b.partNo} · {formatNumber(b.free)} free
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <PartPicker
+                id="trim-from-board"
+                parts={boardOptions}
+                value={Number(fromPartId)}
+                onChange={pickBoard}
+                placeholder="Choose the board"
+                searchPlaceholder="Search size or grade, e.g. 48 x 96…"
+                emptyText="No free stock board matches."
+              />
             </Field>
             <Field>
               <FieldLabel htmlFor="trim-from-lot">From PO</FieldLabel>
@@ -274,41 +262,14 @@ function MoveToTrimBody({
           </div>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field className="sm:col-span-2">
-            <FieldLabel htmlFor="trim-grade">Grade</FieldLabel>
-            <Select value={materialId} onValueChange={setMaterialId}>
-              <SelectTrigger id="trim-grade" className="w-full">
-                <SelectValue placeholder="Choose the grade" />
-              </SelectTrigger>
-              <SelectContent>
-                {materials.map((m) => (
-                  <SelectItem key={m.id} value={String(m.id)}>
-                    {materialOptionLabel(m)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="trim-width">Width (in)</FieldLabel>
-            <Input
-              id="trim-width"
-              inputMode="decimal"
-              placeholder="e.g. 40.5"
-              value={width}
-              onChange={(e) => setWidth(e.target.value)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="trim-length">Length (in)</FieldLabel>
-            <Input
-              id="trim-length"
-              inputMode="decimal"
-              placeholder="e.g. 60"
-              value={length}
-              onChange={(e) => setLength(e.target.value)}
-            />
-          </Field>
+          <TrimSheetFields
+            materialId={materialId}
+            onMaterialId={setMaterialId}
+            width={width}
+            onWidth={setWidth}
+            length={length}
+            onLength={setLength}
+          />
           <Field>
             <FieldLabel htmlFor="trim-quantity">Trimmed sheets</FieldLabel>
             <Input
@@ -351,22 +312,7 @@ function MoveToTrimBody({
             )}
           </Field>
         </div>
-        {below.length > 0 && (
-          <div className="border-warning/40 bg-warning/10 grid gap-2 rounded-md border px-3 py-2 text-sm">
-            <p>
-              {below.join("; ")}. Small lots usually go on the trim rack, uncounted (tick{" "}
-              <strong>Used rack trim</strong> on a job that uses some).
-            </p>
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="trim-anyway"
-                checked={anyway}
-                onCheckedChange={(v) => setAnyway(v === true)}
-              />
-              <label htmlFor="trim-anyway">Track it anyway</label>
-            </div>
-          </div>
-        )}
+        <CutOffWarning below={below} anyway={anyway} onAnyway={setAnyway} />
         {from.kind === "job" && (
           <Field>
             <FieldLabel htmlFor="trim-from-qty">Cut from (full sheets)</FieldLabel>

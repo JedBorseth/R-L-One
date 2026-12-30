@@ -27,7 +27,7 @@ import {
   mergeRates,
   withExtraTick,
 } from "@rl-one/domain/quoting";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { BoardPicker } from "../board-picker.tsx";
 import {
@@ -49,7 +49,7 @@ import { withFlag, withOptional } from "./flags.ts";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { LaminationDieCutSection } from "./lamination-die-cut-section.tsx";
 import { LaminationGluingSection } from "./lamination-gluing-section.tsx";
-import { MachineCodeField } from "./machine-code-field.tsx";
+import { fedBy, fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
 import { PieceStockSheetField } from "./piece-stock-sheet.tsx";
 import { GpField } from "./pricing.tsx";
 
@@ -545,33 +545,50 @@ export function LaminationPricing({
 const PLACEHOLDER = "placeholder — enter your rate";
 
 export function LaminationRates({ value, onChange }: RatesEditorProps) {
-  const R: LaminationRateTable = mergeRates(LAMINATION_DEFAULT_RATES, value);
+  const R: LaminationRateTable = useMemo(
+    () => mergeRates(LAMINATION_DEFAULT_RATES, value),
+    [value],
+  );
+  const { shown, machineOf } = useMachineFedRates("lamination", R);
+  const laminator = machineOf(R.machineCode);
   const set = (patch: Partial<LaminationRateTable>) => onChange({ ...R, ...patch });
   const field = (
     key: keyof LaminationLam | "marginPct",
     label: string,
     unit: { prefix?: string; suffix?: string },
-  ) => (
-    <NumberInput
-      key={key}
-      label={label}
-      min={0}
-      {...unit}
-      value={R[key]}
-      onChange={(v) => set({ [key]: v ?? 0 })}
-      hint={R[key] === LAMINATION_DEFAULT_RATES[key] ? PLACEHOLDER : undefined}
-    />
-  );
+    /** What the laminator's machine gives instead, once Setup has it. */
+    from?: "rate" | "setup" | "speed",
+  ) => {
+    const fed = from !== undefined && fedBy(laminator, from);
+    return (
+      <NumberInput
+        key={key}
+        label={label}
+        min={0}
+        {...unit}
+        value={shown[key]}
+        disabled={fed}
+        onChange={(v) => set({ [key]: v ?? 0 })}
+        hint={
+          fed
+            ? fedHint(laminator)
+            : R[key] === LAMINATION_DEFAULT_RATES[key]
+              ? PLACEHOLDER
+              : undefined
+        }
+      />
+    );
+  };
   return (
     <QuoteSection
       title="Laminated"
       hint="New Laminated and Custom laminated quotes copy these; each quote can change them"
     >
       <FieldGrid cols={4}>
-        {field("crew", "Laminator crew (people)", {})}
-        {field("ratePerPerson", "Rate each", { prefix: "$", suffix: "/hr" })}
-        {field("setupMin", "Set-up", { suffix: "min" })}
-        {field("speed", "Speed (pcs/hr)", {})}
+        {field("crew", "Laminator crew (people)", {}, "rate")}
+        {field("ratePerPerson", "Rate each", { prefix: "$", suffix: "/hr" }, "rate")}
+        {field("setupMin", "Set-up", { suffix: "min" }, "setup")}
+        {field("speed", "Speed (pcs/hr)", {}, "speed")}
         {field("adhesivePerMSF", "Glue", { prefix: "$", suffix: "/MSF" })}
         {field("spoilPct", "Spoilage", { suffix: "%" })}
         {field("marginPct", "Margin", { suffix: "%" })}

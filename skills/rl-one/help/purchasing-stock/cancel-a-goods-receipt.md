@@ -12,7 +12,7 @@ To send good stock back to a supplier, [return it](return-goods-to-supplier.md) 
 
 ## Where
 
-The GRN's page, or the **Goods received** panel on the PO's page → **Cancel receipt**. Needs
+The GRN's page, or the receipt's row in **Goods received** on the PO's page → **Cancel receipt**. Needs
 `goods.receive` (Purchasing, Warehouse / Shipping, Manager, Admin). A receipt of goods
 [delivered straight to the customer](#goods-delivered-straight-to-the-customer) needs only
 `purchasing.edit`, which Order desk has.

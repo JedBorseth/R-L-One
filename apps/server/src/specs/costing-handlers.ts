@@ -13,16 +13,17 @@ export const SpecCostingHandlers = SpecCostingRpcs.toLayer(
       // The inputs are a quote's workings: staff who may not see a quote's get none.
       getSpecCosting: (ref) =>
         Effect.gen(function* () {
-          const found = yield* costing.get(ref);
           const user = yield* CurrentUser;
+          const found = yield* costing.get(ref, user.can("prices.edit"));
           return seesQuoteWorkings((p) => user.can(p))
             ? found
             : new SpecCosting({ ...found, inputs: null });
         }),
       costSpec: (input) =>
         Effect.gen(function* () {
-          const detail = yield* costing.cost(input);
-          return redactSpec(yield* CurrentUser, detail);
+          const user = yield* CurrentUser;
+          // An approved or ordered version's prices change only for staff with `prices.edit`.
+          return redactSpec(user, yield* costing.cost(input, user.can("prices.edit")));
         }),
     };
   }),

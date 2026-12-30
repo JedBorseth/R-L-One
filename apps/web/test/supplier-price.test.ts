@@ -5,8 +5,11 @@ import {
   fieldsToConfirm,
   guessPriceUse,
   perMsf,
+  quoteRoll,
+  rollTrimOf,
   supplierCost,
   withBoardAt,
+  withRollPrice,
   withSupplierCost,
 } from "../src/lib/supplier-price.ts";
 
@@ -34,6 +37,45 @@ describe("a supplier's price per MSF", () => {
     expect(perMsf({ price: 1.2, unitCode: "EAC", quantity: 500 }, null)).toBeNull();
     expect(perMsf({ price: 80, unitCode: "PAL", quantity: 2 }, sheet)).toBeNull();
     expect(perMsf({ price: 1, unitCode: "EAC", quantity: 1 }, { width: 0, length: 36 })).toBeNull();
+  });
+});
+
+describe("a supplier's price by weight", () => {
+  const ton = { price: 900, unitCode: "TON", quantity: 20 };
+  it("is per MSF from what the stock weighs, with the trim off the roll", () => {
+    // 110 lb per MSF is 0.055 ton.
+    expect(perMsf(ton, null, { lbPerMsf: 110, trim: 0 })).toBe(49.5);
+    expect(perMsf({ ...ton, price: 0.45, unitCode: "LB" }, null, { lbPerMsf: 110, trim: 0 })).toBe(
+      49.5,
+    );
+    expect(perMsf(ton, null)).toBeNull();
+    // Two 21 in sheets across a 48 in roll leave 6 in of it.
+    const trim = rollTrimOf({ width: 21, length: 50 }, 48)?.wastePct ?? 0;
+    expect(trim).toBeCloseTo(6 / 48, 6);
+    expect(perMsf(ton, null, { lbPerMsf: 110, trim })).toBe(56.57);
+    expect(rollTrimOf({ width: 50, length: 60 }, 48)).toBeNull();
+  });
+  it("goes on a sheeter quote per ton and on a chipboard partition at every bracket", () => {
+    const sheeter = { quoteType: "sheeter", inputs: { sheetW: 40, sheetL: 48 }, results: null };
+    expect(quoteRoll(sheeter, 100)).toEqual({ lbPerMsf: null, sheet: { width: 40, length: 48 } });
+    expect(withRollPrice(sheeter, "ZZ chip", 49.5, 110)).toMatchObject({
+      material: "ZZ chip",
+      costPerTon: 900,
+      weightPerMSF: 110,
+    });
+    const chip = {
+      quoteType: "partition",
+      inputs: { material: "chip" },
+      results: { columns: [{ orderSheets: [{ sheetW: 36, sheetL: 70 }] }] },
+    };
+    expect(quoteRoll(chip, 100)).toEqual({ lbPerMsf: 100, sheet: { width: 36, length: 70 } });
+    expect(withRollPrice(chip, "ZZ chip", 49.5, 110)).toMatchObject({
+      chipLabel: "ZZ chip",
+      chipPrices: [49.5, 49.5, 49.5, 49.5, 49.5],
+    });
+    const board = { quoteType: "partition", inputs: { material: "board" }, results: null };
+    expect(quoteRoll(board, 100)).toBeNull();
+    expect(withRollPrice(board, "ZZ chip", 49.5, 110)).toBeNull();
   });
 });
 
@@ -98,6 +140,7 @@ describe("a supplier's price that is not for board", () => {
   });
   it("is what its words and unit say until somebody picks", () => {
     expect(guessPriceUse("ZZ anything", "MSF")).toBe("board");
+    expect(guessPriceUse("ZZ anything", "TON")).toBe("roll");
     expect(guessPriceUse("ZZ cutting die", "EAC")).toBe("one_time");
     expect(guessPriceUse("48 x 36 ZZ sheets", "THO")).toBe("board");
     expect(guessPriceUse("ZZ plastic handle", "EAC")).toBe("bought_in");

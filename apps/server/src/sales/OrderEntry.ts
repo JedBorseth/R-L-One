@@ -36,7 +36,14 @@ import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
-import { amountIn, HOME, orderCurrency, type SaleCurrency, saleCurrencyFor } from "./currency.ts";
+import {
+  amountIn,
+  HOME,
+  orderCurrency,
+  palletChargeIn,
+  type SaleCurrency,
+  saleCurrencyFor,
+} from "./currency.ts";
 import { itemHistoryOf } from "./itemHistory.ts";
 import { lastOrderOf } from "./lastOrder.ts";
 import { OrderLineAmendments } from "./OrderLineAmendments.ts";
@@ -374,6 +381,7 @@ export class OrderEntry extends Context.Service<
             ? null
             : yield* prices.value(input.quantity, price, spec.priceUnitCode, orderQuantity);
         const minimum = yield* prices.minimum(spec.specVersionId, orderQuantity, currency);
+        const pallet = yield* palletChargeIn(sql, spec.palletPriceCad, currency);
         return new OrderLinePreview({
           specNo: input.specNo,
           versionNo: input.versionNo,
@@ -405,8 +413,8 @@ export class OrderEntry extends Context.Service<
             minimum !== null &&
             orderQuantityValue !== null &&
             orderQuantityValue < minimum.minOrderValue,
-          palletPrice:
-            spec.palletPriceCad === null ? null : amountIn(spec.palletPriceCad, currency),
+          palletPrice: pallet.price,
+          palletPriceFrom: pallet.from,
           palletPriceCad: spec.palletPriceCad,
           palletQty: spec.palletQty,
           lastOrder: yield* lastOrderOf(sql, input.specNo, spec.asOf, spec.customerCode),
@@ -461,7 +469,7 @@ export class OrderEntry extends Context.Service<
         if (line.price === undefined) {
           if (!proposed) {
             return yield* new ValidationFailed({
-              message: `price required: no quoted break or customer price for ${line.quantity}`,
+              message: "price required: the item has no price on file",
             });
           }
           return { pricing: proposed, orderQuantity } satisfies ChosenPrice;

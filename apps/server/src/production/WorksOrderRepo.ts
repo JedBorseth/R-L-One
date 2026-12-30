@@ -477,7 +477,7 @@ const MOVE_FACTS = `
   ${jsonRows(
     `SELECT w.wo_no AS "woNo", ${SHEET_COLUMNS}
      FROM works_orders w JOIN parts p ON p.id = w.part_id
-     LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+     LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
      WHERE w.wo_no = ANY (ask.jobs) AND cardinality(ask.codes) > 0`,
     `x."woNo"`,
   )} AS sheets`;
@@ -891,7 +891,7 @@ export class WorksOrderRepo extends Context.Service<
         sql`
           SELECT ${sql.literal(SHEET_COLUMNS)}
           FROM works_orders w JOIN parts p ON p.id = w.part_id
-          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
           WHERE w.wo_no = ${woNo}
         `.pipe(
           Effect.flatMap(decodeSheets),
@@ -2024,7 +2024,7 @@ export class WorksOrderRepo extends Context.Service<
                  ${sql.literal(NOTHING_BOOKED)} AS "nothingBooked"
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
-          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
           WHERE w.wo_no = ${woNo}
         `.pipe(Effect.flatMap(decodeCompletionChecks), Effect.orDie);
         return row ?? { boardMissing: false, nothingBooked: false };

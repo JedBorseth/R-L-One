@@ -374,6 +374,8 @@ export function QuotingSettingsCard({
             value={draft.palletPrices}
             unsaved={JSON.stringify(draft.palletPrices) !== JSON.stringify(value.palletPrices)}
             onChange={(v) => set("palletPrices", v)}
+            usdPrice={draft.usdPalletPrice}
+            onUsdPrice={(v) => set("usdPalletPrice", v)}
           />
         )}
 
@@ -630,11 +632,15 @@ function PalletPricesSection({
   value,
   unsaved,
   onChange,
+  usdPrice,
+  onUsdPrice,
 }: {
   readonly value: QuotingSettingsValue["palletPrices"];
   /** The list differs from the one saved. */
   readonly unsaved: boolean;
   readonly onChange: (next: QuotingSettingsValue["palletPrices"]) => void;
+  readonly usdPrice: QuotingSettingsValue["usdPalletPrice"];
+  readonly onUsdPrice: (next: QuotingSettingsValue["usdPalletPrice"]) => void;
 }) {
   const group = useId();
   const access = useAccess();
@@ -726,6 +732,22 @@ function PalletPricesSection({
         no quote, item or order already made. To give items already made the default, use Apply to
         items.
       </QuoteHint>
+      <FieldGrid cols={2}>
+        <NumberInput
+          label="US$ price per pallet"
+          hint={
+            usdPrice === null
+              ? "Blank: a US$ order converts the item's price at its exchange rate"
+              : "On US$ orders from now on. An item with no pallet charge still has none"
+          }
+          prefix="US$"
+          min={0}
+          allowBlank
+          placeholder="not set"
+          value={usdPrice}
+          onChange={onUsdPrice}
+        />
+      </FieldGrid>
     </QuoteSection>
   );
 }

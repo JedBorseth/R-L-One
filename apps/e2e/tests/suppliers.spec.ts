@@ -123,6 +123,8 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
     });
   }
 
+  // Room for every column: a narrower screen leaves out the contact's code or fax.
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(`/suppliers/${code}`);
   await expect(page.getByRole("heading", { name: "ZZ Details Test Co" })).toBeVisible({
     timeout: 30_000,
@@ -139,8 +141,8 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   await expect(dialog.getByLabel("Main contact")).toBeChecked();
   await dialog.getByRole("button", { name: "Add contact" }).click();
   await expect(dialog).toBeHidden();
-  // Contact rows (toasts are list items too, in an <ol>).
-  const contactRow = (name: string) => page.locator("ul > li").filter({ hasText: name });
+  const contactRow = (name: string) =>
+    page.getByRole("table", { name: "Contacts" }).getByRole("row").filter({ hasText: name });
   const robin = contactRow("Robin Example");
   await expect(robin).toContainText("Main");
   await expect(robin).toContainText("555-0142");

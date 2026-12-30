@@ -16,6 +16,7 @@ import {
   type CalcResult,
   columnBoardOrder,
   DEFAULT_BOARD_GRADE,
+  fitLinerUpgrades,
   intText,
   normalizeBoardSpec,
   type QuoteBoard,
@@ -23,6 +24,7 @@ import {
   withoutCustomBoard,
 } from "@rl-one/domain/quoting";
 import { useId, useMemo } from "react";
+import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -184,7 +186,12 @@ export function BoardPrices({
             table={upgrades}
             at={cols[0] ? `${intText(cols[0].qty)} ${unit}` : null}
             readOnly={readOnly}
-            onAdd={onBoardChange}
+            onAdd={(next) => {
+              // A white top leaves fewer kraft liners for an upgrade priced per liner.
+              const fitted = fitLinerUpgrades(ctx.board, spec, next);
+              if (fitted.changes.length > 0) toast.warning(fitted.changes.join(" "));
+              onBoardChange(fitted.spec);
+            }}
           />
         )}
 

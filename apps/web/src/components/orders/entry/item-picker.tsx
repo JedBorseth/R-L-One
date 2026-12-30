@@ -1,21 +1,21 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { OrderItem } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
+import { Command as CommandPrimitive, useCommandState } from "cmdk";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ExternalLinkIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { ExternalLinkIcon } from "lucide-react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
-import { Button } from "@/components/ui/button";
 import {
   Command,
   CommandEmpty,
   CommandGroup,
-  CommandInput,
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { useCountEmptySearch } from "@/lib/analytics";
@@ -35,16 +35,18 @@ export function StockItemBadge() {
 }
 
 /**
- * "Add line": searches the customer's approved and live specs and the stock items (the house
- * account's, which any customer orders), last ordered first, the customer's own before stock
- * items. A part already on the order says so but can be picked again: the same item on
- * another date is another line, with a job of its own. Matches with no approved version are
- * listed below, to open and approve.
+ * The item box of a line being typed: searches the customer's approved and live specs and the
+ * stock items (the house account's, which any customer orders), last ordered first, the
+ * customer's own before stock items. A part already on the order says so but can be picked again:
+ * the same item on another date is another line, with a job of its own. Matches with no approved
+ * version are listed below, to open and approve.
  */
-export function ItemPicker({
+export function ItemBox({
   customerCode,
   orderNo,
   taken,
+  focus,
+  invalid,
   onPick,
 }: {
   readonly customerCode: string;
@@ -52,46 +54,129 @@ export function ItemPicker({
   readonly orderNo?: number | undefined;
   /** Part numbers already on the order. */
   readonly taken: ReadonlySet<string>;
+  /** Counts the presses of "Add line": each puts the cursor here with the items listed. */
+  readonly focus: number;
+  readonly invalid: boolean;
   readonly onPick: (item: OrderItem) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focus === 0) return;
+    input.current?.focus();
+    // After the click on "Add line" is over: to a list already open, it is a click outside.
+    const timer = setTimeout(() => setOpen(true));
+    return () => clearTimeout(timer);
+  }, [focus]);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="sm">
-          <PlusIcon />
-          Add line
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[min(36rem,calc(100vw-2rem))] p-0" align="end">
-        {open && (
-          <ItemSearch
+      <Command label="Item" shouldFilter={false} className="h-auto overflow-visible bg-transparent">
+        <PopoverAnchor asChild>
+          <div>
+            <ItemBoxInput
+              ref={input}
+              open={open}
+              invalid={invalid}
+              value={search}
+              onValueChange={(text) => {
+                setSearch(text);
+                setOpen(true);
+              }}
+              onOpen={() => setOpen(true)}
+            />
+          </div>
+        </PopoverAnchor>
+        <PopoverContent
+          className="w-[min(36rem,calc(100vw-2rem))] p-0"
+          align="start"
+          // The box keeps the focus: the list is worked from it.
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+          onInteractOutside={(e) => {
+            if (input.current?.contains(e.target as Node)) e.preventDefault();
+          }}
+        >
+          <ItemList
             customerCode={customerCode}
             orderNo={orderNo}
             taken={taken}
+            search={search}
             onPick={(item) => {
-              onPick(item);
               setOpen(false);
+              onPick(item);
             }}
           />
-        )}
-      </PopoverContent>
+        </PopoverContent>
+      </Command>
     </Popover>
   );
 }
 
-function ItemSearch({
+function ItemBoxInput({
+  ref,
+  open,
+  invalid,
+  value,
+  onValueChange,
+  onOpen,
+}: {
+  readonly ref: RefObject<HTMLInputElement | null>;
+  readonly open: boolean;
+  readonly invalid: boolean;
+  readonly value: string;
+  readonly onValueChange: (text: string) => void;
+  readonly onOpen: () => void;
+}) {
+  const highlighted = useCommandState((state) => state.value);
+  // cmdk calls its box expanded whatever its list does, and says which row is highlighted only
+  // once the arrow keys move it.
+  useEffect(() => {
+    const input = ref.current;
+    if (!input) return;
+    input.setAttribute("aria-expanded", String(open));
+    const row =
+      open && highlighted
+        ? document
+            .getElementById(input.getAttribute("aria-controls") ?? "")
+            ?.querySelector('[cmdk-item][aria-selected="true"]')
+        : null;
+    if (row) input.setAttribute("aria-activedescendant", row.id);
+    else input.removeAttribute("aria-activedescendant");
+  }, [ref, open, highlighted]);
+  return (
+    <CommandPrimitive.Input
+      ref={ref}
+      asChild
+      value={value}
+      onValueChange={onValueChange}
+      placeholder="Item, part number, their reference or description…"
+      aria-invalid={invalid || undefined}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowDown" || open) return;
+        e.preventDefault();
+        onOpen();
+      }}
+    >
+      <Input />
+    </CommandPrimitive.Input>
+  );
+}
+
+function ItemList({
   customerCode,
   orderNo,
   taken,
+  search,
   onPick,
 }: {
   readonly customerCode: string;
   readonly orderNo: number | undefined;
   readonly taken: ReadonlySet<string>;
+  readonly search: string;
   readonly onPick: (item: OrderItem) => void;
 }) {
-  const [search, setSearch] = useState("");
   const settled = useSettled(search.trim());
   const result = useAtomValue(
     orderItemsQuery({
@@ -122,99 +207,90 @@ function ItemSearch({
       items.length + waiting.length === 0,
   );
   return (
-    <Command shouldFilter={false}>
-      <CommandInput
-        placeholder="Item, part number, their reference or description…"
-        value={search}
-        onValueChange={setSearch}
-      />
-      <CommandList>
-        <CommandEmpty className="px-4">
-          {AsyncResult.isFailure(result)
-            ? "Couldn't load the items. Check your connection and try again."
-            : !AsyncResult.isSuccess(result)
-              ? "Loading items…"
-              : settled
-                ? "No approved or live item matches."
-                : "This customer has no approved or live item. Approve one first."}
-        </CommandEmpty>
-        <CommandGroup>
-          {items.map((item) => {
-            const used = taken.has(item.partNo);
-            return (
-              <CommandItem
-                key={item.partNo}
-                value={item.partNo}
-                onSelect={() => onPick(item)}
-                className="items-start gap-3 py-2"
-              >
-                <span className="grid min-w-0 flex-1 gap-0.5 leading-tight">
-                  <span className="flex items-center gap-2">
-                    <Code>{item.partNo}</Code>
-                    {item.stockItem && <StockItemBadge />}
-                    {item.kit && <StatusBadge tone="info">Kit</StatusBadge>}
-                    {item.boughtIn && <StatusBadge tone="neutral">Bought in</StatusBadge>}
-                    {item.customerRef && !item.stockItem && (
-                      <span className="text-muted-foreground truncate text-xs">
-                        {item.customerRef}
-                      </span>
-                    )}
-                  </span>
-                  <span className="truncate">{item.description || "No description"}</span>
-                  <span className="text-muted-foreground text-xs">{itemSize(item)}</span>
-                </span>
-                <span className="text-muted-foreground grid shrink-0 gap-0.5 text-right text-xs tabular">
-                  <span>
-                    {used
-                      ? "On this order"
-                      : item.lastOrderedOn
-                        ? `Ordered ${formatDate(item.lastOrderedOn)}`
-                        : "Not ordered yet"}
-                  </span>
-                  {item.freeStockQty > 0 && (
-                    <span>{formatInteger(item.freeStockQty)} in stock</span>
+    <CommandList>
+      <CommandEmpty className="px-4">
+        {AsyncResult.isFailure(result)
+          ? "Couldn't load the items. Check your connection and try again."
+          : !AsyncResult.isSuccess(result)
+            ? "Loading items…"
+            : settled
+              ? "No approved or live item matches."
+              : "This customer has no approved or live item. Approve one first."}
+      </CommandEmpty>
+      <CommandGroup>
+        {items.map((item) => {
+          const used = taken.has(item.partNo);
+          return (
+            <CommandItem
+              key={item.partNo}
+              value={item.partNo}
+              onSelect={() => onPick(item)}
+              className="items-start gap-3 py-2"
+            >
+              <span className="grid min-w-0 flex-1 gap-0.5 leading-tight">
+                <span className="flex items-center gap-2">
+                  <Code>{item.partNo}</Code>
+                  {item.stockItem && <StockItemBadge />}
+                  {item.kit && <StatusBadge tone="info">Kit</StatusBadge>}
+                  {item.boughtIn && <StatusBadge tone="neutral">Bought in</StatusBadge>}
+                  {item.customerRef && !item.stockItem && (
+                    <span className="text-muted-foreground truncate text-xs">
+                      {item.customerRef}
+                    </span>
                   )}
                 </span>
-              </CommandItem>
-            );
-          })}
+                <span className="truncate">{item.description || "No description"}</span>
+                <span className="text-muted-foreground text-xs">{itemSize(item)}</span>
+              </span>
+              <span className="text-muted-foreground grid shrink-0 gap-0.5 text-right text-xs tabular">
+                <span>
+                  {used
+                    ? "On this order"
+                    : item.lastOrderedOn
+                      ? `Ordered ${formatDate(item.lastOrderedOn)}`
+                      : "Not ordered yet"}
+                </span>
+                {item.freeStockQty > 0 && <span>{formatInteger(item.freeStockQty)} in stock</span>}
+              </span>
+            </CommandItem>
+          );
+        })}
+      </CommandGroup>
+      {waiting.length > 0 && (
+        <CommandGroup heading="Not approved yet, so can't be ordered">
+          {waiting.map((spec) => (
+            <CommandItem
+              key={spec.specNo}
+              value={`unapproved ${spec.specNo}`}
+              // In a tab of its own: the order being typed here isn't saved yet.
+              onSelect={() => window.open(`/specs/${encodeURIComponent(spec.specNo)}`, "_blank")}
+              className="items-start gap-3 py-2"
+            >
+              <span className="grid min-w-0 flex-1 gap-0.5 leading-tight">
+                <span className="flex items-center gap-2">
+                  <Code>{itemNumber(spec.specNo, spec.versionNo)}</Code>
+                  <SpecStatusBadge status={spec.status} />
+                  {spec.customerRef && (
+                    <span className="text-muted-foreground truncate text-xs">
+                      {spec.customerRef}
+                    </span>
+                  )}
+                </span>
+                <span className="truncate">{spec.description || "No description"}</span>
+              </span>
+              <span className="text-muted-foreground flex shrink-0 items-center gap-1 text-xs">
+                Open to approve
+                <ExternalLinkIcon className="size-3.5" aria-hidden />
+              </span>
+            </CommandItem>
+          ))}
         </CommandGroup>
-        {waiting.length > 0 && (
-          <CommandGroup heading="Not approved yet, so can't be ordered">
-            {waiting.map((spec) => (
-              <CommandItem
-                key={spec.specNo}
-                value={`unapproved ${spec.specNo}`}
-                // In a tab of its own: the order being typed here isn't saved yet.
-                onSelect={() => window.open(`/specs/${encodeURIComponent(spec.specNo)}`, "_blank")}
-                className="items-start gap-3 py-2"
-              >
-                <span className="grid min-w-0 flex-1 gap-0.5 leading-tight">
-                  <span className="flex items-center gap-2">
-                    <Code>{itemNumber(spec.specNo, spec.versionNo)}</Code>
-                    <SpecStatusBadge status={spec.status} />
-                    {spec.customerRef && (
-                      <span className="text-muted-foreground truncate text-xs">
-                        {spec.customerRef}
-                      </span>
-                    )}
-                  </span>
-                  <span className="truncate">{spec.description || "No description"}</span>
-                </span>
-                <span className="text-muted-foreground flex shrink-0 items-center gap-1 text-xs">
-                  Open to approve
-                  <ExternalLinkIcon className="size-3.5" aria-hidden />
-                </span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        )}
-        {items.length === PAGE && (
-          <p className="text-muted-foreground border-t px-3 py-2 text-xs">
-            The first {PAGE}, last ordered first. Type to find the others.
-          </p>
-        )}
-      </CommandList>
-    </Command>
+      )}
+      {items.length === PAGE && (
+        <p className="text-muted-foreground border-t px-3 py-2 text-xs">
+          The first {PAGE}, last ordered first. Type to find the others.
+        </p>
+      )}
+    </CommandList>
   );
 }

@@ -45,6 +45,8 @@ After the invoice is issued, correct freight with a [credit note](raise-a-credit
 - Freight is added automatically only for accounts with **Apply delivery charge**, and only
   once a freight method is chosen in [Freight setup](freight-setup.md). Until then nothing is
   added, but the shipper can type a freight line in the Create BOL dialog.
+- An order that already has a charge starting "Freight" gets no automatic freight, so it isn't billed
+  twice.
 - The freight line goes on the invoice as a charge, taxed like the rest.
 
 ## Related

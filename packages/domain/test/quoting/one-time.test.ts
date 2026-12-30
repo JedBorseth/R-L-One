@@ -62,12 +62,18 @@ describe("plates, dies and tooling", () => {
     expect(oneTime("slotted", { print: { ...print, toConfirm: undefined } })[0]?.amount).toBe(400);
   });
 
-  it("holds a new die to be confirmed, and charges nothing for the customer's own", () => {
-    const die = { cost: 250, existingId: "", toConfirm: true };
+  it("holds a new die to be confirmed, its number known or not", () => {
+    const die = { cost: 250, number: "", toConfirm: true };
     expect(oneTime("diecut", { die })).toEqual([
       { key: "die", label: "Cutting die", kind: "die", amount: 0, toConfirm: true },
     ]);
-    expect(oneTime("diecut", { die: { ...die, existingId: "ZZ-1" } })).toEqual([]);
+    const numbered = { ...die, number: "ZZ-1" };
+    expect(oneTime("diecut", { die: numbered })).toEqual(oneTime("diecut", { die }));
+    expect(oneTime("diecut", { die: { cost: 250, number: "ZZ-1" } })[0]?.amount).toBe(250);
+    expect(oneTime("diecut", { die: { cost: 0, number: "ZZ-1" } })).toEqual([]);
+    // Saved when a die number hid the cost under it: still an existing die, at no charge.
+    for (const cost of [0, 250])
+      expect(oneTime("diecut", { die: { cost, existingId: "ZZ-1", toConfirm: true } })).toEqual([]);
     expect(oneTime("partition", { diecut: true, dieCost: 90, dieToConfirm: true })[0]).toEqual({
       key: "die",
       label: "Cutting die (one-time)",

@@ -28,6 +28,7 @@ import {
   redactQuoteListSummary,
   redactQuoteSet,
   redactQuoteSummary,
+  redactQuoteTypeChange,
   redactQuotingSetup,
   visibleSort,
 } from "./redact.ts";
@@ -103,6 +104,8 @@ export const quotesHandlers = Effect.gen(function* () {
     | "rateQuote"
     | "createQuote"
     | "saveQuote"
+    | "previewQuoteTypeChange"
+    | "changeQuoteType"
     | "duplicateQuote"
     | "deleteQuote"
     | "sendQuote"
@@ -131,7 +134,7 @@ export const quotesHandlers = Effect.gen(function* () {
         const user = yield* CurrentUser;
         // Staff who can't see prices were sent the pallet prices and starting margins blank:
         // theirs say nothing.
-        const { palletPrices: _, startingMargins: __, ...rest } = settings;
+        const { palletPrices: _, usdPalletPrice: __, startingMargins: ___, ...rest } = settings;
         const s = yield* setup.updateSettings(user.can("prices.view") ? settings : rest);
         if (settings.approval !== undefined) yield* quotes.releaseUnneeded();
         return redactQuotingSetup(user, s);
@@ -192,6 +195,13 @@ export const quotesHandlers = Effect.gen(function* () {
         const { priceOverrides: _, usdSell: __, ...rest } = input;
         return yield* visible(quotes.save(user.can("prices.view") ? input : rest));
       }),
+    previewQuoteTypeChange: ({ quoteNos, to }) =>
+      Effect.gen(function* () {
+        const user = yield* CurrentUser;
+        const changes = yield* quotes.previewTypeChange(quoteNos, to);
+        return changes.map((change) => redactQuoteTypeChange(user, change));
+      }),
+    changeQuoteType: ({ quoteNo, to }) => visible(quotes.changeType(quoteNo, to)),
     duplicateQuote: ({ quoteNo, customerCode, keepRates, requestNo }) =>
       visible(quotes.duplicate(quoteNo, customerCode, keepRates, requestNo)),
     deleteQuote: ({ quoteNo }) => quotes.remove(quoteNo),
@@ -219,7 +229,7 @@ export const quotesHandlers = Effect.gen(function* () {
       }),
     deleteQuoteSet: ({ id }) => sets.remove(id),
     /** Raising the sales order as well is an order entry, so it also needs `orders.edit`. */
-    previewQuoteConversion: ({ quoteNo }) => converter.preview(quoteNo),
+    previewQuoteConversion: ({ quoteNo, otherPrice }) => converter.preview(quoteNo, otherPrice),
     getMissingRouteSteps: missingSteps.get,
     addMissingRouteSteps: missingSteps.add,
     convertQuote: (input) =>

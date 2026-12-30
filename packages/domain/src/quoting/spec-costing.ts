@@ -257,7 +257,7 @@ export const seedSpecCosting = (
           ...(dieSheet ? { dieSheet } : {}),
         }
       : {}),
-    die: { cost: 0, existingId: facts.dieRef },
+    die: { cost: 0, number: facts.dieRef },
   };
   return { quoteType: type, inputs: engines[type].normalize(raw, ctx), notes };
 };

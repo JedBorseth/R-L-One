@@ -87,9 +87,13 @@ export const SpecHandlers = SpecRpcs.toLayer(
       getSpec: (ref) => visible(specs.get(ref)),
       // A spec made from a style takes its glue flap, blank, scores and route from it.
       createSpec: (input) => visible(costing.fillNew(input).pipe(Effect.flatMap(specs.create))),
-      updateSpecVersion: (input) => visible(specs.update(input)),
-      raiseSpecVersion: ({ specNo, versionReason }) =>
-        visible(specs.raiseVersion(specNo, versionReason)),
+      // An approved or ordered version changes in place only for staff with `prices.edit`.
+      updateSpecVersion: (input) =>
+        Effect.gen(function* () {
+          return yield* specs.update(input, (yield* CurrentUser).can("prices.edit"));
+        }).pipe(visible),
+      raiseSpecVersion: (input) => visible(specs.raiseVersion(input)),
+      markSpecChecked: ({ part, ...ref }) => visible(specs.markChecked(ref, part)),
       cloneSpec: (input) => visible(specs.clone(input)),
       /**
        * A caller without `costs.view` never saw the break costs, and one without
@@ -124,7 +128,10 @@ export const SpecHandlers = SpecRpcs.toLayer(
         visible(specs.setMinOrderValues(ref, minimums)),
       setSpecPalletPrice: ({ palletPrice, ...ref }) =>
         visible(specs.setPalletPrice(ref, palletPrice)),
-      setSpecRoute: ({ route, ...ref }) => visible(specs.setRoute(ref, route)),
+      setSpecRoute: ({ route, ...ref }) =>
+        Effect.gen(function* () {
+          return yield* specs.setRoute(ref, route, (yield* CurrentUser).can("prices.edit"));
+        }).pipe(visible),
       setSpecCharges: ({ charges, ...ref }) =>
         Effect.gen(function* () {
           const inPlace = (yield* CurrentUser).can("prices.edit");

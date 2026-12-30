@@ -15,6 +15,7 @@ import { useAccess } from "@/lib/access";
 import { type StaffSuggestion, suggestStaff } from "@/lib/staff-suggestions";
 import { cn } from "@/lib/utils";
 import { staffDirectoryAtom } from "@/rpc/access";
+import { queryIf } from "@/rpc/allowed";
 
 /** The `@…` being typed just before the caret, if any. */
 interface MentionQuery {
@@ -78,8 +79,13 @@ export function MentionTextarea({
   readonly onSubmit?: () => void;
   readonly textareaRef?: RefObject<HTMLTextAreaElement | null>;
 } & Omit<ComponentProps<typeof Textarea>, "value" | "onChange" | "ref">) {
-  const { user } = useAccess();
-  const staff = AsyncResult.getOrElse(useAtomValue(staffDirectoryAtom), () => []);
+  const { user, canCall } = useAccess();
+  // Somebody from outside the company has no staff list: they write, and we are told.
+  const staff =
+    AsyncResult.getOrElse(
+      useAtomValue(queryIf(canCall("listStaffDirectory"), () => staffDirectoryAtom)),
+      () => null,
+    ) ?? [];
   const listId = useId();
   const ownRef = useRef<HTMLTextAreaElement>(null);
   const ref = textareaRef ?? ownRef;

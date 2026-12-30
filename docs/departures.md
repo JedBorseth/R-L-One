@@ -187,22 +187,59 @@ looks. Migration `20270211014032_customer_merge_and_notices.sql`; `CustomerMerge
 (`customer-merge.test.ts`, "deals with every table that names a customer") fails when a new table
 names a customer and the merge doesn't say what happens to it.
 
-## Spec versions are frozen
+## An item is edited in place
+
+(Until 2026-12-30 this section was "Spec versions are frozen": an approved or ordered version
+could not be changed.)
 
 **The old system** lets staff save over a spec version that a customer approved or that orders
-were made to, so an old order can point at a design it was never made to.
+were made to. The change reaches everything that reads the spec, so an old order can point at a
+design it was never made to, and a finished job's sheet reprints with the new one.
 
-**RL One** allows design and route edits only on the latest version while it is pending or
-unapproved and has never been ordered. An approved version with no orders can go back to
-unapproved to be reworked; an ordered one cannot go back to pending or unapproved. To change
-it, raise a new version (`raiseSpecVersion`).
+**RL One** lets staff with `prices.edit` change every field of a version's design in place, at any
+status except archived (`updateSpecVersion`), and keeps the past as it was. Decided 2026-12-30:
+the order desk asked for it and the owner passed the request on to be built. Staff with only
+`estimating.edit` still change the latest version while it is pending or unapproved and has never
+been ordered (`SpecRepo.findEditable`), so nobody changes an approval they could not give.
 
-Why: a version is what the customer signed off and what the factory made; editing it rewrites
-history. `SpecRepo.findEditable` and `SpecRepo.setStatus`.
+- **Packing, pallet, bundles, references, contact, deliver to, classification and notes** are a
+  plain edit.
+- **What is made** (size, style, board, joint, closure, glue flap, blank, scores, sheet, die,
+  print, hand holes, sleeve, partition pieces, bought in) and the **price unit** ask for a reason
+  once the version has been ordered or made. The window says what the change reaches and offers
+  **Save as a new version** with the same change on it (`raiseSpecVersion`'s `design`). The reason
+  goes in the item's history, beside each field's old and new value.
+- **Jobs nobody has started** follow the item. A printed job sheet is void when something printed
+  on it changed, Production is told, and board already on order for the job is pointed out. CAD
+  ready is taken off when the drawing would change.
+- **Started, finished and cancelled jobs** keep the design they were made to: the version's row as
+  it was is kept on the job (`works_orders.kept_design`) and every reader of a job's design goes
+  through `job_design()`. A job whose bookings are all taken back is to start again, so it follows
+  the next change.
+- **Papers already sent** keep the words they were sent with: a despatch line, an issued invoice's
+  line and a closed order line keep the customer reference, description and pallet quantity
+  (`kept_item`). An open order's acknowledgement prints the item as it is now, so the order asks
+  for it to be sent again. Orders and invoices have always kept their own price and price unit.
+- **The costing and the route** are not worked out again by themselves. A change to what they were
+  worked out from says so on the item ("The size changed since the costing and prices were worked
+  out") until someone costs it, changes the route or presses **Still right** (`markSpecChecked`).
+  Recosting an approved item puts new prices on its breaks and leaves its blank and scores. An
+  approved item's route is open to change only while it says so; a job already raised keeps its
+  own steps.
+- Opening an ordered item to change its packing never moves its blank: the window works the blank,
+  scores and sheet out again only once something they come from is changed there.
 
-An open order stays on the version it was ordered on, and so do its job and job sheet. In the
-old system a save over that version changed the open job's sheet without anyone choosing it;
-in RL One staff move the line to the corrected version, or to another of the customer's approved
+Which field belongs to which rule is one table, `packages/domain/src/SpecChange.ts`; a test fails
+when a design field is in none. `apps/server/src/specs/itemChanges.ts` carries a change to jobs and
+papers; migration `20270212225017_item_edits_in_place.sql`.
+
+Why keep versions at all: a version is what the customer signed off. A change the customer will
+sign for again, or one that should not touch orders in hand, still goes on a new version, and an
+ordered version still cannot go back to pending or unapproved. An approved version with no orders
+can go back to unapproved to be reworked.
+
+An open order stays on the version it was ordered on, and so do its job and job sheet. When the
+correction was made as a new version, staff move the line to the corrected version, or to another of the customer's approved
 items, with **Change item or version** (`changeOrderLineItem`). The line keeps its quantity,
 price and dates. Its job moves with it only while nothing has been booked, issued or received on
 it: its sheet then prints the new design and is marked unprinted, its steps stay as planned when
@@ -229,7 +266,7 @@ keeps sample approval per version of the item, not per order line or job, so the
 when the old version had an approved sample and the new one has none, and leaves the call to
 staff.
 
-Prices are not frozen: they are commercial terms rather than design. Staff with `prices.edit`
+Prices change in place in the same way, without a reason. Staff with `prices.edit`
 change a version's quantity breaks, charges, minimum order values and price per pallet in place
 at any status (`setSpecQtyBreaks`, `setSpecCharges`, `setSpecMinOrderValues`,
 `setSpecPalletPrice`), as the old system lets them; the owner asked for this on 2026-12-29.
@@ -451,6 +488,11 @@ them (staff, Trello cards 42 and 46). A mill that charges more for a flute carri
 **Flute upcharge** adder (or a % surcharge) limited to that flute. The quote's board picker has
 no "Any" flute: every board names one, C single wall and BC double wall unless picked.
 
+Upgrades the mill prices per liner (a heavier kraft, say) are picked for one liner or for both, and
+the item made from the quote carries the combination that gives, so the board order says which
+liners. In the old system each make-up is a material of its own with its own price. Why: staff quote both sides upgraded (December 2026).
+[quoting.md](quoting.md#board), "Liner upgrades".
+
 ## A quote can use a board that isn't on file
 
 **The old system** quotes only from its board list: an unusual board means leaving the quote to
@@ -558,11 +600,21 @@ prices in another currency (`displaycurr`).
 order records the manual US$ selling divisor (`usdSell`) of the day it is entered, and its
 lines are priced at the customer's US$ price list, else the Canadian price ÷ that divisor, and
 fixed there. Invoices and credit notes carry the order's prices and rate unchanged. Only
-Canadian and US dollars are sold in.
+Canadian and US dollars are sold in. An item is always priced in Canadian dollars; when its
+customer is on US dollars its page shows the US$ price of each break beside the Canadian one,
+instead of a switch to another display currency.
 
 Why: the owner decided (2026-12-18) that an invoice must match what was quoted or ordered, so
 the price is fixed once, on the line, never re-converted at despatch; and one selling rate kept
 by hand on Setup is easier to keep right than a rate on every spec.
+
+Pallets can have a standard US$ price of their own (Quoting settings, **US$ price per pallet**,
+`usdPalletPrice`). While it is set, a line on a US$ order starts from it, whatever the item's
+Canadian price converts to, because the accounts on US dollars are charged a round figure. Blank,
+as it starts, converts the item's price as before. A price typed on the order wins either way, an
+item with no pallet charge or with free pallets keeps that, and an order made from a quote keeps
+the pallet price the customer was quoted. Asked for by the order desk, 2026-12-30; the default is
+the owner's delegated choice.
 [sales.md](sales.md#orders-in-us-dollars); `apps/server/src/sales/currency.ts`.
 
 ## Price increases apply by ship date
@@ -654,8 +706,8 @@ is two lines: 600 and 400 of it on one order are each priced as 1,000.
 - **The same item** is the same version of it, on lines not cancelled, whatever their dates and
   ship-tos. A line still takes its own ship-to's price list.
 - **The price** is what one line for them all would take (a quoted break for exactly that many, else
-  the customer's price list). A line keeps its own quantity's price when nothing prices them all
-  together or when its own is cheaper, so adding a line never makes another dearer.
+  the customer's price list, else the nearest price: see the next section). A line keeps its own
+  quantity's price when its own is cheaper, so adding a line never makes another dearer.
 - **The minimum order value** is that of the break they fall in together, held against what they
   come to together at the line's price.
 - **The cost** stays each line's own: each has a job, so a set-up, of its own.
@@ -670,6 +722,36 @@ item's other lines, and leaves the lines it was with at their prices until someb
 Why: Decided 2026-12-30 (owner delegated the choice): the customer buys one quantity, and where it
 is delivered shouldn't cost them the break. `OrderPricing.price` (`orderQuantity`),
 `OrderLineAmendments.otherLines` and `repriceOthers`; `same-item-lines.test.ts`.
+
+## A quantity between or below the breaks takes the nearest price
+
+**The old system** prices an order line from the item's quantity breaks and the customer's price
+list. What it proposes for a quantity under the first break is not recorded in
+[functional/](functional/).
+
+**RL One** proposed nothing there, and between two breaks only offered the one below: the price box
+stayed empty and didn't say why. It now always proposes a price when the item has one. A quoted
+break for exactly the quantity and the customer's price list still come first. Otherwise:
+
+- **Between two breaks**, the break below, never the larger one's cheaper price. The line says
+  "The price for 500, the break below".
+- **Below the first break**, the first break's price, or the first band's when a price list starts
+  nearer. The line says "Below the first break of 240: check the price", since a short run usually
+  costs more each.
+- **No price on file** at all: nothing is proposed, the line says so and one has to be typed.
+
+It stays a proposal: type over it and the line keeps the typed price whatever the quantity. The
+minimum order value is checked as before, against the smallest break's below the first one. The same
+holds wherever an order line is priced from file: a new order, a repeat, lines added, a quantity
+amended and a line put on another item.
+
+Two places stay strict, because nobody is shown that the price is another quantity's: a manual
+invoice's line, and an order moved to another customer (a line that customer has no price for keeps
+its price as typed). Converting a quote still asks which break to use.
+
+Why: Trello card, sales, December 2026: "Price is not auto populating based on the qty that is added
+to the sales order." `OrderPricing.price` (`quotedOnly`), `priceNote` in `line-draft.ts`,
+`repriceNote`; `order-entry.test.ts`, `order-line-amendments.test.ts`.
 
 ## Prices with a date to come wait for it
 
@@ -717,6 +799,23 @@ Whoever logged it is told when it is quoted or closed.
 
 Requests that customers send themselves from their order-status page stay on **Customer requests**:
 those are answered to the customer there, and some are not for a price at all.
+
+## Design requests are records
+
+**The old system** has no record of the drawings we ask an outside designer for. They were cards on
+a Trello board the designer could open, with everything else on the board.
+
+**RL One** keeps a design request (`/design-requests`): what to draw, for whom, the item, the box in
+words, files, the day it is due (a week on, as the board set it) and whether it is a rush. The
+designer starts it, asks about it, adds the drawing and sends it to be checked; we accept it, send it
+back or cancel it. It is all the designer sees of RL One, so the form says who reads it.
+
+The board's later lists (ordering print and steel, cutting the sample) are not steps of a request:
+those are ours, and RL One has them as tooling to order and samples.
+
+Why: owner decision (2026-12-30). The designer had read access to every item and could change the
+die and plate register; they need only what they are asked for. `DesignRequestRepo`, migration
+`20270212213913_design_requests.sql`; [auth.md](auth.md), "People outside the company".
 
 ## A line's price stays on the line
 
@@ -1047,6 +1146,8 @@ email, and records when it was **sent** and by whom (`markOrderAcknowledgementSe
 asks the customer for one. It follows rl-erp's acknowledgement (CONTRACT-10 round 22): bill-to
 and ship-to, our quote, terms F.O.B. our plant, the one-time charges billed on the first
 invoice, the total with taxes extra, and the over/under % (quoting settings, `overUnderPct`).
+
+An item's estimated pallets print under that item, before the next one (Trello, December 2026).
 
 Why: as with invoices, what matters is that the customer has it, however it went. Migration
 `20261217000100_order_acknowledgement.sql`.
@@ -1619,6 +1720,10 @@ tool (see "CAD revisions follow the tool"). The PO and the register show the lin
 it (the quote's die or plate one-time charge), with the difference. A job whose item waits on
 tooling shows it on the job page, the jobs list and planning cards, and Waiting on you counts
 tooling to order and tooling POs not sent.
+
+A new die can have its number before it is bought (staff, December 2026), so a number does not mean
+the die is there: the quote's cost says that. A quote with both bills the die, puts the number on
+the item and still proposes the die, with its number, on Tooling to order.
 
 Why: the owner asked for it (Trello card 69, "Tooling POs: steel dies and print plates"),
 extending the register in "Dies and plates are a register of their own". Choices made where the
@@ -2795,8 +2900,8 @@ from the pick list (Setup → Codes, seeded with Price, Lead time, Quality, Lost
 No longer needed and Other) plus an optional note.
 
 Why: the owner asked for a follow-up when a quote is sent, a win rating on quotes, potential
-value on specs and lost reasons. A spec version is frozen once approved, so a sales estimate
-that changes with the account belongs on the spec. Lost quotes recorded without a code were
+value on specs and lost reasons. A sales estimate changes with the account, not with the
+design, so it belongs on the spec and not on a version. Lost quotes recorded without a code were
 given the reason their note names, else Other. Migration `20261220910000_quote_crm.sql`.
 
 ## Reprints are marked "Copy" when asked
@@ -3230,9 +3335,8 @@ Users and roles; a user can hold several and their permissions add up. Every RPC
 permission it needs, and the server refuses the call without it, so locking a menu entry is never
 the only protection. Prices and costs are blanked on the server for users without permission to see
 them, which replaces Spec Pricing Access. So are customer contact details (addresses, phone numbers,
-emails, contact people, payment terms and credit standing) for the Shop floor and Outside designer
-roles, which the old system shows to anyone who can open the screen: the plant owner's rule is that
-operators see a customer's name, to label skids, and nothing else about it ([auth.md](auth.md)).
+emails, contact people, payment terms and credit standing) for the Shop floor role, which the old
+system shows to anyone who can open the screen: the plant owner's rule is that operators see a customer's name, to label skids, and nothing else about it ([auth.md](auth.md)).
 Approving prices (The old system's Approve Prices, `PCKt015`, limited by Spec Pricing Access) needs
 `quotes.approve`: moving a spec to approved is refused without it (`setSpecStatus`), and a quote
 approver must both be named in the quoting settings and hold it (while nobody named holds it, anyone
@@ -3247,8 +3351,8 @@ rates all needed Manager, which gave them everything. So:
 - **Order desk** holds what an order passes through, and **Warehouse / Shipping** receives,
   issues board, keeps stock and ships, with customer addresses but no customers, quotes,
   invoices, prices or costs.
-- **Quotes are split from items** (`quotes.view`). The floor, the warehouse and an outside
-  designer need the item and its drawings; a quote carries prices and the customer.
+- **Quotes are split from items** (`quotes.view`). The floor and the warehouse need the
+  item and its drawings; a quote carries prices and the customer.
 - **Receiving is split from buying** (`goods.receive`): the warehouse books goods in and
   returns them without being able to raise or change a purchase order. Purchasing no longer
   ships.
@@ -3263,8 +3367,8 @@ rates all needed Manager, which gave them everything. So:
 - **Deleting items for good and archiving old items in bulk are a manager's** (`setup.edit`);
   the old system leaves Delete Specifications (`PCKs004`) and Archive Specifications
   (`PCKs020`) to whoever has the menu entry.
-- **An outside designer gets the least access**: items without prices or contact details, the
-  dies and plates, and adding drawings to an item. They sign in with their own address, as a
+- **An outside designer gets one page**: the design requests we send them ("Design requests are
+  records"). They sign in with their own address, as a
   guest of the company's Microsoft 365, only after an admin adds them, and can hold no other
   role ([auth.md](auth.md), "People outside the company").
 
@@ -3477,8 +3581,9 @@ currency at the spec's exchange rate), the route's machine labour and overhead r
 **RL One** costs a spec made without a quote on the quote engine (docs/quoting.md, "Costing a
 spec"): the board from the supplier price books (tiers, adders and upgrades, US$ books at the
 quoting FX), process cost from the quoting rates' machine rows that the route's machines map to,
-and the price from the engine's gross-profit margin, rounded as a quote's unit price. The machine
-rates on Setup › Machines and the cost centre on a route row are not used for costing.
+and the price from the engine's gross-profit margin, rounded as a quote's unit price. A row whose
+machine has an hourly rate on Setup › Machines takes it from there ("Quotes read machine rates from
+Setup › Machines", below). The cost centre on a route row is not used for costing.
 
 Why: rl-erp is the source of truth for prices, rates and formulas (owner, 2026-12-15), and a
 spec costed differently from the quote that won it would disagree with it.
@@ -3760,6 +3865,7 @@ order screen has no tick of its own). Post codes map to **zones**, not delivery 
 the zone is what RL One's transport screens already group deliveries by and RL's delivery
 codes are themselves areas. The default delivery cost per pallet can be the freight method
 (pallets times the single or double wall cost), where the old system uses it only for costing.
+A fifth way, the zone rate card, is RL One's own ("Freight is proposed from a zone rate card", below).
 The shipper sees the proposed freight in the despatch dialog and can change or remove it,
 and can change it on the despatch until the invoice is issued; the old system gives no such
 step.
@@ -4028,13 +4134,13 @@ values.
   before and after, and keeps them with who, when and why.
 - *What a recost touches.* Only a version that can still change: pending or unapproved, never
   ordered, as `costSpec`. Approved and live versions keep their prices, which follow customer
-  price increases (go-live questionnaire Q1, "Spec versions are frozen" above). A pinned break
+  price increases (go-live questionnaire Q1, "An item is edited in place" above). A pinned break
   price stays.
 - *Stock board sheet prices and machine rates* are what RL One values stock at and plans
   with; specs are costed from the price books and the quoting rates' machine rows, as rl-erp
-  does. So changing a sheet price or a machine's rates on Setup › Machines changes no spec's
-  cost by itself: the Recost action there recosts the specs that use the board or machine
-  from the books and quoting rates.
+  does, and those rows read a machine's hourly rates from Setup › Machines once it has any.
+  Changing a sheet price or a machine's rates changes no spec's cost by itself: the Recost action
+  there recosts the specs that use the board or machine.
 - *Import costs* (`PCKm009`, `PCKm010`) are not built. The price books are the suppliers'
   delivered prices (a book can carry its own freight adder or surcharge), freight to the
   customer is quoted from pallets and trucks, and rl-erp has no import-cost adder to carry
@@ -4150,9 +4256,11 @@ and dockets printed each sheet size in millimetres beside the inches.
 writes a sheet size width × length in inches (`48 × 80 in`, `39.25 × 78.5 in`; "Sizes in decimal
 inches" below). A machine's chop limits are its **cut length** (the sheet length it
 cuts or feeds), apart from its sheet length limits. Wherever board parts are listed (the Board
-stock panel, the stock list and part page, PO lines and prints, receiving, valuations, the
-board pickers) the size leads and the part number is muted beside it (`PartNo` in
-`apps/web/src/components/stock/part-no.tsx`). New board parts are numbered in inches,
+stock panel, the stock list and part page, PO lines and prints, receiving, valuations) the size
+leads and the part number is muted beside it (`PartNo` in
+`apps/web/src/components/stock/part-no.tsx`). Where staff choose a board (Move to trim, Board
+decisions, a PO line, issuing and reconciling a job, a quote's stock sheets) it is named by grade
+and size alone, `ECT 32 C · 48 × 96 in`, and typing `48 x 96` finds it. New board parts are numbered in inches,
 `ECT 32 C-48x80` or `ECT 32 C-39.25x78.5` (`newBoardPartNo` in `StockRepo.ts`); existing and
 imported part numbers keep their sixteenths, since they are keys other records and the
 old-system import match on, and adding a part for a grade and size that already has one,
@@ -4233,7 +4341,17 @@ goes on listing them after a stock decision. Decisions made before this existed 
 first component. "Use stock board" on Board to order is for the first component's line.
 Migration `20270210083845_board_decision_other_components.sql`.
 
-Not done: the stock sheets are not issued to the job by the decision, nor held on its pallets
+**Issuing while processing.** Processing a stock decision offers to issue its sheets to the job
+before the docket opens, so the docket prints the quantity issued: the sheets decided and the
+usual extra (see "Stock board is issued with an overage"), from the oldest PO first, each
+changeable. "Print docket without issuing" leaves the board to be issued later, as before. The
+issue and the processing are one transaction: an issue that is refused leaves the decision to
+process, and nothing prints. So is one from a dialog opened before the decision was changed or
+sent back: the sheets it would issue are not the ones decided now. It is not offered for board ordered from a supplier, which is not
+here yet, nor for a job with board already issued, and it needs what issuing from the job page
+needs (`production.book` or `stock.edit`), so the Order desk role prints without it.
+
+Not done: the stock sheets are not issued to the job by the decision itself, nor held on its pallets
 (they are promised to it: see "Stock sheets are promised to one job at a time"), and the order
 takes the item's grade and sheet size:
 changing either means changing the item. Who processes a stock decision is
@@ -4373,7 +4491,8 @@ Where: `quote-list.tsx`, `pageQuotes`; docs/quoting.md, "CRM".
   and customers know it and it makes a despatch and its invoice easy to match. Changing it is
   an accounting decision, not a design fix.
 - **Two price sources.** A line is priced from the spec's break quoted for exactly its quantity,
-  else from the customer's price bands, which the first order starts; both are raised by customer
+  else from the customer's price bands, which the first order starts (else the nearest of either:
+  "A quantity between or below the breaks takes the nearest price"); both are raised by customer
   price increases, as in the old system: "quantity breaks first and then adjusted with future
   price increases" (go-live questionnaire Q2, 2026-12-14).
 - **Field lengths.** the old system caps many fields (names, references, address lines) because
@@ -5103,15 +5222,17 @@ board) still needs the supplier's own price or one typed. Migration
 order date (or the next day the plant is open, see "Lead times"), and the proposal follows the
 order date until staff type a due date of their own. **Required by**, at the top of a new order,
 sets the due date of every line that has none of its own, and the order date stays today.
-Lines added to a saved order start from today. Order entry can also make a new
+Lines added to a saved order are due when its open lines are, if those share a date that hasn't
+passed, else today plus the lead time. They are typed on the order's own page, under its lines,
+where the old system opens a window for each. Order entry can also make a new
 (Pending) item for the customer without leaving the order; it still goes on an order only once
 approved (see "Only approved and live specs are ordered").
 
 An order dated after today shows a warning, on the new order and when its date is edited, and still
 saves: due dates were being typed as order dates, which prices the order as of the wrong day.
 
-Why: staff asked that new lines take the order date (2026-12-18), and to add a new item from the
-order's lines. `apps/web/src/components/orders/entry/use-entry-lines.ts`, `lines-editor.tsx`.
+Why: staff asked that new lines take the order date (2026-12-18), to add a new item from the
+order's lines, and that an added line take the order's PO and due date (Trello, December 2026). `apps/web/src/components/orders/entry/use-entry-lines.ts`, `lines-editor.tsx`.
 
 ## Staff's words for three screens
 
@@ -5231,6 +5352,14 @@ on a rack nobody counts, and a job that runs on them books nothing.
   otherwise) are no longer counted as with the job, so reconciling it, then or later, does not
   also return them to stock. Stock board excess (Inventory › Trim, tracing and audit › Trim) is taken out of stock and its cost written off, with
   a reason, shown on the move.
+- **Add trim** (the Trim screen) puts in trim that was never on a job or in stock in RL One,
+  such as the full count loaded at go-live or sheets found on the floor: size, grade, sheets, the
+  PO on the load tag or PO unknown, and a reason, which is required. It goes on the same tracked
+  trim part at $0; nothing comes off a job or stock board and nothing is written off. It needs
+  `stock.adjust`, as an adjustment does, and follows the same cut-off. The form sends sheets RL
+  One still has to Move to trim, which takes them out of where they were, so nothing is counted
+  twice. The Trim history lists each lot added with who, when and why, and tracing its PO finds
+  it and the jobs that used it. Lots are entered one at a time: a list can't be imported.
 - The **trim cut-off** (the Trim screen's Settings; default 50 sheets, and an optional minimum
   sheet Width and Length, blank for no check) warns before tracking less: under it, trim
   normally goes to the rack, and moving it anyway needs a tick. A trim lot run down to a few
@@ -5245,7 +5374,8 @@ on a rack nobody counts, and a job that runs on them books nothing.
 Why: the owner wants usable trim reused and traced like any board, with no cost because the job
 it came from already paid for it (Trello card 100, https://trello.com/c/vfuHOyVV). Migration
 `20270207160000_board_by_sheet_and_trim.sql` (`trim_moves`, `job_rack_trim`, company
-settings `trim_min_*`); `BoardLotRepo.moveToTrim`, `apps/web/src/routes/_staff/stock/trim.tsx`.
+settings `trim_min_*`) and `20270212213927_trim_added_by_hand.sql` (`trim_moves.source` `added`);
+`BoardLotRepo.moveToTrim`, `BoardLotRepo.addTrim`, `apps/web/src/routes/_staff/stock/trim.tsx`.
 
 ## Dies and plates can be flagged for repair
 
@@ -5707,7 +5837,9 @@ Why: the audit of 2026-12-29 (O-8): the floor could not tell which jobs came fir
 
 **RL One** lists the kit's components on it (per kit, needed, and the job, PO or stock they come
 from), and a component's sheet says which kit job it is for. Several job sheets print grouped by
-docket type, or one type at a time, since each type goes on its own coloured card.
+docket type, or one type at a time, since each type goes on its own coloured card. An order's
+**Print all job sheets** prints them in the order's line order instead, in one click, as sales asked
+(Trello, December 2026): they go out as one bundle for the order.
 
 Why: the audit of 2026-12-29 (O-4, O-6): the assembly crew wrote the parts on by hand.
 `apps/web/src/components/production/pdf/job-sheet-pdf.tsx`.
@@ -5859,3 +5991,54 @@ quote to a target $ an hour instead of a margin. The margin then follows, and th
 still read it.
 
 Why: RL prices die cut work to an hourly rate as well as to a margin (quoting audit, 2026-12-30). [quoting.md](quoting.md), "Price an hour"; `withHourlyRate`.
+
+## Quotes read machine rates from Setup › Machines
+
+**The old system** keeps one table of machines and their labour and overhead rates (`WIPm002`).
+**rl-erp** kept each quote type's own.
+
+**RL One** had both, so the same machine could cost one thing on a quote and another on the job.
+Setup › Machines is now the one table. A quoting-rates row that names a machine takes its $ an
+hour, crew, wages, set-up and run speed from there, and shows them greyed with a note. Decided
+2026-12-30 (owner delegated the choice):
+
+- a machine counts only once it has an hourly rate, so nothing reprices until somebody enters one;
+- a set-up or run speed left at 0 there keeps the row's own;
+- a machine picked for a step while converting goes on its row, so later quotes take that machine's
+  figures too;
+- a row with no machine keeps its own figures, and glue, ink, dies, double-wall speeds and prices
+  per piece stay on Quoting rates;
+- a figure typed on a quote still wins.
+
+[quoting.md](quoting.md), "Machine rates"; `packages/domain/src/quoting/machine-rates.ts`.
+
+## Freight is proposed from a zone rate card
+
+**The old system** prices a delivery by one price for a delivery code, zone or post code. **rl-erp**
+took a truck's cost typed on the quote.
+
+**RL One** keeps a rate card on Setup › Freight. Each zone has rates per pallet or per trip, by the
+number of pallets and for standard, heavy and rush deliveries, with a minimum and a fuel %. An
+address is in the zone of its post code, else the zone its city is listed in, else the zone on the
+address or account. Decided 2026-12-30 (owner delegated the choice):
+
+- a quote of any type gets a delivered price from the zone picked on it, and its unit price never
+  changes;
+- an order gets a freight charge when somebody clicks **Work out freight** and adds it;
+- freight typed on a quote, order or shipment is used in place of the card's;
+- a quote keeps the rates it was given, and says when the card has newer ones;
+- a service with no rate is not offered, rather than priced at another service's.
+
+The card can also work out freight on shipments, as one more method beside the old system's. That
+stays off with the others. An order that already bills freight as a charge gets no freight from any
+method, so it is not billed twice. [transport.md](transport.md), "The zone rate card";
+`FreightRates.ts`.
+
+## A quote with two prices can be sold at either
+
+**rl-erp** quoted a partition assembled or unassembled.
+
+**RL One** can show both on one quote. The customer's copy gives both, or one of them, and
+converting asks which price the customer took. Decided 2026-12-30 (owner delegated the choice): it
+starts on the price the copy gave, and on the quote's own when the copy gave both.
+[quoting.md](quoting.md), "A partition's options"; `otherWayRun`.

@@ -218,7 +218,9 @@ buttons. It fails today, and each step gets it further.
 
 1. **QuickBooks** (A3, A4): what should RL One send, and should it read balances back?
 2. **Freight** (A14, D3): when is it charged, and how is it worked out? RL One can do each of
-   the old system's ways, off until you pick one ([transport.md](transport.md), "The owner's choice").
+   the old system's ways, or use its zone rate card, off until you pick one
+   ([transport.md](transport.md), "The owner's choice"). The rate card already proposes freight on
+   quotes and orders once its zones have rates (decided 2026-12-30, docs/departures.md).
 3. **US dollars**: answered 2026-12-18: yes. Customers on US dollars are ordered and invoiced in
    US dollars at the manual US$ selling divisor, fixed when the line is entered.
 4. **Deliveries**: answered 2026-12-15: build trucks, trips and driver mode, following rl-erp ([transport.md](transport.md)).

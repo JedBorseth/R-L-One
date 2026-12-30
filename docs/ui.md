@@ -16,9 +16,9 @@ under `apps/web/src/routes/_staff/`.
   Claude) shows everywhere but staging.
 - **Breadcrumbs and tab titles** come from one hook, `useBreadcrumbs` in
   `components/app/breadcrumbs.tsx`: section › screen › record › sub-page, and the tab title is
-  the same trail most specific first ("Add lines · Order 12 · Sales orders · RL One").
+  the same trail most specific first ("Acknowledgement · Order 12 · Sales orders · RL One").
   Staging calls itself "RL One (Staging)" there and at the top of the sidebar (`server/app-name.ts`). Name a
-  new sub-page (`/orders/$orderNo/add-lines`) in its `subPageNames` table and a new record
+  new sub-page (`/orders/$orderNo/acknowledgement`) in its `subPageNames` table and a new record
   param in `recordNouns`. A page that knows a better name than its URL once loaded (a part
   number for `/stock/42`) renders `<CrumbLabel label={part.partNo} />`.
 - **⌘K menu** (`command-menu.tsx`, loaded on demand) goes to screens, finds records and
@@ -76,7 +76,9 @@ under `apps/web/src/routes/_staff/`.
   A board sheet's sizes are **width** (across the corrugator) and **length** (along it), never
   deckle and chop, written width × length in inches: `sheetSizeText` in `lib/units.ts`
   ("39.25 × 78.5 in"). Show a board part with `PartNo`
-  (`components/stock/part-no.tsx`): its size leads and the part number is muted. Board sizes
+  (`components/stock/part-no.tsx`): its size leads and the part number is muted. Where staff
+  choose a board, name it by grade and size alone (`describePart`, "ECT 32 C · 48 × 96 in") and let
+  them find it by typing "48 x 96" (`isSizeSearched`), both in `lib/units.ts`. Board sizes
   are inches only; millimetres appear only beside a box's own sizes on dockets, for the Jumbo.
 - **Sizes** show in decimal inches, to four places with no trailing zeros (14.25, 18.3125, 8),
   never as a fraction, in hints and placeholders too. `inchesText` in `@rl-one/domain` writes
@@ -245,6 +247,11 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   under a `useDataTable`) or, when it totals, prints or sorts the rows itself, loads every page
   (`wholeListAtom`; take totals, prints and exports from `everyRow`, which waits for the last).
   `limit` on a `list*` query is for a few rows on purpose: a picker, "the latest five".
+- **What a row is too short for** (its history, a receipt's lines, hints with their buttons) goes in
+  the line a plain `DataTable` row opens to: `expand`. It never widens the table. Say on the row
+  itself, with a badge, when there is something in it to look at. A row with more fields than a
+  laptop has room for keeps the less used ones there below `useWideScreen()`'s width, since a
+  column that holds a field is never left out. `drawAll` is for a table that is filled in.
 - **Long tables draw as they are scrolled.** The plain `DataTable` (`components/data-table.tsx`) and `ReportTable` draw
   their first 100 rows and then more, and so can a hand-made table with `useGrowingRows` (`growing.tsx`). They draw
   every row before the page prints and when the user presses Ctrl+F. Work totals, exports and
@@ -361,7 +368,8 @@ invoice, customer return, collection trip) is its header, any warnings
 and status banners, then `RecordTabs` (`components/app/record-tabs.tsx`): the record's own tabs, the
 first being its main content ("Details"), then Documents, Comments, History and, where the record
 has notes of its own, Notes. Keep it to a handful: a new panel goes on Details, not on a tab of its
-own. A quote's first tab is its own two-column layout, and Customer requirements sits after
+own, unless it is a list that keeps growing, as an item's Order history, Jobs and Samples do
+(`useSpecListTabs`). A quote's first tab is its own two-column layout, and Customer requirements sits after
 Documents (`afterDocuments`) ([quoting.md](quoting.md#web-the-quote-page)).
 
 - A tab with something in it is tinted (`bg-brand-soft`, `text-brand-ink`) and shows how many; an
@@ -370,7 +378,8 @@ Documents (`afterDocuments`) ([quoting.md](quoting.md#web-the-quote-page)).
 - **Watch** sits at the end of the row, whichever tab is open (`WatchButton`,
   [notifications.md](notifications.md#watching)). A page without `RecordTabs` gets it from
   `CommentThread`, above the comments.
-- The Documents and Comments counts come from one call, `countRecordTabs`. Only the open tab's
+- The Documents and Comments counts come from one call, `countRecordTabs`, which counts an item's
+  own lists too. Only the open tab's
   content is mounted, so each loads when it is opened. State a tab must not lose (a dialog a header
   button opens) belongs to the page, outside the tabs.
 - The open tab is `?tab=` in the address, left out for the first: the route needs

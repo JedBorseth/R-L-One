@@ -50,7 +50,7 @@ It prints on one line, outside first: `56 lb white / 23 lb semi-chem medium, B f
 ## Good to know
 
 - An item's own combination goes with every new version, copy, requote and reorder of the item.
-  Changing it on an approved or ordered item is a design change: raise a new version
+  Changing it on an ordered item is a change to what is made, so it asks for a reason
   ([Change an approved item](change-an-approved-item.md)).
 - Changing a grade's combination changes it for every item on the grade that has none of its own,
   on POs printed from then on.

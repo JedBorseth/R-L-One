@@ -1,6 +1,7 @@
 import type { SpecSampleMaking, SpecSampleStatus, SpecStatus, SpecSummary } from "@rl-one/domain";
 import { pagedQuery, wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
+import { customerPricesKey } from "./customer-prices";
 import { salesOrdersKey } from "./orders";
 import { productionKey } from "./production";
 import { quotingSetupKey } from "./quoting-setup";
@@ -14,9 +15,10 @@ export const specCataloguePaging = {
   rowKey: (spec: SpecSummary) => spec.specNo,
 };
 
+/** Its US$ prices follow the customer's price list and the selling divisor. */
 export const specQuery = (specNo: string, versionNo?: number) =>
   RlOneClient.query("getSpec", versionNo === undefined ? { specNo } : { specNo, versionNo }, {
-    reactivityKeys: [specsKey],
+    reactivityKeys: [specsKey, customerPricesKey, quotingSetupKey],
   });
 
 /**
@@ -126,6 +128,7 @@ export const createSpecMutation = RlOneClient.mutation("createSpec");
 export const updateSpecVersionMutation = RlOneClient.mutation("updateSpecVersion");
 export const setSpecStatusMutation = RlOneClient.mutation("setSpecStatus");
 export const raiseSpecVersionMutation = RlOneClient.mutation("raiseSpecVersion");
+export const markSpecCheckedMutation = RlOneClient.mutation("markSpecChecked");
 /** Pass `[specsKey, stockKey]`: the stock screens show the parts it moves between. */
 export const moveSpecVersionStockMutation = RlOneClient.mutation("moveSpecVersionStock");
 export const setSpecRouteMutation = RlOneClient.mutation("setSpecRoute");

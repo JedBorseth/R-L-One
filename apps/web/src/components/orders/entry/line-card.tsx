@@ -14,7 +14,7 @@ import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ChevronDownIcon, Trash2Icon, Undo2Icon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
 import { CallOffRows, callOffTotal } from "@/components/orders/call-off-rows";
 import { LineShipToSelect } from "@/components/orders/delivery-address-select";
@@ -56,6 +56,7 @@ import {
   optionLabel,
   parsePrice,
   parseQuantity,
+  priceNote,
   rollBackOf,
 } from "./line-draft";
 import { lineElementId } from "./use-entry-lines";
@@ -72,7 +73,7 @@ export const LINE_COLUMNS =
 /** A ruled table cell on a wide screen, like the compact tables elsewhere. */
 export const CELL =
   "flex items-center lg:h-full lg:border-r lg:border-foreground/10 lg:px-1.5 lg:py-1 lg:last:border-r-0";
-const CELL_FIELD =
+export const CELL_FIELD =
   "lg:h-full lg:content-center lg:border-r lg:border-foreground/10 lg:px-1 lg:py-1";
 
 /** "each", "per 1,000", "for the lot": what the typed price is for. */
@@ -150,7 +151,9 @@ export function LineCard({
   orderNo,
   deliveryAddressId,
   orderDate,
+  orderPo,
   otherQuantity = 0,
+  focus = false,
   problem,
   onChange,
   onRemove,
@@ -164,8 +167,12 @@ export function LineCard({
   readonly orderNo?: number;
   readonly deliveryAddressId: number | null;
   readonly orderDate: string;
+  /** The saved order's customer PO, which the line takes unless it has its own. */
+  readonly orderPo?: string | undefined;
   /** How many of the item the other lines being entered take: they share its price break. */
   readonly otherQuantity?: number;
+  /** Its item has just been picked: the cursor goes to its quantity. */
+  readonly focus?: boolean;
   readonly problem: string | null;
   readonly onChange: (key: number, patch: Partial<LineDraft>) => void;
   readonly onRemove: (key: number) => void;
@@ -179,6 +186,10 @@ export function LineCard({
   const canEditPrices = useAccess().can("prices.edit");
   const { item, key } = line;
   const change = (patch: Partial<LineDraft>) => onChange(key, patch);
+  const quantityRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focus) quantityRef.current?.focus();
+  }, [focus]);
   const [more, setMore] = useState(false);
   /** The latest answer, kept on show while the next one loads. */
   const [last, setLast] = useState<OrderLinePreview | null>(null);
@@ -215,6 +226,7 @@ export function LineCard({
 
   const shown = quantity === null ? null : (current ?? last);
   const option = shown && !rolledBack ? optionAt(shown, shown.price) : null;
+  const note = shown && !rolledBack ? priceNote(line, shown) : null;
   const others = shown && !rolledBack ? shown.options.filter((o) => o !== option) : [];
   const showMore =
     more ||
@@ -275,6 +287,7 @@ export function LineCard({
           className={CELL_FIELD}
         >
           <Input
+            ref={quantityRef}
             id={`${id}-qty`}
             inputMode="numeric"
             autoComplete="off"
@@ -309,6 +322,7 @@ export function LineCard({
             className="tabular"
             readOnly={rolledBack !== null}
             title={unitText}
+            aria-describedby={note ? `${id}-price-note` : undefined}
             placeholder={shown && shown.price === null ? "Price" : undefined}
             value={
               rolledBack
@@ -392,6 +406,21 @@ export function LineCard({
           <Trash2Icon />
         </Button>
       </div>
+
+      {/* Under the price on a wide screen, which its column is too narrow to hold. */}
+      {note && (
+        <p
+          id={`${id}-price-note`}
+          role="note"
+          aria-label="Price note"
+          className={cn(
+            "order-last col-span-full text-xs lg:col-[5/-1] lg:px-1.5 lg:pt-1",
+            note.check ? "text-warning-ink font-medium" : "text-muted-foreground",
+          )}
+        >
+          {note.text}
+        </p>
+      )}
 
       <div className="order-last col-span-full grid gap-1.5 empty:hidden lg:col-[2/-1] lg:px-1.5 lg:py-1.5 lg:empty:hidden">
         {item.latestVersion > item.versionNo && (
@@ -519,6 +548,7 @@ export function LineCard({
           <LineOptions
             line={line}
             customerCode={customerCode}
+            orderPo={orderPo}
             quantity={quantity}
             onChange={change}
           />
@@ -622,13 +652,7 @@ function PriceSourceNote({
   if (preview.price !== null) {
     return <span className="text-foreground">Typed price: the price list is not changed</span>;
   }
-  return (
-    <span>
-      {preview.firstOrder
-        ? "Not a quoted quantity, so there is no price to propose."
-        : "The customer has no price for this quantity."}
-    </span>
-  );
+  return <span>No price on file</span>;
 }
 
 /**
@@ -650,6 +674,7 @@ function PalletCharge({
 }) {
   const id = useId();
   const { currencyCode, exchangeRate, palletPriceCad } = preview;
+  const standard = preview.palletPriceFrom === "usd_standard";
   const typed = line.palletText === null ? undefined : readPalletPrice(line.palletText);
   const price = line.palletText === null ? preview.palletPrice : (typed ?? null);
   if (!canEdit && price === null) return null;
@@ -690,7 +715,8 @@ function PalletCharge({
           About {countPallets(estimate.pallets)}, {formatMoneyIn(estimate.total, currencyCode)}
         </span>
       )}
-      {rate !== null && palletPriceCad !== null && palletPriceCad > 0 && (
+      {standard && <span>The standard US$ price per pallet</span>}
+      {!standard && rate !== null && palletPriceCad !== null && palletPriceCad > 0 && (
         <span>
           The item's {formatMoney(palletPriceCad)} CAD is{" "}
           {formatMoneyIn(preview.palletPrice, currencyCode)} at {rate}
@@ -698,7 +724,8 @@ function PalletCharge({
       )}
       {line.palletText !== null && (
         <LinkButton onClick={() => onChange({ palletText: null })}>
-          Back to the item's ({palletPriceText(preview.palletPrice, currencyCode)})
+          Back to {standard ? "the standard" : "the item's"} (
+          {palletPriceText(preview.palletPrice, currencyCode)})
         </LinkButton>
       )}
     </fieldset>
@@ -709,11 +736,13 @@ function PalletCharge({
 function LineOptions({
   line,
   customerCode,
+  orderPo,
   quantity,
   onChange,
 }: {
   readonly line: LineDraft;
   readonly customerCode: string;
+  readonly orderPo: string | undefined;
   readonly quantity: number | null;
   readonly onChange: (patch: Partial<LineDraft>) => void;
 }) {
@@ -765,6 +794,7 @@ function LineOptions({
           <Input
             id={`${id}-po`}
             value={line.customerPo}
+            placeholder={orderPo || undefined}
             maxLength={60}
             autoComplete="off"
             onChange={(e) => onChange({ customerPo: e.target.value })}

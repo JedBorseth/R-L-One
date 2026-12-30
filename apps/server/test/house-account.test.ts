@@ -189,7 +189,11 @@ layer(
           customerCode: b,
           quantity: 700,
         });
-        expect(previewB).toMatchObject({ firstOrder: true, lastOrder: null, proposed: null });
+        expect(previewB).toMatchObject({
+          firstOrder: true,
+          lastOrder: null,
+          proposed: { source: "break", price: 2, fromQuantity: 500 },
+        });
         const previewA = yield* entry.previewOrderLine({
           specNo: item.specNo,
           versionNo: 1,

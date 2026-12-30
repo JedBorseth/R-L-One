@@ -126,8 +126,8 @@ test("a supplier increase raises a price book and undo puts it back", async ({ p
 
   // The book's prices went up 8%, and its history kept the old version.
   await expectBookPrices(page, book.code, "108", "10.8");
-  await page.getByRole("tab", { name: "History" }).click();
-  await expect(page.getByRole("tabpanel", { name: "History" })).toContainText(
+  await page.getByRole("tab", { name: "History", exact: true }).click();
+  await expect(page.getByRole("tabpanel", { name: "History", exact: true })).toContainText(
     `Price increase: ${book.name} 8%`,
   );
 
@@ -158,8 +158,8 @@ test("board prices shows a supplier increase applied after navigating in the app
   increasesToUndo.push(increase.id);
   // Open the book's history, then go to the increase inside the app (no reload).
   await page.goto(`/setup/board-prices?book=${book.code}`);
-  await page.getByRole("tab", { name: "History" }).click({ timeout: 30_000 });
-  const history = page.getByRole("tabpanel", { name: "History" });
+  await page.getByRole("tab", { name: "History", exact: true }).click({ timeout: 30_000 });
+  const history = page.getByRole("tabpanel", { name: "History", exact: true });
   await expect(history.getByText("No earlier versions")).toBeVisible();
   // From the sidebar, where Price increases is in the Pricing sub-group.
   const nav = page.getByRole("navigation", { name: "Main" });
@@ -178,7 +178,7 @@ test("board prices shows a supplier increase applied after navigating in the app
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`book=${book.code}`));
   await expect(page.getByRole("textbox", { name: "ZZ 32 ECT All orders" })).toHaveValue("105");
-  await page.getByRole("tab", { name: "History" }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
   await expect(history).toContainText(`Price increase: ZZ ${book.code} 5%`);
 });
 

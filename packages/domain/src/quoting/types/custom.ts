@@ -60,6 +60,7 @@ import {
   specDieSize,
 } from "./boxes/die-sheet.ts";
 import { coloursLabel, coloursText } from "./boxes/print.ts";
+import { noCentreRate, withEveryMachine } from "./custom-centres.ts";
 
 /**
  * Custom (free-form) quote: rl-erp's round-1 costing engine (`legacy/js/calc.js`) and the custom
@@ -125,7 +126,7 @@ export interface CustomBoardLine {
 
 /** One step of the job (rl-erp `quote.ops[]`). */
 export interface CustomOp {
-  /** Key of a work centre in the rate table. */
+  /** Key of a work centre in the rate table, or of another machine (`custom-centres.ts`). */
   readonly workcenterId: string;
   readonly desc: string;
   readonly setupMin: number;
@@ -172,7 +173,7 @@ export interface CustomInputs extends BaseInputs {
   readonly blank: { readonly w: number; readonly l: number } | null;
   /** Left out for a plain job. */
   readonly print?: CustomPrint;
-  /** The number of the existing cutting die it runs on; left out when none is given. */
+  /** The number of the cutting die it runs on, new or existing; left out when none is given. */
   readonly dieRef?: string;
   /**
    * Hand holes only recorded for the item, on a quote saved when cutting them was one of the
@@ -499,7 +500,7 @@ const normalizeBoardSpec = (v: unknown): BoardSpec | null => {
   } as BoardSpec;
 };
 
-/** A quote on an existing die is die cut, whatever its style is called. */
+/** A quote that names its die, new or existing, is die cut, whatever its style is called. */
 export const customDieCut = (I: Pick<CustomInputs, "style" | "dieRef">): boolean =>
   I.style === "Die-cut" || !!I.dieRef;
 
@@ -1026,7 +1027,7 @@ const columnValues = (b: CustomBreak): Record<string, number | string | null> =>
 };
 
 const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
-  const R = customRates(ctx);
+  const R = customRatesInUse(ctx);
   const eff = effective(I, R, ctx);
   const warnings: Array<string> = [];
   const qtys = quantities(I);
@@ -1089,6 +1090,13 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
       warnings.push(`${name}: work centre "${op.workcenterId}" is not in the rate table.`);
     }
     const w = R.workcenters.find((x) => x.key === op.workcenterId);
+    const unrated = w ? noCentreRate(w) : null;
+    if (unrated !== null) warnings.push(`${name}: ${unrated}`);
+    if (w && !(op.runPerHr > 0) && !(w.defaultRunPerHr > 0)) {
+      warnings.push(
+        `${name}: ${w.name} has no speed yet, so only its set-up is counted. Type how many it runs an hour.`,
+      );
+    }
     if (w?.kind === "outside" && !w.outsideProcessCode) {
       warnings.push(
         `${name}: ${w.name} is outside work with no outside process, so a won quote's step is made here. Set its process on Quoting rates.`,
@@ -1218,13 +1226,25 @@ const describe = (I: CustomInputs, ctx: QuotingContext): QuoteDescription => {
       ...(material.length ? [`Material: ${material.join("; ")}`] : []),
       ...(I.print ? [`Printed ${coloursText(I.print.inks.length, I.print.inks)}`] : []),
       ...(I.handHoles ? ["With hand holes"] : []),
-      ...(I.dieRef ? ["Uses your existing cutting die"] : []),
+      ...(I.dieRef && !chargesDie(I) ? ["Uses your existing cutting die"] : []),
     ].filter(Boolean),
     boardLabel: labels.length ? labels.join("; ") : null,
     colours: I.print?.inks.length ?? 0,
     ...(I.print ? { inks: I.print.inks } : {}),
   };
 };
+
+/** A new die is quoted, in the tooling lines or billed once: the number is then that die's. */
+const chargesDie = (I: CustomInputs): boolean =>
+  [
+    ...I.tooling.map((t) => ({ ...t, label: t.desc, amount: t.cost })),
+    ...(I.oneTimeCharges ?? []),
+  ].some(
+    (t) =>
+      oneTimeKind(t.label) === "die" &&
+      !isFreeTooling(t.status) &&
+      (t.toConfirm === true || t.amount > 0),
+  );
 
 /** Each blank's share of a line's sheet, for a line with no blank typed: strips across its length. */
 const sheetShare = (ln: CustomBoardLine) => {
@@ -1241,7 +1261,7 @@ const lineStockSheet = (ln: CustomBoardLine | undefined) =>
 const SHARE_NOTE = "Blank worked out from the sheet and its number out: check it on the item";
 
 const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecDraft => {
-  const R = customRates(ctx);
+  const R = customRatesInUse(ctx);
   const eff = effective(I, R, ctx);
   const b = customBreak(I, R, ctx, column.qty);
   const sheetsByLine = b.lines.map((l) => l.sheets);
@@ -1384,6 +1404,13 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
 /** The custom rate table in use: saved values merged over the placeholders. */
 export const customRates = (ctx: QuotingContext): CustomRates =>
   mergeRates(CUSTOM_DEFAULT_RATES, ctx.savedRates("custom"));
+
+/**
+ * The table a quote's operations pick from and are priced on: the custom rate table and every
+ * other machine RL has (`withEveryMachine`). The rates screen edits `customRates` alone.
+ */
+export const customRatesInUse = (ctx: QuotingContext): CustomRates =>
+  withEveryMachine(customRates(ctx), ctx);
 
 const defaults = (ctx: QuotingContext): CustomInputs => {
   const R = customRates(ctx);

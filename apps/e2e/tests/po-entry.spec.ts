@@ -77,7 +77,10 @@ test("raises a sundry PO on screen, codes its lines and prices them locally", as
   await expect(dialog).toBeHidden();
   // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
   await page.setViewportSize({ width: 2200, height: 900 });
-  const row = page.getByRole("row").filter({ hasText: "ZZ safety gloves" });
+  // Not its row in the supplier follow-ups, there once it is completed short.
+  const row = page
+    .getByRole("row")
+    .filter({ hasText: "ZZ safety gloves", hasNotText: "Ask supplier to send the rest" });
   // The nominal defaults to the supplier's default nominal code.
   await expect(row).toContainText("PROD / — / 5100-ZZ");
   await expect(row).toContainText("$50.00 CAD");

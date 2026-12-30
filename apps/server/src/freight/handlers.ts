@@ -1,4 +1,4 @@
-import { CurrentUser, FreightRpcs, type FreightSettings } from "@rl-one/domain";
+import { CurrentUser, Forbidden, FreightRpcs, type FreightSettings } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
@@ -42,6 +42,26 @@ export const FreightHandlers = FreightRpcs.toLayer(
         Effect.gen(function* () {
           const worked = yield* freight.propose(input);
           return proposalResult(worked, (yield* CurrentUser).can("prices.view"));
+        }),
+      getFreightRateCard: () =>
+        Effect.gen(function* () {
+          const card = yield* freight.rateCard;
+          return (yield* CurrentUser).can("prices.view") ? card : { ...card, zones: [] };
+        }),
+      saveFreightZone: (input) =>
+        Effect.gen(function* () {
+          // A save replaces every rate, so it needs to see them.
+          if (!(yield* CurrentUser).can("prices.view")) {
+            return yield* new Forbidden({ permission: "prices.view" });
+          }
+          return yield* freight.saveZone(input);
+        }),
+      deleteFreightZone: ({ zoneCode }) => freight.deleteZone(zoneCode),
+      proposeFreight: (input) =>
+        Effect.gen(function* () {
+          const worked = yield* freight.estimate(input);
+          if ((yield* CurrentUser).can("prices.view")) return worked;
+          return { ...worked, amount: null, basis: "" };
         }),
     };
   }),

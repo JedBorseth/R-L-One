@@ -1,3 +1,5 @@
+import { BOX_CENTRE, SETUP_CENTRE } from "./types/custom-centres.ts";
+
 /**
  * Where a quoted step's RL One machine is kept (docs/quoting.md, "Machines for quoted steps"):
  * each rate names the machine its work runs on, so the machine picked for a step while a quote
@@ -50,6 +52,9 @@ export const machineSlotOf = (ratesKey: string, machineKey: string): MachineSlot
     case "kitting":
       return field(ratesKey, "machineCode");
     case "custom":
+      // A Boxes rates' machine keeps it on that rate, and one from Setup is its own machine.
+      if (machineKey.startsWith(BOX_CENTRE)) return boxesSlot(machineKey.slice(BOX_CENTRE.length));
+      if (machineKey.startsWith(SETUP_CENTRE)) return null;
       return { ratesKey, in: "list", at: "workcenters", key: machineKey };
     default:
       return null;
