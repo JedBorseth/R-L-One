@@ -6,18 +6,15 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, CheckIcon, CopyIcon, PlusIcon, SendIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { acknowledgementText } from "@/components/orders/acknowledgement-wording";
 import {
-  AcknowledgementDocument,
-  acknowledgementText,
-} from "@/components/orders/acknowledgement-document";
-import {
-  DocumentSkeleton,
-  PrintButton,
-  PrintNotice,
-  PrintShell,
-} from "@/components/print/print-page";
+  acknowledgementsTitle,
+  makeAcknowledgementPdf,
+} from "@/components/orders/pdf/make-acknowledgement-pdf";
+import { PdfView, usePdf } from "@/components/pdf/document-view";
+import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { dateTime } from "@/lib/format";
@@ -28,9 +25,9 @@ import {
 } from "@/rpc/orders";
 
 /**
- * The order acknowledgement for a sales order, ready to print or copy into an email, with
- * "Mark sent" to record when it went to the customer. Staff without `prices.view` see it
- * without prices.
+ * The order acknowledgement for a sales order as the customer's PDF, made in the browser, to
+ * print or download, or as text to copy into an email, with "Mark sent" to record when it went
+ * to the customer. Staff without `prices.view` get it without prices.
  */
 export const Route = createFileRoute("/_staff/orders/$orderNo_/acknowledgement")({
   component: AcknowledgementPage,
@@ -96,31 +93,45 @@ function AcknowledgementPrint({ orderNo }: { readonly orderNo: number }) {
       </PrintShell>
     );
   }
-  const ack = result.value;
+  return <AcknowledgementLoaded ack={result.value} title={title} back={back} />;
+}
+
+function AcknowledgementLoaded({
+  ack,
+  title,
+  back,
+}: {
+  readonly ack: OrderAcknowledgement;
+  readonly title: string;
+  readonly back: ReactNode;
+}) {
+  const acks = useMemo(() => [ack], [ack]);
+  const pdf = usePdf(acks, makeAcknowledgementPdf);
   return (
-    <PrintShell
+    <PdfView
+      pdf={pdf}
+      fileName={acknowledgementsTitle(acks)}
+      frameTitle="Order acknowledgement PDF"
       title={title}
       back={back}
       actions={
         <>
           <CopyTextButton ack={ack} />
-          <PrintButton />
           <MarkSentButton ack={ack} />
         </>
       }
     >
-      <p className="text-muted-foreground text-sm print:hidden" aria-live="polite">
+      <p className="text-muted-foreground text-sm" aria-live="polite">
         {ack.ackSentAt
           ? `Sent ${dateTime(ack.ackSentAt)}${ack.ackSentBy ? ` by ${ack.ackSentBy}` : ""}.`
-          : "Not sent yet. Print it or copy the text into an email, then mark it sent."}
+          : "Not sent yet. Print it, download it or copy the text into an email, then mark it sent."}
         {ack.changedSinceSent &&
           " The order has changed since: send the customer this one and mark it sent again."}
         {!ack.customerPo && " The customer's PO is missing: it asks them for it."}
       </p>
-      {ack.ackSentAt && !ack.changedSinceSent && <AfterSent orderNo={orderNo} />}
+      {ack.ackSentAt && !ack.changedSinceSent && <AfterSent orderNo={ack.orderNo} />}
       <SendWithIt ack={ack} />
-      <AcknowledgementDocument ack={ack} />
-    </PrintShell>
+    </PdfView>
   );
 }
 
@@ -128,7 +139,7 @@ function AcknowledgementPrint({ orderNo }: { readonly orderNo: number }) {
 function AfterSent({ orderNo }: { readonly orderNo: number }) {
   const canEnter = useAccess().canCall("enterSalesOrder");
   return (
-    <div className="flex flex-wrap gap-2 print:hidden">
+    <div className="flex flex-wrap gap-2">
       <Button variant="outline" size="sm" asChild>
         <Link to="/orders/$orderNo" params={{ orderNo: String(orderNo) }}>
           <ArrowLeftIcon />
@@ -156,7 +167,7 @@ function SendWithIt({ ack }: { readonly ack: OrderAcknowledgement }) {
   return (
     <section
       aria-label="Send with this acknowledgement"
-      className="bg-warning-soft rounded-lg px-4 py-3 text-sm print:hidden"
+      className="bg-warning-soft rounded-lg px-4 py-3 text-sm"
     >
       <h2 className="font-medium">Send with this acknowledgement</h2>
       <ul className="mt-1 space-y-1">

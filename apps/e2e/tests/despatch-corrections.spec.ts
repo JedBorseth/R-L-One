@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob, rpc, stubPrint } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
@@ -17,6 +18,14 @@ interface Despatchable {
   readonly orderNo: number;
   readonly outstanding: number;
 }
+
+/** The lines of an invoice that print with a gap above them (none above the first). */
+const gapsAbove = async (request: APIRequestContext, invoiceNo: number) => {
+  const invoice = await rpc<{
+    lines: ReadonlyArray<{ description: string; spaceBefore: boolean }>;
+  }>(request, "getInvoice", { invoiceNo });
+  return invoice.lines.filter((l, i) => i > 0 && l.spaceBefore).map((l) => l.description);
+};
 
 const despatchable = (request: APIRequestContext, customerCode: string) =>
   rpc<ReadonlyArray<Despatchable>>(request, "listDespatchableLines", {
@@ -183,11 +192,9 @@ test("sets the charges apart from the goods with a gap staff can take out or add
   const before = await rpc<{ total: number }>(request, "getInvoice", { invoiceNo });
 
   // A new invoice prints a gap above its first charge, between the goods and the charges.
-  await stubPrint(page);
   await page.goto(`/invoices/${invoiceNo}/print`);
-  const doc = page.getByRole("article", { name: `Invoice ${invoiceNo}` });
-  await expect(doc).toContainText("ZZ die charge");
-  await expect(doc.getByTestId("line-gap")).toHaveCount(1);
+  expect((await downloadPdf(page)).text).toContain("ZZ die charge");
+  await expect(gapsAbove(request, invoiceNo)).resolves.toEqual(["ZZ die charge"]);
 
   // Staff move it: none above the die charge, one above the delivery.
   await page.goto(`/invoices/${invoiceNo}`);
@@ -202,13 +209,11 @@ test("sets the charges apart from the goods with a gap staff can take out or add
   await dialog.getByRole("button", { name: "Save invoice" }).click();
   await expect(dialog).toBeHidden();
 
-  await page.goto(`/invoices/${invoiceNo}/print`);
-  await expect(doc.getByTestId("line-gap")).toHaveCount(1);
-  const rows = doc.locator("tbody tr");
   // Goods, die charge, the gap, then the delivery.
-  await expect(rows.nth(1)).toContainText("ZZ die charge");
-  await expect(rows.nth(2)).toHaveAttribute("data-testid", "line-gap");
-  await expect(rows.nth(3)).toContainText("ZZ delivery");
+  await expect(gapsAbove(request, invoiceNo)).resolves.toEqual(["ZZ delivery"]);
+  await page.goto(`/invoices/${invoiceNo}/print`);
+  const lines = (await downloadPdf(page)).text;
+  expect(lines.indexOf("ZZ die charge")).toBeLessThan(lines.indexOf("ZZ delivery"));
   // Layout only: the total is what it was.
   const after = await rpc<{ total: number }>(request, "getInvoice", { invoiceNo });
   expect(after.total).toBe(before.total);
@@ -260,20 +265,15 @@ test("prints each line's order and PO on a shipment of two orders, the due date 
 
   await stubPrint(page);
   await page.goto(`/invoices/${invoiceNo}/print`);
-  const doc = page.getByRole("article", { name: `Invoice ${invoiceNo}` });
-  const refs = doc.getByTestId("line-ref");
-  await expect(refs.filter({ hasText: `Our order ${job.orderNo}` })).toContainText(
-    `Your PO PO-${job.code}`,
-  );
-  await expect(refs.filter({ hasText: `Our order ${second.order.orderNo}` })).toContainText(
-    "Your PO ZZ-PO-TWO",
-  );
-  await expect(doc).toContainText("Your PO ZZ-PO-TWO · Our order");
-  await expect(doc).toContainText("Due");
-  const remit = doc.getByTestId("remit-to");
-  await expect(remit).toContainText(company.name);
-  await expect(remit).toContainText(instructions);
-  await expect(remit).toContainText(/Payment due by .+, quoting invoice/);
+  const doc = (await downloadPdf(page)).text;
+  // Each line names its own PO and order.
+  expect(doc).toContain(`Your PO PO-${job.code} · Our order ${job.orderNo}`);
+  expect(doc).toContain(`Your PO ZZ-PO-TWO · Our order ${second.order.orderNo}`);
+  expect(doc).toContain("Due");
+  const remit = between(doc, "REMIT TO", "Goods");
+  expect(remit).toContain(company.name);
+  expect(remit).toContain(instructions);
+  expect(remit).toMatch(/Payment due by .+, quoting invoice/);
 
   // The despatch note says where the goods came from.
   await page.goto(`/despatches/${despatchNo}/print`);

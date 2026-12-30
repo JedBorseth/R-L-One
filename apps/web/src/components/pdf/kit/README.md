@@ -19,6 +19,11 @@ built on it. Port the others the same way.
 | `measure.ts` | `PdfFont`, `measureText`, `widest`, `minContentWidth`, `wrappedLines`, `ColumnContent`, `autoTableWidths` | Text widths from Inter's own advance widths, before rendering. Use them to size table columns the way a browser's auto table layout would, and to count wrapped lines. Kerning is left out, so measures run about 2% wide. |
 | `inter-widths.ts` | `INTER_UPM`, `INTER_CHARS`, `INTER_TNUM_CHARS`, `INTER_WIDTHS` | Generated table of advance widths for 400–700, plain and tabular figures. |
 | `text.ts` | `TNUM`, `timesSigns`, `INLINE_GAP` | Tabular figures; "12 x 10" written as "12 × 10"; a gap that does not break. |
+| `fonts-italic.ts`, `fonts-italic-browser.ts` | `registerPdfItalic(src)`, `registerBrowserPdfItalic()` | Inter 500 italic, registered only by the documents that set italic (the acknowledgement's "Please send your PO number"). |
+| `wrap.ts` | `WRAP_ANYWHERE`, `anywhereMinWidth`, `LONG_WORD` | CSS's `wrap-anywhere`: spread on a `Text` that may hold a run with no spaces (a pasted reference), so it breaks inside instead of running off the page; the narrowest such a text wraps to, for sizing columns. |
+| `letterhead.tsx` | `remOf`, `Rem`, `PdfLetterhead`, `PdfFromAddress`, `PdfFactList`, `PdfFact`, `PdfSectionHeading`, `PdfAddressBlock`, `PdfAddress` | The pieces of `print/print-page.tsx` the customer documents share, sized in the HTML's CSS pixels as rem (`remOf(base)`): the logo with the sender and the title with its facts, section headings, addresses. |
+| `fit-table.ts` | `TableFit`, `fullTable`, `fitTable` | The page rule for a document that is a table of rows and a closing block (acknowledgement, invoice): one page if the rule allows, else full size with the last rows carried over with the closing, trying other carries until every page is well filled. |
+| `batch.ts` | `documentTag`, `documentStart`, `pagesByDocument`, `fitEach` | Several documents in one PDF: renders the batch once at full size and fits only the documents that ran over. Spread `documentStart(i)` on each document's first block. |
 | `one-page.ts` | `fitAlwaysOnePage`, `OnePageFit`, `LAST_RESORT_SCALE` | The page rule for floor paperwork: one page always. Full size, else tightened, else shrunk as far as it takes; says whether the smallest text is still readable. The trip sheets (`components/trips/pdf/`) use it. |
 | `report-table.tsx` | `PdfTable`, `PdfColumn`, `TableItem`, `rowItems`, `Run`, `Line`, `Cell`, `TableLook`, `reportLook`, `sheetLook`, `listLook`, `layoutColumns`, `tableFloor`, `TINT`, `INK` | A table that runs over pages: the header row repeats on every page, rows never split, group headings keep a row with them, subtotal and total rows. Columns are sized from their text (below). |
 
@@ -76,6 +81,10 @@ fonts' Latin cut has no ✓).
   (`components/pdf/pdf-view.tsx`), as the trip sheets do.
 
 `apps/web/scripts/pdf/render-reports.tsx` renders every ZZ fixture in `report-fixtures.ts`.
+A table document (rows, then totals) can use `fitTable` (fit-table.ts) for the whole rule:
+`components/orders/pdf/` and `components/invoices/pdf/` do, with `fitEach` (batch.ts) for their
+batch prints. Their print pages use `components/pdf/document-view.tsx` (`usePdf`, `PdfView`): the PDF
+in a frame, with Download PDF and Print.
 
 ## Writing a document
 
