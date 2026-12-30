@@ -96,6 +96,8 @@ export const SAVES_ONCE = [
   "moveToTrim",
   "moveTrimToRack",
   "planTrips",
+  // With `issue` it takes sheets off stock.
+  "processBoardDecision",
   "raiseBoughtInPurchaseOrders",
   "raiseEmptyPalletOrder",
   "raiseInkOrder",

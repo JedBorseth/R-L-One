@@ -334,6 +334,8 @@ export function useFitToWidth(
       let out = "";
       for (const body of box.querySelectorAll("tbody")) {
         for (const row of [...body.rows].slice(0, 300)) {
+          // What a row opened to (`DataTable`'s `expand`) takes no width of its own.
+          if (row.hasAttribute("data-detail")) continue;
           for (const cell of row.cells) {
             const col = cell.getAttribute("data-col");
             if (col === null || !spare.has(col)) out += `${cell.textContent ?? ""}|`;

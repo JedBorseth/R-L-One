@@ -115,13 +115,8 @@ test("runs an item on a stock sheet size, and its jobs and Board to order use it
     timeout: 30_000,
   });
   await page.goto("/board-to-order");
-  const line = page
-    .getByRole("list", { name: "Board to order" })
-    .getByRole("listitem")
-    .filter({
-      has: page.getByRole("checkbox", { name: `Order board for job ${woNo}`, exact: true }),
-    });
+  const line = page.getByTestId(`proposal-${woNo}`);
   await expect(line).toBeVisible({ timeout: 30_000 });
-  await expect(line).toContainText("Needs 250 sheets");
+  await expect(page.getByTestId(`needs-${woNo}`)).toHaveText("250");
   await expect(line).toContainText("50 × 82 in");
 });

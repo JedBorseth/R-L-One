@@ -8,6 +8,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
+import { DataTable } from "@/components/data-table";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { round2, rowKey, typedNumber } from "@/components/purchasing/supplier-invoice-parts";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { Button } from "@/components/ui/button";
@@ -77,35 +79,45 @@ export function PoChargesPanel({ order }: { readonly order: PurchaseOrder }) {
           None. Add the tariff, freight, ink or setup the supplier adds to this order.
         </p>
       ) : (
-        <ul className="divide-border/70 divide-y text-sm" data-testid="po-charges">
-          {order.charges.map((c) => (
-            <li key={c.id} className="flex items-baseline justify-between gap-4 py-2">
-              <span className="min-w-0">
-                {c.description}
-                {c.invoiceId !== null && (
-                  <InvoiceRef id={c.invoiceId} text={`on invoice ${c.invoiceNo}`} />
-                )}
-              </span>
-              {c.value !== null && (
-                <span className="tabular">{formatMoneyIn(c.value, order.currencyCode)}</span>
-              )}
-            </li>
-          ))}
-          {others.map((c) => (
-            <li
-              key={`${c.invoiceId}|${c.description}`}
-              className="flex items-baseline justify-between gap-4 py-2"
-            >
-              <span className="min-w-0">
-                {c.description}
-                <InvoiceRef id={c.invoiceId!} text={`${c.supplierCode} ${c.invoiceNo}`} />
-              </span>
-              <span className="tabular">
-                {c.value === null ? "No exchange rate" : formatMoneyIn(c.value, "CAD")}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div data-testid="po-charges">
+          <DataTable
+            rows={[
+              ...order.charges.map((c) => ({
+                key: `po-${c.id}`,
+                description: c.description,
+                invoiceId: c.invoiceId,
+                invoice: c.invoiceId === null ? "" : `on invoice ${c.invoiceNo}`,
+                value: c.value === null ? "" : formatMoneyIn(c.value, order.currencyCode),
+              })),
+              ...others.map((c) => ({
+                key: `${c.invoiceId}|${c.description}`,
+                description: c.description,
+                invoiceId: c.invoiceId,
+                invoice: `${c.supplierCode} ${c.invoiceNo}`,
+                value: c.value === null ? "No exchange rate" : formatMoneyIn(c.value, "CAD"),
+              })),
+            ]}
+            rowKey={(c) => c.key}
+            label="Charges"
+            columns={[
+              {
+                header: "Charge",
+                className: fillColumn,
+                cell: (c) => <OneLine fill text={c.description} />,
+              },
+              {
+                header: "Invoice",
+                cell: (c) =>
+                  c.invoiceId === null ? (
+                    <OneLine />
+                  ) : (
+                    <InvoiceRef id={c.invoiceId} text={c.invoice} />
+                  ),
+              },
+              { header: "Value", numeric: true, cell: (c) => c.value || "—" },
+            ]}
+          />
+        </div>
       )}
       {landed?.noRate && (
         <p className="text-warning-ink mt-3 border-t pt-3 text-sm" data-testid="po-landed-no-rate">
@@ -144,7 +156,7 @@ function InvoiceRef({ id, text }: { readonly id: number; readonly text: string }
     <Link
       to="/supplier-invoices/$id"
       params={{ id: String(id) }}
-      className="text-muted-foreground block text-xs hover:underline"
+      className="underline-offset-4 hover:underline"
     >
       {text}
     </Link>

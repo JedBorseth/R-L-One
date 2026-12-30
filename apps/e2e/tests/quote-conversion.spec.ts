@@ -107,12 +107,11 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   await expect(page.getByRole("link", { name: `From quote ${quote.reference}` })).toBeVisible();
 
   // The job is on Board to order, to buy from the mill.
+  // Wide enough for the grade, which a laptop may leave out to fit.
+  await page.setViewportSize({ width: 2200, height: 1000 });
   await page.goto("/board-to-order");
   await expect(page.getByRole("heading", { name: "Board to order", level: 1 })).toBeVisible();
-  const card = page
-    .getByRole("list", { name: "Board to order" })
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("checkbox", { name: `Order board for job ${woNo}` }) });
+  const card = page.getByTestId(`proposal-${woNo}`);
   await expect(card).toBeVisible({ timeout: 30_000 });
   await expect(card).toContainText(grade);
 

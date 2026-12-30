@@ -145,21 +145,18 @@ test("tops up a job that is short of board, and lists a job whose item has none"
     lines: [{ worksOrderNo: job.woNo, supplierCode: supplier.code, quantity: 100 }],
   });
 
+  // Wide enough for the item, which a laptop may leave out to fit.
+  await page.setViewportSize({ width: 2200, height: 1000 });
   await page.goto("/board-to-order");
-  const missing = page.getByRole("list", { name: "Jobs with no board on the item" });
-  await expect(
-    missing.getByRole("listitem").filter({ hasText: `Job ${noBoard.woNo}` }),
-  ).toBeVisible({ timeout: 30_000 });
-  await expect(missing).toContainText(`Item ${noBoard.specNo}`);
+  const missing = page.getByRole("table", { name: "Jobs with no board on the item" });
+  const row = missing
+    .getByRole("row")
+    .filter({ has: page.getByRole("link", { name: String(noBoard.woNo), exact: true }) });
+  await expect(row).toContainText(noBoard.specNo, { timeout: 30_000 });
 
-  const card = page
-    .getByRole("list", { name: "Board to order" })
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("checkbox", { name: `Order board for job ${job.woNo}` }) });
+  const card = page.getByTestId(`proposal-${job.woNo}`);
   await expect(card).toContainText("Top-up");
-  await expect(card.getByTestId(`cover-${job.woNo}`)).toHaveText(
-    "Needs 350 sheets, 100 on order: 250 short",
-  );
+  await expect(card.getByTestId(`cover-${job.woNo}`)).toHaveText("100 on order: 250 short");
   await expect(card.getByLabel(`Sheets for job ${job.woNo}`)).toHaveValue("250");
 });
 
@@ -244,14 +241,15 @@ test("cancels a goods receipt booked by mistake", async ({ page, request }) => {
   await openPo(page, po.poNo);
   await expect(lineRow(page, 1)).toContainText("Complete");
 
-  await page.getByRole("button", { name: new RegExp(`GRN\\s*${grn.grnNo}`) }).click();
+  await page.getByRole("button", { name: `Lines of GRN ${grn.grnNo}` }).click();
+  await expect(page.getByTestId(`receipt-${grn.grnNo}-lines`)).toContainText("100");
   await page.getByRole("button", { name: "Cancel receipt" }).click();
   const dialog = page.getByRole("dialog", { name: `Cancel GRN ${grn.grnNo}?` });
   await dialog.getByLabel("Reason").fill("ZZ booked to the wrong PO");
   await dialog.getByRole("button", { name: "Cancel receipt" }).click();
   await expect(dialog).toBeHidden();
 
-  await expect(page.getByText(/cancelled .*ZZ booked to the wrong PO/)).toBeVisible();
+  await expect(page.getByText(/^Cancelled .*ZZ booked to the wrong PO/)).toBeVisible();
   await expect(lineRow(page, 1)).toContainText("Open");
   await expect(page.getByRole("button", { name: "Receive goods" })).toBeVisible();
 });

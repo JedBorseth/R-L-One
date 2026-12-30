@@ -142,8 +142,8 @@ test("warns about over-receipts, refuses beyond 10% and flags follow-ups", async
   await expect(dialog).toBeHidden();
   await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
 
-  const followUps = page.getByRole("list", { name: "Supplier follow-ups" });
-  const credit = followUps.getByRole("listitem").filter({ hasText: "Over-received 1 EAC" });
+  const followUps = page.getByRole("table", { name: "Supplier follow-ups" });
+  const credit = followUps.getByRole("row").filter({ hasText: /Over-received\s*1 EAC/ });
   await expect(credit).toContainText("Ask supplier for credit");
 
   // Line 2 closed half short with some damage: two more flags.
@@ -157,10 +157,10 @@ test("warns about over-receipts, refuses beyond 10% and flags follow-ups", async
   await dialog.getByRole("button", { name: "Book receipt" }).click();
   await expect(dialog).toBeHidden();
 
-  const sendRest = followUps.getByRole("listitem").filter({ hasText: "Short 2 EAC" });
+  const sendRest = followUps.getByRole("row").filter({ hasText: /Short\s*2 EAC/ });
   await expect(sendRest).toContainText("Ask supplier to send the rest");
-  await expect(followUps.getByRole("listitem").filter({ hasText: "ZZ torn labels" })).toContainText(
-    "Damaged 1 EAC",
+  await expect(followUps.getByRole("row").filter({ hasText: "ZZ torn labels" })).toContainText(
+    /Damaged\s*1 EAC/,
   );
   await expect(page.getByText("3 follow-ups")).toBeVisible();
 
@@ -170,7 +170,8 @@ test("warns about over-receipts, refuses beyond 10% and flags follow-ups", async
   await clear.getByLabel("How it was resolved").fill("ZZ rest arriving Friday");
   await clear.getByRole("button", { name: "Clear follow-up" }).click();
   await expect(clear).toBeHidden();
-  await expect(sendRest).toContainText("Cleared by");
+  await expect(sendRest).toContainText(/\w on \d\d\/\d\d\/\d\d/);
+  await expect(sendRest.getByRole("button", { name: /^Clear/ })).toHaveCount(0);
   await expect(sendRest).toContainText("ZZ rest arriving Friday");
   await expect(page.getByText("2 follow-ups")).toBeVisible();
 });

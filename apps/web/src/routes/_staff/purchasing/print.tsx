@@ -6,6 +6,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, LockIcon, SearchIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import { DataTable } from "@/components/data-table";
+import { PurchaseOrderLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { EmailPosButton } from "@/components/purchasing/email-po";
@@ -229,29 +232,50 @@ function OrderPicker({
           </Button>
         )}
       </div>
-      <ul className="grid gap-1.5 sm:grid-cols-2">
-        {orders.map((o) => (
-          <li key={o.poNo} className="flex items-center gap-2 text-sm">
-            <Checkbox
-              id={`print-po-${o.poNo}`}
-              checked
-              disabled={orders.length === 1}
-              aria-label={`Print PO ${o.poNo}`}
-              onCheckedChange={() => void keep(nos.filter((n) => n !== o.poNo))}
-            />
-            <Label htmlFor={`print-po-${o.poNo}`} className="font-normal">
-              <span className="font-mono">{o.poNo}</span> · {o.supplierName} ·{" "}
-              {formatDate(o.orderDate)}
-            </Label>
-            {o.printedAt && (
-              <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
-                <LockIcon className="size-3" />
-                printed {formatDate(o.printedAt)}
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
+      <DataTable
+        rows={orders}
+        rowKey={(o) => o.poNo}
+        label="Orders in this run"
+        columns={[
+          {
+            header: <span className="sr-only">Print</span>,
+            className: "w-8",
+            cell: (o) => (
+              <Checkbox
+                checked
+                disabled={orders.length === 1}
+                aria-label={`Print PO ${o.poNo}`}
+                onCheckedChange={() => void keep(nos.filter((n) => n !== o.poNo))}
+              />
+            ),
+          },
+          { header: "PO", cell: (o) => <PurchaseOrderLink poNo={o.poNo} />, sort: (o) => o.poNo },
+          {
+            header: "Supplier",
+            className: fillColumn,
+            cell: (o) => <OneLine fill text={o.supplierName} />,
+            sort: (o) => o.supplierName,
+          },
+          {
+            header: "Ordered",
+            cell: (o) => formatDate(o.orderDate),
+            sort: (o) => o.orderDate,
+          },
+          {
+            header: "Printed",
+            cell: (o) =>
+              o.printedAt ? (
+                <span className="inline-flex items-center gap-1">
+                  <LockIcon className="text-muted-foreground size-3" />
+                  {formatDate(o.printedAt)}
+                </span>
+              ) : (
+                "Not yet"
+              ),
+            sort: (o) => o.printedAt?.getTime(),
+          },
+        ]}
+      />
     </section>
   );
 }

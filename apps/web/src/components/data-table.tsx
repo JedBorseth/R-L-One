@@ -1,4 +1,10 @@
-import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ChevronsUpDownIcon,
+} from "lucide-react";
 import { Fragment, type ReactNode, useContext, useMemo, useRef, useState } from "react";
 import { csvColumnsOf, ListRows } from "@/components/data-table/export-context";
 import { ExportRowsButton } from "@/components/data-table/export-csv-button";
@@ -159,6 +165,8 @@ export function DataTable<T>({
   onRowClick,
   linkRows = false,
   groupBy,
+  expand,
+  drawAll = false,
   printAll = false,
   exportAs,
 }: {
@@ -195,6 +203,21 @@ export function DataTable<T>({
     readonly label: (rows: ReadonlyArray<T>) => ReactNode;
   };
   /**
+   * Gives rows a line under them that a button at their start opens: what a row is too short
+   * for (its history, its lines, hints). It takes the table's whole width and never widens it.
+   */
+  expand?: {
+    /** Names the button for screen readers: "History of job 1". */
+    readonly label: (row: T) => string;
+    /** Null for a row with nothing more to show, which gets no button. */
+    readonly detail: (row: T) => ReactNode;
+    /** Every row starts open, for a short list worked through line by line. */
+    readonly startOpen?: boolean;
+    readonly testId?: (row: T) => string;
+  };
+  /** Draws every row at once, for a table that is filled in rather than read down. */
+  drawAll?: boolean;
+  /**
    * For a list that is printed as a report: columns left out to fit the screen are still
    * printed, since paper has room the window did not.
    */
@@ -208,6 +231,8 @@ export function DataTable<T>({
   exportAs?: string | undefined;
 }) {
   const [sorting, setSorting] = useState<Sorting | undefined>(undefined);
+  /** Rows somebody opened, or closed where they start open. */
+  const [toggled, setToggled] = useState<ReadonlySet<string | number>>(new Set());
   const moreToCome = useContext(MoreRowsToCome);
   const list = useContext(ListRows);
   const canSort = !moreToCome && !groupBy;
@@ -267,9 +292,10 @@ export function DataTable<T>({
           : "pr-(--row-px-edge)"
         : undefined;
   const leftOut = all.flatMap((_, i) => (leftOutOf(i) ? [i] : []));
-  const { drawn, foot } = useGrowingRows(rows.length, {
+  const growing = useGrowingRows(rows.length, {
     id: all.map((column) => (typeof column.header === "string" ? column.header : "")).join(),
   });
+  const { drawn, foot } = drawAll ? { drawn: rows.length, foot: null } : growing;
   if (rows.length === 0) {
     return <p className="text-muted-foreground py-10 text-center text-sm">{empty}</p>;
   }
@@ -319,6 +345,14 @@ export function DataTable<T>({
         >
           <thead>
             <tr>
+              {expand && (
+                <th
+                  data-col="details"
+                  className="bg-muted/40 h-(--row-head-h) w-8 rounded-l-md border-y border-l px-1 compact:rounded-l-none compact:border-r compact:border-foreground/15 compact:bg-muted print:hidden"
+                >
+                  <span className="sr-only">Details</span>
+                </th>
+              )}
               {shown.map(({ column, i, id }) => (
                 <th
                   // By the column's own name, so a column that stays keeps its cell (and what
@@ -364,7 +398,7 @@ export function DataTable<T>({
                   <tr>
                     <th
                       scope="rowgroup"
-                      colSpan={shown.length}
+                      colSpan={shown.length + (expand ? 1 : 0)}
                       className="border-border/70 bg-muted/30 h-(--row-h-dense) border-b px-(--row-px) text-left font-semibold first:pl-(--row-px-edge) compact:border-x compact:border-foreground/15"
                     >
                       {groupBy.label(group.rows)}
@@ -373,9 +407,12 @@ export function DataTable<T>({
                 )}
                 {group.drawn.map((row) => {
                   const { className, ...props } = rowProps?.(row) ?? {};
-                  return (
+                  const key = rowKey(row);
+                  const detail = expand?.detail(row) ?? null;
+                  const open = detail !== null && toggled.has(key) !== (expand?.startOpen ?? false);
+                  const line = (
                     <tr
-                      key={rowKey(row)}
+                      key={key}
                       {...props}
                       {...(onRowClick
                         ? clickableRowProps(() => onRowClick(row))
@@ -389,6 +426,32 @@ export function DataTable<T>({
                         className,
                       )}
                     >
+                      {expand && (
+                        <td
+                          data-col="details"
+                          className="border-border/70 h-(--row-h) w-8 border-b px-1 compact:border-x compact:border-foreground/15 print:hidden"
+                        >
+                          {detail !== null && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              className="size-6"
+                              aria-label={expand.label(row)}
+                              aria-expanded={open}
+                              onClick={() =>
+                                setToggled((were) => {
+                                  const now = new Set(were);
+                                  if (!now.delete(key)) now.add(key);
+                                  return now;
+                                })
+                              }
+                            >
+                              {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
+                            </Button>
+                          )}
+                        </td>
+                      )}
                       {shown.map(({ column, i, id }) => (
                         <td
                           key={id}
@@ -405,6 +468,20 @@ export function DataTable<T>({
                         </td>
                       ))}
                     </tr>
+                  );
+                  if (!open) return line;
+                  return (
+                    <Fragment key={key}>
+                      {line}
+                      <tr data-detail="" data-testid={expand?.testId?.(row)}>
+                        <td
+                          colSpan={shown.length + 1}
+                          className="border-border/70 bg-muted/20 border-b px-(--row-px-edge) py-3 compact:border-x compact:border-foreground/15"
+                        >
+                          <div className="[contain:inline-size] print:[contain:none]">{detail}</div>
+                        </td>
+                      </tr>
+                    </Fragment>
                   );
                 })}
               </Fragment>

@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  type BoardSupplierOption,
   bandPrice,
   boardLineValue,
   boardMsf,
@@ -27,7 +28,7 @@ import {
   SlidersHorizontalIcon,
   TruckIcon,
 } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   EmptyMessage,
@@ -39,6 +40,7 @@ import {
   type Tone,
 } from "@/components/app/page";
 import { PageFigures } from "@/components/app/page-figures";
+import { type Column, DataTable } from "@/components/data-table";
 import { condensedTable } from "@/components/data-table/condensed";
 import { TableFrame } from "@/components/data-table/frozen";
 import { useGrowingRows } from "@/components/data-table/growing";
@@ -714,22 +716,13 @@ function BoardStockLoaded({
           description="One board PO per supplier, to general stock. Each size starts from its standard order when it has one; else the sheets bring it back up to its re-order level or minimum, whichever is higher (else what its usage suggests), from the supplier it was last ordered from, else the cheapest. Type the quantity in sheets or in MSF. Each size shows its price, usage and cover, the quantity its usage suggests and the next price break."
           contentClassName="grid gap-3"
         >
-          <ul className="grid gap-3" aria-label="Sizes to order">
-            {ticked.map((t) => (
-              <ReorderRow
-                key={t.line.partId}
-                line={t.line}
-                draft={t.draft}
-                price={t.price}
-                currencyCode={t.option?.currencyCode}
-                priceBook={t.draft.price === undefined ? t.option?.priceBook : undefined}
-                review={reviewOf(t.line.partId)}
-                onChange={(patch) => setDraft(t.line.partId, patch)}
-                onRemove={() => toggle(t.line, false)}
-                onSettings={canSet ? () => setSettingsFor(t.line) : undefined}
-              />
-            ))}
-          </ul>
+          <ReorderTable
+            sizes={ticked}
+            reviewOf={reviewOf}
+            onChange={setDraft}
+            onRemove={(line) => toggle(line, false)}
+            onSettings={canSet ? setSettingsFor : undefined}
+          />
           {error && (
             <div
               role="alert"
@@ -768,159 +761,215 @@ function BoardStockLoaded({
   );
 }
 
-function ReorderRow({
-  line: l,
-  draft: d,
-  price,
-  currencyCode,
-  priceBook,
-  review,
+/** A ticked size with what the buyer has made of it, and what it comes to. */
+interface TickedSize {
+  readonly line: StockBoardLine;
+  readonly draft: Draft;
+  readonly price: number | null;
+  readonly option: BoardSupplierOption | undefined;
+}
+
+/**
+ * The ticked sizes, one row each to fill in. Each row starts open to what the buyer checks before
+ * ordering it: its usage and cover, the quantities a click away, and its price.
+ */
+function ReorderTable({
+  sizes,
+  reviewOf,
   onChange,
   onRemove,
   onSettings,
 }: {
-  readonly line: StockBoardLine;
-  readonly draft: Draft;
-  readonly price: number | null;
-  /** The chosen supplier's currency, which the price is in. */
-  readonly currencyCode: string | undefined;
-  readonly priceBook: string | undefined;
-  readonly review: StockBoardOrderReviewLine | undefined;
-  readonly onChange: (patch: Partial<Draft>) => void;
-  readonly onRemove: () => void;
-  readonly onSettings: (() => void) | undefined;
+  readonly sizes: ReadonlyArray<TickedSize>;
+  readonly reviewOf: (partId: number) => StockBoardOrderReviewLine | undefined;
+  readonly onChange: (partId: number, patch: Partial<Draft>) => void;
+  readonly onRemove: (line: StockBoardLine) => void;
+  readonly onSettings: ((line: StockBoardLine) => void) | undefined;
 }) {
-  const id = useId();
-  const label = `${l.grade} ${sizeText(l)}`;
-  return (
-    <li className="grid gap-3 rounded-lg border p-3" data-testid={`reorder-${l.partId}`}>
-      <div className="grid gap-3 sm:grid-cols-3 sm:items-end xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1.3fr)_6rem_6rem_7rem_9.5rem_minmax(0,1fr)]">
-        <div className="grid gap-0.5 text-sm">
-          <span className="font-medium">{l.grade}</span>
-          <span className="text-muted-foreground tabular">
-            {sizeText(l)} · {formatNumber(l.available)} available
-            {l.minStock > 0 && ` of ${formatNumber(l.minStock)} min`}
+  const labelOf = (l: StockBoardLine) => `${l.grade} ${sizeText(l)}`;
+  const columns: ReadonlyArray<Column<TickedSize>> = [
+    {
+      header: "Grade",
+      cell: ({ line }) => <span className="font-medium">{line.grade}</span>,
+      sort: ({ line }) => line.grade,
+    },
+    {
+      header: "Size",
+      cell: ({ line }) => <span className="tabular">{sizeText(line)}</span>,
+      sort: ({ line }) => line.width16ths * 100_000 + line.length16ths,
+    },
+    {
+      header: "Available",
+      priority: 1,
+      numeric: true,
+      cell: ({ line }) => formatNumber(line.available),
+      sort: ({ line }) => line.available,
+    },
+    {
+      header: "Min",
+      priority: 2,
+      numeric: true,
+      cell: ({ line }) => (line.minStock > 0 ? formatNumber(line.minStock) : "—"),
+      sort: ({ line }) => line.minStock,
+    },
+    {
+      header: "Supplier",
+      wrap: true,
+      cell: ({ line, draft }) =>
+        line.suppliers.length === 0 ? (
+          <span className="text-critical-ink">
+            No supplier sells {line.grade}: add a price on Setup › Board grades.
           </span>
-        </div>
-        <label className="grid gap-1.5" htmlFor={`${id}-supplier`}>
-          <span className="text-muted-foreground text-xs">Supplier</span>
-          {l.suppliers.length === 0 ? (
-            <span className="text-critical-ink text-sm">
-              No supplier sells {l.grade}: add a price on Setup › Board grades.
-            </span>
-          ) : (
-            <Select
-              value={d.supplierCode}
-              onValueChange={(supplierCode) => onChange({ supplierCode, price: undefined })}
-            >
-              <SelectTrigger
-                id={`${id}-supplier`}
-                aria-label={`Supplier for ${label}`}
-                className="w-full"
-              >
-                <SelectValue placeholder="Choose a supplier" />
-              </SelectTrigger>
-              <SelectContent>
-                {l.suppliers.map((s) => (
-                  <SelectItem key={s.supplierCode} value={s.supplierCode}>
-                    {s.supplierName}
-                    {s.byRule ? " (preferred supplier)" : s.preferred ? " (last ordered)" : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        </label>
-        <label className="grid gap-1.5" htmlFor={`${id}-sheets`}>
-          <span className="text-muted-foreground text-xs">Sheets</span>
-          <Input
-            id={`${id}-sheets`}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            step={1}
-            className="tabular"
-            aria-label={`Sheets of ${label}`}
-            value={d.sheets ?? ""}
-            onChange={(e) =>
-              onChange({ sheets: e.target.value === "" ? undefined : e.target.valueAsNumber })
+        ) : (
+          <Select
+            value={draft.supplierCode}
+            onValueChange={(supplierCode) =>
+              onChange(line.partId, { supplierCode, price: undefined })
             }
-          />
-        </label>
-        <label className="grid gap-1.5" htmlFor={`${id}-msf`}>
-          <span className="text-muted-foreground text-xs">MSF</span>
-          <MsfInput
-            id={`${id}-msf`}
-            sheets={d.sheets}
-            sheetFt2={l.sheetFt2}
-            orderMultiple={l.orderMultiple}
-            onSheets={(sheets) => onChange({ sheets })}
-            label={`MSF of ${label}`}
-          />
-        </label>
-        <label className="grid gap-1.5" htmlFor={`${id}-price`}>
-          <span className="text-muted-foreground text-xs">{moneyUnit(currencyCode)} / MSF</span>
+          >
+            <SelectTrigger aria-label={`Supplier for ${labelOf(line)}`} className="w-32 2xl:w-52">
+              <SelectValue placeholder="Choose a supplier" />
+            </SelectTrigger>
+            <SelectContent>
+              {line.suppliers.map((s) => (
+                <SelectItem key={s.supplierCode} value={s.supplierCode}>
+                  {s.supplierName}
+                  {s.byRule ? " (preferred supplier)" : s.preferred ? " (last ordered)" : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ),
+    },
+    {
+      header: "Sheets",
+      cell: ({ line, draft }) => (
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          step={1}
+          className="w-18 tabular"
+          aria-label={`Sheets of ${labelOf(line)}`}
+          value={draft.sheets ?? ""}
+          onChange={(e) =>
+            onChange(line.partId, {
+              sheets: e.target.value === "" ? undefined : e.target.valueAsNumber,
+            })
+          }
+        />
+      ),
+    },
+    {
+      header: "MSF",
+      cell: ({ line, draft }) => (
+        <MsfInput
+          sheets={draft.sheets}
+          sheetFt2={line.sheetFt2}
+          orderMultiple={line.orderMultiple}
+          onSheets={(sheets) => onChange(line.partId, { sheets })}
+          label={`MSF of ${labelOf(line)}`}
+          className="w-18"
+        />
+      ),
+    },
+    {
+      header: "Price / MSF",
+      cell: ({ line, draft, price, option }) => (
+        <span className="flex items-center gap-1.5">
           <Input
-            id={`${id}-price`}
             type="number"
             inputMode="decimal"
             min={0}
             step="any"
-            className="tabular"
-            aria-label={`Price per MSF for ${label}`}
+            className="w-20 tabular"
+            aria-label={`Price per MSF for ${labelOf(line)}`}
             placeholder={price === null ? "No price" : String(price)}
-            value={d.price ?? ""}
+            value={draft.price ?? ""}
             onChange={(e) =>
-              onChange({ price: e.target.value === "" ? undefined : e.target.valueAsNumber })
+              onChange(line.partId, {
+                price: e.target.value === "" ? undefined : e.target.valueAsNumber,
+              })
             }
           />
-        </label>
-        <label className="grid gap-1.5" htmlFor={`${id}-due`}>
-          <span className="text-muted-foreground text-xs">Due</span>
-          <Input
-            id={`${id}-due`}
-            type="date"
-            aria-label={`Due date for ${label}`}
-            value={d.dueOn}
-            onChange={(e) => onChange({ dueOn: e.target.value })}
-          />
-        </label>
-        <div className="flex items-end justify-between gap-2 sm:justify-end">
-          <div className="sm:text-right">
-            <StockSheetPrice
-              sheets={d.sheets ?? 0}
-              sheetFt2={l.sheetFt2}
-              pricePerMsf={price}
-              currencyCode={currencyCode}
-              priceBook={priceBook}
-            />
-          </div>
-          <Button variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove ${label}`}>
-            Remove
-          </Button>
-        </div>
-      </div>
-      <StockBoardSizeSummary line={l} review={review} showMoney />
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <StockBoardLineReview
-          review={review}
-          label={label}
-          sheets={d.sheets}
-          onSheets={(sheets) => onChange({ sheets })}
+          <span className="text-muted-foreground text-xs">{moneyUnit(option?.currencyCode)}</span>
+        </span>
+      ),
+    },
+    {
+      header: "Due",
+      cell: ({ line, draft }) => (
+        <Input
+          type="date"
+          className="w-34"
+          aria-label={`Due date for ${labelOf(line)}`}
+          value={draft.dueOn}
+          onChange={(e) => onChange(line.partId, { dueOn: e.target.value })}
         />
-        {onSettings && (
+      ),
+    },
+    {
+      header: "",
+      cell: ({ line }) => (
+        <span className="flex items-center justify-end gap-1">
+          {onSettings && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => onSettings(line)}
+              title="Re-order settings"
+              aria-label={`Re-order settings for ${labelOf(line)}`}
+            >
+              <SlidersHorizontalIcon />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
-            className="h-7"
-            onClick={onSettings}
-            aria-label={`Re-order settings for ${label}`}
+            onClick={() => onRemove(line)}
+            aria-label={`Remove ${labelOf(line)}`}
           >
-            <SlidersHorizontalIcon />
-            Settings
+            Remove
           </Button>
-        )}
-      </div>
-    </li>
+        </span>
+      ),
+    },
+  ];
+  return (
+    <DataTable
+      rows={sizes}
+      columns={columns}
+      rowKey={({ line }) => line.partId}
+      label="Sizes to order"
+      drawAll
+      rowProps={({ line }) => ({ "data-testid": `reorder-${line.partId}` })}
+      expand={{
+        startOpen: true,
+        label: ({ line }) => `Details for ${labelOf(line)}`,
+        testId: ({ line }) => `reorder-${line.partId}-detail`,
+        detail: ({ line, draft, price, option }) => (
+          <div className="grid gap-3 whitespace-normal">
+            <div className="flex flex-wrap items-start gap-x-8 gap-y-2">
+              <StockSheetPrice
+                sheets={draft.sheets ?? 0}
+                sheetFt2={line.sheetFt2}
+                pricePerMsf={price}
+                currencyCode={option?.currencyCode}
+                priceBook={draft.price === undefined ? option?.priceBook : undefined}
+              />
+              <div className="min-w-0 flex-1">
+                <StockBoardSizeSummary line={line} review={reviewOf(line.partId)} showMoney />
+              </div>
+            </div>
+            <StockBoardLineReview
+              review={reviewOf(line.partId)}
+              label={labelOf(line)}
+              sheets={draft.sheets}
+              onSheets={(sheets) => onChange(line.partId, { sheets })}
+            />
+          </div>
+        ),
+      }}
+    />
   );
 }

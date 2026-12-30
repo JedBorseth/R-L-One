@@ -4,15 +4,18 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  InsufficientStock,
   InvalidState,
   IsoDate,
   NonNegative,
   NotFound,
+  Positive,
   PositiveInt,
   RowId,
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { BoardOveragePct } from "./Company.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import type { Permission } from "./Permissions.ts";
 import { WorksOrderStatus } from "./Production.ts";
@@ -358,6 +361,25 @@ export const DecideBoardSourcingInput = Schema.Struct({
 });
 export type DecideBoardSourcingInput = typeof DecideBoardSourcingInput.Type;
 
+/** The stock sheets to issue as a decision is processed: `IssueMaterialInput`'s own rules. */
+export const IssueDecidedBoardInput = Schema.Struct({
+  /** Sheets issued to the job. */
+  quantity: Positive,
+  /**
+   * The decision's `decidedAt` when the user opened it: refused if it was decided again since, on
+   * other sheets than the ones they saw.
+   */
+  wasDecidedAt: Schema.NullOr(Schema.Date),
+  /**
+   * The PO lot they come from, as on the load tag (null = the PO unknown lot). Omit to take the
+   * job's held sheets, then free sheets oldest PO first.
+   */
+  fromPoRef: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** The extra sheets chosen, percent, kept on the job (`WorksOrder.boardOveragePct`). */
+  overagePct: Schema.optionalKey(BoardOveragePct),
+});
+export type IssueDecidedBoardInput = typeof IssueDecidedBoardInput.Type;
+
 const Note = Schema.String.pipe(Schema.check(Schema.isMaxLength(1000)));
 
 export class BoardDecisionRpcs extends RpcGroup.make(
@@ -426,17 +448,30 @@ export class BoardDecisionRpcs extends RpcGroup.make(
    * would, and links it; refused when the job's board is already covered. Stock sheets mark
    * it processed: the job sheet then prints the stock sheet. When the decision says so, what the
    * job's other components are short of is ordered too, on the same PO when one supplier has both.
+   *
+   * With `issue`, a stock decision's sheets are also issued to the job, in the same save, so its
+   * docket prints what was issued: when they can't be (`InsufficientStock`), nothing is saved and
+   * the decision still waits. Refused for an order decision, whose sheets are not here yet, for a
+   * decision changed since the user saw it, and for a job that already has board issued. Whoever sends it may also issue board (`issueMaterial`).
    */
   Rpc.make("processBoardDecision", {
-    payload: { id: RowId },
+    payload: { id: RowId, issue: Schema.optionalKey(IssueDecidedBoardInput) },
     success: Schema.Struct({
       decision: BoardDecision,
       /** The first component's board PO; null for stock sheets. */
       purchaseOrder: Schema.NullOr(PurchaseOrder),
       /** Other POs raised for the job's other components. */
       otherOrders: Schema.Array(PurchaseOrder),
+      /** The stock sheets this issued to the job; 0 when it was not asked to. */
+      issuedSheets: Schema.Number,
     }),
-    error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
+    error: Schema.Union([
+      NotFound,
+      InvalidState,
+      UnknownReference,
+      ValidationFailed,
+      InsufficientStock,
+    ]),
   }),
   /** Withdraws an open decision (the job got its board another way, or is not wanted). */
   Rpc.make("cancelBoardDecision", {

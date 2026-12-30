@@ -18,42 +18,49 @@ board** needs `purchasing.decide`.
 
 ## What each line shows
 
+A table with a row per job, which sorts by a click on a heading. The arrow at the start of a row
+opens its details: the hints in full and the mill scores tick box, and on a laptop the price and
+due date, which a wide screen shows on the row. Columns that don't fit are named under the table,
+with **Show them**.
+
 - **Job** (linked), "Component 2" for an item's second blank, "Inner sleeve" for a laminated
   item's sleeve, **Top-up** when part of the
   board is already covered, the sales order, customer and item.
-- The quantity ("… off"), **Board needed by** and **Customer due**, the grade and **Sheet**
-  size (width × length, number up, ft²). **Board needed by** is the board required date typed on
+- The quantity, **Board needed by** and **Customer due**, the grade (**Board**), **Sheet size**
+  (width × length) and number **Up**. **Board needed by** is the board required date typed on
   the order, else the day of the job's first planned step not done yet, else an **estimate**: the
   board lead days (Setup → [Production calendar](../production/production-calendar.md), 3 to
   start with) of the plant's working days before the customer's due date. It is the PO's due
   date unless you change it, and Board decisions shows the same date for the same job.
-- **Needs N sheets** (and what is already on order, held or issued). The sheet is the item's
+- **Needs**, in sheets, and **Already covered**: what is on order, held or issued, and how many
+  that leaves short. The sheet is the item's
   **order sheet**: for an item that puts several press sheets on one order sheet, the order
   sheet's size, and quantity ÷ number up ÷ press sheets per order sheet. Its mill scores are
   left off when more than one press sheet sits across it
   ([Die-cut sheet sizes](../estimating/die-cut-sheet-sizes.md)).
-- **Free sheets of this size are in stock** (green): sheets of exactly the job's grade and size
+- **Hold N free** under **Check**: there are free sheets in stock of exactly the job's grade and size
   left over from another job. They come off **Sheets**, and raising the PO holds them for the job.
-  When they cover the job there is nothing to order and the line can't be ticked: click **Hold for
-  the job** (with `purchasing.edit`) and it leaves the list. Until then another job can take them.
+  When they cover the job there is nothing to order and the line can't be ticked: click **Hold
+  N free** (with `purchasing.edit`) and it leaves the list. Until then another job can take them.
   Stock sheets and trim are not counted here: use **Use stock board**.
 - Editable: **Supplier** (the item's supplier is marked "(item's supplier)", the grade's
   [preferred supplier](../estimating/board-grades.md) "(preferred supplier)"), **Sheets**,
   **$ / MSF** (blank = the supplier's band price) and **Due**. The MSF and value update as you type.
-- **With mill scores (…)**, ticked, when the sheet has the item's mill scores: untick it to
+- **With mill scores (…)**, in the row's details, ticked, when the sheet has the item's mill scores: untick it to
   order plain sheets ([with or without mill scores](order-board-with-or-without-mill-scores.md)).
-- **Hints**, never applied by themselves: under the supplier's board minimum, a few more sheets
+- **Hints**, never applied by themselves: **Check** names them in a word or two ("Price break",
+  "Cheaper supplier", "Under minimum", "Stock sheets fit") and the row's details give them in full: under the supplier's board minimum, a few more sheets
   reaching a cheaper price break, a cheaper supplier (**Switch**), a stock sheet on hand that
   works out cheaper, and the supplier's shipping tolerance. A hint with a quantity has an
   **Order N** button.
-- **Use stock board** (with `purchasing.decide`): cut the job from stock sheets instead of
+- **Use stock** at the end of the row (with `purchasing.decide`; on a laptop, just its boxes picture): cut the job from stock sheets instead of
   ordering it. See below.
 - If the job was sent for a [board decision](decide-where-board-comes-from.md), its status shows
-  with a link: wait for the decision rather than ordering here.
+  under **Check** with a link: wait for the decision rather than ordering here.
 
 ## Use stock board instead
 
-1. On the job's line click **Use stock board**.
+1. On the job's line click **Use stock**.
 2. Pick a sheet in the stock board picker. It lists every stock board with free sheets, of any
    grade, with filters for **Grade** (ECT), **Flute**, **Liner**, **Item's board only**,
    **Blank fits** and **Enough free stock**. Each sheet shows how many up, the **% used** (the

@@ -7,10 +7,12 @@ import {
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { CheckIcon, FlagIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, StatusBadge } from "@/components/app/page";
+import { type Column, DataTable } from "@/components/data-table";
+import { PurchaseOrderLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { FormAlert } from "@/components/stock/form-alert";
 import { formatTons } from "@/components/stock/roll-figures";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -27,7 +29,6 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { clearPurchaseFollowUpAtom, purchasingKey } from "@/rpc/purchasing";
 
 /**
@@ -70,7 +71,7 @@ export function FollowUpFlag({
 }
 
 /**
- * Follow-ups as a list: open ones with a button to clear each, cleared ones with who cleared
+ * Follow-ups, one row each: open ones with a button to clear each, cleared ones with who cleared
  * them and when. `showOrder` adds the PO and supplier (lists across orders).
  */
 export function FollowUpList({
@@ -87,69 +88,98 @@ export function FollowUpList({
   if (followUps.length === 0) {
     return <p className="text-muted-foreground px-5 py-4 text-sm">{empty}</p>;
   }
-  return (
-    <>
-      <ul className="divide-border/70 divide-y" aria-label="Supplier follow-ups">
-        {followUps.map((f) => {
-          const open = f.clearedAt === null;
-          return (
-            <li
-              key={f.id}
-              className={cn("flex items-start gap-3 px-5 py-3", !open && "opacity-70")}
-              data-follow-up={f.reason}
-            >
-              <div
-                className={cn(
-                  "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg",
-                  open ? "bg-warning-soft text-warning-ink" : "bg-success-soft text-success-ink",
-                )}
-              >
-                {open ? <FlagIcon className="size-4" /> : <CheckIcon className="size-4" />}
-              </div>
-              <div className="min-w-0 flex-1 space-y-0.5 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{followUpActionLabels[f.action]}</span>
-                  <StatusBadge tone={open ? "warning" : "neutral"}>
-                    {reasonLabels[f.reason]} {quantityText(f)}
-                  </StatusBadge>
-                </div>
-                <div className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">
-                  {showOrder && (
-                    <>
-                      <Link
-                        to="/purchasing/$poNo"
-                        params={{ poNo: String(f.poNo) }}
-                        className="hover:text-foreground underline-offset-4 hover:underline"
-                      >
-                        PO <Code>{f.poNo}</Code>
-                      </Link>
-                      <span>{f.supplierName}</span>
-                    </>
-                  )}
-                  <span>
-                    Line {f.lineNo} · {f.description || f.partNo || "—"}
-                  </span>
-                  {f.grnNo !== null && (
-                    <Link
-                      to="/goods-in/$grnNo"
-                      params={{ grnNo: String(f.grnNo) }}
-                      className="hover:text-foreground underline-offset-4 hover:underline"
-                    >
-                      GRN {f.grnNo}
-                    </Link>
-                  )}
-                  <span>Raised {formatDate(f.raisedAt)}</span>
-                </div>
-                {f.note && <div className="text-sm">{f.note}</div>}
-                {!open && (
-                  <div className="text-muted-foreground text-xs">
-                    Cleared by {f.clearedBy ?? "someone no longer on staff"} on{" "}
-                    {formatDate(f.clearedAt)}
-                    {f.clearNote ? ` · ${f.clearNote}` : ""}
-                  </div>
-                )}
-              </div>
-              {open && canClear && (
+  const columns: ReadonlyArray<Column<PurchaseFollowUp>> = [
+    {
+      header: "To do",
+      cell: (f) => <span className="font-medium">{followUpActionLabels[f.action]}</span>,
+      sort: (f) => followUpActionLabels[f.action],
+    },
+    {
+      header: "Reason",
+      cell: (f) => (
+        <StatusBadge tone={f.clearedAt === null ? "warning" : "neutral"}>
+          {reasonLabels[f.reason]}
+        </StatusBadge>
+      ),
+      sort: (f) => reasonLabels[f.reason],
+    },
+    { header: "Quantity", numeric: true, cell: quantityText },
+    ...(showOrder
+      ? [
+          {
+            header: "PO",
+            cell: (f: PurchaseFollowUp) => <PurchaseOrderLink poNo={f.poNo} />,
+            sort: (f: PurchaseFollowUp) => f.poNo,
+          },
+          {
+            header: "Supplier",
+            priority: 1 as const,
+            cell: (f: PurchaseFollowUp) => <OneLine text={f.supplierName} />,
+            sort: (f: PurchaseFollowUp) => f.supplierName,
+          },
+        ]
+      : []),
+    { header: "Line", priority: 1, numeric: true, cell: (f) => f.lineNo, sort: (f) => f.lineNo },
+    {
+      header: "Item",
+      priority: 1,
+      className: fillColumn,
+      cell: (f) => <OneLine fill text={f.description || f.partNo} />,
+      sort: (f) => f.description || f.partNo,
+    },
+    {
+      header: "GRN",
+      priority: 2,
+      cell: (f) =>
+        f.grnNo === null ? (
+          <OneLine />
+        ) : (
+          <Link
+            to="/goods-in/$grnNo"
+            params={{ grnNo: String(f.grnNo) }}
+            className="underline-offset-4 hover:underline"
+          >
+            <Code>{f.grnNo}</Code>
+          </Link>
+        ),
+      sort: (f) => f.grnNo,
+    },
+    {
+      header: "Raised",
+      priority: 2,
+      cell: (f) => formatDate(f.raisedAt),
+      sort: (f) => f.raisedAt.getTime(),
+    },
+    ...(followUps.some((f) => f.note)
+      ? [
+          {
+            header: "Note",
+            wrap: true,
+            cell: (f: PurchaseFollowUp) => f.note || <OneLine />,
+          },
+        ]
+      : []),
+    ...(followUps.some((f) => f.clearedAt !== null)
+      ? [
+          {
+            header: "Cleared",
+            wrap: true,
+            cell: (f: PurchaseFollowUp) =>
+              f.clearedAt === null
+                ? "—"
+                : `${f.clearedBy ?? "Someone no longer on staff"} on ${formatDate(f.clearedAt)}${
+                    f.clearNote ? ` · ${f.clearNote}` : ""
+                  }`,
+            sort: (f: PurchaseFollowUp) => f.clearedAt?.getTime(),
+          },
+        ]
+      : []),
+    ...(canClear && followUps.some((f) => f.clearedAt === null)
+      ? [
+          {
+            header: "",
+            cell: (f: PurchaseFollowUp) =>
+              f.clearedAt === null && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -158,11 +188,22 @@ export function FollowUpList({
                 >
                   Clear
                 </Button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+              ),
+          },
+        ]
+      : []),
+  ];
+  return (
+    <>
+      <div className="px-5 pb-4">
+        <DataTable
+          rows={followUps}
+          columns={columns}
+          rowKey={(f) => f.id}
+          label="Supplier follow-ups"
+          rowProps={(f) => (f.clearedAt === null ? {} : { className: "opacity-70" })}
+        />
+      </div>
       <Dialog open={clearing !== null} onOpenChange={(o) => !o && setClearing(null)}>
         <DialogContent className="sm:max-w-md">
           {clearing && <ClearFollowUpForm followUp={clearing} onDone={() => setClearing(null)} />}

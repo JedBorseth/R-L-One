@@ -251,11 +251,12 @@ test("board inventory and reports draw 100 rows, and the rest when they are need
   await page.goto(`/stock/board?job=true&q=${encodeURIComponent(`ZZ ${tag}`)}`);
   await expect(rows).toHaveCount(100, { timeout: 30_000 });
   await rows.first().getByRole("checkbox").click();
-  await expect(page.getByRole("list", { name: "Sizes to order" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Sizes to order" })).toBeVisible();
   await count.scrollIntoViewIfNeeded();
   await expect(count).toHaveText(`First 100 of ${LONG} rows`);
   await page.getByRole("button", { name: "Load more" }).click();
-  await expect(rows).toHaveCount(200);
+  // The ticked size has a row under Re-order as well.
+  await expect(rows.and(page.locator('[data-testid^="board-"]'))).toHaveCount(200);
 
   // A report prints whole.
   await page.goto(`/reports/material-stock?show=all&q=${encodeURIComponent(`ZZ ${tag}`)}`);

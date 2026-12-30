@@ -245,6 +245,11 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   under a `useDataTable`) or, when it totals, prints or sorts the rows itself, loads every page
   (`wholeListAtom`; take totals, prints and exports from `everyRow`, which waits for the last).
   `limit` on a `list*` query is for a few rows on purpose: a picker, "the latest five".
+- **What a row is too short for** (its history, a receipt's lines, hints with their buttons) goes in
+  the line a plain `DataTable` row opens to: `expand`. It never widens the table. Say on the row
+  itself, with a badge, when there is something in it to look at. A row with more fields than a
+  laptop has room for keeps the less used ones there below `useWideScreen()`'s width, since a
+  column that holds a field is never left out. `drawAll` is for a table that is filled in.
 - **Long tables draw as they are scrolled.** The plain `DataTable` (`components/data-table.tsx`) and `ReportTable` draw
   their first 100 rows and then more, and so can a hand-made table with `useGrowingRows` (`growing.tsx`). They draw
   every row before the page prints and when the user presses Ctrl+F. Work totals, exports and

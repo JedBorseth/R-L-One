@@ -24,7 +24,7 @@ adding and editing needs `purchasing.edit`.
    [email a PO](send-a-purchase-order.md); with nobody ticked it is the supplier's **PO email**.
    **Gets quote requests** does the same for
    [supplier quote requests](supplier-quote-requests.md).
-6. Save. Use the contact's menu (**Contact actions**) to edit or remove it.
+6. Save. Contacts are listed a row each; use the **⋯** menu at the end of a row to edit or remove one.
 
 ## Addresses
 

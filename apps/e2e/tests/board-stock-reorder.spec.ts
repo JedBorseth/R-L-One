@@ -102,17 +102,18 @@ test("re-orders a stock sheet with its usage, price breaks and the supplier's mi
 
   await row.getByRole("checkbox", { name: `Order ${label}` }).check();
   const size = page.getByTestId(`reorder-${partId}`);
+  const details = page.getByTestId(`reorder-${partId}-detail`);
   const sheets = size.getByLabel(`Sheets of ${label}`);
   await expect(sheets).toHaveValue("70");
   // 70 sheets of 26.833 ft² = 1.878 MSF, in the first of the mill's two price tiers.
   await expect(size.getByLabel(`MSF of ${label}`)).toHaveValue("1.878");
-  await expect(size.getByTestId("sheet-price")).toContainText("$100.00 / MSF");
-  const summary = size.getByLabel(`Summary of ${grade}`);
+  await expect(details.getByTestId("sheet-price")).toContainText("$100.00 / MSF");
+  const summary = details.getByLabel(`Summary of ${grade}`);
   await expect(summary).toContainText("Held for jobs");
   await expect(summary).toContainText("Weeks of cover");
   await expect(summary).toContainText("1 of 2 · $100.00 / MSF");
   await expect(summary).toContainText("Last ordered");
-  const notes = size.getByRole("list", { name: `Notes on ${label}` });
+  const notes = details.getByRole("list", { name: `Notes on ${label}` });
   await expect(notes).toContainText(
     "reaches the next price break: saves $10.00 / MSF ($18.78 on this order)",
   );

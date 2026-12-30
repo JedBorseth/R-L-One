@@ -533,46 +533,64 @@ function AllocateInvoicePage() {
                   }
                 >
                   {waiting.length > 0 && (
-                    <ul
-                      className="mb-3 divide-y rounded-lg border text-sm"
-                      aria-label="Charges on its purchase orders"
-                    >
-                      {waiting.map((c) => (
-                        <li key={c.id} className="flex items-center gap-3 px-3 py-2">
-                          <span className="min-w-0 flex-1 truncate">
-                            PO <PurchaseOrderLink poNo={c.poNo} /> · {c.description}
-                            {!c.received && (
-                              <span className="text-muted-foreground"> · nothing received yet</span>
-                            )}
-                          </span>
-                          <span className="tabular-nums">
-                            {formatMoneyIn(c.value, c.currencyCode)}
-                          </span>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            aria-label={`Bill ${c.description} on PO ${c.poNo}`}
-                            onClick={() =>
-                              setCharges((prev) => [
-                                ...prev,
-                                {
-                                  key: rowKey(),
-                                  type: "",
-                                  description: c.description,
-                                  value: c.value.toFixed(2),
-                                  nominal: c.nominal,
-                                  ...forPo(c.poNo),
-                                  poCharge: c,
-                                },
-                              ])
-                            }
-                          >
-                            <PlusIcon />
-                            On this invoice
-                          </Button>
-                        </li>
-                      ))}
-                    </ul>
+                    <div className="mb-3">
+                      <DataTable
+                        rows={waiting}
+                        rowKey={(c) => c.id}
+                        label="Charges on its purchase orders"
+                        columns={[
+                          {
+                            header: "PO",
+                            cell: (c) => <PurchaseOrderLink poNo={c.poNo} />,
+                            sort: (c) => c.poNo,
+                          },
+                          {
+                            header: "Charge",
+                            className: fillColumn,
+                            cell: (c) => <OneLine fill text={c.description} />,
+                            sort: (c) => c.description,
+                          },
+                          {
+                            header: "Goods",
+                            cell: (c) => (c.received ? "Received" : "Nothing received yet"),
+                            sort: (c) => (c.received ? 1 : 0),
+                          },
+                          {
+                            header: "Value",
+                            numeric: true,
+                            cell: (c) => formatMoneyIn(c.value, c.currencyCode),
+                            sort: (c) => c.value,
+                          },
+                          {
+                            header: "",
+                            cell: (c) => (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                aria-label={`Bill ${c.description} on PO ${c.poNo}`}
+                                onClick={() =>
+                                  setCharges((prev) => [
+                                    ...prev,
+                                    {
+                                      key: rowKey(),
+                                      type: "",
+                                      description: c.description,
+                                      value: c.value.toFixed(2),
+                                      nominal: c.nominal,
+                                      ...forPo(c.poNo),
+                                      poCharge: c,
+                                    },
+                                  ])
+                                }
+                              >
+                                <PlusIcon />
+                                On this invoice
+                              </Button>
+                            ),
+                          },
+                        ]}
+                      />
+                    </div>
                   )}
                   {charges.length === 0 ? (
                     <p className="text-muted-foreground text-sm">No charges.</p>

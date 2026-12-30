@@ -300,13 +300,14 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
 
   // 4. Board to order: the buyer raises the board PO, sends it, and the board comes in.
   await test.step("board", async () => {
+    // Wide enough for the grade, which a laptop may leave out to fit.
+    const laptop = page.viewportSize();
+    await page.setViewportSize({ width: 2200, height: 1000 });
     await page.goto("/board-to-order");
-    const card = page
-      .getByRole("list", { name: "Board to order" })
-      .getByRole("listitem")
-      .filter({ has: page.getByRole("checkbox", { name: `Order board for job ${woNo}` }) });
+    const card = page.getByTestId(`proposal-${woNo}`);
     await expect(card).toBeVisible({ timeout: 30_000 });
     await expect(card).toContainText(setup.grade);
+    if (laptop) await page.setViewportSize(laptop);
     await card.getByRole("checkbox", { name: `Order board for job ${woNo}` }).check();
     await page.getByRole("button", { name: "Raise board PO" }).click();
     const raised = page.getByRole("status").filter({ hasText: "Raised:" });

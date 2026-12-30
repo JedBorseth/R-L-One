@@ -6,8 +6,8 @@ import * as Schema from "effect/Schema";
 import { AlertCircleIcon, AlertTriangleIcon, PackageIcon, SettingsIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { StatusBadge } from "@/components/app/page";
-import { condensedTable } from "@/components/data-table/condensed";
+import { Code, StatusBadge } from "@/components/app/page";
+import { type Column, DataTable } from "@/components/data-table";
 import { Page, Section } from "@/components/page";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";
@@ -20,7 +20,6 @@ import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatInteger, formatMoneyIn, moneyUnit } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
-import { cn } from "@/lib/utils";
 import { raiseRollStockOrderAtom, rollStockKeys, rollStockToOrderAtom } from "@/rpc/roll-stock";
 
 /**
@@ -135,6 +134,83 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
     }
   };
 
+  const columns: ReadonlyArray<Column<RollOrderLine>> = [
+    { header: "Grade", cell: (l) => <Code>{l.grade}</Code>, sort: (l) => l.grade },
+    {
+      header: "Width",
+      numeric: true,
+      cell: (l) => formatRollWidth(l.widthIn),
+      sort: (l) => l.widthIn,
+    },
+    {
+      header: "On hand",
+      numeric: true,
+      priority: 1,
+      cell: (l) => tonsOfLbs(l.onHandLbs),
+      sort: (l) => l.onHandLbs,
+    },
+    {
+      header: "On order",
+      numeric: true,
+      priority: 1,
+      cell: (l) => (l.onOrderLbs > 0 ? tonsOfLbs(l.onOrderLbs) : "—"),
+      sort: (l) => l.onOrderLbs,
+    },
+    {
+      header: "Job demand",
+      numeric: true,
+      priority: 1,
+      cell: (l) => (l.demandLbs > 0 ? tonsOfLbs(l.demandLbs) : "—"),
+      sort: (l) => l.demandLbs,
+    },
+    {
+      header: "Min (rolls)",
+      numeric: true,
+      priority: 2,
+      cell: (l) => formatInteger(l.minRolls),
+      sort: (l) => l.minRolls,
+    },
+    {
+      header: "Short (rolls)",
+      numeric: true,
+      cell: (l) =>
+        l.shortRolls > 0 ? (
+          <span className="text-warning-ink font-medium">{l.shortRolls}</span>
+        ) : (
+          "—"
+        ),
+      sort: (l) => l.shortRolls,
+    },
+    {
+      header: "To fill the truck",
+      numeric: true,
+      priority: 2,
+      cell: (l) => (l.topUpRolls > 0 && edits[lineKey(l)] === undefined ? l.topUpRolls : "—"),
+      sort: (l) => l.topUpRolls,
+    },
+    {
+      header: "Rolls to order",
+      numeric: true,
+      cell: (l) => (
+        <Input
+          aria-label={`Rolls of ${l.grade} ${formatRollWidth(l.widthIn)}`}
+          className="ml-auto h-8 w-20 text-right"
+          inputMode="numeric"
+          disabled={!canRaise}
+          value={edits[lineKey(l)] ?? String(l.rolls)}
+          onChange={(e) => setEdits((prev) => ({ ...prev, [lineKey(l)]: e.target.value }))}
+        />
+      ),
+    },
+    {
+      header: "Weight",
+      numeric: true,
+      cell: (l) => {
+        const n = rollsOf(l);
+        return Number.isFinite(n) ? tonsOfLbs(n * l.rollLbs) : "—";
+      },
+    },
+  ];
   const warnings = [
     ...(underTruck ? ["Short of a full truck."] : []),
     ...(overRolls ? ["More rolls than the truck takes."] : []),
@@ -163,84 +239,19 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
         </p>
       ) : (
         <div className="grid gap-4">
-          <div className="overflow-x-auto">
-            <table
-              className={cn("w-full text-sm", condensedTable)}
-              aria-label={`Rolls to order from ${proposal.supplierName}`}
-            >
-              <thead className="text-muted-foreground border-b text-xs">
-                <tr>
-                  <th className="py-2 pr-3 text-left font-medium">Grade</th>
-                  <th className="py-2 pr-3 text-right font-medium">Width</th>
-                  <th className="py-2 pr-3 text-right font-medium">On hand</th>
-                  <th className="py-2 pr-3 text-right font-medium">On order</th>
-                  <th className="py-2 pr-3 text-right font-medium">Job demand</th>
-                  <th className="py-2 pr-3 text-right font-medium">Min (rolls)</th>
-                  <th className="py-2 pr-3 text-right font-medium">Short (rolls)</th>
-                  <th className="py-2 pr-3 text-right font-medium">To fill the truck</th>
-                  <th className="py-2 pr-3 text-right font-medium">Rolls to order</th>
-                  <th className="py-2 text-right font-medium">Weight</th>
-                </tr>
-              </thead>
-              <tbody className="tabular">
-                {proposal.lines.map((l, i) => (
-                  <tr key={lineKey(l)} className="border-b last:border-0">
-                    <td className="py-1.5 pr-3 font-mono">{l.grade}</td>
-                    <td className="py-1.5 pr-3 text-right">{formatRollWidth(l.widthIn)}</td>
-                    <td className="py-1.5 pr-3 text-right">{tonsOfLbs(l.onHandLbs)}</td>
-                    <td className="py-1.5 pr-3 text-right">
-                      {l.onOrderLbs > 0 ? tonsOfLbs(l.onOrderLbs) : "—"}
-                    </td>
-                    <td className="py-1.5 pr-3 text-right">
-                      {l.demandLbs > 0 ? tonsOfLbs(l.demandLbs) : "—"}
-                    </td>
-                    <td className="py-1.5 pr-3 text-right">{formatInteger(l.minRolls)}</td>
-                    <td className="py-1.5 pr-3 text-right">
-                      {l.shortRolls > 0 ? (
-                        <span className="text-warning-ink font-medium">{l.shortRolls}</span>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="text-muted-foreground py-1.5 pr-3 text-right">
-                      {l.topUpRolls > 0 && edits[lineKey(l)] === undefined ? l.topUpRolls : "—"}
-                    </td>
-                    <td className="py-1.5 pr-3 text-right">
-                      <Input
-                        aria-label={`Rolls of ${l.grade} ${formatRollWidth(l.widthIn)}`}
-                        className="ml-auto h-8 w-20 text-right"
-                        inputMode="numeric"
-                        disabled={!canRaise}
-                        value={edits[lineKey(l)] ?? String(l.rolls)}
-                        onChange={(e) =>
-                          setEdits((prev) => ({ ...prev, [lineKey(l)]: e.target.value }))
-                        }
-                      />
-                    </td>
-                    <td className="py-1.5 text-right">
-                      {Number.isFinite(rolls[i]) ? tonsOfLbs(rolls[i]! * l.rollLbs) : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="font-medium">
-                  <td className="pt-2" colSpan={8}>
-                    Truck
-                  </td>
-                  <td
-                    className="pt-2 pr-3 text-right"
-                    data-testid={`truck-rolls-${proposal.supplierCode}`}
-                  >
-                    {valid ? `${formatInteger(totalRolls)} rolls` : "—"}
-                  </td>
-                  <td className="pt-2 text-right">
-                    {valid ? `${tonsOfLbs(totalLbs)} (${formatInteger(totalLbs)} lb)` : "—"}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+          <DataTable
+            rows={proposal.lines}
+            columns={columns}
+            rowKey={lineKey}
+            label={`Rolls to order from ${proposal.supplierName}`}
+          />
+          <p className="flex flex-wrap items-baseline justify-end gap-x-2 text-sm font-medium tabular">
+            <span>Truck:</span>
+            <span data-testid={`truck-rolls-${proposal.supplierCode}`}>
+              {valid ? `${formatInteger(totalRolls)} rolls` : "—"}
+            </span>
+            <span>{valid ? `${tonsOfLbs(totalLbs)} (${formatInteger(totalLbs)} lb)` : "—"}</span>
+          </p>
           {warnings.length > 0 && (
             <ul className="text-warning-ink grid gap-1 text-sm">
               {warnings.map((w) => (

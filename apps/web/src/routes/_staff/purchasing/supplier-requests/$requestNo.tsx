@@ -27,11 +27,13 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
+import { DataTable } from "@/components/data-table";
 import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { signOff } from "@/components/email/sign-off";
 import { HistoryButton } from "@/components/history/history-sheet";
+import { fillColumn, OneLine } from "@/components/one-line";
 import {
   AddressBlock,
   DocumentSkeleton,
@@ -417,22 +419,33 @@ function QuoteFiles({
   };
   return (
     <Panel title="Files on the quote" description="Add the ones the supplier needs.">
-      <ul aria-label="Files on the quote" className="divide-y rounded-lg border">
-        {left.map((f) => (
-          <li key={f.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
-            <span className="min-w-0 flex-1 truncate">{fileName(f)}</span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy !== null}
-              aria-label={`Add ${f.fileName} to the request`}
-              onClick={() => void add(f)}
-            >
-              {busy === f.id ? "Adding…" : "Add"}
-            </Button>
-          </li>
-        ))}
-      </ul>
+      <DataTable
+        rows={left}
+        rowKey={(f) => f.id}
+        label="Files on the quote"
+        columns={[
+          {
+            header: "File",
+            className: fillColumn,
+            cell: (f) => <OneLine fill text={fileName(f)} />,
+            sort: (f) => fileName(f),
+          },
+          {
+            header: "",
+            cell: (f) => (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy !== null}
+                aria-label={`Add ${f.fileName} to the request`}
+                onClick={() => void add(f)}
+              >
+                {busy === f.id ? "Adding…" : "Add"}
+              </Button>
+            ),
+          },
+        ]}
+      />
     </Panel>
   );
 }
