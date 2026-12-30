@@ -8,7 +8,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, CheckIcon, CopyIcon, PlusIcon, SendIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { acknowledgementText } from "@/components/orders/acknowledgement-wording";
+import { EmailAcknowledgementButton } from "@/components/orders/email-acknowledgement";
 import {
   acknowledgementsTitle,
   makeAcknowledgementPdf,
@@ -26,8 +28,8 @@ import {
 
 /**
  * The order acknowledgement for a sales order as the customer's PDF, made in the browser, to
- * print or download, or as text to copy into an email, with "Mark sent" to record when it went
- * to the customer. Staff without `prices.view` get it without prices.
+ * email from orders@ (which marks it sent), print or download, or as text to copy into an email of
+ * one's own, with "Mark sent" to record when it went to the customer. Staff without `prices.view` get it without prices.
  */
 export const Route = createFileRoute("/_staff/orders/$orderNo_/acknowledgement")({
   component: AcknowledgementPage,
@@ -107,6 +109,7 @@ function AcknowledgementLoaded({
 }) {
   const acks = useMemo(() => [ack], [ack]);
   const pdf = usePdf(acks, makeAcknowledgementPdf);
+  const emails = useDocumentEmails("acknowledgement", ack.orderNo);
   return (
     <PdfView
       pdf={pdf}
@@ -116,6 +119,7 @@ function AcknowledgementLoaded({
       back={back}
       actions={
         <>
+          <EmailAcknowledgementButton ack={ack} pdf={pdf} />
           <CopyTextButton ack={ack} />
           <MarkSentButton ack={ack} />
         </>
@@ -124,13 +128,13 @@ function AcknowledgementLoaded({
       <p className="text-muted-foreground text-sm" aria-live="polite">
         {ack.ackSentAt
           ? `Sent ${dateTime(ack.ackSentAt)}${ack.ackSentBy ? ` by ${ack.ackSentBy}` : ""}.`
-          : "Not sent yet. Print it, download it or copy the text into an email, then mark it sent."}
-        {ack.changedSinceSent &&
-          " The order has changed since: send the customer this one and mark it sent again."}
+          : "Not sent yet. Email it from here, or send it yourself (print, download or copy the text) and mark it sent."}
+        {ack.changedSinceSent && " The order has changed since: send the customer this one."}
         {!ack.customerPo && " The customer's PO is missing: it asks them for it."}
       </p>
       {ack.ackSentAt && !ack.changedSinceSent && <AfterSent orderNo={ack.orderNo} />}
       <SendWithIt ack={ack} />
+      {emails.length > 0 && <EmailLog emails={emails} />}
     </PdfView>
   );
 }

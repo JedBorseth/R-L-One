@@ -237,6 +237,8 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   expect(letter).toContain("DRAFT: NOT APPROVED YET");
   // The 500 break: its price before and after.
   expect(letter).toMatch(/ 500 2\.00\d* (each|lot) 2\.24\d* (each|lot)/);
+  // A draft's prices can still change, so its letters can't be emailed.
+  await expect(page.getByRole("button", { name: "Email letter" })).toHaveCount(0);
   await page.getByRole("link", { name: "Price increase", exact: true }).click();
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 
@@ -247,6 +249,18 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   await apply.getByRole("button", { name: "Approve increase" }).click();
   await expect(apply).toBeHidden();
   await expect(page.getByText(/Price increase approved; it takes effect/)).toBeVisible();
+
+  await page.goto(`${url}/letters`);
+  await page.getByRole("button", { name: "Email letter" }).click({ timeout: 30_000 });
+  const email = page.getByRole("dialog", { name: `Email ${customer.name}` });
+  await expect(email.getByRole("textbox", { name: "Subject" })).toHaveValue(
+    /^Price adjustment effective /,
+  );
+  await email.getByRole("textbox", { name: "To", exact: true }).fill("zz.letters@example.com");
+  await expect(email.locator("iframe")).toBeVisible({ timeout: 30_000 });
+  await email.getByRole("button", { name: "Send email" }).click();
+  await expect(email.getByRole("alert")).toContainText("Not sent: email isn't set up here");
+  await email.getByRole("button", { name: "Cancel" }).click();
 
   // The spec's break prices went up 12%.
   await page.goto(`/specs/${customer.specNo}`);

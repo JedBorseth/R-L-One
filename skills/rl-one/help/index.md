@@ -65,7 +65,7 @@ README: what the area is for, its screens and its words.
 - [A customer's record](sales/customer-record.md): One account on one page: bill-to and default ship-to, standing instructions, its orders, invoices, quotes (print several together), items, prices, contacts, contact log, delivery addresses, CRM tasks, files and details.
 - [A sales order](sales/sales-order-record.md): One order's lines and what has shipped, its line changes, call-offs, shipments, invoices, charges, details and status link, and what you can do to each line.
 - [Add a customer or prospect](sales/add-a-customer.md): Open a new trading account or prospect with its code, name, rep, buyer, tax code, currency, billing address and where its goods ship.
-- [Add and edit contacts](sales/customer-contacts.md): Keep the buyers, accounts and goods-in people at a customer, and leave someone out of mailshots.
+- [Add and edit contacts](sales/customer-contacts.md): Keep the buyers, accounts and goods-in people at a customer, mark who gets which emails, and leave someone out of mailshots.
 - [Add lines to an open order](sales/add-lines-to-an-order.md): Put more items on an order already entered, priced and saved the same way as a new order.
 - [Add, edit, complete or delete a CRM task](sales/manage-a-crm-task.md): Raise a follow-up on an account or item, change it, close it with an outcome and the next step, or delete one raised by mistake.
 - [Amend an order line](sales/amend-an-order-line.md): Change an open line's quantity, due date or price, and choose whether its job and price follow.
@@ -93,8 +93,8 @@ README: what the area is for, its screens and its words.
 - [Order schedule](sales/order-lines.md): Every line of every order, filtered by customer, status, due date and order date: what is outstanding and when it is due.
 - [Orders in US dollars](sales/orders-in-us-dollars.md): How a customer on US dollars is ordered and invoiced in US dollars, at the US$ selling divisor fixed on each order, and how totals treat them.
 - [Orders paid for before they ship](sales/orders-paid-before-shipping.md): Set how many of a customer's orders are prepaid, record the payment on the order, and let it ship.
+- [Price increase letters](sales/price-increase-letters.md): Email, print, download as PDF, or copy the letter telling each customer their prices before and after a customer price increase.
 - [Price increases](sales/price-increases.md): The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, open orders to raise, orders at the new prices and letters.
-- [Print price increase letters](sales/price-increase-letters.md): Print, download as PDF, or copy into an email, the letter telling each customer their prices before and after a customer price increase.
 - [Put an account on stop, or lift it](sales/put-an-account-on-stop.md): Set a customer's credit status (Clear, Refer, Over limit, Pro forma, New / closed, On stop) and what each one does to orders and shipments.
 - [Quote requests](sales/quote-requests.md): Record what somebody asked us to price, who is to price it and by when, work through the queue, and start the quote from it.
 - [Record a supplier increase](sales/record-a-supplier-increase.md): Raise a board supplier's price book by a %, or record an increase its list already includes, so quotes cost at the new board prices.
@@ -103,7 +103,7 @@ README: what the area is for, its screens and its words.
 - [Sales orders](sales/sales-orders.md): The order book: every customer order, what it is worth, what is left to ship, where production has got to, a rep's own orders and what is due this week, and which acknowledgements still need sending.
 - [Schedule call-offs](sales/call-offs.md): Split an order line into planned delivery instalments, each with a date, quantity and the customer's call-off reference, and shipped and invoiced on its own.
 - [Send a customer an order-status link](sales/order-status-links.md): Give a customer a web link, with no sign-in, showing one order's or all their open orders' progress, shipments and ETAs, and optionally let them send requests.
-- [Send an order acknowledgement](sales/order-acknowledgement.md): Print or download an order's acknowledgement PDF, or copy it into an email, mark it sent, and print a batch of them for a range of orders.
+- [Send an order acknowledgement](sales/order-acknowledgement.md): Email an order's acknowledgement to the customer, or print, download or copy it and mark it sent, and print a batch of them for a range of orders.
 - [Set prices for a delivery address](sales/deliver-to-prices.md): Give one of a customer's delivery addresses its own price list for a part, and approve its prices against cost.
 
 ## Quoting and items
@@ -244,7 +244,7 @@ README: what the area is for, its screens and its words.
 - [Order dies and plates (Tooling to order and tooling POs)](purchasing-stock/tooling-to-order.md): Create a tooling PO from a row (or several ticked rows) for the new dies and print plates won quotes need, with the supplier on file; attach the CAD or artwork while ordering, mark its revision and approve it; send the PO with the current, approved revision; check the die or plates against it when they arrive; and compare cost with the customer's charge.
 - [PO order book](purchasing-stock/po-order-book.md): Every purchase order line in one filterable list, with supplier acknowledgements, expected values and invoices.
 - [Print board orders](purchasing-stock/print-board-orders.md): See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one or a whole tab in one run.
-- [Print or send a purchase order](purchasing-stock/send-a-purchase-order.md): Print a PO or download its PDF for the supplier, and record that it was sent and how.
+- [Print or send a purchase order](purchasing-stock/send-a-purchase-order.md): Email a PO to the supplier with its files, or print or download it, and record that it was sent and how.
 - [Purchase orders](purchasing-stock/purchase-orders.md): The purchase order list: what is open, due and overdue, value on order, and where new POs start.
 - [Purchasing reports](purchasing-stock/purchasing-reports.md): Outstanding POs, POs by supplier, unallocated purchase receipts, supplier price differences, landed costs (freight, duty, tariffs) and supplier returns, to filter, print and download.
 - [Raise a purchase order](purchasing-stock/raise-a-purchase-order.md): Raise a PO for sundries, bought-in stocked products or stock board sheets, then add its lines.
@@ -294,7 +294,7 @@ README: what the area is for, its screens and its words.
 - [Create a manual invoice](despatch-finance/raise-a-manual-invoice.md): Invoice something no shipment bills, such as tooling or a one-off charge, from free-text lines, charge items or a customer's parts.
 - [Credit a customer return](despatch-finance/credit-a-return.md): Raise a credit note from a return at the invoiced price, or link one already raised by hand.
 - [Customer pallets](despatch-finance/customer-pallets.md): Empty pallets drivers collected that accounts still has to credit, and each customer's pallets billed, collected and credited.
-- [Customer pickups](despatch-finance/customer-pickup.md): Mark a pickup BOL ready, tell the customer with a message to copy, and have them sign on screen when they collect.
+- [Customer pickups](despatch-finance/customer-pickup.md): Mark a pickup BOL ready, email the customer or copy a message to them, and have them sign on screen when they collect.
 - [Customer returns](despatch-finance/customer-returns.md): The list of goods customers sent back against a BOL, restocked or scrapped, and whether they are credited yet.
 - [Deliveries with a problem](despatch-finance/deliveries-with-a-problem.md): Find deliveries that were short, damaged or refused, and deal with each: a return, a credit note, or a reason why neither is needed.
 - [Delivery board](despatch-finance/delivery-board.md): Plan deliveries by dragging cards between Unscheduled, Hold, Customer pick-up / courier and a lane per weekday with its trips; add trips and courier trips to a day; drag cards up and down to put a lane or trip in order; show only what is ready to deliver; see the week by trip on the Trips tab; tag cards, set appointment times, print BOLs and keep coloured notes anywhere among the cards, trips included; send a trip to Google Maps; add quick pick-ups, drop-offs and PO pickups as stops.

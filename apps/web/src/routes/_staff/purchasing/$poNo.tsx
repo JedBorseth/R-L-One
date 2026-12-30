@@ -36,10 +36,12 @@ import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
+import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { CustomerLink, JobLink, OrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
 import { AddressBlock } from "@/components/print/print-page";
+import { EmailPosButton } from "@/components/purchasing/email-po";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
 import { millScoresText } from "@/components/purchasing/mill-scores";
@@ -282,6 +284,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
                 </Link>
               </Button>
             )}
+            <EmailPosButton orders={[order]} />
             {canMarkSent && (
               <Button variant="outline" onClick={() => setMarkingSent(true)}>
                 <MailCheckIcon />
@@ -641,8 +644,19 @@ function DetailsPanel({ order }: { readonly order: PurchaseOrder }) {
             ))}
           </ul>
         )}
+        <UnsentEmails poNo={order.poNo} />
       </div>
     </Panel>
+  );
+}
+
+/** Emails of the PO that didn't go out, and why; one that did is among the sends. */
+function UnsentEmails({ poNo }: { readonly poNo: number }) {
+  const unsent = useDocumentEmails("purchase_order", poNo).filter((e) => e.outcome !== "sent");
+  return unsent.length === 0 ? null : (
+    <div className="mt-2">
+      <EmailLog emails={unsent} />
+    </div>
   );
 }
 

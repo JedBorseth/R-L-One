@@ -8,6 +8,7 @@ import type {
 import { Code } from "@/components/app/page";
 import { DataTableColumnHeader } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { Checkbox } from "@/components/ui/checkbox";
 import { formatDate, formatInteger, todayIso } from "@/lib/format";
 import { FollowUpFlag } from "./follow-ups";
 import {
@@ -202,6 +203,47 @@ const baseColumns = columnHelper.columns([
 /** Purchase order list columns; the value column only for staff who can see costs. */
 export const poColumns = (showCosts: boolean) =>
   showCosts ? baseColumns : baseColumns.filter((c) => c.id !== "totalValue");
+
+/** The ticks of a PO list whose orders are emailed together; a cancelled one can't be. */
+export const pickColumn = (
+  picked: ReadonlySet<number>,
+  pick: (poNos: ReadonlyArray<number>, on: boolean) => void,
+) =>
+  columnHelper.display({
+    id: "select",
+    header: ({ table }) => {
+      const rows = table.getRowModel().rows.map((r) => r.original);
+      const nos = rows.filter(canPick).map((r) => r.poNo);
+      const on = nos.filter((no) => picked.has(no)).length;
+      return (
+        <Checkbox
+          aria-label="Select all purchase orders listed"
+          disabled={nos.length === 0}
+          checked={on > 0 && on === nos.length ? true : on > 0 ? "indeterminate" : false}
+          onCheckedChange={(value) => pick(nos, value === true)}
+          className="translate-y-0.5"
+        />
+      );
+    },
+    cell: ({ row: { original } }) => (
+      // The cell swallows clicks so ticking a box never opens the PO.
+      // biome-ignore lint/a11y/noStaticElementInteractions: wrapper only stops propagation.
+      // biome-ignore lint/a11y/useKeyWithClickEvents: the checkbox inside handles the keyboard.
+      <span onClick={(e) => e.stopPropagation()} className="inline-flex">
+        <Checkbox
+          aria-label={`Select PO ${original.poNo}`}
+          disabled={!canPick(original)}
+          checked={picked.has(original.poNo)}
+          onCheckedChange={(value) => pick([original.poNo], value === true)}
+          className="translate-y-0.5"
+        />
+      </span>
+    ),
+    enableSorting: false,
+    enableHiding: false,
+    meta: { cellClassName: "w-10 pr-0" },
+  });
+const canPick = (row: PoRow) => row.status !== "cancelled";
 
 /** Sent and when, printed and when, or not sent (amber while the PO is still open). */
 function SentCell({ row }: { readonly row: PoRow }) {

@@ -170,6 +170,10 @@ export class SupplierContact extends Schema.Class<SupplierContact>("SupplierCont
   isMain: Schema.Boolean,
   /** Told when we pay them: remittance advice goes to this contact. */
   isRemittance: Schema.Boolean,
+  /** Marked to be emailed purchase orders; with nobody marked they go to `Supplier.poEmail`. */
+  getsPurchaseOrders: Schema.Boolean,
+  /** Marked to be emailed quote requests; with nobody marked they go there too. */
+  getsQuoteRequests: Schema.Boolean,
   notes: Schema.String,
   createdAt: Schema.Date,
 }) {}
@@ -186,6 +190,8 @@ const SupplierContactFields = {
   /** Marking a contact main clears the mark from the supplier's other contacts. */
   isMain: Schema.optionalKey(Schema.Boolean),
   isRemittance: Schema.optionalKey(Schema.Boolean),
+  getsPurchaseOrders: Schema.optionalKey(Schema.Boolean),
+  getsQuoteRequests: Schema.optionalKey(Schema.Boolean),
   notes: Schema.optionalKey(Schema.String),
 };
 

@@ -12,6 +12,7 @@ import { staticResourceName } from "../../../infra/names.ts";
 import { attachmentRoutes, isAttachmentRoute } from "./attachments/routes.ts";
 import { FileStorage } from "./files/FileStorage.ts";
 import { RpcHandlers } from "./handlers.ts";
+import { EmailLinks, emailedFileRoute, isEmailedFileRoute } from "./mail/EmailLinks.ts";
 import { Mailer, mailerFromConfig } from "./mail/Mailer.ts";
 import { alertImageRoutes, isAlertImageRoute } from "./notifications/alertImageRoutes.ts";
 import { StaffAlerts } from "./notifications/StaffAlerts.ts";
@@ -60,7 +61,8 @@ const DUE_PRICES_CRON = "10 8,13 * * *";
  * Postgres through Hyperdrive with `@effect/sql-pg` and keeping file content
  * in an R2 bucket. It has no public URL; the web app reaches it over a private
  * service binding. Besides RPC it streams file content (`/files/…`,
- * `attachments/routes.ts`), sends the pictures of alerts (`notifications/alertImageRoutes.ts`) and answers Intuit's QuickBooks callback
+ * `attachments/routes.ts`), sends the pictures of alerts (`notifications/alertImageRoutes.ts`), opens the
+ * files emails link to (`mail/EmailLinks.ts`) and answers Intuit's QuickBooks callback
  * (`quickbooks/routes.ts`). Cron Triggers fetch the Bank of Canada's USD/CAD rate each day
  * (`FX_REFRESH_CRON`), put in prices on their day (`DUE_PRICES_CRON`), renew the QuickBooks connection (`QUICKBOOKS_KEEP_ALIVE_CRON`) and
  * remind staff of their follow-ups and waiting approvals each working morning (`MORNING_REMINDERS_CRON`). Email
@@ -108,6 +110,7 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
         ApprovalNotices.layer,
         // For the pictures of alerts, which the file routes send.
         StaffAlerts.layer,
+        EmailLinks.layer,
         Layer.succeed(QuickBooksApp, quickBooksApp),
         Layer.succeed(Mailer, mailer),
       ).pipe(Layer.provide(SqlLive)),
@@ -192,6 +195,7 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
         const url = new URL(request.url, "http://backend");
         if (isAttachmentRoute(url)) return yield* attachmentRoutes(request, url);
         if (isAlertImageRoute(url)) return yield* alertImageRoutes(request, url);
+        if (isEmailedFileRoute(url)) return yield* emailedFileRoute(request, url);
         if (isQuickBooksRoute(url)) return yield* quickBooksRoutes(request, url);
         // A call that fails unexpectedly answers only for itself: by default one defect
         // would end every other call in the same request, and the browser's in-flight calls.

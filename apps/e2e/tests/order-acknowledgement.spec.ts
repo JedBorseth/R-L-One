@@ -100,6 +100,22 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
   // Print prints the PDF once the viewer has it.
   await expect(page.getByTitle("Order acknowledgement PDF")).toBeVisible();
 
+  // An email that doesn't go out (the browser tests have no mail keys) leaves it to be sent.
+  await page.getByRole("button", { name: "Email it" }).click();
+  const email = page.getByRole("dialog", { name: `Email acknowledgement ${orderNo}` });
+  await expect(email.getByRole("textbox", { name: "Subject" })).toHaveValue(
+    `Order acknowledgement ${orderNo}, PO PO-${code}`,
+  );
+  await expect(email.getByTitle(`Preview of acknowledgement ${orderNo}`)).toBeVisible();
+  await email.getByRole("textbox", { name: "To", exact: true }).fill("zz.buyer@example.com");
+  await email.getByRole("button", { name: "Send email" }).click();
+  await expect(email.getByRole("alert")).toContainText("Not sent: email isn't set up here");
+  await email.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("list", { name: "Emails" })).toContainText(
+    "Email not sent: zz.buyer@example.com",
+  );
+  await expect(page.getByText(/^Not sent yet\./)).toBeVisible();
+
   await page.getByRole("button", { name: "Mark sent", exact: true }).click();
   await expect(page.getByText(`Acknowledgement for order ${orderNo} marked sent`)).toBeVisible();
   await expect(page.getByText(/^Sent .+ by /)).toBeVisible();

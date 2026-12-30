@@ -54,17 +54,33 @@ lines show the income account each is charged to, when they have one.
 
 - **Print a range**: [print invoices](print-invoices.md) by number, date or customer.
 - **New manual invoice**: [create one](raise-a-manual-invoice.md). Needs `invoicing.edit`.
-- Tick rows for the batch bar: **Issue**, **Mark posted** and **Print**
-  ([issue and post](issue-and-post-invoices.md)). The bar shows the total picked, credit notes
+- Tick rows for the batch bar: **Issue**, **Mark posted**, **Email** and **Print**
+  ([issue and post](issue-and-post-invoices.md)). A posted one can be ticked to email or print it
+  again. The bar shows the total picked, credit notes
   taken off, one total for each currency ("$600.00 + $150.00 USD").
+
+## Email several invoices
+
+Needs `invoicing.edit`, `prices.view` and `contacts.view`.
+
+1. Tick the invoices and credit notes. Only issued and posted ones can go; the count on **Email**
+   says how many.
+2. Click **Email**. RL One makes one email for each customer, with all of theirs in one PDF, and
+   shows them one after another ("Email 1 of 3").
+3. For each, check **To**, the message and the PDF. Untick a document to leave it out. **With
+   signed BOLs** puts each signed BOL after its invoice; for a customer who requires them it is
+   always on, and an invoice still waiting for its signed BOL is left out and named.
+4. Click **Send email**, or **Skip** to go on without sending. **Stop here** ends the run.
+
+Nothing goes that you haven't seen and sent. Each invoice's page lists the email.
 
 ## Good to know
 
 - Shipment invoices are raised by the BOL; nothing here makes one.
 - Totals on this page are in C$: a US$ invoice is counted at the rate of the order it bills
   ([Orders in US dollars](../sales/orders-in-us-dollars.md)).
-- RL One never sends an invoice to the customer: accounts print and send them, then post them
-  to QuickBooks. An envelope beside the customer means it wants its invoices by email, not that
+- RL One never sends an invoice by itself: accounts email or print them, then post them to
+  QuickBooks. An envelope beside the customer means it wants its invoices by email, not that
   one was sent.
 
 ## Coming from the old system

@@ -49,6 +49,10 @@ const ContactForm = Schema.Struct({
   ),
   notes: Schema.String,
   excludeFromMailshots: Schema.Boolean,
+  getsInvoices: Schema.Boolean,
+  getsPriceLetters: Schema.Boolean,
+  getsAcknowledgements: Schema.Boolean,
+  getsPickupNotices: Schema.Boolean,
 });
 type ContactForm = typeof ContactForm.Type;
 
@@ -223,13 +227,31 @@ function ContactFields({
     email: contact?.email ?? "",
     notes: contact?.notes ?? "",
     excludeFromMailshots: contact?.excludeFromMailshots ?? false,
+    getsInvoices: contact?.getsInvoices ?? false,
+    getsPriceLetters: contact?.getsPriceLetters ?? false,
+    getsAcknowledgements: contact?.getsAcknowledgements ?? false,
+    getsPickupNotices: contact?.getsPickupNotices ?? false,
   }));
   const form = useAppForm({
     defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(ContactForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
-      const { excludeFromMailshots, ...text } = value;
+      const {
+        excludeFromMailshots,
+        getsInvoices,
+        getsAcknowledgements,
+        getsPickupNotices,
+        getsPriceLetters,
+        ...text
+      } = value;
+      const ticks = {
+        excludeFromMailshots,
+        getsInvoices,
+        getsAcknowledgements,
+        getsPickupNotices,
+        getsPriceLetters,
+      };
       const trimmed = Object.fromEntries(
         Object.entries(text).map(([k, v]) => [k, v.trim()] as const),
       );
@@ -239,7 +261,7 @@ function ContactFields({
             payload: decodeUpdate({
               id: contact.id,
               ...Object.fromEntries(
-                Object.entries({ ...trimmed, excludeFromMailshots }).filter(
+                Object.entries({ ...trimmed, ...ticks }).filter(
                   ([key, v]) => v !== defaultValues[key as keyof ContactForm],
                 ),
               ),
@@ -249,7 +271,7 @@ function ContactFields({
         : await createContact({
             payload: decodeCreate({
               ...Object.fromEntries(Object.entries(trimmed).filter(([, v]) => v !== "")),
-              ...(excludeFromMailshots ? { excludeFromMailshots } : {}),
+              ...Object.fromEntries(Object.entries(ticks).filter(([, ticked]) => ticked)),
               customerCode,
             }),
             reactivityKeys,
@@ -305,6 +327,21 @@ function ContactFields({
         <form.AppField name="notes">
           {(f) => <f.TextareaField label="Notes" rows={2} className="sm:col-span-2" />}
         </form.AppField>
+        <fieldset className="grid gap-2 sm:col-span-2">
+          <legend className="mb-2 text-sm font-medium">Emails to offer this contact for</legend>
+          <form.AppField name="getsInvoices">
+            {(f) => <f.CheckboxField label="Invoices and credit notes" />}
+          </form.AppField>
+          <form.AppField name="getsAcknowledgements">
+            {(f) => <f.CheckboxField label="Order acknowledgements" />}
+          </form.AppField>
+          <form.AppField name="getsPickupNotices">
+            {(f) => <f.CheckboxField label="Ready for pickup" />}
+          </form.AppField>
+          <form.AppField name="getsPriceLetters">
+            {(f) => <f.CheckboxField label="Price increase letters" />}
+          </form.AppField>
+        </fieldset>
         <form.AppField name="excludeFromMailshots">
           {(f) => <f.CheckboxField label="Leave out of mailshots" className="sm:col-span-2" />}
         </form.AppField>

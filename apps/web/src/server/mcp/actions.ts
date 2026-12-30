@@ -34,7 +34,7 @@ import {
 const DELETES = "It deletes for good.";
 const ACCESS = "It decides who may use RL One, or what it is connected to.";
 const SIGN_OFF = "It is a person's sign-off.";
-const OUTSIDE = "It reaches a customer directly.";
+const OUTSIDE = "It reaches a customer or supplier directly.";
 const LEDGER = "It is final in the accounts.";
 const SWEEPING = "It changes many records at once and can't be undone.";
 const EVERYONE = "It reaches everyone at once and can't be taken back.";
@@ -72,6 +72,12 @@ const ON_SCREEN_ONLY: { readonly [Name in RpcName]?: string } = {
 
   emailQuote: OUTSIDE,
   emailProofOfDelivery: OUTSIDE,
+  emailInvoices: OUTSIDE,
+  emailOrderAcknowledgement: OUTSIDE,
+  emailPurchaseOrders: OUTSIDE,
+  emailPickupReady: OUTSIDE,
+  emailSupplierRequest: OUTSIDE,
+  emailPriceIncreaseLetter: OUTSIDE,
   createStatusLink: OUTSIDE,
   replaceStatusLink: OUTSIDE,
   declineCustomerRequest: OUTSIDE,

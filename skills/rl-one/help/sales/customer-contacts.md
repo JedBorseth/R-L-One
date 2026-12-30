@@ -1,6 +1,6 @@
 ---
 title: Add and edit contacts
-summary: Keep the buyers, accounts and goods-in people at a customer, and leave someone out of mailshots.
+summary: Keep the buyers, accounts and goods-in people at a customer, mark who gets which emails, and leave someone out of mailshots.
 screens: ["/customers/$code"]
 roles: [sales, manager, admin]
 ---
@@ -22,8 +22,11 @@ edit or delete.
 1. Press **Add contact**.
 2. Fill in **Last name** (required) and any of **First name**, **Salutation** (Mr, Ms, Dr),
    **Job title**, **Position**, **Phone**, **Mobile**, **Fax**, **Email** and **Notes**.
-3. Tick **Leave out of mailshots** if they shouldn't get marketing.
-4. Press **Add contact**. "… added" confirms it.
+3. Under **Emails to offer this contact for**, tick what they should get: **Invoices and credit
+   notes**, **Order acknowledgements**, **Ready for pickup**, **Price increase letters**. They are filled in when someone emails
+   that document. Tick several people and all of them are.
+4. Tick **Leave out of mailshots** if they shouldn't get marketing.
+5. Press **Add contact**. "… added" confirms it.
 
 ## Edit or delete a contact
 
@@ -40,6 +43,8 @@ edit or delete.
   [delivery address](delivery-addresses.md), not here: it prints on the BOL.
 - A **Salutation** shows in front of the contact's name on the Contacts tab, and is a column of
   the Customer contacts and Marketing campaign exports (not of "Email addresses only").
+- **Invoices**, **Acknowledgements** and **Pickups** show as tags on a contact marked for them.
+  Nobody is ever emailed by the tick alone: a person presses **Send email** each time.
 - **No mailshots** shows as a tag on the row, and the contacts export (Reports → Exports)
   carries the flag so a mailing list can leave them out.
 - Staff without `contacts.view` (Shop floor) never see contact people, phone numbers or emails.

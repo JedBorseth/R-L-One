@@ -6,6 +6,7 @@ import { ArrowLeftIcon, MailCheckIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
+import { EmailPosButton } from "@/components/purchasing/email-po";
 import { makePurchaseOrdersPdf, usePoPdfInputs } from "@/components/purchasing/pdf/use-po-pdf";
 import { MarkSentDialog } from "@/components/purchasing/po-actions";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import { purchaseOrderAtom } from "@/rpc/purchasing";
 /**
  * A purchase order as the supplier gets it: a PDF made in the browser
  * (components/purchasing/pdf/), shown in the browser's viewer, to print or download and send.
- * Printing records nothing; "Mark as sent" records how it went (like a quote's send).
+ * Printing records nothing; "Email supplier" sends it from orders@ and "Mark as sent" records how it went (like a quote's send).
  */
 export const Route = createFileRoute("/_staff/purchasing/$poNo_/print")({
   component: PurchaseOrderPrintPage,
@@ -112,6 +113,7 @@ function OrderPdf({
       back={back}
       actions={
         <>
+          <EmailPosButton orders={[order]} />
           {canMarkSent && (
             <Button variant="outline" onClick={() => setMarking(true)}>
               <MailCheckIcon />

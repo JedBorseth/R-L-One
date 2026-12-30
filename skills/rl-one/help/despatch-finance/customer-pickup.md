@@ -1,6 +1,6 @@
 ---
 title: Customer pickups
-summary: Mark a pickup BOL ready, tell the customer with a message to copy, and have them sign on screen when they collect.
+summary: Mark a pickup BOL ready, email the customer or copy a message to them, and have them sign on screen when they collect.
 screens: ["/despatches/$despatchNo"]
 roles: [purchasing, manager, admin, sales]
 ---
@@ -11,16 +11,22 @@ For a BOL whose delivery method is **Customer pickup**.
 
 ## Where
 
-The BOL's page. Marking it needs `despatch.edit`; the message needs `contacts.view`.
+The BOL's page. Marking it needs `despatch.edit`; the message needs `contacts.view`, and
+emailing it `despatch.edit` or `orders.edit`.
 
 ## Say it is ready
 
 1. When the goods are packed and waiting, click **Ready for pickup**.
 2. **Tell … it is ready** opens with a message: the PO, the items and quantities, the pallets and
    weight, the BOL number and RL's address. Change it if you like.
-3. **Copy message**, then paste it into an email or a text, or phone the contact shown.
+3. Check **To**: the customer's contact marked for **Ready for pickup**
+   ([contacts](../sales/customer-contacts.md)), else the delivery address's contact, whoever placed
+   the order, the item's contact or the account's own email.
+4. Click **Send email**. It goes from orders@rlpackaging.ca; you get a copy, and replies come to
+   you. Or click **Copy message** and paste it into a text, or phone the contact shown.
 
-RL One doesn't email the customer about pickups: someone has to tell them.
+Marking it ready emails nobody: someone has to press **Send email**. The BOL then shows who it went
+to, when and by whom.
 
 The customer's rep, whoever entered the order and anyone watching the BOL or the order get a
 notification that it is ready. The BOL shows since when, and who marked it.

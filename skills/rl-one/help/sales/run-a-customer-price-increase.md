@@ -32,7 +32,7 @@ Quoting, Manager, Admin).
    (of the items it raises, when you limit it), the board cost increase it answers, and each
    customer's share.
 6. Press **Letters** to check each customer's letter (see
-   [Print price increase letters](price-increase-letters.md)).
+   [Price increase letters](price-increase-letters.md)).
 7. Press **Approve increase**, read what it changes, and confirm.
 
 ## What approving does
@@ -91,7 +91,8 @@ version from a won quote).
   show it among the increases since the last order. The button reads **Record increase**.
 - Prospects are left out unless **Include prospects** is ticked; a prospect on the list must be
   removed or the box ticked before you save.
-- RL One doesn't email the letters: print them or copy them into your own email.
+- RL One never emails the letters by itself: once the increase is approved, email them from
+  **Letters**, each after a look at it ([price increase letters](price-increase-letters.md)).
 
 ## Coming from the old system
 
@@ -101,5 +102,5 @@ spec status, stock and date. The old system changed prices at once and for good.
 ## Related
 
 - [Price increases](price-increases.md)
-- [Print price increase letters](price-increase-letters.md)
+- [Price increase letters](price-increase-letters.md)
 - [Quotes](../estimating/quotes-list.md): a requote, or converting the quote, can carry the increase.

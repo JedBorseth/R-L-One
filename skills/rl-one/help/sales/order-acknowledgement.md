@@ -1,6 +1,6 @@
 ---
 title: Send an order acknowledgement
-summary: Print or download an order's acknowledgement PDF, or copy it into an email, mark it sent, and print a batch of them for a range of orders.
+summary: Email an order's acknowledgement to the customer, or print, download or copy it and mark it sent, and print a batch of them for a range of orders.
 screens: ["/orders/$orderNo/acknowledgement", "/orders/acknowledgements", "/orders"]
 roles: [sales, manager, admin]
 ---
@@ -16,22 +16,26 @@ to which address and under which PO. Send it after entering an order, and again 
   **Acknowledgement** once sent). The order-entered page links to it too.
 - A batch: Sales → Sales orders → **Print acknowledgements**.
 
-Viewing needs `orders.view`; **Mark sent** needs `orders.edit` (Sales / CSR, Order desk, Manager,
-Admin). Staff without `prices.view` see it without prices.
+Viewing needs `orders.view`; **Email it** and **Mark sent** need `orders.edit` (Sales / CSR,
+Order desk, Manager, Admin). Staff without `prices.view` see it without prices.
 
 ## One order
 
 1. Open the acknowledgement. The page shows it as a PDF, made in your browser. A line above it
    says whether it has been sent, and by whom.
-2. Send it: **Print** it, **Download PDF** and attach the file to your email, or **Copy text**
-   and paste it into your email to the customer. The text says everything the PDF does.
+2. Click **Email it**. Check **To** (the contact marked for **Order acknowledgements**, else who
+   placed the order, else the account's own email), the subject, the message and the PDF, then
+   **Send email**. Nothing goes before that. It goes from orders@rlpackaging.ca; you get a copy, and
+   replies come to you. Once it has gone the acknowledgement is marked sent, and you are done.
+   Or send it yourself: **Print** it, **Download PDF** and attach the file to your email, or
+   **Copy text** and paste it in.
 3. If **Send with this acknowledgement** lists item documents (drawings, specifications marked to
-   go with the acknowledgement), attach them too. The acknowledgement lists them as enclosed.
-4. Press **Mark sent**. "Acknowledgement for order … marked sent" confirms it, and **Back to
+   go with the acknowledgement), send them too: they are not attached for you. The acknowledgement lists them as enclosed.
+4. If you sent it yourself, press **Mark sent**. "Acknowledgement for order … marked sent" confirms it, and **Back to
    order** and **New order** appear.
 
-When the order changes after that, the order shows **Changed since sent**: send the new one and
-press **Mark sent again**.
+When the order changes after that, the order shows **Changed since sent**: email the new
+one, or send it yourself and press **Mark sent again**.
 
 ## A batch
 
@@ -67,8 +71,9 @@ press **Mark sent again**.
   pay, so the customer can see what won't be made.
 - It shows bill-to and ship-to, our quote, terms, the one-time charges billed on the first
   invoice, the total with taxes extra, and the over/under allowance.
-- Printing records nothing: only **Mark sent** does.
-- RL One doesn't email the customer itself.
+- Printing records nothing: only emailing it or **Mark sent** does.
+- Every email, and any try that didn't go out, is listed on the page.
+- A batch is printed, not emailed: email each from its own page.
 - The order book's **To acknowledge** tab lists open orders still to send.
 
 ## Coming from the old system

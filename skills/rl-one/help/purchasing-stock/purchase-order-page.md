@@ -72,6 +72,7 @@ On **Details**:
 | Button | Does | Shown when |
 | --- | --- | --- |
 | **Print** | Opens the printable PO | Not cancelled |
+| **Email supplier** | [Emails the PO](send-a-purchase-order.md) and records the send | Not cancelled; `purchasing.edit`, `costs.view`, `contacts.view` |
 | **Mark as sent** | Records how it went to the supplier | `purchasing.edit` |
 | **Cancel PO** | Cancels every line | Nothing received yet |
 | **Edit** | Order address, deliver to, exchange rate, notes (with **Add standard note**, when there is a standard note), and a sundry PO's sales order | Not locked |
