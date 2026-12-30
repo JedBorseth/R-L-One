@@ -313,7 +313,13 @@ export class BoardLotRepo extends Context.Service<
             AND deckle_16ths = ${width16ths} AND chop_16ths = ${length16ths}
           ORDER BY id LIMIT 1
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-        if (found) return found.id;
+        if (found) {
+          // Sheets on it again: planning only suggests active parts.
+          yield* sql`
+            UPDATE parts SET active = true WHERE id = ${found.id} AND NOT active
+          `.pipe(Effect.orDie);
+          return found.id;
+        }
         const [material] = yield* sql`
           SELECT id, grade FROM materials WHERE id = ${materialId}
         `.pipe(Effect.flatMap(decodeMaterial), Effect.orDie);
