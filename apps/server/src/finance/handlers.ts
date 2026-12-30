@@ -13,6 +13,7 @@ import { InvoiceExportRepo } from "./InvoiceExportRepo.ts";
 import { ItemAccountsRepo } from "./ItemAccountsRepo.ts";
 import { SalesByRepRepo } from "./SalesByRepRepo.ts";
 import { SalesTaxRepo } from "./SalesTaxRepo.ts";
+import { VoidInvoices } from "./VoidInvoices.ts";
 
 const PRICE_FIELDS: ReadonlySet<InvoiceAmendment["field"]> = new Set(["price"]);
 
@@ -21,6 +22,7 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
     const calendar = yield* AccountingCalendarRepo;
     const exports = yield* InvoiceExportRepo;
     const amendments = yield* InvoiceAmendments;
+    const voids = yield* VoidInvoices;
     const overrides = yield* CreditOverrides;
     const salesTax = yield* SalesTaxRepo;
     const accountRules = yield* IncomeAccountRules;
@@ -66,6 +68,12 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
       salesByRep: (input) => salesByRep.report(input),
       getCommissionSettings: () => salesByRep.settings,
       setCommissionSettings: (input) => salesByRep.updateSettings(input),
+      listVoidInvoices: (input) =>
+        Effect.gen(function* () {
+          const rows = yield* voids.list(input);
+          const user = yield* CurrentUser;
+          return user.can("prices.view") ? rows : rows.map((row) => ({ ...row, total: null }));
+        }),
       amendIssuedInvoice: (input) =>
         Effect.gen(function* () {
           const invoice = yield* amendments.amend(input);
@@ -93,6 +101,7 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
     Layer.mergeAll(
       AccountingCalendarRepo.layer,
       InvoiceExportRepo.layer,
+      VoidInvoices.layer,
       CreditOverrides.layer,
       SalesTaxRepo.layer,
       IncomeAccountRules.layer.pipe(Layer.provide(References.layer)),

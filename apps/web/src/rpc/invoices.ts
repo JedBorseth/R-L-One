@@ -4,6 +4,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { monthKey, todayIso } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { despatchKey } from "@/rpc/despatch";
+import { salesOrdersKey } from "@/rpc/orders";
 import { keys, RlOneClient } from "@/rpc-client";
 
 /**
@@ -65,6 +66,19 @@ export const issueInvoicesMutation = RlOneClient.mutation("issueInvoices");
 export const markInvoicesPostedMutation = RlOneClient.mutation("markInvoicesPosted");
 export const createManualInvoiceMutation = RlOneClient.mutation("createManualInvoice");
 export const createCreditNoteMutation = RlOneClient.mutation("createCreditNote");
+/** A credit note for a customer, against no invoice in RL One. */
+export const createCreditOnAccountMutation = RlOneClient.mutation("createCreditOnAccount");
+/** A deposit on an open order, and what is left of one carried to another order. */
+export const createDepositMutation = RlOneClient.mutation("createDeposit");
+export const moveDepositMutation = RlOneClient.mutation("moveDeposit");
+/** Records that invoices went to their customers. */
+export const markInvoicesSentMutation = RlOneClient.mutation("markInvoicesSent");
+/** Names the invoice raised in place of the one a credit note credits. */
+export const setCreditReplacementMutation = RlOneClient.mutation("setCreditReplacement");
+/** Posted invoices back to awaiting posting, with a reason. */
+export const undoInvoicesPostedMutation = RlOneClient.mutation("undoInvoicesPosted");
+/** Accounting has these as they are now: an export file, or corrected in QuickBooks. */
+export const markInvoicesExportedMutation = RlOneClient.mutation("markInvoicesExported");
 export const voidInvoiceMutation = RlOneClient.mutation("voidInvoice");
 /** Puts a pending invoice on hold for a price dispute, or clears it. */
 export const setInvoicePriceHoldMutation = RlOneClient.mutation("setInvoicePriceHold");
@@ -83,6 +97,19 @@ export const invoiceableOrdersAtom = (customerCode: string) =>
     { customerCode: customerCode as CustomerCode },
     { reactivityKeys: [invoicesKey, despatchKey] },
   );
+
+/** An order's deposits. Shipping, closing or editing the order changes what is left to bill. */
+export const orderDepositsAtom = (salesOrderNo: number) =>
+  RlOneClient.query(
+    "orderDeposits",
+    { salesOrderNo },
+    { reactivityKeys: [invoicesKey, despatchKey, salesOrdersKey] },
+  );
+
+/** Goods and deposits billed for orders that will not ship them. */
+export const billedNotShippedAtom = RlOneClient.query("listBilledNotShipped", undefined, {
+  reactivityKeys: [invoicesKey, despatchKey, salesOrdersKey],
+});
 
 /** The customer's parts and the stock items, which any customer buys. */
 export const customerPartsAtom = (customerCode: string) =>
@@ -164,7 +191,9 @@ export const chargeItemsAtom = RlOneClient.query(
 
 /**
  * What of each line of an invoice its live (not void) credit notes already credit, keyed by
- * invoice line id: the quantity, and the goods and tax (a price credit takes only these). The credit note form starts from what is left.
+ * invoice line id: the quantity, the goods and tax (a price credit takes only these), and the tax
+ * by tax. What invoices took off a deposit counts as credited too. The credit note form starts
+ * from what is left.
  */
 export const creditedQuantitiesAtom = Atom.family((invoiceNo: number) =>
   RlOneClient.runtime.factory
@@ -180,17 +209,40 @@ export const creditedQuantitiesAtom = Atom.family((invoiceNo: number) =>
           );
           const credited = new Map<
             number,
-            { readonly quantity: number; readonly goods: number; readonly tax: number }
+            {
+              readonly quantity: number;
+              readonly goods: number;
+              readonly tax: number;
+              readonly taxes: Readonly<Record<string, number>>;
+              /** One took tax alone. */
+              readonly taxAlone: boolean;
+            }
           >();
+          const [deposited] = invoice.lines;
+          if (invoice.deposit !== null && deposited !== undefined) {
+            credited.set(deposited.id, {
+              quantity: 0,
+              goods: invoice.deposit.used ?? 0,
+              tax: invoice.deposit.usedTax ?? 0,
+              taxes: {},
+              taxAlone: false,
+            });
+          }
           for (const note of notes) {
             for (const line of note.lines) {
               if (line.creditedLineId === null) continue;
               const before = credited.get(line.creditedLineId);
+              const taxes = { ...before?.taxes };
+              for (const part of line.taxParts) {
+                taxes[part.name] = (taxes[part.name] ?? 0) + (part.taxValue ?? 0);
+              }
               credited.set(line.creditedLineId, {
                 // A price credit leaves the quantity to credit alone.
                 quantity: (before?.quantity ?? 0) + (line.priceCredit ? 0 : line.quantity),
                 goods: (before?.goods ?? 0) + (line.goodsValue ?? 0),
                 tax: (before?.tax ?? 0) + (line.taxValue ?? 0),
+                taxes,
+                taxAlone: (before?.taxAlone ?? false) || line.taxCredit,
               });
             }
           }

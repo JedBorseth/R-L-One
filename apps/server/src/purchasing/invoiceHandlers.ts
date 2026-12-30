@@ -56,6 +56,8 @@ export const PurchaseInvoiceHandlers = PurchaseInvoiceRpcs.toLayer(
       getPurchaseInvoice: ({ id }) => withCostAccess(invoices.get(id)),
       markPurchaseInvoicesPosted: ({ ids, postingRef }) =>
         withCostAccess(invoices.markPosted(ids, postingRef)),
+      undoPurchaseInvoicesPosted: ({ ids, reason }) =>
+        withCostAccess(invoices.undoPosted(ids, reason)),
     };
   }),
 ).pipe(Layer.provide(PurchaseInvoices.layer.pipe(Layer.provide(References.layer))));

@@ -3,6 +3,7 @@ import type { CompanySettings, InvoiceDetail } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import {
   companyLetterhead,
+  creditsText,
   documentTitle,
   invoicesTitle,
   invoiceTaxLabel,
@@ -13,6 +14,7 @@ import {
   reprintMark,
   shipmentFacts,
   statusBanner,
+  taxedGoods,
   taxRegistrations,
 } from "@/components/invoices/invoice-wording";
 import { documentStart } from "@/components/pdf/kit/batch";
@@ -156,7 +158,7 @@ function InvoicePage({
               <Text {...WRAP_ANYWHERE}>{inv.narrative}</Text>
             </View>
           ) : null}
-          {credit && inv.returnGoods ? (
+          {credit && inv.goodsBack === "restocked" ? (
             <Text style={{ marginTop: inv.narrative ? t(8, 4) : 0 }}>Goods returned.</Text>
           ) : null}
           {!credit && company ? (
@@ -186,7 +188,9 @@ function InvoicePage({
               label={
                 <Text>
                   {invoiceTaxLabel(tax)}
-                  <Text style={[muted, { fontSize: u(10) }]}> on {amount(tax.goodsValue)}</Text>
+                  {taxedGoods(tax) !== null ? (
+                    <Text style={[muted, { fontSize: u(10) }]}> on {amount(tax.goodsValue)}</Text>
+                  ) : null}
                 </Text>
               }
               value={amount(tax.taxValue)}
@@ -248,11 +252,7 @@ function InvoicePage({
         <PdfLetterhead
           u={u}
           title={mark ? `${title} (${mark.toLowerCase()})` : title}
-          subtitle={
-            credit && inv.creditedInvoiceNo !== null
-              ? `Against invoice ${inv.creditedInvoiceNo}`
-              : undefined
-          }
+          subtitle={creditsText(inv) ?? undefined}
           from={
             from.lines.length > 0 ? (
               <PdfFromAddress u={u} name={from.name} lines={from.lines} />
@@ -371,9 +371,12 @@ const lineCells = (inv: InvoiceDetail) => {
     detail:
       [l.partNo, l.isCharge && "Charge", lineAdjustments(l)].filter(Boolean).join(" · ") || null,
     ref: lineRefText(inv, l) || null,
-    quantity: formatNumber(l.quantity),
-    price: linePrice(l.price, l.isCharge ? 0 : (units.get(l.priceUnitCode)?.perValue ?? 1)),
-    per: perText(units.get(l.priceUnitCode)),
+    // A credit of tax alone has no quantity or price.
+    quantity: l.taxCredit ? "" : formatNumber(l.quantity),
+    price: l.taxCredit
+      ? ""
+      : linePrice(l.price, l.isCharge ? 0 : (units.get(l.priceUnitCode)?.perValue ?? 1)),
+    per: l.taxCredit ? "" : perText(units.get(l.priceUnitCode)),
     tax: lineTaxText(inv, l),
     amount: amount(l.goodsValue),
   }));

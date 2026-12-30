@@ -20,7 +20,7 @@ import { OneLine } from "@/components/one-line";
 import { LoadingRows } from "@/components/query-view";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
-import { date, dateTime, dateTimeForCsv, money, qty } from "@/lib/format";
+import { date, dateTime, dateTimeForCsv, formatMoneyIn, qty } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { despatchHistoryPaging } from "@/rpc/despatch";
 import { type BolsViewProps, CustomerFilter, positive } from "./bols-search";
@@ -98,7 +98,7 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
     header: "Invoice total",
     priority: 2,
     sort: (d) => d.invoiceTotal,
-    cell: (d) => money(d.invoiceTotal),
+    cell: (d) => formatMoneyIn(d.invoiceTotal, d.invoiceCurrencyCode),
     numeric: true,
   },
   {

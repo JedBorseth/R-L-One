@@ -499,6 +499,7 @@ layer(
         const credit = yield* invoices.createCreditNote({
           invoiceNo,
           narrative: "ZZ plates not needed",
+          goodsBack: "not_returned",
           lines: [{ invoiceLineId: invoice.lines[1]!.id, quantity: 1 }],
         });
         expect(credit.lines[0]!.incomeAccount).toBe(otherAccount);

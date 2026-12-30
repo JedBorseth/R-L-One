@@ -1,6 +1,6 @@
 ---
 title: Export invoices for accounting
-summary: Download issued and posted invoices and credit notes as a CSV file, one row per line, and check its control totals by day, account and tax code against QuickBooks.
+summary: Download issued and posted invoices and credit notes as a CSV file, check its control totals against QuickBooks, see what was corrected since, and list void numbers for the auditor.
 screens: ["/finance/export"]
 roles: [accounts, manager, admin]
 ---
@@ -18,7 +18,10 @@ Finance → **Invoice export**. Needs `invoicing.view`; money needs `prices.view
 
 1. Under **Extract invoice details**, set **From** and **To**.
 2. **Date used**: **Invoice date**, or **Posting date** (then only invoices marked posted count).
-3. Click **Download CSV**. RL One says "… invoice lines exported".
+3. Leave **Note these as given to accounting** ticked when the file is for QuickBooks (see
+   [below](#corrected-since-export)). Untick it for a file only you will read. Shown to staff with
+   `invoices.issue`.
+4. Click **Download CSV**. RL One says "… invoice lines exported".
 
 ## Control totals
 
@@ -38,10 +41,30 @@ One row per invoice line, with the invoice's values: invoice no, type, status, i
 terms and due date (as the invoice was issued; empty on credit notes),
 posting date, posting reference, period, customer code and name, currency, **exchange rate** (C$ per unit of the invoice's currency,
 the rate of the order it bills; empty for C$), BOL, the invoice a
-credit note credits, narrative, line, order no, customer PO, product, description, whether it
-is a charge, the income account and its name (what to key the line to:
+credit note credits, whether it is on account and the old invoice no. typed on it, narrative, line, order no, customer PO, product, description, whether it
+is a charge or takes tax only, the income account and its name (what to key the line to:
 [income accounts and charge items](income-accounts-and-charge-items.md)), quantity, price, per, goods value, tax code, tax rate, tax value, cost price, and
 the invoice's goods, tax and total.
+
+## Corrected since export
+
+RL One notes when accounting was given each invoice: by this file, or by being marked posted. If
+one is amended or voided after that, QuickBooks has the old values.
+
+1. Open **Invoices** → **Corrected since export**. The file's message says how many there are too.
+2. Open each one and see **Amendments** for what changed. Correct it in QuickBooks.
+3. Click **Corrected in QuickBooks** on the invoice, or tick several and click it in the bar at the
+   bottom. They leave the list. Marking one posted takes it off too.
+
+Downloading another file does not take them off. Files downloaded before 30 December 2026 weren't
+noted, so invoices only exported before then don't show.
+
+## Void numbers
+
+**Void numbers**, on the same page, lists every void invoice and credit note number for an auditor
+asking about gaps: type, date, customer, amount, **Reason**, whether it was issued, when it was
+voided and by whom. Set **Void numbers from** and **to** (invoice dates; this year to start with).
+**Export CSV** saves the list.
 
 ## Good to know
 

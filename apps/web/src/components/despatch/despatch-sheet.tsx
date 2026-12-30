@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { formatDate, formatMoneyIn, formatNumber } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
 import { currentPlace, rememberPlanningScroll } from "@/lib/planning-back";
 import { cn } from "@/lib/utils";
@@ -198,7 +198,7 @@ function DespatchDetailView({
             {prices && (
               <Figure
                 label="Invoice total"
-                value={d.invoiceTotal === null ? "—" : formatMoney(d.invoiceTotal)}
+                value={formatMoneyIn(d.invoiceTotal, d.invoiceCurrencyCode)}
               />
             )}
           </dl>

@@ -29,7 +29,7 @@ const decodeRules = Schema.decodeUnknownEffect(Schema.Array(IncomeAccountRule));
 
 /**
  * Which income account an invoice line is charged to when nobody chose one: by the style of the
- * item it bills, or by what the line is (pallets, an order's charges, freight).
+ * item it bills, or by what the line is (pallets, an order's charges, freight, a deposit).
  * `InvoiceStore.insertLine` reads the rules; a line keeps the account it was raised with.
  * Beside it, the account that stock of the style (or board, rolls, supplies) is held in and the
  * one it is charged to once sold: the stock valuation and the invoice export give those. An item
@@ -73,7 +73,7 @@ export class IncomeAccountRules extends Context.Service<
           UNION ALL
           SELECT v.applies_to, '', '', v.seq
           FROM (VALUES ('noStyle', 1), ('pallets', 2), ('orderCharge', 3), ('freight', 4),
-                       ('board', 5), ('rolls', 6), ('supplies', 7))
+                       ('deposits', 5), ('board', 6), ('rolls', 7), ('supplies', 8))
                  v (applies_to, seq)
         ) x
         LEFT JOIN income_account_rules r

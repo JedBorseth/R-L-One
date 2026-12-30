@@ -60,6 +60,7 @@ import { cellWithNote } from "@/components/data-table/condensed";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ReturnCredit } from "@/components/despatch/customer-returns";
+import { BilledNotShippedPanel } from "@/components/invoices/billed-not-shipped";
 import { ItemFlags } from "@/components/item-flags";
 import { KitProgressPanel } from "@/components/kits/kit-progress";
 import {
@@ -83,6 +84,7 @@ import {
   shipToLabel,
   useDeliveryAddresses,
 } from "@/components/orders/delivery-address-select";
+import { DepositsPanel } from "@/components/orders/deposits-panel";
 import { chargesBillable, EditChargesDialog } from "@/components/orders/edit-charges-dialog";
 import { EditOrderDialog } from "@/components/orders/edit-order-dialog";
 import { EditPoDialog } from "@/components/orders/edit-po-dialog";
@@ -414,6 +416,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
       </div>
 
       <OrderPaymentsPanel order={order} />
+      <BilledNotShippedPanel orderNo={order.orderNo} />
       <PriceChangeNotices order={order} />
       {order.status === "open" && <OutdatedVersionNotices filter={{ orderNo: order.orderNo }} />}
       {order.status === "open" && <ToolingRepairNotices filter={{ salesOrderNo: order.orderNo }} />}
@@ -553,6 +556,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           </Panel>
           {order.status !== "cancelled" && <StatusLinksPanel scope={{ orderNo: order.orderNo }} />}
           <ChargesPanel order={order} />
+          <DepositsPanel order={order} />
           {canEdit && (
             <>
               <EditPoDialog order={order} open={editingPo} onOpenChange={setEditingPo} />

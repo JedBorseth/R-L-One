@@ -213,6 +213,11 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
           attachments: [`Invoice ${invoiceNo} with signed BOL.pdf`],
           sentByName: testUser.name,
         });
+        // It counts as sent, without anybody marking it.
+        expect(yield* client.getInvoice({ invoiceNo })).toMatchObject({
+          notSent: false,
+          sends: [{ method: "email", sentTo: "zz.buyer@example.com", withSignedBol: true }],
+        });
       }).pipe(reset),
     );
 

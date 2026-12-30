@@ -15,6 +15,7 @@ import {
   FactoryIcon,
   FileCheckIcon,
   FileClockIcon,
+  FileMinusIcon,
   FileSignatureIcon,
   FlaskConicalIcon,
   InboxIcon,
@@ -325,7 +326,7 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
   {
     key: "invoicesToIssue",
     label: "Invoices to issue",
-    detail: "pending, not sent to the customer",
+    detail: "raised, not issued yet",
     icon: SendIcon,
     link: { to: "/invoices", search: { view: "issue" } },
   },
@@ -335,6 +336,13 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     detail: "issued, not in QuickBooks yet",
     icon: ReceiptTextIcon,
     link: { to: "/invoices", search: { view: "post" } },
+  },
+  {
+    key: "billedNotShipped",
+    label: "Billed, not shipped",
+    detail: "goods or deposits to credit on closed orders",
+    icon: FileMinusIcon,
+    link: { to: "/invoices" },
   },
   {
     key: "supplierInvoicesToPost",

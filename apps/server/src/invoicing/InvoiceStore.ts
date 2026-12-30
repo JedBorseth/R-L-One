@@ -1,9 +1,11 @@
 import type { CurrentUser } from "@rl-one/domain";
 import {
   BUSINESS_TIME_ZONE,
+  GoodsBack,
   InvalidState,
   InvoiceDetail,
   InvoiceLine,
+  InvoiceSend,
   InvoiceStatus,
   InvoiceSummary,
   InvoiceType,
@@ -19,11 +21,14 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { INVOICE_RETURNS_JSON } from "../despatch/returnsToCredit.ts";
+import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
+import { DEPOSIT_LEFT, DEPOSIT_USED, DEPOSIT_USED_TAX } from "../shared/DepositValue.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { INVOICE_PROBLEM_JSON } from "../transport/deliveryProblems.ts";
+import { applyDeposits as takeDepositsOff } from "./applyDeposits.ts";
 import { dueDate } from "./dueDate.ts";
-import { type TaxCodeInfo, taxBreakdown } from "./taxBreakdown.ts";
+import { lineTaxParts, type TaxCodeInfo, type TaxPart, taxBreakdown } from "./taxBreakdown.ts";
 
 export interface InvoiceHeaderInput {
   readonly invoiceNo: number;
@@ -40,10 +45,16 @@ export interface InvoiceHeaderInput {
   readonly currencyCode: string;
   /** Canadian dollars per unit of `currencyCode` (the order's rate); null in Canadian dollars. */
   readonly exchangeRate: number | null;
-  readonly returnGoods: boolean;
+  /** Credit notes: what became of the goods, when they credit any. */
+  readonly goodsBack?: "not_returned" | "restocked" | "scrapped" | null;
+  /** A deposit: the order whose invoices take it off. */
+  readonly depositOrderNo?: number;
   readonly haulier?: string;
   readonly noteNo?: string;
   readonly creditRef?: string;
+  /** Credit notes on account: no invoice is credited; the old invoice number typed with it. */
+  readonly onAccount?: boolean;
+  readonly oldInvoiceNo?: string;
   /** Manual invoices: false when it also issued stock (default true). */
   readonly invoiceOnly?: boolean;
 }
@@ -55,6 +66,8 @@ export interface InvoiceLineInput {
   readonly despatchLineId?: number | null;
   readonly creditedLineId?: number | null;
   readonly salesOrderChargeId?: number | null;
+  /** The deposit's invoice (its id) this line takes off; its goods are then less than nothing. */
+  readonly depositInvoiceId?: number;
   /** The sales order the line bills; omitted = none (manual lines). */
   readonly salesOrderNo?: number | null;
   /** The customer's PO for the line; omitted = "". */
@@ -80,6 +93,10 @@ export interface InvoiceLineInput {
   readonly plussagePct?: number;
   readonly discountPct?: number;
   readonly priceCredit?: boolean;
+  /** Credit notes: tax alone (a price credit of no quantity and no goods). */
+  readonly taxCredit?: boolean;
+  /** Credit notes: the taxes `taxValue` is, when they are not the tax code's own split. */
+  readonly taxSplit?: ReadonlyArray<TaxPart> | null;
   /** Manual invoices: bills its order line ahead of despatch (`BilledAhead.ts`). */
   readonly billsAhead?: boolean;
   /** Credit notes: the billed-ahead quantity of its order line this line gave back. */
@@ -95,12 +112,12 @@ export interface InvoiceLineInput {
    * The income account (an `income_account` code) the line is charged to. Omitted: a credit
    * note line takes the account of the line it credits; any other line the item's own account or
    * that of the charge item an order's charge is, else the one Setup gives what it bills
-   * (`income_account_rules`: the item's style, pallets, an order's charges, freight), else the
+   * (`income_account_rules`: the item's style, pallets, an order's charges, freight, a deposit), else the
    * default income account (none while there are no accounts).
    */
   readonly incomeAccount?: string;
   /** What a charge line is, for `income_account_rules`; an order's charge says so itself. */
-  readonly chargeFor?: "pallets" | "freight";
+  readonly chargeFor?: "pallets" | "freight" | "deposits";
 }
 
 /** An invoice row locked for update. */
@@ -115,6 +132,8 @@ export const LockedInvoice = Schema.Struct({
   customerPo: Schema.String,
   currencyCode: Schema.String,
   exchangeRate: Schema.NullOr(Schema.Number),
+  /** Set on a deposit's own invoice: the order it is for. */
+  depositOrderNo: Schema.NullOr(Schema.Int),
 });
 export type LockedInvoice = typeof LockedInvoice.Type;
 
@@ -122,6 +141,7 @@ const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Sc
 const decodeRates = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ rate: Schema.NullOr(Schema.Number) })),
 );
+const StoredSend = Schema.Struct({ ...InvoiceSend.fields, sentAt: Schema.DateFromString });
 /** Invoices as stored, every value present; handlers blank them for the caller. */
 export const StoredSummary = Schema.Struct({
   ...InvoiceSummary.fields,
@@ -134,12 +154,17 @@ export const StoredSummary = Schema.Struct({
       waivedBy: Schema.NullOr(Schema.String),
     }),
   ),
+  lastSent: Schema.NullOr(StoredSend),
   goodsTotal: Schema.Number,
   taxTotal: Schema.Number,
   total: Schema.Number,
 });
+const { taxParts: _taxParts, ...lineFields } = InvoiceLine.fields;
 const StoredLine = Schema.Struct({
-  ...InvoiceLine.fields,
+  ...lineFields,
+  taxSplit: Schema.NullOr(
+    Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.Number })),
+  ),
   price: Schema.Number,
   goodsValue: Schema.Number,
   taxValue: Schema.Number,
@@ -183,6 +208,33 @@ const addressJson = (alias: string, name: string) => `
                     'region', ${alias}.region, 'postcode', ${alias}.postcode,
                     'country', ${alias}.country, 'phone', ${alias}.phone)`;
 /**
+ * SQL: accounting was given invoice `i` and it has changed since: amended, or voided. Undoing its
+ * posting changes nothing on it.
+ */
+export const CHANGED_SINCE_EXPORT = `
+  (i.status IN ('issued', 'void') AND i.exported_at IS NOT NULL
+   AND EXISTS (SELECT 1 FROM invoice_amendments ea
+               WHERE ea.invoice_id = i.id AND ea.amended_at > i.exported_at
+                 AND (ea.field <> 'status' OR ea.new_value = 'void')))`;
+
+/** One of `invoice_sends` (`s`) as an `InvoiceSend` JSON object. */
+const SEND_JSON = `
+  json_build_object('sentAt', s.sent_at,
+                    'sentBy', (SELECT said_by(coalesce(nullif(u.name, ''), u.email), s.via_ai)
+                               FROM auth_user u
+                               WHERE u.id = s.sent_by),
+                    'method', s.method, 'sentTo', s.sent_to,
+                    'withSignedBol', s.with_signed_bol)`;
+
+/**
+ * SQL: invoice `i` was issued in RL One and never went to its customer. The old system's went
+ * from there.
+ */
+export const NOT_SENT = `
+  (i.status IN ('issued', 'posted') AND i.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
+   AND NOT EXISTS (SELECT 1 FROM invoice_sends s WHERE s.invoice_id = i.id))`;
+
+/**
  * An invoice's summary columns over `SUMMARY_FROM`. The invoice register
  * (`SummaryRepo.invoiceRegister`) selects the same, so it matches `listInvoices`.
  */
@@ -191,10 +243,17 @@ export const SUMMARY_COLUMNS = `
   i.customer_code AS "customerCode", c.name AS "customerName",
   i.invoice_date::text AS "invoiceDate", i.despatch_no AS "despatchNo",
   i.sales_order_no AS "salesOrderNo", ci.invoice_no AS "creditedInvoiceNo",
+  i.on_account AS "onAccount", i.old_invoice_no AS "oldInvoiceNo",
+  (SELECT ri.invoice_no FROM invoices ri WHERE ri.id = i.replacement_invoice_id)
+    AS "replacementInvoiceNo",
+  i.deposit_order_no AS "depositOrderNo", ${NOT_SENT} AS "notSent",
+  (SELECT ${SEND_JSON} FROM invoice_sends s WHERE s.invoice_id = i.id
+   ORDER BY s.sent_at DESC, s.id DESC LIMIT 1) AS "lastSent",
   i.customer_po AS "customerPo", i.currency_code AS "currencyCode",
   i.exchange_rate::float8 AS "exchangeRate",
   i.goods_total::float8 AS "goodsTotal", i.tax_total::float8 AS "taxTotal",
   i.total::float8 AS total, i.issued_at AS "issuedAt", i.posted_at AS "postedAt",
+  i.exported_at AS "exportedAt", ${CHANGED_SINCE_EXPORT} AS "changedSinceExport",
   i.posting_ref AS "postingRef", i.period_year_no AS "periodYearNo", i.period_no AS "periodNo",
   i.created_at AS "createdAt",
   c.email AS "customerEmail", c.email_invoices AS "emailInvoices",
@@ -260,6 +319,8 @@ const DETAIL_LISTS = `
     `SELECT l.id, l.line_no AS "lineNo", l.sales_order_line_id AS "salesOrderLineId",
             l.despatch_line_id AS "despatchLineId", l.credited_line_id AS "creditedLineId",
             l.sales_order_charge_id AS "salesOrderChargeId",
+            (SELECT di.invoice_no FROM invoices di WHERE di.id = l.deposit_invoice_id)
+              AS "depositInvoiceNo",
             l.sales_order_no AS "orderNo", l.customer_po AS "customerPo", l.part_id AS "partId",
             p.part_no AS "partNo",
             (SELECT s.item_no FROM specs s WHERE s.id = v.spec_id) AS "specNo",
@@ -270,7 +331,8 @@ const DETAIL_LISTS = `
             l.tax_rate_pct::float8 AS "taxRatePct", l.tax_value::float8 AS "taxValue",
             l.cost_price::float8 AS "costPrice", l.is_charge AS "isCharge",
             l.plussage_pct::float8 AS "plussagePct", l.discount_pct::float8 AS "discountPct",
-            l.price_credit AS "priceCredit", l.space_before AS "spaceBefore",
+            l.price_credit AS "priceCredit", l.tax_credit AS "taxCredit",
+            l.tax_split AS "taxSplit", l.space_before AS "spaceBefore",
             l.added_by_hand AS "addedByHand",
             l.income_account AS "incomeAccount", coalesce(ia.description, '') AS "incomeAccountName",
             l.bills_ahead AS "billsAhead",
@@ -289,6 +351,8 @@ const DETAIL_LISTS = `
     `SELECT ${SUMMARY_COLUMNS} FROM ${SUMMARY_FROM} WHERE i.credited_invoice_id = h.id`,
     `x."invoiceNo"`,
   )} AS "creditNotes",
+  (SELECT coalesce(json_agg(${SEND_JSON} ORDER BY s.sent_at DESC, s.id DESC), '[]'::json)
+   FROM invoice_sends s WHERE s.invoice_id = h.id) AS sends,
   ${jsonRows(
     `SELECT rc.kind, rc.code, rc.description, rc.attributes
      FROM reference_codes rc
@@ -304,7 +368,13 @@ const DetailExtra = Schema.Struct({
   deliveryAddressId: Schema.NullOr(Schema.Int),
   narrative: Schema.String,
   amendedOn: Schema.NullOr(Schema.String),
-  returnGoods: Schema.Boolean,
+  goodsBack: Schema.NullOr(GoodsBack),
+  replacesCreditNos: Schema.Array(Schema.Int),
+  sends: Schema.Array(StoredSend),
+  depositUsed: Schema.Number,
+  depositUsedTax: Schema.Number,
+  depositLeft: Schema.Number,
+  depositUsedOn: Schema.Array(Schema.Int),
   invoiceOnly: Schema.Boolean,
   haulier: Schema.String,
   noteNo: Schema.String,
@@ -337,6 +407,11 @@ export class InvoiceStore extends Context.Service<
     readonly insertLine: (input: InvoiceLineInput) => Effect.Effect<number>;
     /** Recompute goods, tax and total from the lines. */
     readonly refreshTotals: (invoiceId: number) => Effect.Effect<void>;
+    /**
+     * Take the deposits of the orders a pending invoice bills off it, then recompute its totals.
+     * After anything that changes what a pending invoice bills (`applyDeposits.ts`).
+     */
+    readonly applyDeposits: (invoiceId: number) => Effect.Effect<void>;
     /**
      * Before an invoice is issued: give each line with no tax code the tax code it should
      * have had (the delivery address's or its province's, else the customer's) at that code's
@@ -400,17 +475,20 @@ export class InvoiceStore extends Context.Service<
         const rows = yield* sql`
           INSERT INTO invoices (invoice_no, type, customer_code, delivery_address_id, despatch_no,
                                 sales_order_no, credited_invoice_id, invoice_date, customer_po,
-                                narrative, currency_code, exchange_rate, return_goods,
-                                created_by, haulier, note_no, credit_ref, invoice_only)
+                                narrative, currency_code, exchange_rate, goods_back,
+                                created_by, haulier, note_no, credit_ref, invoice_only,
+                                on_account, old_invoice_no, deposit_order_no)
           VALUES (${input.invoiceNo}, ${input.type}, ${input.customerCode},
                   ${input.deliveryAddressId}, ${input.despatchNo}, ${input.salesOrderNo},
                   ${input.creditedInvoiceId},
                   coalesce(${input.invoiceDate}::date, current_date), ${input.customerPo},
                   ${input.narrative}, ${input.currencyCode},
-                  ${input.currencyCode === "CAD" ? null : input.exchangeRate}, ${input.returnGoods},
+                  ${input.currencyCode === "CAD" ? null : input.exchangeRate},
+                  ${input.goodsBack ?? null},
                   ${createdBy},
                   ${input.haulier ?? ""}, ${input.noteNo ?? ""}, ${input.creditRef ?? ""},
-                  ${input.invoiceOnly ?? true})
+                  ${input.invoiceOnly ?? true}, ${input.onAccount ?? false},
+                  ${input.oldInvoiceNo ?? ""}, ${input.depositOrderNo ?? null})
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
         return rows[0]!.id;
@@ -426,7 +504,8 @@ export class InvoiceStore extends Context.Service<
                                      tax_code, tax_rate_pct, tax_value, cost_price, is_charge,
                                      plussage_pct, discount_pct, price_credit, sales_order_no,
                                      customer_po, space_before, income_account, bills_ahead,
-                                     prebill_released_qty, added_by_hand, delivery_ref)
+                                     prebill_released_qty, added_by_hand, delivery_ref,
+                                     tax_credit, tax_split, deposit_invoice_id)
           SELECT ${input.invoiceId}, ${input.lineNo}, ${input.salesOrderLineId ?? null},
                  ${input.despatchLineId ?? null}, ${input.creditedLineId ?? null},
                  ${input.salesOrderChargeId ?? null}, ${input.partId ?? null},
@@ -484,7 +563,10 @@ export class InvoiceStore extends Context.Service<
                           (SELECT cl.delivery_ref FROM invoice_lines cl
                            WHERE cl.id = ${input.creditedLineId ?? null}::integer),
                           (SELECT ol.delivery_ref FROM sales_order_lines ol
-                           WHERE ol.id = ${input.salesOrderLineId ?? null}::integer), '')
+                           WHERE ol.id = ${input.salesOrderLineId ?? null}::integer), ''),
+                 ${input.taxCredit ?? false},
+                 ${input.taxSplit ? JSON.stringify(input.taxSplit) : null}::jsonb,
+                 ${input.depositInvoiceId ?? null}::integer
           FROM (
             -- The quantity and price as stored (2 and 4 decimals), so the printed price times
             -- the printed quantity comes to the goods value.
@@ -511,6 +593,12 @@ export class InvoiceStore extends Context.Service<
                 FROM invoice_lines WHERE invoice_id = ${invoiceId}) s
           WHERE id = ${invoiceId}
         `.pipe(Effect.asVoid, Effect.orDie, Effect.withSpan("InvoiceStore.refreshTotals"));
+
+      const applyDeposits = (invoiceId: number) =>
+        takeDepositsOff(sql, insertLine, invoiceId).pipe(
+          Effect.andThen(refreshTotals(invoiceId)),
+          Effect.withSpan("InvoiceStore.applyDeposits"),
+        );
 
       /** Lines with no tax code take the delivery address's or its province's, else the customer's. */
       const fillFromAccount = Effect.fn("InvoiceStore.fillFromAccount")(function* (
@@ -589,7 +677,8 @@ export class InvoiceStore extends Context.Service<
                      delivery_address_id AS "deliveryAddressId",
                      sales_order_no AS "salesOrderNo", customer_po AS "customerPo",
                      currency_code AS "currencyCode",
-                     exchange_rate::float8 AS "exchangeRate"
+                     exchange_rate::float8 AS "exchangeRate",
+                     deposit_order_no AS "depositOrderNo"
               FROM invoices WHERE invoice_no IN ${sql.in(invoiceNos)}
               ORDER BY invoice_no
               FOR UPDATE
@@ -625,7 +714,21 @@ export class InvoiceStore extends Context.Service<
                   -- What it doesn't print, and its voiding, make it no newer a copy.
                   WHERE ia.invoice_id = i.id
                     AND ia.field NOT IN ('status', 'costPrice', 'incomeAccount')) AS "amendedOn",
-                 i.return_goods AS "returnGoods", i.invoice_only AS "invoiceOnly",
+                 -- Goods that came back on a return of their BOL: the return says where they went.
+                 CASE WHEN EXISTS (SELECT 1 FROM customer_returns cr
+                                   WHERE cr.credit_note_id = i.id AND cr.cancelled_at IS NULL)
+                      THEN 'on_return' ELSE i.goods_back END AS "goodsBack",
+                 (SELECT coalesce(json_agg(cn.invoice_no ORDER BY cn.invoice_no), '[]'::json)
+                  FROM invoices cn WHERE cn.replacement_invoice_id = i.id
+                    AND cn.status <> 'void') AS "replacesCreditNos",
+                 ${sql.literal(DEPOSIT_USED("i.id"))}::float8 AS "depositUsed",
+                 ${sql.literal(DEPOSIT_USED_TAX("i.id"))}::float8 AS "depositUsedTax",
+                 ${sql.literal(DEPOSIT_LEFT("i"))}::float8 AS "depositLeft",
+                 (SELECT coalesce(json_agg(DISTINCT ui.invoice_no), '[]'::json)
+                  FROM invoice_lines ul JOIN invoices ui ON ui.id = ul.invoice_id
+                  WHERE ul.deposit_invoice_id = i.id AND ui.status <> 'void')
+                   AS "depositUsedOn",
+                 i.invoice_only AS "invoiceOnly",
                  coalesce(nullif(i.haulier, ''), d.haulier, '') AS haulier,
                  i.note_no AS "noteNo", i.credit_ref AS "creditRef",
                  d.despatch_date::text AS "despatchedOn",
@@ -700,7 +803,18 @@ export class InvoiceStore extends Context.Service<
           deliveryAddressId: extra!.deliveryAddressId,
           narrative: extra!.narrative,
           amendedOn: extra!.amendedOn as InvoiceDetail["amendedOn"],
-          returnGoods: extra!.returnGoods,
+          goodsBack: extra!.goodsBack,
+          replacesCreditNos: extra!.replacesCreditNos,
+          sends: extra!.sends,
+          deposit:
+            summary!.depositOrderNo === null
+              ? null
+              : {
+                  used: extra!.depositUsed,
+                  usedTax: extra!.depositUsedTax,
+                  left: extra!.depositLeft,
+                  usedOn: extra!.depositUsedOn,
+                },
           invoiceOnly: extra!.invoiceOnly,
           haulier: extra!.haulier,
           noteNo: extra!.noteNo,
@@ -710,7 +824,13 @@ export class InvoiceStore extends Context.Service<
           netWeight: extra!.netWeight,
           volume: extra!.volume,
           stillages: extra!.stillages,
-          lines,
+          lines: lines.map(({ taxSplit, ...line }) => ({
+            ...line,
+            taxParts: lineTaxParts({ ...line, taxSplit }, taxInfo).map((part) => ({
+              name: part.name,
+              taxValue: part.value,
+            })),
+          })),
           creditNotes,
         };
         return detail;
@@ -734,7 +854,9 @@ export class InvoiceStore extends Context.Service<
                              UNION
                              SELECT ol.invoice_id FROM sales_order_lines sol
                              JOIN invoice_lines ol ON ol.sales_order_line_id = sol.id
-                             WHERE sol.order_no = ${input.salesOrderNo})`,
+                             WHERE sol.order_no = ${input.salesOrderNo}
+                             UNION
+                             SELECT id FROM invoices WHERE deposit_order_no = ${input.salesOrderNo})`,
               ]),
           ...(input.partId === undefined
             ? []
@@ -742,6 +864,7 @@ export class InvoiceStore extends Context.Service<
                 sql`EXISTS (SELECT 1 FROM invoice_lines pl
                             WHERE pl.invoice_id = i.id AND pl.part_id = ${input.partId})`,
               ]),
+          ...(input.notSent === true ? [sql.literal(NOT_SENT)] : []),
           ...(input.fromInvoiceNo === undefined
             ? []
             : [sql`i.invoice_no >= ${input.fromInvoiceNo}`]),
@@ -765,6 +888,7 @@ export class InvoiceStore extends Context.Service<
         insertHeader,
         insertLine,
         refreshTotals,
+        applyDeposits,
         fillMissingTax,
         lockMany,
         lock,

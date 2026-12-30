@@ -49,6 +49,7 @@ const labels: Record<Exclude<IncomeAccountFor, "style">, string> = {
   pallets: "Pallets charged",
   orderCharge: "Charges on an order",
   freight: "Freight",
+  deposits: "Deposits",
   board: "Board in stock",
   rolls: "Rolls in stock",
   supplies: "Other supplies in stock",

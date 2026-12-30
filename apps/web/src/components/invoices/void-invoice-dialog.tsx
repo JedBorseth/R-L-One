@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { formatMoney } from "@/lib/format";
+import { formatMoneyIn } from "@/lib/format";
 import { customerReturnsKey } from "@/rpc/customer-returns";
 import { amendmentsKey } from "@/rpc/finance";
 import { invoiceKey, invoicesKey, voidInvoiceMutation } from "@/rpc/invoices";
@@ -97,7 +97,7 @@ export function VoidInvoiceDialog({
           <span className="text-muted-foreground min-w-0 flex-1 truncate">
             {invoice.customerName}
           </span>
-          <span className="tabular">{formatMoney(invoice.total)}</span>
+          <span className="tabular">{formatMoneyIn(invoice.total, invoice.currencyCode)}</span>
         </div>
 
         <div className="grid gap-2">

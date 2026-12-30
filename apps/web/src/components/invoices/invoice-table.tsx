@@ -41,9 +41,12 @@ export const invoiceTableFeatures = tableFeatures({ ...dataTableFeatures, rowSel
 type InvoiceFeatures = typeof invoiceTableFeatures;
 export type InvoiceTable = ReactTable<InvoiceFeatures, InvoiceSummary>;
 
-/** Documents with a next step: issue or posting. One already posted can still be emailed. */
+/**
+ * Documents with a next step: issue, posting, or QuickBooks to correct. One already posted can
+ * still be emailed or marked sent.
+ */
 export const isActionable = (invoice: InvoiceSummary) =>
-  invoice.status === "pending" || invoice.status === "issued";
+  invoice.status === "pending" || invoice.status === "issued" || invoice.changedSinceExport;
 
 const helper = createColumnHelper<InvoiceFeatures, InvoiceSummary>();
 
@@ -91,8 +94,9 @@ const columns = helper.columns([
       // Every invoice that matches, not only the ones scrolled to: the batch bar counts them.
       // Posted ones only where nothing listed has a next step, or a year of them would come too.
       const all = table.getFilteredRowModel().rows.filter((r) => r.getCanSelect());
+      // In Not sent every one of them is waiting for the same thing.
       const next = all.filter((r) => isActionable(r.original));
-      const actionable = next.length > 0 ? next : all;
+      const actionable = next.length > 0 && !all.every((r) => r.original.notSent) ? next : all;
       const selected = actionable.filter((r) => r.getIsSelected()).length;
       return (
         <Checkbox
@@ -212,7 +216,17 @@ const columns = helper.columns([
   helper.accessor((row) => row.creditedInvoiceNo ?? -1, {
     id: "creditedInvoiceNo",
     header: header("Credits"),
-    cell: (info) => <RecordNo value={info.row.original.creditedInvoiceNo} />,
+    cell: ({ row: { original: row } }) =>
+      row.onAccount ? (
+        <span
+          className="text-muted-foreground block max-w-28 truncate"
+          title={`On account, not checked against an invoice${row.oldInvoiceNo ? `: old invoice ${row.oldInvoiceNo}` : ""}`}
+        >
+          {row.oldInvoiceNo ? `Old ${row.oldInvoiceNo}` : "On account"}
+        </span>
+      ) : (
+        <RecordNo value={row.creditedInvoiceNo} />
+      ),
     meta: { priority: 2, label: "Credits invoice" },
   }),
   helper.accessor("itemCount", {
@@ -293,6 +307,16 @@ const columns = helper.columns([
             <StatusBadge tone="warning">Needs signed BOL</StatusBadge>
           </span>
         )}
+        {info.row.original.changedSinceExport && (
+          <span className={besideStatus}>
+            <StatusBadge tone="warning">Corrected since export</StatusBadge>
+          </span>
+        )}
+        {info.row.original.notSent && (
+          <span className={besideStatus}>
+            <StatusBadge tone="neutral">Not sent</StatusBadge>
+          </span>
+        )}
       </span>
     ),
     filterFn: "oneOf",
@@ -309,6 +333,8 @@ const columns = helper.columns([
         row.salesOrderNo ?? "",
         row.despatchNo ?? "",
         row.creditedInvoiceNo ?? "",
+        row.oldInvoiceNo,
+        row.onAccount ? "on account" : "",
         row.postingRef,
       ].join(" "),
     { id: "search", enableHiding: false, enableSorting: false },
@@ -324,11 +350,11 @@ export function useInvoiceTable(
     readonly prices: boolean;
     /** The user can issue, post or email, so rows can be picked for a batch. */
     readonly selectable: boolean;
-    /** The user can email invoices, so one already posted can be picked too. */
-    readonly emailable: boolean;
+    /** The user can email invoices or mark them sent, so one already posted can be picked too. */
+    readonly sendable: boolean;
   },
 ): InvoiceTable {
-  const { prices, selectable, emailable } = options;
+  const { prices, selectable, sendable } = options;
   const atATime = useRowsAtATime();
   const initialState = useMemo(
     () => ({
@@ -358,7 +384,7 @@ export function useInvoiceTable(
     globalFilterFn: "searchText",
     getRowId: (row) => String(row.invoiceNo),
     enableRowSelection: (row) =>
-      selectable && (isActionable(row.original) || (emailable && isEmailable(row.original))),
+      selectable && (isActionable(row.original) || (sendable && isEmailable(row.original))),
   });
 }
 

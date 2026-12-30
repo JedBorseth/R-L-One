@@ -109,7 +109,7 @@ has the decision.
 
 | Document | RPC | Who may | Refused when | Once it has gone |
 | --- | --- | --- | --- | --- |
-| Invoices, credit notes | `emailInvoices` | `invoicing.edit` | one is pending or void, or another customer's; the customer requires the signed BOL and it isn't with it | – |
+| Invoices, credit notes | `emailInvoices` | `invoicing.edit` | one is pending or void, or another customer's; the customer requires the signed BOL and it isn't with it | each counts as sent (`invoice_sends`), as **Mark sent** does |
 | Acknowledgement | `emailOrderAcknowledgement` | `orders.edit` | the order is cancelled | marked sent, as **Mark sent** does |
 | Purchase orders | `emailPurchaseOrders` | `purchasing.edit` | one is cancelled, or another supplier's; a file picked is gone or an old revision | each PO's send is recorded with its files, which locks it |
 | Pickup is ready | `emailPickupReady` | `despatch.edit` or `orders.edit` | not marked ready, picked up already, not a pickup | – |
@@ -137,7 +137,8 @@ either way, and every one is in `SAVES_ONCE`. Claude can't run them ([mcp.md](mc
 
 `getDocumentEmailing` answers who a document is offered to and every email of it so far. An
 invoice counts as emailed when it has an `email_sends` row of type `invoice` whose outcome is
-`sent`.
+`sent`, and as sent, however it went, when it has an `invoice_sends` row
+([finance.md](finance.md)).
 
 ### Who gets which
 

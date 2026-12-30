@@ -373,6 +373,7 @@ layer(TestLive)("queues", (it) => {
       const accounts = yield* queues(["accounts"]);
       expect(accounts.invoicesToIssue).not.toBeNull();
       expect(accounts.invoicesToPost).not.toBeNull();
+      expect(accounts.billedNotShipped).not.toBeNull();
       expect(accounts.supplierInvoicesToPost).not.toBeNull();
       expect(accounts.samplesPending).toBeNull();
     }),

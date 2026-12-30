@@ -227,6 +227,8 @@ export const invoiceCsvColumns: ReadonlyArray<CsvColumn<InvoiceSummary>> = [
   { header: "BOL", value: (i) => i.despatchNo },
   { header: "Sales order", value: (i) => i.salesOrderNo },
   { header: "Credits invoice", value: (i) => i.creditedInvoiceNo },
+  { header: "On account", value: (i) => (i.onAccount ? "Yes" : "") },
+  { header: "Old invoice no.", value: (i) => i.oldInvoiceNo },
   { header: "Customer PO", value: (i) => i.customerPo },
   { header: "Items", value: (i) => i.itemCount },
   { header: "Goods and charges", value: (i) => i.goodsTotal },
@@ -238,6 +240,7 @@ export const invoiceCsvColumns: ReadonlyArray<CsvColumn<InvoiceSummary>> = [
   { header: "Issued", value: (i) => i.issuedAt && dateTimeForCsv(i.issuedAt) },
   { header: "Posted", value: (i) => i.postedAt && dateTimeForCsv(i.postedAt) },
   { header: "Posting ref", value: (i) => i.postingRef },
+  { header: "Corrected since export", value: (i) => (i.changedSinceExport ? "Yes" : "") },
   { header: "Email", value: (i) => i.customerEmail },
 ];
 

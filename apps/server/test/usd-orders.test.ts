@@ -181,6 +181,8 @@ layer(
               { salesOrderLineId: second!.id, quantity: 1000 },
             ],
           });
+          // The BOL says so too, beside its invoice's total.
+          expect(shipped.invoiceCurrencyCode).toBe("USD");
           const invoice = yield* invoices.getInvoice({ invoiceNo: shipped.invoiceNo! });
           expect(invoice).toMatchObject({
             salesOrderNo: order.orderNo,
@@ -204,6 +206,7 @@ layer(
           const credit = yield* invoices.createCreditNote({
             invoiceNo: invoice.invoiceNo,
             narrative: "ZZ damaged",
+            goodsBack: "not_returned",
             lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 100 }],
           });
           expect(credit).toMatchObject({

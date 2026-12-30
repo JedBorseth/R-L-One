@@ -245,6 +245,7 @@ layer(
       const credit = yield* invoices.createCreditNote({
         invoiceNo,
         narrative: "ZZ price",
+        goodsBack: "not_returned",
         lines: [{ invoiceLineId: waiting.lines[0]!.id, quantity: 1000, price: 0.1 }],
       });
       const [settled] = yield* invoices.issueInvoices({ invoiceNos: [credit.invoiceNo] });

@@ -116,6 +116,9 @@ export const NonNegativeUpTo = (max: number) =>
     Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(max)),
   );
 
+/** Why something recorded is taken back: kept in the record's history. */
+export const UndoReason = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(500));
+
 /** Surrogate key of a database row. */
 export const RowId = PositiveInt;
 

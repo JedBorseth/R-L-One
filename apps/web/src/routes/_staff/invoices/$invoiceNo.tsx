@@ -1,4 +1,10 @@
-import type { InvoiceAmendment, InvoiceLine, InvoiceSummary } from "@rl-one/domain";
+import type {
+  InvoiceAmendment,
+  InvoiceDetail,
+  InvoiceLine,
+  InvoiceSend,
+  InvoiceSummary,
+} from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PrinterIcon } from "lucide-react";
 import { LinePrice } from "@/components/app/line-price";
@@ -6,18 +12,22 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
+import { ChangedSinceExportNote } from "@/components/invoices/changed-since-export";
 import { EmailInvoiceButton, InvoiceEmails } from "@/components/invoices/email-invoice";
 import { IncomeAccount } from "@/components/invoices/income-account";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
 import { InvoiceChecks } from "@/components/invoices/invoice-checks";
 import { InvoiceDeliveryWarning } from "@/components/invoices/invoice-delivery-warning";
 import {
+  goodsBackLabel,
   invoiceTaxLabel,
   lineAdjustments,
   linePallets,
   shipmentFacts,
+  taxedGoods,
 } from "@/components/invoices/invoice-meta";
 import { InvoiceTaxWarning } from "@/components/invoices/invoice-tax-warning";
+import { sendText } from "@/components/invoices/mark-sent";
 import { SignedBolNote } from "@/components/invoices/signed-bol";
 import { CustomerLink, DespatchLink, InvoiceLink, ItemLink, OrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -77,15 +87,18 @@ const lineColumns: ReadonlyArray<Column<InvoiceLine>> = [
     header: "Order",
     cell: (l) => (l.orderNo !== null ? <OrderLink orderNo={l.orderNo} /> : "—"),
   },
-  { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
+  { header: "Quantity", cell: (l) => (l.taxCredit ? "" : qty(l.quantity)), numeric: true },
   {
     header: "Price",
-    cell: (l) => (
-      <>
-        <LinePrice price={l.price} unitCode={l.priceUnitCode} charge={l.isCharge} />{" "}
-        {l.priceUnitCode}
-      </>
-    ),
+    cell: (l) =>
+      l.taxCredit ? (
+        ""
+      ) : (
+        <>
+          <LinePrice price={l.price} unitCode={l.priceUnitCode} charge={l.isCharge} />{" "}
+          {l.priceUnitCode}
+        </>
+      ),
     numeric: true,
   },
   { header: "Goods", cell: (l) => money(l.goodsValue), numeric: true },
@@ -108,6 +121,33 @@ const creditColumns: ReadonlyArray<Column<InvoiceSummary>> = [
   { header: "Total", cell: (c) => money(c.total), numeric: true },
   { header: "Status", cell: (c) => <StatusBadge kind="invoice" status={c.status} /> },
 ];
+
+const sendColumns: ReadonlyArray<Column<InvoiceSend>> = [
+  { header: "When", cell: (s) => dateTime(s.sentAt) },
+  { header: "Who", cell: (s) => text(s.sentBy) },
+  { header: "How", cell: sendText },
+];
+
+const Numbers = ({ of }: { readonly of: ReadonlyArray<number> }) => (
+  <span className="flex flex-wrap gap-x-2">
+    {of.map((no) => (
+      <InvoiceLink key={no} invoiceNo={no} />
+    ))}
+  </span>
+);
+
+/** A deposit: the order whose invoices take it off, those that did, and what is left. */
+const depositFacts = (inv: InvoiceDetail) =>
+  inv.deposit === null || inv.depositOrderNo === null
+    ? []
+    : ([
+        ["Deposit for", <OrderLink key="do" orderNo={inv.depositOrderNo} />],
+        [
+          "Deposit taken off on",
+          inv.deposit.usedOn.length === 0 ? "—" : <Numbers key="du" of={inv.deposit.usedOn} />,
+        ],
+        ["Deposit left", money(inv.deposit.left)],
+      ] as const);
 
 const amendmentFields: Record<InvoiceAmendment["field"], string> = {
   customerPo: "Customer PO",
@@ -249,6 +289,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
             </div>
           }
         >
+          <ChangedSinceExportNote invoice={inv} />
           <InvoiceChecks invoice={inv} />
           <SignedBolNote invoice={inv} />
           <InvoiceTaxWarning invoice={inv} />
@@ -272,7 +313,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                               (t) =>
                                 [
                                   `${invoiceTaxLabel(t)}${t.taxCode ? ` (${t.taxCode})` : ""}`,
-                                  `${money(t.taxValue)} on ${money(t.goodsValue)}`,
+                                  `${money(t.taxValue)}${taxedGoods(t) === null ? "" : ` on ${money(t.goodsValue)}`}`,
                                 ] as const,
                             ),
                             ...(inv.taxes.length === 1
@@ -319,11 +360,36 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                             "Credits invoice",
                             inv.creditedInvoiceNo ? (
                               <InvoiceLink key="ci" invoiceNo={inv.creditedInvoiceNo} />
+                            ) : inv.onAccount ? (
+                              `On account, not checked against an invoice${inv.oldInvoiceNo ? `: old invoice ${inv.oldInvoiceNo}` : ""}`
                             ) : (
                               "—"
                             ),
                           ],
+                          ...(inv.replacementInvoiceNo !== null
+                            ? ([
+                                [
+                                  "Replaced by",
+                                  <InvoiceLink key="ri" invoiceNo={inv.replacementInvoiceNo} />,
+                                ],
+                              ] as const)
+                            : []),
+                          ...(inv.replacesCreditNos.length > 0
+                            ? ([
+                                [
+                                  "Raised after credit",
+                                  <Numbers key="rc" of={inv.replacesCreditNos} />,
+                                ],
+                              ] as const)
+                            : []),
+                          ...depositFacts(inv),
                           ["Issued", dateTime(inv.issuedAt)],
+                          [
+                            "Sent",
+                            inv.lastSent === null
+                              ? "—"
+                              : `${dateTime(inv.lastSent.sentAt)}, ${sendText(inv.lastSent)}`,
+                          ],
                           ["Posted", dateTime(inv.postedAt)],
                           [
                             "Accounting period",
@@ -334,8 +400,8 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                           ["Posting reference", text(inv.postingRef)],
                           ["Narrative", text(inv.narrative)],
                           ...shipmentFacts(inv),
-                          ...(inv.type === "credit_note"
-                            ? ([["Goods returned", inv.returnGoods ? "Yes" : "No"]] as const)
+                          ...(inv.goodsBack !== null
+                            ? ([["Goods back", goodsBackLabel[inv.goodsBack]]] as const)
                             : []),
                           ...(inv.type === "manual_invoice"
                             ? ([
@@ -358,6 +424,15 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                       />
                     </Section>
                     <InvoiceEmails invoiceNo={inv.invoiceNo} />
+                    {inv.sends.length > 1 && (
+                      <Section title="Sent to the customer">
+                        <DataTable
+                          rows={inv.sends}
+                          columns={sendColumns}
+                          rowKey={(s) => s.sentAt.toISOString()}
+                        />
+                      </Section>
+                    )}
                     <AmendmentHistory invoiceNo={inv.invoiceNo} />
                     {inv.type === "credit_note" ? (
                       <InvoiceReturns

@@ -379,11 +379,23 @@ export class DocumentEmails extends Context.Service<
           }
         }
         const numbers = facts.map((f) => f.invoiceNo);
+        const sender = yield* CurrentUser;
+        // `sql.in` of nothing is false.
+        const withSignedBol = numbers.filter((n) => input.withSignedBol.includes(n));
         const ids = yield* emailDocument(sql, {
           documentType: "invoice" satisfies EmailedDocument,
           documentIds: numbers,
           message,
           record: Effect.void,
+          // Once it has gone the invoices count as sent (docs/finance.md, "Mark sent").
+          sent: (_, { withheld }) =>
+            sql`
+              INSERT INTO invoice_sends (invoice_id, sent_by, method, sent_to, with_signed_bol)
+              SELECT i.id, ${sender.id}, 'email',
+                     ${message.recipients.filter((r) => !withheld.includes(r)).join(", ")},
+                     ${sql.in("i.invoice_no", withSignedBol)}
+              FROM invoices i WHERE ${sql.in("i.invoice_no", numbers)} ORDER BY i.id
+            `.pipe(Effect.orDie, Effect.as(null)),
           files: () => [
             pdfFile(
               withSignedBolsName(emailedInvoicesName(facts), input.withSignedBol.length),

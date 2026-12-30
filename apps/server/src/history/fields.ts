@@ -361,10 +361,11 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   invoices: {
     open: fields(`
       id invoice_no type customer_code delivery_address_id despatch_no sales_order_no
-      credited_invoice_id invoice_date customer_po narrative currency_code return_goods status
+      credited_invoice_id invoice_date customer_po narrative currency_code goods_back status
       issued_at posted_at posting_ref created_by haulier note_no credit_ref invoice_only
       period_year_no period_no exchange_rate price_hold_at price_hold_by po_waived_reason
-      po_waived_at po_waived_by customer_tax_number rep_code
+      po_waived_at po_waived_by customer_tax_number rep_code on_account old_invoice_no exported_at
+      voided_at voided_by void_reason deposit_order_no replacement_invoice_id
     `),
     contact: fields("bill_to ship_to payment_terms"),
     price: fields("goods_total tax_total total price_hold_reason"),
@@ -375,8 +376,9 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       sales_order_line_id despatch_line_id credited_line_id part_id description quantity
       tax_code tax_rate_pct is_charge sales_order_charge_id sales_order_no customer_po
       space_before income_account bills_ahead prebill_released_qty delivery_ref added_by_hand
+      tax_credit deposit_invoice_id
     `),
-    price: fields("price goods_value tax_value"),
+    price: fields("price goods_value tax_value tax_split"),
     cost: fields("cost_price"),
   },
   complaints: {
@@ -391,7 +393,8 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   purchase_invoices: {
     open: fields(`
       id type supplier_code invoice_no internal_ref invoice_date due_date currency_code notes
-      status posted_at posted_by posting_ref created_by credited_invoice_id
+      status posted_at posted_by posting_ref created_by credited_invoice_id unposted_at
+      unposted_by unposted_reason
     `),
   },
   purchase_invoice_lines: {

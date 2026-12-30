@@ -173,6 +173,7 @@ layer(
       const credit = yield* invoices.createCreditNote({
         invoiceNo,
         narrative: "ZZ overcharge",
+        goodsBack: "not_returned",
         lines: [{ invoiceLineId: typed!.id, quantity: 100_000, price: 0.0123 }],
       });
       expect(credit.lines[0]).toMatchObject({ price: 0.012, goodsValue: 1200 });

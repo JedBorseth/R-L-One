@@ -1,14 +1,15 @@
 ---
 title: Issue and post invoices
-summary: Mark checked invoices as issued (sent to the customer), then posted once keyed into QuickBooks, with the export file.
+summary: Mark checked invoices as issued, record when they were sent to the customer, then mark them posted once keyed into QuickBooks, with the export file.
 screens: ["/invoices"]
 roles: [accounts, manager, admin]
 ---
 
 # Issue and post invoices
 
-Two steps for accounts. **Issue** records that you have sent the invoice to the customer; it
-then waits for QuickBooks. **Mark posted** records that it is in QuickBooks.
+Two steps for accounts. **Issue** records that the invoice is final; it then waits for
+QuickBooks. **Mark posted** records that it is in QuickBooks. **Mark sent** records when it went to
+the customer.
 
 ## Where
 
@@ -47,6 +48,21 @@ Upload the signed BOL on the BOL's page ([Proof of delivery](proof-of-delivery.m
 the driver's receipt, then issue it. **With signed BOL** on the invoice's print page puts both in
 one PDF to send ([Print invoices](print-invoices.md)).
 
+## Mark sent
+
+One **emailed** from RL One ([Email](invoices.md)) is recorded as sent by itself once the email has
+gone. Record here what went another way: your own email, the post or a customer's portal.
+
+1. Open the **Not sent** view: everything issued that has not been emailed from RL One
+   or marked sent. Tick them and click
+   **Mark sent**, or open one and click **Mark sent**.
+2. **Sent by**: Email, Post, Customer portal or Another way. For one document, **Sent to** starts at
+   the customer's email.
+3. Tick **The signed BOL went with it** if it did, and click **Mark sent**.
+
+The invoice shows when it was sent, by whom and how. Mark it again each time it is sent again: every
+time is kept. Invoices brought over from the old system are not listed as not sent.
+
 ## Post
 
 1. Key the invoices into QuickBooks.
@@ -65,12 +81,23 @@ one PDF to send ([Print invoices](print-invoices.md)).
   batch.
 - Only To issue documents are issued and only Issued ones posted; a mixed selection shows the
   count each button will act on.
-- Posting cannot be undone here. A posted invoice is corrected only by a credit note.
+- Once posted, an invoice is corrected by a credit note, unless it was marked posted by mistake
+  (below).
+- **Mark posted** warns when a document was
+  [corrected since accounting was given it](invoice-export.md#corrected-since-export).
 - If the batch fails, nothing in it changes.
 - An invoice whose tax code has no rate is refused ("uses tax codes with no rate"), so nothing
   goes out at 0% by mistake. Set the code's rate on Setup → Codes (0 for a zero-rated code)
   and issue again: lines raised at 0% on it are then charged its rate.
 - Without an accounting calendar, posting with the period tick fails: untick it.
+
+## Marked posted by mistake
+
+Open the invoice or credit note and click **Undo posting** (needs `invoices.issue`). Type the
+**Reason** and confirm. It goes back to **Awaiting posting**, its posting date and reference are
+cleared, and it can be amended again. Who undid it and why is listed under **Amendments**.
+
+Nothing changes in QuickBooks: if it was keyed there, take it out or correct it there too.
 
 ## Coming from the old system
 

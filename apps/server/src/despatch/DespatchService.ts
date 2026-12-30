@@ -123,6 +123,7 @@ const SUMMARY_COLUMNS = `
   coalesce(t.qty, 0)::float8 AS "totalQuantity", coalesce(t.lines, 0)::int AS "lineCount",
   i.invoice_no AS "invoiceNo", i.status AS "invoiceStatus",
   i.total::float8 AS "invoiceTotal", i.exchange_rate::float8 AS "invoiceExchangeRate",
+  coalesce(i.currency_code, c.currency_code) AS "invoiceCurrencyCode",
   d.created_at AS "createdAt", d.blind, ${SHIPS_TO_COUNTRY} NOT IN ('', 'CA') AS "crossBorder",
   pr.uploaded_at AS "proofUploadedAt",
   ts.trip_no AS "tripNo", tr.trip_date::text AS "tripDate",
@@ -504,6 +505,8 @@ export class DespatchService extends Context.Service<
                    coalesce(d.due_on, sol.due_on)::text AS "dueOn",
                    sol.quantity::float8 AS quantity,
                    sol.despatched_qty::float8 AS "despatchedQty",
+                   greatest(${sql.literal(BILLED_AHEAD_LEFT("sol.id"))}, 0)::float8
+                     AS "billedAheadQty",
                    sol.exact_qty AS "exactQty",
                    coalesce(d.quantity, 0)::float8 AS outstanding,
                    wo.wo_no AS "worksOrderNo",
@@ -970,7 +973,6 @@ export class DespatchService extends Context.Service<
           narrative: input.narrative,
           currencyCode: input.currencyCode,
           exchangeRate: input.exchangeRate,
-          returnGoods: false,
         });
         let lineNo = 0;
         for (const { despatchLineId, line, quantity, billedAhead, callOff } of billed) {
@@ -1040,7 +1042,7 @@ export class DespatchService extends Context.Service<
             UPDATE sales_order_charges SET invoiced = true WHERE id IN ${sql.in(oneOff)}
           `.pipe(Effect.orDie);
         }
-        yield* invoices.refreshTotals(invoiceId);
+        yield* invoices.applyDeposits(invoiceId);
       });
 
       /**
@@ -1634,7 +1636,7 @@ export class DespatchService extends Context.Service<
           WHERE t.id = m.id
           RETURNING t.invoice_id AS id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-        for (const id of new Set(moved.map((m) => m.id))) yield* invoices.refreshTotals(id);
+        for (const id of new Set(moved.map((m) => m.id))) yield* invoices.applyDeposits(id);
       });
 
       const cancel = Effect.fn("DespatchService.cancel")(
@@ -1756,7 +1758,8 @@ export class DespatchService extends Context.Service<
                 `.pipe(Effect.orDie);
                 yield* sql`
                   UPDATE invoices
-                  SET status = 'void',
+                  SET status = 'void', voided_at = now(), voided_by = ${yield* actorId},
+                      void_reason = ${reason},
                       narrative = concat_ws(E'\n', nullif(narrative, ''), ${`Void: ${reason}`}::text)
                   WHERE id = ${locked.id}
                 `.pipe(Effect.orDie);

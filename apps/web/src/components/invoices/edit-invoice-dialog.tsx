@@ -42,6 +42,7 @@ import {
   invoiceTaxCodesAtom,
   updatePendingInvoiceMutation,
 } from "@/rpc/invoices";
+import { DepositRow } from "./deposit-row";
 
 /**
  * A pending despatch or manual invoice can be corrected before accounting issues it: the
@@ -239,6 +240,8 @@ function EditInvoiceForm({
     setError(null);
     const changes = [];
     for (const line of kept) {
+      // Worked out again from what the other lines come to once they are saved.
+      if (line.depositInvoiceNo !== null) continue;
       const draft = lines[line.id]!;
       const price = Number(draft.price);
       if (draft.price.trim() === "" || !Number.isFinite(price) || price < 0) {
@@ -380,6 +383,16 @@ function EditInvoiceForm({
             {kept.map((line, index) => {
               const draft = lines[line.id]!;
               const value = lineValue(line, draft);
+              if (line.depositInvoiceNo !== null) {
+                return (
+                  <DepositRow
+                    key={line.id}
+                    line={line}
+                    columns={10 + (someOrders ? 1 : 0) + (invoice.lines.length > 1 ? 1 : 0)}
+                    amount={line.goodsValue}
+                  />
+                );
+              }
               return (
                 <tr key={line.id} className="border-t [&>td]:px-2 [&>td]:py-1.5">
                   <td className="text-muted-foreground text-right tabular">{line.lineNo}</td>
@@ -640,16 +653,19 @@ function EditInvoiceForm({
           </tbody>
         </table>
       </div>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="justify-self-start"
-        onClick={addLine}
-      >
-        <PlusIcon />
-        Add charge
-      </Button>
+      {/* All of a deposit's invoice comes off later ones, so it bills nothing else. */}
+      {invoice.depositOrderNo === null && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="justify-self-start"
+          onClick={addLine}
+        >
+          <PlusIcon />
+          Add charge
+        </Button>
+      )}
 
       <dl className="ml-auto grid w-64 gap-1 text-sm">
         <div className="flex justify-between">
