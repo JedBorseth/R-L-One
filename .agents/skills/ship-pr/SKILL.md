@@ -47,9 +47,10 @@ agent, landing your children's pull requests is your job, not theirs.
   customer names, prices, or other live business data in commits, PR titles, or PR bodies.
   The user's own messages often contain them (a customer, an order number, an amount): leave
   them out of everything you write to the repository, and use made-up `ZZ` records instead.
-- Other agents work in parallel and land their own PRs. Every rebase reruns all of CI, and the
-  account runs only 20 jobs at once, so a PR that is merely behind `main` is merged as it is;
-  step 7 says when it must be updated first.
+- Other agents work in parallel and land their own PRs, and the user does not coordinate them.
+  Never ask the user which goes first and never hold a green PR for another: steps 3 and 7 sort
+  it out. The account runs only 20 jobs at once, so a PR that is merely behind `main` is merged
+  as it is; step 7 says when it must be updated first.
 
 ## Steps
 
@@ -96,7 +97,7 @@ here costs seconds. In a fresh worktree run `pnpm install` first (without it not
   the spec files (`pnpm e2e quotes.spec.ts`); it needs the migrated database and Chromium
   (`pnpm --filter @rl-one/e2e exec playwright install chromium`).
 
-### 3. Rebase, look at what came in, then push
+### 3. Rebase, take in what conflicts, then push
 
 ```sh
 git fetch origin
@@ -119,9 +120,24 @@ Never drop someone else's work to make a rebase pass, and never squash your bran
 `git reset --soft origin/main` after `main` has moved: that commits the removal of everything
 that landed since.
 
+Then take in the open pull requests that would conflict with yours:
+
+```sh
+pnpm pr stack
+```
+
+It merges in each older open PR whose code conflicts with your branch, and stops for you to settle
+the conflict (keep both sides' changes, commit, run it again). Whichever landed second would have
+to do that anyway, and run all of CI again. Now one run covers both, and whichever is green first
+lands. It leaves out drafts and PRs whose checks are failing. Rerun the local checks if it merged
+anything, and say in the PR body which PRs yours contains.
+
 ```sh
 git push --force-with-lease -u origin HEAD
 ```
+
+The rebase is for a branch with no PR yet. Once the PR is open, bring `main` in with
+`pnpm pr update` (step 7).
 
 ### 4. Open the pull request
 
@@ -144,18 +160,21 @@ every check passed.
 ### 5. Wait for every check
 
 - In T3 Code: call `watch_pull_request` on the PR and end your turn. You are woken when checks
-  finish. Do not poll, sleep, or wait in the shell there. On every wake, run `pnpm pr status`.
-  A wake that says the required check passed is not the end: if anything is still running,
-  end your turn again; the watch stays on.
+  finish. Do not poll, sleep, or wait in the shell there. On every wake, run `pnpm pr status`
+  and do what its last line says. A wake that says the required check passed is the end only
+  when `pnpm pr status` says next is `pnpm pr merge`: that is so when the browser tests passed on
+  an earlier commit and still count (step 7). Otherwise end your turn again; the watch stays on.
 - Elsewhere: `pnpm pr wait`, with a command timeout of at least 30 minutes. It returns when
   every check on the head commit has finished, or as soon as one fails.
 
 `pnpm pr status` and `pnpm pr wait` print every check on the head commit and say what to do
-next. The pull request is ready only when they say all checks passed: five checks, not the one
-required check. Two cases that are not "still waiting":
+next. The pull request is ready only when they say so: all five checks passed, not the one
+required check, unless they say the browser tests still count from an earlier commit. Two cases
+that are not "still waiting":
 
 - **It conflicts with `main`.** GitHub starts no CI run for a conflicting pull request, so no
-  checks ever appear. The commands say so; go back to step 3 straight away.
+  checks ever appear. The commands say so; run `pnpm pr update` straight away. If they say to let
+  the current run finish first, do: its browser tests will count for the update.
 - **No checks listed yet.** CI registers within a minute of a push. That is not green.
 
 ### 6. Fix failures
@@ -191,24 +210,43 @@ pnpm pr merge
 It refuses unless every check on the head commit has passed. Then it fetches `main` and looks
 at what landed since your branch parted from it, because other agents merge while you wait and
 your green checks did not test their changes. It merges as it is when nothing overlaps, and
-otherwise refuses and prints the exact commands. A PR must be updated, and CI must pass again
-on the new commit, when:
+otherwise refuses. A PR must be updated when:
 
 - it conflicts with `main`;
 - it adds a migration and `main` has since gained one that sorts after it or shares its
-  timestamp (`pnpm migration restamp` renames yours; a migration on `main` that sorts before
-  yours is fine);
+  timestamp (a migration on `main` that sorts before yours is fine);
 - `main` has since changed a file the PR also changes, other than `docs/` and
   `data/parity.json`;
-- both changed the parity tracker and, merged together, `pnpm parity check` fails
-  (merge `main`, run `pnpm parity report`, push).
+- both changed the parity tracker and, merged together, `pnpm parity check` fails.
 
-`main` moving is not by itself a reason to update: each update reruns all of CI and the account
-runs only 20 jobs at once, so do not rebase a PR that `pnpm pr merge` would merge as it is, and
-never push to a PR again while its checks are still running unless they already failed. If it
-needs updating, go back to step 3. PRs that add migrations merge one at a time, in the order of
-their file names. If someone else pushed to your branch, run `git pull --ff-only` first and
-look at what they changed.
+Update it with one command:
+
+```sh
+pnpm pr update
+```
+
+It merges `main`, renumbers your migrations, writes the generated files again, lints and pushes.
+It stops only for conflicts that need reading: settle those keeping both sides' changes,
+`git add` them, and run it again. If it renumbered a migration, `pnpm db:reset`. Don't rebase an
+open PR by hand and don't resolve a conflict by taking one side whole: that drops someone's work,
+and it makes the browser tests run again.
+
+After an update, the required check always runs again on the result (about 5 minutes). The browser
+tests (10 to 20) need not pass again when they passed on an earlier commit of the PR and nothing
+they read has changed but by merging `main` cleanly: a docs conflict, a renumbered migration, a
+file both sides changed in different places. `pnpm pr update` and `pnpm pr status` say which it
+is, and `pnpm pr merge` enforces it. Don't judge it yourself.
+
+`main` moving is not by itself a reason to update: do not update a PR that `pnpm pr merge` would
+merge as it is, and never push to a PR while its checks are still running unless they already
+failed. If someone else pushed to your branch, run `git pull --ff-only` first and look at what
+they changed.
+
+After the merge the command closes any PR whose every commit was in yours. If you were waiting on
+one that was closed that way, your work has landed: check it is on `main`, and report it.
+
+If you built on a PR whose checks then failed, and the failure is in its part, wait for its
+owner's fix and take it with `pnpm pr stack`; if none comes, fix it on your branch.
 
 If the merge is refused by GitHub, read the reason and fix that. Never use `--admin`, never
 `--auto` (the ruleset does not wait for the browser tests), and never change the ruleset to get

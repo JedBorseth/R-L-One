@@ -8,6 +8,10 @@
  *   pnpm pr wait             the same, after waiting for the checks; returns as soon as one
  *                            fails, so the failure can be fixed while the rest still run
  *   pnpm pr log [job]        the whole log of a failed job (by id, or part of its name)
+ *   pnpm pr stack            before a push: merge in the open pull requests that conflict with
+ *                            this one, so the conflict is settled once and tested once
+ *   pnpm pr update           bring main in, settle what a command can settle, renumber this
+ *                            branch's migrations, and push; stops for conflicts only you can read
  *   pnpm pr merge            check that nothing on main requires an update first, then
  *                            squash-merge; refuses, and says what to do, otherwise
  *   pnpm pr landed [--wait]  after the merge: main's CI run and the staging deploy
@@ -21,8 +25,19 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  builtOnMains,
+  conflictsToSettle,
+  GENERATED,
+  isAncestor,
+  migrationsMainHas,
+  notSeenByBrowserTests,
+  tryMerge,
+  UNTESTED_BY_BROWSER,
+} from "./pr-git.ts";
 
 const REQUIRED = "Lint, typecheck, test";
+const BROWSER = /^Browser tests/;
 /** Files that two pull requests may both change without the second needing an update. */
 const SHARED = /^(docs\/|data\/parity\.json$)/;
 /** Failures that are the runner's and not the change's: worth one rerun. */
@@ -122,22 +137,90 @@ interface Summary {
   checks: Array<Check>;
   failed: Array<Check>;
   running: Array<Check>;
+  /** The earlier commit whose browser tests count for this one (`carriedFrom`). */
+  carried: string | null;
   code: 0 | 1 | 2 | 3;
 }
+
+/** Nothing in the app's code to settle by hand: at most docs, or files a command writes. */
+const conflictIsMinor = (head: string): boolean => {
+  tryGit("fetch", "--quiet", "origin", "main", head);
+  try {
+    return conflictsToSettle(process.cwd(), head, "origin/main").every((file) =>
+      UNTESTED_BY_BROWSER.test(file),
+    );
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * An earlier commit of this pull request that passed every check and whose browser tests still
+ * speak for `head`: everything that would land is what they saw, or cannot change them
+ * (`notSeenByBrowserTests`). Then an update needs the required check again but not the browser
+ * tests, which take two or three times as long. Expects a fetched origin/main.
+ */
+const carriedFrom = (pr: PullRequest, head: string): string | null => {
+  const passed = tryRun("gh", [
+    "run",
+    "list",
+    "--workflow",
+    "CI",
+    "--event",
+    "pull_request",
+    "--branch",
+    pr.headRefName,
+    "--status",
+    "success",
+    "--limit",
+    "5",
+    "--json",
+    "headSha",
+  ]);
+  if (!passed.ok) return null;
+  const shas = (JSON.parse(passed.out) as Array<{ headSha: string }>).map((run) => run.headSha);
+  for (const sha of new Set(shas)) {
+    if (sha === head) continue;
+    if (!tryGit("cat-file", "-e", `${sha}^{commit}`).ok) tryGit("fetch", "--quiet", "origin", sha);
+    try {
+      if (notSeenByBrowserTests(process.cwd(), sha, head, "origin/main")?.length === 0) return sha;
+    } catch {
+      // That commit cannot be read any more: its tests cannot be relied on.
+    }
+  }
+  return null;
+};
 
 const summarise = (pr: PullRequest): Summary => {
   const checks = pr.statusCheckRollup ?? [];
   const failed = checks.filter((check) => bucket(check) === "fail");
   const running = checks.filter((check) => bucket(check) === "running");
-  const conflicted = pr.state === "OPEN" && pr.mergeable === "CONFLICTING";
+  // A run that is still going is worth finishing when the conflict is one that lets its browser
+  // tests count for the update (`carriedFrom`).
+  const conflicted =
+    pr.state === "OPEN" &&
+    pr.mergeable === "CONFLICTING" &&
+    !(running.length > 0 && failed.length === 0 && conflictIsMinor(pr.headRefOid));
+  const onlyBrowserLeft =
+    running.length > 0 &&
+    running.every((check) => BROWSER.test(check.name)) &&
+    checks.some((check) => check.name === REQUIRED && bucket(check) === "pass");
+  const carried =
+    pr.state === "OPEN" &&
+    !conflicted &&
+    failed.length === 0 &&
+    onlyBrowserLeft &&
+    tryGit("fetch", "--quiet", "origin", "main", pr.headRefOid).ok
+      ? carriedFrom(pr, pr.headRefOid)
+      : null;
   const code = conflicted
     ? 3
     : failed.length > 0
       ? 1
-      : running.length > 0 || checks.length === 0
+      : carried === null && (running.length > 0 || checks.length === 0)
         ? 2
         : 0;
-  return { pr, checks, failed, running, code };
+  return { pr, checks, failed, running, carried, code };
 };
 
 const report = (summary: Summary): void => {
@@ -152,13 +235,17 @@ const report = (summary: Summary): void => {
       `Note: this checkout is at ${local.out.slice(0, 9)}, not the pull request's head. Push (or pull) first.`,
     );
 
-  if (pr.state === "OPEN" && pr.mergeable === "CONFLICTING") {
+  if (pr.state === "OPEN" && pr.mergeable === "CONFLICTING" && summary.code !== 3) {
+    say(
+      "It conflicts with main, but not in the app's code. Let this run finish before you update:",
+    );
+    say("if it passes, its browser tests count for the update and need not pass again.");
+  }
+  if (summary.code === 3) {
     say();
     say("CONFLICT: this pull request conflicts with main. GitHub starts no CI run for a");
     say("conflicting pull request, so waiting will never produce checks. Update the branch now:");
-    say("  git fetch origin && git rebase origin/main    # keep both sides' changes");
-    say("  git push --force-with-lease");
-    say("then run `pnpm pr wait` again.");
+    say("  pnpm pr update    # merges main and says which files need you; then `pnpm pr wait`");
     return;
   }
 
@@ -203,6 +290,11 @@ const report = (summary: Summary): void => {
     );
     say("Fix the cause, commit and push (a push cancels the old run), then `pnpm pr wait` again.");
     say("Do not merge.");
+  } else if (summary.carried) {
+    say(
+      `"${REQUIRED}" passed. The browser tests passed on ${summary.carried.slice(0, 9)}, and nothing`,
+    );
+    say("they read has changed since, so they need not pass again. Next: pnpm pr merge");
   } else if (running.length > 0) {
     say(
       `${running.length} of ${checks.length} checks still running. Do not merge yet: every check must pass,`,
@@ -277,11 +369,213 @@ const refuse = (code: 1 | 3, lines: Array<string>): never => {
   process.exit(code);
 };
 
-const UPDATE = [
-  "  git fetch origin && git rebase origin/main    # keep both sides' changes; never drop theirs",
-  "  (rerun the local checks for the files that changed)",
-  "  git push --force-with-lease && pnpm pr wait && pnpm pr merge",
-];
+const UPDATE = ["  pnpm pr update && pnpm pr wait; pnpm pr merge"];
+
+interface OpenPr {
+  number: number;
+  title: string;
+  url: string;
+  isDraft: boolean;
+  isCrossRepository: boolean;
+  headRefName: string;
+  headRefOid: string;
+  reviewDecision: string;
+  statusCheckRollup: Array<Check> | null;
+}
+
+/**
+ * The other open pull requests, oldest first. Never one from a fork: anyone can open one on a
+ * public repository, and its code must not ride in on ours.
+ */
+const otherOpenPrs = (branch: string): Array<OpenPr> => {
+  const listed = tryRun("gh", [
+    "pr",
+    "list",
+    "--state",
+    "open",
+    "--base",
+    "main",
+    "--limit",
+    "100",
+    "--json",
+    "number,title,url,isDraft,isCrossRepository,headRefName,headRefOid,reviewDecision,statusCheckRollup",
+  ]);
+  if (!listed.ok) refuse(1, [listed.err]);
+  const open = (JSON.parse(listed.out) as Array<OpenPr>)
+    .filter((pr) => !pr.isCrossRepository && pr.headRefName !== branch)
+    .sort((a, b) => a.number - b.number);
+  if (open.length > 0) tryGit("fetch", "--quiet", "origin", ...open.map((pr) => pr.headRefOid));
+  return open.filter((pr) => tryGit("cat-file", "-e", `${pr.headRefOid}^{commit}`).ok);
+};
+
+const cleanCheckout = (): void => {
+  if (git("status", "--porcelain") !== "")
+    refuse(1, ["This checkout has uncommitted changes. Commit them first."]);
+};
+
+/**
+ * Before a push: merge in every older open pull request whose code conflicts with this branch.
+ * Whichever landed second would have to settle that conflict and run all of CI again; settled
+ * now, one run covers both, and whichever is green first lands. Only older ones, so two pull
+ * requests never each wait to contain the other.
+ */
+const stack = (): never => {
+  cleanCheckout();
+  const branch = git("rev-parse", "--abbrev-ref", "HEAD");
+  git("fetch", "--quiet", "origin", "main");
+  const own = tryRun("gh", ["pr", "view", "--json", "number,state"]);
+  const mine = own.ok ? (JSON.parse(own.out) as { number: number; state: string }) : null;
+  const number = mine?.state === "OPEN" ? mine.number : Number.POSITIVE_INFINITY;
+  const cwd = process.cwd();
+  let took = 0;
+  const others = otherOpenPrs(branch);
+  for (const other of others) {
+    if (other.number > number || isAncestor(cwd, other.headRefOid, "HEAD")) continue;
+    // One that another pull request already contains comes in with that one.
+    const inside = others.some(
+      (pr) =>
+        pr.number < number &&
+        pr.headRefOid !== other.headRefOid &&
+        isAncestor(cwd, other.headRefOid, pr.headRefOid),
+    );
+    if (inside) continue;
+    const clash = tryMerge(cwd, "HEAD", other.headRefOid).conflicts.filter(
+      (file) => !UNTESTED_BY_BROWSER.test(file) && !GENERATED.includes(file),
+    );
+    if (clash.length === 0) continue;
+    const name = `#${other.number} (${other.title})`;
+    const why = other.isDraft
+      ? "it is a draft"
+      : other.reviewDecision === "CHANGES_REQUESTED"
+        ? "a review asked for changes"
+        : (other.statusCheckRollup ?? []).some(
+              (check) => check.status === "COMPLETED" && check.conclusion === "FAILURE",
+            )
+          ? "its checks are failing"
+          : null;
+    if (why) {
+      say(`Conflicts with ${name}, left out because ${why}. That one updates after you land.`);
+      continue;
+    }
+    say(`Building on ${name}: both change`);
+    for (const file of clash) say(`  ${file}`);
+    const merged = tryGit("merge", "--no-edit", other.headRefOid);
+    if (!merged.ok) {
+      const left = git("diff", "--name-only", "--diff-filter=U").split("\n");
+      say();
+      say("Settle these, keeping both sides' changes, commit, then run `pnpm pr stack` again:");
+      for (const file of left) say(`  ${file}`);
+      process.exit(3);
+    }
+    took++;
+  }
+  say(
+    took > 0
+      ? "Rerun the local checks, push, and name the pull requests this one contains in its body."
+      : "No older open pull request conflicts with this branch's code. Push.",
+  );
+  process.exit(0);
+};
+
+/**
+ * Bring main into this branch and push. By itself it settles what needs no judgement: a file
+ * built on main's version keeps ours, a generated file is written again, a migration main already
+ * has goes, and the rest are renumbered to sort last. Anything else is left for the agent, and a
+ * second run carries on from there.
+ */
+const update = (): never => {
+  const cwd = process.cwd();
+  const step = (bin: string, ...argv: Array<string>) => {
+    const done = tryRun(bin, argv);
+    if (!done.ok)
+      refuse(1, [
+        `\`${[bin, ...argv].join(" ")}\` failed:`,
+        `${done.out}\n${done.err}`.trim(),
+        "Fix it, `git add` the fix, then run `pnpm pr update` again. Nothing has been pushed.",
+      ]);
+  };
+  const merging = () => tryGit("rev-parse", "--verify", "--quiet", "MERGE_HEAD").ok;
+  const unmerged = () =>
+    git("diff", "--name-only", "--diff-filter=U")
+      .split("\n")
+      .filter((file) => file !== "");
+
+  if (!merging()) {
+    cleanCheckout();
+    git("fetch", "--quiet", "origin", "main");
+    if (isAncestor(cwd, "origin/main", "HEAD")) {
+      say("main has nothing this branch does not have.");
+      process.exit(0);
+    }
+    tryGit("merge", "--no-commit", "--no-ff", "origin/main");
+    if (!merging()) refuse(1, ["git could not start the merge. Try `git merge origin/main`."]);
+    for (const file of unmerged()) {
+      const side = GENERATED.includes(file)
+        ? "--theirs"
+        : builtOnMains(cwd, "HEAD", "origin/main", file)
+          ? "--ours"
+          : null;
+      if (side && tryGit("checkout", side, "--", file).ok) git("add", "--", file);
+    }
+  }
+  const left = unmerged();
+  if (left.length > 0) {
+    say("main and this branch both changed these. Keep both sides' changes; never drop theirs:");
+    for (const file of left) say(`  ${file}`);
+    say("Then `git add` them and run `pnpm pr update` again: it finishes the merge and pushes.");
+    process.exit(3);
+  }
+  const marked = tryGit("grep", "--cached", "-l", "-E", "^(<<<<<<<|>>>>>>>) ");
+  if (marked.ok) refuse(1, ["Conflict markers are still in:", marked.out]);
+
+  const tree = git("write-tree");
+  for (const file of migrationsMainHas(cwd, tree, "MERGE_HEAD")) {
+    git("rm", "--quiet", "--force", "--", file);
+    say(`${file}: main has this one under another name, so it is dropped here.`);
+  }
+  step("pnpm", "install", "--frozen-lockfile", "--prefer-offline");
+  step("node", "tools/migration.ts", "restamp");
+  step("node", "tools/routes.ts");
+  step("node", "tools/skill.ts", "index");
+  step("node", "tools/parity.ts", "report");
+  git("add", "--update");
+  step("node", "tools/parity.ts", "check");
+  step("pnpm", "lint");
+  git("commit", "--quiet", "-m", "Merge main");
+  step("bash", ".github/scripts/check-migrations.sh", "origin/main");
+  step("git", "push", "--quiet", "origin", "HEAD");
+  say(`Updated with main and pushed ${git("rev-parse", "--short", "HEAD")}.`);
+  say("If this checkout's database had one of the renamed migrations: pnpm db:reset");
+
+  const pr = readPr();
+  say(
+    carriedFrom(pr, git("rev-parse", "HEAD"))
+      ? `The browser tests that passed before still count: only "${REQUIRED}" has to pass again. Next: pnpm pr wait`
+      : "Every check has to pass again: code changed that the browser tests have not passed on. Next: pnpm pr wait",
+  );
+  process.exit(0);
+};
+
+/** Free the runners this pull request still holds, and close the ones that landed inside it. */
+const afterMerge = (summary: Summary, head: string): void => {
+  const runs = new Set(summary.running.map((check) => ids(check).run).filter((id) => id));
+  for (const run of runs) tryRun("gh", ["run", "cancel", String(run)]);
+  for (const other of otherOpenPrs(summary.pr.headRefName)) {
+    if (!isAncestor(process.cwd(), other.headRefOid, head)) continue;
+    const closed = tryRun("gh", [
+      "pr",
+      "close",
+      String(other.number),
+      "--comment",
+      `Landed in #${summary.pr.number}, which contains every commit of this pull request.`,
+    ]);
+    say(
+      closed.ok
+        ? `#${other.number} landed with it, and is closed.`
+        : `#${other.number} landed with it. Close it by hand: ${closed.err}`,
+    );
+  }
+};
 
 const merge = (): never => {
   const summary = summarise(readPr());
@@ -301,6 +595,7 @@ const merge = (): never => {
       `This checkout is at ${head.slice(0, 9)} but the pull request's head is ${pr.headRefOid.slice(0, 9)}.`,
       "Push your commits (or `git pull --ff-only` if someone else pushed), then `pnpm pr wait`.",
     ]);
+  git("fetch", "--quiet", "origin", "main");
   if (summary.code !== 0) {
     report(summary);
     refuse(summary.code === 3 ? 3 : 1, [
@@ -309,9 +604,12 @@ const merge = (): never => {
         : "See above.",
     ]);
   }
+  if (summary.carried)
+    say(
+      `The browser tests passed on ${summary.carried.slice(0, 9)}, and nothing they read has changed.`,
+    );
 
   // Step 7 of the ship-pr skill: what has landed on main since this branch parted from it?
-  git("fetch", "--quiet", "origin", "main");
   const behind = Number(git("rev-list", "--count", "HEAD..origin/main"));
   if (behind > 0) {
     const base = git("merge-base", "origin/main", "HEAD");
@@ -335,10 +633,8 @@ const merge = (): never => {
           "main now has a migration that sorts after (or at) one this pull request adds. Merged as",
           "it is, the deploy would refuse it (NonLinearMigrationHistoryError).",
           migrations.out,
-          "  git fetch origin && git rebase origin/main",
-          "  pnpm migration restamp        # renames this branch's migrations to sort last",
-          "  pnpm db:reset                 # this checkout's database applied the old name",
-          "  git push --force-with-lease && pnpm pr wait && pnpm pr merge",
+          "This runs `pnpm migration restamp` and the rest:",
+          ...UPDATE,
         ]);
     }
 
@@ -364,8 +660,7 @@ const merge = (): never => {
         refuse(3, [
           "Both changed the parity tracker, and merged together it no longer passes:",
           parity.out,
-          "  git fetch origin && git merge origin/main && pnpm parity report",
-          "  git commit -am 'Merge main' && git push && pnpm pr wait && pnpm pr merge",
+          ...UPDATE,
         ]);
     }
     say("Nothing that landed overlaps this pull request: merging without an update.");
@@ -389,6 +684,7 @@ const merge = (): never => {
   say();
   say(`MERGED: ${pr.url}`);
   say(`Merge commit: ${after.mergeCommit?.oid ?? "?"}`);
+  afterMerge(summary, head);
   say("main's CI run and the staging deploy have started. Until that run has passed the change");
   say(
     'is merged, not deployed: say "merged" in your report, or confirm with `pnpm pr landed --wait`.',
@@ -546,6 +842,12 @@ switch (command) {
   }
   case "log":
     log();
+    break;
+  case "stack":
+    stack();
+    break;
+  case "update":
+    update();
     break;
   case "merge":
     merge();
