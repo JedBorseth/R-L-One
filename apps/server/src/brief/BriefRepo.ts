@@ -31,13 +31,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { addDays, ProductionCalendar } from "../production/Calendar.ts";
 import { JOB_BOARD_JSON } from "../production/jobBoardSql.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
-import {
-  ESTIMATED_HOURS,
-  JOB_RUSH,
-  MADE_QTY,
-  WORKS_ORDER_FROM,
-  WORKS_ORDER_JOINS,
-} from "../production/rows.ts";
+import { ESTIMATED_HOURS, JOB_RUSH, MADE_QTY, WORKS_ORDER_JOINS } from "../production/rows.ts";
 import { NEXT_PLACE } from "../production/stepSql.ts";
 import { EXPECTED_ON } from "../purchasing/expectedOn.ts";
 import { DATE_MOVE_JSON, MOVABLE_LINE, MOVED_LINES } from "../sales/dateMoves.ts";
@@ -362,10 +356,11 @@ export class BriefRepo extends Context.Service<
         limit: number,
       ) {
         const rows = yield* sql`
-          SELECT x.*, count(*) OVER ()::int AS total FROM (
-            SELECT ${sql.literal(JOB_COLUMNS)}, n.machine_code AS "nextMachineCode",
-                   n.planned_on::text AS "plannedOn", ${sql.literal(JOB_BOARD_JSON)} AS board
-            FROM ${sql.literal(WORKS_ORDER_FROM)}
+          -- The jobs planned first, then each one's board, once (OFFSET 0): left to choose,
+          -- Postgres works out every open job's board, and again for each test of it below.
+          WITH hit AS MATERIALIZED (
+            SELECT w.wo_no, n.machine_code, n.planned_on
+            FROM works_orders w
             CROSS JOIN LATERAL (
               SELECT o.machine_code, o.planned_on FROM job_operations o
               WHERE o.wo_no = w.wo_no AND ${sql.literal(STEP_TO_DO)}
@@ -373,6 +368,12 @@ export class BriefRepo extends Context.Service<
             ) n
             WHERE ${sql.literal(OUTSTANDING)}
               AND n.planned_on BETWEEN ${asOf}::date AND ${nextWorkingDay}::date
+          )
+          SELECT x.*, count(*) OVER ()::int AS total FROM (
+            SELECT ${sql.literal(JOB_COLUMNS)}, hit.machine_code AS "nextMachineCode",
+                   hit.planned_on::text AS "plannedOn", ${sql.literal(JOB_BOARD_JSON)} AS board
+            FROM hit JOIN works_orders w ON w.wo_no = hit.wo_no ${sql.literal(WORKS_ORDER_JOINS)}
+            OFFSET 0
           ) x
           WHERE x.board IS NOT NULL AND NOT (x.board ->> 'inStock')::boolean
           ORDER BY x."plannedOn", x."dueOn", x."woNo" LIMIT ${limit}

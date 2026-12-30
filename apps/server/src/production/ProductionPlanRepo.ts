@@ -71,6 +71,10 @@ export class ProductionPlanRepo extends Context.Service<
             : board === "in_stock"
               ? sql`(j.board IS NULL OR (j.board ->> 'inStock')::boolean)`
               : sql`(j.board IS NOT NULL AND NOT (j.board ->> 'inStock')::boolean)`;
+        // A job's board is slow to work out. Filtering on it, choose the jobs by everything else
+        // first (OFFSET 0 keeps Postgres from working it out for every job due, several times);
+        // not filtering on it, only the jobs on the page need it.
+        const filtersBoard = board !== "all";
         return yield* sql`
           SELECT j.* FROM (
             SELECT w.wo_no AS "woNo", w.status, l.order_no AS "orderNo", l.line_no AS "lineNo",
@@ -94,6 +98,7 @@ export class ProductionPlanRepo extends Context.Service<
                    ${sql.literal(JOB_BOARD_JSON)} AS board
             FROM ${sql.literal(WORKS_ORDER_FROM)}
             WHERE ${sql.and(where)}
+            ${sql.literal(filtersBoard ? "OFFSET 0" : "")}
           ) j
           WHERE ${boardWhere}
           ORDER BY j."dueOn", j."woNo"

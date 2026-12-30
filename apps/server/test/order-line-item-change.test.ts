@@ -37,7 +37,7 @@ const ordered = Effect.gen(function* () {
 }).pipe(Effect.orDie);
 
 /**
- * The corrected design as the item's next version (an ordered version is frozen): 1/16" more
+ * The corrected design as the item's next version: 1/16" more
  * of length, the same breaks, and the given route (the same machines by default).
  */
 const correctedVersion = (

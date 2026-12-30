@@ -372,7 +372,7 @@ export class JobFactory extends Context.Service<
         // Notes copied from the old item follow the item; notes typed on the job stay.
         yield* sql`
             UPDATE works_orders w
-            SET part_id = ${input.partId}, job_sheet_printed_at = NULL,
+            SET part_id = ${input.partId}, job_sheet_printed_at = NULL, kept_design = NULL,
                 -- The CAD marked ready was the old item's.
                 cad_ready_at = NULL, cad_ready_by = NULL,
                 -- Not printed since an earlier move: the copy still void now names this item.

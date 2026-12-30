@@ -32,13 +32,16 @@ const decodeSettings = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ value: Schema.Unknown })),
 );
 
-/** The US$ selling divisor as it stands now (quoting settings, `usdSell`). */
-export const usdSellingRate = (sql: SqlClient.SqlClient) =>
+const settingsNow = (sql: SqlClient.SqlClient) =>
   sql`SELECT value FROM quoting_settings WHERE id = 1`.pipe(
     Effect.flatMap(decodeSettings),
-    Effect.map((rows) => quotingSettings(rows[0]?.value ?? {}).usdSell),
+    Effect.map((rows) => quotingSettings(rows[0]?.value ?? {})),
     Effect.orDie,
   );
+
+/** The US$ selling divisor as it stands now (quoting settings, `usdSell`). */
+export const usdSellingRate = (sql: SqlClient.SqlClient) =>
+  Effect.map(settingsNow(sql), (settings) => settings.usdSell);
 
 /**
  * The currency a new order (or a manual invoice with no order) for an account in
@@ -86,6 +89,34 @@ export const piecePriceIn = (cadPerPiece: number, currency: SaleCurrency | undef
 /** A Canadian dollar amount (a charge, a pallet price, freight) in the sale's currency, to the cent. */
 export const amountIn = (cadAmount: number, currency: SaleCurrency | undefined) =>
   isForeign(currency) ? Math.round((cadAmount / currency.rate) * 100) / 100 : cadAmount;
+
+/** What an order line charges per pallet before anyone types a price, and by which rule. */
+export interface PalletCharge {
+  readonly price: number | null;
+  readonly from: "item" | "usd_standard";
+}
+
+/**
+ * The price per pallet a line in `currency` starts from: the standard US$ one when the line is
+ * in US dollars and Setup has one, else the item's Canadian price (`cadPrice`) converted. An
+ * item with no pallet charge (null), or free pallets (0), keeps that.
+ */
+export const palletChargeIn = Effect.fn("palletChargeIn")(function* (
+  sql: SqlClient.SqlClient,
+  cadPrice: number | null,
+  currency: SaleCurrency | undefined,
+) {
+  if (cadPrice === null || cadPrice === 0) {
+    return { price: cadPrice, from: "item" } satisfies PalletCharge;
+  }
+  if (currency?.code === "USD") {
+    const { usdPalletPrice } = yield* settingsNow(sql);
+    if (usdPalletPrice !== null) {
+      return { price: usdPalletPrice, from: "usd_standard" } satisfies PalletCharge;
+    }
+  }
+  return { price: amountIn(cadPrice, currency), from: "item" } satisfies PalletCharge;
+});
 
 const decodeOrderCurrency = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ code: Schema.String, rate: Schema.NullOr(Schema.Number) })),

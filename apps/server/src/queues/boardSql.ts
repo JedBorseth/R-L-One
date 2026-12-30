@@ -81,7 +81,7 @@ export const BOARD_FIGURES = `
 export const BOARD_JOBS_FROM = `
   works_orders w
   JOIN parts p ON p.id = w.part_id
-  LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+  LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
   ${BOARD_FIGURES}`;
 
 /**
@@ -94,7 +94,7 @@ export const BOARD_TO_ISSUE = (alias: string) => `(
   AND EXISTS (
     SELECT 1 FROM works_orders w
     JOIN parts p ON p.id = w.part_id
-    LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+    LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
     WHERE w.wo_no = ${alias}.works_order_no AND w.status IN ('open', 'in_progress')
       AND ${OUTER_BOARD_ISSUED} <= 0))`;
 

@@ -147,11 +147,10 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
   await expect(charges).toBeHidden();
   await expect(page.getByText("Everything a job needs is on the item.")).toBeVisible();
 
-  // Nothing missing: one click approves it, and it is frozen.
+  // Nothing missing: one click approves it, and its route is fixed.
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Approved");
   await expect(readiness(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit route" })).toHaveCount(0);
 
   const saved = await rpc<SpecDetail>(request, "getSpec", { specNo });
@@ -196,7 +195,6 @@ test("raises a new version of an approved item and changes it", async ({ page, r
 
   await page.goto(`/specs/${specNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Approved");
-  await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "New version" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Reason").fill("ZZ customer wants it deeper");
@@ -228,6 +226,72 @@ test("raises a new version of an approved item and changes it", async ({ page, r
   const v2 = await rpc<SpecDetail>(request, "getSpec", { specNo, versionNo: 2 });
   expect([v1.status, v1.depth16ths, v1.qtyBreaks[0]?.priceEach]).toEqual(["approved", 168, 1.5]);
   expect([v2.status, v2.depth16ths, v2.qtyBreaks[0]?.priceEach]).toEqual(["approved", 176, 1.65]);
+});
+
+test("edits an ordered item in place: packing at once, a new size with a reason", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const { code } = await newCustomer(request);
+  const { specNo } = await rpc<SpecDetail>(request, "createSpec", {
+    customerCode: code,
+    description: `ZZ carton in place ${code}`,
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+    palletQty: 250,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo,
+    breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  const { line } = await rpc<{ line: { worksOrderNo: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 1000,
+    dueOn: businessDaysFromToday(15),
+  });
+  const woNo = line.worksOrderNo;
+
+  // The pallet quantity changes from the Design panel with nothing more asked.
+  await page.goto(`/specs/${specNo}`);
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toContainText("Live", { timeout: 20_000 });
+  await page.getByRole("button", { name: "Edit design" }).click();
+  const sheet = page.getByRole("dialog", { name: `Edit item ${specNo}` });
+  await sheet.getByLabel("Quantity per pallet").fill("300");
+  const band = sheet.getByRole("region", { name: "Changing an ordered item" });
+  await expect(band).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(heading).toContainText("Live");
+
+  // A new size says what it reaches and wants a reason.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await sheet.getByLabel("Depth (in)").fill("11");
+  await expect(band).toContainText("you are changing its size");
+  await expect(band).toContainText(`Job ${woNo}, not started, follows the change`);
+  await expect(band.getByRole("button", { name: "Save as a new version" })).toBeVisible();
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sheet.getByRole("alert")).toContainText("Give a reason for changing its size");
+  await band.getByLabel("Reason").fill("ZZ deeper contents");
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText("18.3125″ × 12.5″ × 11″")).toBeVisible();
+
+  // The prices were worked out for the old size, until someone says they still hold.
+  const costing = page.getByRole("status", { name: "Costing out of date" });
+  await expect(costing).toContainText("size changed since the costing");
+  await costing.getByRole("button", { name: "Still right" }).click();
+  await expect(costing).toHaveCount(0);
+
+  await page.getByRole("tab", { name: "History" }).click();
+  await expect(page.getByRole("list", { name: "Item history" })).toContainText(
+    "size: ZZ deeper contents",
+  );
+  const saved = await rpc<SpecDetail>(request, "getSpec", { specNo });
+  expect(saved).toMatchObject({ versionNo: 1, status: "live", palletQty: 300, depth16ths: 176 });
 });
 
 test("an item made on the customer's page cannot be approved without prices", async ({

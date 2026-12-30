@@ -30,7 +30,10 @@ export class SpecCosting extends Schema.Class<SpecCosting>("SpecCosting")({
   saved: Schema.Boolean,
   costedAt: Schema.NullOr(Schema.Date),
   costedBy: Schema.NullOr(Schema.String),
-  /** The version's design can still change (latest, pending or unapproved, never ordered). */
+  /**
+   * The caller may cost it: the latest version, pending or unapproved and never ordered, or,
+   * with `prices.edit`, any version whose costing a change left out of date.
+   */
   editable: Schema.Boolean,
   /** What the starting inputs could not read from the spec, for staff to set. */
   notes: Schema.Array(Schema.String),
@@ -61,7 +64,9 @@ export class SpecCostingRpcs extends RpcGroup.make(
    * blank, scores and glue flap go on the spec (unless its style keys them: manual dimensions
    * keep the blank and scores, manual scores keep the scores), and its quantities become the
    * spec's breaks with the engine's cost per 1000 and price each. A pinned price is kept and
-   * its markup worked out again; a break's minimum order value is kept.
+   * its markup worked out again; a break's minimum order value is kept. An approved or ordered
+   * version is costed in place while a change has left its costing out of date
+   * (`SpecDetail.outdated`), with `prices.edit`; its blank, scores and glue flap stay.
    */
   Rpc.make("costSpec", {
     payload: {

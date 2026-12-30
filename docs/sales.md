@@ -191,7 +191,9 @@ US$) on Setup > Quoting rates. Staff set it by hand; it never follows the Bank o
   rounded as the customer's copy of a quote rounds US$ unit prices (3 decimals), then fixed on the line. A typed price, charge or freight is taken as US dollars. The
   item's pallet price, the one-time charges of its quote that order entry offers and the
   minimum order value of a break are in Canadian dollars, and converted at the order's rate to
-  the cent (`amountIn`); the line keeps an accepted minimum in US dollars. The first
+  the cent (`amountIn`); the line keeps an accepted minimum in US dollars. With a standard US$ pallet
+  price set (quoting settings, `usdPalletPrice`), a line starts from that instead of the item's price
+  converted; an item with no pallet charge, or free pallets, keeps that (`palletChargeIn`). The first
   order of an item starts the customer's price list in the order's currency.
 - **Invoices follow the order.** A despatch's invoice carries the order's prices, currency and
   rate, with no re-conversion; lines of a US$ order and a C$ order cannot go on one shipment. A
@@ -280,7 +282,8 @@ editor.
   matches one on file keeps its source, any other is "manual". Staff who may change prices
   (`prices.edit`) can roll an increase back on the line, with a reason.
 - **Pallets.** Each line shows its price per pallet in the order's currency, with the item's own
-  Canadian price and the rate beside it on a US$ order, before anything is saved. With
+  Canadian price and the rate beside it on a US$ order, or that it is the standard US$ price
+  (`palletPriceFrom`), before anything is saved. With
   `prices.edit` it can be typed over (`NewOrderLineInput.palletPrice`), in the order's currency
   and never converted. On a saved order **Edit pallet price** on the Charges panel changes it for
   each open line. Both are for that order only: the item keeps its price.

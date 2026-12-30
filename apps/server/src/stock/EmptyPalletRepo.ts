@@ -54,7 +54,7 @@ const JOB_PALLETS = `
            AS pallets
   FROM works_orders jw
   JOIN parts jp ON jp.id = jw.part_id
-  JOIN spec_versions jv ON jv.id = jp.spec_version_id
+  JOIN LATERAL job_design(jp.spec_version_id, jw.kept_design) jv ON true
   CROSS JOIN LATERAL (
     SELECT jw.quantity - coalesce((SELECT sum(jr.quantity) FROM job_receipts jr
                                    WHERE jr.wo_no = jw.wo_no), 0) AS left_qty

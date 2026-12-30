@@ -205,14 +205,15 @@ layer(TestLive)("making samples", (it) => {
       expect(JSON.stringify(order)).toContain("only an approved or live item can be ordered");
 
       // Its design holds while the sample is being made to it, then opens again.
-      const patch = { specNo: spec.specNo, description: "ZZ after the sample" };
+      const patch = { specNo: spec.specNo, length16ths: 200 };
+      const packing = yield* specs.updateSpecVersion({ specNo: spec.specNo, straps: 2 });
+      expect(packing.straps).toBe(2);
       const during = yield* specs.updateSpecVersion(patch).pipe(Effect.flip);
       expect(JSON.stringify(during)).toContain(`job ${job!.woNo}`);
       yield* run(job!.woNo);
-      expect((yield* specs.updateSpecVersion(patch)).description).toBe("ZZ after the sample");
-      expect((yield* production.getWorksOrder({ woNo: job!.woNo })).description).toBe(
-        "ZZ after the sample",
-      );
+      expect((yield* specs.updateSpecVersion(patch)).length16ths).toBe(200);
+      // The sample's own job stays as it was made.
+      expect((yield* production.getJobSheet({ woNo: job!.woNo })).length16ths).toBe(192);
     }),
   );
 

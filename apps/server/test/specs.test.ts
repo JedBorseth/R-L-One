@@ -810,7 +810,7 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       expect(old).toMatchObject({ versionNo: 1, latestVersion: 2, status: "approved" });
       const editOld = yield* rpc
         .updateSpecVersion({ specNo: spec.specNo, versionNo: 1, description: "x" })
-        .pipe(Effect.flip);
+        .pipe(asRoles(["sales"]), Effect.flip);
       expect(editOld._tag).toBe("InvalidState");
 
       const rerouted = yield* rpc.setSpecRoute({
@@ -832,7 +832,7 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
     }),
   );
 
-  it.effect("freezes an approved or ordered version", () =>
+  it.effect("freezes an approved or ordered version for staff who may not change prices", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
       const customerCode = yield* fixtures.customer();
@@ -841,7 +841,7 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       // Approved but never ordered: back to unapproved, rework, approve again.
       const frozen = yield* rpc
         .updateSpecVersion({ specNo: approved.specNo, description: "Changed" })
-        .pipe(Effect.flip);
+        .pipe(asRoles(["sales"]), Effect.flip);
       expect(frozen).toMatchObject({ _tag: "InvalidState" });
       yield* rpc.setSpecStatus({ specNo: approved.specNo, status: "unapproved" });
       const reworked = yield* rpc.updateSpecVersion({
@@ -850,7 +850,7 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       });
       expect(reworked.description).toBe("Changed");
 
-      // Ordered: every design edit and every way back to editable is refused; raise a version.
+      // Ordered: every design edit and every way back to editable is refused.
       const ordered = yield* fixtures.spec(customerCode, { status: "pending" });
       yield* fixtures.finishedPart(ordered.specVersionId, customerCode);
       const edits = [
@@ -859,7 +859,7 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
         rpc.setSpecStatus({ specNo: ordered.specNo, status: "unapproved" }),
       ];
       for (const edit of edits) {
-        const error = yield* Effect.flip(edit);
+        const error = yield* edit.pipe(asRoles(["sales"]), Effect.flip);
         expect(error._tag).toBe("InvalidState");
       }
       const next = yield* rpc.raiseSpecVersion({

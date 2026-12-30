@@ -1478,6 +1478,10 @@ export class ConvertQuote extends Context.Service<
                   ...(row.contactId === null ? {} : { contactId: row.contactId }),
                 },
                 currency.rate ?? undefined,
+                // A pallet too is charged what the quote said, not the standard US$ price.
+                row.palletPrice === null || !isForeign(currency)
+                  ? undefined
+                  : amountIn(row.palletPrice, currency),
               )
               .pipe(
                 // Taken below the minimum above, so this cannot happen.

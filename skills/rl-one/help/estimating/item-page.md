@@ -31,7 +31,7 @@ of the item's own.
 | **Approve** | Pending or unapproved; needs `quotes.approve` | [Approve an item](approve-an-item.md). |
 | **New version** | Approved or live | [Change an approved item](change-an-approved-item.md). |
 | **Change status** | Latest version | Mark unapproved, Back to pending, Back to unapproved, Mark dead (lost), Revive as pending, as the status allows. |
-| **Edit** | Latest version, pending or unapproved | The design form (below). |
+| **Edit** | Pending or unapproved latest version; any version not archived with `prices.edit` | The design form (below). Also on the **Design** panel. |
 | **New order** | Approved or live, needs `orders.edit` | Opens a new sales order for this item. |
 | **Copy**, **Move**, **Archive** / **Restore** | | [Copy, move, archive or delete](copy-move-archive-items.md). |
 
@@ -99,7 +99,8 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   many a partition takes. Requote the item to change how it is cut.
 - **Lamination** ([Add an inner sleeve](add-an-inner-sleeve.md)).
 - **Costing**: costed on the quote engine or not, with **Cost it** / **Recost**
-  ([Cost an item](cost-an-item.md)).
+  ([Cost an item](cost-an-item.md)). An amber note here or on **Route** says the design changed
+  since: see [Change an approved item](change-an-approved-item.md#costing-and-route).
 - **Tooling**: the die and plates and where they are kept; a die or plate number opens it on
   the Dies or Plates list. Changing a location needs
   `production.edit`.
@@ -139,7 +140,8 @@ the step still has to be done. A job's page shows the same notice.
   desk, Production / Planning, Outside designer, Manager, Admin) can also add files to the
   item itself, without being able to change the item.
 - **Comments**: the [conversation about the item](../general/comments-and-notifications.md).
-- **History**: copies, moves, archiving and AI checks, then every change, with who and when.
+- **History**: copies, moves, archiving, AI checks and the reasons given for changes to an
+  ordered item, then every change, old value to new, with who and when.
 - **Notes**: job notes and special requirements (both printed on every job sheet: keep them
   short, for the floor), internal notes (for the office, never printed; a converted quote's
   details), notes for the customer.
@@ -239,9 +241,11 @@ scores drops the ticks on lines that are no longer there. The item page lists th
 
 ## Good to know
 
-- Only the latest version, while pending or unapproved and never ordered, can have its design or
-  route changed. Prices and charges change at any status (`prices.edit`: Order desk, Quoting,
-  Manager, Admin).
+- With `prices.edit` (Order desk, Quoting, Manager, Admin) the design, prices and charges change
+  at any status except archived; an ordered item asks for a reason when what is made changes
+  ([Change an approved item](change-an-approved-item.md)). Without it, only the latest version,
+  while pending or unapproved and never ordered, can be changed. The route of an approved item
+  opens only when a change to its design left it out of date.
 - If someone else saves the item's design, price breaks, route or charges while you have the same
   form open, your save is refused: "… after you opened this, so yours was not saved". Note what
   you typed, close the form and make your change again. Nothing of theirs is lost.
@@ -252,7 +256,8 @@ scores drops the ticks on lines that are no longer there. The item page lists th
 ## Coming from the old system
 
 Replaces Specifications (`PCKt001`). The old system let staff save over an approved or ordered
-version; RL One freezes it and raises a new version instead. The **Stock** panel is its stock
+version, and old orders and job sheets changed with it. RL One lets you change it too, but
+started jobs and papers already sent keep the item as it was. The **Stock** panel is its stock
 quantity, previous versions' stock and the stock icon.
 
 ## Related

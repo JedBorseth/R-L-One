@@ -1,7 +1,7 @@
 /**
  * A finished part is created the first time something is made or sold to its spec version:
  * with its first order, or when a sample of it is made (`specs/SampleJobs.ts`). A part that only
- * samples have used does not count as ordered: its version is not frozen by it, and it opens
+ * samples have used does not count as ordered: changing its version asks for no reason, and it opens
  * nothing that waits for approval.
  */
 

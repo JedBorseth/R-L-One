@@ -221,7 +221,9 @@ export const RPC_PERMISSIONS = {
   // handler for staff who may not see them, as `getQuote`).
   getSpecCosting: "estimating.view",
   costSpec: "estimating.edit",
+  // Changing an approved or ordered version in place also needs `prices.edit` (the handler).
   updateSpecVersion: "estimating.edit",
+  markSpecChecked: "estimating.edit",
   raiseSpecVersion: "estimating.edit",
   cloneSpec: "estimating.edit",
   setSpecQtyBreaks: "estimating.edit",

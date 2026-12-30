@@ -40,7 +40,9 @@ Needs `estimating.edit`, on the latest version while pending or unapproved.
   rates' machine rows.
 - A laminated item's route marks which steps make the inner sleeve
   ([Add an inner sleeve](add-an-inner-sleeve.md)). A step keeps its mark when you move it.
-- To change the route of an approved item, raise a [new version](change-an-approved-item.md).
+- An approved item's route has **Edit** only after a change to its design that affects the route
+  ([Change an approved item](change-an-approved-item.md#costing-and-route)); otherwise raise a new
+  version. Jobs already raised keep their own steps.
 
 ## Related
 

@@ -650,6 +650,7 @@ function PalletCharge({
 }) {
   const id = useId();
   const { currencyCode, exchangeRate, palletPriceCad } = preview;
+  const standard = preview.palletPriceFrom === "usd_standard";
   const typed = line.palletText === null ? undefined : readPalletPrice(line.palletText);
   const price = line.palletText === null ? preview.palletPrice : (typed ?? null);
   if (!canEdit && price === null) return null;
@@ -690,7 +691,8 @@ function PalletCharge({
           About {countPallets(estimate.pallets)}, {formatMoneyIn(estimate.total, currencyCode)}
         </span>
       )}
-      {rate !== null && palletPriceCad !== null && palletPriceCad > 0 && (
+      {standard && <span>The standard US$ price per pallet</span>}
+      {!standard && rate !== null && palletPriceCad !== null && palletPriceCad > 0 && (
         <span>
           The item's {formatMoney(palletPriceCad)} CAD is{" "}
           {formatMoneyIn(preview.palletPrice, currencyCode)} at {rate}
@@ -698,7 +700,8 @@ function PalletCharge({
       )}
       {line.palletText !== null && (
         <LinkButton onClick={() => onChange({ palletText: null })}>
-          Back to the item's ({palletPriceText(preview.palletPrice, currencyCode)})
+          Back to {standard ? "the standard" : "the item's"} (
+          {palletPriceText(preview.palletPrice, currencyCode)})
         </LinkButton>
       )}
     </fieldset>

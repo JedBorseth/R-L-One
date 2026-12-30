@@ -114,7 +114,7 @@ lot on the BOL, where the customer's invoice bills it whole on the first shipmen
 `prices.view` get no values, and no page.
 
 The HS code and origin are on the item (`specs.hs_code`, `specs.origin_country`, set by
-`setSpecCustoms`), not its versions, because ordered versions are frozen. No origin means Canada for
+`setSpecCustoms`), not its versions, because it is the same for every version. No origin means Canada for
 an item made here and unknown for one bought in. What is missing prints as a blank. The page follows
 the BOL in the same PDF (`components/despatch/pdf/customs-pdf.tsx`), except on a blind BOL unless
 someone ticks it.

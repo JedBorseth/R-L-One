@@ -21,6 +21,7 @@ import {
   HashIcon,
   HistoryIcon,
   type LucideIcon,
+  PencilIcon,
   SparklesIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -528,6 +529,7 @@ const eventIcon: Record<SpecEvent["kind"], LucideIcon> = {
   archived: ArchiveIcon,
   restored: ArchiveRestoreIcon,
   ai_reviewed: SparklesIcon,
+  design_changed: PencilIcon,
 };
 
 function SpecLink({ specNo }: { readonly specNo: string | null }) {
@@ -576,18 +578,21 @@ function EventText({ event }: { readonly event: SpecEvent }) {
       return <>Restored</>;
     case "ai_reviewed":
       return <>AI conversion checked</>;
+    case "design_changed":
+      return <>Changed after it was ordered</>;
   }
 }
 
 /**
- * Copies, moves, renumbering, archiving and restoring, and an AI conversion checked, newest
+ * Copies, moves, renumbering, archiving and restoring, an AI conversion checked, and why an
+ * ordered version was changed, newest
  * first.
  */
 export function SpecHistory({ specNo }: { readonly specNo: string }) {
   const result = useAtomValue(specEventsQuery(specNo));
   const events = AsyncResult.isSuccess(result) ? result.value : undefined;
   return (
-    <Panel title="Copies, moves and archiving" className="w-full max-w-3xl">
+    <Panel title="Copies, moves, archiving and reasons for changes" className="w-full max-w-3xl">
       {AsyncResult.isFailure(result) ? (
         <p className="text-muted-foreground text-sm">Couldn't load the history.</p>
       ) : events === undefined ? (
@@ -595,7 +600,7 @@ export function SpecHistory({ specNo }: { readonly specNo: string }) {
       ) : events.length === 0 ? (
         <p className="text-muted-foreground flex items-center gap-2 text-sm">
           <HistoryIcon className="size-4" />
-          Never copied, moved or archived.
+          Never copied, moved, archived, or changed after it was ordered.
         </p>
       ) : (
         <ol className="space-y-3" aria-label="Item history">

@@ -342,7 +342,7 @@ export class BookingService extends Context.Service<
                  coalesce(w.created_by = ${IMPORT_USER.id}, false) AS imported
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
-          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
           LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
           WHERE w.wo_no = ${woNo}
         `.pipe(
@@ -999,7 +999,7 @@ export class BookingService extends Context.Service<
                     END) AS "heldForWoNo"
             FROM works_orders w
             JOIN parts p ON p.id = w.part_id
-            LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+            LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
             LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
             WHERE w.wo_no = ${input.woNo}
             FOR UPDATE OF w

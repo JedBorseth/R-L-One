@@ -15,7 +15,7 @@ export const loadTags = (sql: SqlClient.SqlClient, palletIds: ReadonlyArray<numb
   sql`
     SELECT pl.id AS "palletId", pl.quantity::float8 AS quantity, pl.created_at AS "createdAt",
            p.part_no AS "partNo",
-           coalesce(nullif(sol.description, ''), nullif(p.description, ''), v.description, '')
+           coalesce(nullif(sol.description, ''), nullif(v.description, ''), p.description, '')
              AS description,
            job.wo_no AS "woNo", sol.order_no AS "orderNo", sol.line_no AS "lineNo",
            c.name AS "customerName",
@@ -26,12 +26,13 @@ export const loadTags = (sql: SqlClient.SqlClient, palletIds: ReadonlyArray<numb
            coalesce(v.bundle_qty, 0) AS "bundleQty"
     FROM pallets pl
     JOIN parts p ON p.id = pl.part_id
-    LEFT JOIN spec_versions v ON v.id = p.spec_version_id
     LEFT JOIN works_orders job ON p.kind = 'finished' AND job.wo_no = coalesce(
       pl.works_order_no,
       (SELECT jr.wo_no FROM pallets src
        JOIN job_receipts jr ON jr.id = src.source_job_receipt_id
        WHERE src.id = coalesce(pl.split_from, pl.id)))
+    -- The design the pallet's job was made to, else the item's now.
+    LEFT JOIN LATERAL job_design(p.spec_version_id, job.kept_design) v ON true
     LEFT JOIN goods_receipt_lines gl ON gl.id = pl.source_grn_line_id
     LEFT JOIN purchase_order_lines pol ON pol.id = gl.po_line_id
     LEFT JOIN sales_order_lines sol ON sol.id = coalesce(

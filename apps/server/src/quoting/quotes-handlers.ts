@@ -131,7 +131,7 @@ export const quotesHandlers = Effect.gen(function* () {
         const user = yield* CurrentUser;
         // Staff who can't see prices were sent the pallet prices and starting margins blank:
         // theirs say nothing.
-        const { palletPrices: _, startingMargins: __, ...rest } = settings;
+        const { palletPrices: _, usdPalletPrice: __, startingMargins: ___, ...rest } = settings;
         const s = yield* setup.updateSettings(user.can("prices.view") ? settings : rest);
         if (settings.approval !== undefined) yield* quotes.releaseUnneeded();
         return redactQuotingSetup(user, s);

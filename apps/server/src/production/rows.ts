@@ -367,10 +367,14 @@ export const WORKS_ORDER_COLUMNS = `
   ${KIT_ORDER_NO} AS "kitOrderNo", w.created_at AS "createdAt", w.job_notes AS "jobNotes",
   w.special_requirements AS "specialRequirements", item_flag_ids(s.id) AS "flagIds"`;
 
-/** Joins from `works_orders w` to its part, spec, order line and customer. */
+/**
+ * Joins from `works_orders w` to its part, spec, order line and customer. `v` is the design the
+ * job is made to: the item's as it is now, or, once a started job's item was changed under it,
+ * the one the job kept (`job_design`, docs/departures.md, "An item is edited in place").
+ */
 export const WORKS_ORDER_JOINS = `
   JOIN parts p ON p.id = w.part_id
-  LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+  LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
   LEFT JOIN specs s ON s.id = v.spec_id
   LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
   LEFT JOIN sales_orders so ON so.order_no = l.order_no
