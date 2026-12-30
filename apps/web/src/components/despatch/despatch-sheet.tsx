@@ -39,6 +39,7 @@ import {
   invoiceStatusLabels,
   invoiceStatusTones,
 } from "./model";
+import { ProofOfDeliveryPanel } from "./proof-of-delivery";
 
 /** A despatch note: its lines, delivery address and the invoice it raised. */
 export function DespatchSheet({
@@ -183,11 +184,6 @@ function DespatchDetailView({
             </Button>
           )}
         </div>
-        {d.status === "confirmed" && !d.proofOfDelivery && (
-          <p className="text-muted-foreground text-xs">
-            Upload the signed proof of delivery on the full page.
-          </p>
-        )}
       </SheetHeader>
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-7 px-6 py-5">
@@ -261,6 +257,13 @@ function DespatchDetailView({
               </InfoBlock>
             )}
           </div>
+
+          {d.status !== "cancelled" && (
+            <section aria-label="Proof of delivery">
+              <h3 className="mb-2.5 text-sm font-semibold tracking-[-0.01em]">Proof of delivery</h3>
+              <ProofOfDeliveryPanel despatch={d} />
+            </section>
+          )}
 
           <section>
             <h3 className="mb-2.5 text-sm font-semibold tracking-[-0.01em]">Lines</h3>

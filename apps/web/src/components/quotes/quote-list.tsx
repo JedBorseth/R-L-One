@@ -8,7 +8,7 @@ import {
   type QuoteTypeId,
   quoteSorts,
 } from "@rl-one/domain";
-import { Link } from "@tanstack/react-router";
+import { Link, type LinkProps } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   CalculatorIcon,
@@ -393,6 +393,7 @@ export function QuoteList({
   showAllPrices = false,
   onShowAllPricesChange,
   newQuoteAction,
+  rowLink,
 }: {
   readonly tab: QuoteTab;
   readonly onTabChange: (tab: QuoteTab) => void;
@@ -410,6 +411,8 @@ export function QuoteList({
   readonly onShowAllPricesChange?: (all: boolean) => void;
   /** Offered in the empty state. */
   readonly newQuoteAction?: ReactNode;
+  /** Where a row goes, when not to the quote's page (the quick look, on the approval queue). */
+  readonly rowLink?: ((quote: QuoteSummary) => LinkProps) | undefined;
 }) {
   const access = useAccess();
   const seePrices = access.can("prices.view");
@@ -611,10 +614,10 @@ export function QuoteList({
               <DataTable
                 table={table}
                 subRows={otherPrices}
-                getRowLink={(row) => ({
-                  to: "/quotes/$quoteNo",
-                  params: { quoteNo: String(row.quoteNo) },
-                })}
+                getRowLink={
+                  rowLink ??
+                  ((row) => ({ to: "/quotes/$quoteNo", params: { quoteNo: String(row.quoteNo) } }))
+                }
                 emptyState={
                   <EmptyMessage
                     icon={CalculatorIcon}

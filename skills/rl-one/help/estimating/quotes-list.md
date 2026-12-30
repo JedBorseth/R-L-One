@@ -83,6 +83,12 @@ title and the customer's name for the item, so typing what the customer calls th
 and a column heading sorts. All of them cover every quote on file, however old: the list has no
 limit, and more rows load as you scroll. Click a row to open the quote.
 
+On **Needs my approval** a row opens the quote in a **quick look** on the right instead: the
+author's note, each quantity's cost, price and margin, the customer requirements and the quote's
+details, with **Approve**, **Send back with comments** and **Reject**
+([Approve a quote](approve-a-quote.md)). The arrows at its top step to the previous and next quote
+waiting; **Open full quote** opens its page.
+
 **Export CSV** saves every quote that matches, one a line, with each of its prices in columns of
 its own from the smallest quantity up: Qty 1, Unit price 1, Margin % 1, Total 1, Qty 2…
 

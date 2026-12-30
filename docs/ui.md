@@ -214,7 +214,7 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
 - **Rows that open something** take `getRowLink` (TanStack Router link props): the first data
   column (or `linkColumn`) renders a real link, so Tab and Enter, Ctrl-click, middle-click and
   "open in new tab" work, and a click anywhere else on the row follows it. A sheet whose state
-  is in the URL (`?invoice=`, `?spec=`) is a link too. Use `onRowClick` only for a sheet held in
+  is in the URL (`?invoice=`, `?spec=`, `?quote=`) is a link too. Use `onRowClick` only for a sheet held in
   component state; those rows are focusable and open with Enter or Space.
 - **Stars and reps.** A list of orders, jobs or deliveries starts its rows with a `StarButton` and
   highlights the starred ones with `starredRowProps` (`rowProps` on either `DataTable`), both from

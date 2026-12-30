@@ -12,6 +12,12 @@ test.describe.configure({ timeout: 120_000 });
  * history line by line (SOPe018). Every record is a made-up ZZ one.
  */
 
+/** A 1 x 1 pixel PNG, standing in for a photo of a signed bill of lading. */
+const PIXEL_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64",
+);
+
 type Ready = {
   salesOrderLineId: number;
   orderNo: number;
@@ -93,6 +99,17 @@ test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed ba
   const sheet = page.getByRole("dialog", { name: `BOL ${despatchNo}` });
   await expect(sheet).toContainText("3 pallets");
   await expect(sheet).toContainText("2 × 250, 1 × 120");
+
+  // The signed BOL goes on it there, without opening its page.
+  const proof = sheet.getByRole("region", { name: "Proof of delivery" });
+  await expect(proof).toContainText("No signed proof of delivery yet");
+  await sheet.getByLabel("Proof of delivery file").setInputFiles({
+    name: "zz-signed-bol.png",
+    mimeType: "image/png",
+    buffer: PIXEL_PNG,
+  });
+  await expect(proof).toContainText("zz-signed-bol.png");
+  await expect(sheet.getByText("No proof of delivery", { exact: true })).toHaveCount(0);
 });
 
 test("closes a line short and adds the customer's PO the order came without", async ({ page }) => {

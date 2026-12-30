@@ -34,8 +34,6 @@ export function QuoteOverview({
   readonly userId: string;
 }) {
   const seePrices = useAccess().can("prices.view");
-  const breaks = quote.breaks.filter((b) => b.quantity > 0);
-  const unitPrice = (v: number | null) => (v === null ? "—" : unitPriceText(v));
   return (
     <>
       <PageHeader
@@ -121,57 +119,14 @@ export function QuoteOverview({
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
         <div className="flex min-w-0 flex-col gap-6">
           <Panel title="Quote details">
-            <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-              <Fact label="Title">{quote.title || "Untitled"}</Fact>
-              <Fact label="Customer's name for it">{quote.yourRef || "—"}</Fact>
-              <Fact label="Customer">
-                {quote.customerCode !== null ? <QuoteCustomer quote={quote} /> : "No customer"}
-              </Fact>
-              <Fact label="What">{quote.description || "—"}</Fact>
-              <Fact label="Quoted by">{quote.createdByName ?? quote.createdBy ?? "—"}</Fact>
-              <Fact label="Quote date">{formatDate(quote.quoteDate)}</Fact>
-              <Fact label="Valid until">{formatDate(quote.validUntil)}</Fact>
-            </dl>
+            <QuoteFacts quote={quote} />
           </Panel>
 
           <Panel
             title={seePrices ? "Price by volume" : "Quantities"}
             description={seePrices ? "CAD, as last saved" : "Prices are not shown for your role"}
           >
-            {breaks.length === 0 ? (
-              <p className="text-muted-foreground text-sm">No quantities priced yet.</p>
-            ) : (
-              <div className="overflow-x-auto rounded-md border">
-                <table className={cn("w-full text-sm", condensedTable)}>
-                  <thead className="text-muted-foreground bg-muted/50 text-xs">
-                    <tr>
-                      <th className="px-3 py-2 text-right font-medium">Quantity</th>
-                      {seePrices && (
-                        <>
-                          <th className="px-3 py-2 text-right font-medium">Unit price</th>
-                          <th className="px-3 py-2 text-right font-medium">Total</th>
-                        </>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody className="tabular-nums">
-                    {breaks.map((b) => (
-                      <tr key={b.seq} className="border-t">
-                        <td className="px-3 py-1.5 text-right">{formatInteger(b.quantity)}</td>
-                        {seePrices && (
-                          <>
-                            <td className="px-3 py-1.5 text-right">{unitPrice(b.unitPrice)}</td>
-                            <td className="px-3 py-1.5 text-right">
-                              {b.total === null ? "—" : formatMoney(b.total)}
-                            </td>
-                          </>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <QuotePrices quote={quote} />
           </Panel>
 
           <PriceHistoryPanel of={quote} />
@@ -179,20 +134,7 @@ export function QuoteOverview({
           <Panel title="Notes" contentClassName="grid gap-4 md:grid-cols-2">
             <Fact label="Notes for the customer">{quote.customerNotes || "—"}</Fact>
             <Fact label="Internal notes">{quote.internalNotes || "—"}</Fact>
-            <Fact label="New tooling">
-              {[
-                quote.tooling.newDie ? "New die needed" : "",
-                quote.tooling.newPlates
-                  ? `New print plate needed${
-                      quote.tooling.plateColours.length > 0
-                        ? ` (${quote.tooling.plateColours.join(", ")})`
-                        : ""
-                    }`
-                  : "",
-              ]
-                .filter((s) => s !== "")
-                .join("; ") || "—"}
-            </Fact>
+            <Fact label="New tooling">{quoteToolingText(quote) || "—"}</Fact>
           </Panel>
         </div>
 
@@ -218,7 +160,85 @@ export function QuoteOverview({
   );
 }
 
-function Fact({ label, children }: { readonly label: string; readonly children: React.ReactNode }) {
+/** What was quoted, to whom, by whom and until when. */
+export function QuoteFacts({ quote }: { readonly quote: Quote }) {
+  return (
+    <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+      <Fact label="Title">{quote.title || "Untitled"}</Fact>
+      <Fact label="Customer's name for it">{quote.yourRef || "—"}</Fact>
+      <Fact label="Customer">
+        {quote.customerCode !== null ? <QuoteCustomer quote={quote} /> : "No customer"}
+      </Fact>
+      <Fact label="What">{quote.description || "—"}</Fact>
+      <Fact label="Quoted by">{quote.createdByName ?? quote.createdBy ?? "—"}</Fact>
+      <Fact label="Quote date">{formatDate(quote.quoteDate)}</Fact>
+      <Fact label="Valid until">{formatDate(quote.validUntil)}</Fact>
+    </dl>
+  );
+}
+
+/** The quote's quantities, with their prices for staff who see prices. */
+export function QuotePrices({ quote }: { readonly quote: Quote }) {
+  const seePrices = useAccess().can("prices.view");
+  const breaks = quote.breaks.filter((b) => b.quantity > 0);
+  const unitPrice = (v: number | null) => (v === null ? "—" : unitPriceText(v));
+  if (breaks.length === 0) {
+    return <p className="text-muted-foreground text-sm">No quantities priced yet.</p>;
+  }
+  return (
+    <div className="overflow-x-auto rounded-md border">
+      <table className={cn("w-full text-sm", condensedTable)}>
+        <thead className="text-muted-foreground bg-muted/50 text-xs">
+          <tr>
+            <th className="px-3 py-2 text-right font-medium">Quantity</th>
+            {seePrices && (
+              <>
+                <th className="px-3 py-2 text-right font-medium">Unit price</th>
+                <th className="px-3 py-2 text-right font-medium">Total</th>
+              </>
+            )}
+          </tr>
+        </thead>
+        <tbody className="tabular-nums">
+          {breaks.map((b) => (
+            <tr key={b.seq} className="border-t">
+              <td className="px-3 py-1.5 text-right">{formatInteger(b.quantity)}</td>
+              {seePrices && (
+                <>
+                  <td className="px-3 py-1.5 text-right">{unitPrice(b.unitPrice)}</td>
+                  <td className="px-3 py-1.5 text-right">
+                    {b.total === null ? "—" : formatMoney(b.total)}
+                  </td>
+                </>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** New tooling the quote asks for, in words; "" for none. */
+export const quoteToolingText = (quote: Quote) =>
+  [
+    quote.tooling.newDie ? "New die needed" : "",
+    quote.tooling.newPlates
+      ? `New print plate needed${
+          quote.tooling.plateColours.length > 0 ? ` (${quote.tooling.plateColours.join(", ")})` : ""
+        }`
+      : "",
+  ]
+    .filter((s) => s !== "")
+    .join("; ");
+
+export function Fact({
+  label,
+  children,
+}: {
+  readonly label: string;
+  readonly children: React.ReactNode;
+}) {
   return (
     <div className="min-w-0">
       <dt className="text-muted-foreground text-xs">{label}</dt>

@@ -234,7 +234,7 @@ test.describe("approval", () => {
     request,
     browser,
   }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(120_000);
     // Hold the shared settings lock so parallel quoting-rates tests cannot race on quoting_settings.
     releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
     // The test user approves; another staff member writes the quote, so it needs approval.
@@ -310,6 +310,26 @@ test.describe("approval", () => {
       await approverBar.getByRole("button", { name: "Approve" }).click();
       await expect(approverBar).toContainText("Approved by");
       await expect(approverBar).not.toContainText("sends it back for approval");
+
+      // The next one waiting is approved beside the list, without opening its page.
+      const second = await newQuote(author.request, {
+        quoteType: "partition",
+        customerCode: customer.code,
+      });
+      await rpc(author.request, "submitQuote", { quoteNo: second.quoteNo, note: "ZZ second" });
+      await page.goto("/quotes?tab=approval");
+      const waiting = page.getByRole("row").filter({ hasText: second.reference });
+      await waiting.getByRole("link").first().click();
+      await expect(page).toHaveURL(new RegExp(`quote=${second.quoteNo}`));
+      const drawer = page.getByRole("dialog", { name: `Quote ${second.reference}` });
+      const drawerBar = drawer.getByRole("region", { name: "Approval" });
+      await expect(drawerBar).toContainText("ZZ second");
+      await expect(drawer.getByRole("link", { name: "Open full quote" })).toBeVisible();
+      await drawerBar.getByRole("button", { name: "Approve" }).click();
+      await expect(drawerBar).toContainText("Approved by");
+      await page.keyboard.press("Escape");
+      await expect(drawer).toBeHidden();
+      await expect(waiting).toHaveCount(0);
 
       await authorPage.reload();
       await expect(bar).toContainText("Approved by");
