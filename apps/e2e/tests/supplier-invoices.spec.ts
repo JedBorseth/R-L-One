@@ -394,7 +394,7 @@ test("bills a PO's charge and its duty with tax, and records the supplier's cred
   // The supplier takes 4.00 off: keyed above 0, it counts below.
   await page.getByRole("row").filter({ hasText: invoiceNo }).getByRole("link").first().click();
   // The list has a Record credit note button too: wait for the invoice's own.
-  await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}A` })).toBeVisible({
+  await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible({
     timeout: 30_000,
   });
   const credit = page.getByRole("dialog", { name: /^Record a supplier's credit note/ });
