@@ -19,6 +19,7 @@ export * from "./Company.ts";
 export * from "./Csv.ts";
 export * from "./Customer.ts";
 export * from "./CustomerReturn.ts";
+export * from "./CustomerSheets.ts";
 export * from "./DeliverToPricing.ts";
 export * from "./Delivery.ts";
 export * from "./DeliveryBoard.ts";

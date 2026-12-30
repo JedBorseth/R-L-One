@@ -58,6 +58,7 @@ const PartFormSchema = Schema.Struct({
   sheetCost: optionalAmount,
   minStock: optionalAmount,
   reorderLevel: optionalAmount,
+  maxStock: optionalAmount,
   active: Schema.Boolean,
   warehouseUse: Schema.Boolean,
 });
@@ -80,6 +81,8 @@ interface PartFormValues {
   sheetCost: number | undefined;
   minStock: number | undefined;
   reorderLevel: number | undefined;
+  /** Finished parts only. */
+  maxStock: number | undefined;
   active: boolean;
   /** Used in our warehouse: the warehouse team uses this stock (Used in warehouse). */
   warehouseUse: boolean;
@@ -153,6 +156,7 @@ function PartFormBody({
     sheetCost: editing?.sheetCost ?? undefined,
     minStock: editing?.minStock,
     reorderLevel: editing?.reorderLevel,
+    maxStock: editing?.maxStock ?? undefined,
     active: editing?.active ?? true,
     warehouseUse: editing?.warehouseUse ?? false,
   };
@@ -171,6 +175,9 @@ function PartFormBody({
       const exit = await update({
         payload: {
           id: editing.id,
+          ...(editing.kind === "finished"
+            ? { maxStock: value.maxStock ? value.maxStock : null }
+            : {}),
           description: value.description.trim(),
           ...(editing.isTrim ? {} : { isStockBoard: value.isStockBoard }),
           active: value.active,
@@ -405,6 +412,13 @@ function PartFormBody({
           <form.AppField name="reorderLevel">
             {(f) => <f.NumberField label="Re-order level" min={0} step="any" placeholder="0" />}
           </form.AppField>
+          {editing?.kind === "finished" && (
+            <form.AppField name="maxStock">
+              {(f) => (
+                <f.NumberField label="Maximum stock" min={0} step="any" placeholder="No maximum" />
+              )}
+            </form.AppField>
+          )}
         </div>
 
         <div className="grid gap-3">

@@ -4,8 +4,15 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { AccountCode, Code, IsoDate, RowId } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
-import { materialKinds, materialStockShows, materialValuationIncludes } from "./literals.ts";
+import {
+  finishedCoverShows,
+  finishedCoverStates,
+  materialKinds,
+  materialStockShows,
+  materialValuationIncludes,
+} from "./literals.ts";
 import { PartRangeFields, StockCategory, StyleField } from "./Stock.ts";
+import { USAGE_BASIS_WEEKS, weeksOfCover } from "./StockBoardCover.ts";
 
 /**
  * The stock reports people use (go-live questionnaire R1): material stock list, material and
@@ -47,7 +54,10 @@ export class MaterialStockLine extends Schema.Class<MaterialStockLine>("Material
   allocated: Schema.Number,
   free: Schema.Number,
   onOrder: Schema.Number,
-  /** Sheets open jobs still need: sheets for the job quantity less sheets already issued. */
+  /**
+   * What open jobs still need, less what was issued: sheets of board, pounds of a roll, or the
+   * components of kits.
+   */
   required: Schema.Number,
   /** `physical + onOrder - required`; negative = short. */
   available: Schema.Number,
@@ -172,6 +182,90 @@ export class RetainedPallet extends Schema.Class<RetainedPallet>("RetainedPallet
   value: Schema.Number,
 }) {}
 
+// Finished stock cover ------------------------------------------------------------------
+
+/** `review` (default) = items under their minimum, due to re-order or over their maximum. */
+export const FinishedCoverShow = Schema.Literals(finishedCoverShows);
+export type FinishedCoverShow = typeof FinishedCoverShow.Type;
+
+export const FinishedCoverState = Schema.Literals(finishedCoverStates);
+export type FinishedCoverState = typeof FinishedCoverState.Type;
+
+/** Free stock, what is bought for stock and what stock jobs are still to make. */
+export interface FinishedCoverFigures {
+  readonly free: number;
+  readonly onOrder: number;
+  readonly toMake: number;
+  readonly minStock: number;
+  readonly reorderLevel: number;
+  readonly maxStock: number | null;
+  /** Used a week over `USAGE_BASIS_WEEKS`. */
+  readonly perWeek13: number;
+}
+
+/**
+ * Where a stocked item stands. Available is free stock plus what is coming for stock; cover is how
+ * many weeks it lasts at the 13-week usage, as for stock sheets. The most to make tops an item due
+ * to be made up to its maximum, or without one to the higher of its minimum and re-order level.
+ */
+export const finishedCover = (
+  line: FinishedCoverFigures,
+): {
+  readonly available: number;
+  readonly weeksOfCover: number | null;
+  readonly state: FinishedCoverState;
+  readonly suggestedQty: number;
+} => {
+  const available = Math.round((line.free + line.onOrder + line.toMake) * 100) / 100;
+  const state =
+    line.minStock > 0 && available < line.minStock
+      ? "below_min"
+      : line.reorderLevel > 0 && available <= line.reorderLevel
+        ? "reorder"
+        : line.maxStock !== null && available > line.maxStock
+          ? "over_max"
+          : "ok";
+  const target = line.maxStock ?? Math.max(line.minStock, line.reorderLevel);
+  return {
+    available,
+    weeksOfCover: weeksOfCover(available, line.perWeek13),
+    state,
+    suggestedQty:
+      state === "below_min" || state === "reorder" ? Math.max(0, Math.ceil(target - available)) : 0,
+  };
+};
+
+export const FINISHED_COVER_BASIS = `Usage is what shipped on BOLs or went into kits, all versions of the item together. Cover is by the last ${USAGE_BASIS_WEEKS} weeks.`;
+
+/** A stocked item's usage, cover and levels; every version of the item counts together. */
+export class FinishedCoverLine extends Schema.Class<FinishedCoverLine>("FinishedCoverLine")({
+  /** The version the levels are set on, else the newest with stock. */
+  partId: RowId,
+  partNo: Schema.String,
+  description: Schema.String,
+  customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
+  specNo: Schema.NullOr(ItemNo),
+  free: Schema.Number,
+  /** On order from suppliers for stock. */
+  onOrder: Schema.Number,
+  /** Still to make on open stock jobs. */
+  toMake: Schema.Number,
+  available: Schema.Number,
+  /** Used a week over the last 4, 13 and 52 weeks, or the history there is. */
+  perWeek4: Schema.Number,
+  perWeek13: Schema.Number,
+  perWeek52: Schema.Number,
+  /** Null when nothing was used. */
+  weeksOfCover: Schema.NullOr(Schema.Number),
+  minStock: Schema.Number,
+  reorderLevel: Schema.Number,
+  maxStock: Schema.NullOr(Schema.Number),
+  state: FinishedCoverState,
+  /** To make now; 0 when not due. */
+  suggestedQty: Schema.Number,
+}) {}
+
 /** Stock reports. */
 export class StockReportRpcs extends RpcGroup.make(
   Rpc.make("materialStockList", {
@@ -226,5 +320,15 @@ export class StockReportRpcs extends RpcGroup.make(
       ...StyleField,
     },
     success: Schema.Array(RetainedPallet),
+  }),
+  /** Finished items with usage, weeks of cover, minimum and maximum: what to make for stock. */
+  Rpc.make("finishedStockCover", {
+    payload: {
+      show: Schema.optionalKey(FinishedCoverShow),
+      customerCode: Schema.optionalKey(AccountCode),
+      ...PartRangeFields,
+      ...StyleField,
+    },
+    success: Schema.Array(FinishedCoverLine),
   }),
 ).middleware(Authentication) {}

@@ -295,4 +295,47 @@ layer(TestLive)("minimum stock list", (it) => {
       expect(yield* short()).toEqual([]);
     }),
   );
+
+  it.effect("a bought-in part open kits still need comes off what is available", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const ledger = yield* StockLedger;
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const reports = yield* RpcTest.makeClient(StockReportRpcs);
+      const partNo = zz("TAPE");
+      const tape = yield* stock.createPart({ kind: "other", partNo, minStock: 100 });
+      const customerCode = yield* fixtures.customer();
+      const { specVersionId } = yield* fixtures.spec(customerCode);
+      const kitPart = yield* fixtures.finishedPart(specVersionId, customerCode);
+      const [kit] = yield* sql<{ woNo: number }>`
+        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+        VALUES (next_number('sales_order'), ${kitPart}, 200, current_date + 14)
+        RETURNING wo_no AS "woNo"
+      `;
+      yield* sql`
+        INSERT INTO kit_job_components (kit_wo_no, seq, part_id, qty_per_kit)
+        VALUES (${kit!.woNo}, 1, ${tape.id}, 2)
+      `;
+      const receive = (quantity: number, worksOrderNo: number | null) =>
+        ledger.receive({
+          type: "adjustment",
+          partId: tape.id,
+          quantity,
+          unitCost: 1,
+          reference: "ZZ",
+          worksOrderNo,
+        });
+      // 400 needed: 150 held for the kits, so 250 are still to come off the 300 free.
+      yield* receive(150, kit!.woNo);
+      yield* receive(300, null);
+      const [material] = yield* reports.materialStockList({ search: partNo });
+      expect([material!.required, material!.available]).toEqual([400, 50]);
+      const lines = yield* stock.minimumStockList({
+        mode: "availableLessOrders",
+        partFrom: partNo,
+        partTo: partNo,
+      });
+      expect(lines.map((l) => l.shortfall)).toEqual([50]);
+    }),
+  );
 });

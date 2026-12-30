@@ -2498,8 +2498,9 @@ export class PurchasingRepo extends Context.Service<
                 sourceGrnLineId: grnLineId,
                 reference,
                 palletReference: `PO ${line.poNo}/${line.lineNo}`,
-                // Board is traced by the PO on its load tag.
-                poRef: line.partKind === "board" ? String(line.poNo) : null,
+                // Board is traced by the PO on its load tag, and rolls by the PO they came on.
+                poRef:
+                  line.partKind === "board" || line.partKind === "roll" ? String(line.poNo) : null,
               });
             }
           }

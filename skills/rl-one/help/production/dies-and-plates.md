@@ -1,6 +1,6 @@
 ---
 title: Dies and printing plates
-summary: Find a cutting die or printing plate set, where it is kept and its condition, add or edit one, keep its CAD and PDF files, and link it to items.
+summary: Find a cutting die or printing plate set by number or size, where it is kept, its condition and how many jobs ran with it, list the ones not used for years, add or edit one, keep its CAD and PDF files, and link it to items.
 screens: ["/tooling/dies", "/tooling/plates"]
 roles: [production, shopfloor, manager, admin, readonly]
 ---
@@ -20,10 +20,14 @@ Production → Dies and plates → **Dies**, or Production → Dies and plates �
 1. Type in **Search**: number, description or location.
 2. Pick a **Condition** (Good, Worn, Damaged, Retired), tick **Needs repair** for the ones
    flagged for repair, or tick **Include retired**.
-3. Read **Location** to find it. **Items** lists the items that name it.
+3. To find one by size, type it in **Size (in)**: `12 x 8` finds a die of about that size, and the
+   dies of items about 12 × 8 inside; `12 x 8 x 4` adds the item's depth. Each side can be an inch
+   out, and the first two can be either way round. Fractions are fine (`12 1/2 x 8`).
+4. Read **Location** to find it. **Items** lists the items that name it.
 
 Columns: Number, Description, Type (dies) or Colours (plates), Die size (W × L) or Size,
-Location, Condition, **Condition note**, Last used, **Items** (the newest item that uses it;
+Location, Condition, **Condition note**, Last used, **Jobs run** (jobs in RL One that ran with
+it; the old system's are not counted), **Items** (the newest item that uses it;
 **+2 more** opens its Files window, which lists them all), those items' Customer, Style and Board
 ("+1" when they differ), **Files** (a paperclip with how many files it has), and **PO** (the
 tooling PO it was last bought on, "on order" until it arrives). If you see costs, **Cost** is what
@@ -32,6 +36,13 @@ it cost, **Charged** what customers were charged for it, and **Difference** the 
 **Repair** shows a red **Needs repair** badge and what is wrong, with **Flagged** and
 **Flagged by**. Click a heading to sort by it. On a narrower screen a note under the list names
 the columns left out; **Show them** brings them back.
+
+## Find ones to scrap
+
+Pick **Not used in** (6 months to 5 years). The list keeps the dies or plates no job has run with in
+that time and that no open order or job needs. One never used counts from the day it was added.
+Sort by **Last used** or **Jobs run**, check with the customer, then press **Retire** on the row
+([Retire a die or plate](retire-a-die-or-plate.md)).
 
 ## Add a die or plate
 

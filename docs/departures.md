@@ -3219,6 +3219,20 @@ outstanding PO quantity is unknown (docs/functional/03-purchasing-inventory.md s
 the buyer says which applies. Migration `20270101030000_supplier_returns_and_invoices.sql`,
 `apps/server/src/purchasing/PurchaseInvoices.ts` and `SupplierReturns.ts`.
 
+## Supplier price differences are a report
+
+**The old system** matches a supplier's invoice to receipts within a tolerance (`PCKt017`) and
+does nothing more with a difference.
+
+**RL One** lists them on Reports › Supplier price differences: each invoice line billed off the PO
+price, and each charge with no receipt behind it (delivery), grouped by supplier, PO or job, with
+the total in CAD. Stock and job costs stay at the PO price.
+
+Why: an invoice usually arrives after the board has been issued, so putting the difference into
+stock would load it on whatever is left, not on the jobs that used it, and a charge often covers
+several POs. Where matching belongs is still open ("Where supplier invoices are matched", below),
+and this report changes nothing about it. `PurchaseInvoices.variances`.
+
 ## Bulk price changes and recosts
 
 **The old system** has a Special Routine per kind of bulk change: Supplier Prices - Global
@@ -3929,6 +3943,45 @@ tab on Shipping), each with different filters, so finding one meant knowing whic
 RPCs stay (`listDespatches`, `pageDespatches`, `listDespatchHistory`); `pageDespatches` gained
 the order and missing-proof filters. `apps/web/src/routes/_staff/despatches/index.tsx`.
 
+## Finished stock has a cover review
+
+**The old system** holds a minimum and a re-order level on a finished part and lists those below
+them (`PCKp042`). It shows no usage and has no maximum.
+
+**RL One** adds an optional **Maximum stock** to finished parts and Reports › Finished stock cover:
+what each stocked item used a week over 4, 13 and 52 weeks, how many weeks the stock lasts, and
+which are below their minimum, due to re-order or over their maximum, with a stock job a click
+away. It follows the stock sheets' review ("Stock sheets are re-ordered from usage"): cover is by
+the 13-week average. Usage is what shipped on BOLs not cancelled plus what went into kits, with
+every version of the item counted together. Available is free stock plus stock on order and stock
+jobs still to make. The suggested quantity fills to the maximum, or without one to the higher of
+the minimum and re-order level. Nothing is raised by itself.
+
+Migration `20270210051647_part_max_stock.sql`; `StockReportRepo.finishedStockCover`.
+
+## A customer's own sheets are received against the job
+
+**The old system** has no receipt for sheets a customer sends in to be worked on: goods in needs a
+purchase order.
+
+**RL One** receives them on the job's page when the job's item names no board of ours, is not
+bought in and is not a kit: how many sheets, what they are, the customer's slip, where they were
+put and the day. They stay the customer's, so a receipt makes no stock and no cost and holds
+nothing back: the job can run whether or not one is entered. One entered by mistake is taken off
+and kept on record as removed. `customer_sheet_receipts`, migration
+`20270210061955_customer_sheets.sql`.
+
+## Dies are found by size and listed when unused
+
+**The old system** shows when a forme was last used on each spec's record, and nothing across them.
+
+**RL One** finds a die or plate by size, its own or the inside size of an item that uses it, within
+an inch a side and either way round; counts the jobs run with it; and lists those no job has run
+with for a time staff pick (six months to five years) that no open order or job needs. One never
+used counts from the day it was added. The list only suggests: staff retire each one themselves,
+and how long to keep an unused die is not set by RL One. Jobs run in the old system are not
+counted.
+
 ## Waiting on a decision
 
 - **Partitions outside the four layouts** (Trello card 121). RL One quotes partitions slotted or
@@ -4153,7 +4206,9 @@ a board receipt (`PCKt016`) is broken into pallets, each with a bin and a locati
   job and customer order that used the PO's sheets, as sheets, tracked trim or rack trim, what is
   left in stock and what went to trim: recall tracing from the PO on a load tag.
 - Held for jobs, minimums and re-order levels, the issue overage and Close out job work on the
-  totals as before. Rolls (one pallet record per roll) and finished-goods pallets are unchanged.
+  totals as before. Finished-goods pallets are unchanged. A roll is still one pallet record, but
+  keeps the PO it was received on too, so the trace works on a roll PO: its figures are pounds,
+  not sheets, and a return to stock is in the unit that was issued.
 - A finished pallet can be **split** (Pallets, the part page or the job page): some of its boxes
   go on a new pallet with the same job, location and cost, with `transfer_out`/`transfer_in`
   movements "Split pallet N" in its history, and both load tags print. It is still the stock its

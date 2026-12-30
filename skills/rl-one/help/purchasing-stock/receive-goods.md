@@ -84,6 +84,20 @@ For a roll line, type each roll's weight in pounds, separated by spaces (for exa
 1470`). Each roll becomes its own pallet. Whole rolls can go over the tolerance once you
 confirm; the extra weight is flagged to ask for credit.
 
+## A customer's own sheets
+
+Sheets a customer sends in for us to work on have no PO. Receive them on the job:
+
+1. Open the job. **Customer's sheets** shows on a labour-only job: one whose item names no board of
+   ours, isn't bought in and isn't a kit.
+2. Press **Receive sheets** (needs `purchasing.edit`: Purchasing / Stores, Manager, Admin).
+3. Type the **Sheets**, the day **Received** (not after today) and, if you like, what they are, the
+   customer's slip and a location code.
+4. Press **Receive sheets**.
+
+They stay the customer's: nothing goes into stock and the job costs nothing more. Each delivery is
+its own line, with the total above; the × takes off one entered by mistake.
+
 ## Dies and print plates
 
 A tooling PO's die or plate line asks for the **Die number** (or plate number) marked on it, the

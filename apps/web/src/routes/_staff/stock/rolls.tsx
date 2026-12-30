@@ -13,7 +13,7 @@ import { Fragment, useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
-import { JobLink, PartLink } from "@/components/links";
+import { JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -267,6 +267,17 @@ function RollStockPage() {
       priority: 2,
     },
     { header: "Received", cell: (r) => date(r.receivedOn), sort: (r) => r.receivedOn, priority: 3 },
+    {
+      header: "PO",
+      cell: (r) =>
+        r.poRef === null ? (
+          "—"
+        ) : (
+          <PurchaseOrderLink poNo={Number(r.poRef)}>{r.poRef}</PurchaseOrderLink>
+        ),
+      sort: (r) => (r.poRef === null ? null : Number(r.poRef)),
+      priority: 3,
+    },
     {
       header: "Job",
       cell: (r) => (r.worksOrderNo === null ? "Free" : <JobLink woNo={r.worksOrderNo} />),

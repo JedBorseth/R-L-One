@@ -300,6 +300,15 @@ layer(TestLive)("supplier returns and invoices", (it) => {
       const left = yield* invoices.listUnallocatedReceipts({ supplierCode: r.supplierCode });
       expect(left[0]).toMatchObject({ allocatedQty: 4, unallocatedQty: 6, unallocatedValue: 15 });
 
+      // Billed 40 cents over the PO price, and a delivery charge no PO covers.
+      const differences = yield* invoices.listPurchaseVariances({ supplierCode: r.supplierCode });
+      expect(
+        differences.map((d) => [d.kind, d.poNo, d.poValue, d.invoicedValue, d.homeDifference]),
+      ).toEqual([
+        ["price", r.poNo, 10, 10.4, 0.4],
+        ["charge", null, 0, 15, 15],
+      ]);
+
       // The order book shows the invoice, not yet complete.
       const [before] = yield* purchasing.listPurchaseOrderLines({ poNo: r.poNo });
       expect(before).toMatchObject({
@@ -327,6 +336,10 @@ layer(TestLive)("supplier returns and invoices", (it) => {
         4, 6,
       ]);
       expect(second.internalRef).toBe("ZZREF");
+      // The rest came at the PO price: nothing more to report.
+      expect(yield* invoices.listPurchaseVariances({ supplierCode: r.supplierCode })).toHaveLength(
+        2,
+      );
       expect(
         yield* invoices.listUnallocatedReceipts({ supplierCode: r.supplierCode }),
       ).toHaveLength(0);

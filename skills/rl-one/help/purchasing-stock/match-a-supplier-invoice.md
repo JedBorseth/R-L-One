@@ -61,6 +61,8 @@ to**. Columns: **Invoice no.**, **Supplier**, **Date**, **Due**, **Internal ref*
   told it is already on a supplier invoice.
 - The PO order book shows each line's invoices and "Inv comp" from this matching.
 - A receipt on an invoice can't be cancelled until it is cleared from it.
+- Every difference and charge, by supplier, PO or job: **Supplier price differences** in
+  [Purchasing reports](purchasing-reports.md).
 - What is still waiting: [Unallocated purchase receipts](purchasing-reports.md).
 
 ## Coming from the old system

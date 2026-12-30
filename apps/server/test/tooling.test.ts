@@ -240,6 +240,81 @@ layer(testLayer(ToolingHandlers))("tooling RPCs", (it) => {
       `.pipe(Effect.orDie);
       const [listed] = yield* rpc.listTooling({ kind: "die", search: dieNumber });
       expect(listed?.lastUsedOn).toBe("2033-03-05");
+      // The completed job and the running one; not the cancelled one.
+      expect(listed?.jobsRun).toBe(2);
+    }),
+  );
+
+  it.effect("finds a die by its own size or by the inside size of an item it makes", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const number = zz("D");
+      const die = yield* rpc.createTooling({
+        kind: "die",
+        number,
+        width16ths: 60 * 16,
+        length16ths: 40 * 16,
+      });
+      const finds = (...inches: ReadonlyArray<number>) =>
+        rpc
+          .listTooling({ kind: "die", search: number, size16ths: inches.map((i) => i * 16) })
+          .pipe(Effect.map((rows) => rows.length === 1));
+      // Either way round, an inch out on each side and no more.
+      expect(yield* finds(60, 40)).toBe(true);
+      expect(yield* finds(41, 59)).toBe(true);
+      expect(yield* finds(60, 41.5)).toBe(false);
+
+      // Its item is 12 × 10 × 8 inside.
+      expect(yield* finds(12, 10)).toBe(false);
+      const spec = yield* fixtures.spec(yield* fixtures.customer());
+      yield* sql`UPDATE spec_versions SET die_ref = ${number} WHERE id = ${spec.specVersionId}`.pipe(
+        Effect.orDie,
+      );
+      expect(yield* finds(10, 12)).toBe(true);
+      expect(yield* finds(12, 10, 8)).toBe(true);
+      expect(yield* finds(12, 10, 5)).toBe(false);
+      // Three sizes are an item's, never the die's own.
+      expect(yield* finds(60, 40, 8)).toBe(false);
+      expect(die.jobsRun).toBe(0);
+    }),
+  );
+
+  it.effect("lists dies nothing has run on for months, unless an open job needs them", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const customer = yield* fixtures.customer();
+      const spec = yield* fixtures.spec(customer);
+      const number = zz("D");
+      const die = yield* rpc.createTooling({ kind: "die", number });
+      const listed = (unusedMonths: number) =>
+        rpc
+          .listTooling({ kind: "die", search: number, unusedMonths })
+          .pipe(Effect.map((rows) => rows.map((t) => t.id)));
+      // Never used, but only just added.
+      expect(yield* listed(24)).toEqual([]);
+      yield* sql`
+        UPDATE tooling SET created_at = now() - interval '5 years' WHERE id = ${die.id}
+      `.pipe(Effect.orDie);
+      expect(yield* listed(24)).toEqual([die.id]);
+
+      yield* sql`UPDATE spec_versions SET die_ref = ${number} WHERE id = ${spec.specVersionId}`.pipe(
+        Effect.orDie,
+      );
+      const partId = yield* fixtures.finishedPart(spec.specVersionId, customer);
+      const job = (status: string, monthsAgo: number | null) =>
+        sql`
+        INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status, completed_at)
+        VALUES (next_number('sales_order'), ${partId}, 100, current_date, ${status},
+                now() - make_interval(months => ${monthsAgo}::int))
+      `.pipe(Effect.orDie);
+      yield* job("complete", 30);
+      expect(yield* listed(24)).toEqual([die.id]);
+      expect(yield* listed(36)).toEqual([]);
+      // A job still to run needs it.
+      yield* job("open", null);
+      expect(yield* listed(24)).toEqual([]);
     }),
   );
 

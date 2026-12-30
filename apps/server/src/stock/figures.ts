@@ -1,4 +1,5 @@
 import type * as SqlClient from "effect/sql/SqlClient";
+import { HELD_QTY, ON_ORDER_QTY, TO_MAKE_QTY, USED_QTY } from "../production/kitRows.ts";
 import {
   HAS_SECOND_COMPONENT,
   PIECES_PER_BOX,
@@ -13,6 +14,7 @@ import {
   RACK_TRIM,
 } from "../production/rows.ts";
 import { INK_JOB_WHERE, INK_JOBS_FROM } from "./inkSql.ts";
+import type { RollNeed } from "./rollDemand.ts";
 
 /** Board part `alias` is the sheet of spec version `v`'s second component. */
 const isSecondSheet = (alias: string) => `(${HAS_SECOND_COMPONENT}
@@ -77,6 +79,16 @@ const BOARD_NEEDS = `
     AND w.board_issue_completed_at IS NULL AND NOT ${RACK_TRIM}`;
 
 /**
+ * What each open kit job still needs of component `p` (made or bought in): its kits' worth, less
+ * what has gone into kits already. Covered by what is held, bought or being made for that kit.
+ */
+const KIT_NEEDS = `
+  SELECT greatest(k.qty_per_kit * w.quantity - ${USED_QTY}::numeric, 0) AS need,
+         (${HELD_QTY} + ${ON_ORDER_QTY} + ${TO_MAKE_QTY})::numeric AS covered
+  FROM kit_job_components k JOIN works_orders w ON w.wo_no = k.kit_wo_no
+  WHERE k.part_id = p.id AND w.status IN ('open', 'in_progress')`;
+
+/**
  * SQL for a part `p`'s stock figures, shared by the stock lists and reports:
  * `s.physical` and `s.allocated` from open pallets (allocated: held for a job, i.e. an
  * order's or a kit's job or board bought for a job; stock made on a stock job is free, as
@@ -84,10 +96,12 @@ const BOARD_NEEDS = `
  * `o.on_order_stock` from those not for a job, and `r.required`: the open requirement, which
  * for a finished part is the outstanding quantity of its open order lines and for a board part
  * the sheets open jobs still need (`BOARD_NEEDS`). For an ink it is what open jobs still to
- * print with it usually take (docs/ink.md). `r.uncovered` is what of it no stock is held or on
+ * print with it usually take (docs/ink.md); for a roll the pounds in `rolls` (`rollNeeds`, read
+ * first: which width a job runs off is worked out in the domain). A kit's component, made or
+ * bought in, adds what open kit jobs still need of it. `r.uncovered` is what of it no stock is held or on
  * order for: what is still to come off free stock and stock on order for stock.
  */
-export const partFigures = (sql: SqlClient.SqlClient) => sql`
+export const partFigures = (sql: SqlClient.SqlClient, rolls: ReadonlyArray<RollNeed>) => sql`
   CROSS JOIN LATERAL (
     SELECT coalesce(sum(pl.quantity), 0) AS physical,
            coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL), 0) AS allocated
@@ -118,6 +132,15 @@ export const partFigures = (sql: SqlClient.SqlClient) => sql`
       SELECT i.job_qty * (SELECT count(*) FROM ${sql.literal(INK_JOBS_FROM)}
                           WHERE ${sql.literal(INK_JOB_WHERE)}), 0
       FROM ink_parts i WHERE p.kind = 'other' AND i.part_id = p.id
+      UNION ALL
+      SELECT kn.need, kn.covered FROM (${sql.literal(KIT_NEEDS)}) kn
+      WHERE p.kind IN ('finished', 'other')
+      UNION ALL
+      SELECT rn.lbs, ${sql.literal(coveredFor("rn.wo_no"))}
+      FROM jsonb_to_recordset(${JSON.stringify(
+        rolls.map((n) => ({ part_id: n.partId, wo_no: n.woNo, lbs: n.lbs })),
+      )}::text::jsonb) AS rn(part_id int, wo_no int, lbs numeric)
+      WHERE p.kind = 'roll' AND rn.part_id = p.id
     ) x
   ) r
 `;

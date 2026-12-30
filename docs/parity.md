@@ -113,7 +113,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 14 |  |
 | `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 16 | RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent.; A sundry PO line entered by hand is free text only, where the old system's order type also offers Stocked Parts: a stocked item other than ink, a kit part or a bought-in product (tape, pallets) cannot be picked, so receiving it adds no stock.; A sundry PO raised by hand names a sales order but not a job: the old Manual Order box is unchecked and is read as either, and RL One numbers jobs apart from orders; whether a sundry PO should name a job is a question for the owner. |
 | `PCKt029` | Receive Orders By Supplier | `phase-1` | `e2e` | 11 | Receive by supplier cannot split a line over pallets: each line it books goes into stock as one pallet, and the split is on the PO's Receive goods. The old system opens the full receipt form, with its pallet groups, from here. |
-| `PCKt006` | Receive Orders | `phase-1` | `done` | 12 |  |
+| `PCKt006` | Receive Orders | `phase-1` | `done` | 15 |  |
 | `PCKt025` | Receive Orders By Supplier | `phase-1` | `done` | 11 |  |
 | `PCKt008` | PO Order Book | `phase-1` | `done` | 6 |  |
 | `PCKp005` | Board Orders (Batch) | `phase-1` | `e2e` | 3 | RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF. |
@@ -187,7 +187,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `SAGESOPs001` | Update Invoices | `later` | `e2e` | 2 | Posting does not send invoices to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks the batch posted and downloads its export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
 | `PCKt013` | Create Manual Credit | `phase-1` | `done` | 8 |  |
 | `SAGESOPs008` | Update Credit Notes | `later` | `ui` | 2 | Posting does not send credit notes to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks them posted and downloads their export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
-| `PCKt017` | Allocate PO Invoice | `phase-1` | `e2e` | 7 | Tax on a supplier invoice is not recorded (the total is receipts and charges); it waits on where supplier invoices are matched and posted (go-live questionnaire A5). |
+| `PCKt017` | Allocate PO Invoice | `phase-1` | `e2e` | 8 | Tax on a supplier invoice is not recorded (the total is receipts and charges); it waits on where supplier invoices are matched and posted (go-live questionnaire A5). |
 | `SAGEpops001` | Update PO Invoice to Sage | `later` | `e2e` | 1 | Supplier invoices are not sent to the accounting system and have no export file: the old system's Update can write them to it (PO invoices are N/A at RL), and RL One only marks one posted once accounting has keyed it (what goes to QuickBooks Online is open, A3). |
 | `SOPp043` | Reprint Invoices | `phase-1` | `done` | 3 |  |
 | `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 1 |  |
@@ -220,7 +220,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKp018` | P/O Supplier Performance | `phase-1` | `done` | 1 |  |
 | `PCKp058` | Board Order Receipts By Grade | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp014` | Finished Parts Stock List | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
-| `PCKp042` | Minimum Stock List | `phase-1` | `done` | 1 |  |
+| `PCKp042` | Minimum Stock List | `phase-1` | `done` | 2 |  |
 | `PCKp043` | Customer Stock Retention | `phase-1` | `e2e` | 1 | Stock brought over from the old system is aged from the day it was imported, not the day it was booked, so the report cannot pick out old stock among it (with the usual 90 days it shows none of it until 90 days after the import).; Splitting a pallet, or moving part of one to another location, restarts the age of the part taken off, so old stock drops off the report. |
 | `PCKp047` | Customer Pick List | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp052` | Customer Stock Status | `phase-1` | `done` | 1 |  |

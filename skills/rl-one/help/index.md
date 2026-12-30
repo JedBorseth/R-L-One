@@ -158,7 +158,7 @@ README: what the area is for, its screens and its words.
 - [Crew the machines for the week](production/crew-the-week.md): Put operators on each machine for the week, see who is short, and copy last week's crew.
 - [Daily tasks](production/morning-plan.md): The day's sheet of who does what, staff and temps, with each line's jobs (job, item, due, routing, qty), jobs due soon to drag in, jobs to keep on track and room to write in.
 - [Die types](production/die-types.md): Keep the list of die types (Flatbed, 66" Rotary, Pioneer) the die form offers: add, rename, reorder and retire them.
-- [Dies and printing plates](production/dies-and-plates.md): Find a cutting die or printing plate set, where it is kept and its condition, add or edit one, keep its CAD and PDF files, and link it to items.
+- [Dies and printing plates](production/dies-and-plates.md): Find a cutting die or printing plate set by number or size, where it is kept, its condition and how many jobs ran with it, list the ones not used for years, add or edit one, keep its CAD and PDF files, and link it to items.
 - [Downtime report](production/report-downtime.md): Down hours booked against jobs, by reason and by machine, biggest first, with what they cost.
 - [Edit, re-plan or cancel a job](production/edit-replan-cancel-a-job.md): Change a job's quantity, due date and notes, move all its remaining steps to a new start day, or cancel a job nobody has started.
 - [Finish a job at the machine](production/floor-finish-a-job.md): On the tablet, issue a job's board, book finished goods to stock and print pallet labels.
@@ -233,7 +233,7 @@ README: what the area is for, its screens and its words.
 - [Print board orders](purchasing-stock/print-board-orders.md): See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one or a whole tab in one run.
 - [Print or send a purchase order](purchasing-stock/send-a-purchase-order.md): Print a PO or download its PDF for the supplier, and record that it was sent and how.
 - [Purchase orders](purchasing-stock/purchase-orders.md): The purchase order list: what is open, due and overdue, value on order, and where new POs start.
-- [Purchasing reports](purchasing-stock/purchasing-reports.md): Outstanding POs, POs by supplier, unallocated purchase receipts and supplier returns, to filter, print and download.
+- [Purchasing reports](purchasing-stock/purchasing-reports.md): Outstanding POs, POs by supplier, unallocated purchase receipts, supplier price differences and supplier returns, to filter, print and download.
 - [Raise a purchase order](purchasing-stock/raise-a-purchase-order.md): Raise a PO for sundries, bought-in stocked products or stock board sheets, then add its lines.
 - [Read stock valuations](purchasing-stock/stock-valuation-reports.md): Material and finished stock valued as at any day, at pallet cost, rebuilt from the stock audit.
 - [Receive a delivery by supplier](purchasing-stock/receive-by-supplier.md): Book one supplier delivery note against lines of several POs at once.
@@ -243,15 +243,15 @@ README: what the area is for, its screens and its words.
 - [Roll stock](purchasing-stock/roll-stock.md): Masonite and chipboard rolls in stock, by roll and by width, in tons, linear feet and square feet, with job demand.
 - [Roll stock to order](purchasing-stock/roll-stock-to-order.md): A full truck of rolls proposed for each roll supplier, edited and raised as one roll PO.
 - [Run a stocktake](purchasing-stock/run-a-stocktake.md): Freeze a count list, have people count on phones and tablets, watch the variances, and post the adjustments in one step.
-- [Set minimum stock and re-order levels](purchasing-stock/set-minimum-stock.md): Give a part or board size a minimum and re-order level, and see what has dropped below it.
-- [Stock lists (reports)](purchasing-stock/stock-reports.md): Material stock list, minimum stock list, customer stock status and customer stock retention, to filter, print and download.
+- [Set minimum stock and re-order levels](purchasing-stock/set-minimum-stock.md): Give a part or board size a minimum and re-order level, and a finished item a maximum, and see what has dropped below it.
+- [Stock lists (reports)](purchasing-stock/stock-reports.md): Material stock list, minimum stock list, finished stock cover (usage, weeks of cover, maximum), customer stock status and customer stock retention, to filter, print and download.
 - [Supplier contacts and addresses](purchasing-stock/supplier-contacts-and-addresses.md): Add the people you deal with at a supplier, and its order or collection addresses.
 - [Supplier follow-ups](purchasing-stock/supplier-follow-ups.md): Flags raised at goods in to ask a supplier for credit or to send the rest, and how to clear them.
 - [Supplier prices](purchasing-stock/supplier-prices.md): A supplier's board prices by grade and area band, and its prices for bought-in products.
 - [Supplier quote requests](purchasing-stock/supplier-quote-requests.md): Ask a supplier to price an item, or a list of items, at the quantities you need, record how it went, and enter their prices.
 - [Suppliers](purchasing-stock/suppliers.md): The supplier list and a supplier's page: open POs, on-time deliveries, contacts, addresses, board and product prices.
 - [To order (everything to buy, and POs not sent)](purchasing-stock/to-order.md): One page for everything to order, a tab each for board, stock sheets, rolls, ink, tooling and empty pallets with how many wait on it, and one list of every PO raised but not yet printed or sent.
-- [Trace a board PO](purchasing-stock/trace-a-board-po.md): For a recall, find every job and customer order that used sheets from a board PO (as sheets, trim or rack trim), and what is left in stock.
+- [Trace a board PO](purchasing-stock/trace-a-board-po.md): For a recall, find every job and customer order that used board or rolls from a PO (as sheets, rolls, trim or rack trim), and what is left in stock.
 - [Transfer and allocate stock](purchasing-stock/transfer-and-allocate-stock.md): Move free stock to another part, or hold a pallet for a job and free it again.
 - [Trim](purchasing-stock/trim.md): Keep usable offcuts as trim at $0, by size, grade and PO; move a job's leftovers or stock board to trim, set the trim cut-off, and mark rack trim a job used.
 - [Used in warehouse](purchasing-stock/used-in-warehouse.md): Take stock boxes our own warehouse team used out of stock, recorded as warehouse use, and list the parts the warehouse uses together.

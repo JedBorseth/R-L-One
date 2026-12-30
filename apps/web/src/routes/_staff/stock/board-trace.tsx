@@ -23,7 +23,7 @@ import { traceBoardPoAtom } from "@/rpc/stock";
 /**
  * Trace a board PO (Trello #98 and #100; docs/departures.md, "Board is tracked by the sheet, by
  * PO"): for a recall, from the PO number on the supplier's load tag to every job and customer
- * order that used its sheets, as sheets, as tracked trim or as rack trim, and what of it is
+ * order that used its board, as sheets, rolls, tracked trim or rack trim, and what of it is
  * still in stock.
  */
 export const Route = createFileRoute("/_staff/stock/board-trace")({
@@ -34,9 +34,14 @@ export const Route = createFileRoute("/_staff/stock/board-trace")({
 
 const useLabels: Record<BoardTraceJob["use"], string> = {
   sheets: "Sheets",
+  rolls: "Roll",
   trim: "Trim ($0)",
   rack_trim: "Rack trim",
 };
+
+/** Sheets, or a roll's weight. */
+const amount = (quantity: number, isRoll: boolean) =>
+  isRoll ? `${qty(quantity)} lb` : qty(quantity);
 
 const jobColumns: ReadonlyArray<Column<BoardTraceJob>> = [
   { header: "Job", cell: (j) => <JobLink woNo={j.woNo} />, sort: (j) => j.woNo },
@@ -92,8 +97,8 @@ const jobColumns: ReadonlyArray<Column<BoardTraceJob>> = [
     priority: 2,
   },
   {
-    header: "Sheets",
-    cell: (j) => (j.sheets === null ? "Not counted" : qty(j.sheets)),
+    header: "Quantity",
+    cell: (j) => (j.sheets === null ? "Not counted" : amount(j.sheets, j.use === "rolls")),
     numeric: true,
     sort: (j) => j.sheets,
   },
@@ -116,10 +121,15 @@ const stockColumns: ReadonlyArray<Column<BoardLot>> = [
   },
   {
     header: "Kind",
-    cell: (l) => (l.isTrim ? "Trim ($0)" : "Sheets"),
-    sort: (l) => (l.isTrim ? "Trim" : "Sheets"),
+    cell: (l) => (l.isTrim ? "Trim ($0)" : l.isRoll ? "Roll" : "Sheets"),
+    sort: (l) => (l.isTrim ? "Trim" : l.isRoll ? "Roll" : "Sheets"),
   },
-  { header: "Sheets", cell: (l) => qty(l.sheets), numeric: true, sort: (l) => l.sheets },
+  {
+    header: "Quantity",
+    cell: (l) => amount(l.sheets, l.isRoll),
+    numeric: true,
+    sort: (l) => l.sheets,
+  },
   {
     header: "Held for",
     cell: (l) => (l.worksOrderNo === null ? "Free" : <JobLink woNo={l.worksOrderNo} />),
@@ -169,7 +179,7 @@ function BoardTracePage() {
       <PageHeader
         eyebrow="Board inventory"
         title="Trace a board PO"
-        description="For a recall: the jobs and customer orders that used sheets from a board PO, as sheets, trim or rack trim, and what of it is still in stock. Use the PO number on the supplier's load tag."
+        description="For a recall: the jobs and customer orders that used board from a board PO, as sheets, rolls, trim or rack trim, and what of it is still in stock. Use the PO number on the supplier's load tag."
       />
       <Panel>
         <form
@@ -216,7 +226,7 @@ function BoardTracePage() {
                   rows={trace.jobs}
                   columns={jobColumns}
                   rowKey={(j) => `${j.woNo}-${j.use}-${j.partNo ?? ""}`}
-                  empty="No job has used sheets from this PO."
+                  empty="No job has used board from this PO."
                 />
               </Panel>
               <Panel title="Still in stock">

@@ -2393,7 +2393,10 @@
         "pagePurchaseFollowUps",
         "clearPurchaseFollowUp",
         "cancelGoodsReceipt",
-        "returnToSupplier"
+        "returnToSupplier",
+        "jobCustomerSheets",
+        "receiveCustomerSheets",
+        "removeCustomerSheets"
       ],
       "screens": [
         "apps/web/src/routes/_staff/goods-in/index.tsx",
@@ -2407,10 +2410,11 @@
         "apps/e2e/tests/chipboard-rolls.spec.ts",
         "apps/e2e/tests/purchasing-gaps.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts",
-        "apps/e2e/tests/supplier-invoices.spec.ts"
+        "apps/e2e/tests/supplier-invoices.spec.ts",
+        "apps/e2e/tests/customer-sheets-and-cover.spec.ts"
       ],
       "gaps": [],
-      "notes": "Receive goods stays on a PO whose lines are all complete (the old ITEM ALREADY COMPLETE prompt), each line of the receipt form says the job, order line, customer and item it is for, what was ordered and when it is due, and the Goods received list marks a cancelled receipt."
+      "notes": "Receive goods stays on a PO whose lines are all complete (the old ITEM ALREADY COMPLETE prompt), each line of the receipt form says the job, order line, customer and item it is for, what was ordered and when it is due, and the Goods received list marks a cancelled receipt. A customer's own sheets for a labour-only job are received on the job's page (not in the old system)."
     },
     "PCKt025": {
       "area": "purchasing",
@@ -2474,12 +2478,14 @@
         "listPurchaseInvoices",
         "pagePurchaseInvoices",
         "getPurchaseInvoice",
-        "markPurchaseInvoicesPosted"
+        "markPurchaseInvoicesPosted",
+        "listPurchaseVariances"
       ],
       "screens": [
         "apps/web/src/routes/_staff/supplier-invoices/index.tsx",
         "apps/web/src/routes/_staff/supplier-invoices/new.tsx",
-        "apps/web/src/routes/_staff/supplier-invoices/$id.tsx"
+        "apps/web/src/routes/_staff/supplier-invoices/$id.tsx",
+        "apps/web/src/routes/_staff/reports/supplier-price-differences.tsx"
       ],
       "gaps": [
         "Tax on a supplier invoice is not recorded (the total is receipts and charges); it waits on where supplier invoices are matched and posted (go-live questionnaire A5)."
@@ -2487,7 +2493,7 @@
       "e2e": [
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged). Where matching finally happens, RL One or QuickBooks Online, is open (go-live questionnaire A5). Allocating needs purchasing.edit and costs.view; marking posted needs invoices.issue."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as the old system does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, the old system's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged). Where matching finally happens, RL One or QuickBooks Online, is open (go-live questionnaire A5). Allocating needs purchasing.edit and costs.view; marking posted needs invoices.issue. Supplier price differences lists what was billed off the PO price, and charges, by supplier, PO or job."
     },
     "SAGEpops001": {
       "area": "finance",
@@ -2996,20 +3002,23 @@
       "area": "reports",
       "plan": "phase-1",
       "rpcs": [
-        "minimumStockList"
+        "minimumStockList",
+        "finishedStockCover"
       ],
       "screens": [
         "apps/web/src/routes/_staff/reports/minimum-stock.tsx",
         "apps/web/src/routes/_staff/stock/valuation.tsx",
-        "apps/web/src/routes/_staff/stock/index.tsx"
+        "apps/web/src/routes/_staff/stock/index.tsx",
+        "apps/web/src/routes/_staff/reports/finished-stock-cover.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/stock-reports.spec.ts",
         "apps/e2e/tests/stock.spec.ts",
-        "apps/e2e/tests/stock-parity.spec.ts"
+        "apps/e2e/tests/stock-parity.spec.ts",
+        "apps/e2e/tests/customer-sheets-and-cover.spec.ts"
       ],
       "gaps": [],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Four modes as in the old system: every part with a minimum, physical below it, free + on order below it, and free + on order less open requirements below it."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Four modes as in the old system: every part with a minimum, physical below it, free + on order below it, and free + on order less open requirements below it. Finished stock cover adds usage, weeks of cover and an optional maximum for finished items (not in the old system)."
     },
     "PCKp043": {
       "area": "reports",

@@ -7,7 +7,8 @@ roles: [production, manager, admin]
 
 # Retire a die or plate
 
-Retire a die or plate when it is broken, scrapped or no longer kept.
+Retire a die or plate when it is broken, scrapped or no longer kept. To see which have not been used
+for a while, use **Not used in** on the list ([Find ones to scrap](dies-and-plates.md#find-ones-to-scrap)).
 
 ## Where
 

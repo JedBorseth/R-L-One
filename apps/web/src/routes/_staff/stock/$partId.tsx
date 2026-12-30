@@ -287,6 +287,9 @@ function PartDetail({ id }: { id: number }) {
                   ["On order", amount(part.onOrder)],
                   ["Minimum", amount(part.minStock)],
                   ["Re-order level", amount(part.reorderLevel)],
+                  ...(part.kind === "finished"
+                    ? ([["Maximum", part.maxStock === null ? "—" : amount(part.maxStock)]] as const)
+                    : []),
                 ]}
               />
             </Section>

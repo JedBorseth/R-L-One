@@ -28,13 +28,17 @@ stock view, job demand and the truck.
 
 ## Job demand
 
-`RollStockRepo.jobDemand`: open and in-progress jobs whose item's board grade (its mill grade,
+`RollStockRepo.jobDemand` (`rollDemandJobs` in `rollDemand.ts`): open and in-progress jobs whose item's board grade (its mill grade,
 or its stock sheet's) is an active roll grade. `bestRollFit` lays the item's sheet across each
 stocked width of the grade as many as fit, in rows down the roll, the sheet's width across and,
 unless the grade is directional, turned; the fit that takes least board wins (then less trim,
 then the narrower roll). The linear feet include the edge trim and a part row at the end. Roll
 stock of the grade already issued to the job (material issues of its roll parts, in pounds)
 comes off what is still to use.
+
+The Material and Minimum stock lists' **Required** counts the same demand in pounds, on the roll a job
+planned or else its best width (`rollNeeds` in `apps/server/src/stock/rollDemand.ts`). A roll keeps
+the PO it was received on, so Trace a board PO works on a roll PO.
 
 ## The truck
 

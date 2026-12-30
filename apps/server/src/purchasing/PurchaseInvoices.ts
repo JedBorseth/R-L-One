@@ -8,6 +8,7 @@ import {
   PurchaseInvoiceLine,
   type PurchaseInvoiceStatus,
   PurchaseInvoiceSummary,
+  PurchaseVariance,
   UnallocatedReceipt,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -18,6 +19,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { containsPattern } from "../customers/sqlHelpers.ts";
+import { HOME_CURRENCY } from "../sales/currency.ts";
 import { actorId } from "../shared/Actor.ts";
 import { purchaseValueSql } from "./purchaseValues.ts";
 
@@ -64,6 +66,12 @@ export interface ListPurchaseInvoicesInput {
   readonly offset?: number;
 }
 
+export interface ListPurchaseVariancesInput {
+  readonly supplierCode?: string;
+  readonly invoicedFrom?: IsoDate;
+  readonly invoicedTo?: IsoDate;
+}
+
 const SupplierRow = Schema.Struct({ currencyCode: Schema.String });
 const InvoiceLockRow = Schema.Struct({
   id: Schema.Int,
@@ -93,6 +101,7 @@ const decodeIds = rowsOf(IdRow);
 const decodeChargeLines = rowsOf(ChargeLineRow);
 const decodeValues = rowsOf(ValueRow);
 const decodeUnallocated = rowsOf(UnallocatedReceipt);
+const decodeVariances = rowsOf(PurchaseVariance);
 const decodeSummaries = rowsOf(PurchaseInvoiceSummary);
 const decodeLines = rowsOf(PurchaseInvoiceLine);
 
@@ -111,6 +120,9 @@ export class PurchaseInvoices extends Context.Service<
     readonly unallocated: (
       input: ListUnallocatedReceiptsInput,
     ) => Effect.Effect<ReadonlyArray<UnallocatedReceipt>>;
+    readonly variances: (
+      input: ListPurchaseVariancesInput,
+    ) => Effect.Effect<ReadonlyArray<PurchaseVariance>>;
     readonly allocate: (
       input: AllocatePurchaseInvoiceInput,
     ) => Effect.Effect<PurchaseInvoice, NotFound | InvalidState | ValidationFailed, CurrentUser>;
@@ -200,6 +212,50 @@ export class PurchaseInvoices extends Context.Service<
           ORDER BY x.received_on, x.grn_no, l.line_no, x.grn_line_id
           LIMIT ${Math.min(input.limit ?? 1000, 5000)} OFFSET ${input.offset ?? 0}
         `.pipe(Effect.flatMap(decodeUnallocated), Effect.orDie);
+      });
+
+      const variances = Effect.fn("PurchaseInvoices.variances")(function* (
+        input: ListPurchaseVariancesInput,
+      ) {
+        const where = [
+          sql`il.value <> il.receipt_value`,
+          ...(input.supplierCode ? [sql`pi.supplier_code = ${input.supplierCode}`] : []),
+          ...(input.invoicedFrom ? [sql`pi.invoice_date >= ${input.invoicedFrom}::date`] : []),
+          ...(input.invoicedTo ? [sql`pi.invoice_date <= ${input.invoicedTo}::date`] : []),
+        ];
+        return yield* sql`
+          SELECT il.id, pi.id AS "invoiceId", pi.invoice_no AS "invoiceNo",
+                 pi.invoice_date::text AS "invoiceDate", pi.supplier_code AS "supplierCode",
+                 s.name AS "supplierName",
+                 (CASE WHEN il.grn_line_id IS NULL THEN 'charge' ELSE 'price' END) AS kind,
+                 l.po_no AS "poNo", l.line_no AS "lineNo", l.works_order_no AS "worksOrderNo",
+                 pt.part_no AS "partNo",
+                 coalesce(nullif(il.description, ''), l.description, '') AS description,
+                 il.quantity::float8 AS quantity, l.unit_code AS "unitCode",
+                 il.receipt_value::float8 AS "poValue", il.value::float8 AS "invoicedValue",
+                 (il.value - il.receipt_value)::float8 AS difference,
+                 pi.currency_code AS "currencyCode",
+                 round((il.value - il.receipt_value)
+                       * CASE WHEN pi.currency_code = ${HOME_CURRENCY} THEN 1
+                              WHEN il.grn_line_id IS NOT NULL THEN po.exchange_rate
+                              ELSE (SELECT max(cpo.exchange_rate)
+                                    FROM purchase_invoice_lines cl
+                                    JOIN goods_receipt_lines cgl ON cgl.id = cl.grn_line_id
+                                    JOIN purchase_order_lines col ON col.id = cgl.po_line_id
+                                    JOIN purchase_orders cpo ON cpo.po_no = col.po_no
+                                    WHERE cl.invoice_id = pi.id)
+                         END, 2)::float8 AS "homeDifference"
+          FROM purchase_invoice_lines il
+          JOIN purchase_invoices pi ON pi.id = il.invoice_id
+          JOIN suppliers s ON s.code = pi.supplier_code
+          LEFT JOIN goods_receipt_lines gl ON gl.id = il.grn_line_id
+          LEFT JOIN purchase_order_lines l ON l.id = gl.po_line_id
+          LEFT JOIN purchase_orders po ON po.po_no = l.po_no
+          LEFT JOIN parts pt ON pt.id = l.part_id
+          WHERE ${sql.and(where)}
+          ORDER BY pi.supplier_code, pi.invoice_date, pi.id, il.id
+          LIMIT 5000
+        `.pipe(Effect.flatMap(decodeVariances), Effect.orDie);
       });
 
       const summarySelect = sql`
@@ -569,7 +625,15 @@ export class PurchaseInvoices extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return PurchaseInvoices.of({ unallocated, allocate, removeLine, list, get, markPosted });
+      return PurchaseInvoices.of({
+        unallocated,
+        variances,
+        allocate,
+        removeLine,
+        list,
+        get,
+        markPosted,
+      });
     }),
   );
 }

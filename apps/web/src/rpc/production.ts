@@ -211,3 +211,9 @@ export const planSuggestionsQuery = (woNo?: number) =>
     reactivityKeys: [productionKey, calendarKey, machinesKey, planningSettingsKey],
   });
 export const acceptPlanSuggestionsAtom = RlOneClient.mutation("acceptPlanSuggestions");
+
+/** A labour-only job's receipts of the customer's own sheets. */
+export const jobCustomerSheetsAtom = (woNo: number) =>
+  RlOneClient.query("jobCustomerSheets", { woNo }, { reactivityKeys: [productionKey] });
+export const receiveCustomerSheetsAtom = RlOneClient.mutation("receiveCustomerSheets");
+export const removeCustomerSheetsAtom = RlOneClient.mutation("removeCustomerSheets");

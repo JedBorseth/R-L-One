@@ -303,9 +303,12 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
     title: "Find dies and plates",
     description:
       "Cutting dies and print plates: id, kind, number, description, die type or colours, " +
-      "number up, maker, location, condition, the specs that use them and when last used. " +
-      "Search by number or description; retired tools are left out unless includeRetired is " +
-      "true.",
+      "number up, maker, location, condition, the specs that use them, when last used and how many jobs " +
+      "ran with them. Search by number or description, or by size (size16ths: two sizes in " +
+      "sixteenths for the tool's own size or an item's inside length and width, three for an " +
+      "item's length, width and depth). unusedMonths lists those no job has run with for that " +
+      "long and no open order or job needs. Retired tools are left out unless includeRetired " +
+      "is true.",
   }),
   readTool("getTooling", {
     title: "Get a die or plate",

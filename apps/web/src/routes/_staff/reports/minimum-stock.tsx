@@ -95,7 +95,7 @@ function MinimumStockPage() {
   return (
     <StockReportPage
       title="Minimum stock list"
-      description="Stocked parts against their minimum and re-order levels: the re-order list. A part is flagged to re-order when it is below its minimum, or at or below its re-order level. On order is for stock, not for a job. Required is open order lines for finished parts and open jobs' sheets for board, whether or not stock is held for them."
+      description="Stocked parts against their minimum and re-order levels: the re-order list. A part is flagged to re-order when it is below its minimum, or at or below its re-order level. On order is for stock, not for a job. Required is open order lines for finished parts, open jobs' sheets for board and pounds for rolls, and what open kits need, whether or not stock is held for them."
       filters={
         <FilterBar>
           <SelectFilter

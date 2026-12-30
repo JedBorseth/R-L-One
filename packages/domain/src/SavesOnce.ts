@@ -93,6 +93,7 @@ export const SAVES_ONCE = [
   "raiseRollStockOrder",
   "raiseSpecVersion",
   "raiseStockBoardPurchaseOrders",
+  "receiveCustomerSheets",
   "recordCustomerReturn",
   "recordPurchaseOrderSent",
   "recordStocktakeCount",

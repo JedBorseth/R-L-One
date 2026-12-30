@@ -40,6 +40,7 @@ import { StockLedger } from "../shared/StockLedger.ts";
 import { specCostEach } from "../shared/specCost.ts";
 import { OVERRUN_PALLET, PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
+import { rollNeeds } from "./rollDemand.ts";
 import { checkUnitChange } from "./unitChange.ts";
 
 export interface ListPartsInput {
@@ -83,6 +84,7 @@ export interface UpdatePartInput {
   readonly sheetCost?: number;
   readonly minStock?: number;
   readonly reorderLevel?: number;
+  readonly maxStock?: number | null;
   readonly active?: boolean;
   readonly lbPerMsf?: number;
   readonly warehouseUse?: boolean;
@@ -325,7 +327,7 @@ export class StockRepo extends Context.Service<
                p.is_trim AS "isTrim", ${sql.literal(PART_CATEGORY)} AS category,
                p.warehouse_use AS "warehouseUse",
                p.sheet_cost::float8 AS "sheetCost", p.min_stock::float8 AS "minStock",
-               p.reorder_level::float8 AS "reorderLevel", p.active, p.created_at AS "createdAt",
+               p.reorder_level::float8 AS "reorderLevel", p.max_stock::float8 AS "maxStock", p.active, p.created_at AS "createdAt",
                s.physical::float8 AS physical, s.allocated::float8 AS allocated,
                (s.physical - s.allocated)::float8 AS free, o.on_order::float8 AS "onOrder",
                o.on_order_stock::float8 AS "onOrderForStock",
@@ -612,6 +614,22 @@ export class StockRepo extends Context.Service<
         if (input.sheetCost !== undefined) patch.sheet_cost = input.sheetCost;
         if (input.minStock !== undefined) patch.min_stock = input.minStock;
         if (input.reorderLevel !== undefined) patch.reorder_level = input.reorderLevel;
+        if (input.maxStock !== undefined) patch.max_stock = input.maxStock;
+        const max = input.maxStock === undefined ? part.maxStock : input.maxStock;
+        if (max !== null) {
+          if (part.kind !== "finished") {
+            return yield* new ValidationFailed({ message: "Only finished parts have a maximum" });
+          }
+          const level = Math.max(
+            input.minStock ?? part.minStock,
+            input.reorderLevel ?? part.reorderLevel,
+          );
+          if (max < level) {
+            return yield* new ValidationFailed({
+              message: `The maximum must be at least the minimum and re-order level (${level})`,
+            });
+          }
+        }
         if (input.active !== undefined) patch.active = input.active;
         if (input.warehouseUse !== undefined) patch.warehouse_use = input.warehouseUse;
         if (Object.keys(patch).length > 0) {
@@ -1101,6 +1119,8 @@ export class StockRepo extends Context.Service<
           ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
           ...partRangeWhere(sql, input),
         ];
+        const rolls =
+          input.kind === undefined || input.kind === "roll" ? yield* rollNeeds(sql) : [];
         return yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.kind,
                  ${sql.literal(PART_CATEGORY)} AS category,
@@ -1113,7 +1133,7 @@ export class StockRepo extends Context.Service<
                  ${toReorder} AS "toReorder"
           FROM parts p
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-          ${partFigures(sql)}
+          ${partFigures(sql, rolls)}
           WHERE ${sql.and(where)}
           ORDER BY p.part_no
         `.pipe(Effect.flatMap(decodeMinimumLines), Effect.orDie);

@@ -1,5 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Tooling, ToolingCondition, ToolingKind, ToolingSpecUse } from "@rl-one/domain";
+import { SPEC_SIZE_TOLERANCE_16THS } from "@rl-one/domain/literals";
+import { parseInches } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
@@ -13,7 +15,7 @@ import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { date, formatDate, formatMoney, label, text } from "@/lib/format";
+import { date, formatDate, formatMoney, label, qty, text } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
 import { toolingListAtom } from "@/rpc/tooling";
 import { PlateInksDialog } from "./plate-inks-dialog";
@@ -27,7 +29,26 @@ export interface ToolingSearch {
   readonly retired?: boolean | undefined;
   /** Only tools flagged as needing repair. */
   readonly repair?: boolean | undefined;
+  /** A size to find, as typed: "12 x 8" or "12 x 8 x 4". */
+  readonly size?: string | undefined;
+  /** Only tools not used in this many months and not needed now. */
+  readonly unused?: number | undefined;
 }
+
+/** The "Not used in" choices, in months. */
+const unusedChoices = [
+  ["6", "6 months"],
+  ["12", "12 months"],
+  ["24", "2 years"],
+  ["36", "3 years"],
+  ["60", "5 years"],
+] as const satisfies ReadonlyArray<readonly [string, string]>;
+
+/** The two or three sizes typed ("12 x 8 1/2 x 4"), in sixteenths; null when it doesn't read. */
+const typedSizes = (typed: string): ReadonlyArray<number> | null => {
+  const sizes = typed.split(/[x×*,]/i).map((part) => Math.round(parseInches(part) * 16));
+  return (sizes.length === 2 || sizes.length === 3) && sizes.every(Number.isFinite) ? sizes : null;
+};
 
 const conditionFilter: ReadonlyArray<readonly [ToolingCondition, string]> = [
   ["good", "Good"],
@@ -154,8 +175,13 @@ export function ToolingPage({
   const canEdit = canCall("updateTooling");
   const canFlag = canCall("flagToolingRepair");
 
+  const sizes = search.size ? typedSizes(search.size) : null;
+  const unused = unusedChoices.find(([months]) => Number(months) === search.unused);
+
   const listAtom = toolingListAtom({
     kind,
+    ...(sizes ? { size16ths: sizes } : {}),
+    ...(unused ? { unusedMonths: Number(unused[0]) } : {}),
     ...(search.q ? { search: search.q } : {}),
     ...(search.condition ? { condition: search.condition } : {}),
     ...(search.retired ? { includeRetired: true } : {}),
@@ -292,6 +318,13 @@ export function ToolingPage({
       priority: 1,
     },
     {
+      header: "Jobs run",
+      cell: (t) => qty(t.jobsRun),
+      sort: (t) => t.jobsRun,
+      numeric: true,
+      priority: 1,
+    },
+    {
       header: "Items",
       cell: (t) => <Items tool={t} onAll={() => setFilesOf(t)} />,
       sort: (t) => t.specs[0]?.specNo,
@@ -381,6 +414,20 @@ export function ToolingPage({
             value={search.q ?? ""}
             onChange={(q) => setSearch({ q: q || undefined })}
           />
+          <SearchFilter
+            label="Size (in)"
+            placeholder="12 x 8 or 12 x 8 x 4"
+            className="grid w-full gap-1.5 sm:w-48"
+            value={search.size ?? ""}
+            onChange={(size) => setSearch({ size: size || undefined })}
+          />
+          <SelectFilter
+            label="Not used in"
+            allLabel="Any time"
+            value={unused?.[0]}
+            options={unusedChoices}
+            onChange={(months) => setSearch({ unused: months && Number(months) })}
+          />
           <SelectFilter
             label="Condition"
             value={search.condition}
@@ -398,6 +445,27 @@ export function ToolingPage({
             onChange={(retired) => setSearch({ retired: retired || undefined })}
           />
         </FilterBar>
+        {search.size && sizes === null ? (
+          <p role="alert" className="text-destructive text-sm">
+            Type the size as 12 x 8 (the {name}, or the inside length and width of an item), or 12 x
+            8 x 4 with the item’s depth.
+          </p>
+        ) : (
+          sizes && (
+            <p className="text-muted-foreground text-sm">
+              {name === "die" ? "Dies" : "Plates"}{" "}
+              {sizes.length === 2 ? "of this size, or used by" : "used by"} items of this inside
+              size, each side within {SPEC_SIZE_TOLERANCE_16THS / 16} inch.
+            </p>
+          )
+        )}
+        {unused && (
+          <p className="text-muted-foreground text-sm">
+            No job has run with these in {unused[1]}, and no open order or job needs them. One never
+            used counts from the day it was added. Check with the customer before scrapping one,
+            then press Retire.
+          </p>
+        )}
         <QueryView atom={listAtom}>
           {(rows) => {
             const flagged = rows.some((t) => t.repair !== null);
@@ -411,9 +479,9 @@ export function ToolingPage({
                 rowKey={(t) => t.id}
                 onRowClick={canEdit ? (t) => setEditing({ tool: t }) : undefined}
                 empty={
-                  search.repair && !search.q && !search.condition
+                  search.repair && !search.q && !search.condition && !sizes && !unused
                     ? `No ${name}s need repair.`
-                    : search.q || search.condition || search.repair
+                    : search.q || search.condition || search.repair || sizes || unused
                       ? `No ${name}s match.`
                       : `No ${name}s yet. Add the first with “New ${name}”.`
                 }
