@@ -495,6 +495,12 @@ export class SpecRepo extends Context.Service<
       specNo: string,
       potentialValue: number | null,
     ) => Effect.Effect<SpecDetail, NotFound>;
+    /** Sets the item's tariff code and country of origin (`setSpecCustoms`). */
+    readonly setCustoms: (input: {
+      readonly specNo: string;
+      readonly hsCode: string;
+      readonly originCountry: string | null;
+    }) => Effect.Effect<SpecDetail, NotFound>;
     /** Marks an item converted by AI as checked; recorded in its history. */
     readonly markAiReviewed: (
       specNo: string,
@@ -717,6 +723,7 @@ export class SpecRepo extends Context.Service<
                    c.name AS "customerName", s.archived, v.status,
                    v.lost_reason_code AS "lostReasonCode",
                    s.potential_value::float8 AS "potentialValue",
+                   s.hs_code AS "hsCode", s.origin_country AS "originCountry",
                    s.spec_no AS "legacySpecNo", ${sql.literal(aiSelect("s"))},
                    ARRAY(SELECT f.former_item_no FROM spec_former_item_nos f
                          WHERE f.spec_id = s.id
@@ -2350,6 +2357,21 @@ export class SpecRepo extends Context.Service<
         return yield* get({ specNo });
       });
 
+      const setCustoms = Effect.fn("SpecRepo.setCustoms")(function* (input: {
+        readonly specNo: string;
+        readonly hsCode: string;
+        readonly originCountry: string | null;
+      }) {
+        const updated = yield* decodeIds(sql`
+          UPDATE specs SET hs_code = ${input.hsCode}, origin_country = ${input.originCountry}
+          WHERE item_no = ${input.specNo} RETURNING id
+        `);
+        if (updated.length === 0) {
+          return yield* new NotFound({ entity: "Spec", key: input.specNo });
+        }
+        return yield* get({ specNo: input.specNo });
+      });
+
       /**
        * Where a die or plate is kept, kept on its entry in the tooling register (matched by
        * number as the register matches specs: kind, case and spaces ignored). A reference not
@@ -2379,6 +2401,7 @@ export class SpecRepo extends Context.Service<
         list,
         page,
         setPotentialValue,
+        setCustoms,
         markAiReviewed,
         searchBySize,
         get,

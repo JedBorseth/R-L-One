@@ -23,6 +23,8 @@ export interface BolsPdfInput {
   readonly despatches: ReadonlyArray<DespatchDetail>;
   /** RL Packaging's details (Setup > Company), or null when they couldn't be loaded. */
   readonly company: CompanySettings | null;
+  /** Print the commercial invoice for customs, or not; undefined for the usual (lib/customs.ts). */
+  readonly customs: boolean | undefined;
 }
 
 /**
@@ -32,19 +34,20 @@ export interface BolsPdfInput {
  */
 export function useBolsPdfInput(
   despatches: ReadonlyArray<DespatchDetail> | null,
+  customs?: boolean,
 ): BolsPdfInput | null {
   const result = useAtomValue(companySettingsAtom);
   // The settings themselves, not the result: refreshing them must not make the PDF again.
   const loaded = !AsyncResult.isInitial(result);
   const company = AsyncResult.isSuccess(result) ? result.value : null;
   return useMemo(
-    () => (despatches === null || !loaded ? null : { despatches, company }),
-    [despatches, loaded, company],
+    () => (despatches === null || !loaded ? null : { despatches, company, customs }),
+    [despatches, loaded, company, customs],
   );
 }
 
 const makeBols = async (input: BolsPdfInput) =>
-  (await import("./render-bol-pdf")).renderBolPdf(input.despatches, input.company);
+  (await import("./render-bol-pdf")).renderBolPdf(input.despatches, input.company, input.customs);
 
 const makeDraft = async (draft: DraftDespatch) =>
   (await import("./render-bol-pdf")).renderDraftBolPdf(draft);

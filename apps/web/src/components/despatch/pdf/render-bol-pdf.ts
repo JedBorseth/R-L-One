@@ -11,9 +11,10 @@ import { bolPdfFile, draftBolPdfFile } from "./bol-pdf-file";
 export const renderBolPdf = async (
   despatches: ReadonlyArray<DespatchDetail>,
   company: CompanySettings | null,
+  customs?: boolean,
 ): Promise<PdfMade> => {
   registerBrowserPdfFonts();
-  const file = await bolPdfFile(despatches, company);
+  const file = await bolPdfFile(despatches, company, customs);
   if (file === null) throw new Error("There is no BOL to print");
   return { blob: file.blob, pageCount: file.pageCount };
 };

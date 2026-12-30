@@ -4811,3 +4811,30 @@ docket type, or one type at a time, since each type goes on its own coloured car
 
 Why: the audit of 2026-12-29 (O-4, O-6): the assembly crew wrote the parts on by hand.
 `apps/web/src/components/production/pdf/job-sheet-pdf.tsx`.
+
+## An order can be repeated, and a line can ship elsewhere
+
+**The old system** repeats one item at a time from its order history, and an order has one delivery
+address for all its lines.
+
+**RL One** also has **Repeat order**: a new order with the ticked lines of an earlier one, at today's
+prices, with quantities and dates to set. The old price is never copied, since increases may have
+come since. And an order line can have a ship-to of its own; it ships on a BOL of its own, one BOL
+per address.
+
+Why: the owner asked for both (2026-12-29). Customers reorder the same set of boxes, and send one PO
+for goods going to several depots, which took one order per depot. See [sales.md](sales.md) ("A
+ship-to per line", "Repeating an order"). Migration
+`20270211014223_line_ship_to_and_customs.sql`.
+
+## Shipments out of Canada print a commercial invoice for customs
+
+**The old system** has nothing for the border: no mark on an order going to the US, and customs
+paperwork is typed by hand.
+
+**RL One** marks orders and BOLs that ship outside Canada and prints a commercial invoice after the
+BOL, from the HS code and country of origin kept on each item and the order's prices. It is modest on
+purpose: no customs broker, no certificate of origin and no electronic filing. A blank is left for
+what nobody has set, rather than stopping the shipment.
+
+Why: the owner asked for it (2026-12-29). See [transport.md](transport.md) ("Cross-border").

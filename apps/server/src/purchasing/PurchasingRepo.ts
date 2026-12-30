@@ -73,6 +73,7 @@ import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
+import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
@@ -873,7 +874,15 @@ export class PurchasingRepo extends Context.Service<
                   FROM (SELECT 1) one
                   LEFT JOIN sales_orders so ON so.order_no = h."salesOrderNo"
                   LEFT JOIN delivery_addresses da
-                    ON da.id = coalesce(h."customerDeliveryAddressId", so.delivery_address_id)
+                    ON da.id = coalesce(h."customerDeliveryAddressId", (
+                      -- Where its order lines go, when they all go to one place.
+                      SELECT CASE WHEN count(DISTINCT coalesce(x.ship_to, 0)) = 1
+                                  THEN max(x.ship_to) ELSE so.delivery_address_id END
+                      FROM (SELECT ${sql.literal(LINE_SHIP_TO("sol", "o"))} AS ship_to
+                            FROM purchase_order_lines pol
+                            JOIN sales_order_lines sol ON sol.id = pol.sales_order_line_id
+                            JOIN sales_orders o ON o.order_no = sol.order_no
+                            WHERE pol.po_no = h."poNo" AND pol.status <> 'cancelled') x))
                   JOIN customers c ON c.code = coalesce(da.customer_code, so.customer_code)
                   WHERE h."deliverTo" = 'customer') AS "customerDeliveryAddress"
           FROM (${summarySelect} WHERE ${where}) h

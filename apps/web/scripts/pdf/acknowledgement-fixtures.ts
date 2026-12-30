@@ -44,6 +44,7 @@ const line = (
     customerRef?: string;
     customerPo?: string;
     deliveryRef?: string;
+    shipTo?: ReturnType<typeof address>;
     quoteDescription?: string;
     palletPrice?: number | null;
     palletQty?: number | null;
@@ -76,6 +77,7 @@ const line = (
     orderType: fields.orderType ?? "sales_and_works",
     dueOn: fields.dueOn ?? "2027-01-15",
     deliveryRef: fields.deliveryRef ?? "",
+    shipTo: fields.shipTo ?? null,
     callOffs: fields.callOffs ?? [],
   };
 };

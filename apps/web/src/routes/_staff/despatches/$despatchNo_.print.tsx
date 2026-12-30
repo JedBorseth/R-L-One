@@ -13,6 +13,7 @@ import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
+import { customsByDefault, customsGaps, hasCustomsPage } from "@/lib/customs";
 import { planningBack, planningBackLabel } from "@/lib/planning-back";
 import { searchParams, string } from "@/lib/search-params";
 import { despatchAtom, despatchKey, setDespatchBlindAtom } from "@/rpc/despatch";
@@ -100,7 +101,9 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
     () => (despatch !== null && printable ? [despatch] : null),
     [despatch, printable],
   );
-  const input = useBolsPdfInput(despatches);
+  /** Undefined until someone ticks or unticks it: the usual for the BOL (lib/customs.ts). */
+  const [customs, setCustoms] = useState<boolean>();
+  const input = useBolsPdfInput(despatches, customs);
   const title = `BOL ${despatchNo}`;
   const back = <BackToDespatch despatchNo={despatchNo} />;
   if (AsyncResult.isFailure(result)) {
@@ -127,14 +130,70 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
       </PrintShell>
     );
   }
+  const showCustoms = customs ?? customsByDefault(despatch);
+  const gaps = customsGaps(despatch);
   return (
     <BolsPdfView
       input={input}
       title={title}
       back={back}
       fileName={bolLabel(despatch)}
-      actions={canSetBlind && <BlindToggle despatch={despatch} />}
-    />
+      actions={
+        <>
+          {hasCustomsPage(despatch) && (
+            <Label className="text-sm font-normal">
+              <Checkbox
+                checked={showCustoms}
+                onCheckedChange={(value) => setCustoms(value === true)}
+              />
+              Commercial invoice for customs
+            </Label>
+          )}
+          {canSetBlind && <BlindToggle despatch={despatch} />}
+        </>
+      }
+    >
+      {despatch.customs !== null && (
+        <CustomsNote
+          noPrices={!hasCustomsPage(despatch)}
+          gaps={showCustoms ? gaps : null}
+          onBlind={showCustoms && despatch.blind}
+        />
+      )}
+    </BolsPdfView>
+  );
+}
+
+/** What to know before printing a cross-border BOL's commercial invoice; nothing when it is ready. */
+function CustomsNote({
+  noPrices,
+  gaps,
+  onBlind,
+}: {
+  readonly noPrices: boolean;
+  readonly gaps: string | null;
+  readonly onBlind: boolean;
+}) {
+  const notes = [
+    ...(noPrices
+      ? [
+          "This BOL ships outside Canada. Its commercial invoice for customs shows prices, so someone who can see prices has to print it.",
+        ]
+      : []),
+    ...(gaps === null
+      ? []
+      : [`${gaps} The page leaves a blank to write in; set them on the item for next time.`]),
+    ...(onBlind
+      ? ["The commercial invoice names RL Packaging and gives the prices: keep it for the border."]
+      : []),
+  ];
+  if (notes.length === 0) return null;
+  return (
+    <div className="text-warning-ink grid gap-1 text-sm" role="note" data-testid="customs-note">
+      {notes.map((n) => (
+        <p key={n}>{n}</p>
+      ))}
+    </div>
   );
 }
 

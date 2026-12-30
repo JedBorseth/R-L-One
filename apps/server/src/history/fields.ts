@@ -114,7 +114,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   specs: {
     open: fields(`
       id spec_no customer_code latest_version archived created_by item_no ai_source_file
-      ai_converted_at ai_confidence ai_reviewed_at ai_reviewed_by
+      ai_converted_at ai_confidence ai_reviewed_at ai_reviewed_by hs_code origin_country
     `),
     price: fields("potential_value ai_notes"),
   },
@@ -228,6 +228,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       order_type quantity due_on plan_on customer_po delivery_ref despatched_qty status
       created_by rolled_back_increase_id rolled_back_at rolled_back_by rollback_reason
       below_min_accepted_by exact_qty disposable_pallets v_on_flats promised_on rush
+      own_ship_to delivery_address_id
     `),
     price: fields("price pre_increase_price rolled_back_from below_min_order_value pallet_price"),
     cost: fields("cost_price"),

@@ -38,6 +38,7 @@ import {
   Subtitle,
   z,
 } from "./bol-pdf-parts";
+import { CustomsPage } from "./customs-pdf";
 
 /**
  * The BOL (despatch note, which is also the bill of lading and packing slip) as a PDF: who
@@ -65,7 +66,12 @@ export const BOL_FULL_SIZE: BolSetting = { scale: 1, tight: false, paged: false,
 
 export interface BolPdfProps {
   /** Each BOL and how it is set, in order. */
-  readonly bols: ReadonlyArray<{ readonly despatch: DespatchDetail; readonly setting: BolSetting }>;
+  readonly bols: ReadonlyArray<{
+    readonly despatch: DespatchDetail;
+    readonly setting: BolSetting;
+    /** Print its commercial invoice for customs after it. */
+    readonly customs?: boolean;
+  }>;
   /** RL Packaging's details (Setup > Company) for "Shipped from"; never on a blind BOL. */
   readonly company: CompanySettings | null;
   /** Given react-pdf's laid-out pages, to measure them (kit/layout.ts). */
@@ -78,9 +84,19 @@ export interface BolPdfProps {
  */
 export function BolPdf({ bols, company, onLayout }: BolPdfProps) {
   const title = bolsFileName(bols.map((b) => b.despatch));
-  const pages = bols.map(({ despatch, setting }) => (
-    <BolPage key={despatch.despatchNo} despatch={despatch} company={company} setting={setting} />
-  ));
+  const pages = bols.flatMap(({ despatch, setting, customs }) => [
+    <BolPage key={despatch.despatchNo} despatch={despatch} company={company} setting={setting} />,
+    ...(customs && despatch.customs
+      ? [
+          <CustomsPage
+            key={`${despatch.despatchNo}-customs`}
+            despatch={despatch}
+            customs={despatch.customs}
+            company={company}
+          />,
+        ]
+      : []),
+  ]);
   return bols.some((b) => b.despatch.blind) ? (
     <UnbrandedPdfDocument title={title} onLayout={onLayout}>
       {pages}
@@ -103,7 +119,7 @@ interface Scaled {
   readonly room: (cssPx: number) => number;
 }
 
-const scaled = ({ scale: k, tight }: Fit): Scaled => ({
+export const scaled = ({ scale: k, tight }: Fit): Scaled => ({
   k,
   s: (n) => z(n, k),
   v: (n) => z(n, k) * (tight ? 0.4 : 1),
@@ -504,7 +520,7 @@ interface Piece {
 
 const TABULAR = { tnum: true } as const;
 
-const piece = (sc: Scaled, text: string, o: Partial<Omit<Piece, "text">> = {}): Piece => ({
+export const piece = (sc: Scaled, text: string, o: Partial<Omit<Piece, "text">> = {}): Piece => ({
   text,
   size: o.size ?? sc.s(12),
   weight: o.weight ?? 400,
@@ -553,12 +569,15 @@ const columnContent = (
  * pages; over several pages the headings repeat at the top of each, and the last `keep` lines
  * go with the total and the signatures.
  */
-function LinesTable({
+export function LinesTable({
   columns,
   sc,
   setting,
+  closing = <ReceiptSection sc={sc} />,
 }: {
   readonly columns: ReadonlyArray<Column>;
+  /** What goes under the total, on the same page as the last lines: the BOL's signatures. */
+  readonly closing?: ReactNode;
   readonly sc: Scaled;
   readonly setting: BolSetting;
 }) {
@@ -665,6 +684,7 @@ function LinesTable({
           >
             Total
           </Text>
+          {/* A column with no total of its own is left empty under the rule. */}
           {columns.slice(firstFooter).map((c, n) => (
             <View
               key={c.header}
@@ -679,7 +699,7 @@ function LinesTable({
             </View>
           ))}
         </View>
-        <ReceiptSection sc={sc} />
+        {closing}
       </View>
     </View>
   );

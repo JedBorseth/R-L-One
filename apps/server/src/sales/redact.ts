@@ -186,13 +186,17 @@ export const redactAcknowledgement = (
   if (prices && contacts) return ack;
   return new OrderAcknowledgement({
     ...ack,
+    lines: ack.lines.map(
+      (l) =>
+        new AcknowledgementLine({
+          ...l,
+          ...(prices ? {} : { price: null, lineValue: null, palletPrice: null }),
+          ...(contacts ? {} : { shipTo: l.shipTo && nameOnly(l.shipTo) }),
+        }),
+    ),
     ...(prices
       ? {}
       : {
-          lines: ack.lines.map(
-            (l) =>
-              new AcknowledgementLine({ ...l, price: null, lineValue: null, palletPrice: null }),
-          ),
           charges: ack.charges.map((c) => redactCharge(user, c)),
           total: null,
         }),

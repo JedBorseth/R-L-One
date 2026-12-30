@@ -144,6 +144,7 @@ export const SpecHandlers = SpecRpcs.toLayer(
       markSpecAiReviewed: ({ specNo }) => visible(specs.markAiReviewed(specNo)),
       setSpecPotentialValue: ({ specNo, potentialValue }) =>
         visible(specs.setPotentialValue(specNo, potentialValue)),
+      setSpecCustoms: (input) => visible(specs.setCustoms(input)),
       moveSpec: (input) => visible(specs.move(input)),
       renumberSpec: (input) => visible(specs.renumber(input)),
       moveSpecVersionStock: (input) => visible(specs.moveStock(input)),

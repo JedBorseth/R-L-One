@@ -7,6 +7,7 @@ import {
   type DespatchSummary,
   type InvoiceStatus,
   type InvoiceSummary,
+  isCrossBorder,
   type OrderLineTrip,
   type PurchaseOrderBookLine,
   type SalesOrder,
@@ -75,7 +76,12 @@ import { AmendLineDialog, kitChangeText } from "@/components/orders/amend-line-d
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
 import { ChangeItemDialog } from "@/components/orders/change-item-dialog";
-import { addressLabel, useDeliveryAddresses } from "@/components/orders/delivery-address-select";
+import { CrossBorderBadge } from "@/components/orders/cross-border";
+import {
+  addressLabel,
+  shipToLabel,
+  useDeliveryAddresses,
+} from "@/components/orders/delivery-address-select";
 import { chargesBillable, EditChargesDialog } from "@/components/orders/edit-charges-dialog";
 import { EditOrderDialog } from "@/components/orders/edit-order-dialog";
 import { EditPoDialog } from "@/components/orders/edit-po-dialog";
@@ -100,6 +106,7 @@ import { OrderActions, OrderPriceHoldNotice } from "@/components/orders/order-ac
 import { OrderNextStep } from "@/components/orders/order-next-step";
 import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
 import { LinePriceNotes } from "@/components/orders/price-notes";
+import { RepeatOrderButton } from "@/components/orders/repeat-order";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
@@ -295,6 +302,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
                 {order.ackSentAt ? "Acknowledgement" : "Order acknowledgement"}
               </Link>
             </Button>
+            <RepeatOrderButton order={order} />
             <OrderActions order={order} />
           </>
         }
@@ -312,6 +320,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
             )}
             <OrderStatusBadge status={order.status} late={late} />
             {order.priceHold !== null && <StatusBadge tone="warning">Price hold</StatusBadge>}
+            {live.some((l) => isCrossBorder(l.shipToCountry)) && <CrossBorderBadge />}
             {prices && openLines.some((l) => l.priceSource === "manual") && (
               <StatusBadge tone="neutral">Price typed</StatusBadge>
             )}
@@ -404,6 +413,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
       <OrderLineJobsProvider orderNo={order.orderNo}>
         <LinesPanel
           lines={order.lines}
+          orderAddressId={order.deliveryAddressId}
           priceChanges={order.priceChanges}
           prices={prices}
           jobs={hasJobs}
@@ -865,6 +875,17 @@ const lineColumns = lineHelper.columns([
       ),
     meta: { label: "Next delivery" },
   }),
+  lineHelper.accessor((line) => (line.shipTo === null ? "" : shipToLabel(line.shipTo)), {
+    id: "shipTo",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Ships to" />,
+    cell: (info) =>
+      info.getValue() ? (
+        <OneLine className="max-w-48">{info.getValue()}</OneLine>
+      ) : (
+        <span className="text-muted-foreground">With the order</span>
+      ),
+    meta: { label: "Ships to" },
+  }),
   lineHelper.accessor((line) => line.plannedTrip?.tripDate ?? "", {
     id: "plannedTrip",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Trip" />,
@@ -898,7 +919,9 @@ const LineMenuContext = createContext<{
   readonly setOpenId: (id: number | null) => void;
   /** Lines whose new item's price awaits approval: only an approver may change their price. */
   readonly priceAwaited: ReadonlySet<number>;
-}>({ openId: null, setOpenId: () => {}, priceAwaited: new Set() });
+  /** Where the order goes, for a line put back to following it. */
+  readonly orderAddressId: number | null;
+}>({ openId: null, setOpenId: () => {}, priceAwaited: new Set(), orderAddressId: null });
 
 /** Each kit line's components and their progress (nothing when the order has no kits). */
 function OrderKits({ orderNo }: { readonly orderNo: number }) {
@@ -915,12 +938,15 @@ function OrderKits({ orderNo }: { readonly orderNo: number }) {
 
 function LinesPanel({
   lines,
+  orderAddressId,
   priceChanges,
   prices,
   jobs,
   progress,
 }: {
   readonly lines: ReadonlyArray<SalesOrderLine>;
+  /** Where the order goes; null for the account's own address. */
+  readonly orderAddressId: number | null;
   readonly priceChanges: SalesOrder["priceChanges"];
   /** The user sees selling prices; without, the price and value columns are hidden. */
   readonly prices: boolean;
@@ -943,6 +969,7 @@ function LinesPanel({
       jobSheet: progress,
       board: progress && made.some(showsBoard),
       billedAheadQty: lines.some((l) => l.billedAheadQty > 0),
+      shipTo: lines.some((l) => l.shipTo !== null),
       nextDueOn: lines.some(calledOff),
       plannedTrip: lines.some((l) => l.plannedTrip !== null),
     };
@@ -963,7 +990,7 @@ function LinesPanel({
       title="Lines"
       description={`${lines.length} line${lines.length === 1 ? "" : "s"} on this order`}
     >
-      <LineMenuContext.Provider value={{ openId, setOpenId, priceAwaited }}>
+      <LineMenuContext.Provider value={{ openId, setOpenId, priceAwaited, orderAddressId }}>
         <DataTable
           table={table}
           onRowClick={(row) => setOpenId(row.original.id)}
@@ -1081,7 +1108,7 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
               onSelect={() => setDescribing(true)}
             >
               <FileTextIcon />
-              Edit PO, reference or description…
+              Edit PO, ship-to or description…
             </DropdownMenuItem>
           )}
           {mayChangeItem && (
@@ -1153,7 +1180,12 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
         <ChangeItemDialog line={line} open={changingItem} onOpenChange={setChangingItem} />
       )}
       {mayDescribe && line.status === "open" && (
-        <LineDetailsDialog line={line} open={describing} onOpenChange={setDescribing} />
+        <LineDetailsDialog
+          line={line}
+          orderAddressId={menu.orderAddressId}
+          open={describing}
+          onOpenChange={setDescribing}
+        />
       )}
       {canRollBack && (
         <RollBackDialog lines={[line]} open={rollingBack} onOpenChange={setRollingBack} />

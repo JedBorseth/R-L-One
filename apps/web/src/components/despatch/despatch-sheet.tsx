@@ -15,6 +15,7 @@ import { condensedTable } from "@/components/data-table/condensed";
 import { ItemFlags } from "@/components/item-flags";
 import { InvoiceLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
+import { CrossBorderBadge } from "@/components/orders/cross-border";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -142,6 +143,7 @@ function DespatchDetailView({
               <StatusBadge tone="warning">No proof of delivery</StatusBadge>
             ))}
           {d.blind && <StatusBadge tone="neutral">Blind note</StatusBadge>}
+          {d.crossBorder && <CrossBorderBadge />}
         </div>
         <div className="space-y-1">
           <SheetTitle className="font-mono text-lg tracking-tight">BOL {d.despatchNo}</SheetTitle>

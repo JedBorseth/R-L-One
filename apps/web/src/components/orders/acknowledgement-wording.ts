@@ -62,9 +62,15 @@ export const enclosedText = (d: OrderAcknowledgement["documents"][number]) =>
 const callOffText = (c: OrderAcknowledgement["lines"][number]["callOffs"][number]) =>
   `Delivery ${c.seq}: ${qty(c.quantity)} on ${date(c.dueOn)}${c.reference ? ` (your ref ${c.reference})` : ""}`;
 
+/** Where a line goes when not where the order goes: "Ships to ZZ Depot, 1 Dock Rd, Kelowna BC". */
+const shipToText = (a: NonNullable<OrderAcknowledgement["lines"][number]["shipTo"]>) =>
+  `Ships to ${[a.name, ...a.lines, [a.city, a.region, a.postcode].filter(Boolean).join(" ")]
+    .filter(Boolean)
+    .join(", ")}`;
+
 /**
- * Sub-lines under a line's description: part, their ref, the quote, a PO, delivery reference or
- * date of its own, and its delivery schedule when it is called off.
+ * Sub-lines under a line's description: part, their ref, the quote, a PO, delivery reference,
+ * ship-to or date of its own, and its delivery schedule when it is called off.
  */
 export const lineDetails = (
   ack: OrderAcknowledgement,
@@ -76,6 +82,7 @@ export const lineDetails = (
     line.quoteDescription && line.quoteDescription !== line.description && line.quoteDescription,
     line.customerPo && `Your PO ${line.customerPo}`,
     line.deliveryRef && `Your delivery ref ${line.deliveryRef}`,
+    line.shipTo && shipToText(line.shipTo),
     // A schedule gives the dates itself.
     line.callOffs.length === 0 && line.dueOn !== ack.shipBy && `Ships ${date(line.dueOn)}`,
     ...line.callOffs.map(callOffText),
@@ -97,6 +104,7 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
         pad(`${linePrice(l).price} ${linePrice(l).unit}`.trim(), 14, true) +
         pad(linePrice(l).amount, 12, true),
       ...(l.deliveryRef ? [`  Your delivery ref ${l.deliveryRef}`] : []),
+      ...(l.shipTo ? [`  ${shipToText(l.shipTo)}`] : []),
       ...l.callOffs.map((c) => `  ${callOffText(c)}`),
     ]),
     ...ack.charges.map(

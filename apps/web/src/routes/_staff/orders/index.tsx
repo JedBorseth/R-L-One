@@ -44,6 +44,7 @@ import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { salesOrderCsvColumns } from "@/components/exports/list-columns";
+import { CrossBorderBadge } from "@/components/orders/cross-border";
 import { OrderStageBadge, orderStageOptions } from "@/components/orders/order-stage";
 import { OrderStatusBadge, orderStatusOptions } from "@/components/orders/order-status";
 import { Button } from "@/components/ui/button";
@@ -448,7 +449,10 @@ const columns = columnHelper.columns([
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
     cell: (info) => (
-      <OrderStatusBadge status={info.getValue()} late={isLate(info.row.original.nextDueOn)} />
+      <span className="inline-flex gap-1.5">
+        <OrderStatusBadge status={info.getValue()} late={isLate(info.row.original.nextDueOn)} />
+        {info.row.original.crossBorder && <CrossBorderBadge />}
+      </span>
     ),
     filterFn: "oneOf",
     meta: { label: "Status", facet: { options: orderStatusOptions } },

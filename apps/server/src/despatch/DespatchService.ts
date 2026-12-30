@@ -2,6 +2,7 @@ import {
   CarrierDetails,
   type CreateDespatchPayload,
   type CurrentUser,
+  CustomsLine,
   DeliveryProblem,
   DeliveryTerms,
   DespatchAddress,
@@ -19,6 +20,7 @@ import {
   NotFound,
   OrderInstructions,
   OverShipment,
+  originOf,
   type PageDespatchesPayload,
   PrintedAddress,
   ProofContentType,
@@ -45,8 +47,12 @@ import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
-import { KEPT_QTY, VALUE_TO_SHIP } from "../shared/LineValue.ts";
+import { IS_LOT_UNIT, KEPT_QTY, VALUE_TO_SHIP } from "../shared/LineValue.ts";
+
+import { ADDRESS_COUNTRY, LINE_SHIP_TO } from "../shared/lineShipTo.ts";
+
 import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.ts";
+
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -62,6 +68,34 @@ import {
 import { fillCustomerPo } from "./fillCustomerPo.ts";
 import { notOpenMessage } from "./notOpenMessage.ts";
 import { PROOF_EMAILING_COLUMNS, proofEmailingOf } from "./ProofEmails.ts";
+
+/** The country BOL `d` ships to: its delivery address's, else its customer's (`c`). */
+const SHIPS_TO_COUNTRY = `
+  coalesce((SELECT ${ADDRESS_COUNTRY("sda")} FROM delivery_addresses sda
+            WHERE sda.id = d.delivery_address_id), ${ADDRESS_COUNTRY("c")})`;
+
+/**
+ * The goods of BOL `d` for its commercial invoice (`DespatchCustoms`), at the orders' prices:
+ * goods made without invoicing are worth what they are worth to customs too.
+ */
+const CUSTOMS_LINES = `
+  SELECT dl.id AS "despatchLineId",
+         coalesce(nullif(sol.description, ''), p.description) AS description,
+         dl.quantity::float8 AS quantity, coalesce(cs.hs_code, '') AS "hsCode",
+         cs.origin_country AS "originCountry",
+         (sol.order_type = 'bought_in' OR coalesce(cv.bought_in, true)) AS "boughtIn",
+         so.currency_code AS "currencyCode",
+         round(CASE WHEN ${IS_LOT_UNIT("sol.price_unit_code")}
+                    THEN sol.price * dl.quantity / greatest(sol.quantity, dl.quantity)
+                    ELSE priced_value(dl.quantity, sol.price, sol.price_unit_code)
+               END, 2)::float8 AS value
+  FROM despatch_lines dl
+  JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
+  JOIN sales_orders so ON so.order_no = sol.order_no
+  JOIN parts p ON p.id = dl.part_id
+  LEFT JOIN spec_versions cv ON cv.id = p.spec_version_id
+  LEFT JOIN specs cs ON cs.id = cv.spec_id
+  WHERE dl.despatch_no = d.despatch_no`;
 
 /** A despatch note's summary columns over `SUMMARY_FROM`. */
 const SUMMARY_COLUMNS = `
@@ -84,7 +118,7 @@ const SUMMARY_COLUMNS = `
   coalesce(t.qty, 0)::float8 AS "totalQuantity", coalesce(t.lines, 0)::int AS "lineCount",
   i.invoice_no AS "invoiceNo", i.status AS "invoiceStatus",
   i.total::float8 AS "invoiceTotal", i.exchange_rate::float8 AS "invoiceExchangeRate",
-  d.created_at AS "createdAt", d.blind,
+  d.created_at AS "createdAt", d.blind, ${SHIPS_TO_COUNTRY} NOT IN ('', 'CA') AS "crossBorder",
   pr.uploaded_at AS "proofUploadedAt",
   ts.trip_no AS "tripNo", tr.trip_date::text AS "tripDate",
   ${DELIVERY_PROBLEM_JSON} AS "deliveryProblem", d.ready_for_pickup_at AS "readyForPickupAt"`;
@@ -182,6 +216,14 @@ const decodeSummaries = Schema.decodeUnknownEffect(
   ),
 );
 const decodeJsonLines = decodeJsonRows(DespatchLine);
+const decodeCustomsLines = decodeJsonRows(
+  Schema.Struct({
+    ...CustomsLine.fields,
+    value: Schema.Number,
+    boughtIn: Schema.Boolean,
+    currencyCode: Schema.String,
+  }),
+);
 const decodePrinted = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -195,6 +237,7 @@ const decodePrinted = Schema.decodeUnknownEffect(
       proofSizeBytes: Schema.NullOr(Schema.Int),
       proofUploadedBy: Schema.NullOr(Schema.String),
       readyForPickupBy: Schema.NullOr(Schema.String),
+      destinationCountry: Schema.String,
       freightMethod: Schema.NullOr(FreightLineMethod),
       freightDescription: Schema.NullOr(Schema.String),
       freightAmount: Schema.NullOr(Schema.Number),
@@ -253,6 +296,8 @@ const OrderLineRow = Schema.Struct({
   status: Schema.String,
   worksOrderNo: Schema.NullOr(Schema.Int),
   deliveryAddressId: Schema.NullOr(Schema.Int),
+  /** The address is the line's own, not its order's. */
+  ownShipTo: Schema.Boolean,
   /** Exact Qty?: no over/under allowance. */
   exactQty: Schema.Boolean,
   /** The order's currency and rate: the line's price is in it. */
@@ -312,12 +357,6 @@ const decodeCancelLines = Schema.decodeUnknownEffect(Schema.Array(CancelLine));
 const decodeCancelPallets = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ palletId: Schema.Int, quantity: Schema.Number })),
 );
-
-/** Whether price unit `code` is a lot: one sum whatever the quantity (per-value 0). */
-const IS_LOT_UNIT = (code: string) => `
-  EXISTS (SELECT 1 FROM reference_codes u
-          WHERE u.kind = 'unit' AND u.code = ${code}
-            AND (u.attributes->>'perValue')::numeric = 0)`;
 
 /** Ends an invoice line whose lot price an earlier despatch of the order line billed. */
 const LOT_BILLED_NOTE = " (lot price already invoiced)";
@@ -422,8 +461,8 @@ export class DespatchService extends Context.Service<
           ...(input.deliveryAddressId === undefined
             ? []
             : input.deliveryAddressId === null
-              ? [sql`so.delivery_address_id IS NULL`]
-              : [sql`so.delivery_address_id = ${input.deliveryAddressId}`]),
+              ? [sql`${sql.literal(LINE_SHIP_TO())} IS NULL`]
+              : [sql`${sql.literal(LINE_SHIP_TO())} = ${input.deliveryAddressId}`]),
           ...(input.tripNo === undefined
             ? []
             : [
@@ -448,7 +487,7 @@ export class DespatchService extends Context.Service<
                    so.customer_code AS "customerCode", c.name AS "customerName",
                    c.credit_status AS "creditStatus",
                    coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
-                   so.delivery_address_id AS "deliveryAddressId", sol.part_id AS "partId",
+                   ${sql.literal(LINE_SHIP_TO())} AS "deliveryAddressId", sol.part_id AS "partId",
                    p.part_no AS "partNo",
                    item_flag_ids(v.spec_id) AS "flagIds",
                    coalesce(nullif(sol.description, ''), p.description) AS description,
@@ -499,7 +538,7 @@ export class DespatchService extends Context.Service<
             JOIN customers c ON c.code = so.customer_code
             JOIN parts p ON p.id = sol.part_id
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-            LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
+            LEFT JOIN delivery_addresses da ON da.id = ${sql.literal(LINE_SHIP_TO())}
             LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id
             LEFT JOIN LATERAL (${sql.literal(pieceMeasures("sol.part_id"))}) pm ON true
             LEFT JOIN LATERAL (${sql.literal(outstandingDeliveries("sol"))}) d ON true
@@ -634,6 +673,8 @@ export class DespatchService extends Context.Service<
                  pr.file_name AS "proofFileName", pr.content_type AS "proofContentType",
                  pr.size_bytes AS "proofSizeBytes", pu.name AS "proofUploadedBy",
                  rfp.name AS "readyForPickupBy",
+                 ${sql.literal(SHIPS_TO_COUNTRY)} AS "destinationCountry",
+                 ${sql.literal(jsonRows(CUSTOMS_LINES, 'x."despatchLineId"'))} AS "customsLines",
                  d.freight_method AS "freightMethod",
                  d.freight_description AS "freightDescription",
                  d.freight_amount::float8 AS "freightAmount",
@@ -655,6 +696,9 @@ export class DespatchService extends Context.Service<
         const lines = yield* decodeJsonLines(row.lines);
         const pastDeliveries = yield* decodePastDeliveries(row.pastDeliveries);
         const proofEmailing = yield* proofEmailingOf(row);
+        const customsLines = summary!.crossBorder
+          ? yield* decodeCustomsLines(row.customsLines)
+          : [];
         const proof = printed!;
         const detail: DespatchDetail = {
           ...summary!,
@@ -690,6 +734,18 @@ export class DespatchService extends Context.Service<
                   description: proof.freightDescription ?? "",
                   amount: proof.freightAmount,
                 },
+          customs: summary!.crossBorder
+            ? {
+                destinationCountry: proof.destinationCountry,
+                // One BOL's orders are in one currency (`create` refuses others).
+                currencyCode: customsLines[0]?.currencyCode ?? "CAD",
+                lines: customsLines.map(({ boughtIn, currencyCode: _, ...l }) => ({
+                  ...l,
+                  originCountry: originOf({ originCountry: l.originCountry, boughtIn }),
+                })),
+                total: Math.round(customsLines.reduce((sum, l) => sum + l.value * 100, 0)) / 100,
+              }
+            : null,
           proofEmailing,
           readyForPickupBy: proof.readyForPickupBy,
         };
@@ -1085,7 +1141,8 @@ export class DespatchService extends Context.Service<
                        sol.cost_price::float8 AS "costPrice",
                        sol.pallet_price::float8 AS "palletPrice", sol.status,
                        wo.wo_no AS "worksOrderNo",
-                       so.delivery_address_id AS "deliveryAddressId", sol.exact_qty AS "exactQty",
+                       ${sql.literal(LINE_SHIP_TO())} AS "deliveryAddressId",
+                       sol.own_ship_to AS "ownShipTo", sol.exact_qty AS "exactQty",
                        so.currency_code AS "currencyCode",
                        so.exchange_rate::float8 AS "exchangeRate"
                 FROM sales_order_lines sol
@@ -1098,7 +1155,7 @@ export class DespatchService extends Context.Service<
               `.pipe(Effect.flatMap(decodeOrderLines), Effect.orDie);
               const byId = new Map(orderLines.map((line) => [line.id, line]));
 
-              // One despatch goes to one place: every line's order must deliver to the same
+              // One despatch goes to one place: every line must deliver to the same
               // address (or all to the account's own), and the note and its invoice go there.
               const lineAddresses = [...new Set(orderLines.map((l) => l.deliveryAddressId))];
               const lineAddress = lineAddresses[0] ?? null;
@@ -1348,12 +1405,22 @@ export class DespatchService extends Context.Service<
                   ? yield* sequences.next("bol")
                   : yield* manualNumber(input.despatchNo);
               if (moving) {
-                const orderNos = [...new Set(orderLines.map((l) => l.orderNo))];
-                yield* sql`
-                  UPDATE sales_orders SET delivery_address_id = ${deliveryAddressId},
-                                          updated_at = now()
-                  WHERE order_no IN ${sql.in(orderNos)}
-                `.pipe(Effect.orDie);
+                // A line with a ship-to of its own moves by itself; its order's others stay.
+                const own = orderLines.filter((l) => l.ownShipTo).map((l) => l.id);
+                const following = orderLines.filter((l) => !l.ownShipTo).map((l) => l.orderNo);
+                if (own.length > 0) {
+                  yield* sql`
+                    UPDATE sales_order_lines SET delivery_address_id = ${deliveryAddressId}
+                    WHERE id IN ${sql.in(own)}
+                  `.pipe(Effect.orDie);
+                }
+                if (following.length > 0) {
+                  yield* sql`
+                    UPDATE sales_orders SET delivery_address_id = ${deliveryAddressId},
+                                            updated_at = now()
+                    WHERE order_no IN ${sql.in([...new Set(following)])}
+                  `.pipe(Effect.orDie);
+                }
               }
               const createdBy = yield* actorId;
               const terms: DeliveryTerms = {

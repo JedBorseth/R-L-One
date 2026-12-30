@@ -125,6 +125,8 @@ const despatch = (o: Partial<Mutable<DespatchDetail>>): DespatchDetail => {
     invoiceExchangeRate: null,
     createdAt: new Date("2026-12-29T16:00:00Z"),
     blind: false,
+    crossBorder: false,
+    customs: null,
     proofUploadedAt: null,
     tripNo: null,
     tripDate: null,
@@ -194,6 +196,39 @@ export const standardBol = despatch({
     line(2, { palletCount: 3 }),
     line(3, { pallets: [], palletCount: 1, customerPo: "" }),
   ],
+});
+
+const usLines = [line(0), line(1), line(2)];
+
+/** To the US, with its commercial invoice: one item has no HS code, one no known origin. */
+export const crossBorderBol = despatch({
+  despatchNo: 30009,
+  deliveryAddressId: 502,
+  deliveryAddress: {
+    ...deliveryAddress,
+    id: 502,
+    number: 3,
+    name: "ZZ Acme Produce, Border Warehouse",
+    region: "WA",
+    postcode: "00000",
+    country: "US",
+  },
+  grossWeight: 1200,
+  crossBorder: true,
+  lines: usLines,
+  customs: {
+    destinationCountry: "US",
+    currencyCode: "USD",
+    lines: usLines.map((l, i) => ({
+      despatchLineId: l.id,
+      description: l.description,
+      quantity: l.quantity,
+      hsCode: i === 1 ? "" : "4819.10",
+      originCountry: i === 2 ? null : "CA",
+      value: [1500, 2250.5, 125][i] ?? 0,
+    })),
+    total: 3875.5,
+  },
 });
 
 /** Thirty lines and long addresses: the table runs onto a second page. */

@@ -218,6 +218,7 @@ export const RPC_PERMISSIONS = {
   // A spec's potential value is what the rep thinks the item could be worth a year, not a
   // price: Sales sets it (seeing it needs `prices.view`; the handlers blank it).
   setSpecPotentialValue: ["sales.edit", "prices.edit"],
+  setSpecCustoms: "estimating.edit",
   moveSpec: "estimating.edit",
   // A new item number reaches every record that names the item, and paperwork already out
   // carries the old one: managers and admins only, like changing an account code.

@@ -13,7 +13,7 @@ held for the customer, and each instalment (call-off) ships and invoices on its 
 
 ## Where
 
-- While entering an order: on the line, **Call-offs, line PO, board and job options** →
+- While entering an order: on the line, **Call-offs, line PO, ship-to, board and job options** →
   **Call-offs**.
 - On a saved order: Sales → Sales orders → the order → **Call-off schedules** panel → **Schedule
   call-offs**, or **Edit schedule** beside a line already scheduled.

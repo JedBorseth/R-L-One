@@ -55,6 +55,22 @@ optional and typed in the Create BOL dialog, on a draft, or later with **Change 
 PRO number usually comes at pickup). They print on the BOL when the method is Carrier; a blind
 BOL leaves out who pays and what the goods are worth. The BOLs list's search finds a PRO number.
 
+### Cross-border
+
+A BOL is cross-border when it ships to an address outside Canada (`isCrossBorder`; an address in a
+US state counts as US even if it was saved as Canadian). Orders with such a line and their BOLs are
+marked. The BOL carries what its commercial invoice for customs says (`DespatchDetail.customs`):
+destination, the orders' currency, and each line's description, quantity, HS code, country of origin
+and value. The value is the order's price for what shipped; a lot price counts by the share of the
+lot on the BOL, where the customer's invoice bills it whole on the first shipment. Staff without
+`prices.view` get no values, and no page.
+
+The HS code and origin are on the item (`specs.hs_code`, `specs.origin_country`, set by
+`setSpecCustoms`), not its versions, because ordered versions are frozen. No origin means Canada for
+an item made here and unknown for one bought in. What is missing prints as a blank. The page follows
+the BOL in the same PDF (`components/despatch/pdf/customs-pdf.tsx`), except on a blind BOL unless
+someone ticks it.
+
 ### What the order and the address say
 
 - **Special instructions** of the orders shipped (`sales_orders.special_instructions`) show in

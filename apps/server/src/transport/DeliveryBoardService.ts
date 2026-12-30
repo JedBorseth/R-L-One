@@ -41,6 +41,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
+import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { type BoardPlace, CollectionTripService } from "./CollectionTripService.ts";
 import { toCollectSql } from "./collectionSql.ts";
 import { SCHEDULE_SELECT } from "./ScheduleRepo.ts";
@@ -375,14 +376,15 @@ export class DeliveryBoardService extends Context.Service<
             ON ap.sales_order_line_id = b."salesOrderLineId"
            AND ap.call_off_seq = coalesce(b."callOffSeq", 0)
           CROSS JOIN LATERAL (
-            SELECT so.delivery_address_id AS "deliveryAddressId",
+            SELECT ${sql.literal(LINE_SHIP_TO())} AS "deliveryAddressId",
                    c.delivery_window AS "deliveryWindow",
                    so.special_instructions AS "specialInstructions",
                    coalesce(oda.always_blind, false) AS "alwaysBlind",
                    owed.place AS "orderLineIndex", owed.lines AS "orderLineCount"
-            FROM sales_orders so
+            FROM sales_order_lines sol
+            JOIN sales_orders so ON so.order_no = sol.order_no
             JOIN customers c ON c.code = so.customer_code
-            LEFT JOIN delivery_addresses oda ON oda.id = so.delivery_address_id
+            LEFT JOIN delivery_addresses oda ON oda.id = ${sql.literal(LINE_SHIP_TO())}
             CROSS JOIN LATERAL (
               SELECT count(*)::int AS lines,
                      (count(*) FILTER (WHERE ol.line_no <= b."lineNo"))::int AS place
@@ -390,7 +392,7 @@ export class DeliveryBoardService extends Context.Service<
               WHERE ol.order_no = so.order_no AND ol.status = 'open'
                 AND ol.quantity > ol.despatched_qty
             ) owed
-            WHERE so.order_no = b."orderNo"
+            WHERE sol.id = b."salesOrderLineId"
           ) o
           LEFT JOIN sales_order_call_offs co
             ON co.sales_order_line_id = b."salesOrderLineId" AND co.seq = b."callOffSeq"
@@ -459,7 +461,7 @@ export class DeliveryBoardService extends Context.Service<
                 JOIN sales_order_lines sol ON sol.id = pl.sales_order_line_id
                 JOIN sales_orders so ON so.order_no = sol.order_no
                 JOIN customers c ON c.code = so.customer_code
-                LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
+                LEFT JOIN delivery_addresses da ON da.id = ${sql.literal(LINE_SHIP_TO())}
                 WHERE pl.courier_trip_id IN ${sql.in(courierTrips.map((t) => t.courierTripId))}
                   AND sol.status = 'open' AND sol.quantity > sol.despatched_qty
                   AND NOT EXISTS (SELECT 1 FROM trip_order_lines tol

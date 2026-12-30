@@ -56,6 +56,26 @@ The BOL fits its own pages, so there is nothing to set in the print dialog:
 - A box for **Exceptions (shortages, damage)** and signature boxes: **Shipped by**,
   **Carrier** (driver, signature, trailer no.) and **Received by**.
 
+## Shipping to the US
+
+A BOL that ships outside Canada is marked **Cross-border**, and its PDF ends with a **Commercial
+invoice** for customs on a page of its own: the exporter, who bought the goods and where they go,
+the pallets and weights, then each line's HS code, country of origin, quantity and value in the
+order's currency, with the total and room to sign. It is for the border only. The customer still
+gets their own invoice.
+
+- **Commercial invoice for customs** on the print page leaves it out or puts it back. A blind BOL
+  prints without it unless you tick it, because it names RL Packaging and shows prices.
+- The HS code and country of origin come from the item: **Customs** on
+  [the item's page](../estimating/item-page.md). The print page names the items that have none, and
+  the page leaves a blank to write in.
+- An item made here is from Canada unless its page says otherwise. A bought-in item has no origin
+  until someone sets it.
+- Part of a lot price is valued by the share of the lot on this BOL.
+- It shows prices, so it prints only for staff who can see them (`prices.view`).
+- What makes a BOL cross-border is the country on the address it ships to. If the mark is missing,
+  correct the delivery address.
+
 ## Good to know
 
 - A cancelled BOL has nothing to print.

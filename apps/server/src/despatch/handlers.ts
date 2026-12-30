@@ -49,6 +49,11 @@ const visible = <E, R>(effect: Effect.Effect<DespatchDetail, E, R>) =>
           ...despatch,
           invoiceTotal: null,
           freight: despatch.freight && { ...despatch.freight, amount: null },
+          customs: despatch.customs && {
+            ...despatch.customs,
+            total: null,
+            lines: despatch.customs.lines.map((l) => ({ ...l, value: null })),
+          },
         };
   });
 

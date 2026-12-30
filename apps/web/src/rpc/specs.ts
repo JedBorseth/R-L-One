@@ -109,6 +109,8 @@ export const applyItemPalletChargeMutation = RlOneClient.mutation("applyItemPall
 
 export const setSpecPotentialValueMutation = RlOneClient.mutation("setSpecPotentialValue");
 
+export const setSpecCustomsMutation = RlOneClient.mutation("setSpecCustoms");
+
 /** Record where a die or plate is kept; pass `[specsKey, productionKey]` so job sheets refetch. */
 export const setToolLocationMutation = RlOneClient.mutation("setToolLocation");
 

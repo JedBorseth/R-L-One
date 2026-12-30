@@ -135,6 +135,9 @@ export class AcknowledgementRepo extends Context.Service<
                  l.pallet_price::float8 AS "palletPrice", nullif(v.pallet_qty, 0) AS "palletQty",
                  l.order_type AS "orderType",
                  l.due_on::text AS "dueOn", l.delivery_ref AS "deliveryRef",
+                 CASE WHEN l.own_ship_to THEN coalesce(
+                   ${sql.literal(addressJson("lda", "id", "coalesce(nullif(lda.name, ''), lc.name)"))},
+                   ${sql.literal(addressJson("lc", "code", "lc.name"))}) END AS "shipTo",
                  coalesce((SELECT json_agg(json_build_object(
                              'seq', co.seq, 'dueOn', co.due_on::text,
                              'quantity', co.quantity::float8, 'reference', co.reference)
@@ -146,6 +149,8 @@ export class AcknowledgementRepo extends Context.Service<
           JOIN parts p ON p.id = l.part_id
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
           LEFT JOIN specs s ON s.id = v.spec_id
+          JOIN customers lc ON lc.code = so.customer_code
+          LEFT JOIN delivery_addresses lda ON lda.id = l.delivery_address_id
           CROSS JOIN LATERAL (
             SELECT coalesce((SELECT (r.attributes ->> 'perValue')::numeric FROM reference_codes r
                              WHERE r.kind = 'unit' AND r.code = l.price_unit_code), 1) AS per
