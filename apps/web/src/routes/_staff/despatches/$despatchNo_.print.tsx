@@ -4,15 +4,11 @@ import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { canPrintBlind, DespatchNoteDocument } from "@/components/despatch/despatch-note-document";
-import {
-  DocumentSkeleton,
-  PrintButton,
-  PrintNotice,
-  PrintShell,
-} from "@/components/print/print-page";
+import { bolLabel, canPrintBlind } from "@/components/despatch/bol-copy";
+import { BolsPdfView, useBolsPdfInput } from "@/components/despatch/pdf/bol-pdf-view";
+import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -20,11 +16,11 @@ import { useAccess } from "@/lib/access";
 import { planningBack, planningBackLabel } from "@/lib/planning-back";
 import { searchParams, string } from "@/lib/search-params";
 import { despatchAtom, despatchKey, setDespatchBlindAtom } from "@/rpc/despatch";
-import { companySettingsAtom } from "@/rpc/invoices";
 
 /**
- * A despatch note (bill of lading) ready to print, outside the despatch page's layout.
- * Printing records nothing: it can be printed and reprinted as often as needed.
+ * A despatch note (bill of lading) ready to print, outside the despatch page's layout: the PDF
+ * (components/despatch/pdf/), shown in the browser's viewer, to print or download. Printing
+ * records nothing: it can be printed and reprinted as often as needed.
  *
  * "Blind (no RL Packaging)" works like the tick on the pallet label page, but is saved on the
  * despatch (`setDespatchBlind`), so every reprint of a blind shipment stays blind.
@@ -97,8 +93,14 @@ function DespatchNotePrintPage() {
 
 function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
   const result = useAtomValue(despatchAtom(despatchNo));
-  const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
   const canSetBlind = useAccess().canCall("setDespatchBlind");
+  const despatch = AsyncResult.isSuccess(result) ? result.value : null;
+  const printable = despatch !== null && despatch.status !== "cancelled";
+  const despatches = useMemo(
+    () => (despatch !== null && printable ? [despatch] : null),
+    [despatch, printable],
+  );
+  const input = useBolsPdfInput(despatches);
   const title = `BOL ${despatchNo}`;
   const back = <BackToDespatch despatchNo={despatchNo} />;
   if (AsyncResult.isFailure(result)) {
@@ -108,15 +110,14 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
       </PrintShell>
     );
   }
-  if (!AsyncResult.isSuccess(result)) {
+  if (despatch === null) {
     return (
       <PrintShell title={title} back={back}>
         <DocumentSkeleton />
       </PrintShell>
     );
   }
-  const despatch = result.value;
-  if (despatch.status === "cancelled") {
+  if (!printable) {
     return (
       <PrintShell title={title} back={back}>
         <PrintNotice
@@ -127,18 +128,13 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
     );
   }
   return (
-    <PrintShell
+    <BolsPdfView
+      input={input}
       title={title}
       back={back}
-      actions={
-        <>
-          {canSetBlind && <BlindToggle despatch={despatch} />}
-          <PrintButton />
-        </>
-      }
-    >
-      <DespatchNoteDocument despatch={despatch} company={company} />
-    </PrintShell>
+      fileName={bolLabel(despatch)}
+      actions={canSetBlind && <BlindToggle despatch={despatch} />}
+    />
   );
 }
 
