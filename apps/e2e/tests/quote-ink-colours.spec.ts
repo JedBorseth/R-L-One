@@ -119,11 +119,12 @@ test("colours are named on the quote, and print on the customer's copy and the i
     await openQuote(page, quote);
     await page.getByRole("button", { name: "Convert to order" }).click();
     const dialog = page.getByRole("dialog", {
-      name: `Convert quote ${quote.reference} to an item`,
+      name: `Convert quote ${quote.reference} to an order`,
     });
+    await dialog.getByRole("button", { name: "Change", exact: true }).click();
     await expect(dialog.getByText(`Printed ${named}.`)).toBeVisible();
     await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill("ZZ-PO-INK");
-    await dialog.getByRole("button", { name: "Create item and order" }).click();
+    await dialog.getByRole("button", { name: "Create order" }).click();
     const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
     await expect(banner).toBeVisible({ timeout: 30_000 });
     const [, specNo] = /item (\S+) with order (\d+)/.exec((await banner.textContent()) ?? "") ?? [];

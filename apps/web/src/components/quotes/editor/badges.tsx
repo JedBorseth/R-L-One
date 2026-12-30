@@ -1,4 +1,10 @@
-import type { ApprovalStatus, QuoteStatus, QuoteTypeId } from "@rl-one/domain";
+import {
+  type ApprovalStatus,
+  awaitsConversion,
+  type QuoteStatus,
+  type QuoteSummary,
+  type QuoteTypeId,
+} from "@rl-one/domain";
 import { QUOTE_ENGINES, quoteEngines } from "@rl-one/domain/quoting";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
@@ -66,6 +72,34 @@ export function ApprovalBadge({
   const key = approvalKey({ approvalStatus, needsApproval });
   if (key === null) return <span className="text-muted-foreground/50">—</span>;
   return <StatusBadge tone={approvalTone[key]}>{approvalLabel[key]}</StatusBadge>;
+}
+
+type Standing = Pick<
+  QuoteSummary,
+  "status" | "approvalStatus" | "needsApproval" | "specNo" | "replacedBy"
+>;
+
+/**
+ * Where a quote stands, in one word or two: a draft says how far its approval has come, so an
+ * approved quote reads "Approved", not "Draft".
+ */
+export const quoteStanding = (q: Standing): { readonly label: string; readonly tone: Tone } => {
+  if (awaitsConversion(q)) return { label: "Won, to convert", tone: "warning" };
+  const approval = q.status === "draft" ? approvalKey(q) : null;
+  if (approval === "needs") return { label: "Draft, needs approval", tone: "neutral" };
+  return approval === null
+    ? { label: quoteStatusLabel[q.status], tone: quoteStatusTone[q.status] }
+    : { label: approvalLabel[approval], tone: approvalTone[approval] };
+};
+
+/** Whether a quote that is out needs its approval said beside its status (it was taken back, say). */
+export const approvalBesideStatus = (q: Standing): boolean =>
+  q.status === "sent" && q.needsApproval;
+
+/** Where a quote stands, for staff and places that don't change it (`QuoteStatusMenu` does). */
+export function QuoteStandingBadge({ quote }: { readonly quote: Standing }) {
+  const { label, tone } = quoteStanding(quote);
+  return <StatusBadge tone={tone}>{label}</StatusBadge>;
 }
 
 /** "Slotted boxes" for "slotted". */

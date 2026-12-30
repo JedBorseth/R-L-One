@@ -7,6 +7,7 @@ import {
   openMore,
   openQuote,
   openQuoteTab,
+  pickStatus,
   type QuoteRef,
   rpc,
 } from "./quotes-helpers.ts";
@@ -47,7 +48,7 @@ test("a quote marked won waits to be converted, with the sample asked for before
   await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, method: "phone", recipients: [] });
 
   await openQuote(page, quote);
-  await page.getByRole("button", { name: "Won", exact: true }).click();
+  await pickStatus(page, quote.reference, "Won");
   const won = page.getByRole("dialog", { name: `Mark quote ${quote.reference} won` });
   await won.getByLabel(/What they said yes to/).fill("ZZ 500 by the end of the month");
   await won.getByRole("button", { name: "Mark won" }).click();

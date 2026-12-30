@@ -1,6 +1,6 @@
 ---
 title: Quotes list
-summary: Every quote with its smallest quantity, price, margin and status; + opens its other prices; low margins are flagged; tabs for approvals, drafts, sent, won and lost; Mine and Expired switches; filter by rep; tick several to print them together, mark them lost or move Custom ones to their type.
+summary: Every quote with its smallest quantity, price, margin and status; + opens its other prices; click a status to change it; low margins are flagged; tabs for approvals, drafts, sent, won and lost; Mine and Expired switches; filter by rep; tick several to print them together, mark them lost or move Custom ones to their type.
 screens: ["/quotes"]
 roles: [sales, estimating, manager, admin, readonly, accounts]
 ---
@@ -59,7 +59,7 @@ On **Lost**, chips under the tabs count lost quotes by reason; click one to see 
 | Customer ref | What the customer calls the item (BOX32), when the quote has one. On a narrower screen it is left out; **View** brings it back. |
 | Min qty, Unit price, Margin, Total | The price at the quote's smallest quantity, read across as one price. Unit price and Total need `prices.view`; Margin needs `margins.view` too (Sales / CSR, Order desk, Quoting, Accounts, Manager, Admin), and is red under the minimum margin, amber within 5 points of it. |
 | Win | The win chance set on the quote. |
-| Status | Draft, Sent, Won, Lost, and beside a draft or sent one where it stands with the approvers (Needs approval, Awaiting approval, Approved…). |
+| Status | Where the quote stands: Draft, needs approval; Awaiting approval; Approved; Sent; Won, to convert; Won; Lost. Click it to [change it](change-a-quotes-status.md). |
 | Date | Quote date, and "expired" once an open quote is past its valid-to date (hold the pointer over it for that date). |
 
 **View** also has **Type**, **Approval**, **Rep** (the customer's) and **Author** (who started it)
@@ -95,6 +95,11 @@ waiting; **Open full quote** opens its page.
 
 **Export CSV** saves every quote that matches, one a line, with each of its prices in columns of
 its own from the smallest quantity up: Qty 1, Unit price 1, Margin % 1, Total 1, Qty 2…
+
+## Change a quote's status
+
+Click the status on its row and pick the change: convert it to an order, mark it sent, won or lost,
+or undo a mistake. The quote doesn't open. See [Change a quote's status](change-a-quotes-status.md).
 
 ## Print several quotes together
 

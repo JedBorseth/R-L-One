@@ -647,6 +647,13 @@ the family with each version's reason and prices, and the quotes list shows "Ver
 A won or lost quote is requoted the same way instead of being reopened (`setQuoteStatus` still
 accepts `draft` for the API).
 
+**Changing the status.** The status itself is the button that changes it (`QuoteStatusMenu`), in
+the quote's header and on every row of the quotes list: convert, approve or submit, sent, won,
+lost, and **Not lost** or **Not won yet**, which put a quote marked by mistake back to sent (draft
+if it was never sent) and clear the lost reason. What has to wait is greyed and says what for. A
+converted quote stays won. One badge says where a quote stands (`quoteStanding`): the approval
+only while it is a draft, "Won, to convert" until it has an item.
+
 - *The increase since a quote* (`Quote.priceIncreaseSince`, rl-erp's `incForQuote`): for a
   sent, won or lost quote with a customer, and for an old quote read in from its letter
   (`aiConversion`) even as a draft, since it holds the letter's prices, every approved customer increase for that customer
@@ -985,7 +992,13 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
   board, a kit's component jobs too. It starts as the system setting says (Setup › Document
   numbers › Order entry, `getOrderEntrySettings`), as the tick on an order line does.
 
-"Also raise a sales order" starts ticked for staff who may enter orders. Its **Order** is a new one
+**What the dialog asks.** The quote has been checked and approved, so the dialog asks for the order's
+own details only: quantity, customer PO, required by, and which order. What the quote fills in is one
+line, "From the quote", behind **Change**. A question the quote leaves open (a board nothing on file
+matches, a pallet type, a kit's components, charges to be confirmed, a step with no machine) is asked
+on the form itself.
+
+"Also raise a sales order" (under **Change**) starts ticked for staff who may enter orders. Its **Order** is a new one
 or, for several quotes won on one PO, an open order of the same customer (`order.addToOrderNo`): the
 item goes on as another line, in that order's currency (at the quote's own US$ divisor), to its
 address and on its PO unless another is typed, and the one-time charges are added to the charges the

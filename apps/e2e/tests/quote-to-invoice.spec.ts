@@ -242,7 +242,8 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
       restore = await routeRates(request, setup.printer, setup.gluer);
       await page.reload();
       await page.getByRole("button", { name: "Convert to order" }).click();
-      const dialog = page.getByRole("dialog", { name: `Convert quote ${reference} to an item` });
+      const dialog = page.getByRole("dialog", { name: `Convert quote ${reference} to an order` });
+      await dialog.getByRole("button", { name: "Change", exact: true }).click();
       await expect(dialog.getByRole("combobox", { name: "Board" })).toContainText(
         `${setup.grade} C`,
       );
@@ -254,9 +255,9 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
         dialog.getByRole("checkbox", { name: "Also raise a sales order" }),
       ).toBeChecked();
       await dialog.getByRole("textbox", { name: "Pallet quantity" }).fill("250");
-      await choose(page, dialog, "Price break", /^1,000 @/);
+      await dialog.getByRole("button", { name: /^1,000 @/ }).click();
       await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill(po);
-      await dialog.getByRole("button", { name: "Create item and order" }).click();
+      await dialog.getByRole("button", { name: "Create order" }).click();
       await expect(dialog).toHaveCount(0);
     } finally {
       await restore?.();

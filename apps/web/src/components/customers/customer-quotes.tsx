@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { awaitsConversion, type QuoteSummary } from "@rl-one/domain";
+import type { QuoteSummary } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalculatorIcon, CircleAlertIcon, PlusIcon, PrinterIcon } from "lucide-react";
@@ -14,7 +14,7 @@ import {
   ApprovalBadge,
   approvalKey,
   isExpired,
-  QuoteStatusBadge,
+  QuoteStandingBadge,
   quoteTypeTitle,
 } from "@/components/quotes/editor/badges";
 import {
@@ -167,7 +167,7 @@ const columns = columnHelper.columns([
       const q = info.row.original;
       return (
         <span className="flex items-center gap-1.5">
-          <QuoteStatusBadge status={q.status} toConvert={awaitsConversion(q)} />
+          <QuoteStandingBadge quote={q} />
           {q.aiUnreviewed && <AiUncheckedBadge />}
           {q.status === "lost" && q.lostReason && (
             <span className="text-muted-foreground text-xs">{q.lostReason}</span>

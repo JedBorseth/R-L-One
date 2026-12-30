@@ -148,6 +148,7 @@ function QuotesPage() {
                 })
               : undefined
           }
+          onReview={(quote) => navigate({ search: (s) => ({ ...s, quote }), resetScroll: false })}
         />
         <QuoteQuickLook
           quoteNo={search.quote}

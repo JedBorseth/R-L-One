@@ -8,6 +8,7 @@ import {
   openMore,
   openQuote,
   openQuoteTab,
+  pickStatus,
   rpc,
   sendButton,
   testCode,
@@ -67,7 +68,7 @@ test("sends a quote with a log, keeps it as sent, loses it and requotes it", asy
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
 
-  await page.getByRole("button", { name: "Lost" }).click();
+  await pickStatus(page, quote.reference, "Lost");
   const dialog = page.getByRole("dialog", { name: `Mark quote ${quote.reference} lost` });
   await dialog.getByRole("combobox", { name: "Why did we lose it?" }).click();
   await page.getByRole("option", { name: "ZZ Price" }).click();
@@ -110,11 +111,12 @@ test("converting a quote wins it and makes an item and a sales order", async ({
   await openQuote(page, quote);
   // Converting is what wins the quote (there is no separate Won step).
   await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
-  await expect(dialog.getByRole("checkbox", { name: /^1,000 @/ })).toBeChecked();
-  await expect(dialog.getByRole("checkbox", { name: "Also raise a sales order" })).toBeChecked();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
+  // It asks for the order's own details; what was quoted and approved is not asked for again.
+  await expect(dialog.getByRole("button", { name: /^1,000 @/ })).toBeVisible();
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill("ZZ-PO-1");
-  await dialog.getByRole("button", { name: "Create item and order" }).click();
+  await dialog.getByRole("button", { name: "Create order" }).click();
   await expect(dialog).toHaveCount(0);
 
   const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
@@ -152,7 +154,7 @@ test("a second quote won on the same PO goes on the first one's order", async ({
   await page.getByRole("button", { name: "Convert to order" }).click();
   const dialog = page.getByRole("dialog", { name: /^Convert quote/ });
   await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill("ZZ-PO-BOTH");
-  await dialog.getByRole("button", { name: "Create item and order" }).click();
+  await dialog.getByRole("button", { name: "Create order" }).click();
   await expect(converted).toBeVisible();
   const orderNo = /order (\d+)/.exec((await converted.textContent()) ?? "")?.[1] ?? "";
   expect(orderNo).not.toBe("");
@@ -166,7 +168,7 @@ test("a second quote won on the same PO goes on the first one's order", async ({
     "ZZ-PO-BOTH",
   );
   await expect(dialog.getByText(/is already on order/)).toHaveCount(0);
-  await dialog.getByRole("button", { name: `Create item and add to order ${orderNo}` }).click();
+  await dialog.getByRole("button", { name: `Add to order ${orderNo}` }).click();
   await expect(converted).toContainText(`with order ${orderNo}.`);
 });
 
@@ -191,17 +193,16 @@ test("converting a prospect's quote converts the prospect before its first order
   });
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
-  await expect(dialog.getByRole("checkbox", { name: "Also raise a sales order" })).toBeChecked();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
   await expect(dialog).toContainText(`${name} is a prospect.`);
-  await expect(dialog.getByRole("button", { name: "Create item and order" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Create order" })).toBeDisabled();
 
   await dialog.getByRole("button", { name: "Convert to customer" }).click();
   const account = page.getByRole("dialog", { name: "Convert to customer" });
   await account.getByLabel("Convert without them").check();
   await account.getByRole("button", { name: "Convert", exact: true }).click();
   await expect(account).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Create item and order" }).click();
+  await dialog.getByRole("button", { name: "Create order" }).click();
   await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
 });
 

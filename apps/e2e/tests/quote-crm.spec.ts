@@ -1,6 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE, signIn, TEST_EMAIL } from "./auth.ts";
-import { newCustomer, newQuote, openQuote, rpc, sendButton, testCode } from "./quotes-helpers.ts";
+import {
+  newCustomer,
+  newQuote,
+  openQuote,
+  pickStatus,
+  rpc,
+  sendButton,
+  testCode,
+} from "./quotes-helpers.ts";
 
 /**
  * CRM around quotes and specs (go-live questionnaire S4): a follow-up task when a quote is
@@ -51,7 +59,7 @@ test("a sent quote raises a follow-up, carries a win chance and is reported by l
 
   // Lost with a reason from the pick list: the follow-up closes, the list filters by reason.
   await openQuote(page, quote);
-  await page.getByRole("button", { name: "Lost" }).click();
+  await pickStatus(page, quote.reference, "Lost");
   const lost = page.getByRole("dialog", { name: `Mark quote ${quote.reference} lost` });
   await lost.getByRole("combobox", { name: "Why did we lose it?" }).click();
   await page.getByRole("option", { name: "Lead time", exact: true }).click();

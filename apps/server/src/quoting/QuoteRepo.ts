@@ -812,12 +812,12 @@ const savedRatesOf = (q: SavedRates): QuoteRates | null =>
 
 /**
  * Allowed status moves. A won quote waits for conversion, and may still turn out not to be won;
- * once converted it stays won.
+ * once converted it stays won. One marked lost or won by mistake goes back to where it was.
  */
 const transitions: Record<QuoteStatus, ReadonlyArray<QuoteStatus>> = {
   draft: ["sent", "won", "lost"],
   sent: ["won", "lost", "draft"],
-  lost: ["draft"],
+  lost: ["draft", "sent"],
   won: ["sent", "lost", "draft"],
 };
 
@@ -3190,8 +3190,8 @@ export class QuoteRepo extends Context.Service<
               });
             }
             yield* refuseWhileSubmitted(locked, user, "change");
-            // Won by mistake: back to where it was, out with the customer.
-            const backToSent = row.status === "won" && to === "sent";
+            // Won or lost by mistake: back to where it was, out with the customer.
+            const backToSent = row.status !== "draft" && to === "sent";
             if (row.status === "won" && row.specId !== null) {
               return yield* new InvalidState({
                 entity: "Quote",
@@ -3228,11 +3228,12 @@ export class QuoteRepo extends Context.Service<
             }
 
             if (backToSent) {
-              yield* touch(row.id, { status: "sent" });
+              yield* touch(row.id, { status: "sent", lost_reason_code: null, lost_note: "" });
               yield* sql`UPDATE quotes SET decided_at = NULL WHERE id = ${row.id}`.pipe(
                 Effect.orDie,
               );
-              yield* event(row.id, "reopened", ["Not won yet", note].filter(Boolean).join(": "));
+              const was = row.status === "won" ? "Not won yet" : "Not lost";
+              yield* event(row.id, "reopened", [was, note].filter(Boolean).join(": "));
               yield* raiseFollowUp(row);
             } else if (to === "sent") {
               yield* touch(row.id, { status: "sent" });

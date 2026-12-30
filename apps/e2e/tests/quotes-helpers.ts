@@ -317,5 +317,11 @@ export async function openMore(
   return page.getByRole("region", { name: title, exact: true });
 }
 
+/** Opens a quote's status, on its page or its row in the list, and picks a change from it. */
+export async function pickStatus(page: Page, reference: string, change: string) {
+  await page.getByRole("button", { name: `Status of quote ${reference}:` }).click();
+  await page.getByRole("menuitem", { name: new RegExp(`^${change}`) }).click();
+}
+
 /** The header's button that records a send ("Send 4 prices"). */
 export const sendButton = (page: Page) => page.getByRole("button", { name: /^Send \d+ prices?$/ });

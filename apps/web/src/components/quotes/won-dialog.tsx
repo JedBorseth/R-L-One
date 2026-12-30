@@ -18,6 +18,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { quoteWorkflowKeys, setQuoteStatusAtom } from "@/rpc/quote-workflow";
+import { useUndoDecision } from "./quote-status-menu";
 
 /** Mark a quote won before anybody converts it: it waits in To convert. */
 export function WonQuoteDialog({
@@ -119,24 +120,9 @@ export function AwaitingConversion({
   readonly onChanged: (quote: Quote) => void;
 }) {
   const access = useAccess();
-  const setStatus = useAtomSet(setQuoteStatusAtom, { mode: "promiseExit" });
-  const [pending, setPending] = useState(false);
+  const { undo, pending } = useUndoDecision(onChanged);
   if (!awaitsConversion(quote)) return null;
   const won = quote.events.findLast((e) => e.action === "won");
-  const undo = async () => {
-    setPending(true);
-    const exit = await setStatus({
-      payload: { quoteNo: quote.quoteNo, status: quote.sentAt === null ? "draft" : "sent" },
-      reactivityKeys: quoteWorkflowKeys(quote.quoteNo),
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Quote ${quote.reference} is not won yet`);
-      onChanged(exit.value);
-      return;
-    }
-    toast.error("Couldn't change the quote", { description: describeExit(exit) });
-  };
   return (
     <>
       <span className="min-w-0 flex-1">
@@ -150,7 +136,7 @@ export function AwaitingConversion({
         )}
       </span>
       {access.canCall("setQuoteStatus") && (
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => void undo()}>
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => void undo(quote)}>
           Not won yet
         </Button>
       )}
