@@ -13,6 +13,7 @@ import {
 } from "@/components/invoices/income-account";
 import { InvoiceStatusBadge } from "@/components/invoices/invoice-meta";
 import { InvoiceLink, OrderLink } from "@/components/links";
+import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,6 +29,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatMoneyIn } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { queryIf } from "@/rpc/allowed";
 import { incomeAccountRulesAtom } from "@/rpc/finance";
 import {
@@ -57,7 +59,7 @@ export function DepositsPanel({ order }: { readonly order: SalesOrder }) {
   const mayCreate =
     order.status === "open" && canCall("createDeposit") && (found.mostDeposit ?? 0) > 0;
   if (found.deposits.length === 0 && !mayCreate) return null;
-  const inCurrency = (value: number | null) => formatMoneyIn(value, order.currencyCode);
+  const inCurrency = (value: number | null) => formatMoneyIn(value, order);
   const here = found.deposits.filter((d) => d.orderNo === order.orderNo);
   const left = here.reduce((sum, d) => sum + (d.left ?? 0), 0);
   return (
@@ -141,7 +143,7 @@ export function DepositsPanel({ order }: { readonly order: SalesOrder }) {
       </Dialog>
       <Dialog open={moving !== null} onOpenChange={(open) => !open && setMoving(null)}>
         <DialogContent className="sm:max-w-md">
-          {moving && <MoveDeposit deposit={moving} onClose={() => setMoving(null)} />}
+          {moving && <MoveDeposit order={order} deposit={moving} onClose={() => setMoving(null)} />}
         </DialogContent>
       </Dialog>
     </Panel>
@@ -179,7 +181,7 @@ function NewDeposit({
   const [account, setAccount] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const inCurrency = (amount: number | null) => formatMoneyIn(amount, order.currencyCode);
+  const inCurrency = (amount: number | null) => formatMoneyIn(amount, order);
 
   const typed = value.trim() === "" ? Number.NaN : Number(value);
   const orderValue = deposits.orderValue ?? 0;
@@ -252,7 +254,9 @@ function NewDeposit({
             ? "Percentage of the order"
             : `Amount before tax (${order.currencyCode})`}
         </Label>
-        <Input
+        <PriceInput
+          twin={by === "amount" ? cadTwin(order) : null}
+          decimals={2}
           id={id}
           type="number"
           inputMode="decimal"
@@ -294,9 +298,11 @@ function NewDeposit({
 }
 
 function MoveDeposit({
+  order,
   deposit,
   onClose,
 }: {
+  readonly order: SalesOrder;
   readonly deposit: OrderDeposit;
   readonly onClose: () => void;
 }) {
@@ -335,8 +341,8 @@ function MoveDeposit({
       <DialogHeader>
         <DialogTitle>Move what is left of deposit {deposit.invoiceNo}</DialogTitle>
         <DialogDescription>
-          {formatMoneyIn(deposit.left, deposit.currencyCode)} is taken off the invoices of another
-          open order of the same customer instead. Invoices that took some off already keep it.
+          {formatMoneyIn(deposit.left, order)} is taken off the invoices of another open order of
+          the same customer instead. Invoices that took some off already keep it.
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-2">

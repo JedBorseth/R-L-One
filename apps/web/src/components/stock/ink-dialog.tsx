@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import { AlertCircleIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
+import { useSupplierCurrency } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
+import { cadTwin } from "@/lib/price-twin";
 import { inkKeys, upsertInkAtom } from "@/rpc/ink";
 import { inkUnitOptions } from "./ink-model";
 
@@ -93,6 +96,7 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
   const [inkType, setInkType] = useState<InkType>(ink?.inkType ?? "customer");
   const [customerCode, setCustomerCode] = useState<string | null>(ink?.customerCode ?? null);
   const [supplierCode, setSupplierCode] = useState(ink?.supplierCode ?? "");
+  const priceIn = useSupplierCurrency(supplierCode);
   const [price, setPrice] = useState(ink?.price === null || !ink ? "" : String(ink.price));
   const [supplierRef, setSupplierRef] = useState(ink?.supplierRef ?? "");
   const [unitCode, setUnitCode] = useState(ink?.unitCode ?? DEFAULT_INK_UNIT);
@@ -241,7 +245,9 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
               label={`Price per ${unitCode}`}
               hint="On file for the supplier."
             >
-              <Input
+              <PriceInput
+                twin={cadTwin(priceIn)}
+                stacked
                 id={`${id}-price`}
                 value={price}
                 inputMode="decimal"

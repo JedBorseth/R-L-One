@@ -217,7 +217,7 @@ export class KitPartPurchasing extends Context.Service<
             const setup = convertPrice(proposal.setupCost, HOME_PRICE_CURRENCY, currency);
             if (setup !== null && setup > 0 && price === proposed) {
               group.setups.push(
-                `${proposal.partNo}'s price includes its one-time set-up of ${moneyText(setup, currency.currencyCode)}.`,
+                `${proposal.partNo}'s price includes its one-time set-up of ${moneyText(setup, currency)}.`,
               );
             }
             group.kits.add(line.kitWoNo);

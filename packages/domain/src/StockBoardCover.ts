@@ -200,6 +200,8 @@ export const StockBoardOrderReviewPo = Schema.Struct({
   value: Schema.NullOr(Schema.Number),
   /** The currency the supplier's prices, and `value`, are in. */
   currencyCode: Schema.String,
+  /** Canadian dollars per one unit of it; null without a rate. */
+  exchangeRate: Schema.NullOr(Schema.Number),
   /** The supplier's price breaks count the whole order's area, not each line's. */
   breaksPerOrder: Schema.Boolean,
   minMsf: Schema.Number,
@@ -223,6 +225,8 @@ export interface StockOrderSupplierTerms {
   readonly supplierName: string;
   /** The currency its prices and premium are in; Canadian dollars when absent. */
   readonly currencyCode?: string;
+  /** Canadian dollars per one unit of it; null or absent without a rate. */
+  readonly exchangeRate?: number | null;
   readonly minMsf: number;
   readonly smallOrderPremium: number | null;
   readonly breaksPerOrder: boolean;
@@ -343,7 +347,7 @@ export const reviewStockBoardOrder = (input: StockOrderReviewInput): StockBoardO
       notes.push(
         `${msfText(extraFt2 / 1000)} more${whose} (+${sheetsText(extraSheets)}, ${count(atSheets)} in all) reaches the next price break` +
           (show
-            ? `: saves ${moneyText(savingPerMsf, supplier?.currencyCode)} / MSF (${moneyText(saving, supplier?.currencyCode)} on this order)`
+            ? `: saves ${moneyText(savingPerMsf, supplier ?? undefined)} / MSF (${moneyText(saving, supplier ?? undefined)} on this order)`
             : ` at ${msfText(next.fromFt2 / 1000)}`) +
           (over(weeks)
             ? `, but takes it past ${weeksText(settings.maxCoverWeeks)} of cover.`
@@ -445,7 +449,7 @@ export const reviewStockBoardOrder = (input: StockOrderReviewInput): StockBoardO
           (premium === null
             ? ", or expect a small-order premium."
             : show
-              ? `, or pay the ${moneyText(premium, supplier.currencyCode)} set-up / small-order premium.`
+              ? `, or pay the ${moneyText(premium, supplier)} set-up / small-order premium.`
               : ", or pay the set-up / small-order premium."),
       );
     }
@@ -460,6 +464,7 @@ export const reviewStockBoardOrder = (input: StockOrderReviewInput): StockBoardO
         msf: r3(msf),
         value,
         currencyCode: supplier.currencyCode ?? "CAD",
+        exchangeRate: supplier.exchangeRate ?? null,
         breaksPerOrder: supplier.breaksPerOrder,
         minMsf: supplier.minMsf,
         shortOfMinimumMsf: r3(short),

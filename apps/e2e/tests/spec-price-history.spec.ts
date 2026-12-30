@@ -57,17 +57,17 @@ test("the item shows its quoted price history and the increases since", async ({
   await expect(history.getByRole("table", { name: "Price history" })).toBeVisible({
     timeout: 20_000,
   });
-  // Newest first; a USD price stays USD.
+  // Newest first; a USD price shows its Canadian figure too.
   const rows = history.getByRole("row");
   await expect(rows).toHaveCount(4);
-  await expect(rows.nth(1)).toContainText("$9.500 USD ea");
+  await expect(rows.nth(1)).toContainText(/\$9\.500 USD \(\$[\d.]+ CAD\) ea/);
   await expect(rows.nth(1)).toContainText("+12%");
   await expect(rows.nth(3)).toContainText("$13.115 ea");
   await expect(rows.nth(3)).toContainText("ZZ quote letter.xlsx");
   const note = history.getByRole("note", { name: "Last priced" });
   await expect(note).toContainText("1 increase since (+5%)");
   await expect(note).toContainText("$15.423 ea at 50");
-  await expect(note).toContainText("$9.975 USD ea at 100");
+  await expect(note).toContainText(/\$9\.975 USD \(\$[\d.]+ CAD\) ea at 100/);
 
   // An item never quoted has no section.
   await page.goto(`/specs/${bare.specNo}`);

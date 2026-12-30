@@ -91,7 +91,8 @@ outwork or back-to-back line also has **Send out**, to record work going out to 
 
 - Job board lines come from Board to order and back-to-back lines from the sales order, but any
   line of any PO can be edited, completed or cancelled here.
-- Values and prices show only with `costs.view`.
+- Values and prices show only with `costs.view`. On a US dollar PO each has its Canadian figure
+  beside it, at the PO's rate ([both currencies](../sales/orders-in-us-dollars.md#us-and-canadian-dollars-side-by-side)).
 
 ## Related
 

@@ -4,6 +4,7 @@ import type {
   InvoiceLine,
   InvoiceSend,
   InvoiceSummary,
+  PriceCurrency,
 } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PrinterIcon } from "lucide-react";
@@ -36,7 +37,7 @@ import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { date, dateTime, formatRate, label, money, qty, text } from "@/lib/format";
+import { date, dateTime, formatMoneyIn, formatRate, label, money, qty, text } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { queryIf } from "@/rpc/allowed";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
@@ -48,7 +49,11 @@ export const Route = createFileRoute("/_staff/invoices/$invoiceNo")({
   component: InvoicePage,
 });
 
-const lineColumns: ReadonlyArray<Column<InvoiceLine>> = [
+/** An amount of the invoice; in Canadian dollars too when it is in another currency. */
+const inBoth = (value: number | null, currency: PriceCurrency) =>
+  formatMoneyIn(value, currency, money);
+
+const lineColumns = (inv: PriceCurrency): ReadonlyArray<Column<InvoiceLine>> => [
   { header: "Line", cell: (l) => l.lineNo, numeric: true },
   {
     header: "Part",
@@ -95,18 +100,23 @@ const lineColumns: ReadonlyArray<Column<InvoiceLine>> = [
         ""
       ) : (
         <>
-          <LinePrice price={l.price} unitCode={l.priceUnitCode} charge={l.isCharge} />{" "}
+          <LinePrice
+            price={l.price}
+            unitCode={l.priceUnitCode}
+            charge={l.isCharge}
+            currency={inv}
+          />{" "}
           {l.priceUnitCode}
         </>
       ),
     numeric: true,
   },
-  { header: "Goods", cell: (l) => money(l.goodsValue), numeric: true },
+  { header: "Goods", cell: (l) => inBoth(l.goodsValue, inv), numeric: true },
   {
     header: "Tax code",
     cell: (l) => (l.taxCode ? `${l.taxCode} (${formatRate(l.taxRatePct)}%)` : "—"),
   },
-  { header: "Tax", cell: (l) => money(l.taxValue), numeric: true },
+  { header: "Tax", cell: (l) => inBoth(l.taxValue, inv), numeric: true },
   {
     header: "Income account",
     cell: (l) => <IncomeAccount code={l.incomeAccount} name={l.incomeAccountName} />,
@@ -116,9 +126,9 @@ const lineColumns: ReadonlyArray<Column<InvoiceLine>> = [
 const creditColumns: ReadonlyArray<Column<InvoiceSummary>> = [
   { header: "Credit note", cell: (c) => <InvoiceLink invoiceNo={c.invoiceNo} /> },
   { header: "Date", cell: (c) => date(c.invoiceDate) },
-  { header: "Goods", cell: (c) => money(c.goodsTotal), numeric: true },
-  { header: "Tax", cell: (c) => money(c.taxTotal), numeric: true },
-  { header: "Total", cell: (c) => money(c.total), numeric: true },
+  { header: "Goods", cell: (c) => inBoth(c.goodsTotal, c), numeric: true },
+  { header: "Tax", cell: (c) => inBoth(c.taxTotal, c), numeric: true },
+  { header: "Total", cell: (c) => inBoth(c.total, c), numeric: true },
   { header: "Status", cell: (c) => <StatusBadge kind="invoice" status={c.status} /> },
 ];
 
@@ -146,7 +156,7 @@ const depositFacts = (inv: InvoiceDetail) =>
           "Deposit taken off on",
           inv.deposit.usedOn.length === 0 ? "—" : <Numbers key="du" of={inv.deposit.usedOn} />,
         ],
-        ["Deposit left", money(inv.deposit.left)],
+        ["Deposit left", inBoth(inv.deposit.left, inv)],
       ] as const);
 
 const amendmentFields: Record<InvoiceAmendment["field"], string> = {
@@ -307,19 +317,24 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                       <Section title="Totals">
                         <DetailList
                           items={[
-                            ["Goods", money(inv.goodsTotal)],
+                            ["Goods", inBoth(inv.goodsTotal, inv)],
                             // Each tax on its own line (GST and PST apart), as the invoice prints it.
                             ...inv.taxes.map(
                               (t) =>
                                 [
                                   `${invoiceTaxLabel(t)}${t.taxCode ? ` (${t.taxCode})` : ""}`,
-                                  `${money(t.taxValue)}${taxedGoods(t) === null ? "" : ` on ${money(t.goodsValue)}`}`,
+                                  `${inBoth(t.taxValue, inv)}${taxedGoods(t) === null ? "" : ` on ${inBoth(t.goodsValue, inv)}`}`,
                                 ] as const,
                             ),
                             ...(inv.taxes.length === 1
                               ? []
-                              : [["Total tax", money(inv.taxTotal)] as const]),
-                            ["Total", `${money(inv.total)} ${inv.currencyCode}`],
+                              : [["Total tax", inBoth(inv.taxTotal, inv)] as const]),
+                            [
+                              "Total",
+                              inv.currencyCode === "CAD"
+                                ? `${money(inv.total)} CAD`
+                                : inBoth(inv.total, inv),
+                            ],
                           ]}
                         />
                       </Section>
@@ -418,7 +433,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                     <Section title="Lines">
                       <DataTable
                         rows={inv.lines}
-                        columns={prices ? lineColumns : withoutMoney(lineColumns)}
+                        columns={prices ? lineColumns(inv) : withoutMoney(lineColumns(inv))}
                         rowKey={(l) => l.id}
                         empty="No lines."
                       />

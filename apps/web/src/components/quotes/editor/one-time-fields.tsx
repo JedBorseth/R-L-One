@@ -1,13 +1,15 @@
-import type { QuoteTypeId } from "@rl-one/domain";
+import type { PriceCurrency, QuoteTypeId } from "@rl-one/domain";
 import {
   type BaseInputs,
   MAX_ONE_TIME_CHARGES,
   ONE_TIME_LABEL_MAX,
   type OneTimeInput,
+  type PadRollStock,
 } from "@rl-one/domain/quoting";
 import { PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { foreignTwin } from "@/lib/price-twin";
 import { NumberInput, QuoteForm, QuoteSection } from "../fields";
 import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm";
 
@@ -32,21 +34,28 @@ export function OneTimeFields({
   quoteType,
   inputs,
   onChange,
+  currency,
   readOnly,
 }: {
   readonly quoteType: QuoteTypeId;
   readonly inputs: BaseInputs;
+  /** What the customer pays in. */
+  readonly currency: PriceCurrency;
   readonly onChange: (inputs: BaseInputs) => void;
   readonly readOnly: boolean;
 }) {
+  const twin = foreignTwin(currency);
   const list = inputs.oneTimeCharges ?? [];
   const set = (next: ReadonlyArray<OneTimeInput>) => {
     const { oneTimeCharges: _, ...rest } = inputs;
     onChange(next.length === 0 ? rest : { ...rest, oneTimeCharges: next });
   };
   const change = (i: number, next: OneTimeInput) => set(list.map((c, j) => (j === i ? next : c)));
+  // Pads die cut off a roll have the die beside their cutter.
+  const { rollStock } = inputs as { readonly rollStock?: PadRollStock };
+  const ownDie = OWN_DIE.has(quoteType) || rollStock?.cut === "die";
   const offers = [
-    ...(OWN_DIE.has(quoteType) ? [] : ["Cutting die"]),
+    ...(ownDie ? [] : ["Cutting die"]),
     ...(OWN_PLATES.has(quoteType) ? [] : ["Printing plates"]),
     "Tooling",
   ];
@@ -83,7 +92,9 @@ export function OneTimeFields({
                     aria-label={`${what} amount`}
                     prefix="$"
                     min={0}
-                    className="w-28"
+                    className={twin ? undefined : "w-28"}
+                    twin={twin}
+                    decimals={2}
                     disabled={hasNoAmount(c)}
                     value={c.amount}
                     onChange={(v) => change(i, { ...c, amount: v ?? 0 })}

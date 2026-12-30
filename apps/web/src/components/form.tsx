@@ -2,6 +2,7 @@ import { createFormHook, createFormHookContexts, useStore } from "@tanstack/reac
 import { Loader2Icon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { useSavingDialog } from "@/components/confirm";
+import { PriceInput } from "@/components/price-input";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,7 +13,7 @@ import {
   FieldError,
   FieldLabel,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import type { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -21,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import type { PriceTwin } from "@/lib/price-twin";
 
 /**
  * TanStack Form bound to the shadcn field components. Every staff form uses `useAppForm`
@@ -71,11 +73,17 @@ function TextField({
   description,
   className,
   transform,
+  twin = null,
+  decimals = 4,
   ...input
 }: {
   readonly label: ReactNode;
   readonly description?: ReactNode | undefined;
   readonly className?: string | undefined;
+  /** A price's second box, in its other currency (`PriceInput`). */
+  readonly twin?: PriceTwin | null;
+  /** The decimals the price is kept to. */
+  readonly decimals?: number;
   /** Applied to every keystroke, e.g. upper-casing account codes. */
   readonly transform?: (value: string) => string;
 } & Omit<ComponentProps<typeof Input>, "value" | "onChange" | "onBlur" | "id" | "name">) {
@@ -83,7 +91,9 @@ function TextField({
   const invalid = field.state.meta.isTouched && field.state.meta.errors.length > 0;
   return (
     <FieldShell label={label} description={description} className={className}>
-      <Input
+      <PriceInput
+        twin={twin}
+        decimals={decimals}
         id={field.name}
         name={field.name}
         value={field.state.value ?? ""}
@@ -128,17 +138,25 @@ function NumberField({
   label,
   description,
   className,
+  twin = null,
+  decimals = 4,
   ...input
 }: {
   readonly label: ReactNode;
   readonly description?: ReactNode | undefined;
   readonly className?: string | undefined;
+  /** A price's second box, in its other currency (`PriceInput`). */
+  readonly twin?: PriceTwin | null;
+  /** The decimals the price is kept to. */
+  readonly decimals?: number;
 } & Omit<ComponentProps<typeof Input>, "value" | "onChange" | "onBlur" | "id" | "name" | "type">) {
   const field = useFieldContext<number | undefined>();
   const invalid = field.state.meta.isTouched && field.state.meta.errors.length > 0;
   return (
     <FieldShell label={label} description={description} className={className}>
-      <Input
+      <PriceInput
+        twin={twin}
+        decimals={decimals}
         id={field.name}
         name={field.name}
         type="number"

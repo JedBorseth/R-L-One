@@ -14,6 +14,7 @@ import * as Exit from "effect/Exit";
 import { CalculatorIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { PriceInput } from "@/components/price-input";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,8 +36,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
-import { dateTime, each as eachText, qty } from "@/lib/format";
+import { dateTime, each as eachText, formatMoneyIn, qty } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import {
   approveDeliverToPricesAtom,
   customerPricesKey,
@@ -98,6 +101,7 @@ function PricingBody({
   readonly pricing: DeliverToPricing;
   readonly onDone: () => void;
 }) {
+  const currency = useCadRates().selling(pricing);
   const [prices, setPrices] = useState<ReadonlyArray<string>>(() =>
     pricing.bands.map((b) => String(shownPriceEach(b.priceEach, pricing.priceUnitPer))),
   );
@@ -164,10 +168,12 @@ function PricingBody({
                 <TableRow key={band.fromQty}>
                   <TableCell className="tabular-nums">{qty(band.fromQty)}</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {cost === null ? "—" : eachText(cost)}
+                    {cost === null ? "—" : formatMoneyIn(cost, currency, eachText)}
                   </TableCell>
                   <TableCell className="text-muted-foreground text-right tabular-nums">
-                    {band.approvedCostEach === null ? "—" : eachText(band.approvedCostEach)}
+                    {band.approvedCostEach === null
+                      ? "—"
+                      : formatMoneyIn(band.approvedCostEach, currency, eachText)}
                   </TableCell>
                   <TableCell>
                     <PercentInput
@@ -189,7 +195,9 @@ function PricingBody({
                     />
                   </TableCell>
                   <TableCell>
-                    <Input
+                    <PriceInput
+                      twin={cadTwin(currency)}
+                      stacked
                       aria-label={`Price each ${label}`}
                       inputMode="decimal"
                       value={prices[i] ?? ""}

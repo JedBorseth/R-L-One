@@ -4,6 +4,7 @@ import {
   boardTypeLabels,
   isSizedRule,
   type Material,
+  type PriceCurrency,
   type SupplierMaterial,
 } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
@@ -23,7 +24,8 @@ import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { formatDate, inchRange, money, qty, text } from "@/lib/format";
+import { type RateFor, useCadRates } from "@/lib/cad-rates";
+import { formatDate, formatMoneyIn, inchRange, money, qty, text } from "@/lib/format";
 import { boolean, number, searchParams, string } from "@/lib/search-params";
 import {
   boardSupplierRulesAtom,
@@ -47,11 +49,14 @@ export const Route = createFileRoute("/_staff/setup/materials")({
 });
 
 /** Price bands as "0–5,000 ft²: 650.00 · …" (per MSF). */
-const bandsText = (bands: SupplierMaterial["bands"]) =>
+const bandsText = (bands: SupplierMaterial["bands"], currency: PriceCurrency) =>
   bands.length === 0
     ? "—"
     : bands
-        .map((b) => `${qty(b.fromFt2)}–${qty(b.toFt2)} ft²: ${money(b.pricePerMsf)}`)
+        .map(
+          (b) =>
+            `${qty(b.fromFt2)}–${qty(b.toFt2)} ft²: ${formatMoneyIn(b.pricePerMsf, currency, money)}`,
+        )
         .join(" · ");
 
 /**
@@ -61,6 +66,7 @@ const bandsText = (bands: SupplierMaterial["bands"]) =>
 const supplierColumns = (
   onEdit: ((price: SupplierMaterial) => void) | null,
   seeCosts: boolean,
+  buying: RateFor,
 ): ReadonlyArray<Column<SupplierMaterial>> => [
   { header: "Grade", cell: (m) => m.grade, sort: (m) => m.grade },
   {
@@ -90,14 +96,14 @@ const supplierColumns = (
     ? [
         {
           header: "Transport",
-          cell: (m: SupplierMaterial) => money(m.transportCost),
+          cell: (m: SupplierMaterial) => formatMoneyIn(m.transportCost, buying(m), money),
           sort: (m: SupplierMaterial) => m.transportCost,
           numeric: true,
         },
         {
           header: "Price per MSF by area",
           cell: (m: SupplierMaterial) => (
-            <OneLine className="max-w-sm text-xs">{bandsText(m.bands)}</OneLine>
+            <OneLine className="max-w-sm text-xs">{bandsText(m.bands, buying(m))}</OneLine>
           ),
           sort: (m: SupplierMaterial) => m.bands[0]?.pricePerMsf,
         },
@@ -211,6 +217,7 @@ function MaterialsPage() {
 
   const [editing, setEditing] = useState<Editing>(null);
   const access = useAccess();
+  const { buying } = useCadRates();
   const seeCosts = access.can("costs.view");
   const canEditGrade = access.canCall("updateMaterial");
   const canEditPrice = access.canCall("upsertSupplierMaterial");
@@ -388,6 +395,7 @@ function MaterialsPage() {
                 columns={supplierColumns(
                   canEditPrice ? (price) => setEditing({ kind: "price", price }) : null,
                   seeCosts,
+                  buying,
                 )}
                 rowKey={(m) => m.id}
                 onRowClick={

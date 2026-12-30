@@ -10,6 +10,7 @@ import {
 import { allowanceOf, type Blank, blanksPerBox, hasJoint } from "./geometry.ts";
 import type { BoxesInputs } from "./inputs.ts";
 import type { BoxesRates } from "./rates.ts";
+import { rollThicknessIn } from "./roll-stock.ts";
 
 /**
  * How a box quote ships (docs/quoting.md, "Pallets and trucks"): the piece as it sits on the
@@ -33,7 +34,7 @@ export interface ShippedPiece extends Size2 {
  * size, one board thick.
  */
 export const shippedPiece = (inp: BoxesInputs, blank: Blank, R: BoxesRates): ShippedPiece => {
-  const cal = num(allowanceOf(inp, R).cal);
+  const cal = inp.rollStock ? rollThicknessIn(inp.rollStock) : num(allowanceOf(inp, R).cal);
   const pieces = blanksPerBox(inp);
   if (hasJoint(inp, blank)) {
     const l = blank.panels

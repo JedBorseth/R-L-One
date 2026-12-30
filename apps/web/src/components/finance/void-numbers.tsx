@@ -43,7 +43,7 @@ const columns: ReadonlyArray<Column<VoidInvoice>> = [
   {
     header: "Amount",
     numeric: true,
-    cell: (row) => formatMoneyIn(row.total, row.currencyCode),
+    cell: (row) => formatMoneyIn(row.total, row),
     csv: [
       { header: "Amount", value: (row) => row.total },
       { header: "Currency", value: (row) => row.currencyCode },

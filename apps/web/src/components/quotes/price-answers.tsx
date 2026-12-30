@@ -1,9 +1,16 @@
-import { type Quote, type QuotePriceApproval, sameQuantity } from "@rl-one/domain";
+import {
+  type PriceCurrency,
+  type Quote,
+  type QuotePriceApproval,
+  sameQuantity,
+} from "@rl-one/domain";
 import { unitPriceText } from "@rl-one/domain/quoting";
 import { condensedTable } from "@/components/data-table/condensed";
+import { PriceInput } from "@/components/price-input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { dateTime, formatInteger } from "@/lib/format";
+import { useQuoteCurrency } from "@/lib/customer-currency";
+import { dateTime, formatCadIn, formatInteger } from "@/lib/format";
+import { foreignTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 
 /** An approver's answer to one price as they type it. */
@@ -51,6 +58,7 @@ export function PriceAnswersTable({
   readonly answers: PriceAnswers;
   readonly onChange: (answers: PriceAnswers) => void;
 }) {
+  const currency = useQuoteCurrency(quote);
   return (
     <div className="overflow-x-auto rounded-md border">
       <table className={cn("w-full text-sm", condensedTable)}>
@@ -80,17 +88,19 @@ export function PriceAnswersTable({
                 </td>
                 <td className="px-3 py-1.5 text-right">{at}</td>
                 <td className="px-3 py-1.5 text-right">
-                  {b.unitPrice === null ? "—" : unitPriceText(b.unitPrice)}
+                  {formatCadIn(b.unitPrice, currency, unitPriceText)}
                 </td>
-                <td className="px-3 py-1.5 text-right">
-                  <Input
+                <td className="px-3 py-1.5 [&>*]:ml-auto">
+                  <PriceInput
+                    twin={foreignTwin(currency)}
+                    stacked
                     value={answer.minimum}
                     onChange={(e) => set({ minimum: e.target.value })}
                     disabled={!answer.approved}
                     inputMode="decimal"
                     placeholder="none"
                     aria-label={`Minimum price at ${at}`}
-                    className="ml-auto h-7 w-24 text-right"
+                    className="h-7 w-24 text-right"
                   />
                 </td>
               </tr>
@@ -102,15 +112,16 @@ export function PriceAnswersTable({
   );
 }
 
-const answerOf = (a: QuotePriceApproval) =>
+const answerOf = (a: QuotePriceApproval, currency: PriceCurrency) =>
   !a.approved
     ? "not approved"
     : a.minUnitPrice === null
       ? "approved"
-      : `approved, no lower than ${unitPriceText(a.minUnitPrice)}`;
+      : `approved, no lower than ${formatCadIn(a.minUnitPrice, currency, unitPriceText)}`;
 
 /** The approver's answers on an approved quote, when they differ from price to price. */
 export function PriceApprovals({ quote }: { readonly quote: Quote }) {
+  const currency = useQuoteCurrency(quote);
   const answers = quote.priceApprovals;
   if (!answers.some((a) => !a.approved || a.minUnitPrice !== null)) return null;
   return (
@@ -128,8 +139,8 @@ export function PriceApprovals({ quote }: { readonly quote: Quote }) {
             className={cn(!a.approved && "text-critical-ink")}
           >
             <span className="font-medium tabular-nums">{formatInteger(a.quantity)}</span>:{" "}
-            {answerOf(a)}
-            {moved && ` (approved at ${unitPriceText(a.unitPrice!)})`}
+            {answerOf(a, currency)}
+            {moved && ` (approved at ${formatCadIn(a.unitPrice, currency, unitPriceText)})`}
           </li>
         );
       })}

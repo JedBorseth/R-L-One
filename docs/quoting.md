@@ -343,7 +343,7 @@ The quote's **Board and costing** tab has it as the **Board prices** panel, one 
 board the quote prices from the books (`quoteBoards`, `quoting/quote-boards.ts`): one on the box
 types and corrugated partitions, one a piece on laminated quotes, a layer on custom laminated ones
 and a board line on custom ones, each named ("Board prices: Outer piece") and read on that board's
-own sheets. Chipboard partitions and sheeter quotes buy rolls and kitted ones no board, so they
+own sheets. Chipboard partitions, sheeter quotes and pads off a roll buy rolls and kitted ones no board, so they
 have none; nor does hex. Supplier prices are costs: the panel needs `prices.view` and `costs.view`.
 
 - **Every supplier's prices.** Each active book that can make the board, cheapest first (the
@@ -431,7 +431,7 @@ saved. Rates with a date to come (below) are the row's own, so they apply where 
 **Rates copied onto a quote** (`quoting/copied-rates.ts`). Most rates are read from Setup each time
 a quote is priced. Some are copied onto a new quote so an estimator can change them for the job: a
 partition's chipboard prices, a sheeter quote's roll price, weight, convert, transport and
-laminating charges, the laminator's crew, rates, speed, set-up and spoilage, and the kitting labour
+laminating charges, the price and weight of a pad's roll stock, the laminator's crew, rates, speed, set-up and spoilage, and the kitting labour
 rate. Opening and saving a quote keep its copies. Quoting the job again takes today's: a requote
 (whichever prices it starts from), **Duplicate**, **Recost items** and an item's own costing call
 the engine's `atTodaysRates`.
@@ -1413,7 +1413,7 @@ A quote is not sent, won or converted without its size or its material's price, 
 
 ### Printing on a partition or sheet
 
-Partitions and sheeter quotes price no printing, but the job can be printed. **Ink colours** records how
+Partitions, sheeter quotes and pads off a roll price no printing, but the job can be printed. **Ink colours** records how
 many colours and which (`jobPrint` on the inputs, `withJobPrint`), as a Custom quote's does: they go
 on the customer's copy, the item's colours and the job notes, and add nothing to the price. The
 printing is priced as an extra and the plates as a one-time charge. On a Custom laminated quote the
@@ -1727,7 +1727,8 @@ supplier priced on a draft quote in one save (`lib/supplier-price.ts`): board on
 outside work and bought-in parts here (or over the line of that name in an older quote's own list), and a
 die, plates or tooling as a one-time charge. **Roll stock** priced by weight (per ton, tonne, pound
 or kilogram) becomes $/MSF from the stock's weight, `$/ton × lb/MSF ÷ 2,000`, ÷ (1 − trim) when a
-roll width is typed. It goes on a sheeter quote as $/ton and weight, and on a chipboard partition as
+roll width is typed. It goes on a sheeter quote as $/ton and weight, on pads off a roll the
+same way (never with a roll width: those price their own trim), and on a chipboard partition as
 the chipboard price at every bracket. A board priced by weight goes on the quote's board the same way. A price for the lot goes on per order, a US$ one at the
 quote's buying rate, and a row of the same name is replaced, so using a price twice does not count
 it twice (docs/departures.md, "A supplier's whole reply goes on the quote").
@@ -1838,6 +1839,7 @@ converts the weight to the area and length it holds.
   Purchasing's **New roll PO** orders rolls for stock in tons, MSF or linear feet.
 - **From a won sheeter quote.** The sheeter engine lists its roll the same way, across the same
   widths, at the quote's own lb/MSF and $/ton; a laminated piece takes two sheets.
+- **From a won pad on roll stock.** The same, on the layout it was priced on ("Pads from a roll").
 - **From a won partition.** The partition engine lays chipboard across the roll width that
   trims least (`rollWidths`, 36, 42 and 48 in by default) and `SpecDraft.rolls` lists the rolls
   for a column (width, sheets, linear feet, MSF at the roll's full width whatever the sheet is
@@ -1852,6 +1854,30 @@ converts the weight to the area and length it holds.
   **Raise roll PO**. Buying for stock across every job is Roll stock to order
   ([roll-stock.md](roll-stock.md)): a full truck per supplier from each width's minimum, open job
   demand, stock and open roll POs.
+
+### Pads from a roll
+
+A Pads quote is made from board or from **Roll stock** (`rollStock` on its inputs, left out on a pad
+cut from board; owner, 2026-12-30). The price is `calcRollPad` (`boxes/roll-pad.ts`), a pad's in
+everything but where the material comes from:
+
+- *Layout* (`padRollLayout`): the pad is tried both ways round on each roll width (the partition
+  rates' `rollWidths`, up to `maxSheetL` a cut), and the layout that takes least roll a pad wins.
+  **Sheeted**, a cut is one row of pads. **Die cut**, it is a sheet the roll's full width, the die
+  inside the boxes rates' trim, the most out that fit. The roll width, number out and trim can be typed.
+- *Material*: $/ton × lb/MSF ÷ 2,000 × roll width × cut ÷ pads a cut, so the trim is paid for, × the
+  boxes rates' waste. No price book is asked and no custom sheet is charged.
+- *Making it*: the boxes rates' sheeter (a pad a run, or a sheet when die cut), then the die cutter,
+  hand stripping and the die's one-time charge. Small runs take the small-run waste, set-up and
+  the lighter handling charge.
+- *The stock* is picked from the sheeter rates' list, which fills its price and weight
+  (`setupFigures`). It is as thick as the points in its name, else its weight ÷ 2.75 lb per MSF a
+  point, for the pallet.
+- *A pad that fits no roll* has no price, so it can't be sent until a width is typed.
+- *Converted*, the item has the roll grade and no board, the rolls to buy, and the die's sheet.
+
+The partition type's PAD cell and Sheeter & laminating still price pads their own ways; a saved
+quote on either keeps its price.
 
 ### Laminated quotes
 

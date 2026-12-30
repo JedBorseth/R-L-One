@@ -617,6 +617,27 @@ the pallet price the customer was quoted. Asked for by the order desk, 2026-12-3
 the owner's delegated choice.
 [sales.md](sales.md#orders-in-us-dollars); `apps/server/src/sales/currency.ts`.
 
+## A US dollar price shows its Canadian one
+
+**The old system** shows a price in one currency at a time.
+
+**RL One**'s staff screens show a US dollar figure with what it is in Canadian dollars beside it
+("$1,234.50 USD ($1,703.61 CAD)"), and a box that takes a US dollar price is two linked boxes,
+US$ and C$: typing in either fills in the other. Where a price is kept in Canadian dollars and
+the customer is on US dollars (a quote's prices, an item's breaks), it is the other way round.
+One currency is kept, the record's own, as before; the second is worked out, so nothing is
+stored twice. The rate is the record's own (an order's, an invoice's, a PO's, a quote's), else
+the one a record made today would take: the US$ selling divisor for a selling price, the Bank of
+Canada's latest (at most a week old, else Setup's) for a buying one. With no rate, only the US
+dollar figure shows. A total adds each document at its own rate.
+
+What goes to a customer or supplier (invoices, acknowledgements, POs, customs papers) stays in
+the document's own currency, and so do CSV files.
+
+Why: the owner asked (2026-12-30) to enter either price and see what both come to, wherever a US
+dollar price can be. `price-input.tsx`, `price-twin.ts`, `cad-rates.ts` and `formatMoneyIn` in
+`apps/web/src`; `getExchangeRates`.
+
 ## Price increases apply by ship date
 
 **The old system**'s global price changes (`PCKs005`, `PCKm004`) either print what would change
@@ -4698,7 +4719,8 @@ made an item of yet, date and quantity (with its unit, currency, the increase th
 that day, and the source). The item page, and the quote's History tab, show it under
 **Price history**, with the latest date and the customer's approved price increases
 since (`customerIncreasesSince`, the same rules as the last order), compounded and applied to
-the latest date's prices only. A USD price is shown in USD, never converted. Prices are hidden
+the latest date's prices only. A USD price shows what it is in Canadian dollars today beside it ("A US
+dollar price shows its Canadian one"). Prices are hidden
 without `prices.view`.
 
 Why: RL's old Excel quote letters carry dated price columns, often with an increase on each
@@ -5981,6 +6003,18 @@ picked once. **rl-erp** did not make items.
 Why: staff converting a quote were asked for a style it already had, and its gluing never
 reached planning. [quoting.md](quoting.md), "The quote's style on its item", "Machines for quoted
 steps", "Steps left off the route".
+
+## Pads are quoted from a roll on the Pads type
+
+**rl-erp** priced a chipboard pad on the partition sheet, always die cut, or as a sheet on the
+sheeter's, with a flat waste percentage whatever the size.
+
+**RL One** has **Roll stock** on a Pads quote, sheeted or die cut. It picks the roll width that
+wastes least and charges the pad for the trim across it. The two older ways still work, and quotes
+saved on them keep their prices.
+
+Why: staff look for a pad under Pads, and a flat percentage misses how much a size wastes (owner,
+2026-12-30). [quoting.md](quoting.md), "Pads from a roll"; `calcRollPad`.
 
 ## A quote can be priced by the hour
 

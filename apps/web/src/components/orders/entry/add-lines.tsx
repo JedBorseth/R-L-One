@@ -77,7 +77,7 @@ export function AddLines({
         title="New lines"
         description={`${order.customerPo ? `Customer PO ${order.customerPo}` : "No customer PO on the order"} · Deliver to ${address ? addressLabel(address) : "the account address"}`}
         customerCode={order.customerCode}
-        currencyCode={order.currencyCode}
+        currency={order}
         orderNo={order.orderNo}
         deliveryAddressId={order.deliveryAddressId}
         orderDate={order.orderDate}
@@ -88,6 +88,7 @@ export function AddLines({
         notice={
           <OtherLines
             lines={entry.otherLines}
+            currency={order}
             reprice={repriceOthers}
             onReprice={setRepriceOthers}
           />

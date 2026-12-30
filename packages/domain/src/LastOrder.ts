@@ -32,6 +32,9 @@ export class LastOrder extends Schema.Class<LastOrder>("LastOrder")({
   versionNo: PositiveInt,
   quantity: Schema.Number,
   priceUnitCode: Code,
+  /** The order's currency, which the prices are in, and its rate to Canadian dollars. */
+  currencyCode: Code,
+  exchangeRate: Schema.NullOr(Schema.Number),
   /** The line's price per its unit; null for callers without `prices.view`. */
   price: Schema.NullOr(Schema.Number),
   /** Empty when none has taken effect, and for callers without `prices.view`. */

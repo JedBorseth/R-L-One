@@ -69,7 +69,7 @@ A credit note counts below zero in every total and file. It doesn't move stock:
 
 Shows the supplier, dates and references, and each line: **GRN**, **Received**, **PO / line**,
 **Advice no.**, **Part**, **Quantity**, **PO value**, **Invoiced**, **Variance**, **Expense account**. Money in
-another currency says so ("$40.00 USD"). Beside them: **Before tax**, each **Tax** and the **Total**
+another currency says so, with its Canadian figure ("$40.00 USD ($55.20 CAD)"). Beside them: **Before tax**, each **Tax** and the **Total**
 to pay; a credit note also names the invoice it corrects.
 
 - **Clear** takes a receipt or charge off the invoice; the receipt goes back on the list

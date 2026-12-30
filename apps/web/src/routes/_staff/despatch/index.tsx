@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type DraftDespatchSummary, tripLabel } from "@rl-one/domain";
+import { type DraftDespatchSummary, HOME_PRICE_CURRENCY, tripLabel } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -425,7 +425,7 @@ const readyColumns = readyHelper.columns([
       return v === null ? (
         dash
       ) : (
-        <span className="font-medium">{formatMoneyIn(v, info.row.original.currencyCode)}</span>
+        <span className="font-medium">{formatMoneyIn(v, info.row.original)}</span>
       );
     },
     meta: { label: "Value ready", align: "right" },
@@ -892,7 +892,7 @@ function SelectionBar({
         <span className="text-muted-foreground hidden sm:inline">
           {first?.customerName}
           {first && <> · {first.deliverTo}</>}
-          {prices && <> · {formatMoneyIn(value, first?.currencyCode ?? "CAD")}</>}
+          {prices && <> · {formatMoneyIn(value, first ?? HOME_PRICE_CURRENCY)}</>}
         </span>
         <Button variant="ghost" size="sm" onClick={onClear} aria-label="Clear selection">
           <XIcon />

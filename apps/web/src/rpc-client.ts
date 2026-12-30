@@ -44,6 +44,7 @@ const referenceTags: ReadonlySet<string> = new Set([
   "listCalendarDays",
   "getQuotingSetup",
   "latestFxRate",
+  "getExchangeRates",
 ]);
 
 /**

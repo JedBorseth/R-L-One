@@ -8,11 +8,13 @@ import {
   boardLineValue,
   boardMsf,
   boardOrderHints,
+  HOME_PRICE_CURRENCY,
   INNER_SLEEVE_COMPONENT,
   IsoDate,
   inchesText,
   type JobWithoutBoard,
   type MaterialStockLine,
+  type PriceCurrency,
   type PurchaseOrder,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
@@ -45,6 +47,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { PriceInput } from "@/components/price-input";
 import {
   BoardDecisionStatusBadge,
   decisionText,
@@ -92,6 +95,7 @@ import { useWideScreen } from "@/hooks/use-wide-screen";
 import { useAccess } from "@/lib/access";
 import { date, formatMoneyIn, formatNumber, moneyUnit, qty } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
+import { cadTwin } from "@/lib/price-twin";
 import { searchParams, string } from "@/lib/search-params";
 import { sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -521,13 +525,14 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
   const pos = useMemo(() => {
     const bySupplier = new Map<
       string,
-      { name: string; currencyCode: string; lines: number; msf: number; value: number }
+      PriceCurrency & { name: string; lines: number; msf: number; value: number }
     >();
     for (const l of lines) {
       if (!l.draft.ticked || !canOrder(l.proposal) || !l.option) continue;
       const po = bySupplier.get(l.option.supplierCode) ?? {
         name: l.option.supplierName,
         currencyCode: l.option.currencyCode,
+        exchangeRate: l.option.exchangeRate,
         lines: 0,
         msf: 0,
         value: 0,
@@ -594,7 +599,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
           {raised.map((po) => (
             <span key={po.poNo}>
               <PurchaseOrderLink poNo={po.poNo}>PO {po.poNo}</PurchaseOrderLink> ({po.supplierName},{" "}
-              {formatMoneyIn(po.totalValue, po.currencyCode)})
+              {formatMoneyIn(po.totalValue, po)})
             </span>
           ))}
         </div>
@@ -676,7 +681,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
                       <li key={code}>
                         <span className="font-medium">{po.name}</span>: {po.lines}{" "}
                         {po.lines === 1 ? "line" : "lines"}, {formatNumber(po.msf)} MSF,{" "}
-                        {formatMoneyIn(po.value, po.currencyCode)}
+                        {formatMoneyIn(po.value, po)}
                       </li>
                     ))}
                   </ul>
@@ -763,7 +768,7 @@ const tagOf = (p: BoardProposal) =>
       : `${p.worksOrderNo}-${p.component}`;
 
 /** A supplier's prices are in its own currency. */
-const moneyOf = (l: ProposalLine, v: number) => formatMoneyIn(v, l.option?.currencyCode ?? "CAD");
+const moneyOf = (l: ProposalLine, v: number) => formatMoneyIn(v, l.option ?? HOME_PRICE_CURRENCY);
 
 interface FieldProps {
   readonly line: ProposalLine;
@@ -774,7 +779,9 @@ interface FieldProps {
 function PriceField({ line: l, withUnit, onChange }: FieldProps & { readonly withUnit: boolean }) {
   return (
     <span className="flex items-center gap-1.5">
-      <Input
+      <PriceInput
+        twin={cadTwin(l.option ?? HOME_PRICE_CURRENCY)}
+        stacked
         type="number"
         inputMode="decimal"
         min={0}
@@ -1182,7 +1189,10 @@ function ProposalDetail({
           <BoardDecisionStatusBadge status={decision.status} />
           <span className="min-w-0 flex-1">
             {decision.choice !== null
-              ? decisionText(decision)
+              ? decisionText(
+                  decision,
+                  p.suppliers.find((s) => s.supplierCode === decision.supplierCode),
+                )
               : "Sent for a board decision: wait for it rather than ordering here."}
           </span>
           <Link to="/board-decisions" className="font-medium underline underline-offset-2">

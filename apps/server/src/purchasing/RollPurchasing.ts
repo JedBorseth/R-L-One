@@ -260,7 +260,7 @@ export class RollPurchasing extends Context.Service<
             entity: "Quote",
             key,
             message:
-              "The quote needs no rolls: only a chipboard partition or a sheeter quote is cut from them",
+              "The quote needs no rolls: only a chipboard partition, a sheeter quote or a pad on roll stock is cut from them",
           });
         }
 

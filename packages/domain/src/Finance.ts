@@ -390,6 +390,8 @@ export const VoidInvoice = Schema.Struct({
   /** What it came to, in `currencyCode`; null without `prices.view`. */
   total: Schema.NullOr(Schema.Number),
   currencyCode: Schema.String,
+  /** Canadian dollars per one unit of `currencyCode`; null in Canadian dollars or with no rate. */
+  exchangeRate: Schema.NullOr(Schema.Number),
   /** The BOL whose cancelling voided a shipment invoice. */
   despatchNo: Schema.NullOr(RowId),
   /** Whether the customer had it: a credit note voided after it was issued. */

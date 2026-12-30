@@ -195,6 +195,7 @@ const InvoiceableOrderRow = Schema.Struct({
   customerPo: Schema.String,
   deliveryAddressId: Schema.NullOr(Schema.Int),
   currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
   outstandingValue: Schema.Number,
   lines: Schema.Unknown,
   charges: Schema.Unknown,
@@ -574,6 +575,7 @@ export class InvoiceService extends Context.Service<
           SELECT so.order_no AS "orderNo", so.order_date::text AS "orderDate",
                  so.customer_po AS "customerPo", so.delivery_address_id AS "deliveryAddressId",
                  so.currency_code AS "currencyCode",
+                 so.exchange_rate::float8 AS "exchangeRate",
                  (coalesce((SELECT sum(round(${sql.literal(VALUE_LEFT_TO_INVOICE)}, 2))
                             FROM sales_order_lines l WHERE l.order_no = so.order_no), 0)
                   + coalesce((SELECT sum(ch.value) FROM sales_order_charges ch
@@ -603,6 +605,7 @@ export class InvoiceService extends Context.Service<
             customerPo: row.customerPo,
             deliveryAddressId: row.deliveryAddressId,
             currencyCode: row.currencyCode,
+            exchangeRate: row.exchangeRate,
             outstandingValue: row.outstandingValue,
             lines,
             charges,

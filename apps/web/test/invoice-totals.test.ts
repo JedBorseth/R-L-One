@@ -5,6 +5,7 @@ const invoice = (total: number | null, currencyCode = "CAD", type = "invoice" as
   type,
   total,
   currencyCode,
+  exchangeRate: currencyCode === "CAD" ? null : 1.4,
 });
 
 describe("formatBatchValue", () => {
@@ -16,7 +17,7 @@ describe("formatBatchValue", () => {
         { ...invoice(50, "USD"), type: "credit_note" },
         invoice(100),
       ]),
-    ).toBe("$600.00 + $150.00 USD");
+    ).toBe("$600.00 + $150.00 USD ($210.00 CAD)");
     expect(formatBatchValue([invoice(500), invoice(100)])).toBe("$600.00");
   });
 

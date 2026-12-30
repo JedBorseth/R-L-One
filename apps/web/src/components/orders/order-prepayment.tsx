@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { PriceInput } from "@/components/price-input";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate, formatMoneyIn, text, todayIso } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { despatchKey } from "@/rpc/despatch";
 import { recordOrderPaymentAtom, removeOrderPaymentAtom, salesOrdersKey } from "@/rpc/orders";
 
@@ -73,7 +75,7 @@ export function OrderPaymentsPanel({ order }: { readonly order: SalesOrder }) {
             header: "Amount",
             numeric: true,
             cell: (p: OrderPayment) =>
-              p.amount === 0 ? "No payment" : formatMoneyIn(p.amount ?? 0, order.currencyCode),
+              p.amount === 0 ? "No payment" : formatMoneyIn(p.amount ?? 0, order),
           },
         ]
       : []),
@@ -203,7 +205,9 @@ function RecordPaymentDialog({
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor={`${id}-amount`}>Amount ({order.currencyCode})</FieldLabel>
-              <Input
+              <PriceInput
+                twin={cadTwin(order)}
+                decimals={2}
                 id={`${id}-amount`}
                 inputMode="decimal"
                 value={amount}

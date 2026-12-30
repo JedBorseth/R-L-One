@@ -10,7 +10,7 @@ import { CodeFilter, codeOf, OrderReportPage } from "@/components/report/order-r
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { ReportFigure } from "@/components/report/stock-report";
 import { cutText, ReportWarning } from "@/components/report/valuation-notes";
-import { date, formatMoney, formatNumber, qty, todayIso } from "@/lib/format";
+import { date, formatMoney, formatMoneyIn, formatNumber, qty, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { receivedNotInvoicedAtom, unbilledPurchaseChargesAtom } from "@/rpc/supplier-invoices";
 
@@ -33,6 +33,7 @@ type Accrued = Pick<
   | "unitCode"
   | "unallocatedValue"
   | "currencyCode"
+  | "exchangeRate"
   | "homeValue"
 > & {
   readonly key: string;
@@ -64,6 +65,7 @@ const ofCharge = (c: UnbilledPurchaseCharge): Accrued => ({
   unitCode: "",
   unallocatedValue: c.value,
   currencyCode: c.currencyCode,
+  exchangeRate: c.exchangeRate,
   homeValue: c.homeValue,
 });
 
@@ -135,7 +137,7 @@ const columns: ReadonlyArray<ReportColumn<Accrued>> = [
   {
     header: "Value",
     value: (r) => r.unallocatedValue,
-    cell: (r) => `${formatMoney(r.unallocatedValue)} ${r.currencyCode}`,
+    cell: (r) => formatMoneyIn(r.unallocatedValue, r),
     numeric: true,
   },
   {

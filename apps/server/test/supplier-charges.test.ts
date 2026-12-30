@@ -261,7 +261,17 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("supplier charges, tax and cr
       });
       const totals = yield* client.getSupplierPostingTotals({ supplierCode });
       expect(totals.currencies).toEqual([
-        { currencyCode: "CAD", invoices: 1, creditNotes: 1, net: 65, tax: -0.5, total: 64.5 },
+        {
+          currencyCode: "CAD",
+          invoices: 1,
+          creditNotes: 1,
+          net: 65,
+          tax: -0.5,
+          total: 64.5,
+          netCad: 65,
+          taxCad: -0.5,
+          totalCad: 64.5,
+        },
       ]);
       expect(totals.byAccount.find((a) => a.key === "ZZ-5000")).toMatchObject({
         documents: 1,
@@ -535,7 +545,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("supplier charges, tax and cr
       name: "ZZ",
       date: day("2034-01-02"),
       currencyCode: "USD",
-      hasRate: false,
+      rate: null,
       accountName: "",
       lineName: "ZZ board",
     };
@@ -553,7 +563,18 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("supplier charges, tax and cr
       },
     );
     expect(totals.currencies).toEqual([
-      { currencyCode: "USD", invoices: 1, creditNotes: 0, net: 35.3, tax: 4.24, total: 39.54 },
+      {
+        currencyCode: "USD",
+        invoices: 1,
+        creditNotes: 0,
+        net: 35.3,
+        tax: 4.24,
+        total: 39.54,
+        // One with no rate has no Canadian figure, rather than a wrong one.
+        netCad: null,
+        taxCad: null,
+        totalCad: null,
+      },
     ]);
     expect(totals.byDay).toMatchObject([{ documents: 1, net: 35.3, tax: 4.24 }]);
     expect(totals.byAccount.map((a) => [a.key, a.documents, a.net])).toEqual([

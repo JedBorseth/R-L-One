@@ -29,8 +29,9 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { useQuoteCurrency } from "@/lib/customer-currency";
 import { describeExit } from "@/lib/errors";
-import { formatInteger } from "@/lib/format";
+import { formatCadIn, formatInteger } from "@/lib/format";
 import { quotingSetupAtom } from "@/rpc/quote-workflow";
 import { emailQuoteMutation, quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
 import { ExpiredNotice } from "./expired-notice";
@@ -475,8 +476,11 @@ function SentPrices({ quote }: { readonly quote: Quote }) {
   const sent = copyBreaks(quote);
   const kept = quote.breaks.filter((b) => b.quantity > 0 && !sent.includes(b));
   // As the customer's copy prints them: each, or per M.
+  const currency = useQuoteCurrency(quote);
   const price = (v: number) =>
-    quote.copy.priceUnit === "per_m" ? `${cadTotal(v * 1000)} per M` : cadUnit(v);
+    quote.copy.priceUnit === "per_m"
+      ? `${formatCadIn(v * 1000, currency, cadTotal)} per M`
+      : formatCadIn(v, currency, cadUnit);
   return (
     <div className="bg-muted/60 grid gap-1 rounded-lg px-3 py-2 text-sm">
       <ul aria-label="Prices going out" className="flex flex-wrap gap-x-4 gap-y-0.5 tabular-nums">

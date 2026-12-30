@@ -43,6 +43,10 @@ const settingsNow = (sql: SqlClient.SqlClient) =>
 export const usdSellingRate = (sql: SqlClient.SqlClient) =>
   Effect.map(settingsNow(sql), (settings) => settings.usdSell);
 
+/** The US$ selling divisor and the standard US$ price per pallet of today. */
+export const usdSellingNow = (sql: SqlClient.SqlClient) =>
+  Effect.map(settingsNow(sql), ({ usdSell, usdPalletPrice }) => ({ usdSell, usdPalletPrice }));
+
 /**
  * The currency a new order (or a manual invoice with no order) for an account in
  * `currencyCode` is priced in, at today's rate. Only Canadian and US dollars are sold in: a

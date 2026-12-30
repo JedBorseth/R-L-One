@@ -50,7 +50,6 @@ import { useAccess } from "@/lib/access";
 import {
   formatDate,
   formatDue,
-  formatMoney,
   formatMoneyCompact,
   formatMoneyIn,
   formatMonth,
@@ -153,11 +152,7 @@ const orderColumns = orderColumnHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Outstanding" />,
     cell: (info) => {
       const value = info.getValue();
-      return value !== null && value > 0 ? (
-        formatMoneyIn(value, info.row.original.currencyCode)
-      ) : (
-        <Dash />
-      );
+      return value !== null && value > 0 ? formatMoneyIn(value, info.row.original) : <Dash />;
     },
     meta: { align: "right" },
     sortFn: "basic",
@@ -165,9 +160,7 @@ const orderColumns = orderColumnHelper.columns([
   orderColumnHelper.accessor("orderValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
     cell: (info) => (
-      <span className="font-medium">
-        {formatMoneyIn(info.getValue(), info.row.original.currencyCode)}
-      </span>
+      <span className="font-medium">{formatMoneyIn(info.getValue(), info.row.original)}</span>
     ),
     meta: { label: "Value", align: "right", priority: 1 },
     sortFn: "basic",
@@ -321,7 +314,11 @@ const invoiceColumns = invoiceColumnHelper.columns([
   }),
   invoiceColumnHelper.accessor("goodsTotal", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Goods" />,
-    cell: (info) => <span className="text-muted-foreground">{formatMoney(info.getValue())}</span>,
+    cell: (info) => (
+      <span className="text-muted-foreground">
+        {formatMoneyIn(info.getValue(), info.row.original)}
+      </span>
+    ),
     meta: { label: "Goods", align: "right", priority: 3 },
     sortFn: "basic",
   }),
@@ -330,7 +327,9 @@ const invoiceColumns = invoiceColumnHelper.columns([
     {
       id: "total",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
-      cell: (info) => <span className="font-medium">{formatMoney(info.getValue())}</span>,
+      cell: (info) => (
+        <span className="font-medium">{formatMoneyIn(info.getValue(), info.row.original)}</span>
+      ),
       meta: { align: "right" },
       sortFn: "basic",
     },

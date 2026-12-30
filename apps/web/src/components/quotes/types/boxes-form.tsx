@@ -1,4 +1,5 @@
 import {
+  type BaseInputs,
   BOX_TYPES,
   type BoxesInputs,
   boxStockPieces,
@@ -7,12 +8,18 @@ import {
   DIE_CUTTERS,
   type DieProcessInputs,
   dieSheetShown,
+  firstRollStock,
   inchesText,
+  type PadRollStock,
+  padOffRoll,
+  padOnRollStock,
   type QuotingContext,
+  rollPadLayout,
+  sheeterRates,
   stockSheetOnBox,
   strippedByHand,
 } from "@rl-one/domain/quoting";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -29,6 +36,7 @@ import {
   span,
   TextInput,
 } from "../fields.tsx";
+import { RollPriceLinks } from "../price-book-link.tsx";
 import { StockSheetDialog } from "../stock-sheets-card.tsx";
 import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
 import { PrintFields } from "./boxes/print-fields.tsx";
@@ -58,6 +66,7 @@ import {
 import { DieProcessesFields } from "./die-processes-fields.tsx";
 import { DieSheetFields } from "./die-sheet-fields.tsx";
 import { withOptional } from "./flags.ts";
+import { JobPrintSection } from "./job-print-section.tsx";
 
 /**
  * Input forms for the box quote types (engine: @rl-one/domain quoting/types/boxes.ts, a port
@@ -572,8 +581,285 @@ function SheetLayoutFields({
   );
 }
 
-/** Pads cut several up from a stock or custom sheet. */
+/** The die: its number, new or existing, and a new one's one-time cost. */
+function DieFields({ inputs, set }: { readonly inputs: BoxesInputs; readonly set: SetInputs }) {
+  return (
+    <>
+      <TextInput
+        label="Die number"
+        className={span(6)}
+        value={inputs.die.number}
+        placeholder="New or existing, if it has one"
+        onChange={(number) => set({ die: { ...inputs.die, number } })}
+      />
+      <NumberInput
+        toCustomer
+        label="New die (one-time)"
+        className={span(3)}
+        prefix="$"
+        min={0}
+        disabled={hasNoAmount(inputs.die)}
+        value={inputs.die.cost}
+        onChange={(v) => set({ die: { ...inputs.die, cost: v ?? 0 } })}
+      />
+      <ToolingStateFields
+        what="New die"
+        className={`self-end ${span(3)}`}
+        value={inputs.die}
+        onChange={(state) => set({ die: withToolingState(inputs.die, state) })}
+      />
+    </>
+  );
+}
+
+/** How hard the waste is to strip by hand, on the cutters that need it. */
+function StrippingField({
+  inputs,
+  set,
+  R,
+}: {
+  readonly inputs: BoxesInputs;
+  readonly set: SetInputs;
+  readonly R: ReturnType<typeof ratesFor>;
+}) {
+  return (
+    <InlineField label="Stripping">
+      <Segmented
+        label="Stripping difficulty"
+        value={String(inputs.stripDiff)}
+        options={["0", "1", "2", "3", "4"].map((v) => ({
+          value: v,
+          label: v === "0" ? "None" : v,
+        }))}
+        onChange={(v) => set({ stripDiff: Number(v) })}
+      />
+      <span className="text-muted-foreground text-xs">
+        by hand, ${R.stripPerPc.toFixed(3)}/pc per level
+      </span>
+    </InlineField>
+  );
+}
+
+const DIE_CUTTER_OPTIONS = DIE_CUTTERS.map((value) => ({
+  value,
+  label: DIE_CUTTER_LABELS[value],
+}));
+
+const MADE_FROM = [
+  { value: "board", label: "Board" },
+  { value: "roll", label: "Roll stock" },
+];
+
+/** Whether the pads are cut from sheets of board or off a roll. */
+function PadMadeFrom({ inputs, onChange, ctx }: Pick<BoxFormProps, "inputs" | "onChange" | "ctx">) {
+  return (
+    <InlineField label="Made from">
+      <Segmented
+        label="Made from"
+        value={inputs.rollStock ? "roll" : "board"}
+        options={MADE_FROM}
+        onChange={(v) => {
+          if (v === "roll") {
+            if (!inputs.rollStock) onChange(padOnRollStock(inputs, firstRollStock(ctx)));
+          } else if (inputs.rollStock) {
+            const { jobPrint: _, ...rest } = padOffRoll(inputs) as BoxesInputs & BaseInputs;
+            onChange(rest);
+          }
+        }}
+      />
+    </InlineField>
+  );
+}
+
+/** Pads cut off a roll: sheeted to size, or sheeted and die cut. */
+function PadRollForm(props: BoxFormProps & { readonly stock: PadRollStock }) {
+  const { inputs, stock, onChange, ctx, result, readOnly } = props;
+  const set = useSet(inputs, onChange);
+  const R = ratesFor(ctx);
+  const chips = useMemo(() => sheeterRates(ctx).chips, [ctx]);
+  const setStock = (patch: Partial<PadRollStock>) => set({ rollStock: { ...stock, ...patch } });
+  const line = inputs.orderSheets[0];
+  const lay = rollPadLayout(inputs, R, ctx);
+  const dieCut = stock.cut === "die";
+  return (
+    <QuoteForm readOnly={readOnly}>
+      <QuoteSection
+        title="Pad"
+        help={
+          <p>
+            Sheeted: the sheeter cuts the pads to size, as many across the roll as fit. Die cut: it
+            cuts sheets the roll's full width and a die cuts the pads. The pads are tried both ways
+            round on each roll width, and the one that wastes least is used.
+          </p>
+        }
+      >
+        <PadMadeFrom inputs={inputs} onChange={onChange} ctx={ctx} />
+        <FieldRow>
+          <InchInput
+            label="Pad length"
+            className={span(3)}
+            value={inputs.L}
+            onChange={(L) => set({ L })}
+          />
+          <InchInput
+            label="Pad width"
+            className={span(3)}
+            value={inputs.W}
+            onChange={(W) => set({ W })}
+          />
+          <ScoreNote
+            inputs={inputs}
+            set={set}
+            label="Scores / slots"
+            placeholder="e.g. score at 5.5 in"
+            className={span(6)}
+          />
+        </FieldRow>
+        <FieldRow>
+          <QField label="How it's cut" className={span(4)}>
+            <Segmented
+              label="How it's cut"
+              value={stock.cut}
+              options={[
+                { value: "sheeted", label: "Sheeted" },
+                { value: "die", label: "Die cut" },
+              ]}
+              onChange={(cut) => setStock({ cut })}
+            />
+          </QField>
+          <NumberInput
+            label="Roll width"
+            className={span(2)}
+            suffix="in"
+            allowBlank
+            min={0}
+            value={stock.rollW}
+            placeholder={stock.rollW === null && lay ? `best: ${inchesText(lay.rollW)}` : "best"}
+            onChange={(v) => setStock({ rollW: v && v > 0 ? v : null })}
+          />
+          {dieCut && (
+            <>
+              <NumberInput
+                label="Number out"
+                className={span(2)}
+                allowBlank
+                min={1}
+                value={stock.numberOut}
+                placeholder={stock.numberOut === null && lay ? `most: ${lay.out}` : "most"}
+                onChange={(v) => setStock({ numberOut: v && v > 0 ? Math.round(v) : null })}
+              />
+              <NumberInput
+                label="Die trim"
+                className={span(2)}
+                suffix="in"
+                allowBlank
+                min={0}
+                value={stock.trim}
+                placeholder={inchesText(R.dcTrim)}
+                onChange={(trim) => setStock({ trim })}
+              />
+            </>
+          )}
+          <NumberInput
+            label="Overs"
+            className={span(2)}
+            suffix="%"
+            allowBlank
+            min={0}
+            value={line?.oversPct ?? null}
+            placeholder={String(ctx.settings.oversPct)}
+            onChange={(oversPct) =>
+              set({
+                orderSheets: [{ auto: true, sheetW: 0, sheetL: 0, up: 1, ...line, oversPct }],
+              })
+            }
+          />
+        </FieldRow>
+        <LiveLine>
+          {lay ? summary(result, "Off the roll") : "The pad doesn't fit on the roll."}
+        </LiveLine>
+      </QuoteSection>
+      <QuoteSection
+        title="Roll stock"
+        hint="priced per ton"
+        help={<p>The reference prices fill cost and weight; edit them in Quoting rates.</p>}
+      >
+        <div className="flex flex-wrap gap-2">
+          {chips.map((c) => (
+            <Button
+              key={c.label}
+              type="button"
+              size="sm"
+              variant={stock.material === c.label ? "secondary" : "ghost"}
+              aria-pressed={stock.material === c.label}
+              onClick={() => onChange(padOnRollStock(inputs, c))}
+            >
+              {c.label}
+            </Button>
+          ))}
+        </div>
+        <FieldRow>
+          <TextInput
+            label="Material"
+            className={span(6)}
+            value={stock.material}
+            onChange={(material) => setStock({ material })}
+          />
+          <NumberInput
+            label="Cost per ton"
+            className={span(3)}
+            prefix="$"
+            min={0}
+            value={stock.costPerTon}
+            onChange={(v) => setStock({ costPerTon: v ?? 0 })}
+          />
+          <NumberInput
+            label="Weight per MSF"
+            className={span(3)}
+            suffix="lb"
+            min={0}
+            value={stock.weightPerMSF}
+            onChange={(v) => setStock({ weightPerMSF: v ?? 0 })}
+          />
+        </FieldRow>
+        <RollPriceLinks rates="Prices on Quoting rates" />
+      </QuoteSection>
+      {dieCut && (
+        <QuoteSection
+          title="Die"
+          hint="a new die is billed separately"
+          help={
+            <p>
+              The number names the die, new or existing. A new die is billed as its own line. A
+              number with no cost is a die they already have: no die charge on this quote.
+            </p>
+          }
+        >
+          <FieldRow>
+            <SelectInput
+              label="Die cutter"
+              className={span(3)}
+              value={inputs.dcMachine}
+              options={DIE_CUTTER_OPTIONS}
+              onChange={(dcMachine) => set({ dcMachine })}
+            />
+            <DieFields inputs={inputs} set={set} />
+          </FieldRow>
+          {strippedByHand(inputs.dcMachine) && <StrippingField inputs={inputs} set={set} R={R} />}
+        </QuoteSection>
+      )}
+      <JobPrintSection inputs={inputs as BoxesInputs & BaseInputs} onChange={onChange} />
+    </QuoteForm>
+  );
+}
+
+/** Pads: cut several up from a stock or custom sheet of board, or off a roll. */
 export function PadForm(props: BoxFormProps) {
+  const { rollStock } = props.inputs;
+  return rollStock ? <PadRollForm {...props} stock={rollStock} /> : <PadBoardForm {...props} />;
+}
+
+function PadBoardForm(props: BoxFormProps) {
   const { inputs, onChange, ctx, result, readOnly } = props;
   const set = useSet(inputs, onChange);
   const R = ratesFor(ctx);
@@ -588,6 +874,7 @@ export function PadForm(props: BoxFormProps) {
           </>
         }
       >
+        <PadMadeFrom inputs={inputs} onChange={onChange} ctx={ctx} />
         <FieldRow>
           <InchInput
             label="Pad length"
@@ -654,7 +941,7 @@ export function DiecutForm(props: BoxFormProps) {
             label="Die cutter"
             className={span(3)}
             value={inputs.dcMachine}
-            options={DIE_CUTTERS.map((value) => ({ value, label: DIE_CUTTER_LABELS[value] }))}
+            options={DIE_CUTTER_OPTIONS}
             onChange={(dcMachine) => set({ dcMachine })}
           />
           <SelectInput
@@ -705,28 +992,7 @@ export function DiecutForm(props: BoxFormProps) {
         }
       >
         <FieldRow>
-          <TextInput
-            label="Die number"
-            className={span(6)}
-            value={inputs.die.number}
-            placeholder="New or existing, if it has one"
-            onChange={(number) => set({ die: { ...inputs.die, number } })}
-          />
-          <NumberInput
-            label="New die (one-time)"
-            className={span(3)}
-            prefix="$"
-            min={0}
-            disabled={hasNoAmount(inputs.die)}
-            value={inputs.die.cost}
-            onChange={(v) => set({ die: { ...inputs.die, cost: v ?? 0 } })}
-          />
-          <ToolingStateFields
-            what="New die"
-            className={`self-end ${span(3)}`}
-            value={inputs.die}
-            onChange={(state) => set({ die: withToolingState(inputs.die, state) })}
-          />
+          <DieFields inputs={inputs} set={set} />
         </FieldRow>
         <DieProcessesFields
           value={dieProcesses}
@@ -748,22 +1014,7 @@ export function DiecutForm(props: BoxFormProps) {
         </QuoteSection>
       )}
       <MachinesSection inputs={inputs} set={set} ctx={ctx} exclude={DIE_CUTTERS}>
-        {!printable && (
-          <InlineField label="Stripping">
-            <Segmented
-              label="Stripping difficulty"
-              value={String(inputs.stripDiff)}
-              options={["0", "1", "2", "3", "4"].map((v) => ({
-                value: v,
-                label: v === "0" ? "None" : v,
-              }))}
-              onChange={(v) => set({ stripDiff: Number(v) })}
-            />
-            <span className="text-muted-foreground text-xs">
-              by hand, ${R.stripPerPc.toFixed(3)}/pc per level
-            </span>
-          </InlineField>
-        )}
+        {!printable && <StrippingField inputs={inputs} set={set} R={R} />}
       </MachinesSection>
       <OrderSheetSection
         inputs={inputs}

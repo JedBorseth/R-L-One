@@ -740,6 +740,8 @@ export function OrderSheetSection({
 export function BoxStockSheets({ inputs, onChange, ctx, readOnly }: BoxFormProps) {
   const R = ratesFor(ctx);
   const { pieces, rotate } = boxStockPieces(inputs, R);
+  // Off a roll there is no sheet to pick.
+  if (inputs.rollStock) return null;
   return (
     <StockSheetsCard
       board={inputs.board}

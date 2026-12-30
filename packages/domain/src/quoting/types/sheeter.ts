@@ -385,14 +385,14 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The reference stock a quote's material names, if Setup lists it. */
-const chipOf = (material: string, R: SheeterRates): SheeterChip | undefined => {
+export const rollStockNamed = (material: string, R: SheeterRates): SheeterChip | undefined => {
   const name = material.trim().toLowerCase();
   return R.chips.find((c) => c.label.trim().toLowerCase() === name);
 };
 
 /** What Setup says today for the figures a sheeter quote copies. */
 const sheeterSetup = (material: string, R: SheeterRates) => {
-  const chip = chipOf(material, R);
+  const chip = rollStockNamed(material, R);
   return {
     costPerTon: chip && num(chip.ton),
     weightPerMSF: chip && num(chip.weight),

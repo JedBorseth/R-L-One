@@ -73,6 +73,17 @@ describe("a supplier's price by weight", () => {
       chipLabel: "ZZ chip",
       chipPrices: [49.5, 49.5, 49.5, 49.5, 49.5],
     });
+    // Pads off a roll price their own trim, so it isn't added to the supplier's price.
+    const pad = {
+      quoteType: "pad",
+      inputs: { rollStock: { cut: "die", weightPerMSF: 104 } },
+      results: null,
+    };
+    expect(quoteRoll(pad, 100)).toEqual({ lbPerMsf: 104, sheet: null, pricesTrim: true });
+    expect(withRollPrice(pad, "ZZ chip", 49.5, 110)).toEqual({
+      rollStock: { cut: "die", material: "ZZ chip", costPerTon: 900, weightPerMSF: 110 },
+    });
+    expect(withRollPrice({ quoteType: "pad", inputs: {} }, "ZZ chip", 49.5, 110)).toBeNull();
     const board = { quoteType: "partition", inputs: { material: "board" }, results: null };
     expect(quoteRoll(board, 100)).toBeNull();
     expect(withRollPrice(board, "ZZ chip", 49.5, 110)).toBeNull();

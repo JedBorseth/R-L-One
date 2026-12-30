@@ -50,5 +50,11 @@ export const latestFxRateAtom = RlOneClient.query("latestFxRate", undefined, {
   reactivityKeys: [quotingSetupKey],
 });
 
+/** Today's US$ buying and selling rates; read it through `useCadRates()` (`lib/cad-rates.ts`). */
+export const exchangeRatesAtom = RlOneClient.query("getExchangeRates", undefined, {
+  reactivityKeys: [quotingSetupKey],
+  timeToLive: "10 minutes",
+});
+
 /** Fetches the bank's rate now; returns the whole setup (it moves `fxUSDCAD` while `fxAuto`). */
 export const refreshFxRateMutation = RlOneClient.mutation("refreshFxRate");

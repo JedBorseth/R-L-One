@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { palletsOfLines, RateCardFreight } from "@/components/freight/rate-card-freight";
 import { ChargeTypeSelect } from "@/components/orders/charge-type-select";
+import { PriceInput } from "@/components/price-input";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -19,7 +20,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatMoney } from "@/lib/format";
+import { formatMoneyIn } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { salesOrdersKey, setOrderChargesAtom } from "@/rpc/orders";
 
 interface ChargeRow {
@@ -154,7 +156,7 @@ function ChargesForm({
             {invoiced.map((c) => (
               <li key={c.id} className="flex items-center gap-3 px-3 py-2">
                 <span className="min-w-0 flex-1 truncate">{c.description}</span>
-                <span className="tabular">{formatMoney(c.value)}</span>
+                <span className="tabular">{formatMoneyIn(c.value, order)}</span>
               </li>
             ))}
           </ul>
@@ -187,7 +189,9 @@ function ChargesForm({
               onChange={(e) => update(row.key, { description: e.target.value })}
               className="min-w-40 flex-1"
             />
-            <Input
+            <PriceInput
+              twin={cadTwin(order)}
+              decimals={2}
               aria-label={`Charge ${i + 1} value`}
               type="number"
               inputMode="decimal"

@@ -30,6 +30,7 @@ import {
 import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { PriceInput } from "@/components/price-input";
 import { PartNo } from "@/components/stock/part-no";
 import { MsfInput, StockSheetLineReview } from "@/components/stock/stock-board-review";
 import { useDieTypeOptions } from "@/components/tooling/die-types";
@@ -59,7 +60,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
+import { cadTwin } from "@/lib/price-twin";
 import { boardSheetOf, describePart, isSizeSearched, sizeSearch } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { productionKey } from "@/rpc/production";
@@ -545,6 +548,7 @@ function LineForm({
   );
   /** The price a stock sheet line takes when the supplier's breaks count the whole order. */
   const [orderPrice, setOrderPrice] = useState<number | null>(null);
+  const currency = useCadRates().buying(order);
   const onOrderPrice = useCallback((price: number | null) => setOrderPrice(price), []);
   const [acceptOlder, setAcceptOlder] = useState(false);
   /** A board line for a job whose item has mill scores: order with them, or plain. */
@@ -868,7 +872,8 @@ function LineForm({
             <FieldLabel htmlFor={ids.price}>
               {priceLabel} ({order.currencyCode})
             </FieldLabel>
-            <Input
+            <PriceInput
+              twin={cadTwin(currency)}
               id={ids.price}
               inputMode="decimal"
               autoComplete="off"

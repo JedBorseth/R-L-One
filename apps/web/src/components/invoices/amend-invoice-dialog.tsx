@@ -11,6 +11,7 @@ import { condensedTable } from "@/components/data-table/condensed";
 import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
 import { taxCodeLabel } from "@/components/invoices/tax-codes";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { PriceInput } from "@/components/price-input";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -33,7 +34,8 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
-import { formatMoney } from "@/lib/format";
+import { formatMoneyIn } from "@/lib/format";
+import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { amendIssuedInvoiceMutation, amendmentsKey } from "@/rpc/finance";
 import { invoiceKey, invoicesKey, invoiceTaxCodesAtom, priceUnitsAtom } from "@/rpc/invoices";
@@ -243,7 +245,7 @@ function AmendForm({
       toast.success(
         `${document === "invoice" ? "Invoice" : "Credit note"} ${invoice.invoiceNo} amended`,
         {
-          description: `Total ${formatMoney(exit.value.total)} ${exit.value.currencyCode}`,
+          description: `Total ${formatMoneyIn(exit.value.total, exit.value)}`,
         },
       );
       onDone();
@@ -316,7 +318,13 @@ function AmendForm({
               const locked = lockedOn(line);
               if (line.depositInvoiceNo !== null) {
                 return (
-                  <DepositRow key={line.id} line={line} columns={10} amount={line.goodsValue} />
+                  <DepositRow
+                    currency={invoice}
+                    key={line.id}
+                    line={line}
+                    columns={10}
+                    amount={line.goodsValue}
+                  />
                 );
               }
               return (
@@ -361,7 +369,9 @@ function AmendForm({
                     />
                   </td>
                   <td>
-                    <Input
+                    <PriceInput
+                      twin={cadTwin(invoice)}
+                      stacked
                       aria-label={`Price, line ${line.lineNo}`}
                       type="number"
                       inputMode="decimal"

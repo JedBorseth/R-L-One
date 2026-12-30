@@ -21,6 +21,9 @@ export const PostingTotal = Schema.Struct({
   net: Schema.Number,
   /** Null by account: a supplier invoice's tax is on the invoice, not on its lines. */
   tax: Schema.NullOr(Schema.Number),
+  /** Both in Canadian dollars, each document at its own rate; null when one of them has none. */
+  netCad: Schema.NullOr(Schema.Number),
+  taxCad: Schema.NullOr(Schema.Number),
 });
 export type PostingTotal = typeof PostingTotal.Type;
 
@@ -93,6 +96,9 @@ export const PostingTotals = Schema.Struct({
       net: Schema.Number,
       tax: Schema.Number,
       total: Schema.Number,
+      netCad: Schema.NullOr(Schema.Number),
+      taxCad: Schema.NullOr(Schema.Number),
+      totalCad: Schema.NullOr(Schema.Number),
     }),
   ),
   byDay: Schema.Array(PostingTotal),

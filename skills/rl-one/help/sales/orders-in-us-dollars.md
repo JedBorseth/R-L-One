@@ -34,7 +34,8 @@ rate, which is only for buying US$ board.
 - **To see both prices before ordering**, open the item: its price breaks show **Price (CAD)** and
   **Price (USD)** side by side, the USD one being what an order for that quantity gets today
   ([Item page](../estimating/item-page.md#price-breaks-for-a-us-dollar-customer)).
-- **Typed prices, charges and freight** on a USD order are US dollars.
+- **Typed prices, charges and freight** on a USD order are US dollars. Type the Canadian figure in
+  the **C$** box instead if that is what you have.
 - **What the item keeps in Canadian dollars** is turned into US dollars at the order's rate: its
   pallet price, the one-time charges of its quote that order entry fills in, and the minimum
   order value a line is held to. A line shows the converted pallet price before you save, and you
@@ -50,6 +51,28 @@ rate, which is only for buying US$ board.
 - **Changing the divisor** affects orders entered after the change only. **Changing the
   account's currency** affects new orders only; orders already entered keep theirs.
 - **The first order of an item** starts the customer's price list in US dollars.
+
+## US and Canadian dollars side by side
+
+Wherever RL One shows a US dollar price or total, the Canadian figure is beside it:
+"$1,234.50 USD ($1,703.61 CAD)". Wherever you type a US dollar price there are two linked boxes,
+**US$** and **C$**. Type in either one and the other fills in. Point at the second box to see the
+rate it uses.
+
+- **The rate** is the order's, invoice's, quote's or PO's own. Where there isn't one yet, a selling
+  price uses today's US$ selling divisor and a buying price today's buying rate (the Bank of
+  Canada's latest, else Setup's).
+- **One price is kept**: the one in the order's, supplier's or price list's currency. Quotes and
+  items keep Canadian prices, so for a US dollar customer they show the US dollar figure second:
+  "$1.380 ($1.000 USD)".
+- A C$ amount that doesn't convert to an even US$ one is rounded when you leave the box, so it can
+  move by a cent.
+- With no exchange rate on file, only the US dollar price shows.
+- While Setup has a standard **US$ price per pallet**
+  ([Quoting rates](../estimating/quoting-rates.md)), an item shows that beside its own pallet price,
+  as it is what a US$ order charges.
+- What you send out (invoices, acknowledgements, purchase orders) and CSV files stay in the
+  document's own currency.
 
 ## Invoices and credits
 

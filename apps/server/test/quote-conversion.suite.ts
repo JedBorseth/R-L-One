@@ -1726,6 +1726,58 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "a pad cut from a roll takes its roll grade and the rolls to buy, sheeted or die cut",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const rollStock = yield* RpcTest.makeClient(RollStockRpcs);
+          const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+          const code = `${zz("G")} 40PT CHIP`;
+          yield* rollStock.upsertRollGrade({
+            code,
+            lbPerMsf: 110,
+            supplierCode: (yield* fixtures.supplier()) as never,
+            widths: [{ widthIn: 48, minRolls: 1, rollLbs: 2000 }],
+          });
+          const stock = { material: code, costPerTon: 1000, weightPerMSF: 110, rollW: 48 };
+          // 12 × 11: 4 across a 48 in roll; the die takes 4 out of a sheet of it.
+          for (const [cut, up, sheets] of [
+            ["sheeted", 1, 1000],
+            ["die", 4, 250],
+          ] as const) {
+            const { quote } = yield* quoteFor("pad", (d) => ({
+              ...(d as object),
+              L: 11,
+              W: 12,
+              columns: { mode: "qty", values: [1000] },
+              rollStock: { ...stock, cut, numberOut: 4 },
+            }));
+            const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+            expect(preview.rollGrade).toMatchObject({ quoted: code, code });
+            const result = yield* quotes.convertQuote({
+              quoteNo: quote.quoteNo,
+              order: { breakSeq: 1 },
+            });
+            const spec = yield* specs.getSpec({ specNo: result.specNo });
+            expect(spec.supplierMaterialId).not.toBeNull();
+            expect(spec.numberOutDeckle * spec.numberOutChop).toBe(up);
+            const [job] = yield* sql<{ woNo: number }>`
+              SELECT w.wo_no AS "woNo" FROM works_orders w
+              JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+              WHERE l.order_no = ${result.salesOrderNo}
+            `;
+            const rolls = yield* rollStock.jobRolls({ woNo: job!.woNo });
+            expect([rolls.grade, rolls.sheets]).toEqual([code, sheets]);
+            const needs = yield* purchasing.rollNeeds({ quoteNo: quote.quoteNo });
+            expect(needs.rolls.map((r) => [r.grade, r.rollWidthIn])).toEqual([[code, 48]]);
+          }
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "a custom quote with two board lines becomes a kit of an item per line",
       () =>
         Effect.gen(function* () {

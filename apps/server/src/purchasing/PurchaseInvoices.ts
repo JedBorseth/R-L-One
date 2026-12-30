@@ -199,7 +199,7 @@ const PostingRow = Schema.Struct({
   name: Schema.String,
   date: Schema.String,
   currencyCode: Schema.String,
-  hasRate: Schema.Boolean,
+  rate: Schema.NullOr(Schema.Number),
   account: Schema.String,
   net: Schema.Number,
   lineName: Schema.String,
@@ -387,7 +387,8 @@ export class PurchaseInvoices extends Context.Service<
                  -- With no rate its worth in C$ is not known: never one for one.
                  round(worth.value * CASE WHEN po.currency_code = ${HOME_CURRENCY} THEN 1
                                            ELSE po.exchange_rate END, 2)::float8 AS "homeValue",
-                 po.currency_code AS "currencyCode", ${startingNominal} AS nominal
+                 po.currency_code AS "currencyCode",
+                 po.exchange_rate::float8 AS "exchangeRate", ${startingNominal} AS nominal
           FROM (${receiptRows(input.asOf, where)}) x
           JOIN purchase_order_lines l ON l.id = x.po_line_id
           JOIN purchase_orders po ON po.po_no = l.po_no
@@ -476,7 +477,10 @@ export class PurchaseInvoices extends Context.Service<
         SELECT pi.id, pi.type, pi.supplier_code AS "supplierCode", s.name AS "supplierName",
                pi.invoice_no AS "invoiceNo", pi.internal_ref AS "internalRef",
                pi.invoice_date::text AS "invoiceDate", pi.due_date::text AS "dueDate",
-               pi.currency_code AS "currencyCode", pi.notes, pi.status,
+               pi.currency_code AS "currencyCode",
+               CASE WHEN pi.currency_code <> ${HOME_CURRENCY}
+                    THEN supplier_invoice_rate(pi.id) END::float8 AS "exchangeRate",
+               pi.notes, pi.status,
                pi.posted_at AS "postedAt",
                (SELECT u.name FROM auth_user u WHERE u.id = pi.posted_by) AS "postedByName",
                pi.posting_ref AS "postingRef", pi.unposted_at AS "unpostedAt",
@@ -556,17 +560,23 @@ export class PurchaseInvoices extends Context.Service<
         const [row] = yield* sql`
           SELECT coalesce((
                    SELECT json_agg(json_build_object('currencyCode', t.currency_code,
-                                                     'count', t.count, 'total', t.total)
+                                                     'count', t.count, 'total', t.total,
+                                                     'homeTotal', t.home_total)
                                    ORDER BY t.currency_code)
-                   FROM (SELECT pi.currency_code, count(*)::int AS count,
-                                sum((SELECT coalesce(sum(il.value), 0)
-                                     FROM purchase_invoice_lines il
-                                     WHERE il.invoice_id = pi.id)
-                                    + (SELECT coalesce(sum(tx.tax_value), 0)
-                                       FROM purchase_invoice_taxes tx
-                                       WHERE tx.invoice_id = pi.id))::float8 AS total
-                         FROM purchase_invoices pi WHERE ${matching(input)}
-                         GROUP BY pi.currency_code) t
+                   FROM (SELECT i.currency_code, count(*)::int AS count,
+                                sum(i.payable)::float8 AS total,
+                                CASE WHEN bool_and(i.rate IS NOT NULL)
+                                     THEN sum(round(i.payable * i.rate, 2)) END::float8
+                                  AS home_total
+                         FROM (SELECT pi.currency_code, supplier_invoice_rate(pi.id) AS rate,
+                                      (SELECT coalesce(sum(il.value), 0)
+                                       FROM purchase_invoice_lines il
+                                       WHERE il.invoice_id = pi.id)
+                                      + (SELECT coalesce(sum(tx.tax_value), 0)
+                                         FROM purchase_invoice_taxes tx
+                                         WHERE tx.invoice_id = pi.id) AS payable
+                               FROM purchase_invoices pi WHERE ${matching(input)}) i
+                         GROUP BY i.currency_code) t
                  ), '[]'::json) AS totals,
                  ${
                    dueBy === undefined
@@ -1383,6 +1393,7 @@ export class PurchaseInvoices extends Context.Service<
           SELECT c.id, c.po_no AS "poNo", po.supplier_code AS "supplierCode",
                  s.name AS "supplierName", c.description, c.value::float8 AS value, c.nominal,
                  po.currency_code AS "currencyCode",
+                 po.exchange_rate::float8 AS "exchangeRate",
                  round(c.value * CASE WHEN po.currency_code = ${HOME_CURRENCY} THEN 1
                                            ELSE po.exchange_rate END, 2)::float8 AS "homeValue",
                  r.received
@@ -1480,7 +1491,7 @@ export class PurchaseInvoices extends Context.Service<
         const rows = yield* sql`
           SELECT pi.id, pi.invoice_no AS "documentNo", pi.type = 'credit_note' AS "isCredit",
                  s.name, pi.invoice_date::text AS date, pi.currency_code AS "currencyCode",
-                 supplier_invoice_rate(pi.id) IS NOT NULL AS "hasRate", il.nominal AS account,
+                 supplier_invoice_rate(pi.id)::float8 AS rate, il.nominal AS account,
                  il.value::float8 AS net,
                  coalesce('GRN ' || gl.grn_no, nullif(il.description, ''), '') AS "lineName"
           FROM purchase_invoices pi

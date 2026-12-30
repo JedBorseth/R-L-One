@@ -150,6 +150,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   - A die cut quote saved before keeps its sheet and price until you change it; **Add 1" trim**
     adds the trim. One with a sheet set by hand has **Work it out from the die**. A Custom quote
     with a typed sheet has **Work them out from the die**, and **Type them instead** goes back.
+- **Made from** (pads): **Board**, or **Roll stock** for pads cut off a roll, sheeted or die cut
+  ([how](quote-a-pad-from-a-roll.md)).
 - **Cut from** (pads, die cut and corrugated partitions): **Custom sheet** (a sheet ordered to
   fit: pads take no trim, a die cut its own; on pads and die cut it adds the custom sheet one-time charge from
   Quoting rates), **Stock sheet** (the layout and its trim on a stock size), or **By hand** (pads:
@@ -173,7 +175,7 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   **no rate yet** can be picked, but its step adds nothing to the price: the row and the warnings
   say so, and where to enter its rate ([Quoting rates](quoting-rates.md)). When the quote is won
   each step goes on the item's route on that machine.
-- **Ink colours** (custom, partition and sheeter quotes): pick how many colours in **Printed** and name each. They print on the
+- **Ink colours** (custom, partition and sheeter quotes, and pads on roll stock): pick how many colours in **Printed** and name each. They print on the
   customer's copy and go on the item, but add nothing to the price. On a custom quote, cost the
   printing as an operation, the ink as an extra and the plates as tooling; on a partition or
   sheeter quote, add the printing under **Extras** and the plates under **Tooling**.
@@ -239,7 +241,7 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   has one. **Your $/MSF** prices the board
   yourself when no book can. The supplier's name in the price line under the board opens its
   [price book](board-price-books.md) in a new tab, at the grade that priced it (needs
-  `costs.view`); so do the names under Board prices. Chipboard partitions and sheeter quotes link to
+  `costs.view`); so do the names under Board prices. Chipboard partitions, sheeter quotes and pads on roll stock link to
   Quoting rates and Roll grades instead. Pads, die cut and custom quotes also have **Hex**, after the flutes
   ([how](quote-hex-board.md)).
   - **Upgrades** lists every upgrade the price books offer for the board, with its price. The
@@ -387,8 +389,8 @@ On the right, always in view. One row per quantity:
   [Exchange rates](#exchange-rates)). Need `prices.view`.
 - **No board price** under a quantity: no price book prices the board there, so its cost leaves the
   board out. It can't be sent, marked won or converted until you type **Your $/MSF** (or pick a
-  board a book sells). A chipboard partition with no chipboard price, and a sheeter quote with no
-  cost per ton or weight, are the same: type the price.
+  board a book sells). A chipboard partition with no chipboard price, and a sheeter quote or a pad on
+  roll stock with no cost per ton or weight, are the same: type the price.
 
 Below them: warnings; **Items of this size exist** when any customer has an item with the same
 length, width and depth, this customer's first (open one, or **See same size items** for them all:
@@ -480,5 +482,6 @@ kept their rates follows the quoting settings until you type one.
 - [Quote a new box](quote-a-new-box.md)
 - [Use a board that isn't listed](use-a-board-that-isnt-listed.md)
 - [Quote hex from stock](quote-hex-board.md)
+- [Quote a pad from a roll](quote-a-pad-from-a-roll.md)
 - [Quotes list](quotes-list.md)
 - [Quoting rates and settings](quoting-rates.md)

@@ -34,8 +34,9 @@ import { LoadingRows } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { type RateFor, useCadRates } from "@/lib/cad-rates";
 import { downloadCsv, toCsv } from "@/lib/csv";
-import { date, label, money, price, qty, rowsSoFar } from "@/lib/format";
+import { date, formatMoneyIn, label, money, price, qty, rowsSoFar } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -181,7 +182,10 @@ const priceBasisText = (l: PurchaseOrderBookLine) =>
       ? "/ ton"
       : `/ ${l.unitCode || "unit"}`;
 
-const costColumns = (canEdit: boolean): ReadonlyArray<Column<PurchaseOrderBookLine>> => [
+const costColumns = (
+  canEdit: boolean,
+  buying: RateFor,
+): ReadonlyArray<Column<PurchaseOrderBookLine>> => [
   {
     // OrderlineBOX's PO lines by supplier (`PCKe007`) list each line's price and unit. The
     // price is before the line's discount; Value beside it is after.
@@ -191,7 +195,8 @@ const costColumns = (canEdit: boolean): ReadonlyArray<Column<PurchaseOrderBookLi
         "—"
       ) : (
         <span className="whitespace-nowrap">
-          {price(l.price)} <span className="text-muted-foreground">{priceBasisText(l)}</span>
+          {formatMoneyIn(l.price, buying(l), price)}{" "}
+          <span className="text-muted-foreground">{priceBasisText(l)}</span>
           {l.discountPct > 0 && (
             <span className="text-muted-foreground"> less {qty(l.discountPct)}%</span>
           )}
@@ -203,7 +208,7 @@ const costColumns = (canEdit: boolean): ReadonlyArray<Column<PurchaseOrderBookLi
   {
     header: "Value",
     priority: 1,
-    cell: (l) => money(l.value),
+    cell: (l) => formatMoneyIn(l.value, buying(l), money),
     numeric: true,
     sort: (l) => l.value,
   },
@@ -216,14 +221,14 @@ const costColumns = (canEdit: boolean): ReadonlyArray<Column<PurchaseOrderBookLi
   {
     header: "Received value",
     priority: 3,
-    cell: (l) => money(l.receivedValue),
+    cell: (l) => formatMoneyIn(l.receivedValue, buying(l), money),
     numeric: true,
     sort: (l) => l.receivedValue,
   },
   {
     header: "Invoiced value",
     priority: 3,
-    cell: (l) => money(l.invoicedValue),
+    cell: (l) => formatMoneyIn(l.invoicedValue, buying(l), money),
     numeric: true,
     sort: (l) => l.invoicedValue,
   },
@@ -266,9 +271,10 @@ const invoiceColumns = (showCosts: boolean): ReadonlyArray<Column<PurchaseOrderB
 const columnsFor = (
   showCosts: boolean,
   canEdit: boolean,
+  buying: RateFor,
 ): ReadonlyArray<Column<PurchaseOrderBookLine>> => [
   ...baseColumns,
-  ...(showCosts ? costColumns(canEdit) : []),
+  ...(showCosts ? costColumns(canEdit, buying) : []),
   ...invoiceColumns(showCosts),
   { header: "Ack", cell: (l) => <AcknowledgedToggle line={l} canEdit={canEdit} /> },
   statusColumn,
@@ -472,6 +478,7 @@ function OrderBookLines({
   readonly showCosts: boolean;
   readonly canEdit: boolean;
 }) {
+  const { buying } = useCadRates();
   const job = Number(search.job);
   const payload: PagedPayload<"pagePurchaseOrderLines"> = {
     ...(search.supplier ? { supplierCode: search.supplier } : {}),
@@ -530,7 +537,7 @@ function OrderBookLines({
         <MoreRowsToCome value={list.hasMore}>
           <DataTable
             rows={rows}
-            columns={columnsFor(showCosts, canEdit)}
+            columns={columnsFor(showCosts, canEdit, buying)}
             rowKey={(l) => l.id}
             empty="No purchase order lines match."
           />

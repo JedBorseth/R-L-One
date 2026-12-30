@@ -125,8 +125,14 @@ const boardsOf = (type: QuoteTypeId, inputs: BaseInputs): ReadonlyArray<QuoteBoa
         readonly material?: string;
         readonly msfOverride?: number | null;
         readonly boardSupplied?: true;
+        readonly rollStock?: object;
       };
-      if (!I.board || I.boardSupplied || (type === "partition" && I.material !== "board"))
+      if (
+        !I.board ||
+        I.boardSupplied ||
+        I.rollStock ||
+        (type === "partition" && I.material !== "board")
+      )
         return [];
       return [
         {
@@ -142,6 +148,12 @@ const boardsOf = (type: QuoteTypeId, inputs: BaseInputs): ReadonlyArray<QuoteBoa
     }
   }
 };
+
+/** Quotes whose stock is cut from a roll: a won one lists the rolls to buy (`rollNeeds`). */
+export const cutsFromRoll = (type: QuoteTypeId, inputs: BaseInputs): boolean =>
+  type === "partition" ||
+  type === "sheeter" ||
+  (type === "pad" && (inputs as { readonly rollStock?: object }).rollStock !== undefined);
 
 /** The boards a quote prices from the books; none for chipboard, roll stock, hex and labour. */
 export const quoteBoards = (type: QuoteTypeId, inputs: BaseInputs): ReadonlyArray<QuoteBoard> =>

@@ -136,7 +136,9 @@ function FreightPanel({
             onClose();
           }}
         >
-          {amount === null ? "Add freight" : `Add ${formatMoneyIn(amount, currencyCode)} freight`}
+          {amount === null
+            ? "Add freight"
+            : `Add ${formatMoneyIn(amount, { currencyCode, exchangeRate })} freight`}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onClose}>
           Cancel

@@ -30,7 +30,8 @@ Admin).
    addresses). **Order date** starts on today: change it when the order was placed on another
    day. It can't be changed once the PO is raised.
 4. For a supplier in another currency: optionally an **Exchange rate** (CAD per the supplier's
-   currency, like 1.36); lines then also show their value in CAD. For a US$ supplier it starts
+   currency, like 1.36). Every price on the PO then shows in CAD beside it, and a price has two
+   linked boxes: type in either one ([both currencies](../sales/orders-in-us-dollars.md#us-and-canadian-dollars-side-by-side)). For a US$ supplier it starts
    filled in with the Bank of Canada's latest daily rate, with "Bank of Canada, *date*" under
    it; change it or clear it if you bought at another rate. Other currencies start blank (the
    bank rate RL One fetches is US dollars only). Goods are never received on a foreign PO

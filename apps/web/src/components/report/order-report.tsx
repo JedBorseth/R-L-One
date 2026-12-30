@@ -395,7 +395,7 @@ export const poColumns = {
     header: "Value",
     priority: 2,
     value: (l) => l.value,
-    cell: (l) => formatMoneyIn(l.value, l.currencyCode),
+    cell: (l) => formatMoneyIn(l.value, l),
     numeric: true,
     format: moneyFormat,
     total: homeTotal((l) => l.value),
@@ -408,7 +408,7 @@ export const poColumns = {
       const value = outstandingValue(l);
       return value === null ? null : Math.round(value * 100) / 100;
     },
-    cell: (l) => formatMoneyIn(outstandingValue(l), l.currencyCode),
+    cell: (l) => formatMoneyIn(outstandingValue(l), l),
     numeric: true,
     format: moneyFormat,
     total: homeTotal(outstandingValue),
@@ -417,7 +417,7 @@ export const poColumns = {
     header: "Received value",
     priority: 3,
     value: (l) => l.receivedValue,
-    cell: (l) => formatMoneyIn(l.receivedValue, l.currencyCode),
+    cell: (l) => formatMoneyIn(l.receivedValue, l),
     numeric: true,
     format: moneyFormat,
     total: homeTotal((l) => l.receivedValue),

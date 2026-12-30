@@ -44,7 +44,7 @@ export function LastOrderNote({
         <p>
           <span className="text-foreground">Last ordered {formatDate(o.orderDate)}</span> on order{" "}
           {order}: {formatInteger(o.quantity)}
-          {o.price !== null && <> at {unitPrice(o.price, unit)}</>}
+          {o.price !== null && <> at {unitPrice(o.price, unit, o)}</>}
         </p>
         {o.price !== null &&
           (o.increasesSince.length === 0 ? (
@@ -62,7 +62,7 @@ export function LastOrderNote({
                 <>
                   {" "}
                   · <span className="text-foreground">{increasePctText(o.increasePct)}</span> in all
-                  → <span className="text-foreground">{unitPrice(raised, unit)}</span>
+                  → <span className="text-foreground">{unitPrice(raised, unit, o)}</span>
                   {onUsePrice && priceUnitCode === unit && (
                     <>
                       {" "}
@@ -71,7 +71,7 @@ export function LastOrderNote({
                         onClick={() => onUsePrice(raised)}
                         className="text-brand underline-offset-4 hover:underline"
                       >
-                        Use {unitPrice(raised, unit)}
+                        Use {unitPrice(raised, unit, o)}
                       </button>
                     </>
                   )}

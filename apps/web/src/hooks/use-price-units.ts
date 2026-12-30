@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ReferenceCode } from "@rl-one/domain";
+import type { PriceCurrency, ReferenceCode } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMemo } from "react";
-import { formatInteger, linePrice } from "@/lib/format";
+import { formatInteger, formatMoneyIn, linePrice } from "@/lib/format";
 import { priceUnitsAtom } from "@/rpc/invoices";
 
 /** The units every install has, for the moment before the list has loaded. */
@@ -18,8 +18,11 @@ export interface PriceUnits {
   readonly isLot: (code: string) => boolean;
   /** "ea", "/ 1,000", "lot". */
   readonly label: (code: string) => string;
-  /** "$1.500 ea", "$1,500.00 / 1,000", "$800.00 lot". */
-  readonly unitPrice: (value: number, code: string) => string;
+  /**
+   * "$1.500 ea", "$1,500.00 / 1,000", "$800.00 lot"; for a price in another `currency`, with what
+   * it is in Canadian dollars: "$1.500 USD ($2.070 CAD) ea".
+   */
+  readonly unitPrice: (value: number, code: string, currency: PriceCurrency) => string;
 }
 
 export const priceUnitsFrom = (units: ReadonlyArray<ReferenceCode>): PriceUnits => {
@@ -36,7 +39,8 @@ export const priceUnitsFrom = (units: ReadonlyArray<ReferenceCode>): PriceUnits 
     perValue,
     isLot: (code) => perValue(code) === 0,
     label,
-    unitPrice: (value, code) => `$${linePrice(value, perValue(code))} ${label(code)}`,
+    unitPrice: (value, code, currency) =>
+      `${formatMoneyIn(value, currency, (v) => `$${linePrice(v, perValue(code))}`)} ${label(code)}`,
   };
 };
 

@@ -74,6 +74,8 @@ import {
   formatInteger,
   formatMoney,
   formatMoneyCompact,
+  formatMoneyIn,
+  inCad,
 } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { specOrderLinesQuery, specQuery, specSummaryQuery } from "@/rpc/specs";
@@ -387,7 +389,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               )
             }
           >
-            <SpecCharges charges={spec.charges} />
+            <SpecCharges charges={spec.charges} customerCode={spec.customerCode} />
             {canEditCharges && (
               <SpecChargesDialog
                 spec={spec}
@@ -521,7 +523,7 @@ const historyColumns = lineHelper.columns([
   }),
   lineHelper.accessor("lineValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
-    cell: (info) => formatMoney(info.getValue()),
+    cell: (info) => formatMoneyIn(info.getValue(), info.row.original),
     meta: { label: "Value", align: "right" },
   }),
   lineHelper.accessor("price", {
@@ -560,7 +562,7 @@ const lineCost = (l: SalesOrderLine) =>
 /** A line's selling price, in the unit it was priced in. */
 function LinePrice({ line }: { readonly line: SalesOrderLine }) {
   const { unitPrice } = usePriceUnits();
-  return <>{line.price === null ? "—" : unitPrice(line.price, line.priceUnitCode)}</>;
+  return <>{line.price === null ? "—" : unitPrice(line.price, line.priceUnitCode, line)}</>;
 }
 
 /** Needs `orders.view`; values and prices show with `prices.view`, costs with `costs.view`. */
@@ -598,7 +600,7 @@ function OrderHistory({
     },
   });
   const live = rows?.filter((l) => l.status !== "cancelled");
-  const total = live?.reduce((s, l) => s + (l.lineValue ?? 0), 0);
+  const total = live?.reduce((s, l) => s + inCad(l.lineValue, l), 0);
   const totalCost = live?.reduce((s, l) => s + (lineCost(l) ?? 0), 0);
 
   return (

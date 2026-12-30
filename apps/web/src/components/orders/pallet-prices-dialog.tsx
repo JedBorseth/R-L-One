@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,11 +14,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { formatExchangeRate, formatMoneyIn, moneyUnit } from "@/lib/format";
 import { countPallets, readPalletPrice } from "@/lib/pallet-charge";
+import { cadTwin } from "@/lib/price-twin";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey, updateOrderLineAtom } from "@/rpc/orders";
 
@@ -47,7 +48,7 @@ export function OrderPalletPricesDialog({
           <DialogDescription>
             For this order only: the item keeps its own price.
             {rate !== null &&
-              ` Type it in ${order.currencyCode}; the order is at ${rate}, and nothing typed here is converted.`}
+              ` Type it in ${order.currencyCode} or CAD: each fills in the other at the order's ${rate}.`}
           </DialogDescription>
         </DialogHeader>
         {open && <PalletPricesForm order={order} onDone={() => onOpenChange(false)} />}
@@ -114,7 +115,9 @@ function PalletPricesForm({
                 Line {line.lineNo}, price per pallet ({moneyUnit(order.currencyCode)})
               </Label>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <Input
+                <PriceInput
+                  twin={cadTwin(order)}
+                  decimals={2}
                   id={`${id}-${line.id}`}
                   inputMode="decimal"
                   autoComplete="off"
@@ -128,8 +131,7 @@ function PalletPricesForm({
                   {estimate !== null && estimate.pallets !== null && (
                     <>
                       {" "}
-                      About {countPallets(estimate.pallets)},{" "}
-                      {formatMoneyIn(estimate.total, order.currencyCode)}
+                      About {countPallets(estimate.pallets)}, {formatMoneyIn(estimate.total, order)}
                     </>
                   )}
                 </span>

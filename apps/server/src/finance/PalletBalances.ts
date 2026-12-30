@@ -113,7 +113,7 @@ export class PalletBalances extends Context.Service<
         sql`
           WITH credited AS (${sql.literal(PALLETS_CREDITED)}),
           billed AS (
-            SELECT i.customer_code, i.invoice_no, i.invoice_date, i.currency_code, l.id,
+            SELECT i.customer_code, i.invoice_no, i.invoice_date, i.currency_code, i.exchange_rate, l.id,
                    l.goods_value / l.quantity AS price,
                    l.quantity - coalesce(cr.qty, 0) AS qty,
                    l.goods_value - coalesce(cr.goods, 0) AS goods
@@ -143,7 +143,7 @@ export class PalletBalances extends Context.Service<
             WHERE pc.despatch_no IS NULL AND col.customer_code IN ${sql.in(customers)}
           )
           SELECT w.despatch_no AS "despatchNo", p.invoice_no AS "invoiceNo",
-                 p.currency_code AS "currencyCode", d.qty::float8 AS quantity,
+                 p.currency_code AS "currencyCode", p.exchange_rate::float8 AS "exchangeRate", d.qty::float8 AS quantity,
                  round(p.price, 2)::float8 AS price,
                  least(round(p.price * d.qty, 2), p.goods)::float8 AS value
           FROM waiting w JOIN pool p ON p.customer_code = w.customer_code

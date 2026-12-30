@@ -27,6 +27,7 @@ export class VoidInvoices extends Context.Service<
           SELECT i.invoice_no AS "invoiceNo", i.type, i.invoice_date::text AS "invoiceDate",
                  i.customer_code AS "customerCode", c.name AS "customerName",
                  i.total::float8 AS total, i.currency_code AS "currencyCode",
+                 i.exchange_rate::float8 AS "exchangeRate",
                  i.despatch_no AS "despatchNo", i.issued_at IS NOT NULL AS issued,
                  i.void_reason AS reason, i.voided_at AS "voidedAt",
                  coalesce(nullif(u.name, ''), u.email) AS "voidedBy"

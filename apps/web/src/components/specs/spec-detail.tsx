@@ -16,8 +16,9 @@ import type { ReactNode } from "react";
 import { Code } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
-import { palletPriceText } from "@/lib/pallet-charge";
+import { useCustomerCurrency, useStandardUsdPallet } from "@/lib/customer-currency";
+import { formatCadIn, formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { itemPalletPriceText } from "@/lib/pallet-charge";
 import { scoresInches, scoresMm } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { BreakPrice, ForeignQtyBreaks } from "./break-price";
@@ -273,7 +274,7 @@ export function SpecFacts({
           {spec.palletPrice === null ? (
             <None>No pallet charge</None>
           ) : (
-            palletPriceText(spec.palletPrice)
+            <PalletPriceText spec={spec} />
           )}
           {onEditPalletPrice && (
             <button
@@ -374,6 +375,15 @@ function None({ children = "—" }: { readonly children?: ReactNode }) {
   return <span className="text-muted-foreground/60">{children}</span>;
 }
 
+function PalletPriceText({ spec }: { readonly spec: SpecDetail }) {
+  const currency = useCustomerCurrency(spec.customerCode);
+  const standard = useStandardUsdPallet(currency);
+  // While a standard US$ price is set, a US$ order charges that, not this one converted.
+  return standard !== null && spec.palletPrice
+    ? `${formatMoney(spec.palletPrice)} (standard ${formatMoney(standard)} USD) a pallet`
+    : itemPalletPriceText(spec.palletPrice, currency);
+}
+
 /**
  * Quantity-break price list. Cost shows only with `costs.view`, the markup with that or
  * `margins.view`, the price only with `prices.view` (the server sends them null otherwise).
@@ -423,7 +433,7 @@ export function QtyBreaks({ spec }: { readonly spec: SpecDetail }) {
               )}
               {showPrices && (
                 <td className="text-muted-foreground h-9 px-3 text-right">
-                  {b.minOrderValue !== null ? formatMoney(b.minOrderValue) : "—"}
+                  {formatMoney(b.minOrderValue)}
                 </td>
               )}
             </tr>
@@ -522,7 +532,14 @@ export function VersionList({
   );
 }
 
-export function SpecCharges({ charges }: { readonly charges: ReadonlyArray<SpecCharge> }) {
+export function SpecCharges({
+  charges,
+  customerCode,
+}: {
+  readonly charges: ReadonlyArray<SpecCharge>;
+  readonly customerCode: string | null;
+}) {
+  const currency = useCustomerCurrency(customerCode);
   if (charges.length === 0) return <SectionEmpty>No additional charges.</SectionEmpty>;
   return (
     <ul className="divide-border/70 -my-1.5 divide-y">
@@ -533,7 +550,7 @@ export function SpecCharges({ charges }: { readonly charges: ReadonlyArray<SpecC
             {/* Null for users without `prices.view`. */}
             {c.price !== null && (
               <span className="font-medium tabular">
-                {formatMoney(c.price)}{" "}
+                {formatCadIn(c.price, currency)}{" "}
                 <span className="text-muted-foreground text-xs font-normal">
                   {c.unitCode === "LOT" ? "per order" : c.unitCode === "EAC" ? "each" : c.unitCode}
                 </span>
@@ -543,7 +560,7 @@ export function SpecCharges({ charges }: { readonly charges: ReadonlyArray<SpecC
           {c.amounts.length > 0 && (
             <div className="text-muted-foreground mt-0.5 text-xs tabular">
               {c.amounts
-                .map((a) => `${formatInteger(a.quantity)}+ ${formatMoney(a.amount)}`)
+                .map((a) => `${formatInteger(a.quantity)}+ ${formatCadIn(a.amount, currency)}`)
                 .join(" · ")}
             </div>
           )}

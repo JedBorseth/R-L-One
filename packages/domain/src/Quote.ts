@@ -690,6 +690,20 @@ export class QuotingMachine extends Schema.Class<QuotingMachine>("QuotingMachine
 }) {}
 
 /**
+ * Canadian dollars per US dollar today, to show and type a US dollar price as Canadian where no
+ * order, invoice, quote or PO holds a rate of its own. Null when there is none, or for staff who
+ * can't see the figures it converts.
+ */
+export class ExchangeRates extends Schema.Class<ExchangeRates>("ExchangeRates")({
+  /** What RL buys at: the Bank of Canada's rate if under a week old, else Setup's buying rate. */
+  buying: Schema.NullOr(Positive),
+  /** What RL sells at: Setup's US$ selling divisor. */
+  selling: Schema.NullOr(Positive),
+  /** The standard US$ price per pallet, which a US$ order charges; null converts the item's. */
+  usdPalletPrice: PalletPrice,
+}) {}
+
+/**
  * Settings and every saved rate table (raw, merged over engine defaults by the engine). Staff
  * with neither `costs.view` nor the workings (`seesQuoteWorkings`) get no rate tables or
  * books, and the engine's defaults for the costing settings (benefits, overhead, buying
@@ -2190,6 +2204,8 @@ export class IncreaseOrderLine extends Schema.Class<IncreaseOrderLine>("Increase
   /** What has not shipped: what the new price is for. */
   leftToShip: Schema.Number,
   currencyCode: Schema.String,
+  /** The order's rate to Canadian dollars; null in Canadian dollars. */
+  exchangeRate: Schema.NullOr(Schema.Number),
   priceUnitCode: Schema.String,
   /** Per the line's price unit, in the order's currency. */
   price: Schema.Number,
@@ -2282,6 +2298,10 @@ export class QuoteRpcs extends RpcGroup.make(
   /** The latest saved Bank of Canada USD/CAD rate (null before the first fetch). */
   Rpc.make("latestFxRate", {
     success: Schema.NullOr(FxRate),
+  }),
+  /** Today's buying and selling rates, for the Canadian figure beside a US dollar one. */
+  Rpc.make("getExchangeRates", {
+    success: ExchangeRates,
   }),
   /**
    * Fetches the Bank of Canada's latest USD/CAD rate now, saves it, and sets the buying FX

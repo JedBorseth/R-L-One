@@ -1,4 +1,4 @@
-import type { OtherLinePrice } from "@rl-one/domain";
+import type { OtherLinePrice, PriceCurrency } from "@rl-one/domain";
 import { useId } from "react";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -19,10 +19,13 @@ export const repricedText = (lines: ReadonlyArray<OtherLinePrice>) =>
  */
 export function OtherLines({
   lines,
+  currency,
   reprice,
   onReprice,
 }: {
   readonly lines: ReadonlyArray<OtherLinePrice>;
+  /** The order's, at its rate. */
+  readonly currency: PriceCurrency;
   readonly reprice: boolean;
   readonly onReprice: (reprice: boolean) => void;
 }) {
@@ -43,7 +46,8 @@ export function OtherLines({
             Line {l.lineNo} · {formatInteger(l.quantity)}
             {l.price !== null && l.newPrice !== null && (
               <>
-                : {unitPrice(l.price, l.priceUnitCode)} → {unitPrice(l.newPrice, l.priceUnitCode)}
+                : {unitPrice(l.price, l.priceUnitCode, currency)} →{" "}
+                {unitPrice(l.newPrice, l.priceUnitCode, currency)}
               </>
             )}
           </li>

@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import { Code, IsoDate, PositiveInt } from "./Common.ts";
 import { IncreaseSince } from "./LastOrder.ts";
 
-/** The currency a quoted price was in; a USD price is shown as USD, never converted. */
+/** The currency a quoted price was in; screens show what a USD price is in CAD beside it. */
 const PriceCurrency = Schema.Literals(["CAD", "USD"]);
 
 /**

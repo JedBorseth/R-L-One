@@ -21,7 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { describeExit } from "@/lib/errors";
-import { formatInteger, formatMoneyIn } from "@/lib/format";
+import { formatInteger, formatMoneyIn, formatTotals } from "@/lib/format";
 import { purchasingKey } from "@/rpc/purchasing";
 import {
   exportPurchaseInvoiceLinesLookup,
@@ -30,15 +30,9 @@ import {
 
 const count = (n: number) => `${formatInteger(n)} supplier ${n === 1 ? "invoice" : "invoices"}`;
 
-/** What invoices come to, one figure for each currency: two currencies never add up. */
-const batchValue = (rows: ReadonlyArray<PurchaseInvoiceSummary>) => {
-  const totals = new Map<string, number>();
-  for (const r of rows) totals.set(r.currencyCode, (totals.get(r.currencyCode) ?? 0) + r.total);
-  return [...totals]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([code, total]) => formatMoneyIn(total, code))
-    .join(" + ");
-};
+/** What invoices come to, one figure for each currency. */
+const batchValue = (rows: ReadonlyArray<PurchaseInvoiceSummary>) =>
+  formatTotals(rows.map((r) => ({ ...r, value: r.total })));
 
 /** A floating bar for the ticked supplier invoices, as Sales invoices has: marks them posted. */
 export function SupplierInvoiceBatchBar({
@@ -162,7 +156,7 @@ function PostBatchForm({
           <div key={r.id} className="flex items-center gap-3 px-3 py-2">
             <span className="font-medium">{r.invoiceNo}</span>
             <span className="text-muted-foreground min-w-0 flex-1 truncate">{r.supplierName}</span>
-            <span className="tabular">{formatMoneyIn(r.total, r.currencyCode)}</span>
+            <span className="tabular">{formatMoneyIn(r.total, r)}</span>
           </div>
         ))}
         {rows.length > shown.length && (

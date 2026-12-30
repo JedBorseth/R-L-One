@@ -33,6 +33,7 @@ import {
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { despatchHistoryPaging } from "@/rpc/despatch";
 import { type BolsViewProps, CustomerFilter, positive } from "./bols-search";
+import { invoiceIn } from "./model";
 
 const columns: ReadonlyArray<Column<DespatchSummary>> = [
   {
@@ -107,7 +108,7 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
     header: "Invoice total",
     priority: 2,
     sort: (d) => d.invoiceTotal,
-    cell: (d) => formatMoneyIn(d.invoiceTotal, d.invoiceCurrencyCode),
+    cell: (d) => formatMoneyIn(d.invoiceTotal, invoiceIn(d)),
     numeric: true,
   },
   {

@@ -4,6 +4,7 @@ import {
   HOME_CURRENCY,
   LB_PER_TON,
   linesNeedingItem,
+  type PriceCurrency,
   type PurchaseOrder,
   type PurchaseOrderBookLine,
   type PurchaseOrderLine,
@@ -63,7 +64,6 @@ import {
   displayStatus,
   dueState,
   errorTag,
-  formatAmount,
   PoLineStatusBadge,
   PoStatusBadge,
   poCategoryLabels,
@@ -92,11 +92,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import {
   dateTime,
   formatDate,
   formatDue,
   formatInteger,
+  formatMoneyIn,
   formatNumber,
   formatPercent,
 } from "@/lib/format";
@@ -190,6 +192,7 @@ function PurchaseOrderContent({ poNo }: { readonly poNo: number }) {
 
 function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
   const { can, canCall } = useAccess();
+  const { buying } = useCadRates();
   // Without `goods.receive`, only goods the supplier took straight to the customer.
   const canReceive =
     can("goods.receive") || (order.deliverTo === "customer" && canCall("receiveGoods"));
@@ -393,7 +396,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
           order={order}
           canEditLines={canEditLines}
           lines={order.lines}
-          currency={order.currencyCode}
+          currency={buying(order)}
           showValues={order.totalValue !== null}
           openFollowUps={openFollowUps.map((f) => f.poLineId)}
           onSendOut={canSend ? setSending : null}
@@ -503,7 +506,8 @@ function ValueSummary({
   const charges = order.charges.reduce((s, c) => s + (c.value ?? 0), 0);
   const goodsValue = totalValue - charges;
   const progress = goodsValue > 0 ? receivedValue / goodsValue : 0;
-  const money = (v: number) => formatAmount(v, order.currencyCode);
+  const currency = useCadRates().buying(order);
+  const money = (v: number) => formatMoneyIn(v, currency);
 
   return (
     <Panel title="Summary">
@@ -751,7 +755,7 @@ function LinesTable({
   /** Record work going out to the supplier; null when the order is not outwork. */
   readonly onSendOut: ((line: PurchaseOrderLine) => void) | null;
   readonly lines: ReadonlyArray<PurchaseOrderLine>;
-  readonly currency: string;
+  readonly currency: PriceCurrency;
   /** False for staff who can't see costs: no prices or values. */
   readonly showValues: boolean;
   /** The line of each open supplier follow-up. */
@@ -991,7 +995,7 @@ function LinesTable({
             numeric: true,
             cell: (l: PurchaseOrderLine) => (
               <>
-                {formatAmount(l.price, currency)}{" "}
+                {formatMoneyIn(l.price, currency)}{" "}
                 <span className="text-muted-foreground">{perText(l)}</span>
               </>
             ),
@@ -1001,7 +1005,7 @@ function LinesTable({
             header: "Per MSF",
             priority: 3,
             numeric: true,
-            cell: (l) => formatAmount(rollPricePerMsf(l), currency),
+            cell: (l) => formatMoneyIn(rollPricePerMsf(l), currency),
           }),
         ]
       : []),
@@ -1017,20 +1021,10 @@ function LinesTable({
             header: "Value",
             numeric: true,
             cell: (l: PurchaseOrderLine) => (
-              <span className="font-medium">{formatAmount(l.value, currency)}</span>
+              <span className="font-medium">{formatMoneyIn(l.value, currency)}</span>
             ),
             sort: (l: PurchaseOrderLine) => l.value,
           },
-          ...when((l) => l.localValue !== null, {
-            header: `Value in ${HOME_CURRENCY}`,
-            priority: 2,
-            numeric: true,
-            cell: (l) =>
-              l.localValue === null
-                ? "—"
-                : `${formatAmount(l.localValue, HOME_CURRENCY)} ${HOME_CURRENCY}`,
-            sort: (l) => l.localValue,
-          }),
         ]
       : []),
     {

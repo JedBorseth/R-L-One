@@ -22,6 +22,7 @@ import { condensedTable } from "@/components/data-table/condensed";
 import { JobLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
+import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { QueryView } from "@/components/query-view";
 import { InkOnHand, LastCounted } from "@/components/stock/ink-count";
@@ -39,10 +40,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
+import { useSupplierCurrency } from "@/lib/cad-rates";
 import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
-import { formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
+import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { inkKeys, inksAtom, inkToOrderAtom, raiseInkOrderAtom } from "@/rpc/ink";
 import { companySettingsAtom } from "@/rpc/invoices";
@@ -245,6 +248,7 @@ function SupplierInks({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const supplierCode = proposal.supplierCode ?? pickedSupplier;
+  const currency = useSupplierCurrency(supplierCode);
   const dirty =
     skipped.size > 0 ||
     added.length > 0 ||
@@ -513,11 +517,13 @@ function SupplierInks({
                   </td>
                   {seesCosts && mayRaise && (
                     <td className="py-2 pr-3 text-right">
-                      <Input
+                      <PriceInput
+                        twin={cadTwin(currency)}
+                        stacked
                         aria-label={`Price of ${l.colour}`}
                         className="ml-auto h-8 w-20 text-right"
                         inputMode="decimal"
-                        placeholder={l.price === null ? "No price" : formatMoney(l.price)}
+                        placeholder={l.price === null ? "No price" : l.price.toFixed(2)}
                         value={prices[l.partId] ?? ""}
                         onChange={(e) =>
                           setPrices((prev) => ({ ...prev, [l.partId]: e.target.value }))

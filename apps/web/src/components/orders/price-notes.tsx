@@ -14,9 +14,7 @@ export function LinePriceNotes({ line }: { readonly line: SalesOrderLine }) {
       label: "Rolled back",
       detail: [
         `Back to the price before ${line.rolledBackIncreaseName ? `"${line.rolledBackIncreaseName}"` : "the increase"}`,
-        line.rolledBackFrom !== null
-          ? `(was ${formatMoneyIn(line.rolledBackFrom, line.currencyCode)})`
-          : "",
+        line.rolledBackFrom !== null ? `(was ${formatMoneyIn(line.rolledBackFrom, line)})` : "",
         `by ${line.rolledBackBy ?? "someone"} on ${dateTime(line.rolledBackAt)}: ${line.rollbackReason}`,
       ]
         .filter(Boolean)
@@ -26,7 +24,7 @@ export function LinePriceNotes({ line }: { readonly line: SalesOrderLine }) {
   } else if (line.priceIncreaseName !== null && line.preIncreasePrice !== null) {
     notes.push({
       label: "New price",
-      detail: `Includes "${line.priceIncreaseName}" (was ${formatMoneyIn(line.preIncreasePrice, line.currencyCode)})`,
+      detail: `Includes "${line.priceIncreaseName}" (was ${formatMoneyIn(line.preIncreasePrice, line)})`,
       tone: "text-muted-foreground",
     });
   }
@@ -41,7 +39,7 @@ export function LinePriceNotes({ line }: { readonly line: SalesOrderLine }) {
   if (line.belowMinOrderValue !== null) {
     notes.push({
       label: "Below minimum",
-      detail: `Below the ${formatMoneyIn(line.belowMinOrderValue, line.currencyCode)} minimum order value; accepted by ${line.belowMinAcceptedBy ?? "someone"}`,
+      detail: `Below the ${formatMoneyIn(line.belowMinOrderValue, line)} minimum order value; accepted by ${line.belowMinAcceptedBy ?? "someone"}`,
       tone: "text-warning-ink",
     });
   }

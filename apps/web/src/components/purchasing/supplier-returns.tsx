@@ -25,8 +25,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
-import { date, dateTime, money, qty, todayIso } from "@/lib/format";
+import { date, dateTime, formatMoneyIn, money, qty, todayIso } from "@/lib/format";
 import { purchasingKey } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 import { cancelSupplierReturnAtom, returnToSupplierAtom } from "@/rpc/supplier-invoices";
@@ -394,6 +395,7 @@ export function SupplierReturnList({
   readonly creditAction?: (ret: SupplierReturn) => ReactNode;
 }) {
   const canCancel = useAccess().canCall("cancelSupplierReturn");
+  const { buying } = useCadRates();
   const comments = useCommentCounts(
     "supplierReturn",
     returns.map((r) => String(r.id)),
@@ -450,7 +452,7 @@ export function SupplierReturnList({
       ? [
           {
             header: "Value",
-            cell: (r: SupplierReturn) => money(r.value),
+            cell: (r: SupplierReturn) => formatMoneyIn(r.value, buying(r), money),
             numeric: true,
             sort: (r: SupplierReturn) => r.value,
           },

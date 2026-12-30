@@ -11,6 +11,7 @@ import {
   boardMsf,
   boardOrderHints,
   canSendForBoardDecision,
+  HOME_PRICE_CURRENCY,
   IsoDate,
   otherComponentName,
 } from "@rl-one/domain";
@@ -40,6 +41,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { OrderJobSheetPanel } from "@/components/orders/line-jobs";
+import { PriceInput } from "@/components/price-input";
 import { describeFailure } from "@/components/production/status";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
 import {
@@ -89,16 +91,10 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import {
-  date,
-  dateTime,
-  formatMoney,
-  formatMoneyIn,
-  formatNumber,
-  moneyUnit,
-  qty,
-} from "@/lib/format";
+import { useSupplierCurrency } from "@/lib/cad-rates";
+import { date, dateTime, formatMoneyIn, formatNumber, moneyUnit, qty } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
+import { cadTwin } from "@/lib/price-twin";
 import { describePartNo, sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
@@ -143,7 +139,7 @@ export function BoardDecisionStatusBadge({ status }: { readonly status: BoardDec
  * The decision in words, the sheet size first: "Stock sheets: 175 of 48 × 96 in, 4 up
  * (ECT 32 C-48x96)", "Order 350 sheets of 37.625 × 46 in, 2 up, from …".
  */
-export const decisionText = (d: BoardDecision): string => {
+export const decisionText = (d: BoardDecision, currency = HOME_PRICE_CURRENCY): string => {
   const others = d.withOtherComponents ? "; its other components' board is ordered too" : "";
   const size =
     d.sheetDeckle16ths && d.sheetChop16ths
@@ -157,7 +153,7 @@ export const decisionText = (d: BoardDecision): string => {
   if (d.choice === "order") {
     return `Order ${qty(d.sheets)} sheets${size ? ` of ${size},` : ""} from ${d.supplierName ?? d.supplierCode}${
       d.withMillScores ? "" : ", without mill scores"
-    }${d.dueOn ? `, due ${date(d.dueOn)}` : ""}${d.pricePerMsf !== null ? ` at ${formatMoney(d.pricePerMsf)}/MSF` : ""}${others}`;
+    }${d.dueOn ? `, due ${date(d.dueOn)}` : ""}${d.pricePerMsf !== null ? ` at ${formatMoneyIn(d.pricePerMsf, currency)}/MSF` : ""}${others}`;
   }
   return "";
 };
@@ -506,6 +502,11 @@ function ActionButton({
   );
 }
 
+/** `decisionText`, its price in the supplier's currency. */
+function DecisionText({ decision }: { readonly decision: BoardDecision }) {
+  return decisionText(decision, useSupplierCurrency(decision.supplierCode)) || "—";
+}
+
 /** Who did something, and when: "Dana · 12/11/26 2:05 p.m.". */
 const byAt = (name: string | null, at: Date | null) => `${name ?? "—"} · ${dateTime(at)}`;
 
@@ -518,6 +519,7 @@ function BoardDecisionCard({
   readonly acting: DecisionActing;
 }) {
   const actions = useDecisionActions()(d);
+  const currency = useSupplierCurrency(d.supplierCode);
   return (
     <article
       className="grid gap-3"
@@ -540,7 +542,7 @@ function BoardDecisionCard({
             <dt className="text-muted-foreground">Decision</dt>
             <dd>
               <span className="font-medium" data-testid={`decision-${d.woNo}`}>
-                {decisionText(d)}
+                {decisionText(d, currency)}
               </span>
               <span className="text-muted-foreground block">
                 {byAt(d.decidedByName, d.decidedAt)}
@@ -773,7 +775,7 @@ export function BoardDecisionTable({
             className: "min-w-40",
             cell: (d: BoardDecision) => (
               <span className="font-medium" data-testid={`decision-${d.woNo}`}>
-                {decisionText(d) || "—"}
+                <DecisionText decision={d} />
               </span>
             ),
             sort: (d: BoardDecision) => decisionText(d),
@@ -1348,7 +1350,9 @@ function DecideForm({
     });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
-      toast.success(`Board decided for job ${d.woNo}`, { description: decisionText(exit.value) });
+      toast.success(`Board decided for job ${d.woNo}`, {
+        description: decisionText(exit.value, option),
+      });
       onClose();
     } else {
       setError(describeFailure(exit));
@@ -1518,7 +1522,8 @@ function DecideForm({
                 <FieldLabel htmlFor={`${id}-price`}>
                   {moneyUnit(option?.currencyCode)} / MSF
                 </FieldLabel>
-                <Input
+                <PriceInput
+                  twin={cadTwin(option ?? HOME_PRICE_CURRENCY)}
                   id={`${id}-price`}
                   type="number"
                   inputMode="decimal"
@@ -1554,7 +1559,7 @@ function DecideForm({
             {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)} sheets ·{" "}
             {formatNumber(boardMsf(orderSheets ?? 0, p.sheetFt2))} MSF
             {seeCosts && value !== null
-              ? ` · ${formatMoneyIn(value, option?.currencyCode ?? "CAD")}`
+              ? ` · ${formatMoneyIn(value, option ?? HOME_PRICE_CURRENCY)}`
               : ""}
           </p>
           {p.millScores16ths.length > 0 && (

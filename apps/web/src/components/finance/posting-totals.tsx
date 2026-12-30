@@ -2,7 +2,7 @@ import type { PostingException, PostingProblem, PostingTotal, PostingTotals } fr
 import type { ReactNode } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { OneLine } from "@/components/one-line";
-import { date, formatInteger, formatMoneyIn } from "@/lib/format";
+import { date, formatInteger, formatTotalIn } from "@/lib/format";
 
 const problems: Record<PostingProblem, string> = {
   no_account: "No account",
@@ -32,7 +32,7 @@ const totalColumns = (
   },
   {
     header: "Before tax",
-    cell: (t) => formatMoneyIn(t.net, t.currencyCode),
+    cell: (t) => formatTotalIn(t.net, t.currencyCode, t.netCad),
     numeric: true,
     sort: (t) => t.net,
   },
@@ -40,7 +40,8 @@ const totalColumns = (
     ? [
         {
           header: "Tax",
-          cell: (t: PostingTotal) => (t.tax === null ? "" : formatMoneyIn(t.tax, t.currencyCode)),
+          cell: (t: PostingTotal) =>
+            t.tax === null ? "" : formatTotalIn(t.tax, t.currencyCode, t.taxCad),
           numeric: true,
           sort: (t: PostingTotal) => t.tax,
         },
@@ -93,14 +94,20 @@ export function PostingTotalsView({
           { header: "Credit notes", cell: (c) => formatInteger(c.creditNotes), numeric: true },
           {
             header: "Before tax",
-            cell: (c) => formatMoneyIn(c.net, c.currencyCode),
+            cell: (c) => formatTotalIn(c.net, c.currencyCode, c.netCad),
             numeric: true,
           },
-          { header: "Tax", cell: (c) => formatMoneyIn(c.tax, c.currencyCode), numeric: true },
+          {
+            header: "Tax",
+            cell: (c) => formatTotalIn(c.tax, c.currencyCode, c.taxCad),
+            numeric: true,
+          },
           {
             header: "Total",
             cell: (c) => (
-              <span className="font-medium">{formatMoneyIn(c.total, c.currencyCode)}</span>
+              <span className="font-medium">
+                {formatTotalIn(c.total, c.currencyCode, c.totalCad)}
+              </span>
             ),
             numeric: true,
           },

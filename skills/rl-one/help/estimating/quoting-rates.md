@@ -175,6 +175,8 @@ The box table holds:
 The Partitions card holds its machines, rates, chipboard prices, cell types and **Partition
 pallets**:
 
+- **Chipboard roll widths** and **Longest sheet off the roll**: pads on roll stock use them too. Their price per
+  ton and weight are the stock listed on the Sheeter & laminating card.
 - **Air cell width**: how wide an air cell starts on a quote (0.5").
 - **Partitions in a bundle**: the bundle quantity a new partition quote starts with, a multiple
   of 5 (15 to start).

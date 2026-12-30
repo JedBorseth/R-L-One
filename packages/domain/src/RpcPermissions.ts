@@ -1000,6 +1000,8 @@ export const RPC_PERMISSIONS = {
   updateQuotingSettings: "setup.edit",
   // A public bank rate: purchasing fills a new US$ PO's exchange rate from it.
   latestFxRate: "signedIn",
+  // The handler leaves out the buying rate without `costs.view`, the selling without `prices.view`.
+  getExchangeRates: "signedIn",
   refreshFxRate: "rates.edit",
   // Applying the default pallet price to existing items is a setup change across every item
   // (managers and admins); the handler also asks for `prices.edit`, as `setSpecPalletPrice`

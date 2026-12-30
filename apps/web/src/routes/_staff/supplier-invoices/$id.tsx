@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { PurchaseInvoice, PurchaseInvoiceLine } from "@rl-one/domain";
+import type { PriceCurrency, PurchaseInvoice, PurchaseInvoiceLine } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { BookCheckIcon, Loader2Icon, XIcon } from "lucide-react";
@@ -54,7 +54,7 @@ export const Route = createFileRoute("/_staff/supplier-invoices/$id")({
 
 /** The lines, their money in the invoice's currency. */
 const lineColumns = (
-  currencyCode: string,
+  invoice: PriceCurrency,
   isCredit: boolean,
 ): ReadonlyArray<Column<PurchaseInvoiceLine>> => [
   {
@@ -108,21 +108,19 @@ const lineColumns = (
   {
     header: "PO value",
     cell: (l) =>
-      l.grnLineId === null && l.poChargeId === null
-        ? ""
-        : formatMoneyIn(l.receiptValue, currencyCode),
+      l.grnLineId === null && l.poChargeId === null ? "" : formatMoneyIn(l.receiptValue, invoice),
     numeric: true,
     sort: (l) => (l.grnLineId === null && l.poChargeId === null ? null : l.receiptValue),
   },
   {
     header: "Invoiced",
-    cell: (l) => formatMoneyIn(l.value, currencyCode),
+    cell: (l) => formatMoneyIn(l.value, invoice),
     numeric: true,
     sort: (l) => l.value,
   },
   {
     header: "Variance",
-    cell: (l) => (Math.abs(l.variance) >= 0.005 ? formatMoneyIn(l.variance, currencyCode) : ""),
+    cell: (l) => (Math.abs(l.variance) >= 0.005 ? formatMoneyIn(l.variance, invoice) : ""),
     numeric: true,
     sort: (l) => l.variance,
   },
@@ -307,7 +305,7 @@ function SupplierInvoicePage() {
       {(invoice) => {
         const entered = invoice.status === "entered";
         const isCredit = invoice.type === "credit_note";
-        const columns = lineColumns(invoice.currencyCode, isCredit);
+        const columns = lineColumns(invoice, isCredit);
         return (
           <Page
             title={`Supplier ${isCredit ? "credit note" : "invoice"} ${invoice.invoiceNo}`}
@@ -363,22 +361,19 @@ function SupplierInvoicePage() {
                             ["Due date", date(invoice.dueDate)],
                             ["Internal ref", text(invoice.internalRef)],
                             ["Status", <StatusBadge status={invoice.status} />],
-                            ["Before tax", formatMoneyIn(invoice.total, invoice.currencyCode)],
+                            ["Before tax", formatMoneyIn(invoice.total, invoice)],
                             ...(invoice.taxes.length === 0
                               ? ([["Tax", "None recorded"]] as const)
                               : invoice.taxes.map(
                                   (t) =>
                                     [
                                       `Tax, ${t.taxCodeName || t.taxCode}`,
-                                      formatMoneyIn(t.value, invoice.currencyCode),
+                                      formatMoneyIn(t.value, invoice),
                                     ] as const,
                                 )),
-                            ["Total", formatMoneyIn(invoice.payable, invoice.currencyCode)],
-                            ["Charges", formatMoneyIn(invoice.charges, invoice.currencyCode)],
-                            [
-                              "Variance from PO prices",
-                              formatMoneyIn(invoice.variance, invoice.currencyCode),
-                            ],
+                            ["Total", formatMoneyIn(invoice.payable, invoice)],
+                            ["Charges", formatMoneyIn(invoice.charges, invoice)],
+                            ["Variance from PO prices", formatMoneyIn(invoice.variance, invoice)],
                             [
                               "Entered",
                               `${dateTime(invoice.createdAt)}${invoice.createdByName ? ` by ${invoice.createdByName}` : ""}`,
