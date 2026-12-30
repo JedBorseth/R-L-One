@@ -25,6 +25,8 @@ requote. Greyed while the quote still needs approval or AI checking.
    - When the customer has had a **price increase since the quote's date**, the dialog names it.
      Tick **Convert with the increase** to raise the item's prices and the order's price by it.
      Left unticked, the quote's own prices are used.
+   - A partition priced both ways asks **Which price the customer took**, assembled or unassembled. It
+     starts at the one the customer's copy gave. The item, its price, cost and steps follow it.
 2. **Price breaks for the item**: tick the quantities that become the item's price breaks (at
    least one). Their prices are pinned, so a later recost keeps them.
 3. **The job**:

@@ -3,6 +3,7 @@ import { STAFF_STATE } from "./auth.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import {
   acquireQuotingSettingsLock,
+  boardOnFile,
   newCustomer,
   newQuote,
   openMore,
@@ -238,4 +239,49 @@ test("prices a partition both ways, with air cells and a die on file", async ({
   expect(text).toContain("Shipped unassembled");
   expect(text).toContain("(on file)");
   expect(text).toContain("No charge");
+});
+
+test("sells a partition at its second price, on the copy and when converted", async ({
+  page,
+  request,
+}) => {
+  const { grade, book } = await boardOnFile(request);
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    title: "ZZ either way",
+  });
+  const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+    quoteNo: quote.quoteNo,
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...inputs,
+      material: "board",
+      board: { wall: "SW", flute: "C", grade, liner: "kraft", upgrades: {}, supplier: book },
+      assembly: true,
+      bothWays: true,
+      columns: { mode: "qty", values: [1000] },
+    },
+  });
+  await openQuote(page, quote);
+  const copy = await openMore(page, "Customer's copy");
+  await copy.getByRole("combobox", { name: "Prices on the copy" }).click();
+  await page.getByRole("option", { name: "Shipped unassembled only" }).click();
+  await page.getByRole("button", { name: /^Save\b/ }).click();
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+
+  await page.goto(`/quotes/${quote.quoteNo}/print`);
+  const { text } = await downloadPdf(page);
+  expect(text).toContain("knocked down");
+  expect(text).not.toContain("Shipped unassembled");
+
+  await openQuote(page, quote);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
+  await expect(dialog.getByRole("combobox", { name: "Which price the customer took" })).toContainText(
+    "Shipped unassembled",
+  );
 });

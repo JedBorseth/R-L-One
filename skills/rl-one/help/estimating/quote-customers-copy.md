@@ -39,7 +39,7 @@ size, with how many pallets each quantity takes when that is known, or "Pallets 
 they are free; nothing when the quote has no pallet charge); and one-time charges as "lot" rows, with "To
 be confirmed" in place of an amount for one whose cost isn't known yet, and its status (estimated,
 on file, supplied by you, your share) when the quote gives one. A partition priced both ways prints a
-second block of prices, assembled and unassembled. No costs or margins ever
+second block of prices, assembled and unassembled, unless **Prices on the copy** gives only one. No costs or margins ever
 print, and nor does the sheet we order from the board supplier or how many come out of it (those
 stay on the quote's **Sheets to order**).
 
@@ -56,6 +56,7 @@ view on the Quote tab; the rest is under **More** → **Customer's copy**:
 | Approved by | Only when the quoting settings print an approval line: the name on it; blank leaves a line to sign. |
 | Send (beside each quantity) | Untick a quantity to leave it off the copy. |
 | Show delivered price | Offered when the quote prices freight: adds the price delivered. |
+| Prices on the copy | On a partition priced both ways: both prices, or only the assembled or unassembled one. What was sent is kept on the quote, and converting starts at the one given. |
 | Minimum order, Lead time | Print under the item: "Minimum order 500", "Lead time 10 working days". Blank prints nothing. The item keeps them when the quote is converted, with **How often they order**, which never prints. |
 | Note to the customer (top of the copy) | A line at the top. |
 | Special instructions | Printed with the terms. |

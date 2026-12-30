@@ -3743,7 +3743,7 @@ owner has yet to say whether BOLs should be made before the goods are loaded
 ([transport.md](transport.md), "Decisions still open"); until then the shipper ships the planned
 lines from their trip as they are loaded, or puts BOLs already made on a trip.
 
-## Freight on shipments is off until the owner picks how
+## Freight is off until the owner picks how
 
 **The old system** adds a delivery charge for accounts that tick Apply Delivery Charge, priced by
 the delivery code, the zone or the delivery post code (each with a price per unit), and keeps

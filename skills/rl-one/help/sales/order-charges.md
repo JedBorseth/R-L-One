@@ -45,7 +45,12 @@ under it ([Enter a sales order](enter-a-sales-order.md)). Both need `orders.edit
 3. Tick **Every shipment** for a charge billed with each shipment; leave it unticked to bill it
    once, with the next shipment.
 4. **Add charge** for another; the bin button removes one.
-5. Press **Save charges**.
+5. For freight, click **Work out freight**: it takes the pallets on the order's lines and the zone
+   the ship-to is in, and shows what the [rate card](../despatch-finance/freight-setup.md) gives.
+   Change the pallets or the **Service** (standard, heavy, rush) if need be, then click **Add … freight**.
+   It is a charge like any other: type over it if the real price differs. Nothing is added by itself.
+   The button shows once the rate card has a zone, to staff who see prices.
+6. Press **Save charges**.
 
 ## Good to know
 

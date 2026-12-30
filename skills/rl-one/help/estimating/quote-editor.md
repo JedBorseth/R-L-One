@@ -106,8 +106,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
 - **Customer supplies the material** (partitions): the price is labour only, the full price less
   the material. The costing table shows the labour-only price on every partition.
 - **Also price it unassembled** (or **assembled**; partitions): the customer's copy gives both
-  prices for each quantity. The item is made the way **Assembly** says; to sell it the other way,
-  switch **Assembly** and requote.
+  prices for each quantity, or only one of them (**Prices on the copy**, under **Customer's copy**).
+  Converting asks which one the customer took, so there is no need to requote.
 - **Cutting** (partitions): every partition is one item with one price, its long and short
   pieces tracked underneath. **Cut**: **Slotted** (no trim, on the slotter) or **Die cut** (on the
   die cutter, with **Trim (both sides together)**, 1" to start: a 20 × 25 die runs on a
@@ -291,6 +291,13 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   - **Pallets and freight** (laminated, sheeter, kitted and custom quotes): **Pieces per pallet**. It says how many
     pallets each quantity takes and what a price per pallet comes to, and goes on
     the item for pallet tickets and Pallets to order. It doesn't change the price each.
+  - **Freight from the rate card**, under **Pallets and freight** on every quote type once
+    [Freight setup](../despatch-finance/freight-setup.md) has a zone with rates. Pick the **Freight
+    zone** (**Use this zone** takes the one the ship-to is in) and the **Freight service**. Each
+    quantity's pallets give its freight and a delivered price; the price each never changes. Tick
+    **Show delivered price** to print it. Freight you type on the quote is used instead. The quote
+    keeps the rates it was given: **Use today's rates** takes newer ones. Converting doesn't bill the
+    freight: use **Work out freight** on the order.
   - **Customer's copy**: Quote date, Valid for, Price per, Show delivered price, **Minimum order**,
     **Lead time**, **How often they order**, the terms for this quote, Our
     ref, Join, Printed, Attention and notes

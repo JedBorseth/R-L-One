@@ -17,6 +17,7 @@ import {
   earlierDay,
   FIRST_NAMES,
   flutes,
+  freightZones,
   HAULIERS,
   JOB_TITLES,
   LAST_NAMES,
@@ -225,6 +226,7 @@ export const loadSeed = Effect.gen(function* () {
       }),
     { concurrency: ORDER_CONCURRENCY, discard: true },
   );
+  for (const zone of freightZones) yield* client.saveFreightZone(zone);
   for (const flute of flutes) yield* client.upsertFlute({ ...flute });
 
   const existingMachines = new Set(

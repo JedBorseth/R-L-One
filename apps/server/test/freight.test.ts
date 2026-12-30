@@ -406,7 +406,7 @@ layer(
         expect(again.reason).toContain("already bills freight");
 
         // The rates are prices: hidden from, and not changed by, someone who can't see them.
-        yield* asRoles(["shipper"])(
+        yield* asRoles(["purchasing"])(
           Effect.gen(function* () {
             expect((yield* freight.getFreightRateCard()).zones).toEqual([]);
             expect(yield* freight.proposeFreight({ ...to, pallets: 3 })).toMatchObject({

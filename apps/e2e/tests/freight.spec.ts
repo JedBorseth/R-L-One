@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { newJob, rpc } from "./print-helpers.ts";
@@ -144,5 +144,95 @@ test("highlights a post code's rows on the delivery schedules", async ({ page })
     await expect(dayRow).toHaveAttribute("data-postcode-colour", "pink");
   } finally {
     await rpc(page.request, "deleteDeliveryPostCode", { postcode });
+  }
+});
+
+/** A freight zone at 40 a pallet from 1, 30 from 4, minimum 90, for a city only this test uses. */
+const zoneOnCard = async (page: Page, zone: string, city: string) => {
+  await page.goto("/setup/freight");
+  await page.getByRole("button", { name: "New freight zone" }).click();
+  const dialog = page.getByRole("dialog", { name: "New freight zone" });
+  await dialog.getByRole("combobox", { name: "Zone" }).click();
+  await page.getByRole("option", { name: `${zone} · ZZ north` }).click();
+  await dialog.getByLabel("Minimum").fill("90");
+  await dialog.getByLabel("Standard, row 1").fill("40");
+  await dialog.getByRole("button", { name: "Add row" }).click();
+  await dialog.getByLabel("From pallets, row 2").fill("4");
+  await dialog.getByLabel("Standard, row 2").fill("30");
+  await dialog.getByLabel("Cities").fill(city);
+  await dialog.getByRole("button", { name: "Save freight zone" }).click();
+  await expect(dialog).toBeHidden();
+};
+
+/**
+ * The zone rate card (docs/transport.md): a zone set up once gives a quote its delivered price
+ * and an order its freight charge, each only when somebody picks it.
+ */
+test("proposes freight on a quote and an order from the zone rate card", async ({ page }) => {
+  const zone = testCode("Z", 8);
+  const city = `Zz${testCode("", 6).replace(/[^A-Z]/g, "")}ville`;
+  await rpc(page.request, "upsertReferenceCode", {
+    kind: "zone",
+    code: zone,
+    description: "ZZ north",
+  });
+  const { code, orderNo } = await newJob(page.request);
+  await rpc(page.request, "createDeliveryAddress", {
+    customerCode: code,
+    name: "ZZ Dock",
+    city,
+    isDefault: true,
+  });
+  try {
+    await zoneOnCard(page, zone, city);
+    await expect(page.getByRole("row").filter({ hasText: zone })).toContainText(
+      "1+ $40.00, 4+ $30.00 a pallet",
+    );
+
+    // The quote offers the ship-to's zone: 1,000 at 500 a pallet is 2 pallets, the minimum.
+    const quote = await rpc<{ quoteNo: number }>(page.request, "createQuote", {
+      quoteType: "kitting",
+      customerCode: code,
+      title: "ZZ freight",
+    });
+    const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(page.request, "getQuote", {
+      quoteNo: quote.quoteNo,
+    });
+    await rpc(page.request, "saveQuote", {
+      quoteNo: quote.quoteNo,
+      inputs: { ...inputs, piecesPerPallet: 500, columns: { mode: "qty", values: [1000, 2500] } },
+    });
+    await page.goto(`/quotes/${quote.quoteNo}`);
+    await page.getByRole("button", { name: /^Pallets and freight/ }).click();
+    await page.getByRole("button", { name: "Use this zone" }).click();
+    await expect(page.getByRole("combobox", { name: "Freight zone" })).toHaveValue(zone);
+    const freight = page.getByTestId("zone-freight");
+    await expect(freight).toContainText("1,000: $90.00, $0.090 each");
+    await expect(freight).toContainText("2,500: $150.00, $0.060 each");
+
+    // The order: the pallets typed, the freight added as a charge that can be changed.
+    await page.goto(`/orders/${orderNo}`);
+    const panel = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "Charges", exact: true }),
+    });
+    await panel.getByRole("button", { name: "Edit charges" }).click({ timeout: 30_000 });
+    const charges = page.getByRole("dialog", { name: `Charges on order ${orderNo}` });
+    await charges.getByRole("button", { name: "Work out freight" }).click();
+    await charges.getByLabel("Pallets").fill("3");
+    // The order ships to the account's own address, which is in no zone.
+    await expect(charges).toContainText(/no freight zone|no city or post code/);
+    await rpc(page.request, "updateCustomer", { code, city });
+    await page.reload();
+    await panel.getByRole("button", { name: "Edit charges" }).click({ timeout: 30_000 });
+    await charges.getByRole("button", { name: "Work out freight" }).click();
+    await charges.getByLabel("Pallets").fill("3");
+    await charges.getByRole("button", { name: "Add $120.00 freight" }).click();
+    await expect(charges.getByLabel("Charge 1 description")).toHaveValue("Freight: ZZ north");
+    await expect(charges.getByLabel("Charge 1 value")).toHaveValue("120");
+    await charges.getByRole("button", { name: "Save charges" }).click();
+    await expect(charges).toBeHidden();
+    await expect(panel).toContainText("Freight: ZZ north");
+  } finally {
+    await rpc(page.request, "deleteFreightZone", { zoneCode: zone }).catch(() => undefined);
   }
 });

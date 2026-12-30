@@ -440,12 +440,16 @@
     "PCKm020": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "Setup > Freight keeps post codes (Canadian postal codes and US ZIP codes, stored upper case without spaces) mapped to zones: one code, or every code starting with it, with an optional price of their own and a schedule colour. The Zone freight method prices a despatch by the zone of its delivery post code (docs/transport.md, Freight). RL One maps post codes to zones where the old system maps them to delivery codes (docs/departures.md, Freight). A post code's colour highlights its rows on the delivery schedule, the schedule by day and the collection schedule, and an account or delivery address in no zone takes its post code's zone on the delivery schedule. Freight is off until the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3; docs/departures.md, \"Freight is off until the owner picks how\"); until then staff type it on a despatch by hand.",
+      "notes": "Setup > Freight keeps post codes (Canadian postal codes and US ZIP codes, stored upper case without spaces) mapped to zones: one code, or every code starting with it, with an optional price of their own and a schedule colour. The Zone freight method prices a despatch by the zone of its delivery post code (docs/transport.md, Freight). RL One maps post codes to zones where the old system maps them to delivery codes (docs/departures.md, Freight). The zone rate card there prices a delivery by zone (post code, else city), pallets and service, with a minimum and fuel, and proposes freight on quotes and orders (docs/departures.md, \"Freight is proposed from a zone rate card\"). A post code's colour highlights its rows on the delivery schedule, the schedule by day and the collection schedule, and an account or delivery address in no zone takes its post code's zone on the delivery schedule. Freight is off until the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3; docs/departures.md, \"Freight is off until the owner picks how\"); until then staff type it on a despatch by hand.",
       "rpcs": [
         "listDeliveryPostCodes",
         "saveDeliveryPostCode",
         "deleteDeliveryPostCode",
-        "proposeDespatchFreight"
+        "proposeDespatchFreight",
+        "getFreightRateCard",
+        "saveFreightZone",
+        "deleteFreightZone",
+        "proposeFreight"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/freight.tsx",

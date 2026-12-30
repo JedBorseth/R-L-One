@@ -165,7 +165,7 @@ test("adds a flute to the allowances and picks a machine from Setup's list", asy
   releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
   restoreBoxesRates = { value: (await getSetup(request)).rates.boxes };
   await rpc(request, "setQuotingRates", { ratesKey: "boxes", value: {} });
-  const code = await createTestMachine(request, { description: "ZZ stripper" });
+  const code = await createTestMachine(request, { description: "ZZ stripper", labourRate: 77 });
 
   await openRates(page);
   const boxes = ratesPanel(page, /Slotted boxes/);
@@ -187,6 +187,10 @@ test("adds a flute to the allowances and picks a machine from Setup's list", asy
   await expect(boxes.getByRole("combobox", { name: "Stripping: RL One machine" })).toHaveValue(
     code,
   );
+  // The machine has an hourly rate on Setup > Machines, so the row reads it from there.
+  const hourly = boxes.getByRole("textbox", { name: /^Stripping \$\/hr/i });
+  await expect(hourly).toBeDisabled();
+  await expect(hourly).toHaveValue("77");
 });
 
 test("a rate change waits for its date, and says whose margin it takes down", async ({

@@ -144,3 +144,31 @@ test("puts a whole reply on the quote: outside work and a die, with the drawing 
   ]);
   expect(inputs.oneTimeCharges).toEqual([{ label: "ZZ cutting die", amount: 450 }]);
 });
+
+test("puts a roll price per ton on a sheeter quote, by the stock's weight", async ({
+  page,
+  request,
+}) => {
+  const mill = testCode(10);
+  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
+  const quote = await newQuote(request, { quoteType: "sheeter" });
+  const { requestNo } = await rpc<{ requestNo: number }>(request, "createSupplierRequest", {
+    supplierCode: mill,
+    description: "ZZ chipboard",
+    quoteNo: quote.quoteNo,
+    breaks: [{ quantity: 20, unitCode: "TON" }],
+  });
+  await rpc(request, "recordSupplierRequestReply", { requestNo, prices: [{ seq: 1, price: 900 }] });
+
+  await page.goto(`/purchasing/supplier-requests/${requestNo}`);
+  await page.getByRole("button", { name: "Use these prices" }).click({ timeout: 30_000 });
+  const use = page.getByRole("dialog", { name: "Use these prices" });
+  await use.getByLabel("Weight").fill("110");
+  await expect(use).toContainText("$49.50");
+  await use.getByRole("button", { name: "Use on the quote" }).click();
+  await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
+  const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+    quoteNo: quote.quoteNo,
+  });
+  expect(inputs).toMatchObject({ costPerTon: 900, weightPerMSF: 110 });
+});
