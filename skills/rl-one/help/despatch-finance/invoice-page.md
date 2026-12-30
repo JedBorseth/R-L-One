@@ -91,6 +91,7 @@ Shown only where they apply:
    offered when the BOL has a [proof of delivery](proof-of-delivery.md). For a customer who requires
    it, it is always on.
 4. Check the **Subject**, the **Message** and the PDF beside them, then click **Send email**.
+   The PDF has the name it downloads as: the customer's PO, the items, the number and the date.
 
 Nothing goes until you press **Send email**. It goes from orders@rlpackaging.ca; you get a copy,
 and replies come to you. If it doesn't go, the dialog says why and nothing is recorded as sent.

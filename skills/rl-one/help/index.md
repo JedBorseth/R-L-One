@@ -103,7 +103,7 @@ README: what the area is for, its screens and its words.
 - [Sales orders](sales/sales-orders.md): The order book: every customer order, what it is worth, what is left to ship, where production has got to, a rep's own orders and what is due this week, and which acknowledgements still need sending.
 - [Schedule call-offs](sales/call-offs.md): Split an order line into planned delivery instalments, each with a date, quantity and the customer's call-off reference, and shipped and invoiced on its own.
 - [Send a customer an order-status link](sales/order-status-links.md): Give a customer a web link, with no sign-in, showing one order's or all their open orders' progress, shipments and ETAs, and optionally let them send requests.
-- [Send an order acknowledgement](sales/order-acknowledgement.md): Email an order's acknowledgement to the customer, or print, download or copy it and mark it sent, and print a batch of them for a range of orders.
+- [Send an order acknowledgement](sales/order-acknowledgement.md): Email an order's acknowledgement to the customer, or several at once from the order book, or print, download or copy it and mark it sent, and print a batch of them for a range of orders.
 - [Set prices for a delivery address](sales/deliver-to-prices.md): Give one of a customer's delivery addresses its own price list for a part, and approve its prices against cost.
 
 ## Quoting and items

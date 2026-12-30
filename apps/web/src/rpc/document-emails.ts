@@ -47,7 +47,7 @@ export const documentEmailingAtom = (
   );
 
 export const emailInvoicesMutation = RlOneClient.mutation("emailInvoices");
-export const emailAcknowledgementMutation = RlOneClient.mutation("emailOrderAcknowledgement");
+export const emailAcknowledgementsMutation = RlOneClient.mutation("emailOrderAcknowledgements");
 export const emailPurchaseOrdersMutation = RlOneClient.mutation("emailPurchaseOrders");
 export const emailPickupReadyMutation = RlOneClient.mutation("emailPickupReady");
 export const emailSupplierRequestMutation = RlOneClient.mutation("emailSupplierRequest");

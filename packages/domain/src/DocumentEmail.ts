@@ -105,7 +105,18 @@ export const EmailPdf = Schema.Uint8ArrayFromBase64.check(
   ),
 );
 
-/** The most invoices, or purchase orders, one email carries. */
+/**
+ * What a PDF is called when it is attached, without ".pdf": the name the same document downloads
+ * as, which the sender's browser made (`fileNameOf` in the web app).
+ */
+export const EmailPdfName = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(200),
+  // What Windows or a Mac refuses in a file's name.
+  Schema.isPattern(/^[^\\/:*?"<>|\p{Cc}]+$/u),
+);
+
+/** The most invoices, acknowledgements or purchase orders one email carries. */
 export const MAX_EMAILED_TOGETHER = 50;
 
 /** Several documents by number: "Invoices 5, 6", or "12 invoices" when that would run on. */
@@ -116,7 +127,7 @@ const together = (one: string, many: string, numbers: ReadonlyArray<number>) =>
       ? `${many} ${numbers.join(", ")}`
       : `${numbers.length} ${many.toLowerCase()}`;
 
-/** What invoices and credit notes emailed together are called: the subject and the PDF's name. */
+/** What invoices and credit notes that go together are called: the subject, and the PDF's name. */
 export const emailedInvoicesName = (
   invoices: ReadonlyArray<{ readonly invoiceNo: number; readonly isCredit: boolean }>,
 ): string => {
@@ -127,13 +138,13 @@ export const emailedInvoicesName = (
     : together("Invoice", credits > 0 ? "Invoices and credits" : "Invoices", numbers);
 };
 
-/** The PDF's name once signed BOLs follow their invoices in it. */
-export const withSignedBolsName = (name: string, signedBols: number): string =>
-  signedBols === 0 ? name : `${name} with signed BOL${signedBols === 1 ? "" : "s"}`;
-
-/** What purchase orders emailed together are called. */
+/** What purchase orders that go together are called: their PDF, emailed or downloaded. */
 export const emailedPurchaseOrdersName = (poNos: ReadonlyArray<number>): string =>
   together("Purchase order", "Purchase orders", poNos);
+
+/** What order acknowledgements that go together are called: their PDF, emailed or downloaded. */
+export const emailedAcknowledgementsName = (orderNos: ReadonlyArray<number>): string =>
+  together("Order acknowledgement", "Order acknowledgements", orderNos);
 
 const numbers = Schema.Array(PositiveInt).pipe(
   Schema.check(Schema.isMinLength(1)),
@@ -213,7 +224,8 @@ const errors = Schema.Union([NotFound, InvalidState, ValidationFailed, Forbidden
 export const DocumentEmailRpcs = RpcGroup.make(
   /**
    * Who a document would be emailed to, and the emails of it. Several `numbers` are for one
-   * email to one account (the first says who): invoices or purchase orders together.
+   * email to one account (the first says whose): invoices, acknowledgements or purchase orders
+   * together. Acknowledgements are offered to everyone who placed one of the orders.
    */
   Rpc.make("getDocumentEmailing", {
     payload: {
@@ -236,15 +248,19 @@ export const DocumentEmailRpcs = RpcGroup.make(
       invoiceNos: numbers,
       ...message,
       pdf: EmailPdf,
+      pdfName: EmailPdfName,
       withSignedBol: Schema.Array(PositiveInt),
       site,
     },
     success: DocumentEmail,
     error: errors,
   }),
-  /** Emails an order's acknowledgement and, once it has gone, marks it sent. */
-  Rpc.make("emailOrderAcknowledgement", {
-    payload: { orderNo: PositiveInt, ...message, pdf: EmailPdf, site },
+  /**
+   * Emails the acknowledgements of one customer's orders, together in one PDF, and once it has
+   * gone marks each sent. A cancelled order's goes too: it tells the customer what is cancelled.
+   */
+  Rpc.make("emailOrderAcknowledgements", {
+    payload: { orderNos: numbers, ...message, pdf: EmailPdf, site },
     success: DocumentEmail,
     error: errors,
   }),

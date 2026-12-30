@@ -3,7 +3,7 @@ import { useAccess } from "@/lib/access";
 
 const SEND_RPC = {
   invoice: "emailInvoices",
-  acknowledgement: "emailOrderAcknowledgement",
+  acknowledgement: "emailOrderAcknowledgements",
   purchase_order: "emailPurchaseOrders",
   pickup: "emailPickupReady",
   supplier_request: "emailSupplierRequest",

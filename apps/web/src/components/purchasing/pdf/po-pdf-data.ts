@@ -1,9 +1,10 @@
-import type {
-  Attachment,
-  CompanySettings,
-  PurchaseOrder,
-  Supplier,
-  SupplierAddress,
+import {
+  type Attachment,
+  type CompanySettings,
+  emailedPurchaseOrdersName,
+  type PurchaseOrder,
+  type Supplier,
+  type SupplierAddress,
 } from "@rl-one/domain";
 
 /**
@@ -20,10 +21,6 @@ export interface PoPdfInput {
   readonly files: ReadonlyArray<Attachment>;
 }
 
-/** The PDF's name: "Purchase order 90101", "Purchase orders 90101, 90102", "12 purchase orders". */
+/** The PDF's title and file name, downloaded or emailed: "Purchase orders 90101, 90102". */
 export const poPdfTitle = (inputs: ReadonlyArray<PoPdfInput>) =>
-  inputs.length === 1 && inputs[0]
-    ? `Purchase order ${inputs[0].order.poNo}`
-    : inputs.length <= 4
-      ? `Purchase orders ${inputs.map((i) => i.order.poNo).join(", ")}`
-      : `${inputs.length} purchase orders`;
+  emailedPurchaseOrdersName(inputs.map((i) => i.order.poNo));

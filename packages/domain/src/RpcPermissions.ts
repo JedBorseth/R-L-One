@@ -898,7 +898,7 @@ export const RPC_PERMISSIONS = {
   // (EMAILED_DOCUMENT_PERMISSIONS). The order desk tells customers a pickup is ready too.
   getDocumentEmailing: "signedIn",
   emailInvoices: "invoicing.edit",
-  emailOrderAcknowledgement: "orders.edit",
+  emailOrderAcknowledgements: "orders.edit",
   emailPurchaseOrders: "purchasing.edit",
   emailPickupReady: ["despatch.edit", "orders.edit"],
   emailSupplierRequest: ["purchasing.edit", "estimating.edit"],

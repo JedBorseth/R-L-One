@@ -5,7 +5,6 @@ import {
   type InvoiceDetail,
   type InvoiceSummary,
   MAX_EMAILED_TOGETHER,
-  withSignedBolsName,
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -31,7 +30,7 @@ import {
   emailInvoicesMutation,
 } from "@/rpc/document-emails";
 import { companySettingsAtom, invoiceAtom } from "@/rpc/invoices";
-import { documentTitle } from "./invoice-wording";
+import { documentTitle, invoicesFileName } from "./invoice-wording";
 import { type InvoicePrintInput, makeInvoicePdf } from "./pdf/make-invoice-pdf";
 
 /** What an email of invoices needs of each: a row of the register, or the invoice itself. */
@@ -51,10 +50,12 @@ type EmailedInvoice = Pick<
 export const isEmailable = (invoice: Pick<InvoiceSummary, "status">) =>
   invoice.status === "issued" || invoice.status === "posted";
 
-const nameOf = (invoices: ReadonlyArray<EmailedInvoice>) =>
-  emailedInvoicesName(
-    invoices.map((i) => ({ invoiceNo: i.invoiceNo, isCredit: i.type === "credit_note" })),
-  );
+const subjectOf = (invoices: ReadonlyArray<EmailedInvoice>) =>
+  invoices.length === 0
+    ? ""
+    : emailedInvoicesName(
+        invoices.map((i) => ({ invoiceNo: i.invoiceNo, isCredit: i.type === "credit_note" })),
+      );
 
 const poOf = (invoice: EmailedInvoice) => invoice.customerPo.trim();
 
@@ -197,12 +198,14 @@ function EmailInvoices({
   const pdf = usePdf(input, makeInvoicePdf);
   const leftOut = pdf.status === "ready" ? (pdf.leftOut ?? []) : [];
 
+  // Its download's name, which needs the lines; nothing can be sent before the PDF is made.
+  const pdfName = input === null ? subjectOf(going) : invoicesFileName(input.invoices);
   const [only] = given;
   const title = several ? "Invoices" : documentTitle(only?.type ?? "invoice");
   const name = several
     ? `${going.length} of ${given.length} documents`
     : `${title.toLowerCase()} ${only?.invoiceNo}`;
-  const subject = going.length === 0 ? "" : nameOf(going);
+  const subject = subjectOf(going);
   const po = going.length === 1 && going[0] ? poOf(going[0]) : "";
   const optional = given.some((i) => hasBol(i) && !needsBol(i));
   return (
@@ -217,7 +220,7 @@ function EmailInvoices({
       subject={`${subject}${po === "" ? "" : `, PO ${po}`}`}
       body={invoiceEmailText(going, withBol, user.name, company)}
       pdf={pdf}
-      pdfName={withSignedBolsName(subject, withBol.length)}
+      pdfName={pdfName}
       blocked={
         going.length === 0
           ? "None of these is ticked to go."
@@ -283,6 +286,7 @@ function EmailInvoices({
         send({
           payload: {
             ...message,
+            pdfName,
             invoiceNos: going.map((i) => i.invoiceNo),
             withSignedBol: withBol.map((i) => i.invoiceNo),
           },

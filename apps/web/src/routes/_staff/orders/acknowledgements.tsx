@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, PrinterIcon, SendIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { EmailAcknowledgementsButton } from "@/components/orders/email-acknowledgement";
 import {
   acknowledgementsTitle,
   makeAcknowledgementPdf,
@@ -28,7 +29,7 @@ import {
  * Order acknowledgements in one print run (OrderlineBOX's Order Acknowledgements, `PCKp033`):
  * the orders in a number range and an order date range (`?fromNo=&toNo=&from=&to=`) as one
  * PDF, each from a new page, lowest number first; `awaiting=1` keeps those never sent or changed since. "Mark all
- * sent" records that they went to the customers. One is emailed from its own page.
+ * sent" records that they went to the customers, and "Email customers" emails each theirs.
  */
 interface AcknowledgementsSearch {
   readonly fromNo?: number;
@@ -165,7 +166,12 @@ function BatchPdf({
       frameTitle="Order acknowledgements PDF"
       title={`${acks.length} ${acks.length === 1 ? "acknowledgement" : "acknowledgements"} to print`}
       back={back}
-      actions={<MarkAllSentButton acks={acks} />}
+      actions={
+        <>
+          <EmailAcknowledgementsButton acks={acks} />
+          <MarkAllSentButton acks={acks} />
+        </>
+      }
     >
       {form}
       <p className="text-muted-foreground text-sm" aria-live="polite">
@@ -182,7 +188,7 @@ function MarkAllSentButton({ acks }: { readonly acks: ReadonlyArray<OrderAcknowl
   const mark = useAtomSet(markAcknowledgementsSentAtom, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
   const { canCall } = useAccess();
-  const orderNos = acks.filter((a) => a.status !== "cancelled").map((a) => a.orderNo);
+  const orderNos = acks.map((a) => a.orderNo);
   const [first, ...rest] = orderNos;
   if (first === undefined || !canCall("markOrderAcknowledgementsSent")) return null;
   return (

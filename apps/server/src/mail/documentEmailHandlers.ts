@@ -24,7 +24,7 @@ export const DocumentEmailHandlers = DocumentEmailRpcs.toLayer(
           return yield* emails.emailing(input);
         }),
       emailInvoices: (input) => emails.invoices(input),
-      emailOrderAcknowledgement: (input) => emails.acknowledgement(input),
+      emailOrderAcknowledgements: (input) => emails.acknowledgements(input),
       emailPurchaseOrders: (input) => emails.purchaseOrders(input),
       emailPickupReady: (input) => emails.pickup(input),
       emailSupplierRequest: (input) => emails.supplierRequest(input),

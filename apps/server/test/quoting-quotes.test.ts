@@ -2534,10 +2534,12 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(laterAck.charges).toEqual([]);
       expect(laterAck.total).toBe(1000);
       yield* orders.cancelOrderLine({ lineId: later.line.id });
-      const refused = yield* orders
-        .markOrderAcknowledgementSent({ orderNo: later.order.orderNo })
-        .pipe(Effect.flip);
-      expect(refused._tag).toBe("InvalidState");
+      // A cancelled order's says so to the customer, and is marked sent like any other.
+      const cancelled = yield* orders.markOrderAcknowledgementSent({
+        orderNo: later.order.orderNo,
+      });
+      expect(cancelled).toMatchObject({ status: "cancelled", changedSinceSent: false });
+      expect(cancelled.ackSentAt).not.toBeNull();
       expect(
         (yield* orders.getOrderAcknowledgement({ orderNo: 2_000_000_000 }).pipe(Effect.flip))._tag,
       ).toBe("NotFound");

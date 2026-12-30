@@ -160,6 +160,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
             invoiceNos: [invoiceNo],
             ...message,
             pdf: PDF,
+            pdfName: "PO-ZZ - Invoice",
             withSignedBol: withSignedBol ? [invoiceNo] : [],
             site: SITE,
           });
@@ -194,7 +195,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
             text: "ZZ words",
             attachments: [
               {
-                name: `Invoice ${invoiceNo} with signed BOL.pdf`,
+                name: "PO-ZZ - Invoice.pdf",
                 contentType: "application/pdf",
                 content: PDF,
               },
@@ -210,7 +211,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
           outcome: "sent",
           recipients: ["zz.buyer@example.com"],
           cc: [testUser.email],
-          attachments: [`Invoice ${invoiceNo} with signed BOL.pdf`],
+          attachments: ["PO-ZZ - Invoice.pdf"],
           sentByName: testUser.name,
         });
         // It counts as sent, without anybody marking it.
@@ -224,8 +225,8 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
     it.effect("marks an acknowledgement sent only once its email has gone", () =>
       Effect.gen(function* () {
         const { client, orderNo } = yield* shipped;
-        const email = client.emailOrderAcknowledgement({
-          orderNo,
+        const email = client.emailOrderAcknowledgements({
+          orderNos: [orderNo],
           ...message,
           pdf: PDF,
           site: SITE,
@@ -241,6 +242,50 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
         capturing();
         expect(yield* email).toMatchObject({ outcome: "sent" });
         expect(yield* sentAt).not.toBeNull();
+      }).pipe(reset),
+    );
+
+    it.effect("emails one customer several acknowledgements, a cancelled order's among them", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const { client, customerCode, orderNo } = yield* shipped;
+        const theirs = yield* shipped;
+        const [pat] = yield* sql`
+          INSERT INTO contacts (customer_code, surname, email)
+          VALUES (${customerCode}, 'ZZ Pat', 'zz.pat@example.com') RETURNING id
+        `.pipe(Effect.flatMap(decodeIds));
+        const cancelledNo = yield* (yield* Sequences).next("sales_order");
+        yield* sql`
+          INSERT INTO sales_orders (order_no, customer_code, contact_id, status, created_by)
+          VALUES (${cancelledNo}, ${customerCode}, ${pat!.id}, 'cancelled', ${yield* orderEntry})
+        `;
+        const orderNos = [cancelledNo, orderNo];
+        // Nobody is marked for them: whoever placed any of the orders.
+        const { recipients } = yield* client.getDocumentEmailing({
+          document: "acknowledgement",
+          numbers: orderNos,
+        });
+        expect(recipients.map((r) => r.email)).toEqual([
+          "zz.olga@example.com",
+          "zz.pat@example.com",
+        ]);
+
+        const sent = capturing();
+        const email = (nos: ReadonlyArray<number>) =>
+          client.emailOrderAcknowledgements({ orderNos: nos, ...message, pdf: PDF, site: SITE });
+        // One customer's never goes to another.
+        expect((yield* email([orderNo, theirs.orderNo]).pipe(Effect.flip))._tag).toBe(
+          "ValidationFailed",
+        );
+        expect(sent).toEqual([]);
+
+        yield* email(orderNos);
+        expect(sent).toHaveLength(1);
+        const acks = yield* client.listOrderAcknowledgements({ orderNos });
+        expect(acks.map((a) => [a.orderNo, a.status, a.ackSentAt !== null])).toEqual([
+          [orderNo, "complete", true],
+          [cancelledNo, "cancelled", true],
+        ]);
       }).pipe(reset),
     );
 
@@ -340,7 +385,14 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
         const [theirs] = yield* invoiced;
         const sent = capturing();
         const email = (invoiceNos: ReadonlyArray<number>) =>
-          client.emailInvoices({ invoiceNos, ...message, pdf: PDF, withSignedBol: [], site: SITE });
+          client.emailInvoices({
+            invoiceNos,
+            ...message,
+            pdf: PDF,
+            pdfName: "ZZ invoices",
+            withSignedBol: [],
+            site: SITE,
+          });
 
         // One customer's invoice never goes to another.
         expect((yield* email([first, theirs]).pipe(Effect.flip))._tag).toBe("ValidationFailed");
@@ -348,9 +400,6 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
 
         yield* email([second, first]);
         expect(sent).toHaveLength(1);
-        expect(sent[0]!.attachments!.map((a) => a.name)).toEqual([
-          `Invoices ${first}, ${second}.pdf`,
-        ]);
         for (const no of [first, second]) {
           const { emails } = yield* client.getDocumentEmailing({
             document: "invoice",

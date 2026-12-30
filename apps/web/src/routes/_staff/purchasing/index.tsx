@@ -33,6 +33,7 @@ import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
 import { useMayEmail } from "@/components/email/email-access";
+import { usePicked } from "@/components/email/picked";
 import { purchaseOrderCsvColumns } from "@/components/exports/list-columns";
 import { BackToBackOrderDialog } from "@/components/purchasing/back-to-back-dialog";
 import { PoBatchBar } from "@/components/purchasing/email-po";
@@ -212,8 +213,7 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
   // Supplier prices are costs: without `costs.view` the server sends them blank.
   const showCosts = useAccess().can("costs.view");
   const mayEmail = useMayEmail("purchase_order");
-  // Kept while the list is searched or filtered: the bar counts them all.
-  const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
+  const { picked, pick, clear } = usePicked();
   const today = todayIso();
   const query = useServerListQuery({ columnFilters: startFilters, sorting: [] });
   const payload = useMemo((): PagedPayload<"pagePurchaseOrders"> => {
@@ -238,20 +238,8 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
     server: { sorts: serverSorts },
     data: rows,
     columns: useMemo(
-      () =>
-        mayEmail
-          ? [
-              pickColumn(picked, (nos, on) =>
-                setPicked((now) => {
-                  const next = new Set(now);
-                  for (const no of nos) on ? next.add(no) : next.delete(no);
-                  return next;
-                }),
-              ),
-              ...poColumns(showCosts),
-            ]
-          : poColumns(showCosts),
-      [showCosts, mayEmail, picked],
+      () => (mayEmail ? [pickColumn(picked, pick), ...poColumns(showCosts)] : poColumns(showCosts)),
+      [showCosts, mayEmail, picked, pick],
     ),
     getRowId: (r) => String(r.poNo),
     initialState: {
@@ -407,7 +395,7 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
           ))
           .render()}
       </Panel>
-      <PoBatchBar poNos={[...picked]} onClear={() => setPicked(new Set())} />
+      <PoBatchBar poNos={[...picked]} onClear={clear} />
     </>
   );
 }
