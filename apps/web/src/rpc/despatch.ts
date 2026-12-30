@@ -5,6 +5,7 @@ import type {
   IsoDate,
   SalesOrderLine,
 } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { type PagedPayload, wholeListAtom } from "@/lib/paged-list";
@@ -119,13 +120,32 @@ export const emailProofOfDeliveryAtom = RlOneClient.mutation("emailProofOfDelive
 export const proofOfDeliveryAtom = (despatchNo: number) =>
   RlOneClient.query("getProofOfDelivery", { despatchNo }, { ...keys, timeToLive: "1 minute" });
 
-/** The same as the customer may be sent it (no driver's photo or note), to go with an invoice. */
-export const customerProofAtom = (despatchNo: number) =>
-  RlOneClient.query(
-    "getProofOfDelivery",
-    { despatchNo, forCustomer: true },
-    { ...keys, timeToLive: "1 minute" },
-  );
+/**
+ * The signed BOLs of `despatchNos` (joined with commas) as the customers may be sent them (no
+ * driver's photo or note), to go with their invoices, by BOL number. A BOL with none to send is
+ * left out. Fetched a few at a time: each is a scan or a photo.
+ */
+export const customerProofsAtom = Atom.family((despatchNos: string) =>
+  RlOneClient.runtime.factory
+    .withReactivity([despatchKey])(
+      RlOneClient.runtime.atom(
+        Effect.gen(function* () {
+          const client = yield* RlOneClient;
+          const found = yield* Effect.forEach(
+            despatchNos.split(",").map(Number),
+            (despatchNo) =>
+              client("getProofOfDelivery", { despatchNo, forCustomer: true }).pipe(
+                Effect.map((proof) => [[despatchNo, proof] as const]),
+                Effect.catchTag("NotFound", () => Effect.succeed([])),
+              ),
+            { concurrency: 4 },
+          );
+          return new Map(found.flat());
+        }),
+      ),
+    )
+    .pipe(Atom.setIdleTTL("1 minute")),
+);
 
 /** The signed receipt of a delivery record that was changed since; loaded only when opened. */
 export const pastReceiptAtom = (despatchNo: number, pastDeliveryId: number) =>

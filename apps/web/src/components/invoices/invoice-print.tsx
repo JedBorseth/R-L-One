@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { queryIf } from "@/rpc/allowed";
-import { customerProofAtom } from "@/rpc/despatch";
+import { customerProofsAtom } from "@/rpc/despatch";
 import { companySettingsAtom, invoiceAtom } from "@/rpc/invoices";
 import { documentTitle, invoicesTitle } from "./invoice-wording";
 import { type InvoicePrintInput, makeInvoicePdf } from "./pdf/make-invoice-pdf";
@@ -24,6 +24,8 @@ import { type InvoicePrintInput, makeInvoicePdf } from "./pdf/make-invoice-pdf";
  * separate step.
  * `copy` marks every page "Copy", for reprints.
  */
+
+const NO_PROOFS: InvoicePrintInput["proofs"] = new Map();
 
 /** At most this many documents in one print run. */
 export const MAX_INVOICES = 100;
@@ -81,12 +83,14 @@ export function CopyToggle({
   );
 }
 
-/** The toolbar switch that puts the shipment's signed BOL after the invoice, in one PDF. */
+/** The toolbar switch that puts each shipment's signed BOL after its invoice, in one PDF. */
 function SignedBolToggle({
+  several,
   on,
   onChange,
   disabled,
 }: {
+  readonly several: boolean;
   readonly on: boolean;
   readonly onChange: (on: boolean) => void;
   readonly disabled: boolean;
@@ -100,7 +104,7 @@ function SignedBolToggle({
         onCheckedChange={(checked) => onChange(checked === true)}
       />
       <Label htmlFor="print-signed-bol" className="text-sm font-normal">
-        With signed BOL
+        {several ? "With signed BOLs" : "With signed BOL"}
       </Label>
     </div>
   );
@@ -120,7 +124,7 @@ export function InvoicesPrint({
   readonly invoiceNos: ReadonlyArray<number> | null;
   readonly copy?: boolean;
   readonly onCopyChange?: (copy: boolean) => void;
-  /** One invoice only: its shipment's signed BOL after it, when it has one. */
+  /** Each invoice's signed BOL after it, when its shipment has one. */
   readonly signedBol?: boolean;
   readonly onSignedBolChange?: (signedBol: boolean) => void;
   readonly title?: string;
@@ -150,28 +154,39 @@ export function InvoicesPrint({
   const company = AsyncResult.getOrElse(companyResult, () => null);
   // The proof shows the consignee's address: the server sends it only with contacts.view.
   const { can, canCall } = useAccess();
-  const [first] = loaded;
-  const bolNo =
-    single !== null &&
-    first?.signedBol === "kept" &&
-    can("contacts.view") &&
-    canCall("getProofOfDelivery")
-      ? first.despatchNo
-      : null;
-  const wantsProof = signedBol && bolNo !== null;
-  const proofResult = useAtomValue(queryIf(wantsProof, () => customerProofAtom(bolNo ?? 0)));
-  const proof = wantsProof ? AsyncResult.getOrElse(proofResult, () => null) : null;
-  const proofFailed = wantsProof && AsyncResult.isFailure(proofResult);
+  const maySee = can("contacts.view") && canCall("getProofOfDelivery");
+  const ready = loaded.length === results.length && loaded.length > 0;
+  const bolNos = useMemo(
+    () => [
+      ...new Set(
+        maySee && ready
+          ? loaded.flatMap((i) =>
+              i.signedBol === "kept" && i.despatchNo !== null ? [i.despatchNo] : [],
+            )
+          : [],
+      ),
+    ],
+    [loaded, ready, maySee],
+  );
+  const wantsProofs = signedBol && bolNos.length > 0;
+  const proofsResult = useAtomValue(
+    queryIf(wantsProofs, () => customerProofsAtom(bolNos.join(","))),
+  );
+  const found = wantsProofs ? AsyncResult.getOrElse(proofsResult, () => null) : NO_PROOFS;
+  const proofsFailed = wantsProofs && found === null && AsyncResult.isFailure(proofsResult);
+  const proofs = proofsFailed ? NO_PROOFS : found;
   const input = useMemo<InvoicePrintInput | null>(
     () =>
-      loaded.length === results.length &&
-      loaded.length > 0 &&
-      companyLoaded &&
-      (!wantsProof || proof !== null || proofFailed)
-        ? { invoices: loaded, company, copy, proof }
+      ready && companyLoaded && proofs !== null
+        ? { invoices: loaded, company, copy, proofs }
         : null,
-    [loaded, results.length, company, companyLoaded, copy, wantsProof, proof, proofFailed],
+    [loaded, ready, company, companyLoaded, copy, proofs],
   );
+  // The shipments' invoices that go without a signed BOL, to be named rather than missed.
+  const without =
+    signedBol && maySee && input !== null && !proofsFailed
+      ? loaded.filter((i) => i.despatchNo !== null && !input.proofs.has(i.despatchNo))
+      : [];
   const pdf = usePdf(input, makeInvoicePdf);
   const title =
     titleOverride ??
@@ -203,8 +218,9 @@ export function InvoicesPrint({
       instead={notice}
       actions={
         <>
-          {onSignedBolChange && bolNo !== null && (
+          {onSignedBolChange && bolNos.length > 0 && (
             <SignedBolToggle
+              several={single === null}
               on={signedBol}
               onChange={onSignedBolChange}
               disabled={input === null}
@@ -217,13 +233,31 @@ export function InvoicesPrint({
       }
     >
       {before}
-      {proofFailed && (
+      {proofsFailed && (
         <p role="alert" className="text-critical-ink text-sm">
-          There is no signed BOL to send with it, so this is the invoice alone. A delivery from an
-          older driver's phone has only our own receipt, with the photo: upload the signed BOL on
-          the BOL's page to print it here.
+          The signed BOLs couldn't be loaded, so none are here. Reload the page to try again.
         </p>
       )}
+      {without.length > 0 &&
+        (single !== null ? (
+          <p role="alert" className="text-critical-ink text-sm">
+            There is no signed BOL to send with it, so this is the invoice alone. A delivery from an
+            older driver's phone has only our own receipt, with the photo: upload the signed BOL on
+            the BOL's page to print it here.
+          </p>
+        ) : (
+          <p role="alert" className="text-critical-ink text-sm">
+            No signed BOL to send with {without.length === 1 ? "invoice" : "invoices"}{" "}
+            {without.map((i) => i.invoiceNo).join(", ")}: upload it on the BOL's page to print it
+            here.
+          </p>
+        ))}
+      {pdf.status === "ready" &&
+        pdf.leftOut?.map((text) => (
+          <p key={text} role="alert" className="text-critical-ink text-sm">
+            {text}
+          </p>
+        ))}
       {drafts > 0 && (
         <p className="text-muted-foreground text-sm">
           {drafts === 1 && single !== null

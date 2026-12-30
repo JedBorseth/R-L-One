@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { InvoiceRegisterSummary, InvoiceSummary } from "@rl-one/domain";
+import type { InvoiceRegisterSummary, InvoiceSummary, IsoDate } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -12,7 +12,7 @@ import {
   SendIcon,
   TrendingUpIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyMessage, Page, PageHeader, Panel, StatCard } from "@/components/app/page";
 import { PageFigures } from "@/components/app/page-figures";
 import { StackedColumnChart } from "@/components/charts/charts";
@@ -26,6 +26,7 @@ import {
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
+import { DateInput } from "@/components/date-input";
 import { invoiceCsvColumns } from "@/components/exports/list-columns";
 import { InvoiceBatchBar } from "@/components/invoices/invoice-batch";
 import { InvoiceSheet } from "@/components/invoices/invoice-sheet";
@@ -41,6 +42,7 @@ import { useAccess } from "@/lib/access";
 import { useCompactView } from "@/lib/compact-view";
 import { describeCause } from "@/lib/errors";
 import {
+  formatDate,
   formatInteger,
   formatMoney,
   formatMoneyCompact,
@@ -51,7 +53,12 @@ import {
   todayIso,
 } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
-import { invoiceRegisterAtom, invoiceSummaryAtom, partInvoicesQuery } from "@/rpc/invoices";
+import {
+  datedInvoicesQuery,
+  invoiceRegisterAtom,
+  invoiceSummaryAtom,
+  partInvoicesQuery,
+} from "@/rpc/invoices";
 import { orderInvoicesQuery } from "@/rpc/orders";
 import { partDetailAtom } from "@/rpc/stock";
 
@@ -78,7 +85,12 @@ interface InvoicesSearch {
   readonly order?: number;
   /** Only invoices and credit notes with a line for this part (its id), whenever raised. */
   readonly part?: number;
+  /** Every invoice dated from/to these days, however long ago, in place of the last 12 months. */
+  readonly from?: string;
+  readonly to?: string;
 }
+
+const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 export const Route = createFileRoute("/_staff/invoices/")({
   validateSearch: (search: Record<string, unknown>): InvoicesSearch => {
@@ -94,6 +106,8 @@ export const Route = createFileRoute("/_staff/invoices/")({
       ...(views.includes(search.view as View) && search.view !== "all"
         ? { view: search.view as View }
         : {}),
+      ...(isDate(search.from) ? { from: search.from } : {}),
+      ...(isDate(search.to) ? { to: search.to } : {}),
       ...(Number.isInteger(invoice) && invoice > 0 ? { invoice } : {}),
     };
   },
@@ -271,10 +285,25 @@ function OrderRows({ orderNo }: { readonly orderNo: number }) {
     .render();
 }
 
+/** The last 12 months and what is still open, or everything between two dates. */
 function AllRows({ today }: { readonly today: string }) {
-  const result = useAtomValue(invoiceRegisterAtom(today));
+  const { from, to } = Route.useSearch();
+  const dated = from !== undefined || to !== undefined;
+  const result: AsyncResult.AsyncResult<ReadonlyArray<InvoiceSummary>, unknown> = useAtomValue(
+    dated
+      ? datedInvoicesQuery({
+          ...(from === undefined ? {} : { from: from as IsoDate }),
+          ...(to === undefined ? {} : { to: to as IsoDate }),
+        })
+      : invoiceRegisterAtom(today),
+  );
+  // The rows on screen stay while other dates load, so the date boxes keep the keyboard.
+  const shown = useRef<ReadonlyArray<InvoiceSummary> | null>(null);
+  if (AsyncResult.isSuccess(result)) shown.current = result.value;
   return AsyncResult.builder(result)
-    .onInitial(() => <TableLoading />)
+    .onInitial(() =>
+      shown.current === null ? <TableLoading /> : <RegisterTable rows={shown.current} refreshing />,
+    )
     .onFailure((cause) => (
       <Panel>
         <EmptyMessage
@@ -561,7 +590,8 @@ function RegisterTable({
   readonly refreshing: boolean;
 }) {
   const search = Route.useSearch();
-  const { view = "all", order, part } = search;
+  const { view = "all", order, part, from, to } = search;
+  const dated = from !== undefined || to !== undefined;
   const showAll = (
     <Link
       to="/invoices"
@@ -634,8 +664,20 @@ function RegisterTable({
                   Every invoice and credit note with a line for <PartName partId={part} /> ·{" "}
                   {showAll}
                 </>
+              ) : dated ? (
+                <>
+                  Dated {from !== undefined && `from ${formatDate(from)} `}
+                  {to !== undefined && `to ${formatDate(to)} `}·{" "}
+                  <Link
+                    to="/invoices"
+                    search={view === "all" ? {} : { view }}
+                    className="text-primary underline-offset-4 hover:underline"
+                  >
+                    Show the last 12 months
+                  </Link>
+                </>
               ) : (
-                "Last 12 months, plus anything older still waiting on accounting"
+                "Last 12 months, plus anything older still waiting on accounting. Pick dates to go further back."
               )}
             </p>
           </div>
@@ -664,6 +706,36 @@ function RegisterTable({
           </div>
         </div>
         <DataTableToolbar table={shared} searchPlaceholder="Search number, customer, PO…">
+          {order === undefined && part === undefined && (
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  ["from", "Dated from", from],
+                  ["to", "to", to],
+                ] as const
+              ).map(([key, text, value]) => (
+                <div
+                  key={key}
+                  className="text-muted-foreground flex items-center gap-1.5 text-xs whitespace-nowrap"
+                >
+                  <span aria-hidden>{text}</span>
+                  <DateInput
+                    aria-label={key === "from" ? "Dated from" : "Dated to"}
+                    className="h-8 w-36"
+                    value={value}
+                    wait={500}
+                    onChange={(date) =>
+                      navigate({
+                        search: ({ [key]: _date, ...rest }) =>
+                          date === undefined ? rest : { ...rest, [key]: date },
+                        replace: true,
+                      })
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          )}
           {issuing && (
             <ToggleGroup
               type="single"
@@ -696,24 +768,28 @@ function RegisterTable({
           <EmptyMessage
             icon={ReceiptTextIcon}
             title={
-              rows.length === 0
-                ? "No invoices yet"
-                : filtering
-                  ? "No invoices match"
-                  : view === "issue"
-                    ? "Nothing waiting to issue"
-                    : view === "post"
-                      ? "Nothing waiting for QuickBooks"
-                      : "No invoices match"
+              rows.length === 0 && dated
+                ? "No invoices in these dates"
+                : rows.length === 0
+                  ? "No invoices yet"
+                  : filtering
+                    ? "No invoices match"
+                    : view === "issue"
+                      ? "Nothing waiting to issue"
+                      : view === "post"
+                        ? "Nothing waiting for QuickBooks"
+                        : "No invoices match"
             }
             description={
-              rows.length === 0
-                ? "Invoices appear here when goods are shipped or a manual invoice is raised."
-                : filtering
-                  ? "Try a different search or clear the filters."
-                  : view === "issue" || view === "post"
-                    ? "Accounting is all caught up."
-                    : "Nothing in this view yet."
+              rows.length === 0 && dated
+                ? "Pick other dates, or clear them for the last 12 months."
+                : rows.length === 0
+                  ? "Invoices appear here when goods are shipped or a manual invoice is raised."
+                  : filtering
+                    ? "Try a different search or clear the filters."
+                    : view === "issue" || view === "post"
+                      ? "Accounting is all caught up."
+                      : "Nothing in this view yet."
             }
           />
         }

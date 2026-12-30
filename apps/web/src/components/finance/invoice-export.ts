@@ -14,6 +14,8 @@ const COLUMNS: ReadonlyArray<readonly [string, (r: InvoiceExportRow) => CsvValue
   ["Type", (r) => (r.type === "credit_note" ? "Credit Note" : "Invoice")],
   ["Status", (r) => r.status],
   ["Invoice Date", (r) => r.invoiceDate],
+  ["Terms", (r) => r.paymentTerms],
+  ["Due Date", (r) => r.dueOn],
   ["Posting Date", (r) => r.postedOn],
   ["Posting Ref", (r) => r.postingRef],
   [

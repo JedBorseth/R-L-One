@@ -879,6 +879,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         ],
       },
       {
+        title: "Sales by rep",
+        to: "/reports/sales-by-rep",
+        requires: "periods.close",
+        icon: TrendingUpIcon,
+        keywords: ["commission", "salesperson", "credit notes", "pckp051"],
+      },
+      {
         title: "Outstanding orders",
         group: orderReports,
         to: "/reports/outstanding-orders",

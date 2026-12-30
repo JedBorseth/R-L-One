@@ -118,6 +118,10 @@ const amendmentFields: Record<InvoiceAmendment["field"], string> = {
   taxCode: "Tax code",
   costPrice: "Cost",
   incomeAccount: "Income account",
+  billTo: "Bill to",
+  shipTo: "Delivery address",
+  paymentTerms: "Payment terms",
+  customerTaxNumber: "Customer's tax number",
   status: "Status",
 };
 
@@ -306,6 +310,8 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                               "—"
                             ),
                           ],
+                          ["Rep", text(inv.rep?.name)],
+                          ["Terms", text(inv.paymentTerms)],
                           ...(inv.dueOn !== null ? ([["Due", date(inv.dueOn)]] as const) : []),
                           [
                             "Credits invoice",

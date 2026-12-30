@@ -74,6 +74,9 @@ const ColumnMoney = ({
   />
 );
 
+/** Not "emailed to": the envelope marks who wants them by email, not that one was sent. */
+const wantsEmail = (row: InvoiceSummary) => `Wants invoices by email: ${row.customerEmail}`;
+
 const dash = <span className="text-muted-foreground/60">—</span>;
 
 /** Another record's number. Not a link: a click anywhere on the row opens the invoice. */
@@ -148,10 +151,13 @@ const columns = helper.columns([
           {info.getValue()}
         </OneLine>
         {info.row.original.emailInvoices && info.row.original.customerEmail && (
-          <MailIcon
-            className="text-muted-foreground size-3 shrink-0"
-            aria-label={`Invoices emailed to ${info.row.original.customerEmail}`}
-          />
+          <span
+            role="img"
+            aria-label={wantsEmail(info.row.original)}
+            title={wantsEmail(info.row.original)}
+          >
+            <MailIcon className="text-muted-foreground size-3 shrink-0" aria-hidden />
+          </span>
         )}
       </span>
     ),

@@ -11,12 +11,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { dueDate } from "../invoicing/dueDate.ts";
 import { type TaxCodeInfo, taxBreakdown } from "../invoicing/taxBreakdown.ts";
 import { HOME_CURRENCY } from "../sales/currency.ts";
 import { postingTotals } from "./postingTotals.ts";
 import { loadTaxCodes } from "./taxCodes.ts";
 
-const { invoiceTaxes: _invoiceTaxes, ...rowFields } = InvoiceExportRow.fields;
+const { invoiceTaxes: _invoiceTaxes, dueOn: _dueOn, ...rowFields } = InvoiceExportRow.fields;
 const QueriedRow = Schema.Struct({
   ...rowFields,
   price: Schema.Number,
@@ -30,7 +31,11 @@ const QueriedRow = Schema.Struct({
 const decodeExceptions = Schema.decodeUnknownEffect(Schema.Array(PostingException));
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(QueriedRow));
 const StoredTax = Schema.Struct({ name: Schema.String, taxValue: Schema.Number });
-const StoredRow = Schema.Struct({ ...QueriedRow.fields, invoiceTaxes: Schema.Array(StoredTax) });
+const StoredRow = Schema.Struct({
+  ...QueriedRow.fields,
+  dueOn: InvoiceExportRow.fields.dueOn,
+  invoiceTaxes: Schema.Array(StoredTax),
+});
 type StoredRow = typeof StoredRow.Type;
 type QueriedRow = typeof QueriedRow.Type;
 
@@ -120,7 +125,10 @@ export class InvoiceExportRepo extends Context.Service<
             : [sql`i.invoice_date BETWEEN ${input.from!}::date AND ${input.to!}::date`];
         const found = yield* sql`
           SELECT i.invoice_no AS "invoiceNo", i.type, i.status,
-                 i.invoice_date::text AS "invoiceDate", ${postedOn}::text AS "postedOn",
+                 i.invoice_date::text AS "invoiceDate",
+                 CASE WHEN i.type = 'credit_note' THEN ''
+                      ELSE coalesce(i.payment_terms, c.payment_terms) END AS "paymentTerms",
+                 ${postedOn}::text AS "postedOn",
                  i.posting_ref AS "postingRef", i.period_year_no AS "periodYearNo",
                  i.period_no AS "periodNo", i.customer_code AS "customerCode",
                  c.name AS "customerName", i.currency_code AS "currencyCode",
@@ -166,7 +174,11 @@ export class InvoiceExportRepo extends Context.Service<
         }
         const codes = yield* loadTaxCodes(sql);
         const taxes = invoiceTaxes(found, codes);
-        return found.map((row) => ({ ...row, invoiceTaxes: taxes.get(row.invoiceNo) ?? [] }));
+        return found.map((row) => ({
+          ...row,
+          dueOn: dueDate(row.paymentTerms, row.invoiceDate) as StoredRow["dueOn"],
+          invoiceTaxes: taxes.get(row.invoiceNo) ?? [],
+        }));
       });
 
       const totals = Effect.fn("InvoiceExportRepo.totals")(function* (input: InvoiceExportPayload) {

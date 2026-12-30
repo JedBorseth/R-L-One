@@ -11,13 +11,13 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
-| In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 160 | 99% |
-| Has a screen | 160 | 99% |
-| Browser-tested | 159 | 99% |
-| Done | 122 | 76% |
+| In scope (not `wont-build`) | 162 of 192 | |
+| Has an API | 161 | 99% |
+| Has a screen | 161 | 99% |
+| Browser-tested | 160 | 99% |
+| Done | 123 | 76% |
 
-Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
+Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 
 ## sales
 
@@ -181,8 +181,8 @@ Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
 | `SOPe002` | Invoice/Credit Notes | `phase-1` | `done` | 9 |  |
 | `PCKe013` | Invoices Not Updated | `phase-1` | `done` | 7 |  |
 | `PCKt021` | Approve Proformas | `later` | `none` | 0 | Pro-forma orders and their approval are left for later; the pro-forma module is off at RL (docs/api-phase-1.md, Sales). |
-| `SOPp016` | Print Invoice Batch / Print Invoices | `phase-1` | `e2e` | 7 | Printing does not email invoices to customers with `emailInvoices` set (left for later). |
-| `PCKm012` | Print Invoices | `phase-1` | `e2e` | 6 | Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser, with the shipment's signed BOL after it in one PDF when there is one. |
+| `SOPp016` | Print Invoice Batch / Print Invoices | `phase-1` | `e2e` | 7 | Printing does not email invoices to customers with `emailInvoices` set: staff will send them with a button, never automatically (decided 2026-12-30, owner delegated the choice), not built yet. |
+| `PCKm012` | Print Invoices | `phase-1` | `e2e` | 6 | Issuing invoices does not email them to customers with `emailInvoices` set: staff will send them with a button, never automatically (decided 2026-12-30, owner delegated the choice), not built yet. They print from the browser, one or a batch, with each shipment's signed BOL after its invoice in one PDF when there is one. |
 | `PCKt007` | Create Manual Invoice | `phase-1` | `e2e` | 4 | Staff on the Accounts role alone cannot add a delivery address from the manual invoice: New address needs sales.edit, which Accounts does not hold (whether to let invoicing staff add addresses is the owner's decision). |
 | `SAGESOPs001` | Update Invoices | `later` | `e2e` | 2 | Posting does not send invoices to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks the batch posted and downloads its export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
 | `PCKt013` | Create Manual Credit | `phase-1` | `done` | 16 |  |
@@ -238,7 +238,7 @@ Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
 | `PCKp035` | Gross Profit Analysis | `phase-1` | `done` | 1 |  |
 | `PCKp049` | Customer Sales Volume | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp068` | Sales Comparison | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
-| `PCKp051` | Valuation By Rep | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
+| `PCKp051` | Valuation By Rep | `phase-1` | `done` | 3 |  |
 | `WIPp028` | Production Efficiency | `phase-1` | `done` | 4 |  |
 | `PCKp019` | Quote Conversion Analysis | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp063` | Production Valuation | `phase-1` | `done` | 1 |  |

@@ -2,7 +2,7 @@ import type { CurrentUser } from "@rl-one/domain";
 import {
   BUSINESS_TIME_ZONE,
   InvalidState,
-  type InvoiceDetail,
+  InvoiceDetail,
   InvoiceLine,
   InvoiceStatus,
   InvoiceSummary,
@@ -73,6 +73,8 @@ export interface InvoiceLineInput {
    * first charge and goods come before it, so the charges stand apart from the goods.
    */
   readonly spaceBefore?: boolean;
+  /** Put on a pending invoice with Edit, so Edit can take it off again. */
+  readonly addedByHand?: boolean;
   readonly plussagePct?: number;
   readonly discountPct?: number;
   readonly priceCredit?: boolean;
@@ -157,6 +159,7 @@ const decodePrinted = Schema.decodeUnknownEffect(
       deliveryAddress: Schema.NullOr(PrintedAddress),
       paymentTerms: Schema.String,
       customerTaxNumber: Schema.String,
+      rep: InvoiceDetail.fields.rep,
     }),
   ),
 );
@@ -174,7 +177,7 @@ const decodeJsonCodes = decodeJsonRows(
 
 /** An address row as a `PrintedAddress` JSON object. */
 const addressJson = (alias: string, name: string) => `
-  json_build_object('name', ${name}, 'lines', ${alias}.address_lines, 'city', ${alias}.city,
+  jsonb_build_object('name', ${name}, 'lines', ${alias}.address_lines, 'city', ${alias}.city,
                     'region', ${alias}.region, 'postcode', ${alias}.postcode,
                     'country', ${alias}.country, 'phone', ${alias}.phone)`;
 /**
@@ -263,6 +266,7 @@ const DETAIL_LISTS = `
             l.cost_price::float8 AS "costPrice", l.is_charge AS "isCharge",
             l.plussage_pct::float8 AS "plussagePct", l.discount_pct::float8 AS "discountPct",
             l.price_credit AS "priceCredit", l.space_before AS "spaceBefore",
+            l.added_by_hand AS "addedByHand",
             l.income_account AS "incomeAccount", coalesce(ia.description, '') AS "incomeAccountName",
             l.bills_ahead AS "billsAhead",
             coalesce((SELECT json_agg(json_build_object('palletId', ilp.pallet_id,
@@ -417,7 +421,7 @@ export class InvoiceStore extends Context.Service<
                                      tax_code, tax_rate_pct, tax_value, cost_price, is_charge,
                                      plussage_pct, discount_pct, price_credit, sales_order_no,
                                      customer_po, space_before, income_account, bills_ahead,
-                                     prebill_released_qty, delivery_ref)
+                                     prebill_released_qty, added_by_hand, delivery_ref)
           SELECT ${input.invoiceId}, ${input.lineNo}, ${input.salesOrderLineId ?? null},
                  ${input.despatchLineId ?? null}, ${input.creditedLineId ?? null},
                  ${input.salesOrderChargeId ?? null}, ${input.partId ?? null},
@@ -468,6 +472,7 @@ export class InvoiceStore extends Context.Service<
                            WHERE a.kind = 'income_account' AND a.active
                              AND a.attributes @> '{"isDefault": true}')),
                  ${input.billsAhead ?? false}, ${input.prebillReleasedQty ?? 0},
+                 ${input.addedByHand ?? false},
                  -- As the order line has it now: a later release changes the order line, not
                  -- what this invoice was for.
                  coalesce((SELECT ol.delivery_ref FROM sales_order_lines ol
@@ -625,11 +630,22 @@ export class InvoiceStore extends Context.Service<
                             JOIN despatch_pallets dp ON dp.despatch_line_id = dl.id
                             WHERE dl.despatch_no = d.despatch_no)
                  END AS stillages,
-                 ${sql.literal(addressJson("c", "c.name"))} AS "invoiceAddress",
-                 CASE WHEN da.id IS NULL THEN NULL
-                      ELSE ${sql.literal(addressJson("da", "coalesce(nullif(da.name, ''), c.name)"))}
+                 -- Kept at issue (the keep_invoice_account trigger); the account's until then.
+                 coalesce(i.bill_to, ${sql.literal(addressJson("c", "c.name"))}) AS "invoiceAddress",
+                 CASE WHEN i.bill_to IS NOT NULL THEN i.ship_to
+                      WHEN da.id IS NOT NULL
+                      THEN ${sql.literal(addressJson("da", "coalesce(nullif(da.name, ''), c.name)"))}
                  END AS "deliveryAddress",
-                 c.payment_terms AS "paymentTerms", c.tax_number AS "customerTaxNumber",
+                 coalesce(i.payment_terms, c.payment_terms) AS "paymentTerms",
+                 coalesce(i.customer_tax_number, c.tax_number) AS "customerTaxNumber",
+                 -- A credit note takes the rep of the invoice it credits.
+                 (SELECT jsonb_build_object('code', r.code,
+                                            'name', coalesce(nullif(r.description, ''), r.code))
+                  FROM reference_codes r
+                  WHERE r.kind = 'rep'
+                    AND r.code = CASE WHEN i.bill_to IS NOT NULL THEN i.rep_code
+                                      WHEN ci.bill_to IS NOT NULL THEN ci.rep_code
+                                      ELSE c.rep_code END) AS rep,
                  ${sql.literal(DETAIL_LISTS)}
           FROM h, ${sql.literal(SUMMARY_FROM)}
           LEFT JOIN delivery_addresses da ON da.id = i.delivery_address_id
@@ -671,6 +687,7 @@ export class InvoiceStore extends Context.Service<
               ? null
               : (dueDate(printed!.paymentTerms, summary!.invoiceDate) as InvoiceDetail["dueOn"]),
           customerTaxNumber: printed!.customerTaxNumber,
+          rep: printed!.rep,
           taxes: taxBreakdown(lines, taxInfo),
           priceUnits,
           deliveryAddressId: extra!.deliveryAddressId,

@@ -129,6 +129,8 @@ export const SAVES_ONCE = [
   "takeOffEmptyPallets",
   "transferCustomerLocationStock",
   "transferStock",
+  // Its `addLines` would go on twice.
+  "updatePendingInvoice",
 ] as const satisfies ReadonlyArray<RpcName>;
 
 const savesOnce: ReadonlySet<string> = new Set(SAVES_ONCE);

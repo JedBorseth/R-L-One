@@ -23,7 +23,8 @@ import { invoiceRangeAtom } from "@/rpc/invoices";
  * Several invoices and credit notes in one print run, one a page: picked on the register
  * (`?nos=500001,500002`), or a batch by invoice number range, invoice date and customer
  * (`?fromNo=&toNo=&from=&to=&customer=`, Print Invoice Batch / Reprint Invoices). `copy=1`
- * marks every page "Copy", for reprints.
+ * marks every page "Copy", for reprints; `signedBol=1` puts each shipment's signed BOL after its
+ * invoice.
  */
 interface InvoicesPrintSearch {
   readonly nos?: string;
@@ -34,8 +35,10 @@ interface InvoicesPrintSearch {
   /** Only this customer's documents. */
   readonly customer?: string;
   readonly copy?: boolean;
+  readonly signedBol?: boolean;
 }
 
+const ticked = (v: unknown) => v === true || v === "1" || v === 1;
 const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const positive = (v: unknown) => {
   const n = Number(v);
@@ -64,7 +67,8 @@ export const Route = createFileRoute("/_staff/invoices/print")({
       ...(isDate(search.from) ? { from: search.from } : {}),
       ...(isDate(search.to) ? { to: search.to } : {}),
       ...(customer === undefined ? {} : { customer }),
-      ...(search.copy === true || search.copy === "1" || search.copy === 1 ? { copy: true } : {}),
+      ...(ticked(search.copy) ? { copy: true } : {}),
+      ...(ticked(search.signedBol) ? { signedBol: true } : {}),
     };
   },
   component: InvoicesPrintPage,
@@ -77,6 +81,12 @@ function InvoicesPrintPage() {
   const setCopy = (next: boolean) =>
     navigate({
       search: ({ copy: _copy, ...rest }) => (next ? { ...rest, copy: true } : rest),
+      replace: true,
+    });
+  const signedBol = search.signedBol === true;
+  const setSignedBol = (next: boolean) =>
+    navigate({
+      search: ({ signedBol: _signedBol, ...rest }) => (next ? { ...rest, signedBol: true } : rest),
       replace: true,
     });
   const ranged =
@@ -98,9 +108,16 @@ function InvoicesPrintPage() {
           invoiceNos={parseInvoiceNos(search.nos)}
           copy={copy}
           onCopyChange={setCopy}
+          signedBol={signedBol}
+          onSignedBolChange={setSignedBol}
         />
       ) : ranged ? (
-        <RangePrint search={search} copy={copy} onCopyChange={setCopy} />
+        <RangePrint
+          search={search}
+          copy={copy}
+          onCopyChange={setCopy}
+          onSignedBolChange={setSignedBol}
+        />
       ) : (
         <PrintShell title="Print invoices" back={<BackToInvoices invoiceNo={null} />}>
           <RangeForm search={search} />
@@ -115,10 +132,12 @@ function RangePrint({
   search,
   copy,
   onCopyChange,
+  onSignedBolChange,
 }: {
   readonly search: InvoicesPrintSearch;
   readonly copy: boolean;
   readonly onCopyChange: (copy: boolean) => void;
+  readonly onSignedBolChange: (signedBol: boolean) => void;
 }) {
   const result = useAtomValue(
     invoiceRangeAtom({
@@ -164,6 +183,8 @@ function RangePrint({
       invoiceNos={notice || rows === null ? null : rows.map((r) => r.invoiceNo)}
       copy={copy}
       onCopyChange={onCopyChange}
+      signedBol={search.signedBol === true}
+      onSignedBolChange={onSignedBolChange}
       title={
         notice || rows === null
           ? "Print invoices"
@@ -209,6 +230,7 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
             ...(isDate(to) ? { to } : {}),
             ...(customer === null ? {} : { customer }),
             ...(copy ? { copy: true } : {}),
+            ...(search.signedBol ? { signedBol: true } : {}),
           },
         });
       }}

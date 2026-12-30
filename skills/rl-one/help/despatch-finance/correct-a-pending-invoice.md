@@ -1,6 +1,6 @@
 ---
 title: Correct a pending invoice
-summary: Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, and the gaps between its lines before it is issued.
+summary: Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, and the gaps between its lines, or add a forgotten charge, before it is issued.
 screens: ["/invoices/$invoiceNo", "/invoices"]
 roles: [accounts, manager, admin]
 ---
@@ -22,8 +22,11 @@ The invoice (page or side sheet) → **Edit**. Shown on an invoice or manual inv
    correct the number of **Pallets** here.
 3. To add or remove extra space between lines on the printed invoice, tick or untick
    **Gap above** on a line (every line but the first has one).
-4. Check Goods, Tax and Total at the bottom.
-5. Click **Save invoice**. RL One says "Invoice … saved" with the new total.
+4. To bill a charge that was forgotten (a die, a rush charge, freight), click **Add charge**. Pick
+   a **charge item** or leave it **Typed**, then fill in the description, quantity, price (for one)
+   and tax code.
+5. Check Goods, Tax and Total at the bottom.
+6. Click **Save invoice**. RL One says "Invoice … saved" with the new total.
 
 ## The tax warning
 
@@ -35,6 +38,12 @@ used](../sales/delivery-addresses.md#which-tax-code-is-used).
 
 ## Good to know
 
+- A line added with **Add charge** has a **Take off line …** button (×) at its end until the invoice is issued.
+  The lines the shipment raised can't be taken off: set the price to 0 to bill nothing for one.
+- Adding a charge here doesn't touch the order: a one-off charge still on the order goes on its
+  next shipment's invoice too, so take it off the order.
+- Until it is issued, an invoice follows the customer's address, terms and tax number. Issuing
+  keeps them as they are that day ([an invoice's page](invoice-page.md)).
 - When a customer's PO comes in after shipping, saving it on the order can put it on the invoice
   too ([the customer's PO](../sales/change-order-details.md#the-customers-po)).
 - An invoice [held for a price dispute](../sales/hold-for-a-price-dispute.md) can still be edited:

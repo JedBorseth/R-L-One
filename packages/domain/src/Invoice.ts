@@ -113,6 +113,8 @@ export const InvoiceLine = Schema.Struct({
    * first charge when goods come first). Layout only: values and the export ignore it.
    */
   spaceBefore: Schema.Boolean,
+  /** Put on the invoice by hand (`addLines`): it can be taken off until the invoice is issued. */
+  addedByHand: Schema.Boolean,
   /** Percentage added to the priced value (SOPe002 'Plussage'). */
   plussagePct: Schema.Number,
   /** Percentage taken off the priced value (SOPe002 'Discount'). */
@@ -294,19 +296,25 @@ export type InvoicePriceUnit = typeof InvoicePriceUnit.Type;
 
 export const InvoiceDetail = Schema.Struct({
   ...InvoiceSummary.fields,
-  /** The customer's account address: the invoice is addressed here. */
+  /**
+   * The customer's account address: the invoice is addressed here. This, the delivery address,
+   * the payment terms and the tax number are the account's as it is now while the invoice is
+   * pending, and as they were at issue from then on (docs/departures.md).
+   */
   invoiceAddress: PrintedAddress,
   /** Where the goods went; null means the account address. */
   deliveryAddress: Schema.NullOr(PrintedAddress),
   paymentTerms: Schema.String,
   /**
-   * When payment is due: the invoice date plus the days the customer's payment terms name
+   * When payment is due: the invoice date plus the days its `paymentTerms` name
    * ("Net 30", "2% 10, net 30", "45 days"); the invoice date for cash terms (COD, prepaid,
    * pro forma). Null for credit notes and terms that name no days.
    */
   dueOn: Schema.NullOr(IsoDate),
   /** The customer's own tax (exemption) number. */
   customerTaxNumber: Schema.String,
+  /** Whose sale it is, kept at issue as the address is; null when the customer has no rep. */
+  rep: Schema.NullOr(Schema.Struct({ code: Code, name: Schema.String })),
   /** Tax by tax code, split into components, for the printed summary. */
   taxes: Schema.Array(InvoiceTax),
   /** The price units the lines use. */
@@ -567,9 +575,30 @@ export const PendingInvoiceLineChange = Schema.Struct({
 export type PendingInvoiceLineChange = typeof PendingInvoiceLineChange.Type;
 
 /**
+ * A line to add to a pending invoice: a charge item, or one typed. It bills its quantity times
+ * its price, in the invoice's currency, and moves no stock.
+ */
+export const PendingInvoiceNewLine = Schema.Struct({
+  /** A charge item (an active `charge_type` code), which fills what the line leaves out. */
+  chargeType: Schema.optionalKey(Code),
+  /** Required, unless a charge item gives it. */
+  description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+  quantity: Positive,
+  /** For one; required unless the charge item has a price. */
+  price: Schema.optionalKey(NonNegative),
+  /** Defaults to the charge item's, else the delivery address's, else the customer's. */
+  taxCode: Schema.optionalKey(Code),
+  /** Defaults to the charge item's, else the default income account. */
+  incomeAccount: Schema.optionalKey(Code),
+  customerPo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
+});
+export type PendingInvoiceNewLine = typeof PendingInvoiceNewLine.Type;
+
+/**
  * Correct a pending (not yet issued) invoice or manual invoice: the customer's PO and notes
  * on the header, each line's price, tax code, PO, income account and the gap printed above it,
- * and a charge's quantity (the pallets). The totals are worked out again.
+ * and a charge's quantity (the pallets). A forgotten charge can be added, and a line added
+ * that way taken off again. The totals are worked out again.
  * Once issued, an invoice is corrected only by a credit note.
  */
 export const UpdatePendingInvoicePayload = Schema.Struct({
@@ -578,6 +607,10 @@ export const UpdatePendingInvoicePayload = Schema.Struct({
   /** The notes printed on the invoice. */
   narrative: Schema.optionalKey(Schema.String),
   lines: Schema.optionalKey(Schema.Array(PendingInvoiceLineChange)),
+  /** Lines to add after the last one. */
+  addLines: Schema.optionalKey(Schema.Array(PendingInvoiceNewLine).check(Schema.isMaxLength(100))),
+  /** Lines to take off: only ones added this way (`addedByHand`). */
+  removeLineIds: Schema.optionalKey(Schema.Array(RowId)),
 });
 export type UpdatePendingInvoicePayload = typeof UpdatePendingInvoicePayload.Type;
 

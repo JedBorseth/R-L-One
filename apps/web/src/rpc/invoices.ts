@@ -43,6 +43,13 @@ export const invoiceSummaryAtom = (today: string) =>
     registerKeys,
   );
 
+/** The register between two invoice dates, either left out: as far back as there are invoices. */
+export const datedInvoicesQuery = (dates: { readonly from?: IsoDate; readonly to?: IsoDate }) =>
+  wholeListAtom("pageInvoices", dates, {
+    ...registerKeys,
+    rowKey: (invoice) => invoice.invoiceNo,
+  });
+
 export const invoiceAtom = (invoiceNo: number) =>
   RlOneClient.query(
     "getInvoice",
@@ -50,7 +57,7 @@ export const invoiceAtom = (invoiceNo: number) =>
     { reactivityKeys: [invoicesKey, invoiceKey(invoiceNo)] },
   );
 
-/** The account record, for the bill-to block. */
+/** The account record, for a manual invoice's defaults (its tax code and currency). */
 export const invoiceCustomerAtom = (code: string) =>
   RlOneClient.query("getCustomer", { code: code as CustomerCode }, { timeToLive: "5 minutes" });
 
