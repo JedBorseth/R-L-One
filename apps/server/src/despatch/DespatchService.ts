@@ -1,4 +1,5 @@
 import {
+  CarrierDetails,
   type CreateDespatchPayload,
   type CurrentUser,
   DeliveryTerms,
@@ -15,6 +16,7 @@ import {
   type ListDespatchableLinesPayload,
   type ListDespatchesPayload,
   NotFound,
+  OrderInstructions,
   OverShipment,
   type PageDespatchesPayload,
   PrintedAddress,
@@ -43,6 +45,7 @@ import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { KEPT_QTY, VALUE_TO_SHIP } from "../shared/LineValue.ts";
+import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -62,6 +65,13 @@ import { PROOF_EMAILING_COLUMNS, proofEmailingOf } from "./ProofEmails.ts";
 const SUMMARY_COLUMNS = `
   d.despatch_no AS "despatchNo", d.status, d.customer_code AS "customerCode",
   c.name AS "customerName", d.delivery_address_id AS "deliveryAddressId",
+  (SELECT coalesce(json_agg(po ORDER BY po), '[]'::json) FROM (
+     SELECT DISTINCT coalesce(nullif(psol.customer_po, ''), pso.customer_po) AS po
+     FROM despatch_lines pdl
+     JOIN sales_order_lines psol ON psol.id = pdl.sales_order_line_id
+     JOIN sales_orders pso ON pso.order_no = psol.order_no
+     WHERE pdl.despatch_no = d.despatch_no
+   ) pos WHERE po <> '') AS "customerPos",
   d.despatch_date::text AS "despatchDate", d.narrative, d.haulier,
   d.delivery_method AS "deliveryMethod", d.delivery_window AS "deliveryWindow",
   d.freight_terms AS "freightTerms", d.call_ahead AS "callAhead",
@@ -119,6 +129,12 @@ const LINE_SELECT = `
          (${shipmentDueOn("sol", "co")})::text AS "dueOn",
          sol.quantity::float8 AS "orderedQty",
          dl.quantity::float8 AS quantity,
+         other.before::float8 AS "shippedBefore",
+         -- On a line since closed short, what did follow, not what was once expected.
+         (CASE WHEN dl.complete_line THEN 0
+               WHEN sol.status <> 'open' THEN other.after
+               ELSE greatest(sol.quantity - other.before - other.here, 0) END)::float8 AS "toFollow",
+         sol.delivery_ref AS "deliveryRef",
          dl.complete_line AS "completeLine", sol.disposable_pallets AS "disposablePallets",
          CASE WHEN co.id IS NULL THEN NULL
               ELSE json_build_object('id', co.id, 'seq', co.seq, 'dueOn', co.due_on::text,
@@ -138,7 +154,18 @@ const LINE_SELECT = `
   JOIN parts p ON p.id = dl.part_id
   LEFT JOIN spec_versions v ON v.id = p.spec_version_id
   LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id AND wo.status <> 'cancelled'
-  LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id`;
+  LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id
+  CROSS JOIN LATERAL (
+    SELECT coalesce(sum(ol.quantity) FILTER (WHERE ol.id < dl.id
+                                              AND ol.despatch_no <> dl.despatch_no), 0) AS before,
+           coalesce(sum(ol.quantity) FILTER (WHERE ol.despatch_no = dl.despatch_no), 0) AS here,
+           coalesce(sum(ol.quantity) FILTER (WHERE ol.id > dl.id
+                                              AND ol.despatch_no <> dl.despatch_no), 0) AS after
+    FROM despatch_lines ol
+    JOIN despatch_notes odn ON odn.despatch_no = ol.despatch_no
+    WHERE ol.sales_order_line_id = dl.sales_order_line_id
+      AND (odn.status <> 'cancelled' OR odn.despatch_no = dl.despatch_no)
+  ) other`;
 
 const decodeDespatchable = Schema.decodeUnknownEffect(
   Schema.Array(DespatchableLine.mapFields(({ maxQuantity, overUnderPct, ...rest }) => rest)),
@@ -151,6 +178,8 @@ const decodePrinted = Schema.decodeUnknownEffect(
       deliveryAddress: Schema.NullOr(DespatchAddress),
       invoiceAddress: PrintedAddress,
       deliveryInstructions: Schema.String,
+      orderInstructions: Schema.Array(OrderInstructions),
+      ...CarrierDetails.fields,
       proofFileName: Schema.NullOr(Schema.String),
       proofContentType: Schema.NullOr(ProofContentType),
       proofSizeBytes: Schema.NullOr(Schema.Int),
@@ -183,6 +212,7 @@ const decodeAddressOwners = Schema.decodeUnknownEffect(
       customerCode: Schema.String,
       taxCode: Schema.NullOr(Schema.String),
       name: Schema.String,
+      alwaysBlind: Schema.Boolean,
     }),
   ),
 );
@@ -444,6 +474,7 @@ export class DespatchService extends Context.Service<
                      AS "outstandingValue",
                    (SELECT count(*) FROM sales_order_notes n
                     WHERE n.order_no = so.order_no)::int AS "orderNoteCount",
+                   so.special_instructions AS "specialInstructions",
                    (SELECT min(dd.draft_no) FROM draft_despatch_lines ddl
                     JOIN draft_despatches dd ON dd.draft_no = ddl.draft_no AND dd.status = 'open'
                     WHERE ddl.sales_order_line_id = sol.id
@@ -542,6 +573,14 @@ export class DespatchService extends Context.Service<
           ...(search
             ? [
                 sql`(d.despatch_no::text ILIKE ${pattern} OR i.invoice_no::text ILIKE ${pattern}
+                     OR d.pro_number ILIKE ${pattern}
+                     OR EXISTS (
+                       SELECT 1 FROM despatch_lines fdl
+                       JOIN sales_order_lines fsol ON fsol.id = fdl.sales_order_line_id
+                       JOIN sales_orders fso ON fso.order_no = fsol.order_no
+                       WHERE fdl.despatch_no = d.despatch_no
+                         AND coalesce(nullif(fsol.customer_po, ''), fso.customer_po)
+                             ILIKE ${pattern})
                      OR ${customerMatches(sql, "d.customer_code", pattern)})`,
               ]
             : []),
@@ -575,6 +614,10 @@ export class DespatchService extends Context.Service<
                                    'region', c.region, 'postcode', c.postcode,
                                    'country', c.country, 'phone', c.phone) AS "invoiceAddress",
                  c.delivery_instructions AS "deliveryInstructions",
+                 ${sql.literal(orderInstructionsSql(ordersOnBol("d.despatch_no")))}
+                   AS "orderInstructions",
+                 d.pro_number AS "proNumber", d.freight_bill_to AS "freightBillTo",
+                 d.freight_class AS "freightClass", d.declared_value::float8 AS "declaredValue",
                  pr.file_name AS "proofFileName", pr.content_type AS "proofContentType",
                  pr.size_bytes AS "proofSizeBytes", pu.name AS "proofUploadedBy",
                  d.freight_method AS "freightMethod",
@@ -603,6 +646,11 @@ export class DespatchService extends Context.Service<
           deliveryAddress: proof.deliveryAddress,
           invoiceAddress: proof.invoiceAddress,
           deliveryInstructions: proof.deliveryInstructions,
+          orderInstructions: proof.orderInstructions,
+          proNumber: proof.proNumber,
+          freightBillTo: proof.freightBillTo,
+          freightClass: proof.freightClass,
+          declaredValue: proof.declaredValue,
           lines,
           proofOfDelivery:
             summary!.proofUploadedAt !== null &&
@@ -1087,9 +1135,11 @@ export class DespatchService extends Context.Service<
               // customer's (docs/departures.md, "Addresses and tax").
               let taxCode = customer.taxCode;
               let addressName = "";
+              let blind = input.blind ?? false;
               if (deliveryAddressId !== null) {
                 const [address] = yield* sql`
-                  SELECT customer_code AS "customerCode", tax_code AS "taxCode", name
+                  SELECT customer_code AS "customerCode", tax_code AS "taxCode", name,
+                         always_blind AS "alwaysBlind"
                   FROM delivery_addresses
                   WHERE id = ${deliveryAddressId}
                 `.pipe(Effect.flatMap(decodeAddressOwners), Effect.orDie);
@@ -1100,10 +1150,11 @@ export class DespatchService extends Context.Service<
                 }
                 taxCode = address.taxCode ?? taxCode;
                 addressName = address.name.trim();
+                blind = input.blind ?? (address.alwaysBlind && addressName !== "");
               }
               // A blind note names only the consignee: without a named delivery address it
               // would print the customer's own name and address.
-              if (input.blind === true && addressName === "") {
+              if (blind && addressName === "") {
                 return yield* new ValidationFailed({
                   message: BLIND_NEEDS_ADDRESS,
                 });
@@ -1302,15 +1353,18 @@ export class DespatchService extends Context.Service<
                                             created_by, blind, gross_weight, net_weight, volume,
                                             delivery_method, delivery_window, freight_terms,
                                             call_ahead, call_ahead_note, pallet_count,
-                                            pallet_groups)
+                                            pallet_groups, pro_number, freight_bill_to,
+                                            freight_class, declared_value)
                 VALUES (${despatchNo}, ${customer.code}, ${deliveryAddressId},
                         coalesce(${input.despatchDate ?? null}::date, current_date),
                         ${input.narrative ?? ""}, ${input.haulier ?? ""},
-                        ${input.idempotencyKey ?? null}, ${createdBy}, ${input.blind ?? false},
+                        ${input.idempotencyKey ?? null}, ${createdBy}, ${blind},
                         ${input.grossWeight ?? null}, ${input.netWeight ?? null},
                         ${input.volume ?? null}, ${terms.deliveryMethod}, ${terms.deliveryWindow},
                         ${terms.freightTerms}, ${terms.callAhead}, ${terms.callAheadNote},
-                        ${palletCount}, ${JSON.stringify(groups)}::jsonb)
+                        ${palletCount}, ${JSON.stringify(groups)}::jsonb,
+                        ${input.proNumber?.trim() ?? ""}, ${input.freightBillTo?.trim() ?? ""},
+                        ${input.freightClass?.trim() ?? ""}, ${input.declaredValue ?? null})
                 RETURNING despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
               `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
               yield* bindCreditOverrides(sql, customer.code, "despatch", despatchNo);
@@ -1673,6 +1727,14 @@ export class DespatchService extends Context.Service<
             ? {}
             : { call_ahead_note: fields.callAheadNote.trim() }),
           ...(fields.haulier === undefined ? {} : { haulier: fields.haulier.trim() }),
+          ...(fields.proNumber === undefined ? {} : { pro_number: fields.proNumber.trim() }),
+          ...(fields.freightBillTo === undefined
+            ? {}
+            : { freight_bill_to: fields.freightBillTo.trim() }),
+          ...(fields.freightClass === undefined
+            ? {}
+            : { freight_class: fields.freightClass.trim() }),
+          ...(fields.declaredValue === undefined ? {} : { declared_value: fields.declaredValue }),
         };
         if (Object.keys(columns).length > 0) {
           yield* sql`

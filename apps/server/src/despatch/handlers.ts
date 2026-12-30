@@ -19,6 +19,7 @@ import { OrderLineAmendments } from "../sales/OrderLineAmendments.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import {
   deliveryWithoutContacts,
+  instructionsWithoutContacts,
   nameOnly,
   seesContacts,
   withoutContacts,
@@ -72,6 +73,8 @@ const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDeta
         },
         invoiceAddress: nameOnly(d.invoiceAddress),
         deliveryInstructions: withoutContacts(d.deliveryInstructions),
+        orderInstructions: instructionsWithoutContacts(d.orderInstructions),
+        freightBillTo: withoutContacts(d.freightBillTo),
         callAheadNote: withoutContacts(d.callAheadNote),
         delivery: d.delivery && deliveryWithoutContacts(d.delivery),
         pastDeliveries: d.pastDeliveries.map((p) => ({
@@ -110,6 +113,13 @@ const visibleDraft = <E, R>(effect: Effect.Effect<DraftDespatch, E, R>) =>
       },
       invoiceAddress: nameOnly(draft.invoiceAddress),
       deliveryInstructions: withoutContacts(draft.deliveryInstructions),
+      orderInstructions: instructionsWithoutContacts(draft.orderInstructions),
+      carrierDetails: {
+        ...draft.carrierDetails,
+        ...(draft.carrierDetails.freightBillTo === undefined
+          ? {}
+          : { freightBillTo: withoutContacts(draft.carrierDetails.freightBillTo) }),
+      },
       deliveryTerms: {
         ...draft.deliveryTerms,
         ...(draft.deliveryTerms.callAheadNote === undefined
@@ -140,6 +150,7 @@ const visibleLines = <E, R>(effect: Effect.Effect<ReadonlyArray<DespatchableLine
             deliveryAddressCity: l.deliveryAddressCity === null ? null : "",
             city: "",
             postcode: "",
+            specialInstructions: withoutContacts(l.specialInstructions),
           }),
     }));
   });

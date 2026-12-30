@@ -95,8 +95,9 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
   readTool("getDespatch", {
     title: "Get a BOL",
     description:
-      "One BOL by its BOL number: addresses, delivery terms, carrier, lines with order, " +
-      "customer PO, quantity and pallets, freight, invoice, the driver's record of the delivery " +
+      "One BOL by its BOL number: addresses, delivery terms, carrier (and its PRO number), the " +
+      "orders' special instructions, lines with order, customer PO, quantity, pallets, what of " +
+      "the line shipped before it and what is to follow, freight, invoice, the driver's record of the delivery " +
       "and whether a signed proof of delivery is on file.",
   }),
   readTool("listDespatchHistory", {

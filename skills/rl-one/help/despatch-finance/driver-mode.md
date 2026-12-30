@@ -25,7 +25,7 @@ Manager and Admin but not Purchasing / Stores.
   of up to nine stops).
 - Each **stop**, in order: customer, address, who to ask for there (when the
   [delivery address](../sales/delivery-addresses.md) has a contact), PO, BOL, delivery window, ETA, pallets, the
-  customer's standing (delivery) instructions and, when the customer wants a call, **Call ahead** with
+  customer's standing (delivery) instructions, the order's own special instructions and, when the customer wants a call, **Call ahead** with
   the note and a tick for "called".
 - On each stop: **Navigate** (Google Maps to the stop), **Call** (rings its phone),
   **Deliver** and **Not delivered** ([a load that comes back](not-delivered.md)).

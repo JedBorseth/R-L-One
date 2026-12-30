@@ -20,10 +20,10 @@ Delivery and invoicing → **BOLs**, or **Past BOLs** at the top of Shipping. Ne
 The switch at the top right picks the view. Both take **Customer**, **Sales order** and the
 dates, which stay as you switch.
 
-**By BOL**, one row per BOL, newest first: BOL, Date, Code, Customer, Lines, Quantity, Delivery
+**By BOL**, one row per BOL, newest first: BOL, Date, Code, Customer, Customer PO, Lines, Quantity, Delivery
 (method and carrier), Trip, Invoice, Invoice status, Invoice total (with `prices.view`), Status
-(Confirmed or Cancelled) and Proof of delivery. **Search** finds part of a BOL or invoice number,
-or a customer's code or name. Also filters by **Status** and **Proof of delivery: Missing**, for
+(Confirmed or Cancelled) and Proof of delivery. **Search** finds part of a BOL, invoice,
+customer PO or carrier's PRO number, or a customer's code or name. Also filters by **Status** and **Proof of delivery: Missing**, for
 confirmed BOLs with no signed proof yet. More rows load as you scroll. Click a row to open
 [its page](bol-page.md).
 

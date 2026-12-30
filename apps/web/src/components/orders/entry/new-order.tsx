@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Code, Page, PageHeader, Panel } from "@/components/app/page";
+import { CustomerContactSelect } from "@/components/customers/contact-select";
 import {
   AccountTypeBadge,
   CashAccountBadge,
@@ -249,6 +250,8 @@ function OrderDetails({
   const addresses = useDeliveryAddresses(code);
   const [customerPo, setCustomerPo] = useState("");
   const [instructions, setInstructions] = useState("");
+  const [contactId, setContactId] = useState<number | null>(null);
+  const seesContacts = useAccess().canCall("listContacts");
   /** Undefined until someone picks one: the default address, else the first spec's usual one. */
   const [picked, setPicked] = useState<number | null | undefined>(undefined);
   const [pending, setPending] = useState(false);
@@ -259,11 +262,12 @@ function OrderDetails({
   const canAddAddress = useAccess().canCall("createDeliveryAddress");
   const poMissing = customer?.poRequired === true && customerPo.trim() === "";
 
-  // Another customer has other addresses.
+  // Another customer has other addresses and contacts.
   const [pickedFor, setPickedFor] = useState(code);
   if (pickedFor !== code) {
     setPickedFor(code);
     setPicked(undefined);
+    setContactId(null);
   }
   const usual =
     addresses?.find((a) => a.isDefault && a.active)?.id ??
@@ -287,6 +291,7 @@ function OrderDetails({
         deliveryAddressId,
         ...(customerPo.trim() ? { customerPo: customerPo.trim() } : {}),
         ...(instructions.trim() ? { specialInstructions: instructions.trim() } : {}),
+        ...(contactId === null ? {} : { contactId }),
         ...collected,
       },
       reactivityKeys: orderEntryKeys,
@@ -388,6 +393,17 @@ function OrderDetails({
         <DuplicatePoWarning customerCode={code} customerPo={customerPo} />
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
           <AccountFacts code={code} onConverted={onConverted} />
+          {seesContacts && (
+            <Labelled label="Ordered by" id={`${id}-contact`} className="w-48">
+              <CustomerContactSelect
+                id={`${id}-contact`}
+                label="Ordered by"
+                customerCode={code as CustomerCode}
+                value={contactId}
+                onChange={setContactId}
+              />
+            </Labelled>
+          )}
           <Labelled
             label="Special instructions"
             id={`${id}-instructions`}

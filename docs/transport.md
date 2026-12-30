@@ -46,6 +46,32 @@ haulier (or one naming RL Packaging) is our truck.
 Code: `packages/domain/src/Delivery.ts` (schemas, labels, `deliveryWindowRange`, which the trip
 planner uses), `apps/web/src/components/delivery/delivery-terms.tsx` (the editor).
 
+### Carrier BOLs
+
+A BOL that goes by carrier can also carry what the carrier's own paperwork asks for
+(`CarrierDetails`): the carrier's **PRO number**, **Bill freight to** (the third party the
+carrier invoices), the **freight class** and a **declared value** in dollars. All four are
+optional and typed in the Create BOL dialog, on a draft, or later with **Change delivery** (the
+PRO number usually comes at pickup). They print on the BOL when the method is Carrier; a blind
+BOL leaves out who pays and what the goods are worth. The BOLs list's search finds a PRO number.
+
+### What the order and the address say
+
+- **Special instructions** of the orders shipped (`sales_orders.special_instructions`) show in
+  the Create BOL dialog, on delivery board cards, on the trip's stops and planned lines and in
+  driver mode, and print on the BOL, the draft note and the drop list. Contact details in them
+  are hidden without `contacts.view`, as in the delivery instructions.
+- **Always ship blind** on a delivery address (`delivery_addresses.always_blind`; the address
+  needs a name): a BOL or draft to it starts blind unless staff say otherwise (`blind` left out
+  of `createDespatch` or `createDraftDespatch`).
+- The line's **Delivery reference** prints under its item.
+- What earlier BOLs shipped of the line and what is still to follow (`shippedBefore`,
+  `toFollow`) show on the BOL's page and print on the BOL. Cancelled BOLs don't count, and a line
+  this BOL closed has nothing to follow.
+
+Migration of the carrier details, always blind and the order's contact:
+`20270210072033_bol_paperwork.sql`.
+
 ## Trucks, drivers and trip settings
 
 Setup > Transport (`/setup/transport`, `setup.view` to see, `setup.edit` to change) keeps:
@@ -253,6 +279,10 @@ line off its trip. A line on a trip that has left can't move. The browser asks w
 card is dropped on a day that has planned trips (or makes a new one with `createTrip`); a drop
 on a trip or on "No trip yet" says which already. Each card also has **Move to…**.
 
+A card whose order has other lines still to ship says "Line 1 of 3 on the order"
+(`orderLineIndex`, `orderLineCount`: open lines with something left to ship, by line number,
+wherever their cards are), and shows the order's special instructions.
+
 Trips are named as staff say them (Trello card 76): `dayNo` numbers a day's delivery trips by
 departure (no time first, then by trip number), "Trip 1", "Trip 2", with RT-… beside.
 **Add trip** at the top of each day makes one in two clicks: a trip on one of our trucks
@@ -339,7 +369,8 @@ editor shows the customer's usual delivery window as a hint and starts a window 
 last printed. A card on no draft has **Print BOL**: a short dialog makes the draft with
 `createDraftDespatch` (the card's quantity and pallets, its day or today, its trip if planned,
 and the other deliveries to the same customer and address on the same trip or day ticked to go
-too; blind when a ticked card has a blind tag and the address is named), then opens the draft
+too; blind when a ticked card has a blind tag or the address always ships blind, and the address
+is named), then opens the draft
 note's print page. A card on a draft has **Print BOL**, or **Reprint BOL** once printed. The
 print page's `back` search param holds the board's address: **Print** records the print
 (`markDraftDespatchPrinted`, `draft_despatches.printed_at` / `printed_by`; needs
@@ -458,9 +489,8 @@ the proof of delivery, from our trucks only"):
   out. A short, damaged or refused delivery is not emailed by itself: the BOL's **Email proof
   of delivery** (`despatch.edit`) sends it once the office has spoken to the customer, and
   sends an all-good one again. The button is not offered for a carrier's scan.
-- **Who it goes to.** The delivery address's contact email, else the order's contact: a sales
-  order has no contact of its own, so this is the contact on the item ordered (the spec's
-  contact). With neither, nothing is sent and the BOL says "Proof of delivery not emailed: no
+- **Who it goes to.** The delivery address's contact email, else the order's contact: who placed
+  it (**Ordered by**), else the contact on the item ordered (the spec's contact). With none, nothing is sent and the BOL says "Proof of delivery not emailed: no
   email address".
 - **What it says.** Subject "Delivered: your PO <PO> (BOL <no>)", or "Delivered: BOL <no>"
   with no PO. Plain text: delivered on MM/DD/YY at the time, received by whom, the lines and

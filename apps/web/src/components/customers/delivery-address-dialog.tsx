@@ -88,6 +88,7 @@ const AddressForm = Schema.Struct({
   location: LocationText,
   isDefault: Schema.Boolean,
   tradeDelivery: Schema.Boolean,
+  alwaysBlind: Schema.Boolean,
   trailer_40ft: Schema.Boolean,
   short_vehicle: Schema.Boolean,
   tail_lift: Schema.Boolean,
@@ -119,6 +120,7 @@ const valuesOf = (a: DeliveryAddress | undefined): AddressForm => ({
   location: locationText(a?.location ?? null),
   isDefault: a?.isDefault ?? false,
   tradeDelivery: a?.tradeDelivery ?? false,
+  alwaysBlind: a?.alwaysBlind ?? false,
   trailer_40ft: a?.deliveryRestrictions.includes("trailer_40ft") ?? false,
   short_vehicle: a?.deliveryRestrictions.includes("short_vehicle") ?? false,
   tail_lift: a?.deliveryRestrictions.includes("tail_lift") ?? false,
@@ -147,6 +149,7 @@ const fieldsOf = (value: AddressForm) => ({
   location: locationOf(value.location),
   isDefault: value.isDefault,
   tradeDelivery: value.tradeDelivery,
+  alwaysBlind: value.alwaysBlind,
   deliveryRestrictions: restrictions.filter((r) => value[r]),
 });
 
@@ -457,6 +460,14 @@ function AddressFields({
       <div className="grid gap-3">
         <form.AppField name="tradeDelivery">
           {(f) => <f.CheckboxField label="Trade delivery" />}
+        </form.AppField>
+        <form.AppField name="alwaysBlind">
+          {(f) => (
+            <f.CheckboxField
+              label="Always ship blind"
+              description="BOLs to this address start blind (no RL Packaging details). It needs a name."
+            />
+          )}
         </form.AppField>
         <form.AppField name="isDefault">
           {(f) => (

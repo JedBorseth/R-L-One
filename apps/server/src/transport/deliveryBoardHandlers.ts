@@ -48,6 +48,7 @@ const boardFor = (user: StaffUser, board: DeliveryBoard): DeliveryBoard =>
           ...c,
           city: "",
           postcode: "",
+          specialInstructions: withoutContacts(c.specialInstructions),
           appointment: c.appointment && {
             ...c.appointment,
             note: withoutContacts(c.appointment.note),

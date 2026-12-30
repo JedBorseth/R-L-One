@@ -49,6 +49,7 @@ interface StopSpec {
   readonly window?: string;
   readonly callAhead?: string | true;
   readonly instructions?: string;
+  readonly orderInstructions?: TripStopOnTrip["orderInstructions"];
   readonly restrictions?: TripStopOnTrip["restrictions"];
 }
 
@@ -74,6 +75,7 @@ const stops = (specs: ReadonlyArray<StopSpec>): Array<TripStopOnTrip> =>
     delivery: null,
     cameBack: null,
     restrictions: [...(x.restrictions ?? [])],
+    orderInstructions: x.orderInstructions ?? [],
     plannedTripNo: null,
     seq: i + 1,
     arriveAt: x.arriveAt,
@@ -400,6 +402,7 @@ const plannedLines: Array<TripLine> = [
     pallets: 1,
     weightLb: 640,
     worksOrderNo: 61200,
+    specialInstructions: "",
     restrictions: [],
     location: null,
   },
@@ -418,6 +421,7 @@ const plannedLines: Array<TripLine> = [
     pallets: 2,
     weightLb: null,
     worksOrderNo: null,
+    specialInstructions: "",
     restrictions: [],
     location: null,
   },

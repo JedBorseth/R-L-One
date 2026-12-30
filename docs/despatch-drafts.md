@@ -8,7 +8,7 @@ the old system, [departures.md](departures.md) says why.
 ## Draft despatch notes
 
 On the Shipping screen, "Save as draft" in the Create BOL dialog saves the lines, quantities,
-pallets, date, haulier, notes and delivery terms as a **draft note** (D1, D2, …) instead of
+pallets, date, haulier, notes, delivery terms and carrier's details as a **draft note** (D1, D2, …) instead of
 shipping them. Nothing moves: the stock stays on its pallets and no invoice is raised. The
 draft gets the same checks as a despatch where they don't depend on stock (customer on stop,
 open lines of the customer, one delivery address, the over/under allowance, drop-ship). The

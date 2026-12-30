@@ -1312,6 +1312,7 @@ export class ConvertQuote extends Context.Service<
                   ...(input.order.customerOrderRef === undefined
                     ? {}
                     : { customerPo: input.order.customerOrderRef }),
+                  ...(row.contactId === null ? {} : { contactId: row.contactId }),
                 },
                 currency.rate ?? undefined,
               )

@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import {
   deliveryWithoutContacts,
+  instructionsWithoutContacts,
   nameOnly,
   seesContacts,
   withoutContacts,
@@ -26,6 +27,7 @@ const stopFor = <S extends TripStop>(user: StaffUser, stop: S): S =>
         location: null,
         callAheadNote: withoutContacts(stop.callAheadNote),
         deliveryInstructions: withoutContacts(stop.deliveryInstructions),
+        orderInstructions: instructionsWithoutContacts(stop.orderInstructions),
         delivery: stop.delivery && deliveryWithoutContacts(stop.delivery),
         cameBack: stop.cameBack && deliveryWithoutContacts(stop.cameBack),
       };
@@ -41,6 +43,7 @@ export const tripFor = (user: StaffUser, trip: Trip): Trip =>
           ...l,
           deliverTo: nameOnly(l.deliverTo),
           location: null,
+          specialInstructions: withoutContacts(l.specialInstructions),
         })),
         pickups: trip.pickups.map((p) => ({
           ...p,

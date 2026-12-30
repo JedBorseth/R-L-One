@@ -47,6 +47,7 @@ import { pieceMeasures } from "../production/pieceMeasures.ts";
 import { nextDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
+import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { CollectionTripService, type TripPickupRow } from "./CollectionTripService.ts";
@@ -166,6 +167,7 @@ const stopSelect = (stops: "every" | "open") => `
          END AS location,
          d.delivery_window AS "deliveryWindow", d.call_ahead AS "callAhead",
          d.call_ahead_note AS "callAheadNote", c.delivery_instructions AS "deliveryInstructions",
+         ${orderInstructionsSql(ordersOnBol("d.despatch_no"))} AS "orderInstructions",
          coalesce(d.pallet_count, p.pallets, 0)::int AS pallets,
          coalesce(ts.spots, greatest(coalesce(d.pallet_count, p.pallets, 0), 1))::int AS spots,
          ts.spots IS NOT NULL AS "spotsSet",
@@ -204,6 +206,7 @@ const toStop = (row: StopRow): TripStop => ({
   callAhead: row.callAhead,
   callAheadNote: row.callAheadNote,
   deliveryInstructions: row.deliveryInstructions,
+  orderInstructions: row.orderInstructions,
   pallets: row.pallets,
   spots: row.spots,
   spotsSet: row.spotsSet,
@@ -235,7 +238,8 @@ const LINE_SELECT = `
          ${estimatedPallets(LINE_TO_SHIP)} AS pallets,
          ${estimatedWeight(LINE_TO_SHIP, `${estimatedPallets(LINE_TO_SHIP)} * pm.pallet_lb`)}
            AS "weightLb",
-         w.wo_no AS "worksOrderNo", ${SHIP_TO_RESTRICTIONS} AS restrictions,
+         w.wo_no AS "worksOrderNo", so.special_instructions AS "specialInstructions",
+         ${SHIP_TO_RESTRICTIONS} AS restrictions,
          CASE WHEN da.id IS NOT NULL AND da.latitude IS NOT NULL
                 THEN json_build_object('lat', da.latitude::float8, 'lng', da.longitude::float8)
               WHEN da.id IS NULL AND c.latitude IS NOT NULL

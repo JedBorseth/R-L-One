@@ -28,7 +28,7 @@ Value, Last ordered.
    offered: it never orders. Once there are lines, remove them to pick another customer.
 2. **Customer PO**: their purchase order number. If the customer already has an order with it, a
    warning links to that order, so the same PO isn't entered twice. You can still save: one PO is
-   sometimes two orders.
+   sometimes two orders. **Ordered by** (optional) is which of their contacts placed it.
 3. **Order date**: today by default. Prices are as of this date, and new lines are due from it.
 4. **Deliver to**: starts as the customer's default delivery address, else the billing
    (account) address. Each choice shows its street and town; pick another of its delivery addresses if needed (the pin button beside

@@ -110,6 +110,7 @@ function AcknowledgementPage({
     { label: "Our order", value: String(ack.orderNo), mono: true },
     { label: "Order date", value: date(ack.orderDate) },
     { label: "Account", value: ack.customerCode },
+    ...(ack.orderedBy ? [{ label: "Ordered by", value: ack.orderedBy }] : []),
     ...(ack.quoteNos.length > 0
       ? [
           {

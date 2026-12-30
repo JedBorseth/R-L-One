@@ -29,12 +29,17 @@ invoices raised from now on. On an invoice not issued yet it fills in a missing 
 the order's old one; another PO already there is left alone. On an issued invoice, accounts
 [amend it](../despatch-finance/amend-an-issued-invoice.md).
 
-## Delivery and special instructions
+## Delivery, who ordered and special instructions
 
 1. In **Details**, press the pencil beside **Delivery**.
 2. **Deliver to**: the account address or one of its delivery addresses.
-3. **Special instructions**: for this order.
-4. Press **Save**.
+3. **Ordered by**: which of the customer's [contacts](customer-contacts.md) placed it. It prints on
+   the acknowledgement, and the [proof of delivery](../despatch-finance/email-proof-of-delivery.md)
+   goes to them when the delivery address has no email.
+4. **Special instructions**: for this order. Shipping sees them when they make the BOL, on the
+   delivery board and on the trip; the driver sees them on the stop; and they print on the
+   acknowledgement, job sheet and BOL.
+5. Press **Save**.
 
 It is used for what ships from now on. The lines keep their prices, even if the new address has
 its own price list.
@@ -44,7 +49,8 @@ its own price list.
 1. Click the line and choose **Edit PO, reference or description…** (open lines only).
 2. Change any of:
    - **Line PO**: the line's own PO, when the customer sent a separate one for it;
-   - **Delivery reference**: printed on the acknowledgement and the invoice;
+   - **Delivery reference** (a dock booking, their release number): printed on the
+     acknowledgement, the BOL and the invoice;
    - **Description on documents**;
    - **Price per pallet** (needs `prices.edit`: Manager, Admin): billed for the pallets each
      shipment uses; 0 for free, blank for no pallet charge;

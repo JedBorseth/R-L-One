@@ -51,6 +51,14 @@ describe("a blind BOL", () => {
     }
   });
 
+  it("leaves out who pays the freight and what the goods are worth", async () => {
+    const { pages } = await bols([fx.blindBol]);
+    expect(pages[0]).toContain(fx.blindBol.proNumber);
+    expect(pages[0]).toContain(fx.blindBol.orderInstructions[0]?.text);
+    expect(pages[0]).not.toContain(fx.blindBol.freightBillTo);
+    expect(pages[0]).not.toMatch(/declared value/i);
+  });
+
   it("is saved under a name that says nothing of R&L Packaging", () => {
     expect(bolsFileName([fx.blindBol])).toBe(`Packing slip ${fx.blindBol.despatchNo}`);
     expect(bolsFileName([fx.blindBol])).not.toMatch(OURS);
@@ -72,6 +80,21 @@ describe("a BOL", () => {
     expect(pages[0]).toContain("Bill of lading · packing slip");
     expect(pages[0]).toContain(fx.company.name);
     expect(info.Author).toBe("RL Packaging");
+  });
+
+  it("prints the carrier's details, the orders' instructions and what is to follow", async () => {
+    const { pages } = await bols([fx.standardBol]);
+    for (const text of [
+      fx.standardBol.proNumber,
+      "ZZ Freight Payers Inc.",
+      "$12,500.00",
+      "Tail lift needed.",
+      "ZZ-DOCK-8841",
+      "1,500 before",
+      "750 to follow",
+    ]) {
+      expect(pages[0]).toContain(text);
+    }
   });
 
   it("of two lines is one page at full size", async () => {

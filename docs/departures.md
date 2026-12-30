@@ -1167,6 +1167,9 @@ with a name can be blind: the server refuses one to the account address or to an
 delivery address, and the note never falls back to the customer's name or account address for
 the consignee.
 
+A delivery address can be marked **Always ship blind**: its BOLs start blind, and staff can untick
+one. A carrier's blind BOL also leaves out who the freight is billed to and the declared value.
+
 Why: RL Packaging ships goods on customers' behalf (go-live questionnaire D7, 2026-12-14). A
 blind pallet label is chosen at print time because a job's labels are printed before anyone
 knows how it ships; a despatch note is reprinted later by other people, so the choice is saved
@@ -2452,6 +2455,10 @@ person printing ticks "Reprint" on the range form, or "Mark as copy" on any prin
 (`?copy=1`), and every page then carries **COPY**. Company name, address, phone, email and tax
 registration numbers print from Setup > Company (`company_settings`); a tax code's own
 registration number wins for its tax.
+
+An invoice or credit note amended after it was issued, in something it prints, is the exception,
+since RL One knows that: it always prints **AMENDED** (or **AMENDED COPY**) with the date of the
+last amendment, so the customer can tell it from the one they were sent.
 
 Why: issuing is accounting's step, not the printer's. Migration
 `20261221000000_invoicing_parity.sql`.
@@ -4515,7 +4522,8 @@ orders@rlpackaging.ca like every email RL One sends.
 Why: the owner wants customers told their goods arrived, with the signature as proof, without
 sending photos of their dock or telling a customer about a problem before the office has
 spoken to them; carriers send their own paperwork. RL One sales orders have no contact of their
-own, so "the order's contact" is the contact on the item ordered (the spec's contact).
+own unless staff pick who placed them (**Ordered by**), so "the order's contact" is that person,
+else the contact on the item ordered (the spec's contact).
 Migration `20270210000556_proof_of_delivery_emails.sql`; `apps/server/src/despatch/ProofEmails.ts`,
 [transport.md](transport.md) ("Emailing the proof of delivery"), [email.md](email.md).
 

@@ -363,6 +363,18 @@ layer(
       `;
       yield* deliver(s.tripNo, itemContact);
       expect(sent.map((m) => m.to)).toEqual([["zz.buyer@example.com"]]);
+
+      // Whoever placed the order comes before the item's contact.
+      yield* sql`
+        WITH c AS (
+          INSERT INTO contacts (customer_code, surname, email)
+          VALUES (${s.customerCode}, 'ZZ Orderer', 'zz.orderer@example.com')
+          RETURNING id
+        )
+        UPDATE sales_orders SET contact_id = (SELECT id FROM c)
+        WHERE customer_code = ${s.customerCode}
+      `;
+      expect((yield* emailing(itemContact)).recipient).toBe("zz.orderer@example.com");
     }).pipe(reset),
   );
 

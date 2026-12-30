@@ -1979,6 +1979,11 @@ function CardBody({
         <span className="font-mono font-semibold">{orderText(card)}</span>
         <span className="text-muted-foreground"> · {card.partNo}</span>
       </span>
+      {card.orderLineCount > 1 && (
+        <span className="text-info-ink block text-[11px] font-medium">
+          Line {card.orderLineIndex} of {card.orderLineCount} on the order
+        </span>
+      )}
       <span className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] tabular">
         <span>
           {formatInteger(card.quantity)} · {card.pallets} plt
@@ -1995,6 +2000,14 @@ function CardBody({
       {(card.deliverToName !== card.customerName || card.city) && (
         <span className="text-muted-foreground block truncate text-[11px]">
           To {[card.deliverToName, card.city].filter(Boolean).join(", ")}
+        </span>
+      )}
+      {card.specialInstructions.trim() !== "" && (
+        <span
+          className="bg-info-soft text-info-ink mt-1 line-clamp-2 rounded px-1 text-[11px]"
+          title={card.specialInstructions}
+        >
+          {card.specialInstructions}
         </span>
       )}
       {offBoard && (
