@@ -11,7 +11,6 @@ import {
   Blocked,
   DocumentSkeleton,
   LoadQuotes,
-  MarkSentButton,
   PrintShell,
   printableAlone,
   printBlockers,
@@ -65,13 +64,7 @@ function QuotePrintPage() {
                   </Blocked>
                 </PrintShell>
               ) : (
-                <QuoteCustomerCopy
-                  quotes={quotes}
-                  ctx={ctx}
-                  title={title}
-                  back={back}
-                  actions={<MarkSentButton quotes={quotes} />}
-                >
+                <QuoteCustomerCopy quotes={quotes} ctx={ctx} title={title} back={back}>
                   {quotes[0] && <ExpiredNotice quote={quotes[0]} />}
                   {quotes[0] && <AddMoreQuotes quote={quotes[0]} />}
                 </QuoteCustomerCopy>

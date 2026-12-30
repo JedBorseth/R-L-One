@@ -518,7 +518,7 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
         charges: detail.charges.map((c) => c.price),
       });
 
-      // Shop floor see neither; sales see selling prices only; estimating see both.
+      // Shop floor see neither; sales see prices and markups, not costs; estimating see all.
       const shopfloor = yield* rpc.getSpec({ specNo: spec.specNo }).pipe(asRoles(["shopfloor"]));
       expect(view(shopfloor)).toEqual({
         breaks: [
@@ -530,8 +530,8 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       const sales = yield* rpc.getSpec({ specNo: spec.specNo }).pipe(asRoles(["sales"]));
       expect(view(sales)).toEqual({
         breaks: [
-          [null, null, 2],
-          [null, null, 1.5],
+          [null, 53.85, 2],
+          [null, 50, 1.5],
         ],
         charges: [450],
       });
@@ -548,7 +548,7 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       const repriced = yield* rpc
         .setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 500, priceEach: 2.6 }] })
         .pipe(asRoles(["sales"]));
-      expect(view(repriced).breaks).toEqual([[null, null, 2.6]]);
+      expect(view(repriced).breaks).toEqual([[null, 100, 2.6]]);
       const after = yield* rpc.getSpec({ specNo: spec.specNo });
       expect(view(after).breaks).toEqual([[1300, 100, 2.6]]);
 
@@ -753,10 +753,10 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       const [listed] = yield* rpc.listSpecs({ customerCode });
       expect(listed?.potentialValue).toBe(48000);
 
-      const cleared = yield* rpc.setSpecPotentialValue({
-        specNo: spec.specNo,
-        potentialValue: null,
-      });
+      // Reps keep their own accounts' potential up to date.
+      const cleared = yield* rpc
+        .setSpecPotentialValue({ specNo: spec.specNo, potentialValue: null })
+        .pipe(asRoles(["sales"]));
       expect(cleared.potentialValue).toBeNull();
       const missing = yield* rpc
         .setSpecPotentialValue({ specNo: "ZZNONE1", potentialValue: 1 })

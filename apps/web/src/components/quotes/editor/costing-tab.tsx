@@ -8,8 +8,8 @@ import { SheetsToOrder, SummaryFacts, Warnings } from "./result-panels";
 
 /**
  * Board and costing: every cost behind each price, what is ordered from the board supplier,
- * the stock sheets on hand and every supplier's prices. Cost workings need `costs.view`, and
- * supplier prices both permissions.
+ * the stock sheets on hand and every supplier's prices. Cost workings need `costs.view`,
+ * margins `margins.view`, and supplier prices `costs.view` and `prices.view`.
  */
 export function CostingTab({
   quote,
@@ -20,6 +20,7 @@ export function CostingTab({
   unit,
   showPrices,
   showCosts,
+  showMargins,
   showBoardPrices,
   readOnly,
   stockSheets,
@@ -34,6 +35,7 @@ export function CostingTab({
   readonly unit: string;
   readonly showPrices: boolean;
   readonly showCosts: boolean;
+  readonly showMargins: boolean;
   readonly showBoardPrices: boolean;
   readonly readOnly: boolean;
   /** The quote type's stock sheets on hand. */
@@ -61,6 +63,7 @@ export function CostingTab({
             minMarginPct={ctx.settings.approval.minMarginPct}
             unit={unit}
             showCosts={showCosts}
+            showMargins={showMargins}
           />
         ) : (
           <p className="text-muted-foreground text-sm">Prices are not shown for your role.</p>

@@ -19,10 +19,12 @@ import {
   PrinterIcon,
   SendIcon,
   TrophyIcon,
+  XIcon,
 } from "lucide-react";
 import { type ReactNode, useContext, useMemo, useState } from "react";
 import { AiUncheckedBadge } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Panel, StatCard } from "@/components/app/page";
+import { RepLabel } from "@/components/customers/rep-label";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -68,12 +70,12 @@ import {
   PrintPickContext,
 } from "./list-cells";
 import { LowMarginFlag, minBreak, PriceCount, priceCells, useMinMarginPct } from "./list-prices";
+import { LostQuotesDialog } from "./lost-dialog";
 import { type QuoteTab, quoteTabs } from "./quote-tabs";
 import { printBlockers, useCanPrintQuotes } from "./workflow/print-page";
 
 const tabLabel: Record<QuoteTab, string> = {
   all: "All",
-  mine: "Mine",
   approval: "Needs my approval",
   ai: "AI, not checked",
   draft: "Drafts",
@@ -84,7 +86,6 @@ const tabLabel: Record<QuoteTab, string> = {
 
 const tabFilter: Record<QuoteTab, QuoteFilter> = {
   all: {},
-  mine: { mine: true },
   approval: { awaitingMyApproval: true },
   ai: { aiUnreviewed: true },
   // What AI read waits on its own tab until someone checks it: it is nobody's draft yet.
@@ -96,7 +97,6 @@ const tabFilter: Record<QuoteTab, QuoteFilter> = {
 
 const tabEmpty: Record<QuoteTab, string> = {
   all: "No quotes yet. Start one: it takes a minute.",
-  mine: "You have not started any quotes yet.",
   approval: "Nothing is waiting for your approval.",
   ai: "No quotes converted by AI are waiting to be checked.",
   draft: "No drafts in progress.",
@@ -212,6 +212,14 @@ const columns = columnHelper.columns([
       ),
     filterFn: "oneOf",
     meta: { label: "Customer", facet: {} },
+  }),
+  columnHelper.accessor((q) => q.repCode ?? "", {
+    id: "rep",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Rep" />,
+    cell: (info) => <RepLabel code={info.getValue() || null} />,
+    filterFn: "oneOf",
+    enableSorting: false,
+    meta: { priority: 3, label: "Rep", facet: {} },
   }),
   columnHelper.accessor(
     (q) => `${q.title} ${q.yourRef} ${q.description} ${quoteTypeTitle(q.quoteType)}`,
@@ -354,10 +362,11 @@ const columns = columnHelper.columns([
 /** The columns with the names on the server as their filter choices. */
 const columnsWith = (facets: {
   readonly customer: ReadonlyArray<FacetOption>;
+  readonly rep: ReadonlyArray<FacetOption>;
   readonly author: ReadonlyArray<FacetOption>;
 }) =>
   columns.map((column) =>
-    column.id === "customer" || column.id === "author"
+    column.id === "customer" || column.id === "rep" || column.id === "author"
       ? { ...column, meta: { ...column.meta, facet: { options: facets[column.id] } } }
       : column,
   ) as typeof columns;
@@ -374,12 +383,16 @@ const sortsFor = (seePrices: boolean, seeMargins: boolean): ReadonlyArray<QuoteS
 
 /**
  * The quotes table with its view tabs, search and filters, all run on the server, however many
- * quotes there are. Unit price and total need `prices.view` and the margin costs and prices;
- * their columns start hidden without.
+ * quotes there are. Unit price and total need `prices.view` and the margin `margins.view`
+ * too; their columns start hidden without.
  */
 export function QuoteList({
   tab,
   onTabChange,
+  mine = false,
+  onMineChange,
+  expired = false,
+  onExpiredChange,
   lostReason,
   onLostReasonChange,
   showAllPrices = false,
@@ -388,6 +401,12 @@ export function QuoteList({
 }: {
   readonly tab: QuoteTab;
   readonly onTabChange: (tab: QuoteTab) => void;
+  /** Only quotes the user started, on any tab. */
+  readonly mine?: boolean;
+  readonly onMineChange?: (on: boolean) => void;
+  /** Only drafts and sent quotes past their valid-until date; no handler hides the choice. */
+  readonly expired?: boolean;
+  readonly onExpiredChange?: ((on: boolean) => void) | undefined;
   /** On the Lost tab: only quotes lost for this reason code. */
   readonly lostReason?: string | undefined;
   readonly onLostReasonChange?: (code: string | undefined) => void;
@@ -399,28 +418,32 @@ export function QuoteList({
 }) {
   const access = useAccess();
   const seePrices = access.can("prices.view");
-  const seeMargins = seePrices && access.can("costs.view");
+  const seeMargins = seePrices && access.can("margins.view");
   const sorts = useMemo(() => sortsFor(seePrices, seeMargins), [seePrices, seeMargins]);
   const query = useServerListQuery();
   const payload = useMemo((): PagedPayload<"pageQuotes"> => {
-    const { status, approval, quoteType, customer, author } = query.filters;
+    const { status, approval, quoteType, customer, rep, author } = query.filters;
     return {
       ...tabFilter[tab],
+      ...(mine ? { mine: true } : {}),
+      ...(expired ? { expired: true } : {}),
       ...(tab === "lost" && lostReason ? { lostReasonCode: lostReason } : {}),
       ...(query.search ? { search: query.search } : {}),
       ...(status ? { statuses: status as ReadonlyArray<QuoteStatus> } : {}),
       ...(approval ? { approvals: approval as ReadonlyArray<QuoteApprovalState> } : {}),
       ...(quoteType ? { quoteTypes: quoteType as ReadonlyArray<QuoteTypeId> } : {}),
       ...(customer ? { customerCodes: customer } : {}),
+      ...(rep ? { repCodes: rep } : {}),
       ...(author ? { authors: author } : {}),
       ...(query.sort && (sorts as ReadonlyArray<string>).includes(query.sort.by)
         ? { sort: query.sort as { by: QuoteSort; desc: boolean } }
         : {}),
     };
-  }, [tab, lostReason, query, sorts]);
+  }, [tab, mine, expired, lostReason, query, sorts]);
   const list = useInfiniteList("pageQuotes", payload, quoteListPaging);
   const { result, rows } = list;
-  const filtered = query.search !== undefined || Object.keys(query.filters).length > 0;
+  const filtered =
+    query.search !== undefined || Object.keys(query.filters).length > 0 || mine || expired;
   // The counts on the tabs come from the totals over every quote, not from the rows loaded.
   const totals = useAtomValue(quoteSummaryQuery(ALL));
   const awaitingCount = AsyncResult.isSuccess(totals)
@@ -438,15 +461,21 @@ export function QuoteList({
           ...(facets?.customers ?? []).map((c) => ({ value: c.code, label: c.name || c.code })),
           { value: "", label: "No customer" },
         ],
+        rep: [
+          ...(facets?.reps ?? []).map((r) => ({ value: r.code, label: r.name })),
+          { value: "", label: "No rep" },
+        ],
         author: (facets?.authors ?? []).map((a) => ({ value: a.id, label: a.name })),
       }),
     [facets],
   );
   const canPrint = useCanPrintQuotes();
+  const canLose = access.canCall("setQuoteStatus");
+  const canPick = canPrint || canLose;
   const [picked, setPicked] = useState<ReadonlyMap<number, QuoteSummary>>(() => new Map());
   const pick = useMemo<PrintPick | null>(
     () =>
-      canPrint
+      canPick
         ? {
             picked,
             toggle: (quote, on) =>
@@ -458,7 +487,7 @@ export function QuoteList({
               }),
           }
         : null,
-    [canPrint, picked],
+    [canPick, picked],
   );
   // Quotes opened, or closed while every price is shown.
   const [switched, setSwitched] = useState<ReadonlySet<number>>(() => new Set());
@@ -487,7 +516,8 @@ export function QuoteList({
     getRowId: (r) => String(r.quoteNo),
     initialState: {
       columnVisibility: {
-        pick: canPrint,
+        pick: canPick,
+        rep: false,
         quoteType: false,
         author: false,
         approval: false,
@@ -530,17 +560,25 @@ export function QuoteList({
               </TabsList>
             </div>
           </Tabs>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8"
-            onClick={() => {
-              setSwitched(new Set());
-              onShowAllPricesChange?.(!showAllPrices);
-            }}
-          >
-            {showAllPrices ? "Hide" : "Show"} all {openPrices.noun}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Narrow on={mine} onChange={onMineChange}>
+              Mine
+            </Narrow>
+            <Narrow on={expired} onChange={onExpiredChange}>
+              Expired
+            </Narrow>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8"
+              onClick={() => {
+                setSwitched(new Set());
+                onShowAllPricesChange?.(!showAllPrices);
+              }}
+            >
+              {showAllPrices ? "Hide" : "Show"} all {openPrices.noun}
+            </Button>
+          </div>
         </div>
         {tab === "lost" && (
           <LostReasons selected={lostReason} onSelect={(code) => onLostReasonChange?.(code)} />
@@ -554,8 +592,13 @@ export function QuoteList({
           />
         </DataTableToolbar>
       </ListHead>
-      {canPrint && (
-        <PrintTogetherBar picked={[...picked.values()]} onClear={() => setPicked(new Map())} />
+      {canPick && (
+        <PickedBar
+          picked={[...picked.values()]}
+          canPrint={canPrint}
+          canLose={canLose}
+          onClear={() => setPicked(new Map())}
+        />
       )}
       {AsyncResult.builder(result)
         .onInitial(() => <DataTableSkeleton columns={8} />)
@@ -596,31 +639,66 @@ export function QuoteList({
   );
 }
 
+/** A press-on, press-off filter beside the tabs; nothing where it doesn't apply. */
+function Narrow({
+  on,
+  onChange,
+  children,
+}: {
+  readonly on: boolean;
+  readonly onChange: ((on: boolean) => void) | undefined;
+  readonly children: ReactNode;
+}) {
+  if (!onChange) return null;
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      aria-pressed={on}
+      className={cn("h-8", on && "bg-brand-soft text-brand-ink hover:bg-brand-soft")}
+      onClick={() => onChange(!on)}
+    >
+      {children}
+    </Button>
+  );
+}
+
 /**
- * The quotes ticked on the list: one customer's go on one customer's copy (`/quotes/print`)
- * to print or save as one PDF. Quotes the print rules refuse say why, and can't be printed.
+ * The quotes ticked on the list. One customer's go on one customer's copy (`/quotes/print`)
+ * to print or save as one PDF; quotes the print rules refuse say why, and can't be printed. The
+ * drafts and sent quotes among them, whoever they are for, can be marked lost for one reason.
  */
-function PrintTogetherBar({
+function PickedBar({
   picked,
+  canPrint,
+  canLose,
   onClear,
 }: {
   readonly picked: ReadonlyArray<QuoteSummary>;
+  readonly canPrint: boolean;
+  readonly canLose: boolean;
   readonly onClear: () => void;
 }) {
+  const [losing, setLosing] = useState(false);
   if (picked.length === 0) {
     return (
       <p className="text-muted-foreground flex items-center gap-2 text-xs">
         <FilesIcon className="size-3.5 shrink-0" />
-        Tick quotes for one customer to print them together or save them as one PDF.
+        {canPrint
+          ? "Tick quotes for one customer to print them together or save them as one PDF."
+          : "Tick quotes to mark them lost together."}
+        {canPrint && canLose && " Tick any quotes to mark them lost together."}
       </p>
     );
   }
-  const blockers = printBlockers(picked);
+  const blockers = canPrint ? printBlockers(picked) : [];
+  const open = picked.filter((q) => q.status === "draft" || q.status === "sent");
   const customer = picked[0]?.customerName ?? picked[0]?.customerCode ?? "";
   const nos = [...picked].sort((a, b) => a.quoteNo - b.quoteNo).map((q) => q.quoteNo);
   return (
     <section
-      aria-label="Print together"
+      aria-label={canPrint ? "Print together" : "Quotes picked"}
       className="bg-muted/40 flex flex-col gap-3 rounded-lg border px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="min-w-0 space-y-1 text-sm">
@@ -646,7 +724,14 @@ function PrintTogetherBar({
         <Button variant="ghost" size="sm" onClick={onClear}>
           Clear
         </Button>
-        {blockers.length > 0 ? (
+        {canLose && open.length > 0 && (
+          <Button variant="outline" size="sm" onClick={() => setLosing(true)}>
+            <XIcon />
+            Mark {open.length === picked.length ? "" : `${open.length} `}lost
+          </Button>
+        )}
+        <LostQuotesDialog quotes={open} open={losing} onOpenChange={setLosing} onDone={onClear} />
+        {!canPrint ? null : blockers.length > 0 ? (
           <Button size="sm" disabled>
             <PrinterIcon />
             Print together

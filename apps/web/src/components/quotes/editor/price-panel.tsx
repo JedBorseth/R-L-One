@@ -44,8 +44,9 @@ const SMALL_RUN_DEFAULT = 20;
  * under it when something else in the price (a printing add-on, rounding, a minimum) makes
  * them differ.
  *
- * Without `showCosts` there is no cost and no real margin: the column is the gross profit the
- * break is set at. Without `showPrices` only the quantities and margins set show.
+ * Without `showCosts` there is no cost. Without `showMargins` there is no real margin: the
+ * column is the gross profit the break is set at. Without `showPrices` only the quantities and
+ * margins set show.
  */
 export function PricePanel({
   columns,
@@ -59,6 +60,7 @@ export function PricePanel({
   readOnly,
   showPrices,
   showCosts,
+  showMargins,
   remembered,
   onColumnsChange,
   onValueChange,
@@ -86,6 +88,7 @@ export function PricePanel({
   readonly readOnly: boolean;
   readonly showPrices: boolean;
   readonly showCosts: boolean;
+  readonly showMargins: boolean;
   /** Where the other mode's quantities are kept while this one is in use. */
   readonly remembered: MutableRefObject<RememberedColumns>;
   /** The mode, the small-run column or a new quantity. */
@@ -218,7 +221,7 @@ export function PricePanel({
                   Cost
                 </th>
               )}
-              <th scope="col">{showPrices && showCosts ? "Margin" : "Gross profit"}</th>
+              <th scope="col">{showPrices && showMargins ? "Margin" : "Gross profit"}</th>
               {showPrices && <th scope="col">Price each</th>}
               {showPrices && (
                 <th scope="col" className={WIDE}>
@@ -247,6 +250,7 @@ export function PricePanel({
                   readOnly,
                   showPrices,
                   showCosts,
+                  showMargins,
                   onValueChange,
                   onRemove,
                   onGpChange,
@@ -309,6 +313,7 @@ function PriceRow({
   readOnly,
   showPrices,
   showCosts,
+  showMargins,
   onValueChange,
   onRemove,
   onGpChange,
@@ -325,6 +330,7 @@ function PriceRow({
   readonly readOnly: boolean;
   readonly showPrices: boolean;
   readonly showCosts: boolean;
+  readonly showMargins: boolean;
   readonly onValueChange: (place: BreakPlace, value: number, own: OwnChoices) => void;
   readonly onRemove: (place: BreakPlace) => void;
   readonly onGpChange: (column: CalcColumn, gpPct: number) => void;
@@ -335,7 +341,8 @@ function PriceRow({
   const label = row.place === "small" ? `small run of ${intText(row.value)}` : intText(row.value);
   // The break's own choices when its quantity began to be typed (see `withBreakValue`).
   const own = useRef<OwnChoices>({ gpPct: undefined, sent: true });
-  const realMargin = showPrices && showCosts;
+  const realMargin = showPrices && showMargins;
+  const costs = showPrices && showCosts;
   const minimum = c?.values.minApplied === 1 && !p?.priceOverride;
   const cell = "border-b px-1 py-1 align-top compact:py-0.5";
   const plain = "leading-8 compact:leading-7";
@@ -392,7 +399,7 @@ function PriceRow({
           </span>
         )}
       </td>
-      {realMargin && (
+      {costs && (
         <td className={cn(cell, plain, WIDE, "text-right whitespace-nowrap")}>
           {p ? unitPriceText(p.unitCost) : none}
         </td>
@@ -418,7 +425,7 @@ function PriceRow({
                 return ok;
               }}
             />
-            {realMargin && (
+            {costs && (
               <span className={cn(note, "@md/prices:hidden")}>
                 cost {unitPriceText(p.unitCost)}
               </span>

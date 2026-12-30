@@ -41,7 +41,7 @@ The **Quoting** dashboard: "Quotes and items waiting on you, and how the pipelin
 
 - Board grades, board prices, flutes, styles and quoting rates are under Setup; you can view them,
   and Admin or Manager change them.
-- You can see costs and margins; Sales / CSR can't.
+- You can see costs; Sales / CSR see margins but not costs.
 
 ## Related
 

@@ -20,6 +20,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { TaskNotices } from "../notifications/TaskNotices.ts";
 import { actorEmail, actorId } from "../shared/Actor.ts";
 import { References } from "../shared/index.ts";
+import { accountRepEmail } from "../shared/reps.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
 import { columnsOf, firstId, pageOf } from "./sqlHelpers.ts";
 
@@ -52,6 +53,15 @@ export class CrmTaskRepo extends Context.Service<
     ) => Effect.Effect<CrmTaskCompletion, NotFound | InvalidState | UnknownReference, CurrentUser>;
     /** Deletes an open task that is not a quote's follow-up; its notifications go with it. */
     readonly remove: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
+    /**
+     * Gives the account's rep its open quote follow-ups, and the other open tasks on it that
+     * whoever is `oldRepCode` holds. Joins the caller's transaction, once the account has its
+     * new rep. Refused when nobody who can sign in is that rep.
+     */
+    readonly moveToRep: (
+      customerCode: string,
+      oldRepCode: string | null,
+    ) => Effect.Effect<void, ValidationFailed, CurrentUser>;
   }
 >()("rl-one/CrmTaskRepo") {
   static readonly layer = Layer.effect(
@@ -196,6 +206,7 @@ export class CrmTaskRepo extends Context.Service<
             completed: (yield* find(input.id))!,
             followUp,
             specStatus: null,
+            quoteStatus: null,
           });
         },
         sql.withTransaction,
@@ -219,7 +230,32 @@ export class CrmTaskRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return CrmTaskRepo.of({ list, create, update, complete, remove });
+      const moveToRep = Effect.fn("CrmTaskRepo.moveToRep")(function* (
+        customerCode: string,
+        oldRepCode: string | null,
+      ) {
+        const rep = yield* accountRepEmail(sql, customerCode);
+        if (rep === null) {
+          return yield* new ValidationFailed({
+            message:
+              "Nobody is set as this rep (Setup › Users and roles), so the follow-ups have nobody to go to",
+          });
+        }
+        const moved = yield* sql<{ readonly id: number }>`
+          UPDATE crm_tasks SET assigned_to = ${rep}
+          WHERE customer_code = ${customerCode} AND completed_at IS NULL
+            AND lower(coalesce(assigned_to, '')) <> ${rep}
+            AND (quote_id IS NOT NULL
+                 OR lower(assigned_to) IN (
+                      SELECT lower(u.email) FROM staff_preferences p
+                      JOIN auth_user u ON u.id = p.user_id
+                      WHERE p.rep_code = ${oldRepCode}))
+          RETURNING id
+        `.pipe(Effect.orDie);
+        yield* notices.assigned(moved.map((t) => t.id));
+      });
+
+      return CrmTaskRepo.of({ list, create, update, complete, remove, moveToRep });
     }),
   ).pipe(Layer.provide(TaskNotices.layer));
 }

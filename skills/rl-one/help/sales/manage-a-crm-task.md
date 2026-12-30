@@ -40,6 +40,11 @@ assignee, chance or notes, and press **Save task**. Its customer and item stay a
 3. **Then** (a task on an item): Nothing else, **Set the item live**, **Set the item dead
    (lost)** (pick the **Lost reason**), or **Start an order for the item** (takes you to a new
    order with the item on it). The choices you see depend on what you may do.
+   On a quote's follow-up it asks about the quote instead: **Still open** (only the task is done),
+   **Mark the quote lost** (pick the **Lost reason**), **Requote it**, or **Won: convert it to an
+   order**. The last two complete the task and open the quote ready to
+   [requote](../estimating/requote.md) or [convert](../estimating/convert-a-quote.md). They need
+   `estimating.edit`.
 4. To book the next step, tick **Raise a follow-up task**: its type and assignee start as this
    task's.
 5. Press **Complete task**.

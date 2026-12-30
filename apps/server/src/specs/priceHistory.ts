@@ -1,4 +1,4 @@
-import { LastPriced, LastPricedBreak, SpecPriceHistoryRow } from "@rl-one/domain";
+import { businessDate, LastPriced, LastPricedBreak, SpecPriceHistoryRow } from "@rl-one/domain";
 import { roundUnitPrice } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -21,17 +21,53 @@ export const priceHistoryJson = (quoteId: string) =>
     `x."pricedOn", x.quantity, x."currencyCode"`,
   );
 
-/** The prices an item was quoted at (`spec_price_history`), with `lastPricedOf` them. */
+/**
+ * The prices an item was given at, with `lastPricedOf` them. Three sources, read where each is
+ * kept, so undoing an increase or deleting a quote takes its prices with it:
+ *  - `spec_price_history`: the dated prices of old quote letters;
+ *  - `quote_sends`: every quote of the item sent from RL One, on the quote's date;
+ *  - `price_increase_changes`: the prices each applied customer increase (a price letter) put on
+ *    the item, on the date it takes effect. A date still to come does not count yet.
+ * Where two give a price for the same day and quantity, the quote sent last wins, then the
+ * increase, then the letter.
+ */
 export const priceHistoryOf = Effect.fn("priceHistoryOf")(function* (
   sql: SqlClient.SqlClient,
   specNo: string,
   customerCode: string,
 ) {
   const rows = yield* sql`
-    SELECT ${sql.literal(COLUMNS)}
-    FROM spec_price_history h
-    JOIN specs s ON s.id = h.spec_id
-    WHERE s.item_no = ${specNo}
+    WITH item AS (SELECT id, item_no FROM specs WHERE item_no = ${specNo}),
+    given AS (
+      SELECT h.priced_on, h.quantity, h.price, h.price_unit_code, h.currency_code,
+             h.increase_pct, h.source, 3 AS rank, 0 AS newest
+      FROM item s JOIN spec_price_history h ON h.spec_id = s.id
+      UNION ALL
+      SELECT q.quote_date, round(p.quantity)::int, p."unitPrice", 'EAC', 'CAD',
+             NULL::numeric, 'Quote ' || q.reference, 1, -qs.id
+      FROM item s
+      JOIN quotes q ON q.spec_id = s.id OR q.item_no = s.item_no
+      JOIN quote_sends qs ON qs.quote_id = q.id
+      CROSS JOIN LATERAL jsonb_to_recordset(qs.prices)
+        AS p(quantity numeric, "unitPrice" numeric)
+      WHERE round(p.quantity) > 0 AND p."unitPrice" IS NOT NULL
+      UNION ALL
+      SELECT pi.effective_date, b.quantity, ch.new_price, v.price_unit_code, 'CAD',
+             pc.pct, pi.name, 2, v.version_no
+      FROM item s
+      JOIN spec_versions v ON v.spec_id = s.id
+      JOIN price_increase_changes ch ON ch.spec_version_id = v.id AND ch.target = 'spec_break'
+      JOIN spec_qty_breaks b ON b.spec_version_id = ch.spec_version_id AND b.seq = ch.seq
+      JOIN price_increases pi ON pi.id = ch.increase_id
+      LEFT JOIN price_increase_customers pc
+        ON pc.increase_id = pi.id AND pc.customer_code = ch.customer_code
+      WHERE pi.status = 'applied' AND pi.effective_date <= ${businessDate()}::date
+    ),
+    h AS (
+      SELECT DISTINCT ON (priced_on, quantity, currency_code) * FROM given
+      ORDER BY priced_on, quantity, currency_code, rank, newest
+    )
+    SELECT ${sql.literal(COLUMNS)} FROM h
     ORDER BY h.priced_on, h.quantity, h.currency_code
   `.pipe(Effect.flatMap(decodeHistory), Effect.orDie);
   return { priceHistory: rows, lastPriced: yield* lastPricedOf(sql, rows, customerCode) };

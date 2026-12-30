@@ -1,6 +1,6 @@
 ---
 title: Send a quote
-summary: Email the quote from orders@ in RL One, or from your own mailbox and record who it went to, and what happens next (the lock, the two follow-up tasks, resends).
+summary: Email the quote from orders@ in RL One, or give it to the customer yourself (email, in person, by phone) and record it, and what happens next (the lock, the two follow-up tasks, resends).
 screens: ["/quotes/$quoteNo", "/quotes/$quoteNo/print"]
 roles: [sales, estimating, manager, admin]
 ---
@@ -8,8 +8,8 @@ roles: [sales, estimating, manager, admin]
 # Send a quote
 
 Two ways: RL One emails the quote text for you from **orders@rlpackaging.ca** and records the
-send in one step, or you send it from your own mailbox (as a PDF or pasted text) and record the
-send. Either way everyone can see what went to whom and at what prices.
+send in one step, or you give it to the customer yourself (from your own mailbox, in person or by
+phone) and record the send. Either way everyone can see what went to whom and at what prices.
 
 ## Where
 
@@ -53,23 +53,32 @@ Every try, sent or not, shows in the **Sent log** with who pressed send.
 
 ### Or send it yourself, and record it
 
-4. Leave **I sent it myself** picked. Get the quote into your own email:
+4. Leave **I sent it myself** picked. To email it, get the quote into your own email:
    - **Print** → **Download PDF**, and attach it ([Customer's copy](quote-customers-copy.md)), or
    - **Copy quote text** in the dialog and paste it into the email.
-5. Send the email from your mailbox.
-6. Fill in **Sent to** (email addresses, separated by commas; the quote's contact is filled in
-   when it has an email) and a **Note** (what you told them, a follow-up date…).
-7. Click **Mark sent**.
+5. Send the email from your mailbox, hand the quote over, or read it out.
+6. Under **How**, pick **By email**, **In person**, **By phone** or **Another way**.
+7. Fill in **Sent to**. By email it needs the addresses, separated by commas; the other ways take a
+   name, or can be left blank. The quote's contact is filled in when it has one. Add a **Note** if
+   it helps (what you told them, a follow-up date…).
+8. Click **Mark sent**.
+
+You can also do this from the [customer's copy](quote-customers-copy.md): after you print or
+download a draft, RL One asks whether it went to the customer.
 
 The quote becomes **Sent** and the send goes into the **Sent log** (the quote's **History** tab)
-with who sent it, to whom and the prices that went; an emailed one says "Emailed from orders@".
+with who sent it, how, to whom and the prices that went; an emailed one says "Emailed from orders@".
+It also goes in the customer's **Contact log**, so it counts as their last contact, and an account
+whose **Stage** is Lead or Qualified (or a prospect with no stage) moves to **Quoted**.
 
 ## What happens next
 
 - **The quote is locked.** A sent quote stays as the customer got it: customer, contact, title,
   dates, customer notes, inputs and prices no longer change. Internal notes and the customer
   requirements page still can. To change the offer, [Requote](requote.md).
-- **Two follow-up tasks** are raised in CRM for the quote's author: the first due 5 working
+- **Two follow-up tasks** are raised in CRM for the account's rep, when an admin has linked that
+  rep to a member of staff ([User preferences](../general/user-preferences.md)), else for the
+  quote's author: the first due 5 working
   days later, the second 10 working days later (the quoting settings can change either, or set
   0 for none). The quote's banner shows the next one: "Follow-up due …". When each falls due it
   shows on the dashboard's **Quote follow-ups** panel ([Dashboard panels](../general/dashboard-panels.md)).

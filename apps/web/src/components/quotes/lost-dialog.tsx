@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { Quote } from "@rl-one/domain";
+import type { Quote, QuoteSummary } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useId, useState } from "react";
@@ -44,25 +44,71 @@ export function LostQuoteDialog({ quote, open, onOpenChange, onDone }: LostQuote
             Say why, so the win/loss reports can tell price from lead time from no answer.
           </DialogDescription>
         </DialogHeader>
-        {open && <LostForm quote={quote} onCancel={() => onOpenChange(false)} onDone={onDone} />}
+        {open && (
+          <LostForm
+            quotes={[quote]}
+            before={{ reason: quote.lostReasonCode, note: quote.lostNote }}
+            onCancel={() => onOpenChange(false)}
+            onDone={(q) => q && onDone(q)}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Mark several quotes lost, for one reason and with one note. */
+export function LostQuotesDialog({
+  quotes,
+  open,
+  onOpenChange,
+  onDone,
+}: {
+  /** Drafts and sent quotes. */
+  readonly quotes: ReadonlyArray<QuoteSummary>;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onDone: () => void;
+}) {
+  const one = quotes.length === 1;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            Mark {one ? `quote ${quotes[0]?.reference}` : `${quotes.length} quotes`} lost
+          </DialogTitle>
+          <DialogDescription>
+            {!one && `${quotes.map((q) => q.reference).join(", ")}. `}
+            {one ? "Its" : "Their"} open follow-ups close with {one ? "it" : "them"}.
+          </DialogDescription>
+        </DialogHeader>
+        {open && <LostForm quotes={quotes} onCancel={() => onOpenChange(false)} onDone={onDone} />}
       </DialogContent>
     </Dialog>
   );
 }
 
 function LostForm({
-  quote,
+  quotes: given,
+  before = { reason: null, note: "" },
   onCancel,
   onDone,
 }: {
-  readonly quote: Quote;
+  readonly quotes: ReadonlyArray<Pick<QuoteSummary, "quoteNo" | "reference">>;
+  /** The reason and note it was lost with before, if it was. */
+  readonly before?: { readonly reason: string | null; readonly note: string };
   readonly onCancel: () => void;
-  readonly onDone: (quote: Quote) => void;
+  /** Every quote is lost now; with only one, that quote. */
+  readonly onDone: (quote: Quote | undefined) => void;
 }) {
+  // The ones still to mark: a quote that was refused stays, to try again.
+  const [quotes, setQuotes] = useState(given);
+  const [problems, setProblems] = useState<ReadonlyArray<string>>([]);
   const reasons = useAtomValue(lostReasonsAtom);
   const setStatus = useAtomSet(setQuoteStatusAtom, { mode: "promiseExit" });
-  const [reason, setReason] = useState<string>(quote.lostReasonCode ?? "");
-  const [note, setNote] = useState(quote.lostNote);
+  const [reason, setReason] = useState<string>(before.reason ?? "");
+  const [note, setNote] = useState(before.note);
   const [pending, setPending] = useState(false);
   const reasonId = useId();
   const noteId = useId();
@@ -81,23 +127,36 @@ function LostForm({
       return;
     }
     setPending(true);
-    const exit = await setStatus({
-      payload: {
-        quoteNo: quote.quoteNo,
-        status: "lost",
-        ...(reason === "" ? {} : { lostReasonCode: reason }),
-        ...(note.trim() === "" ? {} : { note: note.trim() }),
-      },
-      reactivityKeys: quoteWorkflowKeys(quote.quoteNo),
-    });
+    let marked: Quote | undefined;
+    const refused: Array<{ readonly quote: (typeof quotes)[number]; readonly why: string }> = [];
+    for (const quote of quotes) {
+      const exit = await setStatus({
+        payload: {
+          quoteNo: quote.quoteNo,
+          status: "lost",
+          ...(reason === "" ? {} : { lostReasonCode: reason }),
+          ...(note.trim() === "" ? {} : { note: note.trim() }),
+        },
+        reactivityKeys: quoteWorkflowKeys(quote.quoteNo),
+      });
+      if (Exit.isSuccess(exit)) marked = exit.value;
+      else {
+        refused.push({ quote, why: `${quote.reference}: ${describeExit(exit) ?? "not saved"}` });
+      }
+    }
     setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Quote ${quote.reference} marked lost`);
-      onDone(exit.value);
+    if (refused.length === 0) {
+      toast.success(
+        given.length === 1
+          ? `Quote ${given[0]?.reference} marked lost`
+          : `${given.length} quotes marked lost`,
+      );
+      onDone(given.length === 1 ? marked : undefined);
       onCancel();
       return;
     }
-    toast.error("Couldn't mark the quote lost", { description: describeExit(exit) ?? undefined });
+    setQuotes(refused.map((r) => r.quote));
+    setProblems(refused.map((r) => r.why));
   };
 
   return (
@@ -150,6 +209,16 @@ function LostForm({
           placeholder="Who they went with, their price, what would have won it…"
         />
       </div>
+      {problems.length > 0 && (
+        <div role="alert" className="text-critical-ink text-sm">
+          <p>Couldn't mark {problems.length === 1 ? "this quote" : "these quotes"} lost:</p>
+          <ul>
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
           Cancel

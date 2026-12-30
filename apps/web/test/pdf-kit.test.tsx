@@ -2,6 +2,7 @@ import { Text, View } from "@react-pdf/renderer";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { renderPdf } from "@/components/pdf/kit/layout";
 import { PdfDocument, PdfPage } from "@/components/pdf/kit/page";
+import { quotePdfPages } from "@/components/quotes/pdf/quote-pdf-data";
 import { quotePdfFile } from "@/components/quotes/pdf/quote-pdf-file";
 import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
 import { quoteFixtures } from "../scripts/pdf/quote-fixtures.ts";
@@ -80,5 +81,26 @@ describe("the quote's page rule", () => {
     const file = await quotePdfFile(fixture("d-several-quotes"));
     expect(file?.fits.length).toBeGreaterThan(1);
     expect(file?.pageCount).toBe(file?.fits.reduce((n, f) => n + f.fills.length, 0));
+  });
+
+  it("names who prepared each quote beside the rep, and a rep's own quote once", () => {
+    const input = fixture("d-several-quotes");
+    const preparedBy = (repCode: string | null) =>
+      quotePdfPages({
+        ...input,
+        items: input.items.map((item) => ({
+          ...item,
+          quote: {
+            ...item.quote,
+            author: item.quote.author && { ...item.quote.author, repCode },
+          },
+        })),
+      }).map((page) => [page.rep !== null, page.preparedBy]);
+    const zed = { name: "Zed Estimator", lines: ["zed@example.com"] };
+    expect(preparedBy(null)).toContainEqual([true, zed]);
+    // The quote nobody is on file for names nobody.
+    expect(preparedBy(null)).toContainEqual([true, null]);
+    // `ZZR` is the fixture customer's rep.
+    expect(preparedBy("ZZR").every(([, by]) => by === null)).toBe(true);
   });
 });

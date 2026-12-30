@@ -119,6 +119,13 @@ import { SendQuoteDialog } from "./send-dialog";
 import { QUOTE_TYPE_UI } from "./types";
 import { FollowUpNote, WinRatingSelect } from "./win-rating";
 
+/** Whether a quote can become an item and order, by this user. */
+const mayConvert = (access: ReturnType<typeof useAccess>, quote: Quote) =>
+  access.canCall("convertQuote") &&
+  quote.specNo === null &&
+  quote.status !== "lost" &&
+  quote.replacedBy === null;
+
 /**
  * The quote editor (docs/quoting.md, "Web"; rl-erp quotes.js `renderTplDetail`). It keeps a
  * local draft of the header, inputs, manual prices and notes, runs the engine on every change
@@ -126,12 +133,13 @@ import { FollowUpNote, WinRatingSelect } from "./win-rating";
  * quote's tabs (`RecordTabs`): Quote has the inputs on the left, in the quote type's own
  * sections, and "Quantities and prices" always in view on the right. The draft lives here,
  * above the tabs, so moving between them keeps unsaved changes. Staff who can't save quotes see it read-only; the price
- * panels need `prices.view`, and the engine's cost workings and margins `costs.view`.
+ * panels need `prices.view`, the engine's cost workings `costs.view` and margins `margins.view`.
  */
 export function QuoteEditor({
   quote,
   ctx: setupCtx,
   viewer,
+  opens,
 }: {
   /** The saved quote, as the server last returned it. */
   readonly quote: Quote;
@@ -139,8 +147,11 @@ export function QuoteEditor({
   readonly ctx: QuotingContext;
   /** The signed-in staff member: whether they wrote the quote or approve quotes. */
   readonly viewer?: { readonly id: string; readonly email: string } | undefined;
+  /** A dialog to start with, for whoever may use it (`?do=` on the page). */
+  readonly opens?: "requote" | "convert" | undefined;
 }) {
   const navigate = useNavigate();
+  const access = useAccess();
   const quoteNo = quote.quoteNo;
 
   // The saved quote this draft is based on, and the draft itself.
@@ -160,7 +171,14 @@ export function QuoteEditor({
   const [conflict, setConflict] = useState<Quote | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"lost" | "convert" | "delete" | "send" | "requote" | null>(
-    null,
+    () => {
+      if (opens === "requote") {
+        return access.canCall("requoteQuote") && quote.status !== "draft" && !quote.replacedBy
+          ? opens
+          : null;
+      }
+      return opens === "convert" && mayConvert(access, quote) ? opens : null;
+    },
   );
 
   const changes = useMemo(() => changesOf(draft, baseline), [draft, baseline]);
@@ -169,10 +187,10 @@ export function QuoteEditor({
 
   const engine = quoteEngine(saved.quoteType);
   const { Form, Pricing, Shipping, StockSheets } = QUOTE_TYPE_UI[saved.quoteType];
-  const access = useAccess();
   const canEdit = access.canCall("saveQuote");
   const seePrices = access.can("prices.view");
   const seeCosts = access.can("costs.view");
+  const seeMargins = seePrices && access.can("margins.view");
   const lockedForApproval = waitsForApprover(saved);
   // Once sent, a quote stays as the customer got it (a change is a requote); only the internal
   // notes and the requirements page can still change.
@@ -641,6 +659,7 @@ export function QuoteEditor({
         readOnly={readOnly}
         showPrices={seePrices}
         showCosts={seeCosts}
+        showMargins={seeMargins}
         remembered={remembered}
         onColumnsChange={setColumns}
         onValueChange={(place, value, own) =>
@@ -860,7 +879,7 @@ export function QuoteEditor({
             overrides={draft.priceOverrides}
             minMarginPct={minMarginPct}
             unit={engine.unit}
-            showCosts={seeCosts}
+            showMargins={seeMargins}
             onOpen={() => {
               openTab(undefined);
               requestAnimationFrame(() =>
@@ -997,6 +1016,7 @@ export function QuoteEditor({
                 unit={engine.unit}
                 showPrices={seePrices}
                 showCosts={seeCosts}
+                showMargins={seeMargins}
                 showBoardPrices={boardPrices}
                 readOnly={readOnly}
                 stockSheets={StockSheets && <StockSheets {...form} />}
@@ -1152,11 +1172,7 @@ function EditorActions({
   const canStatus = access.canCall("setQuoteStatus");
   const canSend = access.canCall("sendQuote");
   const canRequote = access.canCall("requoteQuote");
-  const canConvert =
-    access.canCall("convertQuote") &&
-    quote.specNo === null &&
-    s !== "lost" &&
-    quote.replacedBy === null;
+  const canConvert = mayConvert(access, quote);
   const canDelete =
     access.canCall("deleteQuote") &&
     s === "draft" &&

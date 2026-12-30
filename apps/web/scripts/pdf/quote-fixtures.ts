@@ -3,7 +3,7 @@
  * kit's tests. Never real data: the repository is public.
  */
 import type { CompanySettings, Customer, DeliveryAddress } from "@rl-one/domain";
-import { QuoteBreak, QuoteCopy } from "@rl-one/domain";
+import { QuoteAuthor, QuoteBreak, QuoteCopy } from "@rl-one/domain";
 import type { OneTimeCharge, QuoteDescription } from "@rl-one/domain/quoting";
 import type {
   PdfDocItem,
@@ -64,6 +64,7 @@ const quote = (o: Partial<PdfQuote> & Pick<PdfQuote, "quoteNo" | "reference">): 
     fxUSDCAD: null,
     usdSell: null,
     contactId: null,
+    author: null,
     ...o,
     copy: o.copy ?? copy(),
   }) as PdfQuote;
@@ -231,6 +232,12 @@ export const quoteFixtures = (): ReadonlyArray<Fixture> => {
             quoteNo: 1002,
             reference: "ZZQ1002",
             contactId: 31,
+            author: new QuoteAuthor({
+              name: "Zed Estimator",
+              email: "zed@example.com",
+              phone: "",
+              repCode: null,
+            }),
             title: "Shipper for ZZ widget kit",
             copy: copy({
               ourRef: "ZZQ1002-A",

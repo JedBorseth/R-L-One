@@ -94,7 +94,8 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "requote took over); one whose validUntil has passed has expired. Filter by " +
       "customerCode, search (quote number, title, description or customer), from and to (quote " +
       "date), mine (the signed-in person's own), awaitingMyApproval (waiting for them to " +
-      "approve), lostReasonCode or specNo. There is no limit to pass and only about 70 quotes " +
+      "approve), expired (sent, past validUntil and not requoted), repCodes (the customer's sales " +
+      "rep), lostReasonCode or specNo. There is no limit to pass and only about 70 quotes " +
       "fit in an answer, so on a broad question give from and to; for counts and totals use " +
       "summarizeQuotes.",
   }),

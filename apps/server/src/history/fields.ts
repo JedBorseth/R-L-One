@@ -10,10 +10,14 @@ type Visibility =
   | "open"
   /** Selling prices and values: `prices.view`. */
   | "price"
-  /** Costs, markups and what suppliers charge: `costs.view`. */
+  /** Costs and what suppliers charge: `costs.view`. */
   | "cost"
-  /** Cost against price: both. */
+  /** What a price makes over its cost, as a %: `costs.view` or `margins.view`. */
+  | "markup"
+  /** Profit margins: `margins.view`, with the prices they are on. */
   | "margin"
+  /** A quote's costing, which has its costs, prices and margins together: all three. */
+  | "costing"
   /** A quote's inputs and buying exchange rate: `seesQuoteWorkings`. */
   | "workings"
   /** Addresses, phone numbers, emails, contact people and credit standing: `contacts.view`. */
@@ -133,7 +137,8 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   spec_qty_breaks: {
     open: fields("spec_version_id seq quantity"),
     price: fields("price_each price_fixed min_order_value"),
-    cost: fields("total_cost_per_1000 markup_pct"),
+    cost: fields("total_cost_per_1000"),
+    markup: fields("markup_pct"),
   },
   spec_route_ops: {
     open: fields(`
@@ -183,7 +188,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       width_16ths depth_16ths priced_by
     `),
     price: fields("price_overrides ai_notes pallet_price usd_sell"),
-    margin: fields("results"),
+    costing: fields("results"),
     workings: fields("inputs fx_usdcad"),
     contact: fields("contact_id ship_to_address_id copy_attention"),
   },
@@ -374,8 +379,12 @@ export const mayRead = (user: StaffUser, table: string, field: string): boolean 
       return user.can("prices.view");
     case "cost":
       return user.can("costs.view");
+    case "markup":
+      return user.can("costs.view") || user.can("margins.view");
     case "margin":
-      return user.can("prices.view") && user.can("costs.view");
+      return user.can("prices.view") && user.can("margins.view");
+    case "costing":
+      return user.can("prices.view") && user.can("costs.view") && user.can("margins.view");
     case "workings":
       return seesQuoteWorkings((permission) => user.can(permission));
     case "contact":

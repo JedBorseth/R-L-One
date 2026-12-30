@@ -5,6 +5,7 @@ import { BadgeCheckIcon, MailIcon, MailWarningIcon } from "lucide-react";
 import { Code } from "@/components/app/page";
 import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { SEND_METHODS } from "../sent-how";
 import { QuoteStatusBadge } from "./badges";
 
 /** "1,000 @ $3.250 · 5,000 @ $2.100" */
@@ -140,7 +141,13 @@ function SendEntry({
         <MailIcon className="text-muted-foreground size-3.5" />
         {/* Recipients are customer emails: empty for staff without contacts.view. */}
         <span className="font-medium break-all">{s.recipients.join(", ") || "Sent"}</span>
-        {email && <span className="text-muted-foreground text-xs">Emailed from orders@</span>}
+        {email ? (
+          <span className="text-muted-foreground text-xs">Emailed from orders@</span>
+        ) : (
+          s.method !== "other" && (
+            <span className="text-muted-foreground text-xs">{SEND_METHODS[s.method]}</span>
+          )
+        )}
         <span className="text-muted-foreground ml-auto text-xs">
           {formatDate(s.sentAt)}
           {s.sentByName ? ` · ${s.sentByName}` : ""}

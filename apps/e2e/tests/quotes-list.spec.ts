@@ -200,21 +200,70 @@ test.describe("low margins", () => {
     await expect(row).not.toContainText("Low margin");
     await expect(subRows(page).last()).toContainText("20.0%");
 
-    // Sales don't see margins: no column, no flag, but the prices all the same.
-    const sales = await pageAs(browser, ["sales"]);
+    // Read-only staff don't see margins: no column, no flag, but the quantities all the same.
+    const blind = await pageAs(browser, ["readonly"]);
     try {
-      await sales.goto(`/quotes?q=${encodeURIComponent(tag)}&prices=all&sort=-margin`);
-      await expect(subRows(sales)).toHaveCount(3, { timeout: 30_000 });
-      await expect(sales.getByRole("columnheader", { name: "Unit price" })).toBeVisible();
-      await expect(sales.getByRole("columnheader", { name: "Margin" })).toHaveCount(0);
-      await expect(sales.getByText(/Low margin/)).toHaveCount(0);
-      await sales.getByRole("button", { name: "Hide all prices" }).click();
-      await expect(subRows(sales)).toHaveCount(0);
-      await expect(sales.getByText(/Low margin/)).toHaveCount(0);
+      await blind.goto(`/quotes?q=${encodeURIComponent(tag)}&prices=all&sort=-margin`);
+      await expect(subRows(blind)).toHaveCount(3, { timeout: 30_000 });
+      await expect(blind.getByRole("columnheader", { name: "Min qty" })).toBeVisible();
+      await expect(blind.getByRole("columnheader", { name: "Margin" })).toHaveCount(0);
+      await expect(blind.getByText(/Low margin/)).toHaveCount(0);
+      await blind.getByRole("button", { name: "Hide all quantities" }).click();
+      await expect(subRows(blind)).toHaveCount(0);
+      await expect(blind.getByText(/Low margin/)).toHaveCount(0);
     } finally {
-      await sales.context().close();
+      await blind.context().close();
     }
   });
+});
+
+test("Mine narrows a tab, and quotes for different customers are marked lost together", async ({
+  page,
+  browser,
+  request,
+}) => {
+  const tag = `ZZ mine ${testCode()}`;
+  const make = async (by: APIRequestContext, title: string) => {
+    const customer = await newCustomer(request);
+    const quote = await newQuote(by, {
+      quoteType: "partition",
+      customerCode: customer.code,
+      title: `${tag} ${title}`,
+    });
+    await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, recipients: [] });
+    return quote;
+  };
+  const a = await make(request, "a");
+  const b = await make(request, "b");
+  const estimator = await pageAs(browser, ["estimating"]);
+  const theirs = await make(estimator.request, "theirs");
+  await estimator.context().close();
+
+  await page.goto(`/quotes?tab=sent&q=${encodeURIComponent(tag)}`);
+  await expect(count(page)).toHaveText("3 quotes", { timeout: 30_000 });
+  await page.getByRole("button", { name: "Mine", exact: true }).click();
+  await expect(count(page)).toHaveText("2 quotes");
+  await expect(rowOf(page, theirs.reference)).toHaveCount(0);
+  await expect(page).toHaveURL(/tab=sent/);
+
+  for (const q of [a, b]) {
+    await page
+      .getByRole("checkbox", { name: `Pick quote ${q.reference} to print together` })
+      .check();
+  }
+  await page
+    .getByRole("region", { name: "Print together" })
+    .getByRole("button", { name: "Mark lost" })
+    .click();
+  const lost = page.getByRole("dialog", { name: "Mark 2 quotes lost" });
+  await lost.getByRole("combobox", { name: "Why did we lose it?" }).click();
+  await page.getByRole("option", { name: "Lead time", exact: true }).click();
+  await lost.getByRole("button", { name: "Mark lost" }).click();
+  await expect(lost).toHaveCount(0);
+  await expect(rowOf(page, a.reference)).toHaveCount(0);
+  await page.getByRole("tab", { name: "Lost" }).click();
+  await expect(rowOf(page, a.reference)).toContainText("Lead time");
+  await expect(rowOf(page, b.reference)).toContainText("Lead time");
 });
 
 test("the list has no cap: it loads as you scroll, and search, sort and export cover every quote", async ({

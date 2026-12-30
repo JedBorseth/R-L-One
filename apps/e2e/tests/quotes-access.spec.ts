@@ -54,7 +54,7 @@ test("read-only staff see a quote's overview, without prices or edit buttons", a
   }
 });
 
-test("sales price quotes without seeing costs or margins", async ({ browser, request }) => {
+test("sales price quotes by their margins, without seeing costs", async ({ browser, request }) => {
   const customer = await newCustomer(request);
   const quote = await newQuote(request, {
     quoteType: "partition",
@@ -70,10 +70,10 @@ test("sales price quotes without seeing costs or margins", async ({ browser, req
     const prices = pricePanel(page);
     await expect(prices.getByRole("textbox", { name: /^Price each/ }).first()).toBeVisible();
     await expect(prices.getByRole("columnheader", { name: "Cost" })).toHaveCount(0);
-    await expect(prices.getByRole("columnheader", { name: "Margin" })).toHaveCount(0);
+    await expect(prices.getByRole("columnheader", { name: "Margin" })).toBeVisible();
     const costing = await openQuoteTab(page, "Board and costing");
     await expect(costing.getByRole("rowheader", { name: "Price each" })).toBeVisible();
-    await expect(costing.getByRole("rowheader", { name: "Margin", exact: true })).toHaveCount(0);
+    await expect(costing.getByRole("rowheader", { name: "Margin", exact: true })).toBeVisible();
   } finally {
     await page.context().close();
   }

@@ -11,7 +11,6 @@ import {
   Blocked,
   DocumentSkeleton,
   LoadQuotes,
-  MarkSentButton,
   PrintShell,
   printableAlone,
   printBlockers,
@@ -96,7 +95,6 @@ function QuotesPrintPage() {
                   ctx={ctx}
                   title={`${title} · customer copy`}
                   back={<BackToQuotes />}
-                  actions={<MarkSentButton quotes={quotes} />}
                 >
                   {quotes.map((q) => (
                     <ExpiredNotice key={q.quoteNo} quote={q} />

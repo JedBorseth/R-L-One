@@ -886,6 +886,53 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     }),
   );
 
+  it.effect("lists when each account was last contacted and is next due, and sorts by them", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const tag = zz("SEEN");
+      const make = (name: string) =>
+        Effect.map(
+          client.createCustomer({ code: newCode(), name: `${tag} ${name}` }),
+          (c) => c.code,
+        );
+      const never = yield* make("never");
+      const lately = yield* make("lately");
+      const longAgo = yield* make("long ago");
+      const taskType = yield* fixtures.referenceCode("crm_task_type", zz("T"));
+      const contacted = (customerCode: CustomerCode, on: string) =>
+        client.logCustomerActivity({ customerCode, occurredOn: date(on), notes: "ZZ call" });
+      yield* contacted(lately, "2026-06-01");
+      yield* contacted(lately, "2026-11-02");
+      yield* contacted(longAgo, "2026-01-05");
+      const due = (customerCode: CustomerCode, on: string) =>
+        client.createCrmTask({ customerCode, taskTypeCode: taskType, dueOn: date(on) });
+      yield* due(longAgo, "2027-03-01");
+      const done = yield* due(longAgo, "2027-01-01");
+      yield* client.completeCrmTask({ id: done.id });
+      yield* due(lately, "2027-02-01");
+
+      const sorted = (by: "lastContact" | "nextFollowUp") =>
+        Effect.gen(function* () {
+          const input = { search: tag, sort: { by, desc: false }, limit: 2 } as const;
+          const first = yield* client.pageCustomers(input);
+          const rest = yield* client.pageCustomers({ ...input, after: first.next! });
+          return [...first.rows, ...rest.rows].map((c) => [
+            c.code,
+            c.lastContactOn,
+            c.nextFollowUpOn,
+          ]);
+        });
+      const rows = {
+        never: [never, null, null],
+        lately: [lately, "2026-11-02", "2027-02-01"],
+        longAgo: [longAgo, "2026-01-05", "2027-03-01"],
+      };
+      // Never contacted comes before the longest ago; nothing due comes last.
+      expect(yield* sorted("lastContact")).toEqual([rows.never, rows.longAgo, rows.lately]);
+      expect(yield* sorted("nextFollowUp")).toEqual([rows.lately, rows.longAgo, rows.never]);
+    }),
+  );
+
   it.effect("logs contacts and derives the last contact, quote and order dates", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(CustomerRpcs);

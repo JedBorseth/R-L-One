@@ -1,10 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import {
-  type CustomerCode,
-  QUOTE_PDF_MAX_BYTES,
-  type Quote,
-  type QuoteEmail,
-} from "@rl-one/domain";
+import { QUOTE_PDF_MAX_BYTES, type Quote, type QuoteEmail } from "@rl-one/domain";
 import { type QuotingContext, quoteEngine, unitPriceText } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -27,23 +22,31 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
-import { contactsAtom } from "@/rpc/customers";
 import { quotingSetupAtom } from "@/rpc/quote-workflow";
 import { emailQuoteMutation, quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
 import { ExpiredNotice } from "./expired-notice";
 import type { QuotePdfInput } from "./pdf/quote-pdf-data";
 import { blobBytes, makeQuotePdf, useQuotePdfInput } from "./pdf/use-quote-pdf";
 import { copyBreaks } from "./quote-copy";
+import {
+  LoadQuoteContact,
+  NO_CONTACT,
+  recipientsOf,
+  SentHowFields,
+  sentHowProblem,
+  sentTo,
+  useSentHow,
+} from "./sent-how";
 import { quoteFileName, useCanPrintQuotes, useQuotingContext } from "./workflow/print-page";
 
 /** The one address RL One emails from (the server's rule; shown here only). */
 const ORDERS_MAILBOX = "orders@rlpackaging.ca";
 
 /**
- * Send the quote and record the send: who it went to, a note, and (kept by the server) the
+ * Send the quote and record the send: how it went, who to, a note, and (kept by the server) the
  * prices as they went. Either RL One emails the quote text from orders@, with the customer's
  * copy attached as a PDF made here in the browser, and records the send once it has gone, or
- * staff send it from their own mailbox and record it here. A draft
+ * staff send it from their own mailbox, hand it over or read it out, and record it here. A draft
  * becomes sent; a sent quote gets another entry.
  */
 export function SendQuoteDialog({
@@ -72,9 +75,9 @@ export function SendQuoteDialog({
             {first ? "Send" : "Log another send of"} quote {quote.reference}
           </DialogTitle>
           <DialogDescription>
-            Email it from {ORDERS_MAILBOX} here, or send it from your own mailbox (download the PDF,
-            or paste the quote text) and record who it went to. The prices as sent are kept with the
-            record.
+            Email it from {ORDERS_MAILBOX} here, or give it to the customer yourself (from your own
+            mailbox, in person or by phone) and record how it went. The prices as sent are kept with
+            the record.
           </DialogDescription>
         </DialogHeader>
         {open && <ExpiredNotice quote={quote} onRedated={onChanged} onRequoted={onRequoted} />}
@@ -123,13 +126,6 @@ export function quoteText(quote: Quote): string {
   return lines.join("\n");
 }
 
-/** Splits typed addresses on commas, semicolons and spaces. */
-const addressList = (typed: string) =>
-  typed
-    .split(/[,;\s]+/)
-    .map((s) => s.trim())
-    .filter((s) => s !== "");
-
 function SendForm({
   quote,
   onCancel,
@@ -142,8 +138,8 @@ function SendForm({
   const send = useAtomSet(sendQuoteMutation, { mode: "promiseExit" });
   const emailQuote = useAtomSet(emailQuoteMutation, { mode: "promiseExit" });
   const [mode, setMode] = useState<"record" | "email">("record");
-  const [recipients, setRecipients] = useState("");
-  const [touched, setTouched] = useState(false);
+  const [how, setHow] = useSentHow();
+  const [contact, setContact] = useState(NO_CONTACT);
   const [note, setNote] = useState("");
   const [subject, setSubject] = useState(`Quote ${quote.reference}`);
   const [body, setBody] = useState(() => quoteText(quote));
@@ -157,6 +153,8 @@ function SendForm({
   const bodyId = useId();
   const first = quote.status === "draft";
   const emailing = mode === "email";
+  /** Who the email from orders@ goes to: always addresses, whatever I sent it myself says. */
+  const emailTo = how.to ?? contact.email;
 
   const copy = async () => {
     try {
@@ -172,6 +170,7 @@ function SendForm({
     const exit = await send({
       payload: {
         quoteNo: quote.quoteNo,
+        method: how.method,
         recipients: list,
         ...(note.trim() === "" ? {} : { note: note.trim() }),
       },
@@ -253,9 +252,14 @@ function SendForm({
   };
 
   const submit = () => {
-    const list = addressList(recipients);
-    if (list.length === 0) {
-      toast.error(emailing ? "Add who to email the quote to" : "Add who the quote went to");
+    const list = recipientsOf(emailing ? emailTo : sentTo(how, contact));
+    const problem = emailing
+      ? list.length === 0
+        ? "Add who to email the quote to"
+        : null
+      : sentHowProblem(how, contact);
+    if (problem) {
+      toast.error(problem);
       return;
     }
     void (emailing ? email(list) : record(list));
@@ -269,13 +273,7 @@ function SendForm({
         submit();
       }}
     >
-      {quote.customerCode !== null && quote.contactId !== null && !touched && (
-        <ContactEmail
-          customerCode={quote.customerCode as CustomerCode}
-          contactId={quote.contactId}
-          onEmail={setRecipients}
-        />
-      )}
+      <LoadQuoteContact quotes={[quote]} onContact={setContact} />
       {emailing && canPrint && <LoadPdfInput quote={quote} onInput={setPdfInput} />}
       <Tabs
         value={mode}
@@ -290,23 +288,24 @@ function SendForm({
         </TabsList>
       </Tabs>
       <SentPrices quote={quote} />
-      <div className="grid gap-2">
-        <Label htmlFor={toId}>{emailing ? "To" : "Sent to"}</Label>
-        <Input
-          id={toId}
-          value={recipients}
-          onChange={(e) => {
-            setTouched(true);
-            setRecipients(e.target.value);
-          }}
-          placeholder="buyer@example.com, another@example.com"
-          autoComplete="off"
-        />
-        <p className="text-muted-foreground text-xs">
-          Email addresses, separated by commas.
-          {emailing && <> It goes from {ORDERS_MAILBOX}, and replies come back there.</>}
-        </p>
-      </div>
+      {emailing ? (
+        <div className="grid gap-2">
+          <Label htmlFor={toId}>To</Label>
+          <Input
+            id={toId}
+            value={emailTo}
+            onChange={(e) => setHow({ ...how, to: e.target.value })}
+            placeholder="buyer@example.com, another@example.com"
+            autoComplete="off"
+          />
+          <p className="text-muted-foreground text-xs">
+            Email addresses, separated by commas. It goes from {ORDERS_MAILBOX}, and replies come
+            back there.
+          </p>
+        </div>
+      ) : (
+        <SentHowFields how={how} contact={contact} onChange={setHow} />
+      )}
       {emailing && (
         <>
           <div className="grid gap-2">
@@ -447,24 +446,4 @@ function SentPrices({ quote }: { readonly quote: Quote }) {
       )}
     </div>
   );
-}
-
-/** Fills the recipients with the quote contact's email once the contacts load. */
-function ContactEmail({
-  customerCode,
-  contactId,
-  onEmail,
-}: {
-  readonly customerCode: CustomerCode;
-  readonly contactId: number;
-  readonly onEmail: (email: string) => void;
-}) {
-  const result = useAtomValue(contactsAtom(customerCode));
-  const email = AsyncResult.isSuccess(result)
-    ? (result.value.find((c) => c.id === contactId)?.email ?? "")
-    : "";
-  useEffect(() => {
-    if (email !== "") onEmail(email);
-  }, [email, onEmail]);
-  return null;
 }

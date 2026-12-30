@@ -271,7 +271,7 @@ function QuotesContent({
   const access = useAccess();
   const canPrint = useCanPrintQuotes();
   const seePrices = access.can("prices.view");
-  const seeMargins = seePrices && access.can("costs.view");
+  const seeMargins = seePrices && access.can("margins.view");
   const rows = useMemo(() => [...quotes].sort((a, b) => b.quoteNo - a.quoteNo), [quotes]);
   const [picked, setPicked] = useState<ReadonlySet<number>>(() => startPicked(rows));
   const chosen = rows.filter((q) => picked.has(q.quoteNo));

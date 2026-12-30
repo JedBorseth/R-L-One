@@ -1,6 +1,6 @@
 ---
 title: Quotes list
-summary: Every quote with its smallest quantity, price, margin and status; + opens its other prices; low margins are flagged; tabs for yours, approvals, drafts, sent, won and lost; tick several of one customer's to print them together.
+summary: Every quote with its smallest quantity, price, margin and status; + opens its other prices; low margins are flagged; tabs for approvals, drafts, sent, won and lost; Mine and Expired switches; filter by rep; tick several to print them together or mark them lost.
 screens: ["/quotes"]
 roles: [sales, estimating, manager, admin, readonly, accounts]
 ---
@@ -34,10 +34,15 @@ away.
 | Tab | Shows |
 | --- | --- |
 | All | Every quote, old ones read by an AI included. |
-| Mine | Quotes you started, and old ones the import brought in that you were the first to work on. |
 | Needs my approval | Quotes submitted to you as an approver. |
 | AI, not checked | Old quotes an AI read from the Excel files that nobody has checked ([how](check-an-ai-conversion.md)). Only appears while there are some. |
 | Drafts, Sent, Won, Lost | By status. Drafts leaves out the AI ones not checked. |
+
+Beside the tabs, two switches narrow any tab:
+
+- **Mine**: quotes you started, and old ones the import brought in that you were the first to work
+  on. **Mine** with **Sent** is what you are waiting to hear about.
+- **Expired**: drafts and sent quotes past their valid-to date. Not on **Won** or **Lost**.
 
 On **Lost**, chips under the tabs count lost quotes by reason; click one to see only those.
 
@@ -50,12 +55,13 @@ On **Lost**, chips under the tabs count lost quotes by reason; click one to see 
 | Customer | Or "No customer" for a draft without one. |
 | Title | What the quote is for and how many prices it has ("3 prices"). |
 | Customer ref | What the customer calls the item (BOX32), when the quote has one. On a narrower screen it is left out; **View** brings it back. |
-| Min qty, Unit price, Margin, Total | The price at the quote's smallest quantity, read across as one price. Unit price and Total need `prices.view`; Margin needs costs too, and is red under the minimum margin, amber within 5 points of it. |
+| Min qty, Unit price, Margin, Total | The price at the quote's smallest quantity, read across as one price. Unit price and Total need `prices.view`; Margin needs `margins.view` too (Sales / CSR, Quoting, Accounts, Manager, Admin), and is red under the minimum margin, amber within 5 points of it. |
 | Win | The win chance set on the quote. |
 | Status | Draft, Sent, Won, Lost, and beside a draft or sent one where it stands with the approvers (Needs approval, Awaiting approval, Approved…). |
 | Date | Quote date, and "expired" once an open quote is past its valid-to date (hold the pointer over it for that date). |
 
-**View** also has **Type**, **Approval** and **Author** (who started it) as columns of their own.
+**View** also has **Type**, **Approval**, **Rep** (the customer's) and **Author** (who started it)
+as columns of their own.
 
 ## See all of a quote's prices
 
@@ -73,7 +79,7 @@ On **Lost**, chips under the tabs count lost quotes by reason; click one to see 
 
 Search with **Search quotes, customers, refs…**: it matches the quote number, customer,
 title and the customer's name for the item, so typing what the customer calls the item
-("box32") finds its quotes. The filters narrow by customer, type, status, approval and author,
+("box32") finds its quotes. The filters narrow by customer, rep, type, status, approval and author,
 and a column heading sorts. All of them cover every quote on file, however old: the list has no
 limit, and more rows load as you scroll. Click a row to open the quote.
 
@@ -93,6 +99,16 @@ Quoting, Manager, Admin) get a tick box on each row.
 If the ticked quotes are for different customers, the bar says so and **Print together** stays
 greyed out: one document is for one customer. The same goes for a quote that needs approval,
 was converted by AI and not checked, or has no customer. **Clear** unticks them all.
+
+## Mark several quotes lost
+
+1. Tick the draft and sent quotes the customers turned down or never answered. They can be for
+   different customers. **Sent** with **Expired** on finds the ones that ran out.
+2. In the bar above the list click **Mark … lost**. Won and lost quotes among them are left alone.
+3. Pick one reason for them all, add a **Note** if it helps, and click **Mark lost**. If any can't
+   be marked, RL One says which and why; the rest are done.
+
+Needs `estimating.edit`. See [Mark a quote lost](mark-a-quote-lost.md).
 
 ## Good to know
 

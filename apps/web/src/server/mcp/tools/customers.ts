@@ -125,8 +125,9 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
       "same person unless assignedTo says otherwise. " +
       "specStatus also changes the item the task is about, so use it only when the person asks " +
       "for that: live puts its latest version live (it must be approved), dead marks it lost, " +
-      "with lostReasonCode from listReferenceCodes (kind lost_reason). Leave specStatus out to " +
-      "only complete the task." +
+      "with lostReasonCode from listReferenceCodes (kind lost_reason). quoteStatus lost does the " +
+      "same for the quote a task is about: the customer said no. Leave both out to only " +
+      "complete the task." +
       CONFIRM,
     destructive: true,
     idempotent: true,

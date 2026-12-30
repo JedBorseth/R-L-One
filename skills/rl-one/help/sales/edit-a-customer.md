@@ -54,6 +54,10 @@ it, its groups side by side. Needs `sales.edit` (Sales / CSR, Manager, Admin).
 
 - Only what you changed is saved. If someone else edits the account while yours is open,
   their changes stay.
+- **Changing the Rep** shows **Move … open follow-ups to …** when the account has some, ticked to
+  start: its quotes' follow-ups, and other open tasks on the account the old rep holds, go to the new
+  one, who is told on the bell. Untick it to leave them where they are. When no member of staff is
+  linked to the new rep ([User preferences](../general/user-preferences.md)) they stay.
 - **Inactive** greys the account out in the list. Nothing is deleted.
 - **PO number required**: order entry warns when an order is entered without the customer's PO
   number. Saving a second time goes ahead without it.

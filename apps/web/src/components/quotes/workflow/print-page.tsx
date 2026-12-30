@@ -1,25 +1,16 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { type Quote, type QuoteSummary, seesQuoteWorkings } from "@rl-one/domain";
 import { makeQuotingContext, type QuotingContext } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { ArrowLeftIcon, SendIcon } from "lucide-react";
+import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
-import { toast } from "sonner";
 import { DocumentSkeleton } from "@/components/print/print-page";
 import { MAX_PRINT_QUOTES } from "@/components/quotes/workflow/print-limit";
-import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { todayIso } from "@/lib/format";
-import {
-  quoteQuery,
-  quoteWorkflowKeys,
-  quotingSetupAtom,
-  setQuoteStatusAtom,
-} from "@/rpc/quote-workflow";
+import { quoteQuery, quotingSetupAtom } from "@/rpc/quote-workflow";
 
 export {
   DocumentSkeleton,
@@ -63,44 +54,6 @@ export function BackToQuotes() {
       <ArrowLeftIcon className="size-3.5" />
       Quotes
     </Link>
-  );
-}
-
-/** Marks the draft quotes on the document sent (as rl-erp does when the PDF is saved). */
-export function MarkSentButton({ quotes }: { readonly quotes: ReadonlyArray<Quote> }) {
-  const setStatus = useAtomSet(setQuoteStatusAtom, { mode: "promiseExit" });
-  const [pending, setPending] = useState(false);
-  const canMark = useAccess().canCall("setQuoteStatus");
-  const drafts = quotes.filter((q) => q.status === "draft" && !q.needsApproval);
-  if (!canMark || drafts.length === 0) return null;
-
-  const go = async () => {
-    setPending(true);
-    const failed: Array<string> = [];
-    for (const q of drafts) {
-      const exit = await setStatus({
-        payload: { quoteNo: q.quoteNo, status: "sent" },
-        reactivityKeys: quoteWorkflowKeys(q.quoteNo),
-      });
-      if (Exit.isFailure(exit)) failed.push(`${q.reference}: ${describeExit(exit)}`);
-    }
-    setPending(false);
-    if (failed.length === 0) {
-      toast.success(
-        drafts.length === 1
-          ? `Quote ${drafts[0]?.reference} marked sent`
-          : `${drafts.length} quotes marked sent`,
-      );
-    } else {
-      toast.error("Couldn't mark every quote sent", { description: failed.join("\n") });
-    }
-  };
-
-  return (
-    <Button variant="outline" onClick={() => void go()} disabled={pending}>
-      <SendIcon />
-      {pending ? "Marking…" : drafts.length === 1 ? "Mark sent" : `Mark ${drafts.length} sent`}
-    </Button>
   );
 }
 

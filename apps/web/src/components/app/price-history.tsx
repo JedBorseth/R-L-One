@@ -19,9 +19,9 @@ const quotedPrice = (units: PriceUnits, value: number, unitCode: string, currenc
   `$${linePrice(value, units.perValue(unitCode))}${currency === "CAD" ? "" : ` ${currency}`} ${units.label(unitCode)}`;
 
 /**
- * The prices an item or an old quote was quoted at, by date and quantity (old quote letters' dated prices,
- * filled in by the quote-letter importer), with a note of the latest date and the customer's
- * price increases since, so staff can tell the customer what the price is now. Shown only
+ * The prices an item or an old quote was given at, by date and quantity (old quote letters' dated
+ * prices, the quotes sent from RL One and customer price increases), with a note of the latest
+ * date and the customer's price increases since, so staff can tell the customer what the price is now. Shown only
  * when the item has a history; prices are left out for staff who don't see prices (the
  * server sends none).
  */
@@ -40,7 +40,10 @@ export function PriceHistoryPanel({
   // Newest first on screen; the server sends them oldest first.
   const rows = [...of.priceHistory].reverse();
   return (
-    <Panel title="Price history" description="What it was quoted at, by date and quantity">
+    <Panel
+      title="Price history"
+      description="Prices given in quotes and price letters, by date and quantity"
+    >
       {of.lastPriced && (
         <LastPricedNote lastPriced={of.lastPriced} units={units} showPrices={showPrices} />
       )}

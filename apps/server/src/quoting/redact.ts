@@ -29,14 +29,14 @@ import { redactPriceHistory } from "../specs/priceHistory.ts";
 interface Sight {
   readonly prices: boolean;
   readonly costs: boolean;
-  /** Margins show cost against price, so they need both. */
+  /** A quote's profit margins: `margins.view`, on prices the user sees. */
   readonly margins: boolean;
 }
 
 const sightOf = (user: StaffUser): Sight => {
   const prices = user.can("prices.view");
   const costs = user.can("costs.view");
-  return { prices, costs, margins: prices && costs };
+  return { prices, costs, margins: prices && user.can("margins.view") };
 };
 
 const redactBreak = (b: QuoteBreak, sight: Sight): QuoteBreak =>
@@ -68,10 +68,13 @@ const redactResults = (results: unknown, sight: Sight): unknown => {
   return null;
 };
 
-/** A quote list row: break prices and the top total need `prices.view`, costs `costs.view`. */
+/**
+ * A quote list row: break prices and the top total need `prices.view`, costs `costs.view` and
+ * margins `margins.view`.
+ */
 export const redactQuoteSummary = (user: StaffUser, q: QuoteSummary): QuoteSummary => {
   const sight = sightOf(user);
-  if (sight.prices && sight.costs) return q;
+  if (sight.margins && sight.costs) return q;
   return new QuoteSummary({
     ...q,
     breaks: q.breaks.map((b) => redactBreak(b, sight)),
@@ -135,9 +138,8 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
   const contacts = seesContacts(user);
   const workings = seesQuoteWorkings((p) => user.can(p));
   const canApprove = q.canApprove && user.can("quotes.approve");
-  if (sight.prices && sight.costs && contacts && workings && canApprove === q.canApprove) {
-    return q;
-  }
+  const whole = sight.margins && sight.costs && contacts && workings;
+  if (whole && canApprove === q.canApprove) return q;
   return new Quote({
     ...q,
     breaks: q.breaks.map((b) => redactBreak(b, sight)),

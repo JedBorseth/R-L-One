@@ -12,6 +12,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RouteOps } from "../estimating/RouteOps.ts";
+import { QuoteEngines } from "../quoting/QuoteEngines.ts";
+import { QuoteRepo } from "../quoting/QuoteRepo.ts";
+import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { ItemNumbers } from "../shared/index.ts";
 import { offsetPage, onRows } from "../shared/Paging.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
@@ -63,21 +66,22 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
     const activities = yield* ActivityRepo;
     const itemNumbers = yield* ItemNumbers;
     const specs = yield* SpecRepo;
+    const quotes = yield* QuoteRepo;
     const sql = yield* SqlClient.SqlClient;
 
     /**
      * Completes a task and, with `specStatus`, sets its spec live or dead in the same
-     * transaction (OrderlineBOX's completion actions E and B). That changes the spec, so it
-     * also needs `estimating.edit`.
+     * transaction (OrderlineBOX's completion actions E and B), or, with `quoteStatus`, marks
+     * its quote lost. Either changes more than the task, so it also needs `estimating.edit`.
      */
     const completeTask = Effect.fn("CustomerHandlers.completeCrmTask")(function* (
       input: CompleteCrmTaskInput,
     ) {
-      const { specStatus, lostReasonCode } = input;
-      if (specStatus === undefined) {
+      const { specStatus, quoteStatus, lostReasonCode } = input;
+      if (specStatus === undefined && quoteStatus === undefined) {
         if (lostReasonCode !== undefined) {
           return yield* new ValidationFailed({
-            message: "A lost reason is only given when the item is set dead",
+            message: "A lost reason is only given when the item is set dead or the quote is lost",
           });
         }
         return yield* tasks.complete(input);
@@ -87,8 +91,23 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
       }
       return yield* Effect.gen(function* () {
         const done = yield* tasks.complete(input);
+        if (quoteStatus !== undefined) {
+          const { quoteNo } = done.completed;
+          if (quoteNo === null || specStatus !== undefined) {
+            return yield* new ValidationFailed({
+              message: "Only a quote's follow-up can mark its quote lost",
+            });
+          }
+          yield* quotes.setStatus({
+            quoteNo,
+            status: quoteStatus,
+            ...(lostReasonCode === undefined ? {} : { lostReasonCode }),
+            ...(input.completionNote === undefined ? {} : { note: input.completionNote }),
+          });
+          return new CrmTaskCompletion({ ...done, quoteStatus });
+        }
         const specNo = done.completed.specNo;
-        if (specNo === null) {
+        if (specNo === null || specStatus === undefined) {
           return yield* new ValidationFailed({
             message: "Only a task on an item can set the item live or dead",
           });
@@ -144,7 +163,13 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
           if (input.houseAccount !== undefined && !(yield* CurrentUser).can("setup.edit")) {
             return yield* new Forbidden({ permission: "setup.edit" });
           }
-          return yield* customers.update(input);
+          if (input.moveFollowUps !== true) return yield* customers.update(input);
+          return yield* Effect.gen(function* () {
+            const { repCode } = yield* customers.get(input.code);
+            const customer = yield* customers.update(input);
+            yield* tasks.moveToRep(customer.code, repCode);
+            return customer;
+          }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         }).pipe(visible(redactCustomer)),
       renameCustomer: (input) => customers.rename(input).pipe(visible(redactCustomer)),
       convertProspect: (input) => customers.convertProspect(input).pipe(visible(redactCustomer)),
@@ -172,5 +197,14 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
     };
   }),
 ).pipe(
-  Layer.provide(Layer.merge(CustomerReposLive, SpecRepo.layer.pipe(Layer.provide(RouteOps.layer)))),
+  Layer.provide(
+    Layer.mergeAll(
+      CustomerReposLive,
+      SpecRepo.layer.pipe(Layer.provide(RouteOps.layer)),
+      QuoteRepo.layer.pipe(
+        Layer.provide(QuotingSetupRepo.layer),
+        Layer.provide(QuoteEngines.layer),
+      ),
+    ),
+  ),
 );

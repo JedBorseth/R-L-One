@@ -61,6 +61,10 @@ test("prints several of a customer's quotes on one copy and marks them sent toge
 
   // Both drafts are marked sent in one go.
   await page.getByRole("button", { name: "Mark 2 sent" }).click();
+  const mark = page.getByRole("dialog", { name: "Mark 2 quotes sent" });
+  await mark.getByRole("combobox", { name: "How" }).click();
+  await page.getByRole("option", { name: "By phone" }).click();
+  await mark.getByRole("button", { name: "Mark sent" }).click();
   await expect(page.getByText("2 quotes marked sent")).toBeVisible();
   for (const q of [first, second]) {
     const read = await rpc<{ status: string }>(request, "getQuote", { quoteNo: q.quoteNo });

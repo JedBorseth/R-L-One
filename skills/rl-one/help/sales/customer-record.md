@@ -78,7 +78,7 @@ A tab with something in it is tinted and shows how many; see
 [A record's tabs](../general/record-tabs.md). On a phone, swipe the row of tabs sideways.
 
 Money columns (order value, outstanding, invoice totals, quote prices) are hidden from staff
-without `prices.view`; a quote's margin needs `costs.view` too.
+without `prices.view`; a quote's margin needs `margins.view` too.
 
 ### Print several quotes together
 

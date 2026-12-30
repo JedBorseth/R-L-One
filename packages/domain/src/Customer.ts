@@ -128,6 +128,10 @@ export class CustomerSummary extends Schema.Class<CustomerSummary>("CustomerSumm
   /** The house account (`Customer.houseAccount`). */
   houseAccount: Schema.Boolean,
   inactive: Schema.Boolean,
+  /** The latest entry in its contact log; null when nobody has logged one. */
+  lastContactOn: Schema.NullOr(IsoDate),
+  /** When its earliest open CRM task is due; null with none. */
+  nextFollowUpOn: Schema.NullOr(IsoDate),
   createdAt: Schema.Date,
 }) {}
 
@@ -321,6 +325,12 @@ export const UpdateCustomerInput = Schema.Struct({
    * (`Forbidden`). Refused (`ValidationFailed`) while another account is the house account.
    */
   houseAccount: Schema.optionalKey(Schema.Boolean),
+  /**
+   * With a new `repCode`: also give that rep the account's open follow-ups, in the same step.
+   * They are its quotes' follow-ups, and any other open task the old rep holds. Refused
+   * (`ValidationFailed`) when no member of staff is the new rep (Setup › Users and roles).
+   */
+  moveFollowUps: Schema.optionalKey(Schema.Boolean),
 });
 export type UpdateCustomerInput = typeof UpdateCustomerInput.Type;
 
@@ -596,7 +606,12 @@ export const CompleteCrmTaskInput = Schema.Struct({
   followUp: Schema.optionalKey(CrmFollowUpInput),
   /** A spec task only: set its spec live or dead in the same transaction. */
   specStatus: Schema.optionalKey(CrmTaskSpecOutcome),
-  /** With `specStatus: dead`: why it was lost (a `lost_reason` code). */
+  /**
+   * A quote's follow-up only: mark its quote lost in the same transaction, which closes its
+   * other follow-up too. Needs `estimating.edit`, as `setQuoteStatus` does.
+   */
+  quoteStatus: Schema.optionalKey(Schema.Literals(["lost"])),
+  /** With `specStatus: dead` or `quoteStatus: lost`: why it was lost (a `lost_reason` code). */
   lostReasonCode: Schema.optionalKey(Code),
 });
 export type CompleteCrmTaskInput = typeof CompleteCrmTaskInput.Type;
@@ -606,6 +621,8 @@ export class CrmTaskCompletion extends Schema.Class<CrmTaskCompletion>("CrmTaskC
   followUp: Schema.NullOr(CrmTask),
   /** The spec's status after completing, when `specStatus` changed it; else null. */
   specStatus: Schema.NullOr(SpecStatus),
+  /** `lost` when completing marked the task's quote lost; else null. */
+  quoteStatus: Schema.NullOr(Schema.Literals(["lost"])),
 }) {}
 
 export const CrmTaskStatus = Schema.Literals(crmTaskStatuses);

@@ -1198,6 +1198,40 @@ layer(TestLayer)("quote RPCs", (it) => {
     }).pipe(withSettings(APPROVAL_OFF)),
   );
 
+  it.effect("filters quotes by the customer's rep, and to the ones that have expired", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const sql = yield* SqlClient.SqlClient;
+      const tag = zz("REP");
+      const repCode = yield* fixtures.referenceCode("rep", zz("R"));
+      const ours = yield* fixtures.customer(undefined, { name: `${tag} A` });
+      const other = yield* fixtures.customer(undefined, { name: `${tag} B` });
+      yield* sql`UPDATE customers SET rep_code = ${repCode} WHERE code = ${ours}`;
+      const make = (customerCode: string) => rpc.createQuote({ quoteType: "custom", customerCode });
+      const old = yield* make(ours);
+      const fresh = yield* make(ours);
+      const elsewhere = yield* make(other);
+      const lost = yield* make(ours);
+      yield* rpc.setQuoteStatus({ quoteNo: lost.quoteNo, status: "lost", lostReasonCode: "OTHER" });
+      yield* sql`
+        UPDATE quotes SET quote_date = quote_date - 400
+        WHERE quote_no IN ${sql.in([old.quoteNo, lost.quoteNo])}
+      `;
+      const page = (input: PageQuotesInput) =>
+        rpc
+          .pageQuotes({ search: tag, ...input })
+          .pipe(Effect.map((p) => p.rows.map((q) => q.quoteNo).sort()));
+      expect(yield* page({ repCodes: [repCode as never] })).toEqual(
+        [old.quoteNo, fresh.quoteNo, lost.quoteNo].sort(),
+      );
+      expect(yield* page({ repCodes: [""] as never })).toEqual([elsewhere.quoteNo]);
+      // An old lost quote is over, not expired.
+      expect(yield* page({ expired: true })).toEqual([old.quoteNo]);
+      const options = yield* rpc.listQuoteFilterOptions();
+      expect(options.reps.map((r) => r.code)).toContain(repCode);
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
   it.effect("sorts quotes by a price or margin only for staff who may see it", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;
@@ -1230,17 +1264,15 @@ layer(TestLayer)("quote RPCs", (it) => {
         expect((yield* sorted(by, ["estimating"])).order, by).toEqual([cheap, middle, dear]);
       }
 
-      // Sales see prices, not margins: the sort is dropped, and nothing sent tells them.
-      expect((yield* sorted("unitPrice", ["sales"])).order).toEqual([cheap, middle, dear]);
+      // Sales see margins too, not the costs behind them.
       const sales = yield* sorted("margin", ["sales"]);
-      expect(sales.order).toEqual(newest);
-      expect(sales.page.rows.every((q) => q.minMarginPct === null)).toBe(true);
-      expect(sales.page.rows.flatMap((q) => q.breaks).every((b) => b.marginPct === null)).toBe(
-        true,
-      );
-      expect(Buffer.from(sales.page.next!, "base64url").toString()).not.toContain("16.67");
+      expect(sales.order).toEqual([cheap, middle, dear]);
+      expect(sales.page.rows[0]!.minMarginPct).toBe(16.67);
+      expect(sales.page.rows.flatMap((q) => q.breaks).every((b) => b.unitCost === null)).toBe(true);
 
-      // Read-only staff see neither.
+      // Read-only staff see neither: the sort is dropped, and nothing sent tells them.
+      const blind = yield* sorted("margin", ["readonly"]);
+      expect(Buffer.from(blind.page.next!, "base64url").toString()).not.toContain("16.67");
       for (const by of ["unitPrice", "margin", "total"] as const) {
         const { page, order } = yield* sorted(by, ["readonly"]);
         expect(order, by).toEqual(newest);
@@ -2581,7 +2613,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode });
 
       const bad = yield* rpc
-        .sendQuote({ quoteNo: quote.quoteNo, recipients: ["zz-buyer"] })
+        .sendQuote({ quoteNo: quote.quoteNo, recipients: ["zz-buyer@"] })
         .pipe(Effect.flip);
       expect(bad._tag).toBe("ValidationFailed");
       expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo })).status).toBe("draft");
@@ -2656,6 +2688,60 @@ layer(TestLayer)("quote RPCs", (it) => {
         .pipe(Effect.flip);
       expect(refused._tag).toBe("InvalidState");
     }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("records a quote given by hand, and one only marked sent, as every other send", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customers = yield* customerClient;
+      const customerCode = yield* fixtures.customer(undefined, { name: "ZZ Prospect" });
+      const code = customerCode as never;
+      yield* customers.updateCustomer({ code, pipelineStage: "lead" });
+      const byHand = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+
+      // To a person, not an address: the log says who and how, and the lead is now Quoted.
+      const given = yield* rpc.sendQuote({
+        quoteNo: byHand.quoteNo,
+        method: "in_person",
+        recipients: ["ZZ Pat Buyer"],
+        note: "ZZ left at the dock",
+      });
+      expect(given.status).toBe("sent");
+      expect(given.sends).toMatchObject([
+        { method: "in_person", recipients: ["ZZ Pat Buyer"], note: "ZZ left at the dock" },
+      ]);
+      expect((yield* customers.getCustomer({ code })).pipelineStage).toBe("quoted");
+
+      // Marked sent without saying how: the same row, contact log entry and follow-up.
+      const marked = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      const sent = yield* rpc.setQuoteStatus({ quoteNo: marked.quoteNo, status: "sent" });
+      expect(sent.sends).toMatchObject([{ method: "other", recipients: [] }]);
+      expect(sent.sends[0]!.prices.map((p) => p.quantity)).toEqual([500, 1000]);
+      expect(sent.followUp).not.toBeNull();
+
+      // Emailed: the contact log is open to staff who see no addresses, so it names none.
+      const emailed = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      yield* customers.updateCustomer({ code, pipelineStage: "follow_up" });
+      yield* rpc.sendQuote({ quoteNo: emailed.quoteNo, recipients: ["zz@example.com"] });
+      const log = yield* customers.listCustomerActivities({ customerCode: code });
+      expect(log.map((a) => a.notes).sort()).toEqual(
+        [
+          `Quote ${given.reference} sent in person to ZZ Pat Buyer: ZZ left at the dock`,
+          `Quote ${sent.reference} sent`,
+          `Quote ${emailed.reference} sent by email`,
+        ].sort(),
+      );
+      expect(log.every((a) => a.occurredOn === businessDate())).toBe(true);
+      // A stage further on stays.
+      expect((yield* customers.getCustomer({ code })).pipelineStage).toBe("follow_up");
+    }).pipe(
+      withSettings({
+        ...APPROVAL_OFF,
+        followUpDays: 3,
+        secondFollowUpDays: 0,
+        followUpTaskType: "T1",
+      }),
+    ),
   );
 
   it.effect("emails a quote from orders@ and records the send only once it has gone", () =>
@@ -3319,6 +3405,146 @@ layer(TestLayer)("quote RPCs", (it) => {
     }).pipe(withSettings({ ...APPROVAL_OFF, followUpDays: 3, secondFollowUpDays: 6 })),
   );
 
+  it.effect("gives the follow-up to the account's rep, and names the author on the quote", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customers = yield* customerClient;
+      const sql = yield* SqlClient.SqlClient;
+      const staff = (name: string) =>
+        Effect.gen(function* () {
+          const id = `zz-${zz("U").toLowerCase()}`;
+          const repCode = yield* fixtures.referenceCode("rep", zz("R"), { phone: "555-0101" });
+          yield* sql`
+            INSERT INTO auth_user (id, name, email, email_verified)
+            VALUES (${id}, ${name}, ${`${id}@rlpackaging.ca`}, true)
+          `;
+          yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, 'sales')`;
+          yield* sql`INSERT INTO staff_preferences (user_id, rep_code) VALUES (${id}, ${repCode})`;
+          return { id, repCode, email: `${id}@rlpackaging.ca` };
+        });
+      const first = yield* staff("ZZ First Rep");
+      const next = yield* staff("ZZ Next Rep");
+      const customerCode = yield* fixtures.customer();
+      const code = customerCode as never;
+      yield* customers.updateCustomer({ code, repCode: first.repCode as never });
+
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      expect(quote.author).toMatchObject({ name: testUser.name, email: testUser.email });
+      const sent = yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
+      expect(sent.followUp?.assignedTo).toBe(first.email);
+      const theirs = yield* rpc
+        .createQuote({ quoteType: "custom", customerCode })
+        .pipe(
+          as(
+            staffUserWithRoles({ id: first.id, email: first.email, name: "ZZ First Rep" }, [
+              "sales",
+            ]),
+          ),
+        );
+      expect((yield* rpc.getQuote({ quoteNo: theirs.quoteNo })).author).toMatchObject({
+        repCode: first.repCode,
+        phone: "555-0101",
+      });
+
+      // A new rep: the open follow-ups stay put unless they are moved too.
+      const [taskType] = yield* sql<{ code: string }>`
+        SELECT code FROM reference_codes WHERE kind = 'crm_task_type' ORDER BY code LIMIT 1
+      `;
+      const add = (assignedTo: string) =>
+        customers.createCrmTask({
+          customerCode: code,
+          taskTypeCode: taskType!.code as never,
+          dueOn: "2027-01-10" as IsoDate,
+          assignedTo: assignedTo as never,
+        });
+      const visit = yield* add(first.email);
+      const other = yield* add(testUser.email);
+      const holders = Effect.map(customers.listCrmTasks({ customerCode: code }), (tasks) =>
+        Object.fromEntries(tasks.map((t) => [t.id, t.assignedTo])),
+      );
+      yield* customers.updateCustomer({ code, repCode: next.repCode as never });
+      expect((yield* holders)[visit.id]).toBe(first.email);
+      yield* customers.updateCustomer({ code, repCode: first.repCode as never });
+      yield* customers.updateCustomer({
+        code,
+        repCode: next.repCode as never,
+        moveFollowUps: true,
+      });
+      // The quote's follow-up and what the old rep held; not somebody else's task.
+      expect(yield* holders).toEqual({
+        [sent.followUp!.taskId]: next.email,
+        [visit.id]: next.email,
+        [other.id]: testUser.email,
+      });
+
+      // Nobody is the rep it goes to: refused, and the account keeps the rep it had.
+      const nobody = yield* fixtures.referenceCode("rep", zz("R"));
+      const refused = yield* customers
+        .updateCustomer({ code, repCode: nobody as never, moveFollowUps: true })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("ValidationFailed");
+      expect((yield* customers.getCustomer({ code })).repCode).toBe(next.repCode);
+    }).pipe(
+      withSettings({
+        ...APPROVAL_OFF,
+        followUpDays: 3,
+        secondFollowUpDays: 0,
+        followUpTaskType: "T1",
+      }),
+    ),
+  );
+
+  it.effect("completing a quote's follow-up can mark the quote lost", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customers = yield* customerClient;
+      const customerCode = yield* fixtures.customer();
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      const sent = yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
+      const task = { id: sent.followUp!.taskId };
+
+      // A lost reason is needed as everywhere else; refused, the task stays open.
+      const noReason = yield* customers
+        .completeCrmTask({ ...task, quoteStatus: "lost" })
+        .pipe(Effect.flip);
+      expect(noReason._tag).toBe("InvalidState");
+      expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo })).followUp?.taskId).toBe(task.id);
+
+      const done = yield* customers.completeCrmTask({
+        ...task,
+        completionNote: "ZZ went elsewhere",
+        quoteStatus: "lost",
+        lostReasonCode: "PRICE" as never,
+      });
+      expect(done).toMatchObject({ quoteStatus: "lost", specStatus: null });
+      // The task keeps what was typed on it.
+      expect(done.completed.completionNote).toBe("ZZ went elsewhere");
+      expect(yield* rpc.getQuote({ quoteNo: quote.quoteNo })).toMatchObject({
+        status: "lost",
+        lostReasonCode: "PRICE",
+        followUp: null,
+      });
+
+      // A task about no quote has none to lose.
+      const plain = yield* customers.createCrmTask({
+        customerCode: customerCode as never,
+        taskTypeCode: "T1" as never,
+        dueOn: "2027-01-10" as IsoDate,
+      });
+      const refused = yield* customers
+        .completeCrmTask({ id: plain.id, quoteStatus: "lost", lostReasonCode: "PRICE" as never })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("ValidationFailed");
+    }).pipe(
+      withSettings({
+        ...APPROVAL_OFF,
+        followUpDays: 3,
+        secondFollowUpDays: 0,
+        followUpTaskType: "T1",
+      }),
+    ),
+  );
+
   it.effect("raises no follow-up when the setting is 0", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;
@@ -3779,7 +4005,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(roSetup.books).toEqual([]);
       expect(roSetup.settings.benefits).toEqual(DEFAULT_SETTINGS.benefits);
 
-      // Sales: selling prices and the workings (to build quotes), no costs or margins.
+      // Sales: selling prices, margins and the workings (to build quotes), no costs.
       const sales = yield* rpc.getQuote(q).pipe(as(withRoles(["sales"])));
       expect(sales.breaks.map((b) => [b.quantity, b.unitPrice, b.total, b.unitCost])).toEqual([
         [500, 1.9, 950, null],
@@ -3787,10 +4013,10 @@ layer(TestLayer)("quote RPCs", (it) => {
       ]);
       expect(sales).toMatchObject({
         topTotal: 2000,
-        minMarginPct: null,
+        minMarginPct: 47.37,
         priceOverrides: { "500": 1.9 },
       });
-      expect(sales.breaks.every((b) => b.marginPct === null)).toBe(true);
+      expect(sales.breaks.map((b) => b.marginPct)).toEqual([47.37, 50]);
       expect(sales.inputs).toEqual(created.inputs);
       expect(sales.results).toEqual({ oneTime: [] });
       const salesSetup = yield* rpc.getQuotingSetup().pipe(as(withRoles(["sales"])));

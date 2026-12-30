@@ -34,6 +34,8 @@ export class StaffDirectoryEntry extends Schema.Class<StaffDirectoryEntry>("Staf
   name: Schema.String,
   /** Whether their roles let them approve quotes (`quotes.approve`), once named an approver. */
   approvesQuotes: Schema.Boolean,
+  /** The sales rep (`rep` code) they are; null when they aren't one. */
+  repCode: Schema.NullOr(Code),
 }) {}
 
 /** Someone who has not signed in yet, and the roles they get when they do. */

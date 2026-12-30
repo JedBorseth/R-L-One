@@ -223,6 +223,12 @@ function QuotePage({ data, look }: { readonly data: QuotePdfData; readonly look:
   );
 }
 
+/** The people at RL Packaging a quote names: the customer's rep, and who prepared it. */
+const peopleOf = (data: QuotePdfData) => [
+  ...(data.rep ? [{ heading: "Your contact at RL Packaging", ...data.rep }] : []),
+  ...(data.preparedBy ? [{ heading: "Prepared by", ...data.preparedBy }] : []),
+];
+
 /** The account column is as wide as its widest line, and never narrower than `min-w-52`. */
 const accountColumnWidth = (data: QuotePdfData, width: number) => {
   const label = Math.max(
@@ -240,21 +246,22 @@ const accountColumnWidth = (data: QuotePdfData, width: number) => {
       ),
     ),
   );
-  const rep = data.rep
-    ? Math.max(
-        measureText("Your contact at RL Packaging".toUpperCase(), {
-          family: "Inter",
-          weight: 600,
-          size: 9,
-          letterSpacing: 0.54,
-        }),
-        measureText(data.rep.name, { family: "Inter", weight: 500, size: 10.5 }),
-        ...data.rep.lines.map((l) => measureText(l, { family: "Inter", weight: 400, size: 10.5 })),
-      )
-    : 0;
+  const people = Math.max(
+    0,
+    ...peopleOf(data).flatMap((p) => [
+      measureText(p.heading.toUpperCase(), {
+        family: "Inter",
+        weight: 600,
+        size: 9,
+        letterSpacing: 0.54,
+      }),
+      measureText(p.name, { family: "Inter", weight: 500, size: 10.5 }),
+      ...p.lines.map((l) => measureText(l, { family: "Inter", weight: 400, size: 10.5 })),
+    ]),
+  );
   // Chrome's `auto` grid track takes its longest line while the two `1fr` columns keep room
   // for their own; here it stops at half the page, and a longer line wraps.
-  return Math.min(width / 2, Math.max(ACCOUNT_MIN, label + 9 + value + 0.5, rep + 0.5));
+  return Math.min(width / 2, Math.max(ACCOUNT_MIN, label + 9 + value + 0.5, people + 0.5));
 };
 
 /** The logo, `h-16` (64px) tall. */
@@ -346,15 +353,15 @@ function Parties({
             </Text>
           </View>
         ))}
-        {data.rep && (
-          <View style={s.rep}>
-            <Text style={[s.heading, { marginBottom: r(1.5) }]}>Your contact at RL Packaging</Text>
-            <Text style={s.medium}>{data.rep.name}</Text>
-            {data.rep.lines.map((l) => (
+        {peopleOf(data).map((p) => (
+          <View key={p.heading} style={s.rep}>
+            <Text style={[s.heading, { marginBottom: r(1.5) }]}>{p.heading}</Text>
+            <Text style={s.medium}>{p.name}</Text>
+            {p.lines.map((l) => (
               <Text key={l}>{l}</Text>
             ))}
           </View>
-        )}
+        ))}
       </View>
     </View>
   );

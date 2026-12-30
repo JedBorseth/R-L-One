@@ -80,6 +80,7 @@ layer(RpcHandlers.pipe(Layer.provideMerge(SqlLive)))("roles and permissions", (i
           email: u.email,
           name: u.name,
           approvesQuotes: u.can("quotes.approve"),
+          repCode: null,
         });
 
         const before = yield* client.listStaffDirectory().pipe(as(floor));

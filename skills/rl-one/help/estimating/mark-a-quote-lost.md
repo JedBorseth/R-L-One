@@ -1,7 +1,7 @@
 ---
 title: Mark a quote lost
 summary: Record that the customer said no, with a lost reason, so win/loss figures stay honest.
-screens: ["/quotes/$quoteNo", "/quotes"]
+screens: ["/quotes/$quoteNo", "/quotes", "/crm"]
 roles: [sales, estimating, manager, admin]
 ---
 
@@ -12,7 +12,9 @@ Lost tab on the Quotes list counts lost quotes by reason.
 
 ## Where
 
-On a draft or sent quote, **Lost**. Needs `estimating.edit`.
+On a draft or sent quote, **Lost**. Or as you complete its follow-up
+([Complete a task](../sales/manage-a-crm-task.md#complete-a-task)), or for several at once from the
+[quotes list](quotes-list.md#mark-several-quotes-lost). Needs `estimating.edit`.
 
 ## Steps
 

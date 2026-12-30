@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { STAFF_STATE, TEST_EMAIL } from "./auth.ts";
-import { newCustomer, newQuote, openQuote, rpc, sendButton } from "./quotes-helpers.ts";
+import { STAFF_STATE, signIn, TEST_EMAIL } from "./auth.ts";
+import { newCustomer, newQuote, openQuote, rpc, sendButton, testCode } from "./quotes-helpers.ts";
 
 /**
  * CRM around quotes and specs (go-live questionnaire S4): a follow-up task when a quote is
@@ -68,6 +68,92 @@ test("a sent quote raises a follow-up, carries a win chance and is reported by l
   await expect(page.getByRole("row").filter({ hasText: quote.reference })).toContainText(
     "Lead time",
   );
+});
+
+test("completing a quote's follow-up says what came of the quote", async ({ page, request }) => {
+  const customer = await newCustomer(request);
+  const sentQuote = async (title: string) => {
+    const quote = await newQuote(request, {
+      quoteType: "partition",
+      customerCode: customer.code,
+      title,
+    });
+    await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, recipients: [] });
+    return quote;
+  };
+  const lost = await sentQuote("ZZ outcome lost");
+  const won = await sentQuote("ZZ outcome won");
+
+  const complete = async (reference: string, outcome: RegExp) => {
+    await page.goto(`/customers/${customer.code}?tab=tasks`);
+    const task = page.getByRole("row").filter({ hasText: `Follow up quote ${reference}` });
+    await task.getByRole("button", { name: /^Task actions/ }).click();
+    await page.getByRole("menuitem", { name: "Complete" }).click();
+    const dialog = page.getByRole("dialog", { name: "Complete task" });
+    await dialog.getByRole("combobox", { name: "Then" }).click();
+    await page.getByRole("option", { name: outcome }).click();
+    return dialog;
+  };
+
+  const losing = await complete(lost.reference, /^Mark the quote lost/);
+  await losing.getByRole("combobox", { name: "Lost reason" }).click();
+  await page.getByRole("option", { name: "Lead time" }).click();
+  await losing.getByRole("button", { name: "Complete task" }).click();
+  await expect(losing).toHaveCount(0);
+  await openQuote(page, lost);
+  await expect(page.getByText(/This quote is lost \(Lead time/)).toBeVisible();
+
+  // Won needs what only converting asks for, so the quote opens on that dialog.
+  const winning = await complete(won.reference, /^Won/);
+  await winning.getByRole("button", { name: "Complete task" }).click();
+  await expect(page).toHaveURL(new RegExp(`/quotes/${won.quoteNo}`));
+  await expect(page.getByRole("dialog", { name: /Convert/ })).toBeVisible({ timeout: 30_000 });
+});
+
+test("a new rep is offered the account's open follow-ups", async ({ page, request, browser }) => {
+  // A sales user of this test's own, who is the rep.
+  const rep = testCode();
+  const email = `zz-e2e-rep-${rep.toLowerCase()}@rlpackaging.ca`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "rep",
+    code: rep,
+    description: `ZZ Rep ${rep}`,
+  });
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  await signIn(context.request, email, ["sales"]);
+  await context.close();
+  const staff = await rpc<ReadonlyArray<{ id: string; email: string }>>(
+    request,
+    "listStaffMembers",
+    null,
+  );
+  await rpc(request, "setStaffPreferences", {
+    userId: staff.find((s) => s.email === email)?.id,
+    defaultLocationCode: null,
+    repCode: rep,
+    printImmediately: false,
+    accessHours: null,
+  });
+
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, recipients: [] });
+
+  await page.goto(`/customers/${customer.code}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const edit = page.getByRole("dialog");
+  await edit.getByRole("combobox", { name: "Rep", exact: true }).click();
+  await page.getByRole("option", { name: `ZZ Rep ${rep} (${rep})` }).click();
+  await expect(
+    edit.getByRole("checkbox", { name: /^Move \d+ open follow-ups? to / }),
+  ).toBeChecked();
+  await edit.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(edit).toHaveCount(0);
+
+  await page.goto(`/crm?assignedTo=${encodeURIComponent(email)}`);
+  await expect(
+    page.getByRole("row").filter({ hasText: `Follow up quote ${quote.reference}` }),
+  ).toBeVisible({ timeout: 30_000 });
 });
 
 test("an item's potential value shows on the item, the item list and the customer", async ({
