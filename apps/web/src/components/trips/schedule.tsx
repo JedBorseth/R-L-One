@@ -1,6 +1,7 @@
 import { useAtomSet } from "@effect/atom-react";
 import { type ScheduleRow, TRIP_STATUS_LABELS, type Trip, tripLabel } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
+import { ArrowUpRightIcon } from "lucide-react";
 import { toast } from "sonner";
 import { RowCommentsButton } from "@/components/comments/comments-button";
 import { ShipButton } from "@/components/despatch/ship-line-dialog";
@@ -73,12 +74,15 @@ export function TripPicker({
     );
   }
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex items-center gap-1">
       <TripSelect row={row} trips={trips} />
       {row.tripNo !== null && (
+        // The picker already says which trip: an icon leaves the table room at 1280 px.
         <TripLink tripNo={row.tripNo} tripDate={row.tripDate}>
-          <span className="sr-only">Open </span>
-          {tripLabel(row.tripNo)}
+          <span title={`Open ${tripLabel(row.tripNo)}`}>
+            <ArrowUpRightIcon aria-hidden="true" className="size-4" />
+            <span className="sr-only">Open {tripLabel(row.tripNo)}</span>
+          </span>
         </TripLink>
       )}
     </span>
@@ -173,6 +177,7 @@ export function OrderCommentsButton({
 function ShipCell({ row }: { readonly row: ScheduleRow }) {
   return (
     <ShipButton
+      compact
       target={{
         customerCode: row.customerCode,
         orderNo: row.orderNo,
@@ -207,7 +212,7 @@ export const scheduleColumns = (
     header: "Order",
     value: orderText,
     cell: (r) => (
-      <span className="flex items-center gap-1 whitespace-nowrap">
+      <span className="flex items-center whitespace-nowrap">
         {comments && <StarButton row={{ orderNo: r.orderNo }} name={`order ${r.orderNo}`} />}
         <OrderLink orderNo={r.orderNo}>{orderText(r)}</OrderLink>
         {comments && <OrderCommentsButton row={r} count={comments(r.orderNo)} />}
@@ -250,7 +255,8 @@ export const scheduleColumns = (
     ),
   },
   { header: "Quantity", value: (r) => r.quantity, numeric: true, format: qty, total: "sum" },
-  { header: "Pallets", value: (r) => r.pallets, numeric: true, total: "sum" },
+  // Left out only when leaving out Stock isn't enough (long item numbers at 1280 px).
+  { header: "Pallets", priority: 1, value: (r) => r.pallets, numeric: true, total: "sum" },
   {
     header: "Stock",
     priority: 1,
