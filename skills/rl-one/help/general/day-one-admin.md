@@ -31,6 +31,7 @@ The **Overview** dashboard: "Here's how the plant and the order book look today.
 4. **Check what a role sees** ([Preview as a role](preview-as-a-role.md)).
 5. **Review access changes** ([Access activity log](access-activity-log.md)).
 6. **Keep company details right** ([Company details](company-details.md)).
+7. **Tell everybody something** ([Alerts to everyone](alerts-to-everyone.md)).
 
 ## What admins and managers do
 

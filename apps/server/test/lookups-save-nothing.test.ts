@@ -49,6 +49,11 @@ const setUp = Effect.gen(function* () {
       (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)
     VALUES (${supplierMaterialId}, 1, 0, 99999, 100)`;
 
+  // An alert nobody was told of: sending one would reach the staff of every test beside this.
+  yield* sql`
+    INSERT INTO staff_alerts (message, from_system, sent_by)
+    VALUES ('ZZ alert', true, ${testUser.id})`;
+
   const customerCode = (yield* fixtures.customer()) as CustomerCode;
   const otherCustomerCode = (yield* fixtures.customer()) as CustomerCode;
   yield* sql`UPDATE customers SET apply_delivery_charge = true WHERE code = ${customerCode}`;
@@ -136,6 +141,7 @@ const calls: {
     client.listExpectedStaff().pipe(Effect.map((people) => people.length)),
   listOrderItems: (client, s) =>
     client.listOrderItems({ customerCode: s.customerCode }).pipe(Effect.map((r) => r.length)),
+  listStaffAlerts: (client) => client.listStaffAlerts().pipe(Effect.map((alerts) => alerts.length)),
   listStaffMembers: (client) =>
     client.listStaffMembers().pipe(Effect.map((members) => members.length)),
   manualInvoiceLineDefaults: (client, s) =>

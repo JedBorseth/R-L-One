@@ -14,6 +14,7 @@ README: what the area is for, its screens and its words.
 - [A record's tabs](general/record-tabs.md): Documents, comments, history and notes are tabs under a record's header; a tinted tab with a number has something in it.
 - [Access activity log](general/access-activity-log.md): See every role given or taken away and every account disabled or enabled, who did it and when.
 - [Access hours](general/access-hours.md): Restrict someone to set hours of the day (Vancouver time); outside them they see "Outside your access hours".
+- [Alerts to everyone](general/alerts-to-everyone.md): Send a message to everybody who uses RL One, from yourself or from SYSTEM, and see how many have read it.
 - [Code tables](general/code-tables.md): Add, change, retire and restore the small code lists other records refer to (reps, areas, units, tax codes, reasons, stock locations…).
 - [Command menu (⌘K)](general/command-menu.md): Press ⌘K or Ctrl+K to open any screen, find a record by number or name, start a new one, or run an action.
 - [Comments, @mentions and notifications](general/comments-and-notifications.md): Talk about a quote, order, trip or any record on the record itself, @mention someone to tell them, watch a record to hear of its comments and changes, and choose what the bell and your phone tell you.

@@ -31,7 +31,7 @@ self.addEventListener("push", (event) => {
     renotify: Boolean(message.tag),
     icon: "/icons/icon-192.png",
     badge: "/icons/badge-96.png",
-    data: { url: message.url || "/" },
+    data: { url: message.url ?? "/" },
   });
   const badge =
     typeof message.unread === "number" && "setAppBadge" in self.navigator
@@ -42,7 +42,9 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = new URL(event.notification.data?.url || "/", self.location.origin);
+  // An alert to everyone has no page: RL One comes to the front where it was.
+  const page = event.notification.data?.url;
+  const url = new URL(page || "/", self.location.origin);
   if (url.origin !== self.location.origin) return;
   event.waitUntil(
     (async () => {
@@ -51,6 +53,7 @@ self.addEventListener("notificationclick", (event) => {
       if (open) {
         // The page moves there itself (`useServiceWorkerMessages`), keeping what it has loaded.
         await open.focus();
+        if (page === "") return;
         open.postMessage({ type: "rl-one:open", url: url.pathname + url.search + url.hash });
         return;
       }

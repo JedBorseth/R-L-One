@@ -1,9 +1,9 @@
 import {
-  type CommentKind,
   channelsFor,
   type ListNotificationsInput,
   Notification,
   NotificationKind,
+  type NotificationRecordKind,
   NotificationsPage,
   PushSetup,
   READ_NOTIFICATION_DAYS,
@@ -30,9 +30,10 @@ export interface NewNotification {
   /** Who did it; null when RL One itself sends it (a reminder). */
   readonly actorId: string | null;
   readonly actorName: string;
-  readonly recordKind: CommentKind;
+  readonly recordKind: NotificationRecordKind;
   readonly recordKey: string;
   readonly recordLabel: string;
+  /** Empty when it has no page to open. */
   readonly path: string;
   /** The comment it is about, for a mention, a reply or a comment on a watched record. */
   readonly commentId: number | null;
@@ -45,7 +46,7 @@ export interface NewNotification {
 export interface PushMessage {
   readonly title: string;
   readonly body: string;
-  /** The page to open, from the site's root. */
+  /** The page to open, from the site's root; empty to only bring RL One to the front. */
   readonly url: string;
   /** Notifications with the same tag replace each other: one per record. */
   readonly tag: string;
@@ -85,6 +86,8 @@ const titleOf = (n: Pick<NewNotification, "kind" | "actorName" | "recordKind" | 
       return `${n.actorName} raised ${n.recordLabel}`;
     case "request":
       return `Customer request: ${n.recordLabel}`;
+    case "alert":
+      return `Alert from ${n.recordLabel}`;
   }
 };
 
@@ -211,7 +214,8 @@ export class NotificationRepo extends Context.Service<
         const shown = rows.slice(0, limit);
         return new NotificationsPage({
           notifications: shown.map(
-            (row) => new Notification({ ...row, recordKind: row.recordKind as CommentKind }),
+            (row) =>
+              new Notification({ ...row, recordKind: row.recordKind as NotificationRecordKind }),
           ),
           unread: counted?.unread ?? 0,
           nextBefore: rows.length > limit ? shown[shown.length - 1]!.id : null,

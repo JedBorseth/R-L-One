@@ -37,6 +37,7 @@ const SIGN_OFF = "It is a person's sign-off.";
 const OUTSIDE = "It reaches a customer directly.";
 const LEDGER = "It is final in the accounts.";
 const SWEEPING = "It changes many records at once and can't be undone.";
+const EVERYONE = "It reaches everyone at once and can't be taken back.";
 const DEVICE = "It belongs to the browser or device in use.";
 
 /**
@@ -71,6 +72,8 @@ const ON_SCREEN_ONLY: { readonly [Name in RpcName]?: string } = {
   replaceStatusLink: OUTSIDE,
   declineCustomerRequest: OUTSIDE,
   recordDelivery: OUTSIDE,
+
+  sendStaffAlert: EVERYONE,
 
   issueInvoices: LEDGER,
   markInvoicesPosted: LEDGER,

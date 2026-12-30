@@ -359,6 +359,7 @@ Claude gives. Add an RPC there when a person can't put right what it does:
 | emailing quotes and proofs, order-status links, declining a customer's request, recording a trip's delivery (it emails the proof) | reaches a customer |
 | issuing, posting, voiding, crediting and amending invoices; periods, years and number sequences | final in the accounts |
 | posting a stocktake, archiving old items, re-costing items, pallet charges on every item | many records at once, with no way back |
+| sending an alert to everyone | reaches everyone at once, with no way back |
 | push notifications, dashboards, compact view, notices closed on a tablet | belongs to the browser in use |
 
 A test fails when a `delete…` or a change needing `users.manage` is reachable.

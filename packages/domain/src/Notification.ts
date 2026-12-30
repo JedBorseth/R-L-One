@@ -2,7 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { CommentKind } from "./Comment.ts";
+import { COMMENT_KINDS } from "./Comment.ts";
 import { RowId, ValidationFailed } from "./Common.ts";
 
 /**
@@ -19,7 +19,7 @@ import { RowId, ValidationFailed } from "./Common.ts";
  * tablet reported a problem of a kind they are set to hear about (`problem`, docs/floor-problems.md);
  * or a quote waits for their approval, or theirs was answered (`approval`); or somebody raised a
  * job, for Production staff (`newJob`); or a customer sent a quote or order request from their
- * status page (`request`).
+ * status page (`request`); or an admin sent everyone an alert (`alert`).
  */
 export const NOTIFICATION_KINDS = [
   "mention",
@@ -32,9 +32,24 @@ export const NOTIFICATION_KINDS = [
   "approval",
   "newJob",
   "request",
+  "alert",
 ] as const;
 export const NotificationKind = Schema.Literals(NOTIFICATION_KINDS);
 export type NotificationKind = typeof NotificationKind.Type;
+
+/** What always reaches the bell, whatever someone's settings: only its push turns off. */
+export const ALWAYS_ON_BELL = [
+  "mention",
+  "alert",
+] as const satisfies ReadonlyArray<NotificationKind>;
+
+/** Whether `kind` always reaches the bell. */
+export const alwaysOnBell = (kind: NotificationKind): boolean =>
+  (ALWAYS_ON_BELL as ReadonlyArray<NotificationKind>).includes(kind);
+
+/** What a notification is about: a record that takes comments, or an alert to everyone. */
+export const NotificationRecordKind = Schema.Literals([...COMMENT_KINDS, "alert"]);
+export type NotificationRecordKind = typeof NotificationRecordKind.Type;
 
 /** Where a kind of notification goes: the bell, and the person's devices as a push. */
 export const NotificationChannels = Schema.Struct({ bell: Schema.Boolean, push: Schema.Boolean });
@@ -57,6 +72,8 @@ export const NotificationSettings = Schema.Struct({
   approval: NotificationChannels,
   newJob: NotificationChannels,
   request: NotificationChannels,
+  /** Always on in the bell, as mentions are. */
+  alert: NotificationChannels,
   /** Watch each quote, sales order and item they create. */
   autoWatchCreate: Schema.Boolean,
   /** Watch each record they comment on. */
@@ -79,6 +96,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   // Many a day: on the bell, and on a phone for whoever wants it.
   newJob: { bell: true, push: false },
   request: both,
+  alert: both,
   autoWatchCreate: false,
   autoWatchComment: false,
   autoWatchCustomers: false,
@@ -96,6 +114,7 @@ export const NotificationSettingsPatch = Schema.Struct({
   approval: Schema.optionalKey(NotificationChannels),
   newJob: Schema.optionalKey(NotificationChannels),
   request: Schema.optionalKey(NotificationChannels),
+  alert: Schema.optionalKey(NotificationChannels),
   autoWatchCreate: Schema.optionalKey(Schema.Boolean),
   autoWatchComment: Schema.optionalKey(Schema.Boolean),
   autoWatchCustomers: Schema.optionalKey(Schema.Boolean),
@@ -103,14 +122,14 @@ export const NotificationSettingsPatch = Schema.Struct({
 export type NotificationSettingsPatch = typeof NotificationSettingsPatch.Type;
 
 /**
- * Where a kind of notification really goes for someone: mentions always reach the bell, and a
- * push needs the bell on.
+ * Where a kind of notification really goes for someone: mentions and alerts always reach the
+ * bell, and a push needs the bell on.
  */
 export const channelsFor = (
   settings: NotificationSettings,
   kind: NotificationKind,
 ): NotificationChannels => {
-  const bell = kind === "mention" || settings[kind].bell;
+  const bell = alwaysOnBell(kind) || settings[kind].bell;
   return { bell, push: bell && settings[kind].push };
 };
 
@@ -125,13 +144,19 @@ export class Notification extends Schema.Class<Notification>("Notification")({
   kind: NotificationKind,
   /** Who did it; null for a reminder, or if their account is gone. */
   actorName: Schema.NullOr(Schema.String),
-  recordKind: CommentKind,
+  recordKind: NotificationRecordKind,
   recordKey: Schema.String,
-  /** The record in words: "Quote 1234 · ZZ Boxes Ltd". */
+  /** The record in words: "Quote 1234 · ZZ Boxes Ltd"; for an alert, who it is from. */
   recordLabel: Schema.String,
-  /** Where it opens in RL One: the record's page, at the comment, or the follow-ups list. */
+  /**
+   * Where it opens in RL One: the record's page, at the comment, or the follow-ups list. Empty
+   * for an alert, which has no page.
+   */
   path: Schema.String,
-  /** The start of the comment, what changed, or what the follow-up is and when it is due. */
+  /**
+   * The start of the comment, what changed, or what the follow-up is and when it is due; all of
+   * an alert's message.
+   */
   excerpt: Schema.String,
   createdAt: Schema.Date,
   readAt: Schema.NullOr(Schema.Date),
@@ -203,6 +228,36 @@ export class PushSetup extends Schema.Class<PushSetup>("PushSetup")({
   publicKey: Schema.String,
 }) {}
 
+/** Who an alert is from when its sender's name isn't shown. */
+export const SYSTEM_SENDER = "SYSTEM";
+
+/** The longest alert, in characters: the bell and a phone show all of it. */
+export const STAFF_ALERT_MAX_LENGTH = 500;
+
+/** Who an alert shows as from: `SYSTEM_SENDER`, or the admin sending it. */
+export const StaffAlertFrom = Schema.Literals(["system", "me"]);
+export type StaffAlertFrom = typeof StaffAlertFrom.Type;
+
+export const SendStaffAlertInput = Schema.Struct({
+  message: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(STAFF_ALERT_MAX_LENGTH)),
+  from: StaffAlertFrom,
+});
+export type SendStaffAlertInput = typeof SendStaffAlertInput.Type;
+
+/** An alert an admin sent to everyone. */
+export class StaffAlert extends Schema.Class<StaffAlert>("StaffAlert")({
+  id: RowId,
+  message: Schema.String,
+  /** `me`: it showed the name of whoever sent it (`sentBy`). */
+  from: StaffAlertFrom,
+  /** The admin who sent it, for admins to see even when it was from SYSTEM. */
+  sentBy: Schema.String,
+  sentAt: Schema.Date,
+  /** How many people it went to, and how many of them have yet to read it. */
+  sentTo: Schema.Int,
+  unread: Schema.Int,
+}) {}
+
 export class NotificationRpcs extends RpcGroup.make(
   /**
    * The signed-in user's notifications, newest first, and how many are unread. Read ones are
@@ -244,5 +299,17 @@ export class NotificationRpcs extends RpcGroup.make(
     payload: { endpoint: Schema.String.pipe(Schema.check(Schema.isMaxLength(1000))) },
     success: Schema.Struct({ delivered: Schema.Boolean }),
     error: ValidationFailed,
+  }),
+  /** The latest alerts admins sent to everyone, newest first. */
+  Rpc.make("listStaffAlerts", {
+    success: Schema.Array(StaffAlert),
+  }),
+  /**
+   * Sends an alert to everyone who uses RL One (a role, and not disabled), the sender included:
+   * on their bell, and pushed to their devices.
+   */
+  Rpc.make("sendStaffAlert", {
+    payload: SendStaffAlertInput,
+    success: StaffAlert,
   }),
 ).middleware(Authentication) {}

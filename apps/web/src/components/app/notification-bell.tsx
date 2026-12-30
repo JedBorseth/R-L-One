@@ -10,6 +10,7 @@ import {
   CalendarClockIcon,
   CheckCheckIcon,
   InboxIcon,
+  MegaphoneIcon,
   SettingsIcon,
   SmartphoneIcon,
   TriangleAlertIcon,
@@ -70,6 +71,8 @@ const headline = (n: Notification) => {
       return { who, what: "raised", where: n.recordLabel };
     case "request":
       return { who: "New request", what: "from", where: n.recordLabel };
+    case "alert":
+      return { who: "Alert", what: "from", where: n.recordLabel };
   }
 };
 
@@ -78,7 +81,8 @@ const headline = (n: Notification) => {
  * the latest of them. Clicking one marks it read and opens the record at the comment; a read
  * one leaves the list `READ_NOTIFICATION_DAYS` later. The gear opens what they are notified
  * about; below the list, notifications can be turned on for this device. A notification that arrives while
- * RL One is open also shows as a toast.
+ * RL One is open also shows as a toast. An alert to everyone has no page: clicking it only marks
+ * it read, and its toast stays until it is closed.
  */
 export function NotificationBell() {
   const result = useAtomValue(notificationsQuery);
@@ -89,10 +93,11 @@ export function NotificationBell() {
   const markRead = useAtomSet(markNotificationsReadMutation, { mode: "promiseExit" });
 
   const openOne = (n: Notification) => {
-    setOpen(false);
     if (n.readAt === null) {
       void markRead({ payload: { ids: [n.id] }, reactivityKeys: [notificationsKey] });
     }
+    if (n.path === "") return;
+    setOpen(false);
     void navigate({ href: n.path });
   };
 
@@ -195,6 +200,8 @@ export function NotificationBell() {
                           <BadgeCheckIcon className="size-3.5" />
                         ) : n.kind === "request" ? (
                           <InboxIcon className="size-3.5" />
+                        ) : n.kind === "alert" ? (
+                          <MegaphoneIcon className="size-3.5" />
                         ) : (
                           initials(who)
                         )}
@@ -204,7 +211,14 @@ export function NotificationBell() {
                           <span className="font-medium">{who}</span> {what}{" "}
                           <span className="font-medium">{where}</span>
                         </span>
-                        <span className="text-muted-foreground line-clamp-2 text-xs">
+                        <span
+                          className={cn(
+                            "text-xs",
+                            n.kind === "alert"
+                              ? "block break-words whitespace-pre-wrap"
+                              : "text-muted-foreground line-clamp-2",
+                          )}
+                        >
                           {n.excerpt}
                         </span>
                         <time
@@ -235,6 +249,8 @@ export function NotificationBell() {
   );
 }
 
+const toastId = (n: Notification) => `notification-${n.id}`;
+
 /**
  * Toasts each notification that arrives while RL One is open (live updates bring it in),
  * not those already there when the page loaded.
@@ -248,6 +264,8 @@ function useArrivalToasts(
   openRef.current = open;
   useEffect(() => {
     if (notifications === undefined) return;
+    // Read in the bell, or on another device: its toast has done its job.
+    for (const n of notifications) if (n.readAt !== null) toast.dismiss(toastId(n));
     const top = notifications[0]?.id ?? 0;
     if (newest.current === null) {
       newest.current = top;
@@ -258,8 +276,13 @@ function useArrivalToasts(
     for (const n of notifications.filter((x) => x.id > since && x.readAt === null).reverse()) {
       const { who, what, where } = headline(n);
       toast(`${who} ${what} ${where}`, {
+        id: toastId(n),
         description: n.excerpt,
-        action: { label: "Open", onClick: () => openRef.current(n) },
+        action: {
+          label: n.path === "" ? "Mark read" : "Open",
+          onClick: () => openRef.current(n),
+        },
+        ...(n.kind === "alert" ? { duration: Number.POSITIVE_INFINITY, closeButton: true } : {}),
       });
     }
   }, [notifications]);

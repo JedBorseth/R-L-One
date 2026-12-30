@@ -4182,14 +4182,18 @@
         "unsubscribePush",
         "sendTestPush",
         "getNotificationSettings",
-        "setNotificationSettings"
+        "setNotificationSettings",
+        "listStaffAlerts",
+        "sendStaffAlert"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/users.tsx",
+        "apps/web/src/routes/_staff/setup/alerts.tsx",
         "apps/web/src/routes/_staff/index.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/users.spec.ts",
+        "apps/e2e/tests/staff-alerts.spec.ts",
         "apps/e2e/tests/user-defaults.spec.ts",
         "apps/e2e/tests/order-following.spec.ts",
         "apps/e2e/tests/rep-orders.spec.ts"

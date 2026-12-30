@@ -121,6 +121,7 @@ export const SAVES_ONCE = [
   "sendFloorNotice",
   "sendForBoardDecision",
   "sendQuote",
+  "sendStaffAlert",
   "splitPallet",
   "startTimer",
   "takeOffEmptyPallets",

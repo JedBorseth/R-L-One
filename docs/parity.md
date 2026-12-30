@@ -257,6 +257,6 @@ Plans: `phase-1` 155, `later` 6, `open` 0, `wont-build` 31.
 | --- | --- | --- | --- | ---: | --- |
 | `PCKs014` | Lead Times | `phase-1` | `done` | 4 |  |
 | `PCKs001` | Maintain Parameters | `phase-1` | `done` | 13 |  |
-| `UTLm001` | Users | `phase-1` | `e2e` | 22 | Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer. |
+| `UTLm001` | Users | `phase-1` | `e2e` | 24 | Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer. |
 | `UTLm002` | Programs | `phase-1` | `done` | 2 |  |
 | `PCKs026` | Spec Pricing Access | `phase-1` | `done` | 5 |  |
