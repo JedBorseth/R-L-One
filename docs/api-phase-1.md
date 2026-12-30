@@ -752,6 +752,8 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `getFreightSettings`, `updateFreightSettings` | How freight is worked out (none, the default; delivery code; zone of the delivery post code; default delivery cost per pallet) and the default delivery costs (PCKm019: pallet cost and stack quantity for single and double wall, standard pallet size). A setting left out of an update is kept. |
 | `listDeliveryPostCodes`, `saveDeliveryPostCode`, `deleteDeliveryPostCode` | Post codes mapped to zones (PCKm020), one code or every code starting with it, with an optional price of their own and a schedule colour. `create` is refused for one already listed; a field left out of a change is kept. |
 | `proposeDespatchFreight` | The freight the settings give for a despatch about to be made (needs `despatch.edit`), with how it was reached, or why there is none. |
+| `getFreightRateCard`, `saveFreightZone`, `deleteFreightZone` | The zone rate card: each zone's rates per pallet or trip by number of pallets and service, its minimum and its cities, and the fuel %. Anyone signed in reads it, with no zones without `prices.view`; saving one replaces its rates and cities and needs `prices.view` too. |
+| `proposeFreight` | What the rate card gives for a delivery to one of a customer's addresses (needs `sales.view`): the zone, the amount in Canadian dollars and how it was reached, or why there is none. |
 
 **Item flags** (`ItemFlagRpcs`; Setup > Item flags, Trello card 70). Coloured markers for the
 kind of product an item is. Anyone signed in reads them (every list shows them); the flags and
@@ -855,7 +857,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 
 | RPC | Purpose |
 | --- | --- |
-| `getQuotingSetup` | Settings, saved rate tables, active price books and Setup's active machines: everything the engine reads. |
+| `getQuotingSetup` | Settings, saved rate tables, the active machines on Setup › Machines with their rates, and active price books: everything the engine reads. |
 | `updateQuotingSettings`, `setQuotingRates` | Shared settings (benefits, FX, approval, terms, starting margins by customer type) and one rate table. Approval settings that free a submitted quote take it out of approval. A rate table with an `effectiveDate` after today waits for that day; `scheduledId` changes one that waits. |
 | `listScheduledQuotingRates`, `cancelScheduledQuotingRates` | The rate changes waiting for their day, soonest first; remove one. |
 | `quotingRatesImpact` | The items and open quotes whose margin falls under a target when a rate table changes: figures typed but not saved (`value`), waiting ones (`scheduledId`), or the table's last change. Needs `costs.view` and `prices.view`. |
@@ -885,10 +887,10 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `submitQuote`, `withdrawQuote`, `decideQuote` | Approval: submit with a note, which puts the quote on Needs my approval and holds it until it is approved (one with `needsApproval` false, as an approver's own, can be submitted too); whoever wrote, priced or submitted it, or an approver, withdraws a submitted quote; approve, send back or reject. An approval can answer price by price (`prices`: approved or not, and the lowest price it may be sold at; quantities left out are approved). Each step tells the approvers or the author. |
 | `takeBackQuoteApproval` | An approver takes an approval back: the quote waits for approval again and its author is told. |
 | `markQuoteAiReviewed` | Mark a quote converted by AI as checked against its file; until then it is not submitted, approved, sent, won or converted. |
-| `previewQuoteConversion` | What converting a quote will carry to the spec (board or roll grade, style, packing, route steps without a machine) and what the convert dialog must ask for. |
+| `previewQuoteConversion` | What converting a quote will carry to the spec (board or roll grade, style, packing, route steps without a machine) and what the convert dialog must ask for. `otherPrice` previews it sold at the quote's second price. |
 | `getMissingRouteSteps` | The quoted steps an item was converted without because no machine was set for them: each with its machine now, and the item's jobs with whether they can take them. |
 | `addMissingRouteSteps` | Puts those steps on the item's route and on its jobs nobody has started, takes them out of the job notes, voids the printed job sheet, and keeps a machine picked for a step on its rate when the rate names none. Or only removes the note. |
-| `convertQuote` | A won quote becomes a spec with its board, style, packing, route and price breaks, raised by the customer's price increases since when asked, and optionally a sales order. |
+| `convertQuote` | A won quote becomes a spec with its board, style, packing, route and price breaks, raised by the customer's price increases since when asked, and optionally a sales order. `otherPrice` sells it at the quote's second price (a partition assembled or not); left out, at the one the customer's copy gave. |
 | `listStockSheets` | Full stock sheets with free stock whose grade matches a quote's board, for the editor's Stock sheets card, with what a sheet cost (it prices hex) for staff who see costs or a quote's workings. |
 | `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. `savePriceIncrease` takes the draft as the form opened with it (`seen`) and refuses with `InvalidState` when somebody else has changed it since. `excludeItems` and `excludeGrades` are what a customer increase leaves alone. A supplier increase applied ahead of its date changes the book on that date (`bookPending`). |
 | `priceIncreaseImpact`, `applyPriceIncrease`, `undoPriceIncrease` | Check, approve (apply) and undo an increase; a customer increase takes effect on its effective date, by the day goods ship. |

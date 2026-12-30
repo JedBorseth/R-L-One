@@ -1,4 +1,4 @@
-import type { QuotingSetup } from "@rl-one/domain";
+import { QuotingSetup } from "@rl-one/domain";
 import { quotingSettings, ratesKeys } from "@rl-one/domain/quoting";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -74,7 +74,10 @@ function QuotingRatesLoader() {
 }
 
 function QuotingRatesLoaded({ setup }: { readonly setup: QuotingSetup }) {
-  const ctx = useQuotingContextFor(setup);
+  // The tables as they are saved: a row on a machine shows Setup › Machines' figures beside its
+  // own, and saving never writes them into the table.
+  const own = useMemo(() => new QuotingSetup({ ...setup, machines: [] }), [setup]);
+  const ctx = useQuotingContextFor(own);
   const settings = useMemo(() => quotingSettings(setup.settings), [setup.settings]);
   const access = useAccess();
   return (

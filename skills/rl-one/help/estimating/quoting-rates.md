@@ -193,10 +193,14 @@ pallets**:
 - Changing the exchange rates here changes no quote already made: each keeps its own.
 - Saved quotes keep their prices until recalculated; items keep theirs until
   [recosted](recost-items.md).
-- Machine rates on Setup › Machines are for planning and stock valuation; quotes and items cost
-  from the machine rows here. The one exception is a Custom quote's step on a machine no row here
-  names: it costs at the machine's own rate in Setup.
-- Route steps on a quote whose rate row names no RL One machine are asked for when converting.
+- A row that names an RL One machine takes that machine's hourly rates, crew, set-up and run speed
+  from Setup › Machines once the machine has an hourly rate there. Those boxes are greyed here and say
+  which machine they come from: change them on [Machines](../production/machines.md). A set-up or
+  speed of 0 there keeps the one here, and a machine with no hourly rate changes nothing.
+- Route steps on a quote whose rate row names no RL One machine are asked for when converting. The
+  machine picked then goes on its rate here, so later quotes take that machine's figures too when it
+  has an hourly rate.
+- A Custom quote's step on a machine no row here names costs at the machine's own rate in Setup.
 - **History** at the top lists every change made here, by whom, with the old values
   ([A record's History](../general/record-history.md)).
 

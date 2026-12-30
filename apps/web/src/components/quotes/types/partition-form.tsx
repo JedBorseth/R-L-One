@@ -61,7 +61,7 @@ import { DieProcessesFields } from "./die-processes-fields.tsx";
 import { withFlag, withOptional } from "./flags.ts";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { JobPrintSection } from "./job-print-section.tsx";
-import { MachineCodeField } from "./machine-code-field.tsx";
+import { fedBy, fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
 import { GpField, PricingField } from "./pricing.tsx";
 
 /**
@@ -1272,6 +1272,8 @@ const ph = (v: unknown, d: unknown, hint?: string) =>
 export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
   const D = useMemo(() => defaultPartitionRates(), []);
   const R = useMemo(() => mergeRates(D, value) as PartitionRateTable, [D, value]);
+  const { shown, machineOf } = useMachineFedRates("partition", R);
+  const assembler = machineOf(R.manualMachineCode);
   const ben = benefitsTotal(ctx.settings);
   const set = (patch: Partial<PartitionRateTable>) => onChange({ ...R, ...patch });
   const setMachine = (k: PartitionMachineKey, patch: Partial<PartitionMachine>) =>
@@ -1288,7 +1290,8 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
       </QuoteHint>
       <div className="grid gap-3 md:grid-cols-2">
         {PARTITION_MACHINE_ORDER.map((k) => {
-          const mc = R.machines[k];
+          const mc = shown.machines[k];
+          const from = machineOf(mc.machineCode);
           const dm = D.machines[k];
           const unit =
             mc.basis === "sheet"
@@ -1308,7 +1311,8 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
               <FieldGrid cols={2}>
                 <NumberInput
                   label={mc.noBen ? "Total $/hr" : "Wages $/hr"}
-                  hint={ph(mc.wages, dm.wages)}
+                  hint={fedHint(from) ?? ph(mc.wages, dm.wages)}
+                  disabled={from !== null}
                   value={mc.wages}
                   prefix="$"
                   min={0}
@@ -1316,7 +1320,8 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
                 />
                 <NumberInput
                   label="Machine $/hr"
-                  hint={ph(mc.machine, dm.machine)}
+                  hint={fedHint(from) ?? ph(mc.machine, dm.machine)}
+                  disabled={from !== null}
                   value={mc.machine}
                   prefix="$"
                   min={0}
@@ -1324,14 +1329,16 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
                 />
                 <NumberInput
                   label="Set-up hours"
-                  hint={ph(mc.setupHrs, dm.setupHrs)}
+                  hint={fedBy(from, "setup") ? fedHint(from) : ph(mc.setupHrs, dm.setupHrs)}
+                  disabled={fedBy(from, "setup")}
                   value={mc.setupHrs}
                   min={0}
                   onChange={(v) => setMachine(k, { setupHrs: v ?? 0 })}
                 />
                 <NumberInput
                   label="Set-up $/hr"
-                  hint={ph(mc.setupRate, dm.setupRate, "blank = wages")}
+                  hint={from ? "the wages" : ph(mc.setupRate, dm.setupRate, "blank = wages")}
+                  disabled={from !== null}
                   value={mc.setupRate}
                   prefix="$"
                   min={0}
@@ -1340,7 +1347,8 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
                 />
                 <NumberInput
                   label={unit}
-                  hint={ph(mc.pcsHr, dm.pcsHr)}
+                  hint={fedBy(from, "speed") ? fedHint(from) : ph(mc.pcsHr, dm.pcsHr)}
+                  disabled={fedBy(from, "speed")}
                   value={mc.pcsHr}
                   min={0}
                   onChange={(v) => setMachine(k, { pcsHr: v ?? 0 })}
@@ -1385,8 +1393,9 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
           />
           <NumberInput
             label="Manual assembly $/hr"
-            hint={ph(R.manualHourly, D.manualHourly)}
-            value={R.manualHourly}
+            hint={fedHint(assembler) ?? ph(R.manualHourly, D.manualHourly)}
+            disabled={assembler !== null}
+            value={shown.manualHourly}
             prefix="$"
             min={0}
             onChange={(v) => set({ manualHourly: v ?? 0 })}
@@ -1477,6 +1486,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
           />
           <MachineCodeField
             label="Stripping: RL One machine"
+            rates={false}
             value={R.stripMachineCode}
             onChange={(stripMachineCode) => set({ stripMachineCode })}
           />

@@ -198,7 +198,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       lost_reason_code lost_note sent_at decided_at customer_notes internal_notes notes_doc
       approval_status approval_asked spec_id sales_order_no created_by description quote_code requote_of_id
       family_id requote_reason win_rating_pct item_no item_version our_ref your_ref join_type
-      printed copy_hidden_quantities copy_show_delivered copy_note copy_special_instructions
+      printed copy_hidden_quantities copy_show_delivered copy_prices copy_note copy_special_instructions
       copy_approved_by ai_source_file ai_converted_at ai_confidence ai_reviewed_at
       ai_reviewed_by pallet_size quote_request_id new_die_needed new_plate_needed new_plate_colours length_16ths
       width_16ths depth_16ths priced_by own_terms sent_terms min_order_qty reorder_frequency
@@ -650,12 +650,19 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     `),
   },
   freight_settings: {
-    open: fields("id method single_wall_qty double_wall_qty pallet_length_in pallet_width_in"),
+    open: fields(
+      "id method single_wall_qty double_wall_qty pallet_length_in pallet_width_in fuel_pct",
+    ),
     price: fields("single_wall_cost double_wall_cost"),
   },
   delivery_post_codes: {
     open: fields("postcode all_codes zone_code colour"),
     price: fields("price price_unit"),
+  },
+  freight_zones: { open: fields("zone_code rate_per cities"), price: fields("minimum") },
+  freight_zone_rates: {
+    open: fields("zone_code from_pallets"),
+    price: fields("standard heavy rush"),
   },
   calendar_days: { open: fields("id machine_code day hours note catch_up day_class") },
   working_week_days: { open: fields("id machine_code weekday hours catch_up") },

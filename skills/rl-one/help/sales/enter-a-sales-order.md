@@ -67,7 +67,8 @@ Value, Last ordered.
    line, with its own job. Its lines share a price break
    ([Split deliveries](how-a-line-is-priced.md#good-to-know)).
 9. Add **Charges** if needed (plates, dies, freight): **Add charge**, a description and value,
-   and tick **Every shipment** for one billed on each shipment.
+   and tick **Every shipment** for one billed on each shipment. **Work out freight** proposes the
+   freight from the rate card ([Order charges](order-charges.md)).
 10. Check the totals and press **Enter order**.
 
 The order opens as "Order … entered", listing each line with links to its item and job. From

@@ -20,8 +20,10 @@ import {
   coloursText,
   ectOfGradeKey,
   inchesText,
+  otherWayBreak,
   quotedPriceFor,
   roundUnitPrice,
+  storedOtherPrice,
   unitPriceText,
 } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
@@ -218,12 +220,20 @@ function ConvertForm({
   const canConvert = access.canCall("convertProspect");
   const proposedDue = useProposedDueDate(todayIso());
   // A price the approver refused can't go on the item.
-  const breaks = quote.breaks.filter(
+  const twoPrices = storedOtherPrice(quote.results);
+  // Which of its two prices the customer took: the one their copy gave, until another is picked.
+  const [otherPicked, setOther] = useState<boolean | undefined>(undefined);
+  const otherPrice = twoPrices !== null && (otherPicked ?? quote.copy.prices === "other");
+  const breaks = (
+    twoPrices !== null && otherPrice
+      ? quote.breaks.flatMap((b) => otherWayBreak(twoPrices, b) ?? [])
+      : quote.breaks
+  ).filter(
     (b) =>
       b.quantity > 0 &&
       !quote.priceApprovals.some((a) => !a.approved && sameQuantity(a.quantity, b.quantity)),
   );
-  const previewResult = useAtomValue(conversionPreviewQuery(quote.quoteNo));
+  const previewResult = useAtomValue(conversionPreviewQuery(quote.quoteNo, otherPrice));
   const preview = AsyncResult.isSuccess(previewResult) ? previewResult.value : null;
   const stylesResult = useAtomValue(stylesAtom({}));
   const styles = AsyncResult.isSuccess(stylesResult) ? stylesResult.value : [];
@@ -334,6 +344,7 @@ function ConvertForm({
     inner: useId(),
     charge: useId(),
     problem: useId(),
+    way: useId(),
   };
 
   const making = supply === "make";
@@ -507,6 +518,7 @@ function ConvertForm({
     const allChosen = chosen.size === breaks.length;
     const payload: ConvertQuoteInput = {
       quoteNo: quote.quoteNo,
+      ...(twoPrices === null ? {} : { otherPrice }),
       ...(allChosen
         ? {}
         : { breakSeqs: breaks.filter((b) => chosen.has(b.seq)).map((b) => b.seq) }),
@@ -822,6 +834,27 @@ function ConvertForm({
               Convert with the increase ({increasePctText(increase.pct)})
             </Label>
           </div>
+        </div>
+      )}
+
+      {twoPrices !== null && (
+        <div className="grid gap-1.5">
+          <Label htmlFor={ids.way}>Which price the customer took</Label>
+          <Select
+            value={otherPrice ? "other" : "own"}
+            onValueChange={(v) => setOther(v === "other")}
+          >
+            <SelectTrigger id={ids.way} className="w-full sm:w-72">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="own">{twoPrices.ownLabel}</SelectItem>
+              <SelectItem value="other">{twoPrices.label}</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-muted-foreground text-xs">
+            The item, its route and the order are made at this price.
+          </p>
         </div>
       )}
 

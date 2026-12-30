@@ -130,6 +130,7 @@ import { Alternatives, NearBreaks, Warnings } from "./editor/result-panels";
 import { SameSizeItems } from "./editor/same-size-items";
 import { TargetHourlyField } from "./editor/target-hourly";
 import { QuoteVersions, SentLog } from "./editor/versions";
+import { ZoneFreightFields } from "./editor/zone-freight-fields";
 import { QField, QuoteForm } from "./fields";
 import { LostQuoteDialog } from "./lost-dialog";
 import { NotesEditor } from "./notes-editor";
@@ -590,7 +591,21 @@ export function QuoteEditor({
             says: run.inputs.piecesPerPallet
               ? `${formatInteger(run.inputs.piecesPerPallet)} a pallet`
               : undefined,
-            content: <Shipping {...form} />,
+            content: (
+              <>
+                <Shipping {...form} />
+                {seePrices && (
+                  <ZoneFreightFields
+                    inputs={draft.inputs}
+                    onChange={setInputs}
+                    result={run.result}
+                    customerCode={draft.header.customerCode}
+                    shipToAddressId={draft.copy.shipToAddressId}
+                    readOnly={readOnly}
+                  />
+                )}
+              </>
+            ),
           },
         ]
       : []),
@@ -643,6 +658,7 @@ export function QuoteEditor({
           hasFreight={run.result.columns.some(
             (c) => typeof c.values.freightPc === "number" && c.values.freightPc > 0,
           )}
+          twoPrices={run.result.otherPrice ?? null}
           printedDefault={printedText(run.description)}
           approvalLine={ctx.settings.printApprovalLine}
           ordering={draft.ordering}

@@ -1,6 +1,7 @@
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useId } from "react";
 import { Panel } from "@/components/app/page";
+import { palletsOfLines, RateCardFreight } from "@/components/freight/rate-card-freight";
 import { ChargeTypeSelect } from "@/components/orders/charge-type-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,23 +14,55 @@ import type { EntryLines } from "./use-entry-lines";
  * Charges beside the goods: the one-time charges of a won quote (dies, plates), put on by the
  * first order of its spec, and any staff add. A recurring one is invoiced with every despatch.
  */
-export function ChargesEditor({ entry }: { readonly entry: EntryLines }) {
+export function ChargesEditor({
+  entry,
+  customerCode,
+  deliveryAddressId,
+  currencyCode,
+}: {
+  readonly entry: EntryLines;
+  readonly customerCode: string;
+  readonly deliveryAddressId: number | null;
+  readonly currencyCode: string;
+}) {
   const id = useId();
+  const freight = (
+    <RateCardFreight
+      customerCode={customerCode}
+      deliveryAddressId={deliveryAddressId}
+      pallets={palletsOfLines(
+        entry.lines.map((l) => ({
+          quantity: parseQuantity(l.quantity),
+          palletQty: entry.priceOf(l.key)?.palletQty ?? null,
+        })),
+      )}
+      currencyCode={currencyCode}
+      exchangeRate={
+        entry.lines.map((l) => entry.priceOf(l.key)?.exchangeRate ?? null).find((r) => r) ?? null
+      }
+      onAdd={entry.addCharge}
+    />
+  );
   return (
     <Panel
       title="Charges"
       {...(entry.charges.length === 0
-        ? { description: "None", className: "pb-(--panel-head-pt)", contentClassName: "hidden" }
+        ? {
+            description: "None",
+            className: "pb-(--panel-head-pt)",
+            contentClassName: "pb-0 empty:hidden",
+          }
         : {})}
       action={
-        <Button type="button" variant="outline" size="sm" onClick={entry.addCharge}>
+        <Button type="button" variant="outline" size="sm" onClick={() => entry.addCharge()}>
           <PlusIcon />
           Add charge
         </Button>
       }
     >
+      {entry.lines.length > 0 && freight}
       {entry.charges.length === 0 ? null : (
-        <ul className="grid gap-2">
+        <ul className="mt-2 grid gap-2 first:mt-0">
           {entry.charges.map((charge, i) => {
             const n = i + 1;
             const line = entry.lines.findIndex((l) => l.key === charge.lineKey);

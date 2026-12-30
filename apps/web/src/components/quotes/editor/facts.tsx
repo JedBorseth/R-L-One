@@ -117,6 +117,9 @@ export function QuoteFacts({
       {typedPerPallet !== null && (
         <Fact label="Pallet" action="Edit pieces per pallet" onAction={onEditShipping}>
           {intText(typedPerPallet)} per pallet
+          {showPrices && typeof freight === "number" && freight > 0
+            ? `, freight ${formatMoney(freight)} each`
+            : ""}
         </Fact>
       )}
       {showPrices && palletPrice !== null && (

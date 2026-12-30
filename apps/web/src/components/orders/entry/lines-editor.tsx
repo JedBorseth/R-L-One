@@ -171,7 +171,12 @@ export function LinesEditor({
         )}
       </section>
 
-      <ChargesEditor entry={entry} />
+      <ChargesEditor
+        entry={entry}
+        customerCode={customerCode}
+        deliveryAddressId={deliveryAddressId}
+        currencyCode={currencyCode}
+      />
 
       {notice}
 

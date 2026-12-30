@@ -2,7 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
-import { Authentication } from "./Auth.ts";
+import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
   AlreadyExists,
@@ -15,6 +15,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { FREIGHT_SERVICES } from "./FreightRates.ts";
 
 /**
  * Freight on a despatch (docs/transport.md, "Freight"). OrderlineBOX adds a delivery charge
@@ -26,7 +27,13 @@ import {
  */
 
 /** How freight is worked out for a despatch. */
-export const FreightMethod = Schema.Literals(["none", "delivery_code", "zone", "default_cost"]);
+export const FreightMethod = Schema.Literals([
+  "none",
+  "delivery_code",
+  "zone",
+  "default_cost",
+  "rate_card",
+]);
 export type FreightMethod = typeof FreightMethod.Type;
 
 export const FREIGHT_METHOD_LABELS: Record<FreightMethod, string> = {
@@ -34,6 +41,7 @@ export const FREIGHT_METHOD_LABELS: Record<FreightMethod, string> = {
   delivery_code: "Delivery code price",
   zone: "Zone of the delivery post code",
   default_cost: "Default delivery cost per pallet",
+  rate_card: "Zone rate card",
 };
 
 /** How a despatch's freight line came about: a method, or typed by staff (`manual`). */
@@ -41,6 +49,7 @@ export const FreightLineMethod = Schema.Literals([
   "delivery_code",
   "zone",
   "default_cost",
+  "rate_card",
   "manual",
 ]);
 export type FreightLineMethod = typeof FreightLineMethod.Type;
@@ -115,6 +124,8 @@ export const FreightSettings = Schema.Struct({
   doubleWallQty: Schema.Int,
   palletLengthIn: Schema.Number,
   palletWidthIn: Schema.Number,
+  /** Fuel on top of every zone rate, %. */
+  fuelPct: Schema.Number,
   updatedAt: Schema.Date,
 });
 export type FreightSettings = typeof FreightSettings.Type;
@@ -128,6 +139,7 @@ export const UpdateFreightSettingsPayload = Schema.Struct({
   doubleWallQty: PalletQty,
   palletLengthIn: PalletInches,
   palletWidthIn: PalletInches,
+  fuelPct: NonNegativeUpTo(100),
 }).mapFields(Struct.map(Schema.optionalKey));
 export type UpdateFreightSettingsPayload = typeof UpdateFreightSettingsPayload.Type;
 
@@ -183,6 +195,82 @@ export const SaveDeliveryPostCodePayload = Schema.Struct({
 });
 export type SaveDeliveryPostCodePayload = typeof SaveDeliveryPostCodePayload.Type;
 
+/** What kind of delivery it is; each has its own rates on the rate card. */
+const ServiceLevel = Schema.Literals(FREIGHT_SERVICES);
+
+const ZoneRate = NonNegativeUpTo(9_999_999);
+
+/** A zone's rates from this many pallets up, CAD (`FreightBand`). */
+export const FreightZoneBand = Schema.Struct({
+  fromPallets: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999 })),
+  standard: Schema.NullOr(ZoneRate),
+  heavy: Schema.NullOr(ZoneRate),
+  rush: Schema.NullOr(ZoneRate),
+});
+export type FreightZoneBand = typeof FreightZoneBand.Type;
+
+const RatePer = Schema.Literals(["pallet", "trip"]);
+
+/**
+ * A zone on the rate card (docs/transport.md, "The zone rate card"): what a delivery there
+ * costs by its pallets and service, and the cities in it. Its post codes are the delivery post
+ * codes mapped to the zone.
+ */
+export const FreightZone = Schema.Struct({
+  zoneCode: Schema.String,
+  zoneName: Schema.String,
+  ratePer: RatePer,
+  minimum: Schema.Number,
+  cities: Schema.Array(Schema.String),
+  /** Lowest number of pallets first. */
+  rates: Schema.Array(FreightZoneBand),
+});
+export type FreightZone = typeof FreightZone.Type;
+
+/** Staff without `prices.view` get no zones, as the card is all prices. */
+export const FreightRateCard = Schema.Struct({
+  fuelPct: Schema.Number,
+  zones: Schema.Array(FreightZone),
+});
+export type FreightRateCard = typeof FreightRateCard.Type;
+
+export const SaveFreightZonePayload = Schema.Struct({
+  zoneCode: Code,
+  ratePer: RatePer,
+  minimum: ZoneRate,
+  cities: Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(60))).check(
+    Schema.isMaxLength(200),
+  ),
+  rates: Schema.Array(FreightZoneBand).check(Schema.isMinLength(1), Schema.isMaxLength(20)),
+});
+export type SaveFreightZonePayload = typeof SaveFreightZonePayload.Type;
+
+export const ProposeFreightPayload = Schema.Struct({
+  customerCode: AccountCode,
+  /**
+   * Where the goods go: one of the customer's delivery addresses, or null for the account's own
+   * address. Left out: its default delivery address, else the account's own.
+   */
+  deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
+  pallets: Schema.optionalKey(Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))),
+  service: Schema.optionalKey(ServiceLevel),
+});
+export type ProposeFreightPayload = typeof ProposeFreightPayload.Type;
+
+/** What the rate card gives for a delivery; an amount only when the card can price it. */
+export const FreightEstimate = Schema.Struct({
+  /** The zone the address is in; null when it is in none. */
+  zoneCode: Schema.NullOr(Schema.String),
+  /** What the charge line says: "Freight: Local". */
+  description: Schema.String,
+  /** CAD; null when there is none (`reason`) and for staff without `prices.view`. */
+  amount: Schema.NullOr(Schema.Number),
+  basis: Schema.String,
+  /** Why there is no amount ("" when there is one). */
+  reason: Schema.String,
+});
+export type FreightEstimate = typeof FreightEstimate.Type;
+
 export class FreightRpcs extends RpcGroup.make(
   Rpc.make("getFreightSettings", {
     success: FreightSettings,
@@ -209,6 +297,24 @@ export class FreightRpcs extends RpcGroup.make(
   Rpc.make("proposeDespatchFreight", {
     payload: ProposeDespatchFreightPayload,
     success: FreightProposalResult,
+    error: NotFound,
+  }),
+  Rpc.make("getFreightRateCard", { success: FreightRateCard }),
+  /** Puts a zone on the rate card, or replaces its rates and cities. */
+  Rpc.make("saveFreightZone", {
+    payload: SaveFreightZonePayload,
+    success: FreightZone,
+    error: Schema.Union([Forbidden, UnknownReference, ValidationFailed]),
+  }),
+  Rpc.make("deleteFreightZone", {
+    payload: { zoneCode: Code },
+    success: Schema.Void,
+    error: NotFound,
+  }),
+  /** The freight the rate card gives for a delivery to one of a customer's addresses. */
+  Rpc.make("proposeFreight", {
+    payload: ProposeFreightPayload,
+    success: FreightEstimate,
     error: NotFound,
   }),
 ).middleware(Authentication) {}

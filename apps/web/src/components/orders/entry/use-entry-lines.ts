@@ -154,7 +154,9 @@ export function useEntryLines(
     });
   }, []);
 
-  const addCharge = () =>
+  const addCharge = (
+    charge: Partial<Pick<ChargeDraft, "chargeType" | "description" | "value">> = {},
+  ) =>
     setCharges((prev) => [
       ...prev,
       {
@@ -164,6 +166,7 @@ export function useEntryLines(
         description: "",
         value: "",
         recurring: false,
+        ...charge,
       },
     ]);
   const updateCharge = (key: number, patch: Partial<ChargeDraft>) =>

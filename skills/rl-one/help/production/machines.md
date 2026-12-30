@@ -25,7 +25,8 @@ Hourly rates show only to staff with `costs.view`.
    **Extra operators** **On sheets wider than** / **Or longer than** (inches). **Day starts**.
 4. **Sheet sizes it takes**: Width from/to, Length from/to, Panel from/to, Cut length from/to,
    Width trim, Length trim, in inches (e.g. 34.5). Blank is no limit.
-5. **Hourly rates**: Labour, Variable overheads, Fixed overheads.
+5. **Hourly rates**: Labour, Variable overheads, Fixed overheads. Once a machine has any, every
+   quote whose [quoting rates](../estimating/quoting-rates.md) name it is priced from them.
 6. **Minimums and waste**: Minimum order quantity, Minimum order charge, Board waste (%), Least
    board per order (ft²), Largest order quantity.
 7. **Tooling**: Most tools, Most knives, Most reverse tools. A job needs a scoring tool for each

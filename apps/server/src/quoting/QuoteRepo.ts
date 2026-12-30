@@ -18,6 +18,7 @@ import {
   QUOTE_LIST_LIMIT,
   Quote,
   type QuoteCopyPatch,
+  QuoteCopyPrices,
   type QuoteFilter,
   QuoteFilterOptions,
   QuoteFollowUpDue,
@@ -59,6 +60,7 @@ import {
   intText,
   missingQuoteSize,
   moveCustomQuote,
+  otherWayBreak,
   type PricedBreak,
   priceBreaks,
   type QuoteDescription,
@@ -70,6 +72,7 @@ import {
   sentPriceOverrides,
   setupRates,
   suggestedMove,
+  storedOtherPrice,
   unpricedBoardMessage,
   withQuoteRates,
   withStartingMargin,
@@ -262,6 +265,7 @@ const QuoteRowSchema = Schema.Struct({
   shipToAddressId: Schema.NullOr(Schema.Int),
   hiddenQuantities: Schema.Array(Schema.Number),
   showDelivered: Schema.Boolean,
+  copyPrices: QuoteCopyPrices,
   copyNote: Schema.String,
   attention: Schema.String,
   specialInstructions: Schema.String,
@@ -301,6 +305,8 @@ const VersionRow = Schema.Struct({
   wonAt: Schema.NullOr(Schema.Date),
   wonQuantity: Schema.NullOr(Schema.Number),
   hiddenQuantities: Schema.Array(Schema.Number),
+  copyPrices: QuoteCopyPrices,
+  results: Schema.Unknown,
   breaks: Schema.Array(BreakRow),
 });
 const decodeJsonVersions = decodeJsonRows(VersionRow);
@@ -314,6 +320,8 @@ const VERSIONS_JSON = jsonRows(
              WHERE l.order_no = f.sales_order_no ORDER BY l.line_no LIMIT 1)
           END AS "wonQuantity",
           f.copy_hidden_quantities::float8[] AS "hiddenQuantities",
+          f.copy_prices AS "copyPrices",
+          json_build_object('otherPrice', f.results->'otherPrice') AS results,
           ${breaksJson("f.id")} AS breaks
    FROM quotes f LEFT JOIN specs fs ON fs.id = f.spec_id
    WHERE coalesce(f.family_id, f.id) = coalesce(q.family_id, q.id)`,
@@ -507,7 +515,7 @@ const QUOTE_SELECT = `
   q.our_ref AS "ourRef", q.join_type AS join, q.printed,
   q.price_unit AS "priceUnit", q.ship_to_address_id AS "shipToAddressId",
   q.copy_hidden_quantities::float8[] AS "hiddenQuantities",
-  q.copy_show_delivered AS "showDelivered", q.copy_note AS "copyNote",
+  q.copy_show_delivered AS "showDelivered", q.copy_prices AS "copyPrices", q.copy_note AS "copyNote",
   q.copy_attention AS attention, q.copy_special_instructions AS "specialInstructions",
   q.copy_approved_by AS "approvedBy", q.pallet_price::float8 AS "palletPrice",
   q.pallet_size AS "palletSize", c.classification_code AS "classificationCode",
@@ -657,6 +665,7 @@ const copyOf = (row: QuoteRow) => ({
   shipToAddressId: row.shipToAddressId,
   hiddenQuantities: row.hiddenQuantities,
   showDelivered: row.showDelivered,
+  prices: row.copyPrices,
   note: row.copyNote,
   attention: row.attention,
   specialInstructions: row.specialInstructions,
@@ -711,6 +720,7 @@ const copyColumns = (patch: QuoteCopyPatch): Record<string, unknown> => {
   if (patch.priceUnit !== undefined) out.price_unit = patch.priceUnit;
   if (patch.shipToAddressId !== undefined) out.ship_to_address_id = patch.shipToAddressId;
   if (patch.showDelivered !== undefined) out.copy_show_delivered = patch.showDelivered;
+  if (patch.prices !== undefined) out.copy_prices = patch.prices;
   if (patch.hiddenQuantities !== undefined) {
     out.copy_hidden_quantities = [
       ...new Set(patch.hiddenQuantities.map((q) => Math.round(q * 100) / 100)),
@@ -742,6 +752,20 @@ const sentPrice = (b: {
   unitPrice: b.unitPrice,
   total: b.total,
 });
+
+/**
+ * The prices as the customer's copy gives them: the quote's second ones when it gives only those
+ * (a partition quoted the other way), else its own.
+ */
+const pricesSent = <
+  B extends { readonly quantity: number; readonly unitPrice: number; readonly total: number },
+>(
+  breaks: ReadonlyArray<B>,
+  quote: { readonly copyPrices: QuoteCopyPrices; readonly results: unknown },
+): ReadonlyArray<B> => {
+  const other = quote.copyPrices === "other" ? storedOtherPrice(quote.results) : null;
+  return other === null ? breaks : breaks.map((b) => (otherWayBreak(other, b) as B | null) ?? b);
+};
 
 /**
  * The breaks that go to the customer: all but those left off the quote (its
@@ -1247,10 +1271,15 @@ export class QuoteRepo extends Context.Service<
           set: found.set ?? null,
           events,
           requoteOf: row!.requoteOf,
-          versions: versions.map(({ id, hiddenQuantities, breaks: priced, ...v }) => ({
-            ...v,
-            prices: breaksSent(priced, hiddenQuantities).map(sentPrice),
-          })),
+          versions: versions.map(
+            ({ id, hiddenQuantities, copyPrices, results, breaks: priced, ...v }) => ({
+              ...v,
+              prices: pricesSent(breaksSent(priced, hiddenQuantities), {
+                copyPrices,
+                results,
+              }).map(sentPrice),
+            }),
+          ),
           sends,
           emails,
           priceIncreaseSince,
@@ -2853,7 +2882,7 @@ export class QuoteRepo extends Context.Service<
                 method,
                 recipients,
                 note,
-                prices: JSON.stringify(sent.map(sentPrice)),
+                prices: JSON.stringify(pricesSent(sent, row).map(sentPrice)),
                 sent_by: user.id,
               })}
               RETURNING id

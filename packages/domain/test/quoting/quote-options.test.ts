@@ -3,6 +3,10 @@ import type { QuoteTypeId } from "../../src/Quote.ts";
 import {
   customRates,
   makeQuotingContext,
+  otherWayBreak,
+  otherWayRun,
+  perPalletOfResult,
+  priceBreaks,
   quoteBoards,
   quoteEngine,
   quoteEngines,
@@ -470,6 +474,58 @@ describe("a partition's options", () => {
       ownLabel: "Assembled",
     });
     expect(run.result.columns[0]!.pricePerPc + add).toBeCloseTo(flat.pricePerPc, 9);
+
+    // Sold unassembled: its price, its total and what it costs, from the same quote.
+    const way = otherWayRun("partition", both, ctx)!;
+    expect(way.addsToCost(2000)).toBeCloseTo(flat.costPerPc - run.result.columns[0]!.costPerPc, 9);
+    expect(way.run.description.lines).toContain("Shipped knocked down (unassembled)");
+    const [own] = priceBreaks(run.result, {});
+    const sold = otherWayBreak(run.result.otherPrice!, own!)!;
+    expect(sold.unitPrice).toBeCloseTo(flat.pricePerPc, 2);
+    expect(sold.total).toBeCloseTo((sold.unitPrice ?? 0) * 2000, 2);
+    expect(otherWayRun("slotted", job("slotted", [2000]), ctx)).toBeNull();
+  });
+});
+
+describe("freight from the zone rate card", () => {
+  const zoneFreight = {
+    zoneCode: "ZZN",
+    zoneName: "ZZ north",
+    service: "standard",
+    ratePer: "pallet",
+    minimum: 90,
+    fuelPct: 10,
+    rates: [
+      { fromPallets: 1, standard: 40, heavy: null, rush: null },
+      { fromPallets: 4, standard: 30, heavy: null, rush: null },
+    ],
+  };
+  it("gives every quote type a delivered price and leaves its unit price alone", () => {
+    for (const { id } of quoteEngines()) {
+      const base = { ...job(id, [1000]), piecesPerPallet: 500 };
+      const was = runQuote(id, base, ctx).result;
+      const { result, inputs } = runQuote(id, { ...base, zoneFreight }, ctx);
+      const perPallet = perPalletOfResult(result);
+      expect(perPallet, id).toBeGreaterThan(0);
+      const pallets = Math.ceil(1000 / perPallet!);
+      const freight = Math.max(90, pallets * (pallets >= 4 ? 30 : 40)) * 1.1;
+      expect(result.columns[0]!.pricePerPc, id).toBe(was.columns[0]!.pricePerPc);
+      expect(result.columns[0]!.values.zoneFreight, id).toBeCloseTo(freight, 2);
+      const [b] = priceBreaks(result, {});
+      expect(b!.deliveredUnitPrice! - b!.unitPrice!, id).toBeCloseTo(freight / 1000, 2);
+      // Reads back as it was saved.
+      expect(runQuote(id, inputs, ctx).inputs, id).toEqual(inputs);
+    }
+  });
+  it("gives way to freight typed on the quote, and says what it needs", () => {
+    const box = job("slotted", [1000]) as AnyInputs & { freight: object };
+    const typed = { ...box, freight: { ...box.freight, truck: 500 } };
+    const withZone = runQuote("slotted", { ...typed, zoneFreight }, ctx).result;
+    expect(withZone.columns).toEqual(runQuote("slotted", typed, ctx).result.columns);
+    expect(withZone.warnings.join()).toContain("freight typed on this quote is used");
+    const kit = runQuote("kitting", { ...job("kitting", [1000]), zoneFreight }, ctx).result;
+    expect(kit.columns[0]!.values.freightPc).toBeUndefined();
+    expect(kit.warnings.join()).toContain("pieces per pallet");
   });
 });
 

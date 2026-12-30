@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import { AlertCircleIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { palletsOfLines, RateCardFreight } from "@/components/freight/rate-card-freight";
 import { ChargeTypeSelect } from "@/components/orders/charge-type-select";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -217,7 +218,7 @@ function ChargesForm({
             </Button>
           </div>
         ))}
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
             size="sm"
@@ -233,6 +234,18 @@ function ChargesForm({
             <PlusIcon />
             Add charge
           </Button>
+          {billable && (
+            <RateCardFreight
+              customerCode={order.customerCode}
+              deliveryAddressId={order.deliveryAddressId}
+              pallets={palletsOfLines(order.lines.filter((l) => l.status === "open"))}
+              currencyCode={order.currencyCode}
+              exchangeRate={order.exchangeRate}
+              onAdd={(charge) =>
+                setRows((current) => [...current, { key: nextKey++, recurring: false, ...charge }])
+              }
+            />
+          )}
         </div>
       </div>
 

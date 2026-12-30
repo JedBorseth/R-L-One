@@ -229,7 +229,7 @@ export const quotesHandlers = Effect.gen(function* () {
       }),
     deleteQuoteSet: ({ id }) => sets.remove(id),
     /** Raising the sales order as well is an order entry, so it also needs `orders.edit`. */
-    previewQuoteConversion: ({ quoteNo }) => converter.preview(quoteNo),
+    previewQuoteConversion: ({ quoteNo, otherPrice }) => converter.preview(quoteNo, otherPrice),
     getMissingRouteSteps: missingSteps.get,
     addMissingRouteSteps: missingSteps.add,
     convertQuote: (input) =>

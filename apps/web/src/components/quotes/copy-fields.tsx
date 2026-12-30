@@ -2,9 +2,11 @@ import {
   type ItemOrdering,
   QUOTE_JOINS,
   QUOTE_TERMS_MAX,
+  type QuoteCopyPrices,
   type QuotePriceUnit,
   type QuoteSentTerms,
 } from "@rl-one/domain";
+import type { OtherPrice } from "@rl-one/domain/quoting";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -43,6 +45,7 @@ export function CustomerCopyFields({
   value,
   onChange,
   hasFreight,
+  twoPrices,
   printedDefault,
   approvalLine,
   ordering,
@@ -59,6 +62,8 @@ export function CustomerCopyFields({
   readonly onChange: (patch: Partial<QuoteCopyValue>) => void;
   /** Some break prices freight, so a delivered price can print. */
   readonly hasFreight: boolean;
+  /** The quote's two prices, on a partition priced assembled and not. */
+  readonly twoPrices: Pick<OtherPrice, "label" | "ownLabel"> | null;
   /** What Printed prints when left blank: the colours the quote prints with, or PLAIN. */
   readonly printedDefault: string;
   /** The copy prints an "Approved by" line (`printApprovalLine`), so it can be named. */
@@ -119,6 +124,24 @@ export function CustomerCopyFields({
               </SelectContent>
             </Select>
           </QField>
+          {twoPrices !== null && (
+            <QField label="Prices on the copy" htmlFor={f("prices")} className={span(3)}>
+              <Select
+                value={value.prices}
+                disabled={readOnly}
+                onValueChange={(v) => onChange({ prices: v as QuoteCopyPrices })}
+              >
+                <SelectTrigger id={f("prices")} className="h-9 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="both">Both prices</SelectItem>
+                  <SelectItem value="own">{twoPrices.ownLabel} only</SelectItem>
+                  <SelectItem value="other">{twoPrices.label} only</SelectItem>
+                </SelectContent>
+              </Select>
+            </QField>
+          )}
           {hasFreight && (
             <div className={`flex items-center gap-2 self-end pb-2 ${span(3)}`}>
               <Checkbox

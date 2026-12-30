@@ -2,6 +2,7 @@ import { type BoardSupplierPreference, boardSupplierRuleFor } from "../BoardSupp
 import { inchesText } from "../Inches.ts";
 import type { Benefits, PriceBook, QuotingMachine, QuotingSettingsValue } from "../Quote.ts";
 import { makeBoardPricer, type PreferSupplier } from "./board.ts";
+import { machineLookup, withMachineRates } from "./machine-rates.ts";
 import { parseStockGrade, stockBoardMatches, stockBoardQuery } from "./stock-grades.ts";
 import type {
   CalcColumn,
@@ -64,6 +65,45 @@ export const otherUnitPrice = (
 ): number | null => {
   const add = other.addByQty[String(quantity)];
   return add === undefined ? null : roundUnitPrice(unitPrice + add);
+};
+/** The stored result's second price for each break, if it has one; reads any JSON. */
+export const storedOtherPrice = (results: unknown): OtherPrice | null => {
+  const other = isRecord(results) ? results.otherPrice : undefined;
+  return isRecord(other) &&
+    typeof other.label === "string" &&
+    typeof other.ownLabel === "string" &&
+    isRecord(other.addByQty)
+    ? (other as unknown as OtherPrice)
+    : null;
+};
+/** The second price seen from its own side: what was the quote's own is now the other one. */
+export const swapOtherPrice = (other: OtherPrice): OtherPrice => ({
+  label: other.ownLabel,
+  ownLabel: other.label,
+  addByQty: Object.fromEntries(Object.entries(other.addByQty).map(([qty, add]) => [qty, 0 - add])),
+});
+/** A break as it is at the quote's second price; null when the quote gives none for its quantity. */
+export const otherWayBreak = <
+  B extends {
+    readonly quantity: number;
+    readonly unitPrice: number | null;
+    readonly total: number | null;
+    readonly deliveredUnitPrice?: number | null;
+  },
+>(
+  other: OtherPrice,
+  b: B,
+): B | null => {
+  const at = (price: number | null | undefined) =>
+    price == null ? null : otherUnitPrice(other, b.quantity, price);
+  if (other.addByQty[String(b.quantity)] === undefined) return null;
+  const unitPrice = at(b.unitPrice);
+  return {
+    ...b,
+    unitPrice,
+    total: unitPrice === null ? null : r2(unitPrice * b.quantity),
+    ...(b.deliveredUnitPrice === undefined ? {} : { deliveredUnitPrice: at(b.deliveredUnitPrice) }),
+  };
 };
 /** A price or cost each as a quote shows it, always to 3 decimals: "$1.379", "$13.120". */
 export const unitPriceText = (v: number) =>
@@ -269,7 +309,7 @@ export interface QuotingSetupData {
   readonly books: ReadonlyArray<PriceBook>;
   /** Who board is bought from first; none prices every "auto" board at the cheapest book. */
   readonly supplierRules?: ReadonlyArray<BoardSupplierPreference>;
-  /** Setup › Machines, the active ones. */
+  /** Setup › Machines, the active ones, which rate rows naming one read. Left out, rows keep their own. */
   readonly machines?: ReadonlyArray<QuotingMachine>;
 }
 
@@ -301,9 +341,16 @@ const preferSupplier = (
 
 export const makeQuotingContext = (setup: QuotingSetupData, today: string): QuotingContext => {
   const rules = setup.supplierRules ?? [];
+  const machineOf = machineLookup(setup.machines ?? []);
+  // Every price reads its table several times: the machines go in once.
+  const tables = new Map<string, unknown>();
+  const savedRates = (key: string) => {
+    if (!tables.has(key)) tables.set(key, withMachineRates(key, setup.rates[key], machineOf));
+    return tables.get(key);
+  };
   const make = (settings: QuotingSettingsValue, customerCode: string | null): QuotingContext => ({
     settings,
-    savedRates: (key) => setup.rates[key],
+    savedRates,
     board: makeBoardPricer(
       setup.books,
       settings,

@@ -65,6 +65,10 @@ on the quote in one go.
    - **Board**: the quote's board takes the price. For a price per sheet, type the **Sheet width**
      and **Sheet length**: RL One works out the price per MSF. On a quote with several boards, pick
      which one.
+   - **Roll stock (chipboard, liner)**: for a price per ton, tonne, pound or kilogram. Check the
+     **Weight** (lb/MSF, filled in from the quote or Quoting rates), and type a **Roll width** to add
+     the trim. RL One works out the price per MSF and puts it on a sheeter quote or a chipboard
+     partition. Board priced by weight asks for its weight too.
    - **Outside work** or **A bought-in part**: a cost on each piece, or on the order when the price
      is for the lot. **Price it at the quote's margin** is on; turn it off to pass the cost on as it is.
    - **A die, plates or tooling**: a one-time charge.

@@ -2343,6 +2343,7 @@ export const withOtherAssembly = (
   engine: QuoteEngine<PartitionInputs>,
 ): QuoteEngine<PartitionInputs> => ({
   ...engine,
+  otherWay: (inputs) => ({ ...inputs, assembly: !inputs.assembly }),
   calc: (inputs, ctx) => {
     const result = engine.calc(inputs, ctx);
     const { cell } = partitionGeometry(inputs, partitionRates(ctx));

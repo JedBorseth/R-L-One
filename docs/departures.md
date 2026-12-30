@@ -3520,8 +3520,9 @@ currency at the spec's exchange rate), the route's machine labour and overhead r
 **RL One** costs a spec made without a quote on the quote engine (docs/quoting.md, "Costing a
 spec"): the board from the supplier price books (tiers, adders and upgrades, US$ books at the
 quoting FX), process cost from the quoting rates' machine rows that the route's machines map to,
-and the price from the engine's gross-profit margin, rounded as a quote's unit price. The machine
-rates on Setup › Machines and the cost centre on a route row are not used for costing.
+and the price from the engine's gross-profit margin, rounded as a quote's unit price. A row whose
+machine has an hourly rate on Setup › Machines takes it from there ("Quotes read machine rates from
+Setup › Machines", below). The cost centre on a route row is not used for costing.
 
 Why: rl-erp is the source of truth for prices, rates and formulas (owner, 2026-12-15), and a
 spec costed differently from the quote that won it would disagree with it.
@@ -3803,6 +3804,7 @@ order screen has no tick of its own). Post codes map to **zones**, not delivery 
 the zone is what RL One's transport screens already group deliveries by and RL's delivery
 codes are themselves areas. The default delivery cost per pallet can be the freight method
 (pallets times the single or double wall cost), where the old system uses it only for costing.
+A fifth way, the zone rate card, is RL One's own ("Freight is proposed from a zone rate card", below).
 The shipper sees the proposed freight in the despatch dialog and can change or remove it,
 and can change it on the despatch until the invoice is issued; the old system gives no such
 step.
@@ -4075,9 +4077,9 @@ values.
   price stays.
 - *Stock board sheet prices and machine rates* are what RL One values stock at and plans
   with; specs are costed from the price books and the quoting rates' machine rows, as rl-erp
-  does. So changing a sheet price or a machine's rates on Setup › Machines changes no spec's
-  cost by itself: the Recost action there recosts the specs that use the board or machine
-  from the books and quoting rates.
+  does, and those rows read a machine's hourly rates from Setup › Machines once it has any.
+  Changing a sheet price or a machine's rates changes no spec's cost by itself: the Recost action
+  there recosts the specs that use the board or machine.
 - *Import costs* (`PCKm009`, `PCKm010`) are not built. The price books are the suppliers'
   delivered prices (a book can carry its own freight adder or surcharge), freight to the
   customer is quoted from pallets and trucks, and rl-erp has no import-cost adder to carry
@@ -5928,3 +5930,54 @@ quote to a target $ an hour instead of a margin. The margin then follows, and th
 still read it.
 
 Why: RL prices die cut work to an hourly rate as well as to a margin (quoting audit, 2026-12-30). [quoting.md](quoting.md), "Price an hour"; `withHourlyRate`.
+
+## Quotes read machine rates from Setup › Machines
+
+**The old system** keeps one table of machines and their labour and overhead rates (`WIPm002`).
+**rl-erp** kept each quote type's own.
+
+**RL One** had both, so the same machine could cost one thing on a quote and another on the job.
+Setup › Machines is now the one table. A quoting-rates row that names a machine takes its $ an
+hour, crew, wages, set-up and run speed from there, and shows them greyed with a note. Decided
+2026-12-30 (owner delegated the choice):
+
+- a machine counts only once it has an hourly rate, so nothing reprices until somebody enters one;
+- a set-up or run speed left at 0 there keeps the row's own;
+- a machine picked for a step while converting goes on its row, so later quotes take that machine's
+  figures too;
+- a row with no machine keeps its own figures, and glue, ink, dies, double-wall speeds and prices
+  per piece stay on Quoting rates;
+- a figure typed on a quote still wins.
+
+[quoting.md](quoting.md), "Machine rates"; `packages/domain/src/quoting/machine-rates.ts`.
+
+## Freight is proposed from a zone rate card
+
+**The old system** prices a delivery by one price for a delivery code, zone or post code. **rl-erp**
+took a truck's cost typed on the quote.
+
+**RL One** keeps a rate card on Setup › Freight. Each zone has rates per pallet or per trip, by the
+number of pallets and for standard, heavy and rush deliveries, with a minimum and a fuel %. An
+address is in the zone of its post code, else the zone its city is listed in, else the zone on the
+address or account. Decided 2026-12-30 (owner delegated the choice):
+
+- a quote of any type gets a delivered price from the zone picked on it, and its unit price never
+  changes;
+- an order gets a freight charge when somebody clicks **Work out freight** and adds it;
+- freight typed on a quote, order or shipment is used in place of the card's;
+- a quote keeps the rates it was given, and says when the card has newer ones;
+- a service with no rate is not offered, rather than priced at another service's.
+
+The card can also work out freight on shipments, as one more method beside the old system's. That
+stays off with the others. An order that already bills freight as a charge gets no freight from any
+method, so it is not billed twice. [transport.md](transport.md), "The zone rate card";
+`FreightRates.ts`.
+
+## A quote with two prices can be sold at either
+
+**rl-erp** quoted a partition assembled or unassembled.
+
+**RL One** can show both on one quote. The customer's copy gives both, or one of them, and
+converting asks which price the customer took. Decided 2026-12-30 (owner delegated the choice): it
+starts on the price the copy gave, and on the quote's own when the copy gave both.
+[quoting.md](quoting.md), "A partition's options"; `otherWayRun`.

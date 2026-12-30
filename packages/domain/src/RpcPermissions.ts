@@ -804,6 +804,13 @@ export const RPC_PERMISSIONS = {
   listDeliveryPostCodes: "setup.view",
   saveDeliveryPostCode: "setup.edit",
   deleteDeliveryPostCode: "setup.edit",
+  // The zone rate card: quotes pick a zone from it and orders are priced from it, so both are
+  // open to whoever sees customers, with no amounts without `prices.view`. Changing it also
+  // needs `prices.view`.
+  getFreightRateCard: "signedIn",
+  saveFreightZone: "setup.edit",
+  deleteFreightZone: "setup.edit",
+  proposeFreight: "sales.view",
   // Item flags (Setup > Item flags): every list shows them, so anyone signed in reads them;
   // the flags and what each type gets are setup tables. An item's own flags are part of it.
   listItemFlags: "signedIn",

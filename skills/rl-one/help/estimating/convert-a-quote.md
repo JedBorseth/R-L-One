@@ -38,6 +38,9 @@ checking.
 2. Answer anything the quote leaves open. These show only when there is something to answer:
    - **Expired** quote: **Re-date to today** (a draft) or **Requote from today** (a sent quote,
      which makes a new version) gives it today's date; or carry on.
+   - **Which price the customer took**, when a partition was priced both ways: assembled or
+     unassembled. It starts at the one the customer's copy gave. The item, its price, cost and steps
+     follow it.
    - A **price increase since the quote's date**: tick **Convert with the increase** to raise the
      item's prices and the order's price by it. Left unticked, the quote's own prices are used.
    - **Board**, when "No RL One board matches it": pick one, or the job can't reach Board to order.

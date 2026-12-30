@@ -14,7 +14,7 @@ import {
   SpecRpcs,
   StockRpcs,
 } from "@rl-one/domain";
-import { roundUnitPrice } from "@rl-one/domain/quoting";
+import { otherUnitPrice, roundUnitPrice, storedOtherPrice } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -1319,6 +1319,68 @@ export const quoteConversionSuite = () =>
             sheetsRequired: 375,
           });
           expect(sheet.partition?.pieces).toHaveLength(2);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a partition priced both ways is sent and sold at the price its copy gives, or the one picked",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+          const bothWays = () =>
+            quoteFor("partition", (d) => ({
+              ...(d as object),
+              material: "chip",
+              assembly: true,
+              bothWays: true,
+              columns: { mode: "qty", values: [2000] },
+            }));
+          const { quote } = yield* bothWays();
+          const own = quote.breaks[0]!;
+          const other = storedOtherPrice(quote.results)!;
+          const flat = otherUnitPrice(other, 2000, own.unitPrice!)!;
+          expect(flat).toBeLessThan(own.unitPrice!);
+
+          // The copy gives the unassembled price only: it is what was sent, and what converts.
+          yield* quotes.saveQuote({ quoteNo: quote.quoteNo, copy: { prices: "other" } });
+          const sent = yield* quotes.sendQuote({
+            quoteNo: quote.quoteNo,
+            method: "phone",
+            recipients: [],
+          });
+          expect(sent.sends[0]?.prices).toMatchObject([{ quantity: 2000, unitPrice: flat }]);
+          const result = yield* quotes.convertQuote({
+            quoteNo: quote.quoteNo,
+            order: { breakSeq: 1, customerOrderRef: "ZZ-FLAT" },
+          });
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect(spec.qtyBreaks[0]?.priceEach).toBeCloseTo(flat, 4);
+          expect(spec.qtyBreaks[0]?.totalCostPer1000).toBeLessThan(own.unitCost! * 1000);
+          expect(spec.internalNotes).toContain(
+            "Also quoted assembled: this item is shipped unassembled",
+          );
+          const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
+          expect(order.lines[0]?.price).toBeCloseTo(flat, 4);
+
+          // Picked at conversion, whatever the copy gave.
+          const { quote: second } = yield* bothWays();
+          yield* quotes.saveQuote({ quoteNo: second.quoteNo, copy: { prices: "other" } });
+          const assembled = yield* quotes.convertQuote({
+            quoteNo: second.quoteNo,
+            otherPrice: false,
+          });
+          const made = yield* specs.getSpec({ specNo: assembled.specNo });
+          expect(made.qtyBreaks[0]?.priceEach).toBeCloseTo(own.unitPrice!, 4);
+          const { quote: single } = yield* quoteFor("partition", (d) => ({
+            ...(d as object),
+            material: "chip",
+          }));
+          expect(
+            yield* Effect.flip(quotes.convertQuote({ quoteNo: single.quoteNo, otherPrice: true })),
+          ).toMatchObject({ _tag: "ValidationFailed" });
         }).pipe(withQuoting({})),
       60_000,
     );

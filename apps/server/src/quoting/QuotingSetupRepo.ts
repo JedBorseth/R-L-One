@@ -394,7 +394,9 @@ export class QuotingSetupRepo extends Context.Service<
         });
         const { effectiveDate, scheduledId } = when;
         if (effectiveDate !== undefined && effectiveDate > businessDate()) {
-          const { ctx } = yield* context();
+          // The table as it is saved, without the figures its rows read from Setup › Machines.
+          const { rawSettings, today, machines: _, ...setup } = yield* readSetup();
+          const ctx = makeQuotingContext({ ...setup, settings: rawSettings }, today);
           yield* transaction(
             Effect.gen(function* () {
               if (seen !== undefined) {

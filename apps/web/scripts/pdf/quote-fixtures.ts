@@ -42,6 +42,7 @@ const copy = (o: Partial<PdfQuote["copy"]> = {}): PdfQuote["copy"] =>
     shipToAddressId: null,
     hiddenQuantities: [],
     showDelivered: false,
+    prices: "both",
     note: "",
     attention: "",
     specialInstructions: "",

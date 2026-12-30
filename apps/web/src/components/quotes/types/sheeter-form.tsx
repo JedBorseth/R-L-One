@@ -1,6 +1,7 @@
 // The sheeter engine's own exports are not re-exported from "@rl-one/domain/quoting" yet.
 import {
   defaultSheeterRates,
+  type MachineFigures,
   mergeRates,
   type SheeterChip,
   type SheeterInputs,
@@ -29,7 +30,7 @@ import {
 import { RollPriceLinks } from "../price-book-link.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { JobPrintSection } from "./job-print-section.tsx";
-import { MachineCodeField } from "./machine-code-field.tsx";
+import { fedBy, fedHint, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
 import { PricingField } from "./pricing.tsx";
 
 /**
@@ -272,6 +273,9 @@ const ph = (v: unknown, d: unknown) => (v === d ? PLACEHOLDER : undefined);
 export function SheeterRates({ value, onChange }: RatesEditorProps) {
   const D = useMemo(() => defaultSheeterRates(), []);
   const R = useMemo(() => mergeRates(D, value) as SheeterRateTable, [D, value]);
+  const { shown, machineOf } = useMachineFedRates("sheeter", R);
+  const sheeter = machineOf(R.sheeterMachineCode);
+  const laminator = machineOf(R.laminatorMachineCode);
   const set = (patch: Partial<SheeterRateTable>) => onChange({ ...R, ...patch });
   const num = (
     label: string,
@@ -286,11 +290,14 @@ export function SheeterRates({ value, onChange }: RatesEditorProps) {
       | "sheeterSetupHrs"
       | "sheeterRunPerHr",
     opts: { prefix?: string; suffix?: string } = {},
+    /** The machine the figure is read from, when it has one. */
+    from: MachineFigures | null = null,
   ) => (
     <NumberInput
       label={label}
-      hint={ph(R[k], D[k])}
-      value={R[k]}
+      hint={fedHint(from) ?? ph(R[k], D[k])}
+      disabled={from !== null}
+      value={shown[k]}
       prefix={opts.prefix}
       suffix={opts.suffix}
       min={0}
@@ -312,10 +319,25 @@ export function SheeterRates({ value, onChange }: RatesEditorProps) {
           {num("Transportation", "transport", { prefix: "$", suffix: "/sh" })}
           {num("Default markup", "markupPct", { suffix: "%" })}
           {num("Laminating glue", "lamGlue", { prefix: "$", suffix: "/sh" })}
-          {num("Laminating pieces/hr", "lamPcsHr")}
-          {num("Laminating hourly", "lamHourly", { prefix: "$", suffix: "/hr" })}
-          {num("Sheeter set-up", "sheeterSetupHrs", { suffix: "hr" })}
-          {num("Sheeter speed", "sheeterRunPerHr", { suffix: "/hr" })}
+          {num(
+            "Laminating pieces/hr",
+            "lamPcsHr",
+            {},
+            fedBy(laminator, "speed") ? laminator : null,
+          )}
+          {num("Laminating hourly", "lamHourly", { prefix: "$", suffix: "/hr" }, laminator)}
+          {num(
+            "Sheeter set-up",
+            "sheeterSetupHrs",
+            { suffix: "hr" },
+            fedBy(sheeter, "setup") ? sheeter : null,
+          )}
+          {num(
+            "Sheeter speed",
+            "sheeterRunPerHr",
+            { suffix: "/hr" },
+            fedBy(sheeter, "speed") ? sheeter : null,
+          )}
           <MachineCodeField
             label="Sheeter: RL One machine"
             value={R.sheeterMachineCode}

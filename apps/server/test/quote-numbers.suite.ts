@@ -10,6 +10,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { QuoteHandlers } from "../src/quoting/handlers.ts";
@@ -62,6 +63,14 @@ const quoted = (
       priceOverrides,
     });
   });
+
+/** A machine with no hourly rate on Setup, so the quoting rates' own set-up and speed are used. */
+const unratedMachine = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const code = yield* fixtures.machine();
+  yield* sql`UPDATE machines SET labour_rate = 0 WHERE code = ${code}`.pipe(Effect.orDie);
+  return code;
+});
 
 /** The quote ordered at its first break: its jobs' hours and the sheets on Board to order. */
 const ordered = (quote: Quote) =>
@@ -176,7 +185,7 @@ export const quoteNumbersSuite = () =>
       () =>
         rolledBack(
           Effect.gen(function* () {
-            const machineCode = yield* fixtures.machine();
+            const machineCode = yield* unratedMachine;
             yield* quoting({
               rates: {
                 custom: { workcenters: [{ key: "wc_slitter", machineCode }] },
@@ -255,8 +264,8 @@ export const quoteNumbersSuite = () =>
                   sheeterSetupHrs: 0.5,
                   sheeterRunPerHr: 800,
                   lamPcsHr: 400,
-                  sheeterMachineCode: yield* fixtures.machine(),
-                  laminatorMachineCode: yield* fixtures.machine(),
+                  sheeterMachineCode: yield* unratedMachine,
+                  laminatorMachineCode: yield* unratedMachine,
                 },
               },
             });

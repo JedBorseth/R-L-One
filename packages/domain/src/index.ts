@@ -37,6 +37,7 @@ export * from "./Finance.ts";
 export * from "./Floor.ts";
 export * from "./FloorProblem.ts";
 export * from "./Freight.ts";
+export * from "./FreightRates.ts";
 export * from "./Geo.ts";
 export * from "./Inches.ts";
 export * from "./Ink.ts";
