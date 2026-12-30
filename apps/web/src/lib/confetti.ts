@@ -1,11 +1,12 @@
 import { toast } from "sonner";
 
-export type Celebration = "confetti" | "boxes";
+export type Celebration = "confetti" | "boxes" | "rolo";
 
 /** What someone who has asked for reduced motion sees instead: nothing that moves across the screen. */
 const stillVersion: Record<Celebration, string> = {
   confetti: "🎉 Hooray!",
   boxes: "📦 Boxes!",
+  rolo: "🍫 Rolo!",
 };
 
 /** Draws over everything, dialogs included. */
@@ -23,6 +24,10 @@ export const celebrate = async (celebration: Celebration) => {
     return;
   }
   try {
+    if (celebration === "rolo") {
+      const { danceRolo } = await import("./rolo/show");
+      return await danceRolo();
+    }
     const { default: confetti } = await import("canvas-confetti");
     switch (celebration) {
       case "confetti": {
