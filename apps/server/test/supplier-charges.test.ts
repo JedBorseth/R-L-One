@@ -136,6 +136,15 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("supplier charges, tax and cr
       expect(yield* client.listLandedCosts({ poNo })).toMatchObject([
         { poNo, goods: 100, expected: 30, billed: 22, landed: 152 },
       ]);
+      // Another kind of charge brings its own account; the billed one stays as it is.
+      const recoded = yield* client.setPurchaseOrderCharges({
+        poNo,
+        charges: [
+          { id: first!.id, chargeType: tariff, description: "ZZ tariff", value: 20 },
+          { id: second!.id, chargeType: tariff, description: "ZZ setup", value: 30 },
+        ],
+      });
+      expect(recoded.charges.map((c) => c.nominal)).toEqual(["ZZ-5410", "ZZ-5410"]);
     }),
   );
 

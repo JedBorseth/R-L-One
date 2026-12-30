@@ -2035,7 +2035,8 @@ export class PurchasingRepo extends Context.Service<
             }
             const nominal =
               charge.nominal?.trim() ??
-              old?.nominal ??
+              // Its own while it is the same kind of charge; another kind brings another account.
+              (old?.chargeType === chargeType ? old.nominal : undefined) ??
               (typeNominals.find((t) => t.code === chargeType)?.nominal || supplier!.value);
             const row = {
               charge_type: chargeType,
