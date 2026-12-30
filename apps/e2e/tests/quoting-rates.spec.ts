@@ -191,8 +191,11 @@ test("adds a flute to the allowances and picks a machine from Setup's list", asy
   await expect(boxes.getByRole("combobox", { name: "Stripping: RL One machine" })).toHaveValue(
     code,
   );
-  // The machine has an hourly rate on Setup > Machines, so the row reads it from there.
-  const hourly = boxes.getByRole("textbox", { name: "Stripping Wages $/h" });
+  // The machine has an hourly rate on Setup > Machines, so a row naming it reads it from there.
+  const hourly = boxes.getByRole("textbox", { name: "Jumbo plain Wages $/h" });
+  await boxes
+    .getByRole("combobox", { name: "Jumbo plain RL One machine" })
+    .selectOption({ label: `${code} · ZZ stripper` });
   await expect(hourly).toBeDisabled();
   await expect(hourly).toHaveValue("77");
 });
