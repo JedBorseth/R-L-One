@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { type Trip, type TripBoard, tripLabel } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, RouteIcon, SparklesIcon } from "lucide-react";
@@ -29,7 +29,7 @@ import { addDays, formatDate, todayIso } from "@/lib/format";
 import { useRestorePlanningScroll } from "@/lib/planning-back";
 import { number, searchParams, string } from "@/lib/search-params";
 import { transportSettingsAtom } from "@/rpc/transport";
-import { setTripStopsMutation, tripBoardAtom, tripsKey } from "@/rpc/trips";
+import { setTripStopsMutation, tripAtom, tripBoardAtom, tripsKey } from "@/rpc/trips";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const tripsSearch = searchParams({
@@ -47,6 +47,23 @@ export const Route = createFileRoute("/_staff/trips/")({
 });
 
 function TripsPage() {
+  const { date, trip } = Route.useSearch();
+  // A trip with no day (one found in ⌘K): look its day up and open that.
+  if (trip !== undefined && date === undefined) {
+    return (
+      <Page title="Trips">
+        <QueryView atom={tripAtom(trip)}>
+          {(found) => (
+            <Navigate to="/trips" search={{ date: found.tripDate, trip: found.tripNo }} replace />
+          )}
+        </QueryView>
+      </Page>
+    );
+  }
+  return <TripDay />;
+}
+
+function TripDay() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const date = search.date ?? todayIso();

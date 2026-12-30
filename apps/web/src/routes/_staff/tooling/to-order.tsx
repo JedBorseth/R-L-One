@@ -205,7 +205,7 @@ function ToolingToOrderPage() {
     {
       header: "Won",
       cell: (n) => formatDate(n.createdAt),
-      sort: (n) => n.createdAt.getTime(),
+      sort: (n) => n.createdAt.toISOString(),
       priority: 3,
     },
     {
@@ -225,7 +225,7 @@ function ToolingToOrderPage() {
           {
             header: "Sent",
             cell: (n) => sentText(n),
-            sort: (n) => n.poSentAt?.getTime(),
+            sort: (n) => n.poSentAt?.toISOString(),
           } satisfies Column<ToolingNeed>,
           {
             header: "Due",
@@ -239,7 +239,7 @@ function ToolingToOrderPage() {
           {
             header: "Dismissed",
             cell: (n) => (n.dismissedAt ? formatDate(n.dismissedAt) : "—"),
-            sort: (n) => n.dismissedAt?.getTime(),
+            sort: (n) => n.dismissedAt?.toISOString(),
           } satisfies Column<ToolingNeed>,
           {
             header: "By",
@@ -367,6 +367,7 @@ function ToolingToOrderPage() {
                     // Each tab has its own columns, and its own sorting of them.
                     key={state}
                     rows={rows}
+                    exportAs={`tooling-${state.replace("_", "-")}`}
                     columns={columns(rows)}
                     rowKey={(n) => n.id}
                     empty={
@@ -812,7 +813,7 @@ function RepairsPanel() {
     {
       header: "Flagged",
       cell: (n) => formatDate(n.repair.flaggedAt),
-      sort: (n) => n.repair.flaggedAt.getTime(),
+      sort: (n) => n.repair.flaggedAt.toISOString(),
       priority: 2,
     },
     {
@@ -843,7 +844,7 @@ function RepairsPanel() {
       sort: (n) => n.uses[0]?.salesOrderNo,
     },
     ...useColumns.slice(1).map(
-      ({ cell, sort, ...column }): Column<ToolingRepairNeed> => ({
+      ({ cell, sort, csv: _csv, ...column }): Column<ToolingRepairNeed> => ({
         ...column,
         cell: (n) => (n.uses[0] ? cell(n.uses[0]) : "—"),
         sort: (n) => (n.uses[0] ? sort(n.uses[0]) : null),
@@ -862,7 +863,7 @@ function RepairsPanel() {
     {
       header: "PO sent",
       cell: (n) => (n.poNo === null ? "—" : sentText(n)),
-      sort: (n) => n.poSentAt?.getTime(),
+      sort: (n) => n.poSentAt?.toISOString(),
       priority: 1,
     },
     {
@@ -918,6 +919,7 @@ function RepairsPanel() {
         {(rows) => (
           <DataTable
             rows={rows}
+            exportAs="tooling-repairs"
             columns={columns}
             rowKey={(n) => n.toolingId}
             empty="No dies or plates needing repair are needed by an open order or job. Flag one with Needs repair on Tooling › Dies or Printing plates."

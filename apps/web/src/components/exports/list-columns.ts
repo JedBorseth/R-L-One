@@ -2,14 +2,23 @@ import {
   breaksByQuantity,
   businessDate,
   type CustomerSummary,
+  type InvoiceSummary,
+  inchesOf16ths,
+  itemNumber,
+  type PriceIncrease,
   type QuoteSummary,
   type SalesOrderSummary,
+  type SpecSummary,
   type StockCategory,
+  type WorksOrderSummary,
 } from "@rl-one/domain";
 import { orderStageLabel } from "@/components/orders/order-stage";
+import { poCategoryLabels, poSendStateLabels, poTypeLabels } from "@/components/purchasing/po-meta";
+import type { PoRow } from "@/components/purchasing/po-table";
+import { statusText } from "@/components/status-badge";
 import { categoryLabels, levelLabels, type StockLevel } from "@/components/stock/model";
 import { type CsvColumn, yesNo } from "@/lib/csv";
-import { label } from "@/lib/format";
+import { dateTimeForCsv, label } from "@/lib/format";
 
 /*
  * The columns each staff list's Export CSV button writes (`ExportCsvButton`): every field the
@@ -165,4 +174,126 @@ export const stockCsvColumns: ReadonlyArray<CsvColumn<StockListRow>> = [
   { header: "Unit value", value: (r) => r.unitValue },
   { header: "Value", value: (r) => r.value },
   { header: "Level", value: (r) => levelLabels[r.level] },
+];
+
+export const specCsvColumns: ReadonlyArray<CsvColumn<SpecSummary>> = [
+  { header: "Item", value: (s) => itemNumber(s.specNo, s.versionNo) },
+  { header: "Customer code", value: (s) => s.customerCode },
+  { header: "Customer", value: (s) => s.customerName },
+  { header: "Customer ref", value: (s) => s.customerRef },
+  { header: "Alternate ref", value: (s) => s.altRef },
+  { header: "Description", value: (s) => s.description },
+  { header: "Status", value: (s) => statusText(s.status, "spec") },
+  { header: "Style", value: (s) => s.styleNo },
+  { header: "Length", value: (s) => inchesOf16ths(s.length16ths) },
+  { header: "Width", value: (s) => inchesOf16ths(s.width16ths) },
+  { header: "Depth", value: (s) => inchesOf16ths(s.depth16ths) },
+  { header: "Grade", value: (s) => s.grade },
+  { header: "Flute", value: (s) => s.fluteCode },
+  { header: "Stock", value: (s) => s.stock },
+  { header: "Potential a year", value: (s) => s.potentialValue },
+  { header: "Archived", value: (s) => yesNo(s.archived) },
+  { header: "Created", value: (s) => businessDate(s.createdAt) },
+];
+
+export const purchaseOrderCsvColumns: ReadonlyArray<CsvColumn<PoRow>> = [
+  { header: "PO", value: (p) => p.poNo },
+  { header: "Supplier code", value: (p) => p.supplierCode },
+  { header: "Supplier", value: (p) => p.supplierName },
+  { header: "Type", value: (p) => poTypeLabels[p.type] },
+  { header: "Category", value: (p) => poCategoryLabels[p.category] },
+  { header: "Status", value: (p) => label(p.status) },
+  { header: "Order date", value: (p) => p.orderDate },
+  { header: "Next due", value: (p) => p.nextDue },
+  { header: "Sent", value: (p) => p.sendState && poSendStateLabels[p.sendState] },
+  { header: "Last sent", value: (p) => p.lastSentAt && dateTimeForCsv(p.lastSentAt) },
+  { header: "Lines", value: (p) => p.lineCount },
+  { header: "Open lines", value: (p) => p.openLines },
+  { header: "Overdue lines", value: (p) => p.overdueLines },
+  { header: "Follow-ups", value: (p) => p.openFollowUps },
+  { header: "Value", value: (p) => p.totalValue },
+  { header: "Still to come", value: (p) => p.outstandingValue },
+  { header: "Currency", value: (p) => p.currencyCode },
+];
+
+export const invoiceCsvColumns: ReadonlyArray<CsvColumn<InvoiceSummary>> = [
+  { header: "Number", value: (i) => i.invoiceNo },
+  { header: "Type", value: (i) => words(i.type) },
+  { header: "Status", value: (i) => statusText(i.status, "invoice") },
+  { header: "Customer code", value: (i) => i.customerCode },
+  { header: "Customer", value: (i) => i.customerName },
+  { header: "Invoice date", value: (i) => i.invoiceDate },
+  { header: "BOL", value: (i) => i.despatchNo },
+  { header: "Sales order", value: (i) => i.salesOrderNo },
+  { header: "Credits invoice", value: (i) => i.creditedInvoiceNo },
+  { header: "Customer PO", value: (i) => i.customerPo },
+  { header: "Items", value: (i) => i.itemCount },
+  { header: "Goods and charges", value: (i) => i.goodsTotal },
+  { header: "Charges", value: (i) => i.chargesTotal },
+  { header: "Tax", value: (i) => i.taxTotal },
+  { header: "Total", value: (i) => i.total },
+  { header: "Currency", value: (i) => i.currencyCode },
+  { header: "Exchange rate", value: (i) => i.exchangeRate },
+  { header: "Issued", value: (i) => i.issuedAt && dateTimeForCsv(i.issuedAt) },
+  { header: "Posted", value: (i) => i.postedAt && dateTimeForCsv(i.postedAt) },
+  { header: "Posting ref", value: (i) => i.postingRef },
+  { header: "Email", value: (i) => i.customerEmail },
+];
+
+/** The price increases list's rows (built on the screen from each increase). */
+interface PriceIncreaseListRow {
+  readonly kind: string;
+  readonly name: string;
+  readonly covers: string;
+  readonly effectiveDate: string;
+  readonly defaultPct: number;
+  readonly status: string;
+  readonly increase: PriceIncrease;
+}
+
+export const priceIncreaseCsvColumns: ReadonlyArray<CsvColumn<PriceIncreaseListRow>> = [
+  { header: "Kind", value: (i) => i.kind },
+  { header: "Name", value: (i) => i.name },
+  { header: "Covers", value: (i) => i.covers },
+  { header: "Effective", value: (i) => i.effectiveDate },
+  { header: "Increase %", value: (i) => i.defaultPct },
+  { header: "Status", value: (i) => i.status },
+  {
+    header: "Approved",
+    value: ({ increase: i }) => i.appliedAt && dateTimeForCsv(i.appliedAt),
+  },
+  { header: "Approved by", value: (i) => i.increase.appliedBy },
+  { header: "Notes", value: (i) => i.increase.notes },
+];
+
+export const jobCsvColumns: ReadonlyArray<CsvColumn<WorksOrderSummary>> = [
+  { header: "Job", value: (j) => j.woNo },
+  { header: "Order", value: (j) => j.orderNo ?? j.kitOrderNo },
+  { header: "Line", value: (j) => j.lineNo },
+  { header: "Kit job", value: (j) => j.kitWoNo },
+  { header: "Customer code", value: (j) => j.customerCode },
+  { header: "Customer", value: (j) => j.customerName },
+  { header: "Customer PO", value: (j) => j.customerPo },
+  {
+    header: "Item",
+    value: (j) => (j.specNo === null ? j.partNo : itemNumber(j.specNo, j.versionNo)),
+  },
+  { header: "Description", value: (j) => j.description },
+  { header: "Customer ref", value: (j) => j.customerRef },
+  { header: "Status", value: (j) => statusText(j.status, "job") },
+  { header: "On hold", value: (j) => (j.hold ? j.hold.reason || "Yes" : null) },
+  { header: "Quantity", value: (j) => j.quantity },
+  { header: "Made", value: (j) => j.madeQty },
+  { header: "Booked to stock", value: (j) => j.bookedToStockQty },
+  { header: "Due", value: (j) => j.dueOn },
+  { header: "Planned", value: (j) => j.plannedOn },
+  {
+    header: "Current machine",
+    value: (j) => (j.nextMachineCode === "outwork" ? "Outwork" : j.nextMachineCode),
+  },
+  {
+    header: "Job sheet printed",
+    value: (j) => j.jobSheetPrintedAt && dateTimeForCsv(j.jobSheetPrintedAt),
+  },
+  { header: "Completed", value: (j) => j.completedAt && dateTimeForCsv(j.completedAt) },
 ];

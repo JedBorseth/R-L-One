@@ -12,7 +12,7 @@ import { PurchaseOrderLink, SpecLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Difference } from "@/components/purchasing/tooling-po";
 import { QueryView } from "@/components/query-view";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusBadge, statusText } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, formatDate, formatMoney, label, qty, text } from "@/lib/format";
@@ -236,6 +236,7 @@ export function ToolingPage({
           header: "Type",
           cell: (t) => t.dieTypeName ?? label(t.dieType),
           sort: (t) => t.dieTypeName ?? t.dieType,
+          csv: (t) => t.dieTypeName ?? label(t.dieType),
           priority: 2,
         }
       : {
@@ -249,12 +250,14 @@ export function ToolingPage({
           header: "Die size (W × L)",
           cell: (t) => sizeInches([t.width16ths, t.length16ths]) || "—",
           sort: (t) => t.width16ths * 100_000 + t.length16ths || null,
+          csv: (t) => sizeInches([t.width16ths, t.length16ths]),
           priority: 1,
         }
       : {
           header: "Size",
           cell: (t) => sizeInches([t.length16ths, t.width16ths]) || "—",
           sort: (t) => t.length16ths * 100_000 + t.width16ths || null,
+          csv: (t) => sizeInches([t.length16ths, t.width16ths]),
           priority: 1,
         },
     ...(isDie
@@ -273,6 +276,7 @@ export function ToolingPage({
       header: "Condition",
       cell: (t) => <StatusBadge status={t.condition} />,
       sort: (t) => conditionFilter.findIndex(([condition]) => condition === t.condition),
+      csv: (t) => statusText(t.condition),
     },
     ...(withRetired
       ? [
@@ -300,7 +304,7 @@ export function ToolingPage({
           {
             header: "Flagged",
             cell: (t) => (t.repair ? formatDate(t.repair.flaggedAt) : "—"),
-            sort: (t) => t.repair?.flaggedAt.getTime(),
+            sort: (t) => t.repair?.flaggedAt.toISOString(),
             priority: 3,
           } satisfies Column<Tooling>,
           {
@@ -328,23 +332,27 @@ export function ToolingPage({
       header: "Items",
       cell: (t) => <Items tool={t} onAll={() => setFilesOf(t)} />,
       sort: (t) => t.specs[0]?.specNo,
+      csv: (t) => t.specs.map((s) => s.specNo).join(", "),
     },
     {
       header: "Customer",
       cell: (t) => <OfItems values={ofItems(t, (s) => s.customerName || s.customerCode)} />,
       sort: (t) => ofItems(t, (s) => s.customerName || s.customerCode)[0],
+      csv: (t) => ofItems(t, (s) => s.customerName || s.customerCode).join(", "),
       priority: 2,
     },
     {
       header: "Style",
       cell: (t) => <OfItems values={ofItems(t, (s) => s.styleNo)} />,
       sort: (t) => ofItems(t, (s) => s.styleNo)[0],
+      csv: (t) => ofItems(t, (s) => s.styleNo).join(", "),
       priority: 3,
     },
     {
       header: "Board",
       cell: (t) => <OfItems values={ofItems(t, (s) => s.grade)} />,
       sort: (t) => ofItems(t, (s) => s.grade)[0],
+      csv: (t) => ofItems(t, (s) => s.grade).join(", "),
       priority: 3,
     },
     {
@@ -357,6 +365,10 @@ export function ToolingPage({
       header: "PO",
       cell: (t) => <BoughtOn tool={t} />,
       sort: (t) => boughtOn(t)[0]?.poNo,
+      csv: (t) =>
+        boughtOn(t)
+          .map((p) => p.poNo)
+          .join(", "),
       priority: 2,
     },
     ...(seesCosts
@@ -475,6 +487,7 @@ export function ToolingPage({
                 // The table knows its columns by their place: other columns, another table.
                 key={`${flagged}-${withRetired}`}
                 rows={rows}
+                exportAs={isDie ? "dies" : "print-plates"}
                 columns={columnsFor(flagged, withRetired)}
                 rowKey={(t) => t.id}
                 onRowClick={canEdit ? (t) => setEditing({ tool: t }) : undefined}

@@ -31,10 +31,14 @@ sidebar, or **Jump to…** in the top bar.
   order or item starts for that customer. You only see the ones your roles allow.
 - **Records** by number, name or reference: customers, sales orders, jobs, quotes, items,
   purchase orders, BOLs, invoices, suppliers, stock parts, contacts, goods received,
-  supplier invoices, dies and printing plates. Type at least two characters, or one digit. `#300123` is read as 300123.
+  supplier invoices, dies and printing plates, trips and collection trips, customer and supplier
+  returns, samples, customer requests, supplier quote requests and complaints. Type at least two characters, or one digit. `#300123` is read as 300123.
   Two characters find a code or number typed in full anywhere, but anything else only among
   the newest records of each kind; type a third to search them all. What a customer calls an
-  item (its customer ref, "BOX32") finds the item, its quotes and the orders for it. A size is
+  item (its customer ref, "BOX32") finds the item, its quotes and the orders for it. A customer PO
+  finds the order, whether it was given for the whole order or for one line. A trip is found by its
+  number (`RT-12` or `12`), truck, driver, or a customer, BOL or order on it; a return by its number,
+  customer, BOL or credit note. A size is
   found in decimals or fractions: `21.375 x 38` and `21 3/8 x 38` find the same. A phone number
   is found however it is written, as `(604) 555-0199` or `6045550199`; written with brackets, dashes
   or spaces, it is looked for only among customers, suppliers and contacts.
@@ -63,6 +67,11 @@ Start with a kind's word and a space:
 | `sup …`, `supplier …` | Suppliers |
 | `part …` | Stock parts |
 | `contact …` | Customer and supplier contacts |
+| `trip 12`, `rt 12` | Trips and collection trips |
+| `return …` | Customer and supplier returns |
+| `sample …` | Samples |
+| `request …` | Customer requests and supplier quote requests |
+| `complaint …` | Complaints |
 
 A one-letter word only counts before a number, so "o ring" still searches for "o ring".
 

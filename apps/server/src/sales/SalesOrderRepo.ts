@@ -832,7 +832,10 @@ export class SalesOrderRepo extends Context.Service<
         if (input.search?.trim()) {
           const pattern = containsPattern(input.search);
           where.push(
+            // A PO given for one line counts too: the order may have none of its own.
             sql`(so.order_no::text ILIKE ${pattern} OR so.customer_po ILIKE ${pattern}
+                 OR EXISTS (SELECT 1 FROM sales_order_lines l
+                            WHERE l.order_no = so.order_no AND l.customer_po ILIKE ${pattern})
                  OR ${customerMatches(sql, "so.customer_code", pattern)})`,
           );
         }

@@ -135,6 +135,7 @@ function SamplesPage() {
               {(rows) => (
                 <DataTable
                   rows={rows}
+                  exportAs="samples"
                   columns={[...sampleColumns, ...actions.columns(rows)]}
                   rowKey={(s) => s.id}
                   empty="No samples match."

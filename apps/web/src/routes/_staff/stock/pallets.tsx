@@ -247,6 +247,7 @@ function FinishedStockPage() {
             {(pallets) => (
               <DataTable
                 rows={pallets}
+                exportAs="pallets"
                 columns={[
                   ...(showCosts ? columns : columnsWithoutCosts).filter(
                     (c) => stock !== "finished" || c.header !== "PO",

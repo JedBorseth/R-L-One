@@ -285,6 +285,7 @@ function ByPart({ search }: { readonly search: Search }) {
             columns={byPartCsv}
           />
           <DataTable
+            exportAs="stock-by-part"
             rows={lines}
             columns={byPartColumns}
             rowKey={byPartKey}
@@ -320,6 +321,7 @@ function ByBin({ search }: { readonly search: Search }) {
             columns={byBinCsv}
           />
           <DataTable
+            exportAs="stock-by-location"
             rows={lines}
             columns={byBinColumns}
             rowKey={byBinKey}

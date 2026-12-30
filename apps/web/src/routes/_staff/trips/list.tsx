@@ -6,7 +6,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusBadge, statusText } from "@/components/status-badge";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { addDays, formatDate, qty, todayIso } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
@@ -53,6 +53,7 @@ const columns: ReadonlyArray<Column<Trip>> = [
   {
     header: "Status",
     sort: (t) => t.status,
+    csv: (t) => statusText(t.status, "trip"),
     cell: (t) => <StatusBadge status={t.status} kind="trip" />,
   },
   { header: "Truck", sort: (t) => t.truckName, cell: (t) => t.truckName },
@@ -163,6 +164,7 @@ function TripListPage() {
           <QueryView atom={atom}>
             {(trips) => (
               <DataTable
+                exportAs="trips"
                 rows={[...trips].sort((a, b) =>
                   a.tripDate === b.tripDate
                     ? a.tripNo - b.tripNo

@@ -20,7 +20,7 @@ import {
   RequestItemsEditor,
 } from "@/components/purchasing/supplier-request-items";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusBadge, statusText } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -73,11 +73,20 @@ const columns: ReadonlyArray<Column<SupplierRequest>> = [
     ),
     sort: (r) => r.requestNo,
   },
-  { header: "Status", cell: (r) => <StatusBadge status={r.status} />, sort: (r) => r.status },
+  {
+    header: "Status",
+    cell: (r) => <StatusBadge status={r.status} />,
+    sort: (r) => r.status,
+    csv: (r) => statusText(r.status),
+  },
   {
     header: "Supplier",
     cell: (r) => <SupplierCell code={r.supplierCode} name={r.supplierName} />,
     sort: (r) => r.supplierName,
+    csv: [
+      { header: "Supplier code", value: (r) => r.supplierCode },
+      { header: "Supplier", value: (r) => r.supplierName },
+    ],
   },
   {
     header: "Item",
@@ -112,12 +121,16 @@ const columns: ReadonlyArray<Column<SupplierRequest>> = [
         }
       />
     ),
+    csv: [
+      { header: "Items", value: (r) => r.items.length },
+      { header: "Quantities", value: (r) => r.breaks.map((b) => b.quantity).join(" / ") },
+    ],
   },
   { header: "Reply by", cell: (r) => date(r.replyBy), sort: (r) => r.replyBy },
   {
     header: "Sent",
     cell: (r) => (r.sentAt ? date(businessDate(r.sentAt)) : "—"),
-    sort: (r) => r.sentAt?.getTime(),
+    sort: (r) => r.sentAt?.toISOString(),
   },
 ];
 
@@ -199,6 +212,7 @@ function SupplierRequestsPage() {
               {(rows) => (
                 <DataTable
                   rows={rows}
+                  exportAs="supplier-quote-requests"
                   columns={columns}
                   rowKey={(r) => r.requestNo}
                   linkRows

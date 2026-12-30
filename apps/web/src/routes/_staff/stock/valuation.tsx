@@ -120,6 +120,7 @@ function ValuationPage() {
                 </p>
                 <DataTable
                   rows={valuation.lines}
+                  exportAs="stock-valuation"
                   columns={valuationColumns}
                   rowKey={(l) => l.partId}
                   empty="No stock held at that date."
@@ -137,6 +138,7 @@ function ValuationPage() {
           {(rows) => (
             <DataTable
               rows={rows.filter(isBelowMinimum)}
+              exportAs="below-minimum"
               columns={minimumColumns}
               rowKey={(l) => l.partId}
               empty="No parts are below their minimum."

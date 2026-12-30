@@ -9,7 +9,7 @@ import { CustomerLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusBadge, statusText } from "@/components/status-badge";
 import { NewStocktakeDialog } from "@/components/stock/new-stocktake-dialog";
 import { scopeLabels } from "@/components/stock/stocktake";
 import { Button } from "@/components/ui/button";
@@ -63,7 +63,12 @@ const columnsFor = (showCosts: boolean): ReadonlyArray<Column<Stocktake>> => [
     sort: (s) => s.customerCode ?? "All",
     priority: 3,
   },
-  { header: "Status", cell: (s) => <StatusBadge status={s.status} />, sort: (s) => s.status },
+  {
+    header: "Status",
+    cell: (s) => <StatusBadge status={s.status} />,
+    sort: (s) => s.status,
+    csv: (s) => statusText(s.status),
+  },
   {
     header: "Frozen",
     cell: (s) => dateTime(s.frozenAt),
@@ -135,6 +140,7 @@ function StocktakesPage() {
           {(rows) => (
             <DataTable
               rows={rows}
+              exportAs="stocktakes"
               columns={columnsFor(can("costs.view"))}
               rowKey={(s) => s.id}
               linkRows

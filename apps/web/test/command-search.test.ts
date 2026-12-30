@@ -201,6 +201,8 @@ describe("reading the typed text", () => {
     ["sup 7", "supplier"],
     ["supplier 7", "supplier"],
     ["part 7", "part"],
+    ["sample ZZP1000", "sample"],
+    ["complaint 7", "complaint"],
   ])("“%s” looks for one kind", (text, kind) => {
     expect(parseSearch(text).kinds).toEqual([kind]);
   });
@@ -217,6 +219,16 @@ describe("reading the typed text", () => {
     for (const text of ["inv 7", "invoice 7"]) {
       expect(parseSearch(text).kinds).toEqual(["invoice", "supplier_invoice"]);
     }
+  });
+
+  it.each([
+    ["trip 7", ["trip", "collection_trip"]],
+    ["RT-7", null],
+    ["rt 7", ["trip", "collection_trip"]],
+    ["return 7", ["customer_return", "supplier_return"]],
+    ["request 7", ["customer_request", "supplier_request"]],
+  ])("looks for both kinds of trip, return and request: “%s”", (text, kinds) => {
+    expect(parseSearch(text).kinds).toEqual(kinds);
   });
 
   it("takes a one-letter prefix only before a number", () => {

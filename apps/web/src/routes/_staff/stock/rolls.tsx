@@ -82,6 +82,7 @@ const widthColumns: ReadonlyArray<Column<RollWidthStock>> = [
     cell: (w) => (w.onOrderLbs > 0 ? formatTons(w.onOrderLbs / LB_PER_TON) : "—"),
     numeric: true,
     sort: (w) => w.onOrderLbs,
+    csv: (w) => w.onOrderLbs / LB_PER_TON,
   },
   {
     header: "Held for jobs",
@@ -147,6 +148,10 @@ const demandColumns: ReadonlyArray<Column<RollJobDemand>> = [
         ? `${formatRollWidth(d.sheetWidthIn)} × ${formatRollWidth(d.sheetLengthIn)}`
         : "—",
     sort: (d) => d.sheetWidthIn,
+    csv: [
+      { header: "Sheet width", value: (d) => d.sheetWidthIn },
+      { header: "Sheet length", value: (d) => d.sheetLengthIn },
+    ],
     priority: 2,
   },
   { header: "Sheets", cell: (d) => formatInteger(d.sheets), numeric: true, sort: (d) => d.sheets },
@@ -159,6 +164,7 @@ const demandColumns: ReadonlyArray<Column<RollJobDemand>> = [
         formatRollWidth(d.widthIn ?? 0)
       ),
     sort: (d) => (d.problem !== null ? null : d.widthIn),
+    csv: (d) => (d.problem !== null ? problemText[d.problem] : d.widthIn),
   },
   {
     header: "Across",
@@ -251,6 +257,7 @@ function RollStockPage() {
               </Fragment>
             )),
       sort: (r) => r.heldFor[0],
+      csv: (r) => r.heldFor.join(", "),
       priority: 1,
     },
     {
@@ -337,6 +344,7 @@ function RollStockPage() {
             >
               <DataTable
                 rows={stock.widths}
+                exportAs="roll-stock"
                 columns={widthColumns}
                 rowKey={(w) => `${w.grade}|${w.widthIn}`}
                 empty="No roll stock yet. Set up the grades and widths you buy in Setup, Roll grades; rolls come in at goods in on a roll PO."
@@ -346,6 +354,7 @@ function RollStockPage() {
             <Section title="Rolls on hand" description="One row per roll, as weighed at goods in.">
               <DataTable
                 rows={stock.rolls}
+                exportAs="rolls"
                 columns={rollColumns}
                 rowKey={(r) => r.palletId}
                 empty="No rolls in stock."
@@ -362,6 +371,7 @@ function RollStockPage() {
           {(rows) => (
             <DataTable
               rows={rows}
+              exportAs="roll-demand"
               columns={demandColumns}
               rowKey={(d) => d.woNo}
               empty="No open jobs on a roll grade."

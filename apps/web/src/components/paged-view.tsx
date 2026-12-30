@@ -3,6 +3,7 @@ import { ClientOnly } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { ReactNode } from "react";
+import { ListRows } from "@/components/data-table/export-context";
 import { MoreRowsToCome, RowsComeInPages } from "@/components/data-table/growing";
 import { DataTableLoadMore } from "@/components/data-table/infinite";
 import { LoadFailed, LoadingRows } from "@/components/query-view";
@@ -60,7 +61,9 @@ function LoadedPages<Tag extends PagedTag>({
   return (
     <RowsComeInPages value={true}>
       <div className="space-y-2">
-        <MoreRowsToCome value={list.hasMore}>{children(rows, list)}</MoreRowsToCome>
+        <ListRows value={list}>
+          <MoreRowsToCome value={list.hasMore}>{children(rows, list)}</MoreRowsToCome>
+        </ListRows>
         {rows.length > 0 && <DataTableLoadMore list={list} noun={noun} auto={auto} />}
       </div>
     </RowsComeInPages>

@@ -176,7 +176,7 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | RPC | What |
 | --- | --- |
 | `listSalesOrders` | Orders by customer, status, date, or open orders whose acknowledgement was never sent or changed since; each with where its acknowledgement stands. |
-| `pageSalesOrders` | The order book a page at a time with no cap: `listSalesOrders`' filters plus a search (order, customer PO, customer), statuses, acknowledgement states and price flags (an open line at a typed price, an order on a price hold), sorted by date, number, customer or PO ([paging](#paged-lists)). |
+| `pageSalesOrders` | The order book a page at a time with no cap: `listSalesOrders`' filters plus a search (order, customer PO of the order or of a line, customer), statuses, acknowledgement states and price flags (an open line at a typed price, an order on a price hold), sorted by date, number, customer or PO ([paging](#paged-lists)). |
 | `listOrderLines` | Lines across orders: by customer, part/spec, outstanding only, due or entry dates, converted quotes only. Covers orders by customer / by date, order history by spec, outstanding orders. |
 | `pageOrderLines` | `listOrderLines` a page at a time with no cap ([paging](#paged-lists)). |
 | `getSalesOrder` | Header, lines (with despatched quantity, works order and the delivery trip an open line is planned on, `plannedTrip`), charges, its price hold and its invoices not issued yet. |
@@ -924,7 +924,7 @@ its numbers, names, references, customer POs and descriptions, never prices or n
 
 | RPC | What |
 | --- | --- |
-| `globalSearch` | Customers, orders, jobs, quotes, specs, purchase orders, despatch notes, invoices, suppliers, stock parts, contacts, goods received, supplier invoices, dies and plates that match every word typed, up to five of each, exact numbers first. Leaves out kinds the caller may not open (`SEARCH_KIND_PERMISSIONS`). When nothing matches, customers and suppliers with a similar name. |
+| `globalSearch` | Customers, orders, jobs, quotes, specs, purchase orders, despatch notes, invoices, suppliers, stock parts, contacts, goods received, supplier invoices, dies and plates, trips, returns, samples, customer and supplier requests and complaints that match every word typed, up to five of each, exact numbers first. Leaves out kinds the caller may not open (`SEARCH_KIND_PERMISSIONS`). When nothing matches, customers and suppliers with a similar name. |
 
 ### Record of changes: `ChangeHistoryRpcs`
 
