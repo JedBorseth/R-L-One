@@ -192,7 +192,11 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   Customers list. Each fact has its own column with its own heading: no "Status / making" cell
   with two badges, a job and a button stacked in it, and no name under a code when the name can be
   a column. A small note that belongs to the value goes beside it (`cellWithNote` in
-  `data-table/condensed.ts`). Give reference columns `priority: 3`; they are left out before
+  `data-table/condensed.ts`), and a second badge beside the first (`besideStatus`, same file). The
+  same goes for dashboard panels and the tables in dialogs: widen the dialog before stacking.
+  What may take more lines: text a list is read for (contact log notes, a question sent back, a
+  customer's price bands), a price grid with a column per quantity or supplier, touch screens, and
+  phones. Give reference columns `priority: 3`; they are left out before
   any text wraps. Long text (a name, a description, notes) is cut
   short with the whole of it in the tooltip: `<OneLine>` from `components/one-line.tsx`, or
   `<OneLine fill>` in a `fillColumn` for the column that takes the room the others leave. Row buttons sit side by side

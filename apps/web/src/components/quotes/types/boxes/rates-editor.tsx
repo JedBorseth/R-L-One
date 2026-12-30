@@ -117,6 +117,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
             <thead>
               <tr className="text-muted-foreground text-left text-xs">
                 <th className="bg-card sticky left-0 z-10 py-1 pr-2 font-medium">Machine</th>
+                <th className="px-1 py-1 font-medium">Worked out</th>
                 {MACHINE_FIELDS.map((f) => (
                   <th key={f.key} className="px-1 py-1 text-right font-medium">
                     {f.label}
@@ -134,12 +135,14 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
               {R.machines.map((m, i) => {
                 const c = boxMachineCost(m, ctx.settings);
                 return (
-                  <tr key={m.key} className="border-border/60 border-t align-top">
+                  <tr key={m.key} className="border-border/60 border-t">
                     <td className="bg-card sticky left-0 z-10 py-1.5 pr-2">
-                      <div className="font-medium">{m.label}</div>
-                      <div className="text-muted-foreground text-[11px]">
+                      <span className="font-medium whitespace-nowrap">{m.label}</span>
+                    </td>
+                    <td className="space-x-2 px-1 py-1.5 whitespace-nowrap">
+                      <span className="text-muted-foreground text-[11px]">
                         {m.basis === "sheet" ? "per sheet ÷ number up" : "per piece"}
-                      </div>
+                      </span>
                       <Placeholder on={defaultMachine(m)} />
                     </td>
                     {MACHINE_FIELDS.map((f) => (
@@ -165,7 +168,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                       <input
                         type="checkbox"
                         aria-label={`${m.label}: rate is a total $/h, no benefits`}
-                        className="accent-foreground mt-2 size-4"
+                        className="accent-foreground size-4 align-middle"
                         checked={m.noBen}
                         onChange={(e) => setMachine(i, { noBen: e.target.checked })}
                       />

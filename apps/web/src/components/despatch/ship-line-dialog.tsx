@@ -5,6 +5,7 @@ import { CheckIcon, TruckIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { Code } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -83,7 +84,7 @@ export function ShipProvider({ children }: { readonly children: ReactNode }) {
     <ShipContext.Provider value={setTarget}>
       {children}
       <Dialog open={target !== null} onOpenChange={(open) => !open && !busy && setTarget(null)}>
-        <DialogContent className="gap-0 p-0 sm:max-w-[640px]">
+        <DialogContent className="gap-0 p-0 sm:max-w-5xl">
           {target && (
             <ShipBody
               key={`${target.salesOrderLineId}-${target.callOffSeq ?? ""}`}
@@ -407,11 +408,12 @@ function PickLines({
           <legend className="sr-only">Lines on this BOL</legend>
           <table className={cn("w-full text-sm", condensedTable)}>
             <thead className="bg-muted/40 text-muted-foreground text-xs">
-              <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
+              <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
                 <th className="w-8">
                   <span className="sr-only">Ship</span>
                 </th>
                 <th className="text-left">Line</th>
+                <th className={cn(fillColumn, "text-left")}>Details</th>
                 <th className="text-left">Due</th>
                 <th className="text-right">Ready</th>
               </tr>
@@ -438,11 +440,16 @@ function PickLines({
                       />
                     </td>
                     <td>
-                      <label htmlFor={id} className="flex items-baseline gap-2">
+                      <label
+                        htmlFor={id}
+                        className="flex items-baseline gap-2 max-sm:flex-wrap sm:whitespace-nowrap"
+                      >
                         <Code>{r.orderRef}</Code>
                         <span className="font-mono text-xs">{r.partNo}</span>
                       </label>
-                      <p className="text-muted-foreground max-w-64 truncate text-xs">
+                    </td>
+                    <td className="text-muted-foreground">
+                      <OneLine fill className="max-sm:min-w-20">
                         {[
                           r.callOffLabel,
                           r.customerPo && `PO ${r.customerPo}`,
@@ -453,7 +460,7 @@ function PickLines({
                         ]
                           .filter(Boolean)
                           .join(" · ") || r.description}
-                      </p>
+                      </OneLine>
                     </td>
                     <td className="text-muted-foreground whitespace-nowrap">
                       {formatDate(r.dueOn)}

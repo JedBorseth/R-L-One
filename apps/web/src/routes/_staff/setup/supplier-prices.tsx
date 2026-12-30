@@ -381,15 +381,16 @@ function PastChanges() {
                 {
                   header: "Starts on",
                   cell: (c) => (
-                    <span>
+                    <span className="flex items-baseline gap-2">
                       {formatDate(c.effectiveDate)}
                       {c.appliedAt === null && c.problem === "" && (
                         <span className="text-muted-foreground"> (waiting)</span>
                       )}
                       {c.problem !== "" && (
-                        <span className="text-critical-ink block text-xs">
-                          Not made: {c.problem}
-                        </span>
+                        <OneLine
+                          className="text-critical-ink text-xs"
+                          text={`Not made: ${c.problem}`}
+                        />
                       )}
                     </span>
                   ),
@@ -397,9 +398,12 @@ function PastChanges() {
                 },
                 {
                   header: "Supplier",
-                  cell: (c) => <SupplierLink code={c.supplierCode}>{c.supplierName}</SupplierLink>,
+                  cell: (c) => (
+                    <OneLine text={c.supplierName}>
+                      <SupplierLink code={c.supplierCode}>{c.supplierName}</SupplierLink>
+                    </OneLine>
+                  ),
                   sort: (c) => c.supplierName,
-                  wrap: true,
                 },
                 {
                   header: "Code",

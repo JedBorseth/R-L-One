@@ -14,6 +14,7 @@ import {
 import type { ReactNode } from "react";
 import { Code, EmptyMessage, StatusBadge } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
+import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -29,7 +30,7 @@ import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/form
 import { cn } from "@/lib/utils";
 import { partMovementsAtom, partPalletsAtom } from "@/rpc/stock";
 import { categoryLabels, levelLabels, levelTones, movementLabels, type StockRow } from "./model";
-import { isRoll, RollQuantity, type RollSpec } from "./roll-figures";
+import { isRoll, RollQuantity, type RollSpec, RollTons } from "./roll-figures";
 import { offersWarehouseUse } from "./warehouse-use-dialog";
 
 /** What can be done to the part from its sheet; a missing action hides its button. */
@@ -274,12 +275,14 @@ function PalletTable({
 }) {
   // Pallet types are optional: the column is there once a pallet has one.
   const showTypes = pallets.some((p) => p.palletTypeCode !== null);
+  const showReferences = pallets.some((p) => p.reference);
   return (
     <div className="overflow-hidden rounded-lg border">
       <table className={cn("w-full text-sm", condensedTable)}>
         <thead className="bg-muted/40 text-muted-foreground text-xs">
           <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
             <th className="text-left">Pallet</th>
+            {showReferences && <th className="text-left">Reference</th>}
             <th className="text-left">Location</th>
             {showTypes && <th className="text-left">Type</th>}
             <th className="text-left">Job</th>
@@ -291,18 +294,16 @@ function PalletTable({
           {pallets.map((p) => (
             <tr key={p.id} className="border-t [&>td]:h-10 [&>td]:px-3">
               <td>
-                <div className="flex flex-col">
-                  <span className="flex items-center gap-1.5">
-                    <Code>#{p.id}</Code>
-                    {p.overrun && <StatusBadge tone="neutral">Overrun</StatusBadge>}
-                  </span>
-                  {p.reference && (
-                    <span className="text-muted-foreground max-w-40 truncate text-xs">
-                      {p.reference}
-                    </span>
-                  )}
-                </div>
+                <span className="flex items-center gap-1.5">
+                  <Code>#{p.id}</Code>
+                  {p.overrun && <StatusBadge tone="neutral">Overrun</StatusBadge>}
+                </span>
               </td>
+              {showReferences && (
+                <td className="text-muted-foreground">
+                  <OneLine className="max-w-32">{p.reference}</OneLine>
+                </td>
+              )}
               <td className="text-muted-foreground">{p.locationCode}</td>
               {showTypes && <td className="text-muted-foreground">{p.palletTypeCode}</td>}
               <td>
@@ -313,11 +314,7 @@ function PalletTable({
                 )}
               </td>
               <td className="text-right font-medium tabular">
-                {roll ? (
-                  <RollQuantity lbs={p.quantity} spec={roll} className="items-end" />
-                ) : (
-                  formatNumber(p.quantity)
-                )}
+                {roll ? <RollTons lbs={p.quantity} spec={roll} /> : formatNumber(p.quantity)}
               </td>
               {showCosts && (
                 <td className="text-muted-foreground text-right tabular">

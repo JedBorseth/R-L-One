@@ -25,6 +25,7 @@ import { type ReactNode, useContext, useMemo, useState } from "react";
 import { AiUncheckedBadge } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Panel, StatCard } from "@/components/app/page";
 import { RepLabel } from "@/components/customers/rep-label";
+import { besideStatus } from "@/components/data-table/condensed";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -113,13 +114,6 @@ const ALL: QuoteFilter = {};
 /* ------------------------------------------------------------------------------------------ */
 
 const columnHelper = createDataTableColumns<QuoteSummary>();
-
-/**
- * A second badge in the Status cell: in compact view it goes beside the first as coloured words,
- * without the pill and dot, so the row stays on one line and the column hardly widens.
- */
-const besideStatus =
-  "compact:[&>span]:h-auto compact:[&>span]:bg-transparent compact:[&>span]:px-0 compact:[&>span]:text-[11px] compact:[&>span>span]:hidden";
 
 const muted = <span className="text-muted-foreground/50">—</span>;
 

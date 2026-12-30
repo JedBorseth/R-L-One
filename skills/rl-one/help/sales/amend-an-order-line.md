@@ -43,8 +43,9 @@ an **open** line. Needs `orders.edit` (Sales / CSR, Manager, Admin), the price i
 
 ## A date later than promised
 
-Under the line's due date you see "Promised 03/02/27, now 03/09/27 · Board late" and **Customer not
-told**. Once you have told them, press **Mark told**; it records who and when. RL One doesn't email
+The order's lines then have two more columns: **Promised**, with the day first promised and why it
+moved ("03/02/27 Board late"), and **Customer told**, which says **Not told** until you press
+**Mark told** beside it. It records who and when: hold the pointer over the date to see who. RL One doesn't email
 the customer for you.
 
 ## Good to know

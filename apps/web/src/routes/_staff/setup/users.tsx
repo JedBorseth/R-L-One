@@ -20,7 +20,7 @@ import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { MoreRowsToCome } from "@/components/data-table/growing";
-import { OneLine } from "@/components/one-line";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StaffPreferencesDialog } from "@/components/setup/staff-preferences-dialog";
@@ -56,18 +56,18 @@ export const Route = createFileRoute("/_staff/setup/users")({ component: UsersPa
 
 const roleLabel = (role: Role) => ROLE_DEFINITIONS[role].label;
 
+/** The roles by name, as a list sorts them. */
+const rolesText = (roles: ReadonlyArray<Role>) => roles.map(roleLabel).join(", ");
+
 const RoleBadges = ({ roles }: { readonly roles: ReadonlyArray<Role> }) => (
-  <div className="flex flex-wrap gap-1">
+  <OneLine fill className="min-w-24" text={rolesText(roles)}>
     {roles.map((role) => (
-      <Badge key={role} variant="secondary" className="font-normal">
+      <Badge key={role} variant="secondary" className="mr-1 font-normal">
         {roleLabel(role)}
       </Badge>
     ))}
-  </div>
+  </OneLine>
 );
-
-/** The roles by name, as a list sorts them. */
-const rolesText = (roles: ReadonlyArray<Role>) => roles.map(roleLabel).join(", ");
 
 const ErrorNote = ({ message }: { readonly message: string | null }) =>
   message && (
@@ -172,6 +172,7 @@ function UsersTable({
     },
     {
       header: "Roles",
+      className: fillColumn,
       cell: (m) =>
         m.roles.length === 0 ? (
           <span className="text-muted-foreground">—</span>
@@ -390,6 +391,7 @@ function ExpectedStaffSection() {
     },
     {
       header: "Roles",
+      className: fillColumn,
       cell: (e) => <RoleBadges roles={e.roles} />,
       sort: (e) => rolesText(e.roles),
     },

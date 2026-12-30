@@ -56,7 +56,8 @@ right on the item or the request and click **Make sample** again.
 4. Click **Mark as sent**. The row says **Sent**.
 5. Click **Packing slip** on the row, then **Print**, and put it in the parcel.
 
-To put a mistake right, click **Correct sending**; **Not sent after all** there takes it back.
+To put a mistake right, pick **Correct sending** from the row's **⋯** menu; **Not sent after all**
+there takes it back.
 
 ## Record the customer's reply
 

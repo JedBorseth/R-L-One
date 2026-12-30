@@ -1,13 +1,20 @@
 import type { SpecSample } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { Link } from "@tanstack/react-router";
+import { MoreHorizontalIcon } from "lucide-react";
 import type { Column } from "@/components/data-table";
 import { JobLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { date } from "@/lib/format";
-import { PendingSampleActions } from "./sample-dialogs";
+import { RecordReplyButton } from "./sample-dialogs";
 import {
   MakeSampleButton,
   SampleMakingBadge,
@@ -147,8 +154,9 @@ const canBeSent = (s: SpecSample) =>
   s.sentOn === null && s.making !== "being_made" && s.status === "pending";
 
 /**
- * Making and sending it, then Change and Record reply under them: each only when the user may.
- * In two rows, since all of them side by side push the table past a 1280-pixel screen.
+ * What there is to do with it next, side by side: make it, send it, record the reply. The less
+ * used Change and Correct sending are in the menu after them, so the row keeps to one line on a
+ * laptop. Each shows only when the user may.
  */
 function SampleActions({
   sample,
@@ -158,54 +166,58 @@ function SampleActions({
   canMake,
 }: SampleActionsFor & { readonly sample: SpecSample }) {
   const name = `sample ${sample.sampleNo} of item ${itemNumber(sample.specNo, sample.versionNo)}`;
-  const group = "flex gap-1 empty:hidden";
+  const pending = sample.status === "pending";
+  const mayChange = pending && onEdit !== undefined;
+  const mayCorrect = sample.sentOn !== null && onSend !== undefined;
   return (
-    <div className="flex flex-col items-end gap-1">
-      <div className={group}>
-        {sample.making === "to_make" && canMake && <MakeSampleButton sample={sample} />}
-        {onSend && canBeSent(sample) && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className={smallButton}
-            onClick={() => onSend(sample)}
-            aria-label={`Mark ${name} as sent`}
+    <div className="flex items-center justify-end gap-1">
+      {sample.making === "to_make" && canMake && <MakeSampleButton sample={sample} />}
+      {onSend && canBeSent(sample) && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className={smallButton}
+          onClick={() => onSend(sample)}
+          aria-label={`Mark ${name} as sent`}
+        >
+          Mark sent
+        </Button>
+      )}
+      {sample.sentOn !== null && (
+        <Button asChild variant="outline" size="sm" className={smallButton}>
+          <Link
+            to="/samples/$id/packing-slip"
+            params={{ id: String(sample.id) }}
+            aria-label={`Packing slip for ${name}`}
           >
-            Mark sent
-          </Button>
-        )}
-        {sample.sentOn !== null && (
-          <>
-            <Button asChild variant="outline" size="sm" className={smallButton}>
-              <Link
-                to="/samples/$id/packing-slip"
-                params={{ id: String(sample.id) }}
-                aria-label={`Packing slip for ${name}`}
-              >
-                Packing slip
-              </Link>
+            Packing slip
+          </Link>
+        </Button>
+      )}
+      {pending && onReply && <RecordReplyButton sample={sample} onClick={onReply} />}
+      {(mayChange || mayCorrect) && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground size-7 compact:size-6"
+              aria-label={`More for ${name}`}
+            >
+              <MoreHorizontalIcon />
             </Button>
-            {onSend && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className={smallButton}
-                onClick={() => onSend(sample)}
-                aria-label={`Correct how ${name} was sent`}
-              >
-                Correct sending
-              </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {mayChange && (
+              <DropdownMenuItem onSelect={() => onEdit(sample)}>Change</DropdownMenuItem>
             )}
-          </>
-        )}
-      </div>
-      <div className={group}>
-        {sample.status === "pending" && (
-          <PendingSampleActions sample={sample} onEdit={onEdit} onReply={onReply} />
-        )}
-      </div>
+            {mayCorrect && (
+              <DropdownMenuItem onSelect={() => onSend(sample)}>Correct sending</DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 }

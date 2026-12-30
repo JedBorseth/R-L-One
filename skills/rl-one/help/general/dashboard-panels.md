@@ -67,8 +67,8 @@ beside it. It counts **orders**, not lines, each once.
 The share of purchase order lines suppliers delivered on or before their due date, this month and
 last month, then each supplier over both months, lowest share first: **Lines in**, **On time**,
 **Avg days late** (when late) and **Avg days to deliver** (from ordering to the last delivery).
-Click a supplier to open its page, which shows the same figures; click "… overdue" for the lines
-to chase. Needs `purchasing.view`.
+Click a supplier to open its page, which shows the same figures; click the number under **Overdue** (there when any supplier
+has some) for the lines to chase. Needs `purchasing.view`.
 
 How a line counts:
 

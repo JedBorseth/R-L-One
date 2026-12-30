@@ -160,9 +160,8 @@ function CodesPage() {
         }
       : {
           header: "Description",
-          cell: (c) => c.description || "—",
+          cell: (c) => <OneLine className="max-w-80">{c.description}</OneLine>,
           sort: (c) => c.description,
-          wrap: true,
         },
     {
       header: "Details",

@@ -21,7 +21,7 @@ stock is on a pallet. The BOL marks the line **Part**; a line shipped in full is
 
 ## Close a line short
 
-When the rest will never be made or shipped, tick **Close … short** under the **Ship** quantity
+When the rest will never be made or shipped, tick **Close … short** beside the **Ship** quantity
 before **Ship and invoice**. Example: ZZ1001 ordered 1,000 and 950 came off the machine: ship
 950 and tick **Close 50 short**. The line is finished, the BOL says **Complete**, and it leaves
 Ready to ship, Delivery requirements and Outstanding orders. The order still shows the 1,000

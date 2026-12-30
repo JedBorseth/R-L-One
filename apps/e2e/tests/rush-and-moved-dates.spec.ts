@@ -70,11 +70,21 @@ test("a date we move keeps the promise, says why, and records telling the custom
   await expect(notice).toContainText("Customer not told");
 
   // The order line says the same, and telling the customer is recorded once for both.
+  // Wide enough that no column is left out to fit.
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(`/orders/${orderNo}`);
-  const moved = page.getByTestId("date-move");
-  await expect(moved).toContainText("Customer not told");
-  await moved.getByRole("button", { name: "Mark told" }).click();
-  await expect(moved).toContainText(`Customer told ${shownDate(businessToday())}`, CATCH_UP);
+  const lines = page.getByRole("table").filter({
+    has: page.getByRole("columnheader", { name: "Customer told" }),
+  });
+  const line = lines.getByRole("row").nth(1);
+  await expect(line).toContainText(`${shownDate(promised)}Board late · ZZ mill down`);
+  await expect(line).toContainText("Not told");
+  // One record, one line: a second line of text would make the row taller than this.
+  expect((await line.boundingBox())?.height).toBeLessThan(40);
+  await line.getByRole("button", { name: "Mark told" }).click();
+  await expect(line.getByTitle(`Customer told ${shownDate(businessToday())}`)).toBeVisible(
+    CATCH_UP,
+  );
   await page.goto(`/production/${woNo}`);
   await expect(notice).toContainText("Customer told");
 });

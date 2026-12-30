@@ -25,6 +25,7 @@ import {
 } from "@rl-one/domain/quoting";
 import { TriangleAlertIcon, XIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext, useId, useMemo, useState } from "react";
+import { fillColumn, OneLine } from "@/components/one-line";
 import {
   Select,
   SelectContent,
@@ -864,10 +865,12 @@ function CompareTable({
               key={r.bookCode ?? r.supplier}
               className={cn("border-b last:border-b-0", r === best && "bg-success-soft/60")}
             >
-              <td className="px-3 py-2 align-top">
+              <td className="px-3 py-1.5 whitespace-nowrap">
                 <span className="font-semibold">{r.supplier}</span>
                 {r === best && <span className="text-muted-foreground text-xs"> cheapest</span>}
-                <div className="text-muted-foreground text-xs">
+              </td>
+              <td className={cn(fillColumn, "text-muted-foreground px-3 py-1.5 text-xs")}>
+                <OneLine fill className="min-w-16">
                   {r.ok
                     ? [
                         r.tier?.label,
@@ -877,24 +880,24 @@ function CompareTable({
                         .filter(Boolean)
                         .join(" · ")
                     : r.reason}
-                </div>
+                </OneLine>
               </td>
-              <td className="px-3 py-2 text-right align-top whitespace-nowrap tabular-nums">
+              <td className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">
                 {r.ok ? (
                   <>
                     {r.currency === "USD" && (
-                      <div className="text-muted-foreground hidden text-xs sm:block">
+                      <span className="text-muted-foreground mr-2 hidden text-xs sm:inline">
                         {boardMoney(r.perMSF, "USD")}
-                      </div>
+                      </span>
                     )}
-                    <div className="font-semibold">{boardMoney(r.perMSFCAD, "CAD")}</div>
-                    <div className="text-muted-foreground text-xs">/MSF CAD</div>
+                    <span className="font-semibold">{boardMoney(r.perMSFCAD, "CAD")}</span>
+                    <span className="text-muted-foreground text-xs"> /MSF CAD</span>
                   </>
                 ) : (
                   <span className="text-muted-foreground">—</span>
                 )}
               </td>
-              <td className="px-2 py-2 text-right align-top">
+              <td className="px-2 py-1.5 text-right">
                 {r.ok && r.bookCode && (
                   <button
                     type="button"

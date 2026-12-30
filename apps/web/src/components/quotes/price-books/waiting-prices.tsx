@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { DataTable } from "@/components/data-table";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
@@ -73,7 +74,11 @@ export function WaitingPrices({
           { header: "Starts", cell: (w) => formatDate(w.effectiveDate) },
           { header: "Grades", cell: (w) => w.body.grades.length, numeric: true },
           { header: "Currency", cell: (w) => w.currency, priority: 2 },
-          { header: "Reason", cell: (w) => w.reason, wrap: true },
+          {
+            header: "Reason",
+            cell: (w) => <OneLine fill>{w.reason}</OneLine>,
+            className: fillColumn,
+          },
           { header: "By", cell: (w) => w.createdBy ?? "—", priority: 2 },
           {
             header: "",

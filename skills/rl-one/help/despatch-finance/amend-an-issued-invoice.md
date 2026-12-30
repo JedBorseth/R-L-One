@@ -19,8 +19,7 @@ The invoice or credit note → **Amend**. Shown while it is **Issued**. Needs
 
 1. Open the invoice and click **Amend**.
 2. Change what's wrong: **Customer PO**, **Invoice date**, **Notes**, and on each line
-   **Quantity**, **Price**, **Per**, **Tax code**, **Cost** and **PO**, and the income account
-   under its description.
+   **Income account**, **Quantity**, **Price**, **Per**, **Tax code**, **Cost** and **PO**.
 3. Type the **Reason for the amendment**. It is required.
 4. Click **Save amendment**. RL One says "Invoice … amended" with the new total.
 5. Reprint it and send the customer the new copy: they already have the old one. It prints marked

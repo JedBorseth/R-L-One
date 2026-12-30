@@ -150,9 +150,12 @@ function NothingStarred() {
   );
 }
 
-/** Wide enough for a row on one line: star, what and whose, PO, quantity, due, progress. */
+/**
+ * On a wide screen a row is one line: star, customer, item, PO, quantity, due, progress. On a
+ * laptop the item goes under the customer, and on a phone everything is stacked.
+ */
 const COLUMNS =
-  "grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_5rem_8.5rem_minmax(13rem,1.2fr)] lg:items-center";
+  "grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_5rem_8.5rem_minmax(13rem,1.2fr)] lg:items-center 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_5rem_8.5rem_minmax(18rem,1.2fr)]";
 
 function Lines({ lines }: { readonly lines: ReadonlyArray<FollowedLine> }) {
   return (
@@ -163,7 +166,9 @@ function Lines({ lines }: { readonly lines: ReadonlyArray<FollowedLine> }) {
       >
         <span className="w-7 shrink-0 compact:w-6" />
         <span className={cn("grid flex-1 gap-x-4", COLUMNS)}>
-          <span>Customer and item</span>
+          <span className="2xl:hidden">Customer and item</span>
+          <span className="hidden 2xl:block">Customer</span>
+          <span className="hidden 2xl:block">Item</span>
           <span>Customer PO</span>
           <span className="text-right">Quantity</span>
           <span>Due</span>
@@ -184,14 +189,19 @@ function Lines({ lines }: { readonly lines: ReadonlyArray<FollowedLine> }) {
               className="focus-visible:ring-ring/50 min-w-0 flex-1 rounded-sm text-sm outline-none focus-visible:ring-[3px]"
             >
               <span className={cn("grid gap-x-4 gap-y-1", COLUMNS)}>
-                <span className="col-span-2 min-w-0 leading-tight lg:col-span-1">
-                  <span className="block truncate font-medium">{line.customerName}</span>
-                  <span className="text-muted-foreground flex items-baseline gap-1.5 text-xs">
+                <span className="col-span-2 min-w-0 leading-tight lg:col-span-1 2xl:contents">
+                  <span className="block truncate font-medium" title={line.customerName}>
+                    {line.customerName}
+                  </span>
+                  <span
+                    className="text-muted-foreground flex min-w-0 items-baseline gap-1.5 text-xs"
+                    title={`${line.partNo} ${line.description}`}
+                  >
                     <Code className="shrink-0">{line.partNo}</Code>
                     <span className="truncate">{line.description}</span>
                   </span>
                 </span>
-                <span className="flex min-w-0 items-baseline gap-1.5 leading-tight lg:block">
+                <span className="flex min-w-0 items-baseline gap-1.5 leading-tight lg:block 2xl:flex">
                   <span className="truncate lg:block">
                     {line.customerPo ? (
                       <>
@@ -304,8 +314,8 @@ function Progress({ line }: { readonly line: FollowedLine }) {
   const at = TRACKING_STEPS.indexOf(TRACKING_STEP_OF[line.stage]);
   const delivered = line.stage === "delivered";
   return (
-    <span className="col-span-2 min-w-0 leading-tight lg:col-span-1">
-      <span className="flex items-baseline justify-between gap-2 text-xs">
+    <span className="col-span-2 min-w-0 leading-tight lg:col-span-1 2xl:flex 2xl:items-center 2xl:gap-3">
+      <span className="flex min-w-0 flex-1 items-baseline justify-between gap-2 text-xs">
         <span
           className={cn(
             "truncate font-medium",
@@ -323,7 +333,7 @@ function Progress({ line }: { readonly line: FollowedLine }) {
           {at + 1} of {TRACKING_STEPS.length}
         </span>
       </span>
-      <span aria-hidden className="mt-1 flex gap-1">
+      <span aria-hidden className="mt-1 flex gap-1 2xl:mt-0 2xl:w-28 2xl:shrink-0">
         {TRACKING_STEPS.map((step, i) => {
           // The PO can come after the work has started: its step says so until it does.
           const missing = step === "po_received" && line.customerPo === "";

@@ -47,6 +47,7 @@ import {
   freightChoiceValid,
   freightPayload,
 } from "@/components/freight/despatch-freight";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -68,6 +69,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatMoneyIn, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -147,7 +149,7 @@ export function CreateDespatchDialog({
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[640px]">
+      <DialogContent className="gap-0 p-0 sm:max-w-5xl">
         {open && (
           <CreateDespatchBody
             rows={rows}
@@ -199,6 +201,8 @@ export function CreateDespatchBody({
   // position, so a line that leaves the live list keeps its place here and is only marked gone.
   const [picked] = useState(liveRows);
   const rows = picked.map((r) => liveRows.find((live) => live.id === r.id) ?? r);
+  const phone = useIsMobile();
+  const someDirect = rows.some((r) => r.line.dropShipPoNo !== null);
   // Not while saving: our own shipment takes the lines off the live list too.
   const gone = new Set(
     busy ? [] : rows.filter((r) => !liveRows.some((live) => live.id === r.id)).map((r) => r.id),
@@ -590,24 +594,31 @@ export function CreateDespatchBody({
             </p>
           </div>
         )}
-        <div className="overflow-hidden rounded-lg border">
-          {/* On a phone the quantities stay put and what is outstanding and in stock goes under
-              the line, so nothing is cut off. */}
+        <div className="overflow-x-auto rounded-lg border">
+          {/* One line a row. On a phone the quantities stay put and the rest goes under the line,
+              so nothing is cut off. */}
           <table className={cn("w-full text-sm max-sm:table-fixed", condensedTable)}>
             <thead className="bg-muted/40 text-muted-foreground text-xs">
-              <tr className="[&>th]:h-8 [&>th]:px-3 max-sm:[&>th]:px-2 [&>th]:font-medium">
+              <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-3 max-sm:[&>th]:px-2 [&>th]:font-medium">
                 <th className="text-left">Line</th>
+                {!phone && (
+                  <>
+                    <th className={cn(fillColumn, "text-left")}>Description</th>
+                    <th className="text-left">Customer PO</th>
+                  </>
+                )}
                 <th className="text-right max-sm:hidden">Outstanding</th>
                 <th className="text-right max-sm:hidden">In stock</th>
-                <th className="w-28 text-right">Ship</th>
-                <th className="w-20 text-right max-sm:w-16">Pallets</th>
+                {someDirect && <th className="text-left max-sm:hidden">Ships direct</th>}
+                <th className="text-right max-sm:w-28">Ship</th>
+                <th className="text-right max-sm:w-16">Pallets</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r, i) => {
                 if (gone.has(r.id)) return null;
                 const direct = r.line.dropShipPoNo !== null && (
-                  <Label className="mt-1 text-xs font-normal sm:justify-end">
+                  <Label className="text-xs font-normal max-sm:mt-1">
                     <Checkbox
                       checked={dropShips[i] ?? false}
                       onCheckedChange={(v) =>
@@ -618,31 +629,37 @@ export function CreateDespatchBody({
                     Direct (PO {r.line.dropShipPoNo})
                   </Label>
                 );
+                const description = r.callOffLabel
+                  ? `${r.callOffLabel} · ${r.description}`
+                  : r.description;
+                const customerPo = r.customerPo.trim() ? (
+                  `PO ${r.customerPo}`
+                ) : (
+                  <Input
+                    className="h-7 w-full min-w-40 text-xs"
+                    aria-label={`Customer PO for line ${r.orderRef}`}
+                    placeholder="No customer PO: add it"
+                    value={customerPos[r.id] ?? ""}
+                    onChange={(e) =>
+                      setCustomerPos((prev) => ({ ...prev, [r.id]: e.target.value }))
+                    }
+                  />
+                );
                 return (
                   <tr
                     key={r.id}
                     className="border-t align-top sm:align-middle [&>td]:px-3 max-sm:[&>td]:px-2 [&>td]:py-2"
                   >
                     <td>
-                      <div className="flex flex-wrap items-baseline gap-x-2">
+                      <div className="flex items-baseline gap-x-2 max-sm:flex-wrap sm:whitespace-nowrap">
                         <Code>{r.orderRef}</Code>
                         <span className="font-mono text-xs">{r.partNo}</span>
                       </div>
-                      <p className="text-muted-foreground max-w-56 truncate text-xs">
-                        {r.callOffLabel ? `${r.callOffLabel} · ${r.description}` : r.description}
-                      </p>
-                      {r.customerPo.trim() ? (
-                        <p className="text-muted-foreground text-xs">PO {r.customerPo}</p>
-                      ) : (
-                        <Input
-                          className="mt-1 h-7 w-full max-w-40 text-xs"
-                          aria-label={`Customer PO for line ${r.orderRef}`}
-                          placeholder="No customer PO: add it"
-                          value={customerPos[r.id] ?? ""}
-                          onChange={(e) =>
-                            setCustomerPos((prev) => ({ ...prev, [r.id]: e.target.value }))
-                          }
-                        />
+                      {phone && (
+                        <div className="text-muted-foreground space-y-1 text-xs">
+                          <p className="truncate">{description}</p>
+                          <div>{customerPo}</div>
+                        </div>
                       )}
                       <div className="text-muted-foreground mt-1 text-xs tabular sm:hidden">
                         {formatNumber(r.outstanding)} outstanding
@@ -652,17 +669,31 @@ export function CreateDespatchBody({
                         {direct}
                       </div>
                     </td>
-                    <td className="text-muted-foreground text-right tabular max-sm:hidden">
+                    {!phone && (
+                      <>
+                        <td className="text-muted-foreground">
+                          <OneLine fill>{description}</OneLine>
+                        </td>
+                        <td className="text-muted-foreground whitespace-nowrap">{customerPo}</td>
+                      </>
+                    )}
+                    <td className="text-muted-foreground text-right whitespace-nowrap tabular max-sm:hidden">
                       {formatNumber(r.outstanding)}
                       {r.line.maxQuantity > r.outstanding && (
-                        <p className="text-xs">up to {formatNumber(r.line.maxQuantity)}</p>
+                        <span className="ml-1.5 text-xs">
+                          up to {formatNumber(r.line.maxQuantity)}
+                        </span>
                       )}
                     </td>
                     <td className="text-muted-foreground text-right tabular max-sm:hidden">
                       {formatNumber(r.available)}
-                      {direct}
                     </td>
-                    <td className="text-right">
+                    {someDirect && (
+                      <td className="text-muted-foreground whitespace-nowrap max-sm:hidden">
+                        {direct}
+                      </td>
+                    )}
+                    <td className="text-right sm:whitespace-nowrap">
                       <form.Field name={`quantities[${i}]`}>
                         {(field) => {
                           const value = field.state.value;
@@ -678,7 +709,7 @@ export function CreateDespatchBody({
                               type="number"
                               inputMode="decimal"
                               aria-label={`Quantity to ship for line ${r.orderRef}`}
-                              className={cn("h-8 text-right tabular")}
+                              className="h-8 text-right tabular sm:inline-flex sm:w-24"
                               aria-invalid={invalid || undefined}
                               min={0}
                               step="any"
@@ -696,7 +727,7 @@ export function CreateDespatchBody({
                       <form.Subscribe selector={(state) => state.values.quantities[i]}>
                         {(quantity) =>
                           shipsShort(r, quantity) && (
-                            <Label className="mt-1 justify-end text-xs font-normal">
+                            <Label className="justify-end text-xs font-normal max-sm:mt-1 sm:ml-2 sm:inline-flex">
                               <Checkbox
                                 checked={closeShort[r.id] ?? false}
                                 onCheckedChange={(v) =>
@@ -717,7 +748,7 @@ export function CreateDespatchBody({
                             type="number"
                             inputMode="numeric"
                             aria-label={`Pallets for line ${r.orderRef}`}
-                            className="h-8 text-right tabular"
+                            className="h-8 text-right tabular sm:w-16"
                             min={0}
                             step={1}
                             placeholder="—"

@@ -115,18 +115,18 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
   },
 ];
 
-/** The OEE with a bar under it, so a weak machine stands out down the column. */
+/** The OEE with a bar beside it, so a weak machine stands out down the column. */
 function OeeCell({ value }: { readonly value: number | null }) {
   if (value === null) return <span className="text-muted-foreground">—</span>;
   return (
-    <span className="inline-flex min-w-16 flex-col items-end gap-1">
-      <span className="font-medium">{formatPercent(value)}</span>
-      <span aria-hidden="true" className="bg-muted h-1 w-full overflow-hidden rounded-full">
+    <span className="inline-flex items-center gap-2">
+      <span aria-hidden="true" className="bg-muted h-1 w-12 overflow-hidden rounded-full">
         <span
           className="bg-chart-1 block h-full rounded-full"
           style={{ width: `${Math.min(100, value * 100)}%` }}
         />
       </span>
+      <span className="font-medium">{formatPercent(value)}</span>
     </span>
   );
 }

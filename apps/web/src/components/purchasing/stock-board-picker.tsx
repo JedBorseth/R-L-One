@@ -162,6 +162,7 @@ function PickerLoaded({
         (!fitsOnly || u.up > 0) &&
         (!enoughOnly || (u.needed !== null && u.needed <= u.sheet.free))),
   );
+  const somePromised = shown.some((u) => u.sheet.promised > 0);
 
   return (
     <div className="grid gap-3">
@@ -198,6 +199,7 @@ function PickerLoaded({
                 <th className="px-2 py-1.5 font-medium">Sheet</th>
                 <th className="px-2 py-1.5 font-medium">Board</th>
                 <th className="px-2 py-1.5 text-right font-medium">Free</th>
+                {somePromised && <th className="px-2 py-1.5 text-right font-medium">Promised</th>}
                 <th className="px-2 py-1.5 text-right font-medium">Up</th>
                 <th className="px-2 py-1.5 text-right font-medium">% used</th>
                 <th className="px-2 py-1.5 text-right font-medium">Sheets</th>
@@ -247,9 +249,14 @@ function PickerLoaded({
                       <div className={cellWithNote}>
                         <span className="whitespace-nowrap">{s.grade}</span>
                         {u.differences.length > 0 && (
-                          <span className="text-warning-ink inline-flex items-start gap-1 text-xs">
-                            <TriangleAlertIcon className="mt-0.5 size-3 shrink-0" />
-                            <span>Not the item's board: {u.differences.join("; ")}</span>
+                          <span
+                            className="text-warning-ink inline-flex max-w-72 min-w-0 items-center gap-1 text-xs"
+                            title={`Not the item's board: ${u.differences.join("; ")}`}
+                          >
+                            <TriangleAlertIcon className="size-3 shrink-0" />
+                            <span className="truncate">
+                              Not the item's board: {u.differences.join("; ")}
+                            </span>
                           </span>
                         )}
                       </div>
@@ -261,12 +268,12 @@ function PickerLoaded({
                       )}
                     >
                       {qty(s.free)}
-                      {s.promised > 0 && (
-                        <span className="text-muted-foreground block text-xs font-normal">
-                          {qty(s.promised)} promised
-                        </span>
-                      )}
                     </td>
+                    {somePromised && (
+                      <td className="text-muted-foreground px-2 py-1.5 text-right tabular">
+                        {s.promised > 0 ? qty(s.promised) : "—"}
+                      </td>
+                    )}
                     <td className="px-2 py-1.5 text-right tabular">
                       {u.up > 0 ? `${u.up} up` : "Doesn't fit"}
                     </td>

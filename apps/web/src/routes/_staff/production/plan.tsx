@@ -7,6 +7,7 @@ import { ListHead } from "@/components/data-table/frozen";
 import { positive } from "@/components/despatch/bols-search";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import {
   currentMachineText,
   useCurrentMachineOptions,
@@ -86,11 +87,15 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
     className: "max-w-40 truncate",
   },
   { header: "Customer", value: (r) => r.customerName ?? "", className: "max-w-40 truncate" },
-  // A long item code breaks onto two lines rather than widen the plan.
   {
     header: "Item",
+    className: fillColumn,
     value: (r) => r.partNo,
-    className: "min-w-24 whitespace-normal [overflow-wrap:anywhere]",
+    cell: (r) => (
+      <OneLine fill className="min-w-24">
+        {r.partNo}
+      </OneLine>
+    ),
   },
   {
     header: "Customer ref",

@@ -5,6 +5,7 @@ import { type FormEvent, useState } from "react";
 import { StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { SupplierLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
 import { ErrorMessage, QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
@@ -87,9 +88,12 @@ export function OutsideProcessContracts() {
     },
     {
       header: "Supplier",
-      cell: (c) => <SupplierLink code={c.supplierCode}>{c.supplierName}</SupplierLink>,
+      cell: (c) => (
+        <OneLine text={c.supplierName}>
+          <SupplierLink code={c.supplierCode}>{c.supplierName}</SupplierLink>
+        </OneLine>
+      ),
       sort: (c) => c.supplierName,
-      wrap: true,
     },
     {
       header: "Code",

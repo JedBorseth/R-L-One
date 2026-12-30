@@ -7,6 +7,7 @@ import { useState } from "react";
 import { EmptyMessage, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, SpecLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { NumberInput } from "@/components/quotes/fields";
 import { StatusBadge } from "@/components/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -36,16 +37,23 @@ const columns: ReadonlyArray<Column<PriceImpactRow>> = [
   { header: "Status", cell: (r) => <StatusBadge status={r.status} />, sort: (r) => r.status },
   {
     header: "Customer",
-    cell: (r) =>
-      r.customerCode === null ? (
-        r.customerName || "—"
-      ) : (
-        <CustomerLink code={r.customerCode}>{r.customerName}</CustomerLink>
-      ),
+    cell: (r) => (
+      <OneLine text={r.customerName}>
+        {r.customerCode === null ? (
+          r.customerName
+        ) : (
+          <CustomerLink code={r.customerCode}>{r.customerName}</CustomerLink>
+        )}
+      </OneLine>
+    ),
     sort: (r) => r.customerName,
-    wrap: true,
   },
-  { header: "Description", cell: (r) => r.description, sort: (r) => r.description, priority: 3 },
+  {
+    header: "Description",
+    cell: (r) => <OneLine className="max-w-64">{r.description}</OneLine>,
+    sort: (r) => r.description,
+    priority: 3,
+  },
   {
     header: "Quantity",
     cell: (r) => formatInteger(r.quantity),

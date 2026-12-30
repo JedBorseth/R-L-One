@@ -602,38 +602,6 @@ function EditSampleFields({
   );
 }
 
-/**
- * What can be done with a pending sample in a samples table: change the request and record
- * the reply, each only when the user may.
- */
-export function PendingSampleActions({
-  sample,
-  onEdit,
-  onReply,
-}: {
-  readonly sample: SpecSample;
-  readonly onEdit: ((sample: SpecSample) => void) | undefined;
-  readonly onReply: ((sample: SpecSample) => void) | undefined;
-}) {
-  return (
-    <>
-      {onEdit && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-7 compact:h-6 compact:px-2 compact:text-xs"
-          onClick={() => onEdit(sample)}
-          aria-label={`Change sample ${sample.sampleNo} of item ${sample.specNo}`}
-        >
-          Change
-        </Button>
-      )}
-      {onReply && <RecordReplyButton sample={sample} onClick={onReply} />}
-    </>
-  );
-}
-
 // ---------------------------------------------------------------------------------------
 // Reply
 

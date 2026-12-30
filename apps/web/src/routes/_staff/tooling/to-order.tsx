@@ -170,7 +170,7 @@ function ToolingToOrderPage() {
           } satisfies Column<ToolingNeed>,
         ]
       : []),
-    { header: "Tooling", cell: (n) => whatOf(n), wrap: true, sort: whatOf },
+    { header: "Tooling", cell: (n) => <OneLine>{whatOf(n)}</OneLine>, sort: whatOf },
     { header: "Item", cell: (n) => <SpecLink specNo={n.specNo} />, sort: (n) => n.specNo },
     {
       header: "Description",
@@ -180,9 +180,8 @@ function ToolingToOrderPage() {
     },
     {
       header: "Customer",
-      cell: (n) => n.customerName || n.customerCode,
+      cell: (n) => <OneLine>{n.customerName || n.customerCode}</OneLine>,
       sort: (n) => n.customerName || n.customerCode,
-      wrap: true,
       priority: 2,
     },
     {
@@ -249,9 +248,8 @@ function ToolingToOrderPage() {
           } satisfies Column<ToolingNeed>,
           {
             header: "Why",
-            cell: (n) => n.dismissNote || "—",
+            cell: (n) => <OneLine>{n.dismissNote}</OneLine>,
             sort: (n) => n.dismissNote,
-            wrap: true,
           } satisfies Column<ToolingNeed>,
         ]
       : []),
@@ -806,9 +804,8 @@ function RepairsPanel() {
     },
     {
       header: "Needs repair",
-      cell: (n) => <span className="text-critical-ink">{n.repair.note || "—"}</span>,
+      cell: (n) => <OneLine className="text-critical-ink max-w-72">{n.repair.note}</OneLine>,
       sort: (n) => n.repair.note,
-      wrap: true,
     },
     {
       header: "Flagged",

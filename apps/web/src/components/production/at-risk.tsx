@@ -221,7 +221,7 @@ function MovedList({
         <TableHeader>
           <TableRow>
             <TableHead className="pl-0">Job</TableHead>
-            <TableHead className={fillColumn}>Customer</TableHead>
+            <TableHead className={fillColumn}>Customer and why</TableHead>
             <TableHead>Promised</TableHead>
             <TableHead>Now due</TableHead>
             <TableHead className="pr-0">Customer told</TableHead>
@@ -234,11 +234,15 @@ function MovedList({
                 <JobLink woNo={job.woNo} />
               </TableCell>
               <TableCell>
-                <OneLine fill className={customerWidth}>
-                  {job.customerName ?? "Stock job"}
-                </OneLine>
-                <OneLine fill className={cn(customerWidth, "text-muted-foreground text-xs")}>
-                  {moveReasonText(job.dateMove) || "Not said why"}
+                <OneLine
+                  fill
+                  className="max-w-80 min-w-16"
+                  text={`${job.customerName ?? "Stock job"} · ${moveReasonText(job.dateMove) || "Not said why"}`}
+                >
+                  {job.customerName ?? "Stock job"}{" "}
+                  <span className="text-muted-foreground text-xs">
+                    {moveReasonText(job.dateMove) || "Not said why"}
+                  </span>
                 </OneLine>
               </TableCell>
               <TableCell className="tabular">{formatDate(job.dateMove.promisedOn)}</TableCell>

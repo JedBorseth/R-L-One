@@ -101,7 +101,7 @@ import {
   useLineJobs,
   useOrderLineJobs,
 } from "@/components/orders/line-jobs";
-import { DateMoveNote } from "@/components/orders/new-date";
+import { CustomerTold, PromisedDate } from "@/components/orders/new-date";
 import { OrderActions, OrderPriceHoldNotice } from "@/components/orders/order-actions";
 import { OrderNextStep } from "@/components/orders/order-next-step";
 import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
@@ -851,18 +851,32 @@ const lineColumns = lineHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Due" />,
     cell: (info) => {
       const line = info.row.original;
-      return (
-        <>
-          {line.status === "open" && line.outstandingQty > 0 && !calledOff(line) ? (
-            <DateDue on={line.dueOn} late={isLineLate(line)} />
-          ) : (
-            <span className="tabular">{formatDate(info.getValue())}</span>
-          )}
-          <DateMoveNote move={line.dateMove} className="mt-0.5" />
-        </>
+      return line.status === "open" && line.outstandingQty > 0 && !calledOff(line) ? (
+        <DateDue on={line.dueOn} late={isLineLate(line)} />
+      ) : (
+        <span className="tabular">{formatDate(info.getValue())}</span>
       );
     },
     meta: { label: "Due" },
+  }),
+  // What a line due later than promised was promised for, why, and whether the customer knows.
+  lineHelper.accessor((line) => line.dateMove?.promisedOn ?? "", {
+    id: "promised",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Promised" />,
+    cell: (info) => {
+      const move = info.row.original.dateMove;
+      return move ? <PromisedDate move={move} /> : dash;
+    },
+    meta: { label: "Promised", priority: 1 },
+  }),
+  lineHelper.accessor((line) => line.dateMove?.customerToldOn ?? "", {
+    id: "customerTold",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer told" />,
+    cell: (info) => {
+      const move = info.row.original.dateMove;
+      return move ? <CustomerTold move={move} short /> : dash;
+    },
+    meta: { label: "Customer told" },
   }),
   lineHelper.accessor((line) => (calledOff(line) ? line.nextDueOn : ""), {
     id: "nextDueOn",
@@ -971,6 +985,8 @@ function LinesPanel({
       billedAheadQty: lines.some((l) => l.billedAheadQty > 0),
       shipTo: lines.some((l) => l.shipTo !== null),
       nextDueOn: lines.some(calledOff),
+      promised: lines.some((l) => l.dateMove),
+      customerTold: lines.some((l) => l.dateMove),
       plannedTrip: lines.some((l) => l.plannedTrip !== null),
     };
     // By `id`, which a column that can be left out names itself.
@@ -1502,16 +1518,15 @@ const purchaseColumns = (
   { header: "PO line", cell: (l) => l.lineNo, numeric: true, priority: 3 },
   {
     header: "Supplier",
-    cell: (l) => l.supplierName,
+    cell: (l) => <OneLine>{l.supplierName}</OneLine>,
     sort: (l) => l.supplierName,
-    wrap: true,
     priority: 2,
   },
   {
     header: "Description",
-    cell: (l) => l.description || l.partNo || dash,
+    cell: (l) => <OneLine fill>{l.description || l.partNo}</OneLine>,
     sort: (l) => l.description || l.partNo,
-    wrap: true,
+    className: fillColumn,
   },
   {
     header: "Quantity",
@@ -1699,9 +1714,8 @@ const shipmentColumns = (
     ? [
         {
           header: "Carrier",
-          cell: (d: DespatchSummary) => d.haulier || dash,
+          cell: (d: DespatchSummary) => <OneLine>{d.haulier}</OneLine>,
           sort: (d: DespatchSummary) => d.haulier,
-          wrap: true,
           priority: 3 as const,
         },
       ]

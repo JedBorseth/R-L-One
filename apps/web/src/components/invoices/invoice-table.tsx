@@ -10,6 +10,7 @@ import {
 import { MailIcon } from "lucide-react";
 import { useMemo } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
+import { besideStatus } from "@/components/data-table/condensed";
 import {
   DataTableColumnHeader,
   type DataTableInstance,
@@ -265,12 +266,22 @@ const columns = helper.columns([
   helper.accessor("status", {
     header: header("Status"),
     cell: (info) => (
-      <span className="inline-flex flex-wrap items-center gap-1.5">
+      <span className="inline-flex flex-wrap items-center gap-1.5 compact:flex-nowrap">
         <InvoiceStatusBadge status={info.getValue()} />
-        {isHeld(info.row.original) && <StatusBadge tone="warning">Price hold</StatusBadge>}
-        {info.row.original.poMissing && <StatusBadge tone="warning">No PO</StatusBadge>}
+        {isHeld(info.row.original) && (
+          <span className={besideStatus}>
+            <StatusBadge tone="warning">Price hold</StatusBadge>
+          </span>
+        )}
+        {info.row.original.poMissing && (
+          <span className={besideStatus}>
+            <StatusBadge tone="warning">No PO</StatusBadge>
+          </span>
+        )}
         {waitsForSignedBol(info.row.original) && (
-          <StatusBadge tone="warning">Needs signed BOL</StatusBadge>
+          <span className={besideStatus}>
+            <StatusBadge tone="warning">Needs signed BOL</StatusBadge>
+          </span>
         )}
       </span>
     ),

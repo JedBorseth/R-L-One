@@ -6,13 +6,14 @@ import { type Column, DataTable } from "@/components/data-table";
 import { StyleDialog } from "@/components/estimating/style-dialog";
 import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { StyleLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { money, text } from "@/lib/format";
+import { money } from "@/lib/format";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import { flutesAtom, stylesAtom } from "@/rpc/estimating";
 
@@ -40,13 +41,13 @@ function Flags({ style }: { style: Style }) {
   const flags = flagsOf(style);
   if (flags.length === 0) return <>—</>;
   return (
-    <span className="flex flex-wrap gap-1">
+    <OneLine className="max-w-72" text={flags.join(", ")}>
       {flags.map((f) => (
-        <Badge key={f} variant="outline" className="font-normal">
+        <Badge key={f} variant="outline" className="mr-1 font-normal">
           {f}
         </Badge>
       ))}
-    </span>
+    </OneLine>
   );
 }
 
@@ -63,9 +64,9 @@ const columns: ReadonlyArray<Column<Style>> = [
   },
   {
     header: "Description",
-    cell: (s) => text(s.description),
+    cell: (s) => <OneLine fill>{s.description}</OneLine>,
     sort: (s) => s.description,
-    wrap: true,
+    className: fillColumn,
   },
   {
     header: "Flags",

@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { ConfirmButton, useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { SupplierLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { formatSixteenths, parseSixteenths, sixteenthsText } from "@/components/specs/spec-format";
@@ -77,9 +78,12 @@ function SheetLimitsPage() {
   const columns: Array<Column<SupplierSheetLimit>> = [
     {
       header: "Supplier",
-      cell: (l) => <SupplierLink code={l.supplierCode}>{l.supplierName}</SupplierLink>,
+      cell: (l) => (
+        <OneLine text={l.supplierName}>
+          <SupplierLink code={l.supplierCode}>{l.supplierName}</SupplierLink>
+        </OneLine>
+      ),
       sort: (l) => l.supplierName,
-      wrap: true,
     },
     { header: "Code", cell: (l) => l.supplierCode, sort: (l) => l.supplierCode },
     {
