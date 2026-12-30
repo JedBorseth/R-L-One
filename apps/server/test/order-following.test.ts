@@ -565,16 +565,22 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
       const finish = (woNo: number) =>
         call(sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${woNo}`);
 
+      /** Their notices of a sample made: other test files' notices to all staff come here too. */
+      const samples = (person: Parameters<typeof bell>[1]) =>
+        bell(client, person).pipe(
+          Effect.map((notices) => notices.filter((n) => n.includes("Sample made on job"))),
+        );
+
       const mine = yield* request(name);
       yield* finish(mine);
       const notice = expect.stringContaining(`Sample made on job ${mine}`);
-      expect(yield* bell(client, asker)).toEqual([notice]);
-      expect(yield* bell(client, watcher)).toEqual([notice]);
+      expect(yield* samples(asker)).toEqual([notice]);
+      expect(yield* samples(watcher)).toEqual([notice]);
 
       // One a customer asked for names nobody here: only the item's watchers hear.
       yield* finish(yield* request("ZZ Somebody Else"));
-      expect(yield* bell(client, asker)).toHaveLength(1);
-      expect(yield* bell(client, watcher)).toHaveLength(2);
+      expect(yield* samples(asker)).toHaveLength(1);
+      expect(yield* samples(watcher)).toHaveLength(2);
     }),
   );
 

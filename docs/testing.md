@@ -31,6 +31,18 @@ A test earns its place by failing when somebody breaks the app. The suite was pu
 - `pnpm e2e` runs against a production build of the website ([ci.md](ci.md)), so waits sized for a
   cold dev server are not needed.
 
+## Server tests that don't flake
+
+Test files run at the same time on one database.
+
+- Compare a count over the whole database before and after a change with `inSnapshot`
+  (`support.ts`), which sees no other file's records come and go.
+- A search for a number also finds longer numbers that contain it (30510401 for 10401).
+- Price a quote's board by hand (`msfOverride`) before comparing its workings: a board no book
+  lists is explained by naming every price book on file.
+- A test that changes every row of a table takes them all before it holds anything else
+  (`holdItems` in `pallet-charge.suite.ts`), or it deadlocks with a file changing one.
+
 ## Good tests
 
 These have each caught a real mistake in the product: they failed in CI or in an agent's local

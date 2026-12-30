@@ -68,6 +68,7 @@ export function PdfView({
   back,
   actions,
   frameTitle,
+  instead,
   children,
 }: {
   readonly pdf: PdfState;
@@ -78,6 +79,11 @@ export function PdfView({
   readonly actions?: ReactNode;
   /** What the frame is, for screen readers ("Order acknowledgement PDF"). */
   readonly frameTitle: string;
+  /**
+   * Shown where the PDF would be, when there is none to make (nothing found, or it couldn't be
+   * loaded). The same view as with a PDF, so a form among the `children` keeps what is typed.
+   */
+  readonly instead?: ReactNode;
   readonly children?: ReactNode;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -90,25 +96,29 @@ export function PdfView({
       title={title}
       back={back}
       actions={
-        <>
-          {actions}
-          <DownloadPdf url={url} fileName={fileName} />
-          <PrintButton
-            disabled={url === null || shown !== url}
-            print={() => url !== null && printFrame(frame.current, url)}
-          />
-        </>
+        instead ? undefined : (
+          <>
+            {actions}
+            <DownloadPdf url={url} fileName={fileName} />
+            <PrintButton
+              disabled={url === null || shown !== url}
+              print={() => url !== null && printFrame(frame.current, url)}
+            />
+          </>
+        )
       }
     >
       {children}
-      <PdfFrame
-        pdf={pdf}
-        frame={frame}
-        title={frameTitle}
-        onLoad={() => {
-          if (url !== null) setShown(url);
-        }}
-      />
+      {instead ?? (
+        <PdfFrame
+          pdf={pdf}
+          frame={frame}
+          title={frameTitle}
+          onLoad={() => {
+            if (url !== null) setShown(url);
+          }}
+        />
+      )}
     </PrintShell>
   );
 }

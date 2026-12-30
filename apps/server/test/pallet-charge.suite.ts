@@ -113,13 +113,23 @@ const stock = (partId: number, quantities: ReadonlyArray<number>) =>
 const slotted: QuoteTypeId = "slotted";
 
 /**
- * Results less the price books that don't list the board: they name every book on the database,
- * and other test files add and rename theirs meanwhile.
+ * Holds the quoting settings and every item's versions until the caller's transaction ends, for
+ * a test that changes all items at once: a row of another test file's it had to wait for, while
+ * that file waited for one of these, would be a deadlock. It holds nothing while it waits, so
+ * take it before anything else in the transaction, and make records before the transaction.
  */
-const besidesBooks = (results: unknown): unknown =>
-  JSON.parse(
-    JSON.stringify(results).replaceAll(/ ZZ (?:test )?book[^.]* doesn’t list [^.]*\./g, ""),
+const holdItems = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* Effect.gen(function* () {
+    yield* sql`SELECT id FROM quoting_settings WHERE id = 1 FOR UPDATE NOWAIT`;
+    yield* sql`LOCK TABLE spec_versions IN EXCLUSIVE MODE NOWAIT`;
+  }).pipe(
+    sql.withTransaction,
+    // Postgres does the waiting: the tests' own clock stands still.
+    Effect.tapError(() => sql`SELECT pg_sleep(0.01)`),
+    Effect.retry({ times: 1000 }),
   );
+});
 
 export const palletChargeSuite = () =>
   layer(TestLive)("the pallet charge", (it) => {
@@ -141,9 +151,15 @@ export const palletChargeSuite = () =>
         });
 
         yield* settings([{ ...STANDARD, size: "40 × 48" }, OVERSIZE]);
-        const quote = yield* quotes.createQuote({ quoteType: slotted, customerCode });
-        expect(quote.copy.palletPrice).toBe(11);
-        expect(quote.copy.palletSize).toBe("40 × 48");
+        const created = yield* quotes.createQuote({ quoteType: slotted, customerCode });
+        expect(created.copy.palletPrice).toBe(11);
+        expect(created.copy.palletSize).toBe("40 × 48");
+        // Its board is priced by hand: left to the price books, the workings name every book on
+        // file, and other test files add some while this runs.
+        const quote = yield* quotes.saveQuote({
+          quoteNo: created.quoteNo,
+          inputs: { ...(created.inputs as object), msfOverride: 100 },
+        });
         // Every quote type takes it: it sits on the quote, not in the engine.
         const partition = yield* quotes.createQuote({ quoteType: "partition", customerCode });
         expect([partition.copy.palletPrice, partition.copy.palletSize]).toEqual([11, "40 × 48"]);
@@ -158,7 +174,7 @@ export const palletChargeSuite = () =>
         expect(typed.copy.palletSize).toBe("48 × 48");
         // Never in the price: the breaks are what they were.
         expect(typed.breaks).toEqual(quote.breaks);
-        expect(besidesBooks(typed.results)).toEqual(besidesBooks(quote.results));
+        expect(typed.results).toEqual(quote.results);
 
         // A quote from before the charge: reopened, saved, sent and requoted, it gains none.
         const old = yield* quotes.saveQuote({ quoteNo: before.quoteNo, title: "ZZ old" });
@@ -207,87 +223,96 @@ export const palletChargeSuite = () =>
       }).pipe(rolledBack),
     );
 
-    it.effect("applies the default pallet price to existing items (Trello card 123)", () =>
-      Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        const { quotes } = yield* clients;
-        const customerCode = yield* customer;
-        yield* settings([STANDARD, OVERSIZE]);
+    it.effect(
+      "applies the default pallet price to existing items (Trello card 123)",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const customerCode = yield* customer;
 
-        // None, with a dead older version; free; another price, with a newer version with none;
-        // and an archived item with none.
-        const none = yield* item(customerCode, null);
-        const free = yield* item(customerCode, 0);
-        const other = yield* item(customerCode, 30);
-        const archived = yield* item(customerCode, null);
-        yield* sql`UPDATE specs SET archived = true WHERE id = ${archived.specId}`;
-        const version = (specId: number, versionNo: number, status: string) =>
-          sql<{ id: number }>`
+          // None, with a dead older version; free; another price, with a newer version with none;
+          // and an archived item with none.
+          const none = yield* item(customerCode, null);
+          const free = yield* item(customerCode, 0);
+          const other = yield* item(customerCode, 30);
+          const archived = yield* item(customerCode, null);
+          yield* sql`UPDATE specs SET archived = true WHERE id = ${archived.specId}`;
+          const version = (specId: number, versionNo: number, status: string) =>
+            sql<{ id: number }>`
             INSERT INTO spec_versions (spec_id, version_no, status, description)
             VALUES (${specId}, ${versionNo}, ${status}, 'ZZ version')
             RETURNING id
           `.pipe(Effect.map((rows) => rows[0]!.id));
-        const dead = yield* version(none.specId, 2, "dead");
-        const newer = yield* version(other.specId, 2, "pending");
-        const priceOf = (versionId: number) =>
-          sql<{ price: number | null }>`
+          const dead = yield* version(none.specId, 2, "dead");
+          const newer = yield* version(other.specId, 2, "pending");
+
+          yield* Effect.gen(function* () {
+            yield* holdItems;
+            const { quotes } = yield* clients;
+            yield* settings([STANDARD, OVERSIZE]);
+            const priceOf = (versionId: number) =>
+              sql<{ price: number | null }>`
             SELECT pallet_price::float8 AS price FROM spec_versions WHERE id = ${versionId}
           `.pipe(Effect.map((rows) => rows[0]!.price));
 
-        // Other test files make items meanwhile: the counts include at least these.
-        const counts = yield* quotes.countItemPalletCharges();
-        expect([counts.price, counts.size]).toEqual([11, ""]);
-        expect(counts.noCharge).toBeGreaterThanOrEqual(2);
-        expect(counts.other).toBeGreaterThanOrEqual(1);
+            // Other test files make items meanwhile: the counts include at least these.
+            const counts = yield* quotes.countItemPalletCharges();
+            expect([counts.price, counts.size]).toEqual([11, ""]);
+            expect(counts.noCharge).toBeGreaterThanOrEqual(2);
+            expect(counts.other).toBeGreaterThanOrEqual(1);
 
-        // A price that is not the default's is refused, changing nothing.
-        const stale = yield* Effect.flip(
-          quotes.applyItemPalletCharge({ scope: "no_charge", price: 12 }),
-        );
-        expect(stale._tag).toBe("InvalidState");
-        expect(yield* priceOf(none.specVersionId)).toBeNull();
+            // A price that is not the default's is refused, changing nothing.
+            const stale = yield* Effect.flip(
+              quotes.applyItemPalletCharge({ scope: "no_charge", price: 12 }),
+            );
+            expect(stale._tag).toBe("InvalidState");
+            expect(yield* priceOf(none.specVersionId)).toBeNull();
 
-        // Only items with no pallet charge: free and other prices stay.
-        const some = yield* quotes.applyItemPalletCharge({ scope: "no_charge", price: 11 });
-        expect(some.price).toBe(11);
-        expect(some.items).toBeGreaterThanOrEqual(2);
-        expect(some.versions).toBeGreaterThanOrEqual(2);
-        expect(yield* priceOf(none.specVersionId)).toBe(11);
-        expect(yield* priceOf(newer)).toBe(11);
-        expect(yield* priceOf(free.specVersionId)).toBe(0);
-        expect(yield* priceOf(other.specVersionId)).toBe(30);
-        expect(yield* priceOf(dead)).toBeNull();
-        expect(yield* priceOf(archived.specVersionId)).toBeNull();
-        // The item's History records it.
-        const [history] = yield* sql<{ changes: unknown }>`
+            // Only items with no pallet charge: free and other prices stay.
+            const some = yield* quotes.applyItemPalletCharge({ scope: "no_charge", price: 11 });
+            expect(some.price).toBe(11);
+            expect(some.items).toBeGreaterThanOrEqual(2);
+            expect(some.versions).toBeGreaterThanOrEqual(2);
+            expect(yield* priceOf(none.specVersionId)).toBe(11);
+            expect(yield* priceOf(newer)).toBe(11);
+            expect(yield* priceOf(free.specVersionId)).toBe(0);
+            expect(yield* priceOf(other.specVersionId)).toBe(30);
+            expect(yield* priceOf(dead)).toBeNull();
+            expect(yield* priceOf(archived.specVersionId)).toBeNull();
+            // The item's History records it.
+            const [history] = yield* sql<{ changes: unknown }>`
           SELECT changes FROM change_history
           WHERE table_name = 'spec_versions' AND record_id = ${String(none.specVersionId)}
             AND action = 'update'
           ORDER BY id DESC LIMIT 1
         `;
-        expect(history?.changes).toMatchObject({ pallet_price: [null, 11] });
+            expect(history?.changes).toMatchObject({ pallet_price: [null, 11] });
 
-        // All items: free and other prices take it too.
-        yield* quotes.applyItemPalletCharge({ scope: "all", price: 11 });
-        expect(yield* priceOf(free.specVersionId)).toBe(11);
-        expect(yield* priceOf(other.specVersionId)).toBe(11);
-        expect(yield* priceOf(dead)).toBeNull();
-        expect(yield* priceOf(archived.specVersionId)).toBeNull();
-        const after = yield* quotes.countItemPalletCharges();
-        expect(after.standard).toBeGreaterThanOrEqual(3);
+            // All items: free and other prices take it too.
+            yield* quotes.applyItemPalletCharge({ scope: "all", price: 11 });
+            expect(yield* priceOf(free.specVersionId)).toBe(11);
+            expect(yield* priceOf(other.specVersionId)).toBe(11);
+            expect(yield* priceOf(dead)).toBeNull();
+            expect(yield* priceOf(archived.specVersionId)).toBeNull();
+            const after = yield* quotes.countItemPalletCharges();
+            expect(after.standard).toBeGreaterThanOrEqual(3);
 
-        // A default with no price has nothing to apply.
-        yield* settings([{ ...STANDARD, price: null }]);
-        const unpriced = yield* Effect.flip(
-          quotes.applyItemPalletCharge({ scope: "all", price: 11 }),
-        );
-        expect(unpriced._tag).toBe("InvalidState");
-        // Changing items is for managers and admins.
-        const refused = yield* Effect.flip(
-          quotes.applyItemPalletCharge({ scope: "all", price: 11 }).pipe(asRoles(["estimating"])),
-        );
-        expect(refused._tag).toBe("Forbidden");
-      }).pipe(rolledBack),
+            // A default with no price has nothing to apply.
+            yield* settings([{ ...STANDARD, price: null }]);
+            const unpriced = yield* Effect.flip(
+              quotes.applyItemPalletCharge({ scope: "all", price: 11 }),
+            );
+            expect(unpriced._tag).toBe("InvalidState");
+            // Changing items is for managers and admins.
+            const refused = yield* Effect.flip(
+              quotes
+                .applyItemPalletCharge({ scope: "all", price: 11 })
+                .pipe(asRoles(["estimating"])),
+            );
+            expect(refused._tag).toBe("Forbidden");
+          }).pipe(rolledBack);
+        }),
+      30_000,
     );
 
     it.effect(

@@ -397,7 +397,8 @@ test("navigates immediately to skeletons without waiting on auth or RPCs", async
   await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
   expect(serverFnRequests).toEqual([]);
   // The gate really held the page's query (else the skeleton above was a race).
-  expect(heldRpc).toBeGreaterThan(0);
+  // It is sent just after the skeleton is drawn, so it may take a moment to get here.
+  await expect.poll(() => heldRpc).toBeGreaterThan(0);
 
   // Release /rpc and confirm the data resolves cleanly.
   releaseRpc?.();

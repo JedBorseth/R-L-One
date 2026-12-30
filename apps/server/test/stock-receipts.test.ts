@@ -6,7 +6,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { IMPORT_USER } from "../src/orderline-import/Run.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, inSnapshot, testLayer, zz } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 
@@ -62,8 +62,11 @@ layer(testLayer(ProductionHandlers))("production list, stock jobs and stock rece
 
       const byCustomer = yield* client.listWorksOrders({ search: customerCode.toLowerCase() });
       expect(byCustomer.map((w) => w.woNo)).toEqual([first.job.woNo, second.woNo]);
+      // Another test file's job number can hold this one's digits (30510401 for 10401).
       const byJob = yield* client.listWorksOrders({ search: String(second.woNo) });
-      expect(byJob.map((w) => w.woNo)).toEqual([second.woNo]);
+      expect(byJob.map((w) => w.woNo)).toContain(second.woNo);
+      expect(byJob.map((w) => w.woNo)).not.toContain(first.job.woNo);
+      expect(byJob.every((w) => String(w.woNo).includes(String(second.woNo)))).toBe(true);
       // A wildcard in the search is taken literally.
       expect(yield* client.listWorksOrders({ search: `${customerCode}%` })).toEqual([]);
 
@@ -97,18 +100,25 @@ layer(testLayer(ProductionHandlers))("production list, stock jobs and stock rece
         client
           .listWorksOrders({ search: customerCode, toBookToStock: true })
           .pipe(Effect.map((rows) => rows.map((w) => w.woNo)));
-      const before = yield* client.worksOrderCounts({ asOf: day("2034-04-28") });
       expect(yield* toBook()).toEqual([]);
+      yield* Effect.gen(function* () {
+        const inside = yield* RpcTest.makeClient(ProductionRpcs);
+        const before = yield* inside.worksOrderCounts({ asOf: day("2034-04-28") });
+        yield* inside.bookProduction({
+          operationId: job.operations[0]!.id,
+          goodQty: 600,
+          operatorCode: "ZZOP1",
+          completeOperation: false,
+        });
+        const counted = yield* inside.worksOrderCounts({ asOf: day("2034-04-28") });
+        expect(counted.toBookToStock).toBe(before.toBookToStock + 1);
+        expect(counted.dueThisWeek).toBe(before.dueThisWeek);
+      }).pipe(inSnapshot);
 
       yield* book(600);
       expect(yield* toBook()).toEqual([job.woNo]);
       const [listed] = yield* client.listWorksOrders({ search: customerCode });
       expect(listed).toMatchObject({ madeQty: 600, bookedToStockQty: 0 });
-      const counted = yield* client.worksOrderCounts({ asOf: day("2034-04-28") });
-      // Other test files add jobs to the same database in parallel, so the count can only be
-      // checked to have gone up; the filtered list above is the exact check.
-      expect(counted.toBookToStock).toBeGreaterThanOrEqual(before.toBookToStock + 1);
-      expect(counted.dueThisWeek).toBe(before.dueThisWeek);
 
       yield* client.bookToStock({ woNo: job.woNo, quantity: 600 });
       expect(yield* toBook()).toEqual([]);
@@ -127,29 +137,31 @@ layer(testLayer(ProductionHandlers))("production list, stock jobs and stock rece
     }),
   );
 
-  it.effect("lists only the jobs that can still be booked to stock", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const { client, customerCode, partId } = yield* stockJob();
-      const orderNo = yield* (yield* Sequences).next("sales_order");
-      yield* sql`INSERT INTO sales_orders (order_no, customer_code)
+  it.effect(
+    "lists only the jobs that can still be booked to stock",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const { client, customerCode, partId } = yield* stockJob();
+        const orderNo = yield* (yield* Sequences).next("sales_order");
+        yield* sql`INSERT INTO sales_orders (order_no, customer_code)
                  VALUES (${orderNo}, ${customerCode})`;
-      let lineNo = 0;
-      /** A job for 1000 of its own order line, or for stock, with goods made and booked in. */
-      const jobWith = (options: {
-        line?: "open" | "complete" | "cancelled";
-        status?: "in_progress" | "complete" | "cancelled";
-        made?: number;
-        inStock?: number;
-      }) =>
-        Effect.gen(function* () {
-          const { woNo } = yield* client.createStockWorksOrder({
-            partId,
-            quantity: 1000,
-            dueOn: day("2034-07-01"),
-          });
-          if (options.line !== undefined) {
-            yield* sql`
+        let lineNo = 0;
+        /** A job for 1000 of its own order line, or for stock, with goods made and booked in. */
+        const jobWith = (options: {
+          line?: "open" | "complete" | "cancelled";
+          status?: "in_progress" | "complete" | "cancelled";
+          made?: number;
+          inStock?: number;
+        }) =>
+          Effect.gen(function* () {
+            const { woNo } = yield* client.createStockWorksOrder({
+              partId,
+              quantity: 1000,
+              dueOn: day("2034-07-01"),
+            });
+            if (options.line !== undefined) {
+              yield* sql`
               WITH line AS (
                 INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity,
                                                price, price_unit_code, cost_price, due_on, status)
@@ -158,40 +170,40 @@ layer(testLayer(ProductionHandlers))("production list, stock jobs and stock rece
                 RETURNING id)
               UPDATE works_orders SET sales_order_line_id = line.id FROM line
               WHERE wo_no = ${woNo}`;
-          }
-          yield* sql`UPDATE works_orders SET status = ${options.status ?? "in_progress"}
+            }
+            yield* sql`UPDATE works_orders SET status = ${options.status ?? "in_progress"}
                      WHERE wo_no = ${woNo}`;
-          yield* sql`UPDATE job_operations SET booked_qty = ${options.made ?? 0}
+            yield* sql`UPDATE job_operations SET booked_qty = ${options.made ?? 0}
                      WHERE wo_no = ${woNo}`;
-          if (options.inStock !== undefined) {
-            yield* sql`INSERT INTO job_receipts (wo_no, quantity)
+            if (options.inStock !== undefined) {
+              yield* sql`INSERT INTO job_receipts (wo_no, quantity)
                        VALUES (${woNo}, ${options.inStock})`;
-          }
-          return woNo;
-        });
+            }
+            return woNo;
+          });
 
-      const waiting = [
-        yield* jobWith({ made: 600 }),
-        yield* jobWith({ made: 600, inStock: 200 }),
-        yield* jobWith({ status: "complete" }),
-        yield* jobWith({ line: "open", made: 600 }),
-        yield* jobWith({ line: "open", made: 600, inStock: 200 }),
-        yield* jobWith({ line: "open", status: "complete" }),
-      ];
-      yield* jobWith({});
-      yield* jobWith({ made: 600, inStock: 600 });
-      yield* jobWith({ status: "cancelled", made: 600 });
-      yield* jobWith({ line: "open" });
-      yield* jobWith({ line: "open", made: 600, inStock: 600 });
-      yield* jobWith({ line: "open", status: "cancelled", made: 600 });
-      yield* jobWith({ line: "cancelled", made: 600 });
-      const closed = yield* jobWith({ line: "complete", status: "complete" });
-      const kit = yield* jobWith({ line: "open", made: 600 });
-      yield* sql`INSERT INTO kit_job_components (kit_wo_no, seq, part_id, qty_per_kit)
+        const waiting = [
+          yield* jobWith({ made: 600 }),
+          yield* jobWith({ made: 600, inStock: 200 }),
+          yield* jobWith({ status: "complete" }),
+          yield* jobWith({ line: "open", made: 600 }),
+          yield* jobWith({ line: "open", made: 600, inStock: 200 }),
+          yield* jobWith({ line: "open", status: "complete" }),
+        ];
+        yield* jobWith({});
+        yield* jobWith({ made: 600, inStock: 600 });
+        yield* jobWith({ status: "cancelled", made: 600 });
+        yield* jobWith({ line: "open" });
+        yield* jobWith({ line: "open", made: 600, inStock: 600 });
+        yield* jobWith({ line: "open", status: "cancelled", made: 600 });
+        yield* jobWith({ line: "cancelled", made: 600 });
+        const closed = yield* jobWith({ line: "complete", status: "complete" });
+        const kit = yield* jobWith({ line: "open", made: 600 });
+        yield* sql`INSERT INTO kit_job_components (kit_wo_no, seq, part_id, qty_per_kit)
                  VALUES (${kit}, 1, ${partId}, 1)`;
-      const boughtIn = yield* jobWith({ line: "open", status: "complete" });
-      const supplierCode = yield* fixtures.supplier();
-      yield* sql`
+        const boughtIn = yield* jobWith({ line: "open", status: "complete" });
+        const supplierCode = yield* fixtures.supplier();
+        yield* sql`
         WITH po AS (
           INSERT INTO purchase_orders (po_no, type, category, supplier_code)
           VALUES (next_number('purchase'), 'back_to_back', 'bought_in', ${supplierCode})
@@ -199,32 +211,34 @@ layer(testLayer(ProductionHandlers))("production list, stock jobs and stock rece
         INSERT INTO purchase_order_lines (po_no, line_no, part_id, quantity, works_order_no)
         SELECT po_no, 1, ${partId}, 1000, ${boughtIn} FROM po`;
 
-      const broughtOver = yield* jobWith({ line: "open", made: 600 });
-      yield* sql`INSERT INTO auth_user (id, name, email, email_verified)
+        const broughtOver = yield* jobWith({ line: "open", made: 600 });
+        yield* sql`INSERT INTO auth_user (id, name, email, email_verified)
                  VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, false)
                  ON CONFLICT (id) DO NOTHING`;
-      yield* sql`UPDATE works_orders SET created_by = ${IMPORT_USER.id}
+        yield* sql`UPDATE works_orders SET created_by = ${IMPORT_USER.id}
                  WHERE wo_no = ${broughtOver}`;
 
-      const toBook = client
-        .listWorksOrders({ search: customerCode, toBookToStock: true })
-        .pipe(Effect.map((rows) => rows.map((w) => w.woNo)));
-      expect(yield* toBook).toEqual(waiting);
-      const paged = yield* client.pageWorksOrders({
-        search: customerCode,
-        toBookToStock: true,
-        status: "complete",
-      });
-      expect(paged.rows.map((w) => w.woNo)).toEqual([waiting[2], waiting[5]]);
-      // Other test files add jobs in parallel, so the count is at least these.
-      const { toBookToStock } = yield* client.worksOrderCounts({ asOf: day("2034-07-01") });
-      expect(toBookToStock).toBeGreaterThanOrEqual(waiting.length);
+        const toBook = client
+          .listWorksOrders({ search: customerCode, toBookToStock: true })
+          .pipe(Effect.map((rows) => rows.map((w) => w.woNo)));
+        expect(yield* toBook).toEqual(waiting);
+        const paged = yield* client.pageWorksOrders({
+          search: customerCode,
+          toBookToStock: true,
+          status: "complete",
+        });
+        expect(paged.rows.map((w) => w.woNo)).toEqual([waiting[2], waiting[5]]);
+        // Other test files add jobs in parallel, so the count is at least these.
+        const { toBookToStock } = yield* client.worksOrderCounts({ asOf: day("2034-07-01") });
+        expect(toBookToStock).toBeGreaterThanOrEqual(waiting.length);
 
-      // A line opened again brings its job back.
-      yield* sql`UPDATE sales_order_lines l SET status = 'open' FROM works_orders w
+        // A line opened again brings its job back.
+        yield* sql`UPDATE sales_order_lines l SET status = 'open' FROM works_orders w
                  WHERE w.wo_no = ${closed} AND l.id = w.sales_order_line_id`;
-      expect(yield* toBook).toEqual([...waiting, closed]);
-    }),
+        expect(yield* toBook).toEqual([...waiting, closed]);
+      }),
+    // Sixteen jobs one after another take most of the usual 5 seconds on a busy machine.
+    20_000,
   );
 
   it.effect("keeps the reason stock went in beyond what was made", () =>

@@ -6,7 +6,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { PdfView, usePdf } from "@/components/pdf/document-view";
-import { PrintNotice, PrintShell } from "@/components/print/print-page";
+import { PrintNotice } from "@/components/print/print-page";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
@@ -114,8 +114,10 @@ export function InvoicesPrint({
   onSignedBolChange,
   title: titleOverride,
   before,
+  instead,
 }: {
-  readonly invoiceNos: ReadonlyArray<number>;
+  /** Null while they are still being looked up. */
+  readonly invoiceNos: ReadonlyArray<number> | null;
   readonly copy?: boolean;
   readonly onCopyChange?: (copy: boolean) => void;
   /** One invoice only: its shipment's signed BOL after it, when it has one. */
@@ -124,10 +126,12 @@ export function InvoicesPrint({
   readonly title?: string;
   /** Shown above the documents on screen (the range form). */
   readonly before?: ReactNode;
+  /** Why there is nothing to print, in place of the documents. */
+  readonly instead?: ReactNode;
 }) {
   const companyResult = useAtomValue(companySettingsAtom);
-  const single = invoiceNos.length === 1 ? (invoiceNos[0] ?? null) : null;
-  const key = invoiceNos.join(",");
+  const single = invoiceNos?.length === 1 ? (invoiceNos[0] ?? null) : null;
+  const key = invoiceNos?.join(",") ?? "";
   const atom = useMemo(() => {
     const list = key === "" ? [] : key.split(",").map(Number);
     return Atom.readable((get) => list.map((n) => ({ no: n, result: get(invoiceAtom(n)) })));
@@ -173,38 +177,30 @@ export function InvoicesPrint({
     titleOverride ??
     (single !== null
       ? `${loaded[0] ? documentTitle(loaded[0].type) : "Invoice"} ${single}`
-      : `${invoiceNos.length} invoices and credit notes`);
+      : `${invoiceNos?.length ?? 0} invoices and credit notes`);
 
-  if (invoiceNos.length === 0) {
-    return (
-      <PrintShell title={titleOverride ?? "Invoices"} back={back}>
-        {before}
-        <PrintNotice title="Nothing to print" reasons={["No invoice numbers were given."]} />
-      </PrintShell>
-    );
-  }
   const failed = results.find((r) => AsyncResult.isFailure(r.result));
-  if (failed) {
-    return (
-      <PrintShell title={title} back={back}>
-        {before}
-        <PrintNotice
-          title="Can't print"
-          reasons={[`Invoice ${failed.no} was not found, or couldn't be loaded.`]}
-        />
-      </PrintShell>
-    );
-  }
-  // Still loading is the same view with no PDF yet, not a page of its own: swapping one for the
-  // other would rebuild `before` and lose what was typed in it.
+  const notice =
+    instead ??
+    (invoiceNos?.length === 0 ? (
+      <PrintNotice title="Nothing to print" reasons={["No invoice numbers were given."]} />
+    ) : failed ? (
+      <PrintNotice
+        title="Can't print"
+        reasons={[`Invoice ${failed.no} was not found, or couldn't be loaded.`]}
+      />
+    ) : undefined);
+  // Still loading, nothing to print and a failure are the same view with no PDF, not pages of
+  // their own: swapping one for another would rebuild `before` and lose what was typed in it.
   const drafts = loaded.filter((i) => i.status === "pending").length;
   return (
     <PdfView
       pdf={pdf}
-      fileName={loaded.length < results.length ? title : invoicesTitle(loaded)}
+      fileName={notice || input === null ? title : invoicesTitle(loaded)}
       frameTitle={single !== null ? `${title} PDF` : "Invoices PDF"}
       title={title}
       back={back}
+      instead={notice}
       actions={
         <>
           {onSignedBolChange && bolNo !== null && (
