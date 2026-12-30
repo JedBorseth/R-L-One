@@ -1,6 +1,8 @@
+import { useAtomValue } from "@effect/atom-react";
 import { canUploadAttachments, type GoodsReceipt, type GoodsReceiptLine } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
-import { CameraIcon, Undo2Icon, UndoDotIcon } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { CameraIcon, TagsIcon, Undo2Icon, UndoDotIcon } from "lucide-react";
 import { useState } from "react";
 import { RecordTabs, useOpenRecordTab } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
@@ -20,7 +22,8 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, qty, text } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
-import { goodsReceiptAtom, purchaseFollowUpsAtom } from "@/rpc/purchasing";
+import { queryIf } from "@/rpc/allowed";
+import { goodsReceiptAtom, goodsReceiptTagsAtom, purchaseFollowUpsAtom } from "@/rpc/purchasing";
 import { supplierReturnsAtom } from "@/rpc/supplier-invoices";
 
 export const Route = createFileRoute("/_staff/goods-in/$grnNo")({
@@ -117,6 +120,25 @@ function CancelReceiptAction({ grn }: { readonly grn: GoodsReceipt }) {
   );
 }
 
+/** Load tags for the pallets it put into stock; nothing for a receipt of board, rolls or sundries. */
+function LoadTagsAction({ grn }: { readonly grn: GoodsReceipt }) {
+  const canPrint = useAccess().canCall("goodsReceiptTags");
+  const result = useAtomValue(
+    queryIf(canPrint && grn.lines.some((l) => l.palletIds.length > 0), () =>
+      goodsReceiptTagsAtom(grn.grnNo),
+    ),
+  );
+  if (!AsyncResult.isSuccess(result) || !result.value?.lines.length) return null;
+  return (
+    <Button variant="outline" asChild>
+      <Link to="/goods-in/$grnNo/tags" params={{ grnNo: String(grn.grnNo) }}>
+        <TagsIcon />
+        Load tags
+      </Link>
+    </Button>
+  );
+}
+
 function GoodsReceiptPage() {
   const access = useAccess();
   const canReturn = access.canCall("returnToSupplier");
@@ -145,7 +167,12 @@ function GoodsReceiptPage() {
               ? `Cancelled ${dateTime(grn.cancelledAt)}${grn.cancelledByName ? ` by ${grn.cancelledByName}` : ""}${grn.cancelReason ? `: ${grn.cancelReason}` : ""}. It counts for nothing.`
               : undefined
           }
-          actions={<CancelReceiptAction grn={grn} />}
+          actions={
+            <>
+              <CancelReceiptAction grn={grn} />
+              <LoadTagsAction grn={grn} />
+            </>
+          }
         >
           {grn.cancelledAt === null && (
             <MatchInvoiceStep supplierCode={grn.supplierCode} poNo={grn.poNo} grnNo={grn.grnNo} />

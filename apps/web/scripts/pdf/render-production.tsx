@@ -25,6 +25,7 @@ import {
   jobSheetsPdfFile,
   palletLabelsPdfFile,
   productionTagsPdfFile,
+  receiptTagsPdfFile,
 } from "../../src/components/production/pdf/production-pdf-files.tsx";
 import { registerNodePdfFonts } from "./node-fonts.ts";
 import * as fx from "./production-fixtures.ts";
@@ -89,6 +90,27 @@ const fixtures: ReadonlyArray<{
         address: "customer",
         supplier: fx.labelSheet.supplierOrders[0] ?? null,
       }),
+  },
+  {
+    name: "receipt-tags",
+    expected: 2,
+    make: () => {
+      // Bought in for stock: no job, no order.
+      const sheet = {
+        ...fx.labelSheet,
+        woNo: null,
+        orderNo: null,
+        lineNo: null,
+        customerPo: "",
+        received: true,
+      };
+      const pallets = fx.labelPallets.slice(0, 2);
+      return receiptTagsPdfFile(
+        "Load tags for goods received note 1",
+        [{ sheet, pallets, all: pallets }],
+        { supplier: { poNo: 70001, supplierName: "ZZ Supplier" } },
+      );
+    },
   },
   {
     name: "pallet-labels-blind",

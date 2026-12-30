@@ -7,8 +7,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { OneLine } from "@/components/one-line";
-import { Page } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { ToolingKeepTimeForm } from "@/components/setup/tooling-keep-time";
 import { StatusBadge } from "@/components/status-badge";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
@@ -176,6 +177,12 @@ function DieTypesPage() {
           />
         )}
       </QueryView>
+      <Section
+        title="Keeping dies and plates"
+        description="How long a die or printing plate is kept after a job last ran with it. Disposal list on Dies and Printing plates lists the ones past it that no open order or job needs. Nothing is retired by itself."
+      >
+        <ToolingKeepTimeForm />
+      </Section>
     </Page>
   );
 }

@@ -31,6 +31,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { StatCard } from "@/components/app/page";
+import { useSetCadReady } from "@/components/production/cad-ready";
 import { HoldJobDialog, useReleaseJob } from "@/components/production/job-hold";
 import { StepLine } from "@/components/production/job-step";
 import { Button } from "@/components/ui/button";
@@ -177,6 +178,7 @@ export function PlanningWorkspace({
   /** The job being put on hold: asks why. */
   const [holding, setHolding] = useState<PlanItem | null>(null);
   const releaseJob = useReleaseJob();
+  const setCadReady = useSetCadReady();
 
   // Fresh data from the server replaces moves it has confirmed.
   const version = useRef(0);
@@ -566,6 +568,9 @@ export function PlanningWorkspace({
       canCall("holdWorksOrder") && canCall("releaseWorksOrder")
         ? (item) => (item.hold ? void releaseJob(item.woNo) : setHolding(item))
         : null,
+    onCadReady: canCall("setJobCadReady")
+      ? (item) => void setCadReady(item.woNo, !item.cadReady)
+      : null,
     onCrewChange: canCrew ? changeCrew : null,
   };
 

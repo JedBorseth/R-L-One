@@ -5,6 +5,7 @@ import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
   Code,
+  IsoDate,
   NonNegative,
   NonNegativeUpTo,
   NotFound,
@@ -378,6 +379,17 @@ export const ShipToTax = Schema.Struct({
 });
 export type ShipToTax = typeof ShipToTax.Type;
 
+/**
+ * A due date to suggest: `days` calendar days from `from`, the sales lead time when left out.
+ * Days the plant is shut by date on the production calendar (closures and holidays) are not
+ * counted, and the answer is a day it is open.
+ */
+export const ProposedDueDateInput = Schema.Struct({
+  from: IsoDate,
+  days: Schema.optionalKey(LeadDays),
+});
+export type ProposedDueDateInput = typeof ProposedDueDateInput.Type;
+
 /** `from` plus `days` calendar days, as an ISO date. */
 export const addLeadDays = (from: string, days: number): string => {
   const d = new Date(`${from}T00:00:00Z`);
@@ -454,6 +466,10 @@ export class ReferenceRpcs extends RpcGroup.make(
   Rpc.make("setLeadTimes", {
     payload: { salesDays: LeadDays, purchaseDays: LeadDays },
     success: LeadTimes,
+  }),
+  Rpc.make("proposedDueDate", {
+    payload: ProposedDueDateInput,
+    success: Schema.Struct({ dueOn: IsoDate }),
   }),
   Rpc.make("getOrderEntrySettings", {
     success: OrderEntrySettings,

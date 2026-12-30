@@ -143,6 +143,7 @@ layer(TestLive)("changing an order line's item", (it) => {
       const { sql, orders, production, spec, line, woNo } = yield* ordered;
       const before = yield* stepsOf(woNo);
       const versionId = yield* correctedVersion(spec.specId);
+      yield* production.setJobCadReady({ woNo, ready: true });
 
       const changed = yield* orders.changeOrderLineItem({ lineId: line.id, specNo: spec.specNo });
       const to = itemNumber(spec.specNo, 2);
@@ -165,6 +166,8 @@ layer(TestLive)("changing an order line's item", (it) => {
       const sheet = yield* production.getJobSheet({ woNo });
       expect(sheet.length16ths).toBe(200);
       expect(sheet.versionNo).toBe(2);
+      // The CAD marked ready was the old design's.
+      expect((yield* production.getWorksOrder({ woNo })).cadReady).toBeNull();
       // The same route: the steps stay as planned.
       expect(yield* stepsOf(woNo)).toEqual(before);
 

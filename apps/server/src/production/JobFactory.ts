@@ -373,6 +373,8 @@ export class JobFactory extends Context.Service<
         yield* sql`
             UPDATE works_orders w
             SET part_id = ${input.partId}, job_sheet_printed_at = NULL,
+                -- The CAD marked ready was the old item's.
+                cad_ready_at = NULL, cad_ready_by = NULL,
                 -- Not printed since an earlier move: the copy still void now names this item.
                 job_sheet_void_note = coalesce(
                   ${voidNote}::text,

@@ -9,6 +9,7 @@ import {
   type DraftDespatch,
   Forbidden,
   type StaffUser,
+  ValidationFailed,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -265,7 +266,13 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
       despatchTimingCounts: (input) => history.timing(input),
       pageDespatchHistory: (input) => onRows(offsetPage(history.list, input), visibleHistory),
       rescheduleDeliveries: (input) =>
-        requirements.reschedule(input).pipe(Effect.map((moved) => ({ moved }))),
+        Effect.gen(function* () {
+          // Production may move a promised date, as whoever ships may, but only saying why.
+          if (input.reason === undefined && !(yield* CurrentUser).can("orders.edit")) {
+            return yield* new ValidationFailed({ message: "say why the date moves" });
+          }
+          return { moved: yield* requirements.reschedule(input) };
+        }),
       listOrderNotes: ({ orderNo }) => requirements.listNotes(orderNo),
       addOrderNote: ({ orderNo, note }) => requirements.addNote(orderNo, note),
       createDraftDespatch: (input) => visibleDraft(drafts.create(input)),

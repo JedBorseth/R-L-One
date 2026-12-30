@@ -284,6 +284,16 @@ export class JobHold extends Schema.Class<JobHold>("JobHold")({
   heldOn: IsoDate,
 }) {}
 
+/**
+ * The job's CAD is done: who marked it and when. It says so on the job and in planning, and
+ * stops nothing: a job without it can be planned and run.
+ */
+export class JobCadReady extends Schema.Class<JobCadReady>("JobCadReady")({
+  /** Who marked it; null when that user is gone. */
+  readyBy: Schema.NullOr(Schema.String),
+  readyOn: IsoDate,
+}) {}
+
 const WorksOrderSummaryFields = {
   woNo: Schema.Int,
   /** Null for a stock job and a sample's. */
@@ -292,6 +302,8 @@ const WorksOrderSummaryFields = {
   sample: Schema.NullOr(JobSample),
   /** Why the job is on hold; null (or absent) when it is not. */
   hold: Schema.optionalKey(Schema.NullOr(JobHold)),
+  /** Its CAD is marked ready; null (or absent) when it is not. */
+  cadReady: Schema.optionalKey(Schema.NullOr(JobCadReady)),
   /** Rush: its order line is, its kit is, or it was marked itself. */
   rush: Schema.optionalKey(Schema.Boolean),
   orderNo: Schema.NullOr(Schema.Int),
@@ -377,8 +389,8 @@ export const JobMargin = Schema.Struct({
   /** `soldQty` at the item's quoted cost, kept on the order line. Null when never costed. */
   quotedCost: Schema.NullOr(Schema.Number),
   /**
-   * Material, labour, outwork and landed charges, as in `JobCosts`, of the job and any split off it. Null when
-   * nothing is recorded yet.
+   * Material, labour, outwork and sundries, and landed charges, as in `JobCosts`, of the job and any
+   * split off it. Null when nothing is recorded yet.
    */
   actualCost: Schema.NullOr(Schema.Number),
   /** The job and any split off it are complete, so `actualCost` should be all in. */
@@ -395,7 +407,10 @@ export class JobCosts extends Schema.Class<JobCosts>("JobCosts")({
    * the others at the hours booked (setup for one person, running for the operation's crew).
    */
   labour: Schema.Number,
-  /** Outwork received, at its purchase order price, in the order's currency. */
+  /**
+   * Outwork, and sundries bought for the job, received at their purchase order price, in
+   * Canadian dollars at the order's exchange rate when it has one.
+   */
   outwork: Schema.Number,
   /**
    * Charges on what was bought for it, in Canadian dollars: supplier invoice charges that name
@@ -944,6 +959,8 @@ const PreviousOperationFields = {
   sample: Schema.optionalKey(Schema.NullOr(JobSample)),
   /** Why the job is on hold; null (or absent) when it is not. */
   hold: Schema.optionalKey(Schema.NullOr(JobHold)),
+  /** Its CAD is marked ready; null (or absent) when it is not. */
+  cadReady: Schema.optionalKey(Schema.NullOr(JobCadReady)),
   /** Rush: its order line is, its kit is, or it was marked itself. */
   rush: Schema.optionalKey(Schema.Boolean),
 };
@@ -1303,6 +1320,8 @@ export class MachineJob extends Schema.Class<MachineJob>("MachineJob")({
   sample: Schema.optionalKey(Schema.NullOr(JobSample)),
   /** Why the job is on hold; null (or absent) when it is not. */
   hold: Schema.optionalKey(Schema.NullOr(JobHold)),
+  /** Its CAD is marked ready; null (or absent) when it is not. */
+  cadReady: Schema.optionalKey(Schema.NullOr(JobCadReady)),
   /** Rush: its order line is, its kit is, or it was marked itself. */
   rush: Schema.optionalKey(Schema.Boolean),
 }) {}
@@ -1506,6 +1525,9 @@ export class MergeableJob extends Schema.Class<MergeableJob>("MergeableJob")({
 
 export const HoldWorksOrderInput = Schema.Struct({ woNo: PositiveInt, reason: JobHoldReason });
 export type HoldWorksOrderInput = typeof HoldWorksOrderInput.Type;
+
+export const SetJobCadReadyInput = Schema.Struct({ woNo: PositiveInt, ready: Schema.Boolean });
+export type SetJobCadReadyInput = typeof SetJobCadReadyInput.Type;
 
 export const MachineScheduleInput = Schema.Struct({
   /** Omit for every machine. */
@@ -2255,6 +2277,15 @@ export class ProductionRpcs extends RpcGroup.make(
   /** Take a job off hold. Does nothing to one that is not on hold. */
   Rpc.make("releaseWorksOrder", {
     payload: WoNoPayload,
+    success: WorksOrder,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Marks a job's CAD as ready, or takes the mark off. It is shown on the job and in planning
+   * and stops nothing. Marking a job already marked keeps who marked it first.
+   */
+  Rpc.make("setJobCadReady", {
+    payload: SetJobCadReadyInput,
     success: WorksOrder,
     error: Schema.Union([NotFound, InvalidState]),
   }),

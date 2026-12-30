@@ -191,7 +191,9 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("supplier charges, tax and cr
       });
       expect([yield* landed(jobA), yield* landed(jobB)]).toEqual([17, 36]);
       const job = yield* client.getWorksOrder({ woNo: jobB });
-      expect(job.margin?.actualCost).toBe(36);
+      // With the sundry itself, 75 at the PO price: what is bought for a job costs it.
+      expect(job.costs).toMatchObject({ outwork: 75, landed: 36 });
+      expect(job.margin?.actualCost).toBe(111);
       expect(
         (yield* client.exportPurchaseInvoiceLines({ supplierCode: broker })).map((r) => [
           r.description,

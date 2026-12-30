@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  addLeadDays,
   type IsoDate,
   ORDER_STAGES,
   type QuoteFollowUpDue,
@@ -20,6 +19,7 @@ import { type Whose, WhoseToggle } from "@/components/whose-toggle";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatDue, formatInteger, formatMoneyCompact, weekAhead } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
+import { useProposedDueDate } from "@/lib/proposed-due-date";
 import { queryIf } from "@/rpc/allowed";
 import { dashboardSummaryQuery } from "@/rpc/dashboard";
 import { despatchKey } from "@/rpc/despatch";
@@ -329,6 +329,7 @@ export function LeadTimesPanel({ today }: { readonly today: string }) {
   );
   const lead = AsyncResult.isSuccess(leadResult) ? leadResult.value : undefined;
   const daily = AsyncResult.isSuccess(dailyResult) ? dailyResult.value : undefined;
+  const dueOn = useProposedDueDate(today);
   return (
     <Panel
       title="Lead times"
@@ -362,7 +363,11 @@ export function LeadTimesPanel({ today }: { readonly today: string }) {
             value={lead.salesDays > 0 ? plural(lead.salesDays, "day", "days") : "Not set"}
             detail={
               lead.salesDays > 0 ? (
-                `Taken today: due ${formatDate(addLeadDays(today, lead.salesDays))}`
+                dueOn === null ? (
+                  <ValueSkeleton />
+                ) : (
+                  `Taken today: due ${formatDate(dueOn)}`
+                )
               ) : canCall("setLeadTimes") && canCall("listNumberSequences") ? (
                 <>
                   Due dates are typed on each order.{" "}

@@ -425,6 +425,9 @@ against what the customer was told and not against the last date we gave ourselv
 - **Why it moved** is asked wherever a date is moved later: amending the line, rescheduling on
   Delivery requirements, **New due date** on a job, and a job's due date on the At risk panel
   (`ORDER_DATE_REASONS`, `packages/domain/src/OrderDates.ts`).
+- **Who.** Whoever keeps orders (`orders.edit`), and whoever plans deliveries (`despatch.edit`:
+  Production and Warehouse too). Those who don't keep orders always give a reason, and can't amend
+  the line itself.
 - **A new promise.** "Customer asked" and "Date was entered wrong" make the new date the
   promise: we did not miss the old one. Editing a line's call-off schedule does too, since the
   schedule is the customer's. Every other reason, and a move nobody explained, keeps the first

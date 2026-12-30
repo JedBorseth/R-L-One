@@ -1175,11 +1175,24 @@ setup or run starts or resumes on the tablets, which show the reason; a timer al
 carries on until it is stopped, and downtime can be timed. The job keeps its place in the plan, so its
 hours still count and releasing it changes nothing else. The office can still book on it by hand.
 Completing the job ends the hold. **Ready to run only** on the planning board leaves off jobs on hold,
-short of board, or waiting for a die, plates or ink. It says nothing about the CAD: RL One keeps CADs
-as files and records nowhere that a job's is ready.
+short of board, or waiting for a die, plates or ink. A job's CAD has a mark of its own, which leaves
+nothing off ("A job's CAD is marked ready", below).
 
 Why: nothing stopped the floor starting a job the office knew was not ready. Migration
 `20270210072031_job_hold.sql`; `WorksOrderRepo.hold`, `TimerService`.
+
+## A job's CAD is marked ready
+
+**The old system** keeps nothing about a job's CAD.
+
+**RL One** has a **CAD ready** mark on the job, with who set it and when. Anyone who may edit quotes
+or production sets it or takes it off (`setJobCadReady`). It shows on the job, on its cards on the
+planning board and in the board's CSV. A job split off keeps it; giving the job another item clears
+it. It blocks nothing: a job not marked still plans, starts and passes **Ready to run only**.
+
+Decided 2026-12-30 (owner delegated the choice): a mark and not a gate, because the quote files
+already treat a CAD as pending, done or not needed. Requiring it would stop the jobs that need none. Migration `20270212093109_cad_ready_tooling_keep_due_dates.sql`;
+`WorksOrderRepo.setCadReady`, `apps/web/src/components/production/cad-ready.tsx`.
 
 ## Current and later steps
 
@@ -1732,8 +1745,8 @@ owner asked for it, by job.
 - **Quoted cost** is the line's cost price, which order entry and quote conversion take from the
   item's costing at the quantity ordered, for the same quantity.
 - **Actual cost** is the job's **Cost so far**: material issued at its pallets' cost, labour booked
-  at each machine's rate, outwork received, and its share of the freight, duty and other charges on
-  what was bought for it ("Landed cost"). No overhead is added, though the quote's cost may
+  at each machine's rate, outwork and sundries received, and its share of the freight, duty and other
+  charges on what was bought for it ("Landed cost"). No overhead is added, though the quote's cost may
   hold one, so the two margins differ by it even on a job that ran as quoted.
 - A cost nobody recorded is shown as unknown, never as nothing: a job with no board issued and no
   time booked would otherwise read as all profit.
@@ -1776,6 +1789,23 @@ margins on quotes, and the order desk issues invoices, but neither sees what eac
 Why: reps are paid a commission that leaves those charges out, and nothing in RL One could work it
 out. Migration `20270211181923_sales_by_rep_commission.sql`;
 `apps/server/src/finance/SalesByRepRepo.ts`, `apps/web/src/routes/_staff/reports/sales-by-rep.tsx`.
+
+## A sundry bought for a job adds to its cost
+
+**The old system** lets a job number be typed on any PO line, and adds only material to the job.
+
+**RL One** lets a sundry PO line name a job (**Job** on the line, for something not kept in stock).
+What is received on it, at the PO price, adds to that job's cost, beside its outwork: under **Cost
+so far**, in its margin and in Gross profit by job (**Outwork and sundries**). It is only a cost: it
+holds up no step, is not the job's board, and follows the job when jobs are merged. A line with no
+job, or for something stocked, adds to no job; a stocked item's cost reaches a job when it is issued.
+The supplier never sees the job, so it can be named or changed on a printed or sent PO without
+unlocking it; the PO's history keeps who did. A sundry PO's **Sales order** stays a reference and
+adds nothing by itself. Sundry lines brought in from the old system with a job number count too.
+
+Decided 2026-12-30 (owner delegated the choice): job costs were short of everything bought specially
+for a job. `apps/server/src/production/outworkSql.ts` (`isSundryLine`), `PurchasingRepo`,
+`apps/web/src/components/purchasing/po-line-dialog.tsx`.
 
 ## Downtime, waste and OEE
 
@@ -2995,7 +3025,8 @@ product has its own back-to-back PO (40xxx), raised with its sales order line.
 - **Changing the order.** An outwork line can be edited like any sundry line, but stays with its
   job. Counted in another unit (1 LOT for 1,000 boxes) it still covers as much of the step; the
   unit is fixed once work has come back.
-- **Cost.** What was received, at the PO price (times the PO's exchange rate, if it has one), shows on the job beside its material and labour.
+- **Cost.** What was received, at the PO price (times the PO's exchange rate, if it has one), shows on the
+  job beside its material and labour, as do sundries bought for the job ("A sundry bought for a job adds to its cost").
   Finished stock still goes in at the order line's cost price, as before.
 - **Due back** shows on the job, the order and the planning screen, and suggested plan dates for
   the steps after it start no earlier than that day.
@@ -3835,9 +3866,10 @@ locked (`orderslocked`) until an administrator clears it on `PCKs016` Unlock Pri
 **RL One** locks a PO when Print board orders marks it printed or when it is first recorded as
 sent (printed, emailed or phoned through), since either way the supplier holds a copy. A locked
 PO's header and lines cannot be edited and no line can be added; the PO page says when it was
-printed and offers Unlock. Receiving, completing and cancelling lines stay allowed on a locked
-PO, and outwork can still be called off against a locked blanket PO. Anyone who can edit
-purchase orders can unlock one, and the PO records who unlocked it and when; printing it again
+printed and offers Unlock. The one exception is the job a sundry is bought for, which isn't on the
+supplier's copy ("A sundry bought for a job adds to its cost"). Receiving, completing and
+cancelling lines stay allowed on a locked PO, and outwork can still be called off against a locked
+blanket PO. Anyone who can edit purchase orders can unlock one, and the PO records who unlocked it and when; printing it again
 locks it again.
 
 Why: the lock is there so the supplier's copy and RL One's agree, which only edits break.
@@ -3868,8 +3900,16 @@ quote, and a PO line saved without a due date
 gets today plus the purchase lead time. With 0, the order line is due on the order date and the
 PO line's due date stays blank.
 
-Why: due dates elsewhere in RL One are calendar dates the customer or supplier gives; working
-days would need the plant calendar, which a proposal staff can change does not justify.
+Closed days are skipped. A closure or holiday on the plant's calendar (Setup › Production calendar)
+is not counted in the sales lead time, and a date proposed, for a sales or a PO line, never lands on
+a day the plant is shut, weekends included: it moves to the next day it is open (a catch-up day is).
+Weekends inside the lead time still count, so it stays in calendar days. Staff can type any date over it.
+
+Decided 2026-12-30 (owner delegated the choice): the shop calendar's closures and holidays, already
+skipped by planning capacity and suggested dates, are skipped by proposed due dates too. Closures
+matter most: a two-week shutdown otherwise proposes dates nobody can make. Each person's time off is
+not kept. `plant_due_on` and `plant_open_day` (migration
+`20270212093109_cad_ready_tooling_keep_due_dates.sql`), `LeadTimesRepo.proposedDueOn`.
 
 ## Board needed by
 
@@ -4569,16 +4609,40 @@ nothing back: the job can run whether or not one is entered. One entered by mist
 and kept on record as removed. `customer_sheet_receipts`, migration
 `20270210090851_customer_sheets.sql`.
 
+## Goods received are split over the item's pallets
+
+**The old system** asks for each stocked line's pallets on the receipt form (up to four groups of so
+many pallets at so many each) and suggests none, and prints load tags only for an order's pallets.
+
+**RL One** fills in a stocked line's pallets at goods in from the item's pallet quantity: 1,000 of an
+item kept 300 to a pallet goes in as 3 pallets of 300 and 1 of 100. The receiver can change the
+breakdown or make it one pallet. An item with no pallet quantity goes in as one pallet, and so does
+a line that would make more than 200. Receive by supplier fills them in and lets the receiver change
+them the same way. **Load tags** on the receipt prints a tag for each pallet received, on the job
+load tag's layout, with **Received** in place of **Made**.
+
+Decided 2026-12-30 (owner delegated the choice): filled in by default, and nothing else required. No
+location, pallet type or tag has to be given to book goods in. Board stays one total of sheets
+("Board is tracked by the sheet, by PO"). `palletFill` (`packages/domain/src/PalletCharge.ts`),
+`PurchasingRepo.receive`, `ReceiptTags`, `receipt-pallets.tsx` and `receipt-tags.tsx` in
+`apps/web/src/components/purchasing/`.
+
 ## Dies are found by size and listed when unused
 
 **The old system** shows when a forme was last used on each spec's record, and nothing across them.
 
 **RL One** finds a die or plate by size, its own or the inside size of an item that uses it, within
 an inch a side and either way round; counts the jobs run with it; and lists those no job has run
-with for a time staff pick (six months to five years) that no open order or job needs. One never
-used counts from the day it was added. The list only suggests: staff retire each one themselves,
-and how long to keep an unused die is not set by RL One. Jobs run in the old system are not
+with for a time that no open order or job needs. One never used counts from the day it was added.
+The list only suggests: staff retire each one themselves. Jobs run in the old system are not
 counted.
+
+Decided 2026-12-30 (owner delegated the choice): dies and plates are kept 2 years after their last
+run, as RL's standard terms and tooling notes have it. **Disposal list**
+on Dies and on Printing plates starts at that time, which is a setting (Setup › Die types, **Keep
+after last run (months)**, 24 to start with, `system_parameters.tooling_keep_months`). Staff can
+still pick another time for one look. `ToolingSettingsRepo`,
+`apps/web/src/components/tooling/tooling-page.tsx`.
 
 ## Waiting on a decision
 
@@ -4603,16 +4667,6 @@ counted.
   accounting (left for later in [api-phase-1.md](api-phase-1.md)).
 - **Planning timestamps.** Operations are planned by day, as in the old system. Planning by
   time of day belongs with the scheduler (left for later).
-- **Sundries bought for a job.** A sundry PO raised by hand names its sales order as a
-  reference only. Whether a sundry line entered on screen should name a job, and whether a
-  sundry PO raised by hand for an order (one given the category Outwork included) should add
-  to a job's cost, are the owner's to decide. An outwork PO raised from a job's step already
-  does (see "Outwork").
-- **Pallets at goods in.** A stocked line received on a PO is one pallet unless the receiver
-  splits it. Whether to fill the breakdown in from the item's pallet quantity, whether every
-  stocked line must have one, whether to ask for a stock location or pallet type at goods in,
-  whether received pallets get a load tag, and whether Receive by supplier should offer the
-  split are the owner's to decide.
 - **Invoicing stock at a customer location.** RL One moves stock to and from a customer's own
   site and keeps it in RL's stock and valuation until it is despatched. Whether RL invoices it
   when it is transferred to the site or when the customer reports using it (and then how use is
@@ -4703,7 +4757,8 @@ board) still needs the supplier's own price or one typed. Migration
 (`PCKs014`), and with a lead time of 0 proposes none.
 
 **RL One** proposes the order date plus the sales lead time, so with 0 the line is due on the
-order date, and the proposal follows the order date until staff type a due date of their own.
+order date (or the next day the plant is open, see "Lead times"), and the proposal follows the
+order date until staff type a due date of their own.
 Lines added to a saved order start from today. Order entry can also make a new
 (Pending) item for the customer without leaving the order; it still goes on an order only once
 approved (see "Only approved and live specs are ordered").
@@ -5277,6 +5332,12 @@ postponed counts as on time against the last date we gave.
 and measures on-time shipping against it. A date the customer asked for, or one entered wrong, is a
 new promise ([sales.md](sales.md#moved-dates)). Orders moved later before this was built took their
 first due date as the promise, so past on-time figures can read lower than before.
+
+Decided 2026-12-30 (owner delegated the choice): the Production role may move a promised date too
+(`rescheduleDeliveries`, which takes `despatch.edit`), always with a reason, as must anyone who moves
+one without `orders.edit`, since planning the work and the shipments is one job here. The move is
+kept in the history like any other, and the first promise still counts for on-time. Amending the
+order line itself stays with Sales.
 
 Why: the audit of 2026-12-29 (O-2) found late work hidden by rescheduling, and nobody could see
 which customers still had to be told. `apps/server/src/sales/dateMoves.ts`.

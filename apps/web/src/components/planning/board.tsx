@@ -7,6 +7,7 @@ import {
   CalendarDaysIcon,
   CirclePauseIcon,
   CirclePlayIcon,
+  DraftingCompassIcon,
   ExternalLinkIcon,
   InboxIcon,
   LockIcon,
@@ -80,6 +81,8 @@ export interface BoardContextValue {
   readonly hiddenWhy: string;
   /** Asks why a job is held, or releases one that is; null when the user may not. */
   readonly onHold: ((item: PlanItem) => void) | null;
+  /** Marks the job's CAD ready, or not. */
+  readonly onCadReady: ((item: PlanItem) => void) | null;
   /** Resolves true once saved. Null when the user can't change a crew (`setMachineCrew`). */
   readonly onCrewChange:
     | ((machineCode: string, operatorCodes: ReadonlyArray<string>) => Promise<boolean>)
@@ -512,7 +515,7 @@ function DraggableCard({
 }
 
 export function CardMenu({ item }: { readonly item: PlanItem }) {
-  const { onToggleLock, onUnplan, onPickDate, onHold } = useBoard();
+  const { onToggleLock, onUnplan, onPickDate, onHold, onCadReady } = useBoard();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -547,6 +550,12 @@ export function CardMenu({ item }: { readonly item: PlanItem }) {
           <DropdownMenuItem onSelect={() => onHold(item)}>
             {item.hold ? <CirclePlayIcon /> : <CirclePauseIcon />}
             {item.hold ? "Release job" : "Put job on hold…"}
+          </DropdownMenuItem>
+        )}
+        {onCadReady && (
+          <DropdownMenuItem onSelect={() => onCadReady(item)}>
+            <DraftingCompassIcon />
+            {item.cadReady ? "CAD not ready any more" : "Mark CAD ready"}
           </DropdownMenuItem>
         )}
         {onUnplan && (

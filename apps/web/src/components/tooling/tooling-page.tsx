@@ -1,9 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { Tooling, ToolingCondition, ToolingKind, ToolingSpecUse } from "@rl-one/domain";
+import {
+  MAX_TOOLING_MONTHS,
+  type Tooling,
+  type ToolingCondition,
+  type ToolingKind,
+  type ToolingSpecUse,
+} from "@rl-one/domain";
 import { SPEC_SIZE_TOLERANCE_16THS } from "@rl-one/domain/literals";
 import { parseInches } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { PlusIcon } from "lucide-react";
+import { ArchiveIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Code, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
@@ -17,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, formatDate, formatMoney, label, qty, text } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
-import { toolingListAtom } from "@/rpc/tooling";
+import { toolingListAtom, toolingSettingsAtom } from "@/rpc/tooling";
 import { PlateInksDialog } from "./plate-inks-dialog";
 import { kindName, RetireToolingDialog, ToolingDialog } from "./tooling-dialogs";
 import { ToolingFilesButton, ToolingFilesDialog } from "./tooling-files";
@@ -35,14 +41,12 @@ export interface ToolingSearch {
   readonly unused?: number | undefined;
 }
 
-/** The "Not used in" choices, in months. */
-const unusedChoices = [
-  ["6", "6 months"],
-  ["12", "12 months"],
-  ["24", "2 years"],
-  ["36", "3 years"],
-  ["60", "5 years"],
-] as const satisfies ReadonlyArray<readonly [string, string]>;
+/** The "Not used in" choices, in months, besides how long we keep them (Setup > Die types). */
+const unusedChoices = [6, 12, 24, 36, 60];
+
+/** "18 months", "2 years". */
+const monthsText = (months: number) =>
+  months > 12 && months % 12 === 0 ? `${months / 12} years` : `${months} months`;
 
 /** The two or three sizes typed ("12 x 8 1/2 x 4"), in sixteenths; null when it doesn't read. */
 const typedSizes = (typed: string): ReadonlyArray<number> | null => {
@@ -176,12 +180,30 @@ export function ToolingPage({
   const canFlag = canCall("flagToolingRepair");
 
   const sizes = search.size ? typedSizes(search.size) : null;
-  const unused = unusedChoices.find(([months]) => Number(months) === search.unused);
+  const settings = useAtomValue(toolingSettingsAtom);
+  const keepMonths = AsyncResult.isSuccess(settings) ? settings.value.keepMonths : null;
+  const { unused: asked } = search;
+  const unused =
+    asked !== undefined && Number.isInteger(asked) && asked >= 1 && asked <= MAX_TOOLING_MONTHS
+      ? asked
+      : null;
+  const unusedOptions = [...new Set([...unusedChoices, keepMonths, unused])]
+    .filter((months) => months !== null)
+    .sort((a, b) => a - b)
+    .map(
+      (months) =>
+        [
+          String(months),
+          months === keepMonths
+            ? `${monthsText(months)} (how long we keep them)`
+            : monthsText(months),
+        ] as const,
+    );
 
   const listAtom = toolingListAtom({
     kind,
     ...(sizes ? { size16ths: sizes } : {}),
-    ...(unused ? { unusedMonths: Number(unused[0]) } : {}),
+    ...(unused === null ? {} : { unusedMonths: unused }),
     ...(search.q ? { search: search.q } : {}),
     ...(search.condition ? { condition: search.condition } : {}),
     ...(search.retired ? { includeRetired: true } : {}),
@@ -410,12 +432,24 @@ export function ToolingPage({
             : "Every printing plate set: where it is kept, its condition, when a job last used it and the items that use it."
         }
         actions={
-          canEdit && (
-            <Button onClick={() => setEditing({ tool: null })}>
-              <PlusIcon />
-              New {name}
-            </Button>
-          )
+          <>
+            {keepMonths !== null && unused !== keepMonths && (
+              <Button
+                variant="outline"
+                title={`${isDie ? "Dies" : "Plates"} no job has used in ${monthsText(keepMonths)} and nothing open needs`}
+                onClick={() => setSearch({ unused: keepMonths })}
+              >
+                <ArchiveIcon />
+                Disposal list
+              </Button>
+            )}
+            {canEdit && (
+              <Button onClick={() => setEditing({ tool: null })}>
+                <PlusIcon />
+                New {name}
+              </Button>
+            )}
+          </>
         }
       />
       <Panel contentClassName="space-y-4">
@@ -436,9 +470,9 @@ export function ToolingPage({
           <SelectFilter
             label="Not used in"
             allLabel="Any time"
-            value={unused?.[0]}
-            options={unusedChoices}
-            onChange={(months) => setSearch({ unused: months && Number(months) })}
+            value={unused === null ? undefined : String(unused)}
+            options={unusedOptions}
+            onChange={(months) => setSearch({ unused: months ? Number(months) : undefined })}
           />
           <SelectFilter
             label="Condition"
@@ -471,11 +505,11 @@ export function ToolingPage({
             </p>
           )
         )}
-        {unused && (
+        {unused !== null && (
           <p className="text-muted-foreground text-sm">
-            No job has run with these in {unused[1]}, and no open order or job needs them. One never
-            used counts from the day it was added. Check with the customer before scrapping one,
-            then press Retire.
+            No job has run with these in {monthsText(unused)}, and no open order or job needs them.
+            One never used counts from the day it was added. Check with the customer before
+            scrapping one, then press Retire.
           </p>
         )}
         <QueryView atom={listAtom}>
@@ -492,9 +526,9 @@ export function ToolingPage({
                 rowKey={(t) => t.id}
                 onRowClick={canEdit ? (t) => setEditing({ tool: t }) : undefined}
                 empty={
-                  search.repair && !search.q && !search.condition && !sizes && !unused
+                  search.repair && !search.q && !search.condition && !sizes && unused === null
                     ? `No ${name}s need repair.`
-                    : search.q || search.condition || search.repair || sizes || unused
+                    : search.q || search.condition || search.repair || sizes || unused !== null
                       ? `No ${name}s match.`
                       : `No ${name}s yet. Add the first with “New ${name}”.`
                 }

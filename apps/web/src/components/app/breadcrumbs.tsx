@@ -34,6 +34,7 @@ const subPageNames: Partial<Record<keyof FileRoutesById, string>> = {
   "/_staff/production/print": "Print job sheets",
   "/_staff/production/$woNo_/print": "Job sheet",
   "/_staff/production/$woNo_/labels": "Pallet labels",
+  "/_staff/goods-in/$grnNo_/tags": "Load tags",
   "/_staff/invoices/print": "Print invoices",
   "/_staff/invoices/$invoiceNo_/print": "Print",
   "/_staff/despatches/print": "Print BOLs",

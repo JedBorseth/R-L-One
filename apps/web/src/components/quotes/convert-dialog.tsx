@@ -65,11 +65,11 @@ import {
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { addDays, formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
+import { formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
 import { useSendForBoardDecision } from "@/lib/order-entry-settings";
 import { palletPriceText } from "@/lib/pallet-charge";
+import { useProposedDueDate } from "@/lib/proposed-due-date";
 import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
-import { useSalesLeadDays } from "@/lib/sales-lead-days";
 import { cn } from "@/lib/utils";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { stylesAtom } from "@/rpc/estimating";
@@ -203,7 +203,7 @@ function ConvertForm({
   const access = useAccess();
   const canOrder = access.can("orders.edit");
   const canConvert = access.canCall("convertProspect");
-  const leadDays = useSalesLeadDays();
+  const proposedDue = useProposedDueDate(todayIso());
   const breaks = quote.breaks.filter((b) => b.quantity > 0);
   const previewResult = useAtomValue(conversionPreviewQuery(quote.quoteNo));
   const preview = AsyncResult.isSuccess(previewResult) ? previewResult.value : null;
@@ -221,7 +221,7 @@ function ConvertForm({
   const [belowFor, setBelowFor] = useState<number | null>(null);
   // Follows the sales lead time, as order entry proposes it, until a date is typed.
   const [datePicked, setDate] = useState<string | undefined>(undefined);
-  const requiredDate = datePicked ?? (leadDays === null ? "" : addDays(todayIso(), leadDays));
+  const requiredDate = datePicked ?? proposedDue ?? "";
   // The customer's price increases since the quote date: only when asked for.
   const increase = quote.priceIncreaseSince;
   const [increasePicked, setWithIncrease] = useState(false);

@@ -81,7 +81,8 @@ On **Details**:
 | **Receive goods** | Books a receipt | A line still to come, or complete |
 | **Unlock** | Unlocks a printed or sent PO | Locked |
 
-Each line has a menu (**Line actions**) with **Edit**, **Complete** and **Cancel line**. An
+Each line has a menu (**Line actions**) with **Edit**, **Complete** and **Cancel line**. On a locked
+PO, a sundry line that isn't kept in stock has **Name a job** (or **Change job**) in place of **Edit**. An
 outwork or back-to-back line also has **Send out**, to record work going out to the supplier.
 
 ## Good to know

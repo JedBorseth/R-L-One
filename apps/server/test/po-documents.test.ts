@@ -125,6 +125,8 @@ layer(TestLive)("po documents", (it) => {
       const refusals = yield* Effect.all([
         client.updatePurchaseOrder({ poNo: first.poNo, notes: "ZZ late change" }).pipe(Effect.flip),
         client.updatePurchaseOrderLine({ id: lineId, quantity: 120 }).pipe(Effect.flip),
+        // A board line prints its job's item code, so its job is on the supplier's copy.
+        client.updatePurchaseOrderLine({ id: lineId, worksOrderNo: null }).pipe(Effect.flip),
         client
           .addPurchaseOrderLine({ poNo: first.poNo, line: { partId: board, quantity: 5 } })
           .pipe(Effect.flip),
@@ -640,7 +642,7 @@ layer(TestLive)("po documents", (it) => {
         const set = yield* reference.setLeadTimes({ salesDays: 3, purchaseDays: 10 });
         expect(set).toMatchObject({ salesDays: 3, purchaseDays: 10 });
         const sql = yield* SqlClient.SqlClient;
-        const [today] = yield* sql`SELECT (current_date + 10)::text AS id`.pipe(
+        const [today] = yield* sql`SELECT plant_open_day(current_date + 10)::text AS id`.pipe(
           Effect.flatMap(
             Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.String }))),
           ),

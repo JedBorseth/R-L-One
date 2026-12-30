@@ -1,6 +1,6 @@
 ---
 title: Die types
-summary: Keep the list of die types (Flatbed, 66" Rotary, Pioneer) the die form offers: add, rename, reorder and retire them.
+summary: Keep the list of die types (Flatbed, 66" Rotary, Pioneer) the die form offers: add, rename, reorder and retire them, and set how long dies and plates are kept.
 screens: ["/setup/die-types"]
 roles: [manager, admin, production, readonly]
 ---
@@ -29,6 +29,13 @@ The list shows each type, how many dies in use have it, and whether it is **Acti
 - **Retire**: press **Retire**. A retired type stays on the dies that already have it, marked
   "(retired)" on their form, but can't be picked for another die. **Bring back** makes it
   pickable again.
+
+## How long dies and plates are kept
+
+**Keeping dies and plates**, under the list: type **Keep after last run (months)** (1 to 120; 24 to
+start with) and press **Save keep time**. **Disposal list** on
+[Dies and Printing plates](dies-and-plates.md) lists those no job has run with for that long. Nothing
+is retired by itself. Needs `setup.edit`.
 
 ## Good to know
 

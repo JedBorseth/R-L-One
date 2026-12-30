@@ -1,7 +1,7 @@
 ---
 title: Goods received
-summary: Find receipts (GRNs) and open follow-ups, and read a goods received note.
-screens: ["/goods-in", "/goods-in/$grnNo"]
+summary: Find receipts (GRNs) and open follow-ups, read a goods received note, and print load tags for its pallets.
+screens: ["/goods-in", "/goods-in/$grnNo", "/goods-in/$grnNo/tags"]
 roles: [purchasing, manager, admin, accounts, estimating, sales, production, readonly]
 ---
 
@@ -39,6 +39,13 @@ damaged); **Comments** and **History** are beside it
 ([A record's tabs](../general/record-tabs.md)).
 
 A cancelled GRN says who cancelled it, when and why: "It counts for nothing."
+
+## Load tags
+
+**Load tags** on a receipt that made pallets opens a PDF with one tag for each: item, quantity, PO, the
+day it was received, and the job if it was bought for one. **Print** or **Download PDF** from there.
+It is optional: nothing waits for a tag. Board and rolls have none. Untick a pallet to leave its tag
+out.
 
 ## Related
 

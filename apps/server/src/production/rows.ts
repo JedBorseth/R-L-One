@@ -321,6 +321,12 @@ export const JOB_HOLD_JSON = `(CASE WHEN w.held_at IS NOT NULL AND w.status IN (
     'heldBy', (SELECT hu.name FROM auth_user hu WHERE hu.id = w.held_by),
     'heldOn', (w.held_at AT TIME ZONE '${BUSINESS_TIME_ZONE}')::date::text) END)`;
 
+/** Who marked job `w`'s CAD ready and when, as JSON (domain `JobCadReady`); null when nobody did. */
+export const JOB_CAD_READY_JSON = `(CASE WHEN w.cad_ready_at IS NOT NULL
+  THEN json_build_object(
+    'readyBy', (SELECT cu.name FROM auth_user cu WHERE cu.id = w.cad_ready_by),
+    'readyOn', (w.cad_ready_at AT TIME ZONE '${BUSINESS_TIME_ZONE}')::date::text) END)`;
+
 /**
  * Job `w` is rush: marked itself, or its order line is. A kit's component is when its kit is.
  *
@@ -358,7 +364,7 @@ export const WORKS_ORDER_COLUMNS = `
             AND NOT EXISTS (SELECT 1 FROM ink_parts ik WHERE ik.part_id = i.part_id)), 0)::float8
     AS "issuedQty",
   w.kit_wo_no AS "kitWoNo", ${JOB_SAMPLE_JSON} AS sample,
-  ${JOB_HOLD_JSON} AS hold, ${JOB_RUSH} AS rush,
+  ${JOB_HOLD_JSON} AS hold, ${JOB_CAD_READY_JSON} AS "cadReady", ${JOB_RUSH} AS rush,
   ${KIT_ORDER_NO} AS "kitOrderNo", w.created_at AS "createdAt", w.job_notes AS "jobNotes",
   w.special_requirements AS "specialRequirements", item_flag_ids(s.id) AS "flagIds"`;
 
@@ -455,7 +461,7 @@ export const BOARD_JOB_COLUMNS = `
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
     AS description,
   ${PREVIOUS_OPERATION_COLUMNS}, ${JOB_STEP_JSON} AS step, ${JOB_SAMPLE_JSON} AS sample,
-  ${JOB_HOLD_JSON} AS hold, ${JOB_RUSH} AS rush,
+  ${JOB_HOLD_JSON} AS hold, ${JOB_CAD_READY_JSON} AS "cadReady", ${JOB_RUSH} AS rush,
   ${SHEET_COLUMNS}, item_flag_ids(s.id) AS "flagIds"`;
 
 export const PALLET_COLUMNS = `

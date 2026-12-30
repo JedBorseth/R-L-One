@@ -10,6 +10,7 @@ import {
 import { Fragment } from "react";
 import { EmptyMessage } from "@/components/app/page";
 import { BoardStatusLine, useBoardStatus } from "@/components/production/board-status";
+import { CadReadyLine } from "@/components/production/cad-ready";
 import { BoardStockFlag, boardGradeText } from "@/components/production/job-board";
 import { HoldLine } from "@/components/production/job-hold";
 import { holdText } from "@/components/production/job-hold-text";
@@ -399,6 +400,7 @@ export function LaneCardBody({
       </span>
       <StepLine step={item.step} className="mt-1 text-[11px]" />
       <HoldLine hold={item.hold} className="mt-0.5 text-[11px]" />
+      <CadReadyLine cad={item.cadReady} className="mt-0.5 text-[11px]" />
       <NoSpeedLine item={item} className="mt-0.5 text-[11px]" />
       {boardStatus && <BoardStatusLine status={boardStatus} className="mt-0.5 text-[11px]" />}
       {flags[0] && (

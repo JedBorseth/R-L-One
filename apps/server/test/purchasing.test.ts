@@ -523,6 +523,85 @@ layer(TestLive)("purchasing RPCs", (it) => {
     }),
   );
 
+  it.effect("receives an item on full pallets and one for the rest, with a load tag each", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const order = yield* boughtInOrder;
+      yield* sql`
+        UPDATE spec_versions SET pallet_qty = 300
+        WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${order.partId})
+      `;
+      const po = yield* client.createPurchaseOrder({
+        type: "stocked_product",
+        supplierCode,
+        lines: [{ partId: order.partId, quantity: 1200, price: 0.45 }],
+      });
+      expect(po.lines[0]).toMatchObject({ palletQty: 300 });
+      const poLineId = po.lines[0]!.id;
+      const receipt = yield* client.receiveGoods({
+        poNo: po.poNo,
+        receivedOn: "2026-12-01" as IsoDate,
+        lines: [{ poLineId, quantity: 1000 }],
+      });
+      const tags = yield* client.goodsReceiptTags({ grnNo: receipt.grnNo });
+      expect(tags).toMatchObject({
+        poNo: po.poNo,
+        supplierName: "Test Supplier",
+        receivedOn: "2026-12-01",
+      });
+      expect(tags.lines).toHaveLength(1);
+      expect(tags.lines[0]).toMatchObject({
+        customerName: "Test Customer",
+        woNo: null,
+        length16ths: 192,
+      });
+      expect(tags.lines[0]!.pallets.map((p) => p.quantity)).toEqual([300, 300, 300, 100]);
+      expect(tags.lines[0]!.pallets.map((p) => p.palletId)).toEqual(receipt.lines[0]!.palletIds);
+
+      // What the receiver says it came on wins.
+      const one = yield* client.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId, quantity: 200, pallets: [{ quantity: 50 }, { quantity: 150 }] }],
+      });
+      const [split] = (yield* client.goodsReceiptTags({ grnNo: one.grnNo })).lines;
+      expect(split!.pallets.map((p) => p.quantity)).toEqual([50, 150]);
+
+      // One delivery note over several POs takes a line's own breakdown too.
+      const more = yield* client.createPurchaseOrder({
+        type: "stocked_product",
+        supplierCode,
+        lines: [
+          { partId: order.partId, quantity: 400, price: 0.45 },
+          { partId: order.partId, quantity: 400, price: 0.45 },
+        ],
+      });
+      const [note] = yield* client.receiveSupplierDelivery({
+        supplierCode,
+        lines: [
+          {
+            poLineId: more.lines[0]!.id,
+            quantity: 400,
+            pallets: [{ quantity: 180 }, { quantity: 220 }],
+          },
+          { poLineId: more.lines[1]!.id, quantity: 400 },
+        ],
+      });
+      const noted = (yield* client.goodsReceiptTags({ grnNo: note!.grnNo })).lines;
+      expect(noted.map((l) => l.pallets.map((p) => p.quantity))).toEqual([
+        [180, 220],
+        [300, 100],
+      ]);
+
+      // A cancelled receipt leaves nothing to tag.
+      yield* client.cancelGoodsReceipt({ grnNo: one.grnNo, reason: "ZZ booked twice" });
+      expect((yield* client.goodsReceiptTags({ grnNo: one.grnNo })).lines).toEqual([]);
+      const missing = yield* client.goodsReceiptTags({ grnNo: 2_000_000_000 }).pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
   it.effect("holds receipts to the tolerance and flags lines to follow up with the supplier", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);

@@ -1,11 +1,15 @@
 import { Page, Text, View } from "@react-pdf/renderer";
-import type { JobSheet, JobSheetSupplierOrder } from "@rl-one/domain";
+import type { JobSheetSupplierOrder } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import { PdfDocument, PdfLogo } from "@/components/pdf/kit/page";
 import type { AddressLike } from "@/components/print/print-page";
 import { sampleText } from "@/components/production/job-sample";
-import type { LabelAddress, LabelPallet } from "@/components/production/pallet-label-run";
+import type {
+  LabelAddress,
+  LabelPallet,
+  LabelSheet,
+} from "@/components/production/pallet-label-run";
 import { formatDate, formatInteger } from "@/lib/format";
 import { sizeInches, sizeMm } from "@/lib/units";
 import { LABEL, LabelFold } from "./label-fold";
@@ -52,7 +56,7 @@ export interface PalletLabelOptions {
   readonly address?: LabelAddress | null;
   readonly companyAddress?: AddressLike | null;
   readonly blankAddress?: boolean;
-  readonly supplier?: JobSheetSupplierOrder | null;
+  readonly supplier?: Pick<JobSheetSupplierOrder, "poNo" | "supplierName"> | null;
 }
 
 /**
@@ -86,29 +90,37 @@ export const labelRun = (
     })),
   );
 
+/** The labels of one job, or of one line of goods received. */
+export interface LabelGroup {
+  readonly sheet: LabelSheet;
+  readonly labels: ReadonlyArray<LabelPrint>;
+}
+
 /** One label a page, as given (fitted or not). */
 export function PalletLabelsPdf({
-  sheet,
-  labels,
+  title,
+  groups,
   onLayout,
   ...options
 }: {
-  readonly sheet: JobSheet;
-  readonly labels: ReadonlyArray<LabelPrint>;
+  readonly title: string;
+  readonly groups: ReadonlyArray<LabelGroup>;
   readonly onLayout?: OnLayout | undefined;
 } & PalletLabelOptions) {
   return (
-    <PdfDocument title={`Pallet labels for job ${sheet.woNo}`} onLayout={onLayout}>
-      {labels.map((label, i) => (
-        <Page
-          key={`${label.pallet.palletId ?? "ahead"}-${i}`}
-          size="LETTER"
-          // One label a page, always: never spill onto another.
-          style={{ padding: LABEL_MARGIN, alignItems: "center", backgroundColor: PAPER }}
-        >
-          <PalletLabelPdf sheet={sheet} label={label} {...options} />
-        </Page>
-      ))}
+    <PdfDocument title={title} onLayout={onLayout}>
+      {groups.flatMap(({ sheet, labels }, group) =>
+        labels.map((label, i) => (
+          <Page
+            key={`${group}-${label.pallet.palletId ?? "ahead"}-${i}`}
+            size="LETTER"
+            // One label a page, always: never spill onto another.
+            style={{ padding: LABEL_MARGIN, alignItems: "center", backgroundColor: PAPER }}
+          >
+            <PalletLabelPdf sheet={sheet} label={label} {...options} />
+          </Page>
+        )),
+      )}
     </PdfDocument>
   );
 }
@@ -227,7 +239,7 @@ export function PalletLabelPdf({
   blankAddress = false,
   supplier = null,
 }: {
-  readonly sheet: JobSheet;
+  readonly sheet: LabelSheet;
   readonly label: LabelPrint;
   /** Fitting only: as tall as its words, so running over shows as a second page. */
   readonly probe?: boolean;
@@ -250,13 +262,17 @@ export function PalletLabelPdf({
   const po = poLayout(sheet.customerPo || "—", label.fit?.po ?? QUANTITY_SIZE);
   const fields: Array<{ label: string; value: string; mono?: boolean; wide?: boolean }> = [];
   if (!blind) {
-    fields.push({ label: "Job", value: String(sheet.woNo), mono: true });
+    fields.push({
+      label: "Job",
+      value: sheet.woNo === null ? "—" : String(sheet.woNo),
+      mono: true,
+    });
     fields.push({ label: "Item", value: pallet.partNo, mono: true });
     fields.push({
       label: "Order",
       value:
         sheet.orderNo !== null
-          ? `${sheet.orderNo}/${sheet.lineNo}`
+          ? [sheet.orderNo, sheet.lineNo].filter((no) => no !== null).join("/")
           : (sampleText(sheet.sample) ?? "Stock"),
       mono: true,
     });
@@ -266,7 +282,10 @@ export function PalletLabelPdf({
     fields.push({ label: "Supplier", value: supplier.supplierName, wide: true });
   }
   fields.push({ label: "Customer ref", value: sheet.customerRef || "—" });
-  fields.push({ label: "Made", value: pallet.createdAt ? formatDate(pallet.createdAt) : " " });
+  fields.push({
+    label: sheet.received ? "Received" : "Made",
+    value: pallet.createdAt ? formatDate(pallet.createdAt) : " ",
+  });
   const columns = supplier ? 4 : 3;
   // A hair under a third (or quarter) of the row, so rounding never wraps the last one.
   const colWidth = ((LABEL.width - 2 * PAD_X) / zoom - (columns - 1) * 8) / columns - 0.5;

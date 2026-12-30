@@ -1214,7 +1214,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/setup/die-types",
         requires: "setup.view",
         icon: ScissorsIcon,
-        keywords: ["dies", "flatbed", "rotary", "pioneer", "forme types", "tooling"],
+        keywords: ["dies", "flatbed", "rotary", "pioneer", "forme types", "tooling", "disposal"],
       },
       {
         title: "Transport",

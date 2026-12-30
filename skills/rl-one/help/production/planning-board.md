@@ -111,7 +111,7 @@ moment, then move it.
 | All machines | Show every machine, not just planning machines and those with work |
 | Ten days | Show two weeks (Calendar) |
 | Hide jobs waiting for stock | Leave jobs still waiting for stock on order off the board; their hours still count ([Stock on order](stock-on-order.md)) |
-| Ready to run only | Show only jobs that could run now: not on hold, board in stock or issued (or none needed), and no die, plates or ink still to come or to repair. The rest still count in the hours. RL One doesn't record whether a CAD is ready, so check that yourself |
+| Ready to run only | Show only jobs that could run now: not on hold, board in stock or issued (or none needed), and no die, plates or ink still to come or to repair. The rest still count in the hours. A job whose CAD isn't marked ready still shows: look for **CAD ready** on its card |
 | Move steps | Move many steps at once, such as when a machine breaks down ([Move many steps at once](move-steps.md)) |
 | Overdue steps | Steps planned before today, not done ([Reschedule overdue steps](reschedule-overdue-steps.md)) |
 | What if | Try moves without saving ([What if](what-if.md)) |
@@ -123,6 +123,8 @@ moment, then move it.
 ## Good to know
 
 - The coloured dots before a card's part number are the item's [item flags](../estimating/item-flags.md) (Box, Pad, Die Cut…).
+- **CAD ready** on a card means somebody marked the job's CAD as done; the card's menu has **Mark CAD
+  ready** and **CAD not ready any more**. It stops nothing ([CAD ready](job-page.md#cad-ready)).
 - New jobs arrive planned on their suggested days. The drawer holds steps that still have no
   date, earliest due first.
 - A machine that shares a line (a **planning resource**) shows on that machine's row or lane.

@@ -115,6 +115,7 @@ production, book to stock, ship, then complete. Everything else you can do is un
 | Book to stock (Assemble kits on a kit); under More while nothing is waiting | Finished goods into stock | [Book to stock](book-to-stock.md) |
 | More → Edit job, Re-plan dates, Cancel job | Change the job | [Edit, re-plan or cancel](edit-replan-cancel-a-job.md) |
 | More → Put job on hold / Change hold reason; **Release job** in the red note | Stops it being started on the tablets | [Put a job on hold](hold-a-job.md) |
+| More → Mark CAD ready / CAD not ready any more | Records that the job's CAD is done, with who and when | [CAD ready](#cad-ready) |
 | More → Mark as rush / Not rush any more | Marks the order line and its jobs as going first | [Rush jobs](#rush-jobs) |
 | More → New due date | Moves the order line and the job, with why | [New due date](#give-the-job-a-new-due-date) |
 | More → Split job, Merge jobs | Moves part of a job nobody has started onto a job of its own, or puts such jobs back into one | [Split or merge jobs](split-and-merge-jobs.md) |
@@ -138,6 +139,16 @@ tablets, the job sheet, the delivery board and the order line. **More** → **No
 takes it off. Needs `production.edit`. For a job on an order it marks the whole order line, and for
 a kit's component the whole kit; Sales can also set it on
 [the line](../sales/change-order-details.md). It doesn't change the plan: move the steps yourself.
+
+## CAD ready
+
+**More** → **Mark CAD ready** puts a **CAD ready** badge on the job and on its cards on the
+[planning board](planning-board.md). **CAD**, among the job's facts, says who marked it and when, or
+**Not marked ready**. **More** → **CAD not ready any more** takes it off. Needs `production.edit` or
+`estimating.edit` (Order desk, Production / Planning, Quoting, Sales, Manager, Admin).
+
+It is only a mark: a job without it can still be planned, started and shipped, so leave it alone on a
+box that needs no CAD. A job split off keeps the mark; giving the job another item clears it.
 
 ## Give the job a new due date
 

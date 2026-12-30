@@ -1385,7 +1385,7 @@ export const quoteConversionSuite = () =>
           const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
           expect(order.lines.map((l) => [l.quantity, l.price])).toEqual([[2000, small!.unitPrice]]);
           const [due] = yield* sql<{ day: string }>`
-            SELECT (${businessDate()}::date + 9)::text AS day
+            SELECT plant_due_on(${businessDate()}::date, 9)::text AS day
           `;
           expect(order.lines[0]!.dueOn).toBe(due!.day);
         }).pipe(withQuoting({}), rolledBack),

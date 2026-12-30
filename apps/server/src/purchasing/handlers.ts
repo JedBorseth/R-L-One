@@ -19,6 +19,7 @@ import { BackToBackOrders } from "./BackToBackOrders.ts";
 import { BoardPurchasing } from "./BoardPurchasing.ts";
 import { KitPartPurchasing } from "./KitPartPurchasing.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
+import { ReceiptTags } from "./ReceiptTags.ts";
 import { RollPurchasing } from "./RollPurchasing.ts";
 import {
   blankBookLine,
@@ -41,6 +42,7 @@ export const PurchasingServices = Layer.mergeAll(
   BoardPurchasing.layer,
   SupplierPartPrices.layer,
   KitPartPurchasing.layer,
+  ReceiptTags.layer,
 ).pipe(
   Layer.provideMerge(PurchasingRepo.layer),
   Layer.provide(StockRepo.layer),
@@ -73,6 +75,7 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
     const partPrices = yield* SupplierPartPrices;
     const kitParts = yield* KitPartPurchasing;
     const backToBack = yield* BackToBackOrders;
+    const receiptTags = yield* ReceiptTags;
     return {
       listPurchaseOrders: (input) =>
         repo.listPurchaseOrders(input).pipe(withCosts(eachOf(blankSummary))),
@@ -152,6 +155,7 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       listGoodsReceipts: (input) => repo.listGoodsReceipts(input),
       pageGoodsReceipts: (input) => offsetPage(repo.listGoodsReceipts, input),
       getGoodsReceipt: ({ grnNo }) => repo.getGoodsReceipt(grnNo),
+      goodsReceiptTags: ({ grnNo }) => receiptTags.tags(grnNo),
       cancelGoodsReceipt: (input) => repo.cancelGoodsReceipt(input),
       listPurchaseFollowUps: (input) => repo.listPurchaseFollowUps(input),
       pagePurchaseFollowUps: (input) => offsetPage(repo.listPurchaseFollowUps, input),

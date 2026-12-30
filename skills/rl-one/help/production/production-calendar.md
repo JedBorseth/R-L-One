@@ -59,8 +59,17 @@ by** as this many of the plant's working days before the customer's due date, ma
 "(estimate)". Catch-up days and days the plant is closed (the company's calendar, not a
 machine's) don't count. 3 to start with. Press **Save board lead**. Needs `production.edit`.
 
+## Due dates RL One proposes
+
+The due date filled in on a new order line, a converted quote, a stock job or a PO line is never a day
+the whole plant is closed: it moves to the next day it is open (a catch-up day counts as open). A closed day or holiday set
+here for the whole plant isn't counted in the sales [lead time](../general/lead-times.md) either, so
+set shutdowns as soon as they are known. One machine's days don't count, and a date you type yourself
+is never moved.
+
 ## Good to know
 
+- Time off for one person isn't kept here, only days for the plant or a machine.
 - The normal week is Tuesday to Friday. Monday is a catch-up day.
 - You can't plan work on a closed day.
 - Catch-up days count in OEE only when the machine ran.

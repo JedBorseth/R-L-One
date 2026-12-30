@@ -575,12 +575,9 @@ test("dates new lines from the order date and makes a new item without leaving t
 }) => {
   const { code } = await newAccount(request);
   await approvedSpec(request, code, "ZZ dated carton");
-  const leadTimes = await rpc<{ salesDays: number }>(request, "getLeadTimes", null);
-  const addDays = (iso: string, days: number) => {
-    const date = new Date(`${iso}T00:00:00Z`);
-    date.setUTCDate(date.getUTCDate() + days);
-    return date.toISOString().slice(0, 10);
-  };
+  // The sales lead time on, and never a day the plant is shut.
+  const proposed = async (from: string) =>
+    (await rpc<{ dueOn: string }>(request, "proposedDueDate", { from })).dueOn;
   const orderDate = businessDaysFromToday(3);
   const laterOrderDate = businessDaysFromToday(5);
 
@@ -589,10 +586,10 @@ test("dates new lines from the order date and makes a new item without leaving t
   await page.getByLabel("Order date").fill(orderDate);
   await addLine(page, "ZZ dated carton");
   const due = line(page, 1).getByLabel("Due date", { exact: true });
-  await expect(due).toHaveValue(addDays(orderDate, leadTimes.salesDays));
+  await expect(due).toHaveValue(await proposed(orderDate));
   // The proposed due date follows the order date until someone types one.
   await page.getByLabel("Order date").fill(laterOrderDate);
-  await expect(due).toHaveValue(addDays(laterOrderDate, leadTimes.salesDays));
+  await expect(due).toHaveValue(await proposed(laterOrderDate));
   const typed = businessDaysFromToday(20);
   await due.fill(typed);
   await page.getByLabel("Order date").fill(orderDate);

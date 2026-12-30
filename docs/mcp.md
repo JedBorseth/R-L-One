@@ -292,7 +292,7 @@ They need `rlone:write`.
 | `clearPurchaseFollowUp` | `purchasing.edit` | clears a supplier follow-up; can't be undone |
 | `setPartMinimums` | `updatePart` (`stock.edit`), `only` the levels | a part's minimum and re-order level |
 | `setStockBoardSettings` | `stock.edit` | a stock sheet size's minimum, re-order level, weeks of cover to order and at most, and sheets per bundle |
-| `rescheduleDeliveries` | `despatch.edit` | due dates of order lines (their live jobs follow) or call-off instalments, with why and whether the customer was told |
+| `rescheduleDeliveries` | `despatch.edit`; a reason is required without `orders.edit` | due dates of order lines (their live jobs follow) or call-off instalments, with why and whether the customer was told |
 | `planOrderLines` | `despatch.edit` | puts order lines on a planned trip, or takes them off |
 | `createTrip` / `updateTrip` / `setTripStops` | `despatch.edit` | adds a trip; its truck, driver, time or notes; its stops and their order |
 | `setStopCalled` | `despatch.edit` | ticks or clears a call-ahead |

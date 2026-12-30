@@ -88,3 +88,27 @@ test("a date we move keeps the promise, says why, and records telling the custom
   await page.goto(`/production/${woNo}`);
   await expect(notice).toContainText("Customer told");
 });
+
+test("a job's CAD is marked ready on its page and shows on the plan", async ({ page, request }) => {
+  test.slow();
+  const { woNo } = await newJob(request);
+
+  await page.goto(`/production/${woNo}`);
+  await expect(page.getByText("Not marked ready")).toBeVisible();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Mark CAD ready" }).click();
+  await expect(page.getByText(`Job ${woNo}: CAD ready`)).toBeVisible();
+  await expect(page.getByText("Not marked ready")).toHaveCount(0, CATCH_UP);
+
+  await page.goto("/planning?layout=calendar");
+  const drawer = page.getByRole("complementary", { name: "Planning drawer" });
+  await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));
+  await expect(
+    drawer.getByRole("button", { name: `Unscheduled job ${woNo}`, exact: false }),
+  ).toContainText("CAD ready", CATCH_UP);
+
+  await page.goto(`/production/${woNo}`);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "CAD not ready any more" }).click();
+  await expect(page.getByText("Not marked ready")).toBeVisible(CATCH_UP);
+});

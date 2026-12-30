@@ -547,14 +547,16 @@ function RescheduleBar({
   const [answer, setAnswer] = useState(NO_ANSWER);
   const [busy, setBusy] = useState(false);
   const id = useId();
-  // Later than somebody was promised: say why, and whether they know.
-  const later = dueOn !== "" && rows.some((r) => dueOn > r.dueOn);
+  // Later than somebody was promised: say why, and whether they know. Staff who don't keep
+  // orders (Production, Warehouse) always say why.
+  const always = !useAccess().can("orders.edit");
+  const needsReason = dueOn !== "" && (always || rows.some((r) => dueOn > r.dueOn));
   const submit = async () => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dueOn)) {
       toast.error("Pick the new due date");
       return;
     }
-    if (later && answer.reason === null) {
+    if (needsReason && answer.reason === null) {
       toast.error("Pick why it moves");
       return;
     }
@@ -566,7 +568,7 @@ function RescheduleBar({
           salesOrderLineId: r.salesOrderLineId,
           ...(r.callOffId === null ? {} : { callOffId: r.callOffId }),
         })),
-        ...(later && answer.reason !== null
+        ...(needsReason && answer.reason !== null
           ? { reason: answer.reason, customerTold: answer.told }
           : {}),
       },
@@ -609,7 +611,7 @@ function RescheduleBar({
           value={dueOn}
           onChange={(e) => setDueOn(e.target.value)}
         />
-        {later && <MoveReasonFields value={answer} onChange={setAnswer} />}
+        {needsReason && <MoveReasonFields value={answer} onChange={setAnswer} />}
         <Button variant="ghost" size="sm" onClick={onDone} aria-label="Clear selection">
           <XIcon />
           Clear

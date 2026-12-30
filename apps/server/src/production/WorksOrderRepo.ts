@@ -36,6 +36,7 @@ import {
   type ReplanWorksOrderInput,
   type RescheduleArrearsInput,
   ScheduledOperation,
+  type SetJobCadReadyInput,
   type SheetSize,
   SpecRoutePiece,
   standardCrew,
@@ -100,6 +101,7 @@ import {
   ESTIMATED_HOURS,
   ISSUE_COLUMNS,
   JOB_BOARD_PART,
+  JOB_CAD_READY_JSON,
   JOB_HOLD_JSON,
   JOB_ORDER_NO,
   JOB_RUSH,
@@ -600,6 +602,10 @@ export class WorksOrderRepo extends Context.Service<
       input: HoldWorksOrderInput,
     ) => Effect.Effect<WorksOrder, NotFound | InvalidState, CurrentUser>;
     readonly release: (woNo: number) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
+    /** Marks a job's CAD as ready, or not. It stops nothing. */
+    readonly setCadReady: (
+      input: SetJobCadReadyInput,
+    ) => Effect.Effect<WorksOrder, NotFound | InvalidState, CurrentUser>;
     readonly addOperation: (
       input: AddJobOperationInput,
     ) => Effect.Effect<
@@ -1023,6 +1029,25 @@ export class WorksOrderRepo extends Context.Service<
           `;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* Effect.orDie(get(woNo));
+      });
+
+      const setCadReady = Effect.fn("WorksOrderRepo.setCadReady")(function* (
+        input: SetJobCadReadyInput,
+      ) {
+        yield* Effect.gen(function* () {
+          yield* requireOpen(yield* lockJob(input.woNo));
+          // Marked again, it keeps who marked it first and when.
+          yield* input.ready
+            ? sql`
+                UPDATE works_orders SET cad_ready_at = now(), cad_ready_by = ${yield* actorId}
+                WHERE wo_no = ${input.woNo} AND cad_ready_at IS NULL
+              `
+            : sql`
+                UPDATE works_orders SET cad_ready_at = NULL, cad_ready_by = NULL
+                WHERE wo_no = ${input.woNo}
+              `;
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        return yield* Effect.orDie(get(input.woNo));
       });
 
       const addOperation = Effect.fn("WorksOrderRepo.addOperation")(function* (
@@ -1971,7 +1996,8 @@ export class WorksOrderRepo extends Context.Service<
                  ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
                  o.run_speed::float8 AS "runSpeed",
                  ${sql.literal(JOB_STEP_JSON)} AS step, ${sql.literal(JOB_SAMPLE_JSON)} AS sample,
-                 ${sql.literal(JOB_HOLD_JSON)} AS hold, ${sql.literal(JOB_RUSH)} AS rush
+                 ${sql.literal(JOB_HOLD_JSON)} AS hold,
+                 ${sql.literal(JOB_CAD_READY_JSON)} AS "cadReady", ${sql.literal(JOB_RUSH)} AS rush
           FROM job_operations o
           JOIN works_orders w ON w.wo_no = o.wo_no
           ${sql.literal(WORKS_ORDER_JOINS)}
@@ -2285,6 +2311,7 @@ export class WorksOrderRepo extends Context.Service<
         markPrinted,
         hold,
         release,
+        setCadReady,
         addOperation,
         updateOperation,
         deleteOperation,

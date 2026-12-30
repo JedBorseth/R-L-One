@@ -40,8 +40,9 @@ the columns left out; **Show them** brings them back.
 
 ## Find ones to scrap
 
-Pick **Not used in** (6 months to 5 years). The list keeps the dies or plates no job has run with in
-that time and that no open order or job needs. One never used counts from the day it was added.
+Press **Disposal list**, top right. It lists the dies or plates no job has run with for as long as we
+keep them (2 years to start with; Manager and Admin change it on [Die types](die-types.md)) and that
+no open order or job needs. Pick another time under **Not used in** (6 months to 5 years). One never used counts from the day it was added.
 Sort by **Last used** or **Jobs run**, check with the customer, then press **Retire** on the row
 ([Retire a die or plate](retire-a-die-or-plate.md)).
 

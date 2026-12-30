@@ -250,9 +250,26 @@ test("finds a die by size, and leaves a new one off the not-used list", async ({
   await size.fill("");
   await expect(row).toBeVisible();
 
-  // Added today, so not one nobody has used for two years.
-  await page.getByLabel("Not used in").click();
-  await page.getByRole("option", { name: "2 years" }).click();
-  await expect(page.getByText("No job has run with these in 2 years")).toBeVisible();
+  // Added today, so not on the disposal list: what no job has run with for as long as we keep them.
+  const { keepMonths } = await rpc<{ keepMonths: number }>(request, "getToolingSettings", null);
+  await page.getByRole("button", { name: "Disposal list" }).click();
+  await expect(page).toHaveURL(new RegExp(`unused=${keepMonths}\\b`));
+  await expect(page.getByText(/^No job has run with these in /)).toBeVisible();
   await expect(page.getByText("No dies match.")).toBeVisible();
+});
+
+test("shows how long dies and plates are kept on Setup, and refuses a time out of range", async ({
+  page,
+  request,
+}) => {
+  const { keepMonths } = await rpc<{ keepMonths: number }>(request, "getToolingSettings", null);
+  await page.goto("/setup/die-types");
+  const form = page.getByRole("form", { name: "Keeping dies and plates" });
+  const months = form.getByLabel("Keep after last run (months)");
+  const save = form.getByRole("button", { name: "Save keep time" });
+  await expect(months).toHaveValue(String(keepMonths));
+  await expect(save).toBeDisabled();
+  await months.fill("0");
+  await save.click();
+  await expect(page.getByText("Enter whole months from 1 to 120")).toBeVisible();
 });
