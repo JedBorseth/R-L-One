@@ -405,6 +405,9 @@ layer(
         ],
       });
       expect(amended).toMatchObject({ status: "issued", customerPo: "ZZ-PO-2" });
+      // Its reprint says it was amended (and an invoice nobody amended does not).
+      expect(invoice.amendedOn).toBeNull();
+      expect(amended.amendedOn).not.toBeNull();
       expect(amended.lines[0]).toMatchObject({ price: 2.1, goodsValue: 210, taxValue: 10.5 });
       expect(amended.lines[1]).toMatchObject({ customerPo: "ZZ-PO-2" });
       expect(amended).toMatchObject({ goodsTotal: 260, taxTotal: 13, total: 273 });

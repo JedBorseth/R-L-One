@@ -339,6 +339,14 @@ export const quoteConversionSuite = () =>
               expect(byProblem(null).sort()).toEqual([glue, print].sort());
               expect(byProblem("no_machine")).toEqual([null]);
 
+              // Who the quote was for is who ordered, until staff say otherwise.
+              yield* sql`
+                WITH c AS (
+                  INSERT INTO contacts (customer_code, surname)
+                  VALUES (${quote.customerCode}, 'ZZ Buyer') RETURNING id
+                )
+                UPDATE quotes SET contact_id = (SELECT id FROM c) WHERE quote_no = ${quote.quoteNo}
+              `;
               const result = yield* quotes.convertQuote({
                 quoteNo: quote.quoteNo,
                 order: { breakSeq: 1, customerOrderRef: "ZZ-PO" },
@@ -379,6 +387,10 @@ export const quoteConversionSuite = () =>
               );
 
               const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
+              expect(order.contactName).toBe("ZZ Buyer");
+              expect(order.quotes).toEqual([
+                { quoteNo: quote.quoteNo, reference: quote.reference },
+              ]);
               expect(order.deliveryAddressId).toBe(addressId);
               expect(order.lines[0]?.customerRef).toBe("ZZBOX32");
               // The history tags the version won with its date and the quantity ordered.

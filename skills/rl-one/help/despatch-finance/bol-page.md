@@ -21,7 +21,8 @@ with something in it is tinted and shows how many; see
 [A record's tabs](../general/record-tabs.md). On **Details**:
 
 - **BOL**: customer, ship date, Delivery (method and carrier), Delivery window, Freight
-  terms, Call ahead, Deliver to, **Trip** (the delivery trip it is a stop on, which opens that
+  terms, Call ahead, what a carrier's BOL carries when it was filled in (PRO number, Bill freight
+  to, Freight class, Declared value), the orders' Special instructions, Deliver to, **Trip** (the delivery trip it is a stop on, which opens that
   day's trip board on the trip, or "Not on a trip"), Invoice (with its status), Invoice total,
   Freight, Lines, Total quantity, Narrative, BOL (Standard or Blind) and Created.
 - **Proof of delivery**: the signed receipt or scan, or "Missing". For a delivery our driver
@@ -30,7 +31,9 @@ with something in it is tinted and shows how many; see
   address"). A load that came back shows **Not delivered**, why, and the trip it is going again on
   or that it waits for one ([Not delivered](not-delivered.md)). **Earlier records** lists the
   attempts and records before the one that stands.
-- **Lines**: Customer PO, Order / line, Job, Item, Description, Quantity, Closed line (Yes when it
+- **Lines**: Customer PO, Order / line, Job, Item, Description, **Delivery ref**
+  (the line's delivery reference), Quantity, **Shipped before** (what earlier BOLs shipped of the
+  line), **To follow** (what was still to ship once this one went), Closed line (Yes when it
   shipped the line in full) and Pallets. The job opens the job, and the item opens the item at
   the version shipped (a stock part opens its stock page).
 - **Returns**: goods the customer sent back against this BOL.
@@ -46,7 +49,7 @@ On a confirmed BOL, depending on your permissions:
 | **Record return** | [Takes goods back](record-a-customer-return.md) | `despatch.edit` |
 | **Raise complaint** | [Records a complaint](../sales/complaints.md) about this shipment | `orders.edit` |
 | **Change freight** | [Changes the freight line](change-delivery-or-freight.md), while the invoice is pending | `despatch.edit`, `prices.view` |
-| **Change delivery** | [Changes method, window, terms, carrier](change-delivery-or-freight.md) | `despatch.edit` |
+| **Change delivery** | [Changes method, window, terms, carrier, PRO number](change-delivery-or-freight.md) | `despatch.edit` |
 | **Email proof of delivery** | [Emails the customer the signed copy](email-proof-of-delivery.md) (a driver-mode delivery, to a customer switched on) | `despatch.edit` |
 | **Correct delivery record** | [Puts right what was recorded at the door](change-a-delivery-record.md) | `despatch.edit` |
 | **Not delivered** | [Says the load came back](not-delivered.md), from its trip's day until a delivery is recorded | `despatch.edit` |

@@ -9,6 +9,7 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { ComplaintsSection, RaiseComplaintButton } from "@/components/complaints/complaints";
 import { type Column, DataTable } from "@/components/data-table";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
+import { OrderInstructionsText } from "@/components/delivery/order-instructions";
 import { CancelDespatchDialog } from "@/components/despatch/cancel-despatch-dialog";
 import { CustomerReturnList, RecordReturnDialog } from "@/components/despatch/customer-returns";
 import { DespatchDeliveryDialog } from "@/components/despatch/despatch-delivery-dialog";
@@ -29,7 +30,7 @@ import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { date, dateTime, formatPlace, money, qty, text } from "@/lib/format";
+import { date, dateTime, formatMoney, formatPlace, money, qty, text } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
@@ -60,7 +61,10 @@ const lineColumns: ReadonlyArray<Column<DespatchLine>> = [
   },
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
   { header: "Due", cell: (l) => date(l.dueOn) },
+  { header: "Delivery ref", cell: (l) => text(l.deliveryRef) },
   { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
+  { header: "Shipped before", cell: (l) => qty(l.shippedBefore), numeric: true },
+  { header: "To follow", cell: (l) => qty(l.toFollow), numeric: true },
   { header: "Closed line", cell: (l) => (l.completeLine ? "Yes" : "No") },
   {
     header: "Pallets",
@@ -262,6 +266,17 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                             ],
                             ["Delivery window", deliveryWindowLabel(d.deliveryWindow)],
                             ["Freight terms", FREIGHT_TERMS_LABELS[d.freightTerms]],
+                            ...(d.deliveryMethod === "carrier"
+                              ? ([
+                                  ["PRO number", text(d.proNumber)],
+                                  ["Bill freight to", text(d.freightBillTo)],
+                                  ["Freight class", text(d.freightClass)],
+                                  [
+                                    "Declared value",
+                                    d.declaredValue === null ? "—" : formatMoney(d.declaredValue),
+                                  ],
+                                ] as const)
+                              : []),
                             ["Call ahead", d.callAhead ? d.callAheadNote || "Yes" : "No"],
                             [
                               "Deliver to",
@@ -301,6 +316,17 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                             ],
                             ["Lines", d.lineCount],
                             ["Total quantity", qty(d.totalQuantity)],
+                            ...(d.orderInstructions.length > 0
+                              ? [
+                                  [
+                                    "Special instructions",
+                                    <OrderInstructionsText
+                                      key="oi"
+                                      instructions={d.orderInstructions}
+                                    />,
+                                  ] as const,
+                                ]
+                              : []),
                             ["Narrative", text(d.narrative)],
                             ["BOL", d.blind ? "Blind (no RL Packaging details)" : "Standard"],
                             ["Created", dateTime(d.createdAt)],

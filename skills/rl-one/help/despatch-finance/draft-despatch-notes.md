@@ -21,7 +21,8 @@ Shipping → **Create shipment…** → **Save as draft**. Open drafts are on th
 2. Fill in quantities, pallets, date, haulier, delivery and notes as for a BOL.
 3. Click **Save as draft**. RL One says "Draft note D7 saved" and opens the draft's page.
 4. **Print draft note**: a PDF of one letter page listing each line's order/line, Job # (to find
-   its pallets; "—" for bought-in and stock lines), PO, item and quantity, with a column to
+   its pallets; "—" for bought-in and stock lines), PO, item, delivery ref. and quantity, and the
+   orders' special instructions, with a column to
    write in what was loaded and **Picked by**, **Loaded by** and **Date** at the foot. A long
    draft shrinks to stay on its one page.
 5. When the truck is loaded, open the draft and click **Confirm shipment…**. Untick lines left

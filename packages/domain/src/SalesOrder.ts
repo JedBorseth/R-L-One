@@ -583,6 +583,10 @@ export class OutdatedOrderLine extends Schema.Class<OutdatedOrderLine>("Outdated
   lockedReason: Schema.NullOr(Schema.String),
 }) {}
 
+/** A quote an order came from: its number in the address, and as it is printed (CPP0001). */
+export const OrderQuote = Schema.Struct({ quoteNo: Schema.Int, reference: Schema.String });
+export type OrderQuote = typeof OrderQuote.Type;
+
 export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   orderNo: Schema.Int,
   customerCode: AccountCode,
@@ -593,6 +597,11 @@ export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   customerPo: Schema.String,
   deliveryAddressId: Schema.NullOr(RowId),
   specialInstructions: Schema.String,
+  /** Who at the customer placed the order. Null, and "", without `contacts.view`. */
+  contactId: Schema.NullOr(RowId),
+  contactName: Schema.String,
+  /** The quotes its lines were priced on, as on its acknowledgement, oldest first. */
+  quotes: Schema.Array(OrderQuote),
   status: SalesOrderStatus,
   /**
    * The currency the order is priced and invoiced in: its customer's when it was entered,
@@ -633,6 +642,8 @@ export class AcknowledgementLine extends Schema.Class<AcknowledgementLine>("Ackn
   customerRef: Schema.String,
   /** The line's PO when it differs from the order's. */
   customerPo: Schema.String,
+  /** The line's Delivery reference; "" when it has none. */
+  deliveryRef: Schema.String,
   /** The quote's description (the engine's title and board) when the part came from one. */
   quoteDescription: Schema.String,
   quantity: Schema.Number,
@@ -682,6 +693,8 @@ export class OrderAcknowledgement extends Schema.Class<OrderAcknowledgement>(
   deliveryAddress: Schema.NullOr(PrintedAddress),
   /** Empty when the customer has not sent one yet. */
   customerPo: Schema.String,
+  /** Who at the customer placed the order; "" when not recorded or without `contacts.view`. */
+  orderedBy: Schema.String,
   /** The quotes the order's parts were priced on, as numbered (CPP0001), oldest first. */
   quoteNos: Schema.Array(Schema.String),
   /** The earliest due date of the lines; null with no lines. */
@@ -812,6 +825,8 @@ export const CreateOrderFromSpecInput = Schema.Struct({
   planOn: Schema.optionalKey(IsoDate),
   /** New orders only; defaults to today. */
   orderDate: Schema.optionalKey(IsoDate),
+  /** New orders only: the customer's contact who placed it. */
+  contactId: Schema.optionalKey(Schema.NullOr(RowId)),
   customerPo: Schema.optionalKey(Schema.String),
   deliveryRef: Schema.optionalKey(Schema.String),
   /** New orders only; defaults to the spec's delivery address. */
@@ -861,6 +876,8 @@ export const UpdateSalesOrderInput = Schema.Struct({
   customerPo: Schema.optionalKey(Schema.String),
   deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   specialInstructions: Schema.optionalKey(Schema.String),
+  /** The customer's contact who placed it; null clears it. */
+  contactId: Schema.optionalKey(Schema.NullOr(RowId)),
 });
 export type UpdateSalesOrderInput = typeof UpdateSalesOrderInput.Type;
 

@@ -23,7 +23,8 @@ The invoice or credit note → **Amend**. Shown while it is **Issued**. Needs
    under its description.
 3. Type the **Reason for the amendment**. It is required.
 4. Click **Save amendment**. RL One says "Invoice … amended" with the new total.
-5. Reprint it and send the customer the new copy: they already have the old one.
+5. Reprint it and send the customer the new copy: they already have the old one. It prints marked
+   **Amended**, with the date it was amended.
 
 ## Good to know
 

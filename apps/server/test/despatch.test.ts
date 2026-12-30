@@ -982,6 +982,119 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     }),
   );
 
+  it.effect("starts blind for an address that always ships blind", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const site = yield* deliveryAddress(customerCode, 1, "ZZ End Customer");
+      yield* sql`UPDATE delivery_addresses SET always_blind = true WHERE id = ${site}`;
+      const order = yield* salesOrder(
+        customerCode,
+        [{ partId, quantity: 100, price: 1 }],
+        [],
+        site,
+      );
+      yield* pallet(partId, 100);
+      const lines = [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 20 }];
+
+      expect((yield* client.createDespatch({ customerCode, lines })).blind).toBe(true);
+      // Staff can still say otherwise for one shipment.
+      const plain = yield* client.createDespatch({ customerCode, blind: false, lines });
+      expect(plain.blind).toBe(false);
+      const draft = yield* client.createDraftDespatch({ customerCode, lines });
+      expect(draft.blind).toBe(true);
+      const confirmed = yield* client.confirmDraftDespatch({ draftNo: draft.draftNo });
+      expect(confirmed.blind).toBe(true);
+    }),
+  );
+
+  it.effect("says what of a line went before a BOL and what is to follow", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [{ partId, quantity: 1000, price: 1 }]);
+      yield* pallet(partId, 1000);
+      const ship = (quantity: number, completeLine = false) =>
+        client.createDespatch({
+          customerCode,
+          lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity, completeLine }],
+        });
+      const progress = (despatchNo: number) =>
+        client
+          .getDespatch({ despatchNo })
+          .pipe(Effect.map((d) => [d.lines[0]!.shippedBefore, d.lines[0]!.toFollow]));
+
+      const first = yield* ship(300);
+      const second = yield* ship(200);
+      expect(yield* progress(first.despatchNo)).toEqual([0, 700]);
+      expect(yield* progress(second.despatchNo)).toEqual([300, 500]);
+
+      // A cancelled BOL shipped nothing.
+      yield* client.cancelDespatch({ despatchNo: first.despatchNo, reason: "ZZ test" });
+      expect(yield* progress(second.despatchNo)).toEqual([0, 800]);
+
+      // Closed 700 short: nothing follows the last, and only it follows the one before.
+      const last = yield* ship(100, true);
+      expect(yield* progress(last.despatchNo)).toEqual([200, 0]);
+      expect(yield* progress(second.despatchNo)).toEqual([0, 100]);
+    }),
+  );
+
+  it.effect("carries the order's shipping notes and the carrier's details onto the BOL", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [{ partId, quantity: 100, price: 1 }]);
+      const po = zz("PO");
+      yield* sql`
+        UPDATE sales_orders
+        SET special_instructions = 'Tail lift. Ring 604-555-0142.', customer_po = ${po}
+        WHERE order_no = ${order.orderNo}
+      `;
+      yield* sql`
+        UPDATE sales_order_lines SET delivery_ref = 'ZZ-DOCK-9' WHERE order_no = ${order.orderNo}
+      `;
+      yield* pallet(partId, 100);
+      const [shippable] = yield* client.listDespatchableLines({ customerCode });
+      expect(shippable?.specialInstructions).toBe("Tail lift. Ring 604-555-0142.");
+
+      const pro = zz("PRO");
+      const draft = yield* client.createDraftDespatch({
+        customerCode,
+        deliveryMethod: "carrier",
+        proNumber: pro,
+        freightBillTo: "ZZ Freight Payers",
+        freightClass: "70",
+        declaredValue: 1250.5,
+        lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 100 }],
+      });
+      const { despatchNo } = yield* client.confirmDraftDespatch({ draftNo: draft.draftNo });
+      const bol = yield* client.getDespatch({ despatchNo });
+      expect(bol).toMatchObject({
+        proNumber: pro,
+        freightBillTo: "ZZ Freight Payers",
+        freightClass: "70",
+        declaredValue: 1250.5,
+        customerPos: [po],
+        orderInstructions: [{ orderNo: order.orderNo, text: "Tail lift. Ring 604-555-0142." }],
+      });
+      expect(bol.lines[0]!.deliveryRef).toBe("ZZ-DOCK-9");
+
+      // The carrier's number often comes after it was picked up; the rest stays.
+      const changed = yield* client.setDespatchDelivery({ despatchNo, proNumber: `${pro}-B` });
+      expect(changed).toMatchObject({ proNumber: `${pro}-B`, freightClass: "70" });
+      for (const search of [po, `${pro}-B`]) {
+        const found = yield* client.pageDespatches({ search });
+        expect(found.rows.map((d) => d.despatchNo)).toEqual([despatchNo]);
+      }
+
+      const floor = yield* client.getDespatch({ despatchNo }).pipe(asRoles(["shopfloor"]));
+      expect(floor.orderInstructions[0]?.text).toBe("Tail lift. Ring [contact hidden].");
+    }),
+  );
+
   it.effect("refuses a blind note that would name the customer", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(DespatchRpcs);

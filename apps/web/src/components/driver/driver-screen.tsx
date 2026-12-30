@@ -44,6 +44,7 @@ import {
   ChangeDeliveryDialog,
   NotDeliveredDialog,
 } from "@/components/delivery/delivery-record-dialogs";
+import { OrderInstructionsText } from "@/components/delivery/order-instructions";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { mapPickup, PickupBadge, tripRows } from "@/components/trips/collection-stop";
 import { mapStop } from "@/components/trips/trip-card";
@@ -576,6 +577,11 @@ function TripStops({
                   {stop.cameBack.tripNo !== null && ` from ${tripLabel(stop.cameBack.tripNo)}`}:{" "}
                   {stop.cameBack.note}
                 </p>
+              )}
+              {stop.orderInstructions.length > 0 && (
+                <div className="bg-info-soft text-info-ink rounded-md p-2 text-sm">
+                  <OrderInstructionsText instructions={stop.orderInstructions} />
+                </div>
               )}
               {stop.deliveryInstructions && (
                 <p className="bg-muted rounded-md p-2 text-sm">{stop.deliveryInstructions}</p>

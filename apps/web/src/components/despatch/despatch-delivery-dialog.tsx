@@ -5,6 +5,12 @@ import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
+  CarrierDetailsField,
+  CarrierDraftSchema,
+  carrierChanges,
+  carrierDraftOf,
+} from "@/components/delivery/carrier-details";
+import {
   DeliveryTermsDraftSchema,
   DeliveryTermsField,
   draftOf,
@@ -26,9 +32,11 @@ import { despatchKey, setDespatchDeliveryAtom } from "@/rpc/despatch";
 const DeliveryForm = Schema.Struct({
   delivery: DeliveryTermsDraftSchema,
   haulier: Schema.String.check(Schema.isMaxLength(200, { message: "At most 200 characters" })),
+  carrier: CarrierDraftSchema,
 });
 
-/** "Change delivery" on a confirmed despatch: its method, window, freight terms and carrier. */
+/** "Change delivery" on a confirmed despatch: its method, window, freight terms, carrier and
+ * what the carrier's BOL asks for. */
 export function DespatchDeliveryDialog({
   despatch,
   open,
@@ -63,7 +71,11 @@ function DeliveryFields({
   const save = useAtomSet(setDespatchDeliveryAtom, { mode: "promiseExit" });
   const [error, setError] = useState<string | null>(null);
   const form = useAppForm({
-    defaultValues: { delivery: draftOf(despatch), haulier: despatch.haulier },
+    defaultValues: {
+      delivery: draftOf(despatch),
+      haulier: despatch.haulier,
+      carrier: carrierDraftOf(despatch),
+    },
     validators: { onChange: Schema.toStandardSchemaV1(DeliveryForm) },
     onSubmit: async ({ value }) => {
       setError(null);
@@ -72,6 +84,9 @@ function DeliveryFields({
           despatchNo: despatch.despatchNo,
           ...termsOf(value.delivery),
           haulier: value.haulier.trim(),
+          ...(value.delivery.deliveryMethod === "carrier"
+            ? carrierChanges(value.carrier, despatch)
+            : {}),
         },
         reactivityKeys: [despatchKey],
       });
@@ -98,6 +113,11 @@ function DeliveryFields({
           <f.TextField label="Carrier" placeholder="The freight company, when a carrier takes it" />
         )}
       </form.AppField>
+      <form.Subscribe selector={(s) => s.values.delivery.deliveryMethod === "carrier"}>
+        {(byCarrier) =>
+          byCarrier && <form.AppField name="carrier">{() => <CarrierDetailsField />}</form.AppField>
+        }
+      </form.Subscribe>
       {error && (
         <p role="alert" className="text-destructive text-sm">
           {error}

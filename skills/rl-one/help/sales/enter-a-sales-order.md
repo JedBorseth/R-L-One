@@ -26,7 +26,8 @@ Value, Last ordered.
    limit and cash account flag show underneath, and so do the customer's **standing
    instructions** (what applies to every order) when it has any. The house account is not
    offered: it never orders. Once there are lines, remove them to pick another customer.
-2. **Customer PO**: their purchase order number.
+2. **Customer PO**: their purchase order number. **Ordered by** (optional) is which of their
+   contacts placed it.
 3. **Order date**: today by default. Prices are as of this date, and new lines are due from it.
 4. **Deliver to**: starts as the customer's default delivery address, else the billing
    (account) address. Each choice shows its street and town; pick another of its delivery addresses if needed (the pin button beside

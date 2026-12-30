@@ -43,9 +43,11 @@ one when you add the customer (untick **Ships to the billing address**; see
 9. **Delivery restrictions**: tick any of 40ft trailer, Short vehicle, Tail lift, Pallet truck,
    24h booking.
 10. **Trade delivery** if it applies.
-11. **Default address**: new orders and quotes for this customer go here unless changed, and
+11. **Always ship blind** when goods to this address must never show RL Packaging: every BOL to it
+    starts [blind](../despatch-finance/blind-bol.md). The address needs a name.
+12. **Default address**: new orders and quotes for this customer go here unless changed, and
     freight is priced to it.
-12. Press **Add address**.
+13. Press **Add address**.
 
 ## Change an address
 
@@ -116,7 +118,7 @@ province on both.
 ## Good to know
 
 - Addresses are numbered (#1, #2…) and never deleted.
-- The card shows the address's tax code, delivery code, zone, **Trade** and its restrictions as tags.
+- The card shows the address's tax code, delivery code, zone, **Trade**, **Always blind** and its restrictions as tags.
 - **Prices** on an address card (for staff with `prices.view`) opens its deliver-to price lists:
   orders delivered there take their price from them first. See
   [Set prices for a delivery address](deliver-to-prices.md).

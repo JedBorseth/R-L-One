@@ -89,6 +89,41 @@ export const DeliveryTermsInput = {
   callAheadNote: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
 };
 
+/**
+ * What a carrier's bill of lading asks for beside the terms (docs/transport.md, "Carrier
+ * BOLs"). All optional: "" or null prints nothing.
+ */
+export const CarrierDetails = Schema.Struct({
+  /** The carrier's own tracking number for the shipment. */
+  proNumber: Schema.String,
+  /** Who the carrier bills when it is not the shipper or the consignee, as it prints. */
+  freightBillTo: Schema.String,
+  /** The goods' freight class ("70"). */
+  freightClass: Schema.String,
+  /** What the shipment is declared to be worth, in dollars. */
+  declaredValue: Schema.NullOr(Schema.Number),
+});
+export type CarrierDetails = typeof CarrierDetails.Type;
+
+/** The same fields, each optional, to set some of them. */
+export const CarrierDetailsInput = {
+  proNumber: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(50))),
+  freightBillTo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+  freightClass: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(50))),
+  declaredValue: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Number.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(9_999_999)),
+    ),
+  ),
+};
+
+/** An order's special instructions ("before 10, tail lift"), for whoever ships or drives it. */
+export const OrderInstructions = Schema.Struct({
+  orderNo: Schema.Int,
+  text: Schema.String,
+});
+export type OrderInstructions = typeof OrderInstructions.Type;
+
 /** What a new customer starts with. */
 export const DEFAULT_DELIVERY_TERMS: DeliveryTerms = {
   deliveryMethod: "own_truck",

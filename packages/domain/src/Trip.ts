@@ -15,7 +15,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { DeliveryRestriction } from "./Customer.ts";
-import { DeliveryWindow, StopDelivery } from "./Delivery.ts";
+import { DeliveryWindow, OrderInstructions, StopDelivery } from "./Delivery.ts";
 import { GeoPoint, type MapStop, mapsRouteUrls } from "./Geo.ts";
 import { TimeOfDay, TransportCode } from "./Transport.ts";
 
@@ -61,6 +61,8 @@ export const TripStop = Schema.Struct({
   callAhead: Schema.Boolean,
   callAheadNote: Schema.String,
   deliveryInstructions: Schema.String,
+  /** The special instructions of the orders on the BOL. */
+  orderInstructions: Schema.Array(OrderInstructions),
   /** Pallets on the despatch. */
   pallets: Schema.Int,
   /** Floor spots it takes: set by hand on the trip, or its pallet count. */
@@ -108,6 +110,8 @@ export const TripLine = Schema.Struct({
   /** Pallets it should take: the quantity over the spec's pallet quantity, at least one. */
   pallets: Schema.Int,
   worksOrderNo: Schema.NullOr(RowId),
+  /** The order's special instructions; "" when it has none. */
+  specialInstructions: Schema.String,
   restrictions: Schema.Array(DeliveryRestriction),
   /** Where it goes on the map, as a stop's `location`; null when the address is not on it. */
   location: Schema.NullOr(GeoPoint),

@@ -29,7 +29,8 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
   readTool("getSalesOrder", {
     title: "Get a sales order",
     description:
-      "One sales order by its number (orderNo): customer, PO, special instructions, whether the " +
+      "One sales order by its number (orderNo): customer, PO, who ordered it (contactName), " +
+      "its quotes, special instructions, whether the " +
       "acknowledgement was sent, its lines (quantity, shipped and outstanding quantity, price, " +
       "due dates, job number), extra charges, and every change made to a line's quantity, due " +
       "date or price, newest first. A line's id is the lineId the change tools take. Call-off " +
@@ -164,7 +165,8 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
   writeTool("updateSalesOrder", {
     title: "Change an order's PO, delivery or instructions",
     description:
-      "Changes an order's customer PO, delivery address or special instructions; what you leave " +
+      "Changes an order's customer PO, delivery address, special instructions or who ordered it " +
+      "(contactId, one of that customer's contacts from listContacts; null for nobody); what you leave " +
       'out stays. customerPo also replaces the PO on every open line, even one with its own; "" ' +
       "clears it. deliveryAddressId is one of that customer's (listDeliveryAddresses), or null for " +
       "the account address; prices don't change with it. specialInstructions replaces the whole text. " +

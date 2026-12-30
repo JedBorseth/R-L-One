@@ -480,6 +480,14 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       const renamed = yield* client.updateDeliveryAddress({ id: second.id, shortName: "Plant 2" });
       expect(renamed.shortName).toBe("Plant 2");
 
+      // A blind BOL prints only the address's name, so one that always goes blind needs one.
+      const blind = yield* client.updateDeliveryAddress({ id: second.id, alwaysBlind: true });
+      expect(blind.alwaysBlind).toBe(true);
+      const unnamed = yield* client
+        .updateDeliveryAddress({ id: second.id, name: "" })
+        .pipe(Effect.flip);
+      expect(unnamed._tag).toBe("ValidationFailed");
+
       const listed = yield* client.listDeliveryAddresses({ customerCode: code });
       expect(listed.map((a) => [a.number, a.isDefault])).toEqual([
         [1, false],

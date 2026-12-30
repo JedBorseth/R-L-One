@@ -891,6 +891,40 @@ layer(
     ),
   );
 
+  it.effect("says which of its order's lines a card is, and the order's instructions", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const board = yield* RpcTest.makeClient(DeliveryBoardRpcs);
+        const sql = yield* SqlClient.SqlClient;
+        const monday = testMonday();
+        const { orderNo, lineId } = yield* orderLine(monday);
+        yield* sql`
+          UPDATE sales_orders SET special_instructions = 'ZZ tail lift' WHERE order_no = ${orderNo}
+        `.pipe(Effect.orDie);
+        const added = yield* sql`
+          INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                         price_unit_code, cost_price, due_on, status)
+          SELECT order_no, n, part_id, order_type, quantity, price, price_unit_code, cost_price,
+                 due_on, CASE n WHEN 2 THEN 'cancelled' ELSE 'open' END
+          FROM sales_order_lines, generate_series(2, 3) n
+          WHERE id = ${lineId}
+          ORDER BY n
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        const { cards } = yield* board.deliveryBoard({ weekOf: monday });
+        const placed = [lineId, added[1]!.id].map((id) => {
+          const card = cards.find((c) => c.salesOrderLineId === id);
+          return [card?.orderLineIndex, card?.orderLineCount, card?.specialInstructions];
+        });
+        // The cancelled line is not one of them.
+        expect(placed).toEqual([
+          [1, 2, "ZZ tail lift"],
+          [2, 2, "ZZ tail lift"],
+        ]);
+      }),
+    ),
+  );
+
   it.effect("shows the card's BOL (draft note) and when it was printed", () =>
     rolledBack(
       Effect.gen(function* () {

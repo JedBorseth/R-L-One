@@ -23,9 +23,12 @@ import {
 } from "./Common.ts";
 import { CreditStatus } from "./Customer.ts";
 import {
+  CarrierDetails,
+  CarrierDetailsInput,
   DeliveryMethod,
   DeliveryTerms,
   DeliveryTermsInput,
+  OrderInstructions,
   PastDelivery,
   StopDelivery,
 } from "./Delivery.ts";
@@ -121,6 +124,8 @@ export const DespatchableLine = Schema.Struct({
   outstandingValue: Schema.NullOr(Schema.Number),
   /** How many notes the line's order has (`addOrderNote`). */
   orderNoteCount: Schema.Int,
+  /** The order's special instructions; "" when it has none. */
+  specialInstructions: Schema.String,
   /** The customer takes exactly the quantity ordered (the order line's Exact Qty?). */
   exactQty: Schema.Boolean,
   /** The item's pallet type (a `pallet_type` code); null when its spec gives none. */
@@ -242,9 +247,11 @@ export const CreateDespatchPayload = Schema.Struct({
    * customer's.
    */
   ...DeliveryTermsInput,
+  ...CarrierDetailsInput,
   /**
    * Print the despatch note blind: without RL Packaging's name, logo or address, for goods
-   * shipped on the customer's behalf. Default false; `setDespatchBlind` changes it later.
+   * shipped on the customer's behalf. Defaults to the delivery address's "Always ship blind";
+   * `setDespatchBlind` changes it later.
    * Needs a delivery address with a name: a blind note never names the customer.
    */
   blind: Schema.optionalKey(Schema.Boolean),
@@ -309,6 +316,12 @@ export const DespatchLine = Schema.Struct({
   /** The order line's quantity. */
   orderedQty: Schema.Number,
   quantity: Schema.Number,
+  /** Shipped of the order line on BOLs made before this one, cancelled ones left out. */
+  shippedBefore: Schema.Number,
+  /** Still to ship of the order line once this BOL went; 0 when it closed the line. */
+  toFollow: Schema.Number,
+  /** The order line's Delivery reference (a dock booking, the customer's release number). */
+  deliveryRef: Schema.String,
   /** This despatch closed the order line. */
   completeLine: Schema.Boolean,
   /** The call-off instalment delivered, if the line has a schedule. */
@@ -331,6 +344,8 @@ export const DespatchSummary = Schema.Struct({
   customerCode: Schema.String,
   customerName: Schema.String,
   deliveryAddressId: Schema.NullOr(RowId),
+  /** The customer's purchase orders its lines are for. */
+  customerPos: Schema.Array(Schema.String),
   despatchDate: IsoDate,
   narrative: Schema.String,
   /** The carrier's name when a carrier takes it. */
@@ -471,8 +486,8 @@ export const ProofEmailing = Schema.Struct({
    */
   hasCustomerCopy: Schema.Boolean,
   /**
-   * Where it goes: the delivery address's contact email, else the order's contact (the
-   * contact on its item). Null when neither has one; "" without `contacts.view`.
+   * Where it goes: the delivery address's contact email, else who ordered, else the contact
+   * on its item. Null when neither has one; "" without `contacts.view`.
    */
   recipient: Schema.NullOr(Schema.String),
   /** Each email of it, and each attempt, oldest first. */
@@ -489,8 +504,11 @@ export const DespatchDetail = Schema.Struct({
   deliveryAddress: Schema.NullOr(DespatchAddress),
   /** The customer's account (invoice) address; the goods go here when `deliveryAddress` is null. */
   invoiceAddress: PrintedAddress,
+  ...CarrierDetails.fields,
   /** The customer's standing delivery instructions, printed on the despatch note. */
   deliveryInstructions: Schema.String,
+  /** The special instructions of the orders it ships, printed on it too. */
+  orderInstructions: Schema.Array(OrderInstructions),
   lines: Schema.Array(DespatchLine),
   proofOfDelivery: Schema.NullOr(ProofOfDelivery),
   /** The driver's record of the delivery, from driver mode; null until then. */
@@ -535,7 +553,7 @@ export const despatchSorts = ["despatchNo", "despatchDate", "customer"] as const
  */
 export const PageDespatchesPayload = Schema.Struct({
   customerCode: Schema.optionalKey(AccountCode),
-  /** Despatch number, invoice number, customer code or name contains it. */
+  /** Despatch, invoice, customer PO or PRO number, customer code or name contains it. */
   search: Schema.optionalKey(Schema.String),
   statuses: Schema.optionalKey(Schema.Array(DespatchStatus)),
   /** Despatches with a line of this sales order. */
@@ -551,12 +569,13 @@ export const PageDespatchesPayload = Schema.Struct({
 export type PageDespatchesPayload = typeof PageDespatchesPayload.Type;
 
 /**
- * Change how a confirmed despatch goes: its delivery terms and carrier. Fields left out stay
- * as they are.
+ * Change how a confirmed despatch goes: its delivery terms, carrier and carrier's details.
+ * Fields left out stay as they are.
  */
 export const SetDespatchDeliveryPayload = Schema.Struct({
   despatchNo: RowId,
   ...DeliveryTermsInput,
+  ...CarrierDetailsInput,
   haulier: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
 });
 export type SetDespatchDeliveryPayload = typeof SetDespatchDeliveryPayload.Type;
@@ -710,6 +729,8 @@ export const CreateDraftDespatchPayload = Schema.Struct({
   narrative: Schema.optionalKey(Schema.String),
   haulier: Schema.optionalKey(Schema.String),
   ...DeliveryTermsInput,
+  ...CarrierDetailsInput,
+  /** Defaults to the delivery address's "Always ship blind", as on `createDespatch`. */
   blind: Schema.optionalKey(Schema.Boolean),
   grossWeight: Schema.optionalKey(ShipmentMeasure),
   netWeight: Schema.optionalKey(ShipmentMeasure),
@@ -733,6 +754,8 @@ export const DraftDespatchLine = Schema.Struct({
   /** The item's flags (Setup > Item flags): shown on the screens, never on the printed BOL. */
   flagIds: Schema.optionalKey(FlagIds),
   customerRef: Schema.String,
+  /** The order line's Delivery reference; "" when it has none. */
+  deliveryRef: Schema.String,
   description: Schema.String,
   dueOn: IsoDate,
   callOffId: Schema.NullOr(RowId),
@@ -785,6 +808,8 @@ export const DraftDespatch = Schema.Struct({
   blind: Schema.Boolean,
   /** The delivery terms keyed on the draft; the rest are the customer's when confirmed. */
   deliveryTerms: Schema.Struct(DeliveryTermsInput),
+  /** The carrier's details keyed on the draft. */
+  carrierDetails: Schema.Struct(CarrierDetailsInput),
   grossWeight: Schema.NullOr(Schema.Number),
   netWeight: Schema.NullOr(Schema.Number),
   volume: Schema.NullOr(Schema.Number),
@@ -794,6 +819,7 @@ export const DraftDespatch = Schema.Struct({
   deliveryAddress: Schema.NullOr(DespatchAddress),
   invoiceAddress: PrintedAddress,
   deliveryInstructions: Schema.String,
+  orderInstructions: Schema.Array(OrderInstructions),
   lines: Schema.Array(DraftDespatchLine),
 });
 export type DraftDespatch = typeof DraftDespatch.Type;

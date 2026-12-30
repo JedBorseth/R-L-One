@@ -93,9 +93,10 @@ Then the panels:
 - **Purchase orders**: PO lines raised for the order, such as board for its jobs, bought-in
   goods, or a sundry PO that names the order: the PO, supplier, the order line and job it is for, quantity, due date and status (for
   staff with `purchasing.view`).
-- **Details**: customer, account, order date, **Customer PO** (pencil to edit), acknowledgement
-  (Not sent, sent date, or **Changed since sent**), **Delivery** (pencil to edit), entered and
-  last change.
+- **Details**: customer, account, order date, **Customer PO** (pencil to edit), **Ordered by**
+  (the customer's contact who placed it), **Quote** (the quotes it was priced on, each a link),
+  acknowledgement (Not sent, sent date, or **Changed since sent**), **Delivery** (pencil to edit,
+  with **Ordered by**), entered and last change.
 - **Customer status link**: [Send a customer an order-status link](order-status-links.md).
 - **Charges**: plates, dies, pallets and other extras ([Charges on an order](order-charges.md)).
 

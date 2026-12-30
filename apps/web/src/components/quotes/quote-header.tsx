@@ -4,6 +4,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
+import { CustomerContactSelect } from "@/components/customers/contact-select";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -27,12 +28,7 @@ import { useAccess } from "@/lib/access";
 import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
 import { addDays, formatAddressLine, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import {
-  contactsAtom,
-  customerListAtom,
-  customerSearchAtom,
-  deliveryAddressesAtom,
-} from "@/rpc/customers";
+import { customerListAtom, customerSearchAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { FieldRow, QField, QuoteSection, span } from "./fields";
 
 /** The quote's header as the editor drafts it. */
@@ -499,8 +495,6 @@ export function CustomerPicker({
   );
 }
 
-const NO_CONTACT = "none";
-
 /** One of the customer's contacts, or none. */
 function ContactSelect({
   customerCode,
@@ -529,46 +523,5 @@ function ContactSelect({
       onChange={onChange}
       disabled={disabled}
     />
-  );
-}
-
-function CustomerContactSelect({
-  customerCode,
-  value,
-  onChange,
-  disabled,
-}: {
-  readonly customerCode: CustomerCode;
-  readonly value: number | null;
-  readonly onChange: (contactId: number | null) => void;
-  readonly disabled?: boolean | undefined;
-}) {
-  const result = useAtomValue(contactsAtom(customerCode));
-  const contacts = AsyncResult.isSuccess(result) ? result.value : [];
-  const known = value === null || contacts.some((c) => c.id === value);
-  return (
-    <Select
-      value={value === null ? NO_CONTACT : String(value)}
-      onValueChange={(v) => onChange(v === NO_CONTACT ? null : Number(v))}
-      disabled={disabled}
-    >
-      <SelectTrigger className="h-9 w-full" aria-label="Contact">
-        <SelectValue placeholder="No contact" />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={NO_CONTACT}>
-          {contacts.length || AsyncResult.isInitial(result) ? "No contact" : "No contacts on file"}
-        </SelectItem>
-        {contacts.map((c) => (
-          <SelectItem key={c.id} value={String(c.id)}>
-            {[c.forename, c.surname].filter(Boolean).join(" ")}
-            {c.jobTitle && <span className="text-muted-foreground"> · {c.jobTitle}</span>}
-          </SelectItem>
-        ))}
-        {!known && value !== null && (
-          <SelectItem value={String(value)}>Contact #{value}</SelectItem>
-        )}
-      </SelectContent>
-    </Select>
   );
 }

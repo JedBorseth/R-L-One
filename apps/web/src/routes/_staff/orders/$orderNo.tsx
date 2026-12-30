@@ -65,6 +65,7 @@ import {
   InvoiceLink,
   JobLink,
   PurchaseOrderLink,
+  QuoteLink,
   SpecLink,
   TripLink,
 } from "@/components/links";
@@ -458,6 +459,24 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
                   )}
                 </span>
               </Term>
+              {canCall("listContacts") && (
+                <Term label="Ordered by">{order.contactName || <Muted>Not recorded</Muted>}</Term>
+              )}
+              {order.quotes.length > 0 && (
+                <Term label={order.quotes.length === 1 ? "Quote" : "Quotes"}>
+                  <span className="inline-flex flex-wrap justify-end gap-x-2">
+                    {order.quotes.map((q) =>
+                      canCall("getQuote") ? (
+                        <QuoteLink key={q.quoteNo} quoteNo={q.quoteNo}>
+                          {q.reference}
+                        </QuoteLink>
+                      ) : (
+                        <span key={q.quoteNo}>{q.reference}</span>
+                      ),
+                    )}
+                  </span>
+                </Term>
+              )}
               <Term label="Acknowledgement">
                 {order.ackSentAt ? (
                   <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">

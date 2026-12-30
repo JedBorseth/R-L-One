@@ -34,6 +34,13 @@ export const perText = (unit: InvoicePriceUnit | undefined) => {
   return `per ${formatInteger(unit.perValue)}`;
 };
 
+/**
+ * What a reprint is marked, so it is not taken for a second original: one amended after it was
+ * issued says so, copy or not, since it replaces what the customer has.
+ */
+export const reprintMark = (inv: Pick<InvoiceDetail, "amendedOn">, copy: boolean) =>
+  inv.amendedOn !== null ? (copy ? "Amended copy" : "Amended") : copy ? "Copy" : null;
+
 /** The banner over a void or draft document; null over one that is issued. */
 export const statusBanner = (inv: InvoiceDetail) => {
   if (inv.status === "void") return "Void: this document was cancelled and is not payable.";

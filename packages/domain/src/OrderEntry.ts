@@ -265,6 +265,8 @@ export const EnterSalesOrderInput = Schema.Struct({
   /** Null or omitted: the account's own address. */
   deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   specialInstructions: Schema.optionalKey(Schema.String),
+  /** The customer's contact who placed it. */
+  contactId: Schema.optionalKey(Schema.NullOr(RowId)),
   /** The board required date of every line that names none (OrderlineBOX's header field). */
   boardRequiredOn: Schema.optionalKey(IsoDate),
   lines: NewOrderLines,

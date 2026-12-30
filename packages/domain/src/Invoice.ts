@@ -263,6 +263,8 @@ export const InvoiceDetail = Schema.Struct({
   priceUnits: Schema.Array(InvoicePriceUnit),
   deliveryAddressId: Schema.NullOr(RowId),
   narrative: Schema.String,
+  /** When it was last amended after it was issued; null if never. Its reprint says so. */
+  amendedOn: Schema.NullOr(IsoDate),
   /**
    * Credit notes: whether the goods come back. They go back on a new pallet per part line
    * (PCKt013 'Return Goods'); the lines' `pallets` name them.

@@ -751,7 +751,8 @@ function AddressCard({
         a.deliveryCode ||
         a.zoneCode ||
         a.taxCode ||
-        a.tradeDelivery) && (
+        a.tradeDelivery ||
+        a.alwaysBlind) && (
         <div className="mt-auto flex flex-wrap items-center gap-1.5 border-t pt-3">
           {a.phone && (
             <span className="text-muted-foreground mr-1 inline-flex items-center gap-1 text-xs tabular">
@@ -777,6 +778,11 @@ function AddressCard({
           {a.tradeDelivery && (
             <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px]">
               Trade
+            </span>
+          )}
+          {a.alwaysBlind && (
+            <span className="bg-warning-soft text-warning-ink rounded px-1.5 py-0.5 text-[11px] font-medium">
+              Always blind
             </span>
           )}
           {a.deliveryRestrictions.map((r) => (

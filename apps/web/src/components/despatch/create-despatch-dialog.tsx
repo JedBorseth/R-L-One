@@ -25,6 +25,12 @@ import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { creditStatusMeta } from "@/components/customers/customer-meta";
 import { condensedTable } from "@/components/data-table/condensed";
 import {
+  CarrierDetailsField,
+  CarrierDraftSchema,
+  carrierDetailsOf,
+  NO_CARRIER_DETAILS,
+} from "@/components/delivery/carrier-details";
+import {
   type DeliveryTermsDraft,
   DeliveryTermsDraftSchema,
   DeliveryTermsField,
@@ -32,6 +38,7 @@ import {
   draftOf,
   termsOf,
 } from "@/components/delivery/delivery-terms";
+import { instructionsOf, OrderInstructionsText } from "@/components/delivery/order-instructions";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { useAppForm, useFormDirty } from "@/components/form";
 import {
@@ -213,7 +220,6 @@ export function CreateDespatchBody({
   // A credit override (PCKs017) lets one despatch through; the server uses it up.
   const override = useOpenCreditOverride(first?.customerCode, "despatch", stopped);
   const onStop = stopped && override === null;
-  const [blind, setBlind] = useState(false);
   // Freight: what the freight settings propose unless the shipper changes or removes it.
   const [freight, setFreight] = useState<FreightChoice>({ kind: "proposed" });
   const { can: canDo, canCall } = useAccess();
@@ -228,6 +234,10 @@ export function CreateDespatchBody({
   const [moveOrders, setMoveOrders] = useState(false);
   const shipToAddress = addresses.find((a) => a.id === shipTo) ?? null;
   const elsewhere = shipTo !== null && shipTo !== deliveryAddressId;
+  // What the shipper ticked; until then, the address's "Always ship blind".
+  const [blindTicked, setBlindTicked] = useState<boolean | null>(null);
+  const blind = blindTicked ?? shipToAddress?.alwaysBlind ?? false;
+  const instructions = instructionsOf(rows.filter((r) => !gone.has(r.id)).map((r) => r.line));
   // A blind note names only the consignee, so it needs a delivery address with a name.
   const blindAllowed = elsewhere
     ? (shipToAddress?.name.trim() ?? "") !== ""
@@ -257,6 +267,7 @@ export function CreateDespatchBody({
       quantities: rows.map((r) => r.shipQty) as Array<number | undefined>,
       /** Null keeps the customer's delivery terms; "Change" fills it in to edit them. */
       delivery: null as DeliveryTermsDraft | null,
+      carrier: NO_CARRIER_DETAILS,
     },
     validators: {
       onChange: ({ value }) =>
@@ -271,7 +282,9 @@ export function CreateDespatchBody({
                 Schema.decodeUnknownExit(DeliveryTermsDraftSchema)(value.delivery)._tag ===
                   "Failure"
                   ? "Give the delivery window's start and end, the end after the start"
-                  : undefined)),
+                  : Schema.decodeUnknownExit(CarrierDraftSchema)(value.carrier)._tag === "Failure"
+                    ? "Give a declared value from 0 to 9,999,999"
+                    : undefined)),
     },
     onSubmit: async ({ value }) => {
       setServerError(null);
@@ -357,6 +370,10 @@ export function CreateDespatchBody({
     return customerPo === "" ? {} : { customerPo };
   };
 
+  /** As changed on this shipment, else the customer's usual way. */
+  const goesByCarrier = (delivery: DeliveryTermsDraft | null) =>
+    (delivery ?? customer)?.deliveryMethod === "carrier";
+
   /** The despatch as entered, for `createDespatch` or `createDraftDespatch`. */
   const payloadOf = (value: FormValues, customerCode: ReadyRow["line"]["customerCode"]) => {
     const groups = palletGroups.filter(
@@ -365,7 +382,10 @@ export function CreateDespatchBody({
     return {
       customerCode: customerCode as Customer["code"],
       despatchDate: value.despatchDate as IsoDate,
-      ...(blind && blindAllowed ? { blind: true } : {}),
+      // Left to the server only while the address, and so its default, has not loaded.
+      ...(blindTicked === null && shipTo !== null && shipToAddress === null
+        ? {}
+        : { blind: blind && blindAllowed }),
       lines: rows.flatMap((r, i) =>
         gone.has(r.id)
           ? []
@@ -393,6 +413,7 @@ export function CreateDespatchBody({
       ...(groups.length > 0 ? { palletGroups: groups } : {}),
       ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
       ...(value.delivery !== null ? termsOf(value.delivery) : {}),
+      ...(goesByCarrier(value.delivery) ? carrierDetailsOf(value.carrier) : {}),
       ...(value.narrative.trim() ? { narrative: value.narrative.trim() } : {}),
       ...(value.grossWeight !== undefined ? { grossWeight: value.grossWeight } : {}),
       ...(value.netWeight !== undefined ? { netWeight: value.netWeight } : {}),
@@ -792,6 +813,13 @@ export function CreateDespatchBody({
             )
           }
         </form.AppField>
+        <form.Subscribe selector={(s) => goesByCarrier(s.values.delivery)}>
+          {(byCarrier) =>
+            byCarrier && (
+              <form.AppField name="carrier">{() => <CarrierDetailsField />}</form.AppField>
+            )
+          }
+        </form.Subscribe>
         <div className="grid gap-5 sm:grid-cols-3">
           <form.Subscribe
             selector={(state) => [state.values.palletCount, state.values.linePallets] as const}
@@ -960,6 +988,18 @@ export function CreateDespatchBody({
             <p className="whitespace-pre-line">{customer.deliveryInstructions}</p>
           </div>
         )}
+        {instructions.length > 0 && (
+          <div
+            className="bg-info-soft text-info-ink rounded-lg px-3.5 py-3 text-sm"
+            data-testid="order-instructions"
+          >
+            <p className="text-xs">
+              {instructions.length === 1 ? "The order's" : "The orders'"} special instructions
+              (printed on this BOL)
+            </p>
+            <OrderInstructionsText instructions={instructions} />
+          </div>
+        )}
         <form.AppField name="narrative">
           {(f) => <f.TextareaField label="Notes" placeholder="Optional" rows={2} />}
         </form.AppField>
@@ -968,10 +1008,13 @@ export function CreateDespatchBody({
             <Checkbox
               checked={blind && blindAllowed}
               disabled={!blindAllowed}
-              onCheckedChange={(v) => setBlind(v === true)}
+              onCheckedChange={(v) => setBlindTicked(v === true)}
             />
             Blind BOL (no RL Packaging name, logo or address)
           </Label>
+          {blindAllowed && blindTicked === null && blind && (
+            <p className="text-muted-foreground text-xs">This address always ships blind.</p>
+          )}
           {!blindAllowed && (
             <p className="text-muted-foreground text-xs">
               Only for an order delivered to a named delivery address: a blind note never shows the

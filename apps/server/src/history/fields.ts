@@ -67,8 +67,8 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   },
   delivery_addresses: {
     open: fields(`
-      id customer_code number name is_default trade_delivery delivery_restrictions delivery_code
-      zone_code active tax_code short_name
+      id customer_code number name is_default trade_delivery always_blind delivery_restrictions
+      delivery_code zone_code active tax_code short_name
     `),
     contact: fields(`
       address_lines postcode phone city region country latitude longitude contact_name
@@ -198,6 +198,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       order_no customer_code order_date customer_po delivery_address_id special_instructions
       status created_by ack_sent_at ack_sent_by currency_code exchange_rate
     `),
+    contact: fields("contact_id"),
     never: fields("ack_sent_digest"),
   },
   order_line_price_changes: {
@@ -304,9 +305,10 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       despatch_no customer_code delivery_address_id despatch_date narrative haulier status
       created_by blind gross_weight net_weight volume delivery_method delivery_window
       freight_terms call_ahead call_ahead_note pallet_count pallet_groups freight_method
-      freight_description freight_invoice_line_id
+      freight_description freight_invoice_line_id pro_number freight_class declared_value
     `),
     price: fields("freight_amount"),
+    contact: fields("freight_bill_to"),
   },
   despatch_lines: {
     open: fields(`

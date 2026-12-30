@@ -34,6 +34,7 @@ import { RowCommentsButton } from "@/components/comments/comments-button";
 import { ConfirmButton } from "@/components/confirm";
 import { restrictionLabels } from "@/components/customers/delivery-address-dialog";
 import { NotDeliveredButton } from "@/components/delivery/delivery-record-dialogs";
+import { instructionsOf, OrderInstructionsText } from "@/components/delivery/order-instructions";
 import { ShipButton, ShippedMark } from "@/components/despatch/ship-line-dialog";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
@@ -120,6 +121,10 @@ export function StopSummary({
         )}
         {stop.delivery?.outcome === "not_delivered" && <span>{stop.delivery.note}</span>}
       </p>
+      <OrderInstructionsText
+        instructions={stop.orderInstructions}
+        className="text-info-ink text-xs"
+      />
     </div>
   );
 }
@@ -708,6 +713,10 @@ export function PlannedLineSummary({ line }: { readonly line: TripLine }) {
           <span key={r}>{restrictionLabels[r]}</span>
         ))}
       </p>
+      <OrderInstructionsText
+        instructions={instructionsOf([line])}
+        className="text-info-ink text-xs"
+      />
     </div>
   );
 }

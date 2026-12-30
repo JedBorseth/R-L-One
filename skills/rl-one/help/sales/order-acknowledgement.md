@@ -52,7 +52,8 @@ press **Mark sent again**.
 - With no customer PO on the order, the acknowledgement asks them for it ("Please send your PO
   number").
 - Each line prints "Your ref …" with what the customer calls the item (BOX32), from the item's
-  customer ref.
+  customer ref, and "Delivery ref …" with the line's delivery reference when it has one.
+- **Ordered by** prints who placed the order, when the order says.
 - **Pallets for line 1 (estimate)** prints when the item has a price per pallet: the pallets the
   quantity should take and what they come to. It says the final count is billed on the invoice, and
   it is not in the total.

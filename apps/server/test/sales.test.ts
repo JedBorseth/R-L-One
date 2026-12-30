@@ -377,6 +377,30 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
         .pipe(Effect.flip);
       expect(wrongAddress._tag).toBe("ValidationFailed");
 
+      // Who ordered: one of the customer's own contacts, printed on the acknowledgement.
+      const contactOf = (code: string, surname: string) =>
+        rows(sql<{ id: number }>`
+          INSERT INTO contacts (customer_code, forename, surname)
+          VALUES (${code}, 'Pat', ${surname}) RETURNING id
+        `).pipe(Effect.map((r) => r[0]!.id));
+      const buyer = yield* contactOf(customerCode, "ZZ Buyer");
+      const stranger = yield* contactOf(other, "ZZ Stranger");
+      const { orderNo } = order;
+      yield* client.markOrderAcknowledgementSent({ orderNo });
+      const ordered = yield* client.updateSalesOrder({ orderNo, contactId: buyer });
+      expect(ordered).toMatchObject({
+        contactId: buyer,
+        contactName: "Pat ZZ Buyer",
+        ackChangedSinceSent: true,
+      });
+      expect((yield* client.getOrderAcknowledgement({ orderNo })).orderedBy).toBe("Pat ZZ Buyer");
+      const floor = yield* client.getSalesOrder({ orderNo }).pipe(asRoles(["shopfloor"]));
+      expect(floor).toMatchObject({ contactId: null, contactName: "" });
+      const notTheirs = yield* client
+        .updateSalesOrder({ orderNo, contactId: stranger })
+        .pipe(Effect.flip);
+      expect(notTheirs._tag).toBe("ValidationFailed");
+
       const charges = yield* client.setOrderCharges({
         orderNo: order.orderNo,
         charges: [

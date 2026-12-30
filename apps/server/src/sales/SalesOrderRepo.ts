@@ -61,6 +61,7 @@ import { settleMadeStock } from "../production/madeStock.ts";
 import { requireNoTimer } from "../production/runningTimers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
+import { CONTACT_NAME } from "../shared/contactName.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { HOUSE_SPEC, isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
@@ -82,6 +83,7 @@ import { nextDueOn } from "./deliveries.ts";
 import { cancelBoughtInLines, linkedPurchaseLines } from "./linkedPurchases.ts";
 import { OrderLineAmendments, repriceNote } from "./OrderLineAmendments.ts";
 import { type LinePricing, manualPrice, OrderPricing } from "./OrderPricing.ts";
+import { ORDER_QUOTES } from "./orderQuotes.ts";
 import { asPieceUnit, typedLinePrice } from "./priceUnits.ts";
 
 /**
@@ -606,7 +608,12 @@ export class SalesOrderRepo extends Context.Service<
                  c.name AS "customerName", c.cash_account AS "customerCashAccount",
                  h.order_date::text AS "orderDate",
                  h.customer_po AS "customerPo", h.delivery_address_id AS "deliveryAddressId",
-                 h.special_instructions AS "specialInstructions", h.status,
+                 h.special_instructions AS "specialInstructions",
+                 h.contact_id AS "contactId",
+                 coalesce(${sql.literal(CONTACT_NAME("ct"))}, '') AS "contactName",
+                 (SELECT coalesce(json_agg(oq ORDER BY oq."quoteNo"), '[]'::json)
+                  FROM (${sql.literal(ORDER_QUOTES("h.order_no"))}) oq) AS quotes,
+                 h.status,
                  h.currency_code AS "currencyCode", h.exchange_rate::float8 AS "exchangeRate",
                  h.created_at AS "createdAt", h.updated_at AS "updatedAt",
                  h.ack_sent_at AS "ackSentAt",
@@ -625,6 +632,7 @@ export class SalesOrderRepo extends Context.Service<
                  ${sql.literal(PRICE_CHANGES)} AS "priceChanges"
           FROM sales_orders h JOIN customers c ON c.code = h.customer_code
           LEFT JOIN auth_user u ON u.id = h.ack_sent_by
+          LEFT JOIN contacts ct ON ct.id = h.contact_id
           WHERE h.order_no = ${orderNo}
         `.pipe(Effect.orDie);
         if (!row) return yield* new NotFound({ entity: "SalesOrder", key: String(orderNo) });
@@ -888,6 +896,21 @@ export class SalesOrderRepo extends Context.Service<
         }
       });
 
+      const checkContact = Effect.fn("SalesOrderRepo.checkContact")(function* (
+        id: number,
+        customerCode: string,
+      ) {
+        const [row] = yield* sql<{ customerCode: string }>`
+          SELECT customer_code AS "customerCode" FROM contacts WHERE id = ${id}
+        `.pipe(Effect.orDie);
+        if (!row) return yield* new NotFound({ entity: "Contact", key: String(id) });
+        if (row.customerCode !== customerCode) {
+          return yield* new ValidationFailed({
+            message: `contact ${id} belongs to another customer`,
+          });
+        }
+      });
+
       const orderDateOf = (orderNo: number) =>
         sql`SELECT order_date::text AS value FROM sales_orders WHERE order_no = ${orderNo}`.pipe(
           Effect.flatMap(decodeTexts),
@@ -1022,6 +1045,7 @@ export class SalesOrderRepo extends Context.Service<
             customer_po: input.customerPo ?? "",
             delivery_address_id: input.deliveryAddressId ?? null,
             special_instructions: input.specialInstructions ?? "",
+            contact_id: input.contactId ?? null,
             created_by: yield* actorId,
             ...(input.orderDate === undefined ? {} : { order_date: input.orderDate }),
           })}
@@ -1037,6 +1061,7 @@ export class SalesOrderRepo extends Context.Service<
         if (input.deliveryAddressId != null) {
           yield* checkDeliveryAddress(input.deliveryAddressId, input.customerCode);
         }
+        if (input.contactId != null) yield* checkContact(input.contactId, input.customerCode);
         return yield* insertOrder(input, customer.currencyCode);
       });
 
@@ -1139,6 +1164,7 @@ export class SalesOrderRepo extends Context.Service<
           if (input.deliveryAddressId !== undefined) {
             yield* checkDeliveryAddress(input.deliveryAddressId, customer.code);
           }
+          if (input.contactId != null) yield* checkContact(input.contactId, customer.code);
           orderNo = yield* insertOrder(
             {
               ...input,
@@ -1426,6 +1452,12 @@ export class SalesOrderRepo extends Context.Service<
               yield* checkDeliveryAddress(input.deliveryAddressId, order.customerCode);
             }
             patch.delivery_address_id = input.deliveryAddressId;
+          }
+          if (input.contactId !== undefined) {
+            if (input.contactId !== null) {
+              yield* checkContact(input.contactId, order.customerCode);
+            }
+            patch.contact_id = input.contactId;
           }
           if (Object.keys(patch).length === 0) return;
           yield* sql`

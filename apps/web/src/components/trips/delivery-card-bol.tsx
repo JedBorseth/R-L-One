@@ -233,7 +233,7 @@ function MakeBolForm({
   const blindTags = new Set(tags.filter((t) => t.blind).map((t) => t.tagId));
   const canBlind = card.deliveryAddressId !== null;
   const [blind, setBlind] = useState(
-    canBlind && chosen.some((c) => c.tagIds.some((id) => blindTags.has(id))),
+    canBlind && (card.alwaysBlind || chosen.some((c) => c.tagIds.some((id) => blindTags.has(id)))),
   );
   const [saving, setSaving] = useState(false);
   const shipOn = card.plannedOn ?? today;

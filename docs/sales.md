@@ -193,6 +193,12 @@ editor.
   offers the same step (S3).
 - **Delivery address.** The account's own or one of its delivery addresses. It decides which
   deliver-to prices apply. Changing the address of a saved order does not re-price its lines.
+- **Ordered by.** Which of the customer's contacts placed it (`sales_orders.contact_id`),
+  optional, on order entry and in "Edit delivery and instructions". A converted quote's order
+  takes the quote's contact. It prints on the acknowledgement, and is the order's contact for the
+  proof of delivery email ([transport.md](transport.md)). Needs `contacts.view`.
+- **Quotes.** The order's Details link the quotes behind it: the one that raised it, and the one
+  each line's item version was last quoted on (the quotes its acknowledgement names).
 - **Due dates.** A new line is due on the order date plus the sales lead time, and follows the
   order date until staff type a date (lines added to a saved order start from today).
 - **New item.** "New item" in the lines makes a pending spec for the customer without leaving

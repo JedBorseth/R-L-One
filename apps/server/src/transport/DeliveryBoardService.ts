@@ -346,7 +346,8 @@ export class DeliveryBoardService extends Context.Service<
                       ELSE json_build_object('from', to_char(ap.starts_at, 'HH24:MI'),
                                              'to', to_char(ap.ends_at, 'HH24:MI'),
                                              'note', ap.note) END AS appointment,
-                 o."deliveryWindow", o."deliveryAddressId", co.id AS "callOffId",
+                 o."deliveryWindow", o."deliveryAddressId", o."specialInstructions",
+                 o."alwaysBlind", o."orderLineIndex", o."orderLineCount", co.id AS "callOffId",
                  (b."callOffSeq" IS NULL AND EXISTS (
                     SELECT 1 FROM sales_order_call_offs sc
                     WHERE sc.sales_order_line_id = b."salesOrderLineId")) AS unscheduled,
@@ -375,8 +376,20 @@ export class DeliveryBoardService extends Context.Service<
            AND ap.call_off_seq = coalesce(b."callOffSeq", 0)
           CROSS JOIN LATERAL (
             SELECT so.delivery_address_id AS "deliveryAddressId",
-                   c.delivery_window AS "deliveryWindow"
-            FROM sales_orders so JOIN customers c ON c.code = so.customer_code
+                   c.delivery_window AS "deliveryWindow",
+                   so.special_instructions AS "specialInstructions",
+                   coalesce(oda.always_blind, false) AS "alwaysBlind",
+                   owed.place AS "orderLineIndex", owed.lines AS "orderLineCount"
+            FROM sales_orders so
+            JOIN customers c ON c.code = so.customer_code
+            LEFT JOIN delivery_addresses oda ON oda.id = so.delivery_address_id
+            CROSS JOIN LATERAL (
+              SELECT count(*)::int AS lines,
+                     (count(*) FILTER (WHERE ol.line_no <= b."lineNo"))::int AS place
+              FROM sales_order_lines ol
+              WHERE ol.order_no = so.order_no AND ol.status = 'open'
+                AND ol.quantity > ol.despatched_qty
+            ) owed
             WHERE so.order_no = b."orderNo"
           ) o
           LEFT JOIN sales_order_call_offs co

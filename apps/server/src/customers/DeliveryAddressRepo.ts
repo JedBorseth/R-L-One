@@ -60,6 +60,7 @@ export class DeliveryAddressRepo extends Context.Service<
         SELECT id, customer_code AS "customerCode", number, name, short_name AS "shortName", address_lines AS "addressLines",
                city, region, country, postcode, phone, contact_name AS "contactName",
                contact_email AS "contactEmail", is_default AS "isDefault", trade_delivery AS "tradeDelivery",
+               always_blind AS "alwaysBlind",
                delivery_restrictions AS "deliveryRestrictions", delivery_code AS "deliveryCode",
                zone_code AS "zoneCode", tax_code AS "taxCode", active,
                CASE WHEN latitude IS NULL THEN NULL
@@ -103,6 +104,17 @@ export class DeliveryAddressRepo extends Context.Service<
           : Effect.fail(new ValidationFailed({ message: mismatch }));
       };
 
+      /** A blind BOL prints the address's own name, never the customer's, so it needs one. */
+      const checkBlind = (address: { readonly alwaysBlind: boolean; readonly name: string }) =>
+        address.alwaysBlind && address.name.trim() === ""
+          ? Effect.fail(
+              new ValidationFailed({
+                message:
+                  "An address that always ships blind needs a name: it is all a blind BOL prints",
+              }),
+            )
+          : Effect.void;
+
       /** Only one default address per customer. */
       const clearOtherDefaults = (customerCode: string, id: number) =>
         sql`
@@ -126,6 +138,7 @@ export class DeliveryAddressRepo extends Context.Service<
       const create = Effect.fn("DeliveryAddressRepo.create")(
         function* (input: CreateDeliveryAddressInput) {
           yield* checkCodes(input);
+          yield* checkBlind({ alwaysBlind: input.alwaysBlind === true, name: input.name ?? "" });
           const place = yield* placeCountry(input.region, input.country);
           // Locking the account serialises numbering of its addresses.
           yield* customers.ensureExists(input.customerCode, true);
@@ -163,6 +176,9 @@ export class DeliveryAddressRepo extends Context.Service<
           const address = yield* find(input.id);
           if (!address) {
             return yield* new NotFound({ entity: "DeliveryAddress", key: String(input.id) });
+          }
+          if (input.alwaysBlind !== undefined || input.name !== undefined) {
+            yield* checkBlind(address);
           }
           if (input.isDefault) yield* clearOtherDefaults(address.customerCode, address.id);
           return address;

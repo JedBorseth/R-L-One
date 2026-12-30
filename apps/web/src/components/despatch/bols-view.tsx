@@ -38,6 +38,16 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
     cell: (d) => <OneLine fill>{d.customerName}</OneLine>,
   },
   {
+    header: "Customer PO",
+    priority: 2,
+    sort: (d) => d.customerPos[0],
+    cell: (d) => (
+      <OneLine className="max-w-40">
+        {d.customerPos.length > 0 ? d.customerPos.join(", ") : "—"}
+      </OneLine>
+    ),
+  },
+  {
     header: "Lines",
     priority: 3,
     sort: (d) => d.lineCount,
@@ -113,7 +123,7 @@ export function BolsView({ search, setSearch }: BolsViewProps) {
       <FilterBar>
         <SearchFilter
           label="Search"
-          placeholder="BOL, invoice, name"
+          placeholder="BOL, PO, invoice, name"
           value={search.q ?? ""}
           onChange={(q) => setSearch({ q: q.trim() || undefined })}
         />

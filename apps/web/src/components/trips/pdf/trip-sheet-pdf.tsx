@@ -401,6 +401,12 @@ export function DropList({ s, sheet }: { readonly s: SheetStyles; readonly sheet
                 {stop.restrictions.length > 0 && (
                   <Text>{stop.restrictions.map((r) => restrictionLabels[r]).join(", ")}</Text>
                 )}
+                {stop.orderInstructions.map((o) => (
+                  <Text key={o.orderNo} style={s.medium}>
+                    {stop.orderInstructions.length > 1 ? `${o.orderNo}: ` : ""}
+                    {o.text}
+                  </Text>
+                ))}
                 {stop.deliveryInstructions && (
                   <Text style={s.muted}>{stop.deliveryInstructions}</Text>
                 )}

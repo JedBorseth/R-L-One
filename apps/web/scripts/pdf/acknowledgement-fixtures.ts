@@ -43,6 +43,7 @@ const line = (
     dueOn?: string;
     customerRef?: string;
     customerPo?: string;
+    deliveryRef?: string;
     quoteDescription?: string;
     palletPrice?: number | null;
     palletQty?: number | null;
@@ -63,6 +64,7 @@ const line = (
     description: fields.description,
     customerRef: fields.customerRef ?? "",
     customerPo: fields.customerPo ?? "",
+    deliveryRef: fields.deliveryRef ?? "",
     quoteDescription: fields.quoteDescription ?? "",
     quantity: fields.quantity,
     price: fields.price,
@@ -85,6 +87,7 @@ const common = {
   documents: [],
   charges: [],
   specialInstructions: "",
+  orderedBy: "",
 };
 
 /** Everything at once, in Canadian dollars. */
@@ -111,6 +114,7 @@ export const fullAck = decode({
     { contactName: "Receiving dock", phone: "604-555-0199" },
   ),
   customerPo: "ZZ-PO-77120",
+  orderedBy: "ZZ Pat Buyer",
   quoteNos: ["CPP0412", "CPP0418"],
   shipBy: "2027-01-12",
   paymentTerms: "Net 30 days",
@@ -125,6 +129,7 @@ export const fullAck = decode({
       price: 1.2345,
       dueOn: "2027-01-12",
       customerRef: "BERRY-FLAT-A",
+      deliveryRef: "ZZ-DOCK-8841",
       quoteDescription: "RSC 16 x 12 x 10 C 32ECT Kraft (quoted)",
       palletPrice: 12,
       palletQty: 750,

@@ -1,5 +1,6 @@
 import type { CurrentUser } from "@rl-one/domain";
 import {
+  BUSINESS_TIME_ZONE,
   InvalidState,
   type InvoiceDetail,
   InvoiceLine,
@@ -250,6 +251,7 @@ const DetailExtra = Schema.Struct({
   id: Schema.Int,
   deliveryAddressId: Schema.NullOr(Schema.Int),
   narrative: Schema.String,
+  amendedOn: Schema.NullOr(Schema.String),
   returnGoods: Schema.Boolean,
   invoiceOnly: Schema.Boolean,
   haulier: Schema.String,
@@ -533,6 +535,9 @@ export class InvoiceStore extends Context.Service<
           WITH h AS (SELECT id FROM invoices WHERE invoice_no = ${invoiceNo})
           SELECT ${sql.literal(SUMMARY_COLUMNS)},
                  i.id, i.delivery_address_id AS "deliveryAddressId", i.narrative,
+                 (SELECT to_char(max(ia.amended_at) AT TIME ZONE ${BUSINESS_TIME_ZONE},
+                                 'YYYY-MM-DD')
+                  FROM invoice_amendments ia WHERE ia.invoice_id = i.id) AS "amendedOn",
                  i.return_goods AS "returnGoods", i.invoice_only AS "invoiceOnly",
                  coalesce(nullif(i.haulier, ''), d.haulier, '') AS haulier,
                  i.note_no AS "noteNo", i.credit_ref AS "creditRef",
@@ -595,6 +600,7 @@ export class InvoiceStore extends Context.Service<
           priceUnits,
           deliveryAddressId: extra!.deliveryAddressId,
           narrative: extra!.narrative,
+          amendedOn: extra!.amendedOn as InvoiceDetail["amendedOn"],
           returnGoods: extra!.returnGoods,
           invoiceOnly: extra!.invoiceOnly,
           haulier: extra!.haulier,

@@ -148,6 +148,8 @@ export const redactOrder = (user: StaffUser, order: SalesOrder): SalesOrder =>
       : {
           customerCashAccount: false,
           specialInstructions: withoutContacts(order.specialInstructions),
+          contactId: null,
+          contactName: "",
         }),
     lines: order.lines.map((l) => redactOrderLine(user, l)),
     charges: order.charges.map((c) => redactCharge(user, c)),
@@ -194,6 +196,7 @@ export const redactAcknowledgement = (
           invoiceAddress: nameOnly(ack.invoiceAddress),
           deliveryAddress: ack.deliveryAddress && nameOnly(ack.deliveryAddress),
           paymentTerms: "",
+          orderedBy: "",
           specialInstructions: withoutContacts(ack.specialInstructions),
         }),
   });

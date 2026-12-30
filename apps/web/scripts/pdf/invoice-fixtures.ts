@@ -183,6 +183,7 @@ const base = (
     volume: null,
     stillages: 4,
     creditNotes: [],
+    amendedOn: null,
     ...over,
   } as InvoiceDetail;
 };
