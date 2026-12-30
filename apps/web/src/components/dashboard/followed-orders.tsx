@@ -279,6 +279,7 @@ const PROBLEMS = {
   short: "Delivered short",
   damaged: "Delivered damaged",
   refused: "Refused at the door",
+  not_delivered: "Came back, not delivered",
 } as const;
 
 const isOrderStage = (stage: string): stage is OrderStage =>

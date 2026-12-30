@@ -47,11 +47,18 @@ Driver mode → the stop → **Deliver**.
   note about what was …", "Get a signature first: the pad is empty."
 - "Not taken": the office has changed or cancelled this BOL since. Call the office before you
   leave the goods.
+- Nobody there to take it, or you couldn't unload? Don't sign for it: tap
+  **Not delivered** on the stop instead ([Not delivered](not-delivered.md)). **Refused** is for a
+  load someone was there to turn away.
+- Got it wrong? **Change delivery** on the stop, for 30 minutes; after that the office does it
+  ([Change a delivery record](change-a-delivery-record.md)).
 - Short, damaged or refused goods are only noted here. The office deals with them: a
   [customer return](record-a-customer-return.md) or a [credit note](raise-a-credit-note.md).
 
 ## Related
 
+- [Not delivered](not-delivered.md)
+- [Change a delivery record](change-a-delivery-record.md)
 - [Driver mode with no signal](driver-mode-offline.md)
 - [Proof of delivery](proof-of-delivery.md)
 - [Email proof of delivery to the customer](email-proof-of-delivery.md)

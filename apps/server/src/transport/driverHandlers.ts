@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import { ProofEmails } from "../despatch/ProofEmails.ts";
 import { CollectionTripService } from "./CollectionTripService.ts";
 import { collectionTripFor } from "./collectionTripHandlers.ts";
+import { DeliveryRecords } from "./DeliveryRecords.ts";
 import { DriverService } from "./DriverService.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { TripService } from "./TripService.ts";
@@ -32,6 +33,8 @@ export const DriverHandlers = DriverRpcs.toLayer(
           );
         }),
       recordDelivery: (input) => visible(drivers.record(input)),
+      recordNotDelivered: (input) => visible(drivers.recordNotDelivered(input)),
+      changeDelivery: (input) => drivers.changeDelivery(input),
       markQuickStopDone: ({ tripNo, pickupId, done }) =>
         visible(drivers.markQuickStopDone(tripNo, pickupId, done)),
       markStopCalled: ({ tripNo, despatchNo, called }) =>
@@ -45,6 +48,7 @@ export const DriverHandlers = DriverRpcs.toLayer(
       Layer.provideMerge(CollectionTripService.layer),
       Layer.provideMerge(TransportSetupRepo.layer),
       Layer.provideMerge(ProofEmails.layer),
+      Layer.provideMerge(DeliveryRecords.layer),
     ),
   ),
 );

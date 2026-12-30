@@ -79,12 +79,14 @@ of at most nine waypoints.
 ## Trips
 
 Delivery and invoicing > Trips (`/trips`) shows one day at a time: the day's trips, and the
-despatches of that date going on our own truck that are on none ("Waiting for a trip").
+despatches of that date going on our own truck that are on none ("Waiting for a trip"), with any
+that came back undelivered by then.
 Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
 
 - **A trip** is numbered RT-101 on and has a truck, a driver (the truck's usual one unless
   changed), when it leaves (the trip settings' first departure unless set) and notes. Its
-  stops are despatches, in driving order. A despatch is on one trip at most; a cancelled
+  stops are despatches, in driving order. A despatch is on one trip at most,
+  not counting trips it [came back from](#not-delivered); a cancelled
   despatch, or one moved to a carrier or pickup while its trip is planned, comes off it.
 - **The load check** adds up the stops' floor spots and gross weight against the truck's,
   and shows the trip red when it is over. A stop takes one floor spot per pallet on the
@@ -356,6 +358,52 @@ phone (375 px wide) first.
 
 Code: `packages/domain/src/DriverMode.ts` (contract), `apps/server/src/transport/DriverService.ts`,
 `apps/web/src/components/driver/`, migration `20261229010330_driver_mode.sql`.
+
+### Not delivered
+
+A load that could not be dropped (nobody there, the site closed, out of time) comes back to the
+plant, and its BOL needs another trip. That is **Not delivered**, not **Refused**: a refused load
+was offered to someone, who signed.
+
+- **Who says so.** The driver, with **Not delivered** on the stop and a reason (a usual one to tap,
+  or typed); it waits on the phone without signal, like a delivery. Despatch staff
+  (`despatch.edit`) do it from driver mode, the trip's card once it has left, or the BOL from its
+  trip's day on.
+- **On that trip** the stop stays, marked Not delivered with the reason, and counts as done, so
+  the trip can finish.
+- **The BOL is free** for another trip. It is under Waiting for a trip on every day from the day it
+  came back, and in "Came back undelivered" above the delivery board, until it is on one. On the
+  next trip the stop says which trip it came back from and why. The shipment and its invoice stand
+  as they were; if the goods aren't going again, cancel the BOL or record a return as usual.
+- **Delivered after all.** While the BOL is on no other trip, the driver can still deliver the stop
+  (**Deliver after all**). The attempt stays on record.
+- Nothing is emailed to the customer. Those watching the BOL or its order are told
+  ([notifications.md](notifications.md)).
+
+### Changing a delivery
+
+A record made by mistake (the wrong stop, name or outcome) can be put right. The outcome, who
+received it and the note change; the signature, the times and the place stay as captured.
+
+- **Who.** The driver who recorded it, with **Change delivery** on the stop, for 30 minutes after it
+  reached the office (`DRIVER_CHANGE_MINUTES`). Despatch staff (`despatch.edit`) at any time, there
+  or with **Correct delivery record** on the BOL.
+- **Nothing is overwritten.** The record as it was is kept, with who changed it, when and why, and
+  is listed on the BOL under Earlier records.
+- **Changed to Not delivered**, the BOL waits for another trip. The receipt signed on the phone
+  moves to the old record and stops being the proof of delivery; a scan uploaded by hand stays.
+- **Not once it is going again.** The record can't be changed to a delivery while the BOL is on
+  another trip: take it off that trip first.
+- **No email goes out on a change.** The BOL says so when the customer was already emailed.
+
+The delivery that stands is the BOL's row in `stop_deliveries`; attempts and earlier records are
+rows in `delivery_history`. Neither needs a trip, so a delivery by a carrier or a pickup can be
+recorded the same way later (`DeliveryRecords.sign` and `fail` take a null trip). A failed stop
+points at its attempt (`trip_stops.not_delivered_id`), and only the others must be unique per BOL.
+
+Code: `apps/server/src/transport/DeliveryRecords.ts`,
+`apps/web/src/components/delivery/delivery-record-dialogs.tsx`, migration
+`20270210033104_not_delivered_and_changed_deliveries.sql`.
 
 ### Emailing the proof of delivery
 

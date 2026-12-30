@@ -3,6 +3,7 @@ import {
   type CollectionTrip,
   DELIVERY_OUTCOME_LABELS,
   type DeliveryOutcome,
+  DRIVER_CHANGE_MINUTES,
   type DriverDay,
   deliveryWindowLabel,
   type GeoPoint,
@@ -12,6 +13,8 @@ import {
   mapsStopUrl,
   RECEIPT_NOTE_MAX,
   RECEIVER_NAME_MAX,
+  SignedOutcome,
+  type StopDelivery,
   TRIP_PICKUP_KIND_LABELS,
   type Trip,
   type TripCollection,
@@ -37,6 +40,10 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import {
+  ChangeDeliveryDialog,
+  NotDeliveredDialog,
+} from "@/components/delivery/delivery-record-dialogs";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { mapPickup, PickupBadge, tripRows } from "@/components/trips/collection-stop";
 import { mapStop } from "@/components/trips/trip-card";
@@ -58,7 +65,7 @@ import { dateTime, formatNumber, formatPlace, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { collectionKeys } from "@/rpc/collection-trips";
 import { driversAtom, transportSettingsAtom } from "@/rpc/transport";
-import { tripsKey } from "@/rpc/trips";
+import { driverKey, recordNotDeliveredMutation, tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
 import {
   cacheDay,
@@ -72,8 +79,6 @@ import {
 import { drawReceipt, loadPhoto } from "./receipt";
 import { SignaturePad, type SignaturePadHandle } from "./signature-pad";
 
-export const driverKey = "driver";
-
 const recordDeliveryMutation = RlOneClient.mutation("recordDelivery");
 const markStopCalledMutation = RlOneClient.mutation("markStopCalled");
 const confirmCollectionMutation = RlOneClient.mutation("confirmCollection");
@@ -86,7 +91,7 @@ const pickupDone = (p: TripPickup) =>
 /** Errors the server gives for a delivery it will never take: don't send it again. */
 const REFUSALS = new Set(["NotFound", "InvalidState", "ValidationFailed", "Forbidden"]);
 
-const OUTCOMES: ReadonlyArray<DeliveryOutcome> = ["delivered", "short", "damaged", "refused"];
+const OUTCOMES = SignedOutcome.literals;
 
 const time = (d: Date) => d.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
 
@@ -108,7 +113,7 @@ type Screen =
       readonly sent: SendResult;
     };
 
-/** What became of a signed delivery: at the office, still on the phone, or not taken. */
+/** What became of a recorded delivery: at the office, still on the phone, or not taken. */
 type SendResult =
   | { readonly kind: "sent" }
   | { readonly kind: "waiting" }
@@ -116,7 +121,9 @@ type SendResult =
 
 /** A refused load did not get delivered; one short or damaged did, with something to say. */
 const outcomeHeading = (outcome: DeliveryOutcome) =>
-  outcome === "refused" ? "Refused" : "Delivered";
+  outcome === "refused" || outcome === "not_delivered"
+    ? DELIVERY_OUTCOME_LABELS[outcome]
+    : "Delivered";
 
 /**
  * The driver's phone (docs/transport.md, "Driver mode"): today's stops in order, with
@@ -126,6 +133,7 @@ const outcomeHeading = (outcome: DeliveryOutcome) =>
  */
 export function DriverScreen({
   account,
+  userId,
   canCover,
   driverParam,
   dateParam,
@@ -135,6 +143,7 @@ export function DriverScreen({
   onSignOut,
 }: {
   readonly account: string;
+  readonly userId: string;
   readonly canCover: boolean;
   readonly driverParam: string | undefined;
   readonly dateParam: string | undefined;
@@ -176,6 +185,29 @@ export function DriverScreen({
     onStopChange(stop.despatchNo);
     window.scrollTo(0, 0);
   };
+  /** The load comes back. Kept on the phone until sent, like a signed delivery. */
+  const notDelivered = async (trip: Trip, stop: TripStopOnTrip, reason: string) => {
+    const sent = await queue.add({
+      key: newKey(),
+      tripNo: trip.tripNo,
+      despatchNo: stop.despatchNo,
+      customerName: stop.customerName,
+      outcome: "not_delivered",
+      receiverName: "",
+      note: reason,
+      location: null,
+      capturedAt: new Date().toISOString(),
+      receipt: "",
+    });
+    setScreen({ kind: "done", trip, stop, outcome: "not_delivered", sent });
+    window.scrollTo(0, 0);
+  };
+  /** Despatch staff may change any delivery; a driver their own, for a while after it arrived. */
+  const mayChange = (s: TripStopOnTrip) =>
+    s.delivery !== null &&
+    (canCover ||
+      (s.delivery.recordedById === userId &&
+        Date.now() - s.delivery.recordedAt.getTime() < DRIVER_CHANGE_MINUTES * 60_000));
   const hasInk = useRef(false);
   // Back takes the stop out of the address: close its form.
   const shownStop = useRef(stopParam);
@@ -285,7 +317,9 @@ export function DriverScreen({
             role="status"
             className="bg-card shadow-card grid justify-items-center gap-3 rounded-xl p-6 text-center"
           >
-            {screen.sent.kind === "refused" || screen.outcome === "refused" ? (
+            {screen.sent.kind === "refused" ||
+            screen.outcome === "refused" ||
+            screen.outcome === "not_delivered" ? (
               <TriangleAlertIcon className="text-destructive size-12" />
             ) : (
               <CheckCircle2Icon className="text-success size-12" />
@@ -299,10 +333,14 @@ export function DriverScreen({
             )}
             <p className="text-muted-foreground text-sm">
               {screen.sent.kind === "sent"
-                ? "Signed and sent to the office."
+                ? screen.outcome === "not_delivered"
+                  ? "Sent to the office. Bring the load back with you."
+                  : "Signed and sent to the office."
                 : screen.sent.kind === "waiting"
                   ? "Saved on this phone. It goes to the office by itself when there is signal."
-                  : `${screen.sent.reason} Call the office before you leave the goods.`}
+                  : screen.outcome === "not_delivered"
+                    ? `${screen.sent.reason} Call the office.`
+                    : `${screen.sent.reason} Call the office before you leave the goods.`}
             </p>
             <div className="grid w-full gap-2">
               {nextPickup ? (
@@ -353,6 +391,8 @@ export function DriverScreen({
                   isDone={isDone}
                   queued={(no) => queue.items.find((q) => q.despatchNo === no)}
                   onDeliver={(stop) => openStop(trip, stop)}
+                  onNotDelivered={(stop, reason) => notDelivered(trip, stop, reason)}
+                  mayChange={mayChange}
                 />
               )),
               ...day.collectionTrips.map((trip) => (
@@ -398,6 +438,8 @@ function TripStops({
   isDone,
   queued,
   onDeliver,
+  onNotDelivered,
+  mayChange,
 }: {
   readonly trip: Trip;
   readonly offline: boolean;
@@ -405,6 +447,9 @@ function TripStops({
   readonly isDone: (stop: TripStopOnTrip) => boolean;
   readonly queued: (despatchNo: number) => QueuedDelivery | undefined;
   readonly onDeliver: (stop: TripStopOnTrip) => void;
+  readonly onNotDelivered: (stop: TripStopOnTrip, reason: string) => Promise<void>;
+  /** Whether this user may still change what was recorded for the stop. */
+  readonly mayChange: (stop: TripStopOnTrip) => boolean;
 }) {
   const markCalled = useAtomSet(markStopCalledMutation, { mode: "promiseExit" });
   // The tick shows at once; the server catches up.
@@ -414,6 +459,8 @@ function TripStops({
     readonly despatchNo: number;
     readonly reason: string;
   } | null>(null);
+  const [failing, setFailing] = useState<TripStopOnTrip | null>(null);
+  const [changing, setChanging] = useState<TripStopOnTrip | null>(null);
   // Collection stops come in their place among the drops (docs/transport.md, "Collection stops").
   const rows = tripRows(trip);
   const collected = pickupDone;
@@ -434,6 +481,9 @@ function TripStops({
         plant,
       ])
     : [];
+  const failed = trip.stops.some(
+    (s) => (queued(s.despatchNo)?.outcome ?? s.delivery?.outcome) === "not_delivered",
+  );
   const left =
     trip.stops.filter((s) => !isDone(s)).length + trip.pickups.filter((p) => !collected(p)).length;
   const total = trip.stops.length + trip.pickups.length;
@@ -445,7 +495,7 @@ function TripStops({
         </h2>
         <span className="text-muted-foreground text-sm">
           {left === 0
-            ? trip.pickups.length > 0
+            ? trip.pickups.length > 0 || failed
               ? "All done"
               : "All delivered"
             : `${left} of ${total} to go`}
@@ -520,6 +570,13 @@ function TripStops({
                   </p>
                 </div>
               </div>
+              {stop.cameBack && !done && (
+                <p className="bg-warning-soft text-warning-ink rounded-md p-2 text-sm">
+                  Came back
+                  {stop.cameBack.tripNo !== null && ` from ${tripLabel(stop.cameBack.tripNo)}`}:{" "}
+                  {stop.cameBack.note}
+                </p>
+              )}
               {stop.deliveryInstructions && (
                 <p className="bg-muted rounded-md p-2 text-sm">{stop.deliveryInstructions}</p>
               )}
@@ -561,26 +618,36 @@ function TripStops({
                 </label>
               )}
               {done ? (
-                <p className="flex flex-wrap items-center gap-2 text-sm">
-                  <CheckCircle2Icon className="text-success size-4" />
-                  {stop.delivery ? (
-                    <>
-                      {outcomeHeading(stop.delivery.outcome)} · signed by{" "}
-                      {stop.delivery.receiverName} at {time(stop.delivery.capturedAt)}
-                      {(stop.delivery.outcome === "short" ||
-                        stop.delivery.outcome === "damaged") && (
-                        <Badge variant="destructive">
-                          {DELIVERY_OUTCOME_LABELS[stop.delivery.outcome]}
-                        </Badge>
+                <div className="grid gap-2">
+                  <StopOutcome delivery={stop.delivery} waiting={waiting} />
+                  {!waiting && (
+                    <div className="flex flex-wrap gap-2">
+                      {stop.delivery?.outcome === "not_delivered" && (
+                        <Button
+                          variant="outline"
+                          size="lg"
+                          className="h-12"
+                          aria-label={`Deliver to ${stop.customerName} after all`}
+                          onClick={() => onDeliver(stop)}
+                        >
+                          Deliver after all
+                        </Button>
                       )}
-                    </>
-                  ) : (
-                    <>
-                      Signed by {waiting?.receiverName} ·{" "}
-                      {waiting?.refused ? "not taken by the office" : "waiting to send"}
-                    </>
+                      {mayChange(stop) && (
+                        <Button
+                          variant="ghost"
+                          size="lg"
+                          className="h-12"
+                          aria-label={`Change delivery to ${stop.customerName}`}
+                          disabled={offline}
+                          onClick={() => setChanging(stop)}
+                        >
+                          Change delivery
+                        </Button>
+                      )}
+                    </div>
                   )}
-                </p>
+                </div>
               ) : (
                 <div className="grid grid-cols-2 gap-2">
                   {place && (
@@ -607,13 +674,81 @@ function TripStops({
                   >
                     Deliver
                   </Button>
+                  <Button
+                    variant="ghost"
+                    size="lg"
+                    className="col-span-2 h-12"
+                    aria-label={`Not delivered to ${stop.customerName}`}
+                    onClick={() => setFailing(stop)}
+                  >
+                    Not delivered
+                  </Button>
                 </div>
               )}
             </li>
           );
         })}
       </ol>
+      {failing && (
+        <NotDeliveredDialog
+          despatchNo={failing.despatchNo}
+          customerName={failing.customerName}
+          open
+          onOpenChange={(open) => !open && setFailing(null)}
+          onSave={async (reason) => {
+            await onNotDelivered(failing, reason);
+            return null;
+          }}
+        />
+      )}
+      {changing?.delivery && (
+        <ChangeDeliveryDialog
+          despatchNo={changing.despatchNo}
+          delivery={changing.delivery}
+          open
+          onOpenChange={(open) => !open && setChanging(null)}
+        />
+      )}
     </section>
+  );
+}
+
+/** What became of a stop: as the office has it, or as this phone will send it. */
+function StopOutcome({
+  delivery,
+  waiting,
+}: {
+  readonly delivery: StopDelivery | null;
+  readonly waiting: QueuedDelivery | undefined;
+}) {
+  const outcome = waiting?.outcome ?? delivery?.outcome;
+  const failed = outcome === "not_delivered";
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-sm">
+      {failed ? (
+        <TriangleAlertIcon className="text-destructive size-4" />
+      ) : (
+        <CheckCircle2Icon className="text-success size-4" />
+      )}
+      {waiting || !delivery ? (
+        <>
+          {failed ? `Not delivered: ${waiting?.note}` : `Signed by ${waiting?.receiverName}`} ·{" "}
+          {waiting?.refused ? "not taken by the office" : "waiting to send"}
+        </>
+      ) : failed ? (
+        <>
+          Not delivered at {time(delivery.capturedAt)}: {delivery.note}
+        </>
+      ) : (
+        <>
+          {outcomeHeading(delivery.outcome)} · signed by {delivery.receiverName} at{" "}
+          {time(delivery.capturedAt)}
+          {(delivery.outcome === "short" || delivery.outcome === "damaged") && (
+            <Badge variant="destructive">{DELIVERY_OUTCOME_LABELS[delivery.outcome]}</Badge>
+          )}
+        </>
+      )}
+    </p>
   );
 }
 
@@ -1062,7 +1197,7 @@ function DeliveryForm({
   readonly onSigned: (item: Omit<QueuedDelivery, "account">) => Promise<void>;
 }) {
   const [receiver, setReceiver] = useState("");
-  const [outcome, setOutcome] = useState<DeliveryOutcome>("delivered");
+  const [outcome, setOutcome] = useState<SignedOutcome>("delivered");
   const [note, setNote] = useState("");
   const [inked, setInked] = useState(false);
   const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
@@ -1286,6 +1421,7 @@ const SEND_TIMEOUT_MS = 20_000;
 
 function useDeliveryQueue(account: string): DeliveryQueue {
   const record = useAtomSet(recordDeliveryMutation, { mode: "promiseExit" });
+  const recordFailed = useAtomSet(recordNotDeliveredMutation, { mode: "promiseExit" });
   const [items, setItems] = useState<ReadonlyArray<QueuedDelivery>>(() =>
     readQueue().filter((q) => q.account === account),
   );
@@ -1303,23 +1439,31 @@ function useDeliveryQueue(account: string): DeliveryQueue {
 
   const send = useCallback(
     async (item: QueuedDelivery): Promise<SendResult> => {
-      const sending = record({
-        payload: {
-          tripNo: item.tripNo,
-          despatchNo: item.despatchNo,
-          outcome: item.outcome,
-          // One kept by an older version may be too long to send; the receipt has it in full.
-          receiverName: item.receiverName.slice(0, RECEIVER_NAME_MAX),
-          note: item.note.slice(0, RECEIPT_NOTE_MAX),
-          location: item.location,
-          capturedAt: new Date(item.capturedAt),
-          receipt: fromBase64(item.receipt),
-          // One queued by an older version has none, and is never emailed to the customer.
-          ...(item.customerCopy ? { customerCopy: fromBase64(item.customerCopy) } : {}),
-          idempotencyKey: item.key,
-        },
-        reactivityKeys: [driverKey, tripsKey],
-      });
+      const what = {
+        tripNo: item.tripNo,
+        despatchNo: item.despatchNo,
+        location: item.location,
+        capturedAt: new Date(item.capturedAt),
+        idempotencyKey: item.key,
+      };
+      // One kept by an older version may be too long to send; the receipt has it in full.
+      const note = item.note.slice(0, RECEIPT_NOTE_MAX);
+      const reactivityKeys = [driverKey, tripsKey];
+      const sending =
+        item.outcome === "not_delivered"
+          ? recordFailed({ payload: { ...what, reason: note }, reactivityKeys })
+          : record({
+              payload: {
+                ...what,
+                outcome: item.outcome,
+                receiverName: item.receiverName.slice(0, RECEIVER_NAME_MAX),
+                note,
+                receipt: fromBase64(item.receipt),
+                // One queued by an older version has none, and is never emailed to the customer.
+                ...(item.customerCopy ? { customerCopy: fromBase64(item.customerCopy) } : {}),
+              },
+              reactivityKeys,
+            });
       // Weak signal can leave a request hanging: give up after a while and keep it queued.
       // The idempotency key makes a late arrival and the retry the same delivery.
       const exit = await Promise.race([
@@ -1345,7 +1489,7 @@ function useDeliveryQueue(account: string): DeliveryQueue {
       }
       return { kind: "waiting" };
     },
-    [record, update],
+    [record, recordFailed, update],
   );
 
   const flush = useCallback(async () => {
@@ -1399,8 +1543,9 @@ function QueueBanner({ queue }: { readonly queue: DeliveryQueue }) {
           className="bg-card shadow-card flex flex-wrap items-center justify-between gap-2 rounded-lg p-3 text-sm"
         >
           <span>
-            {waiting.length} signed deliver{waiting.length === 1 ? "y" : "ies"} waiting to send.{" "}
-            They go by themselves when there is signal.
+            {waiting.length} {waiting.every((q) => q.outcome !== "not_delivered") ? "signed " : ""}
+            {waiting.length === 1 ? "delivery" : "deliveries"} waiting to send. They go by
+            themselves when there is signal.
           </span>
           <Button
             variant="outline"

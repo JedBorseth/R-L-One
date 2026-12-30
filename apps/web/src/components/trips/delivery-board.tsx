@@ -18,6 +18,7 @@ import {
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type BoardStop,
+  type CameBackBol,
   COURIER_CARRIER_MAX,
   type CourierTrip,
   DELIVERY_NOTE_COLOURS,
@@ -54,6 +55,7 @@ import {
 } from "lucide-react";
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { DespatchLink } from "@/components/links";
 import { planningKeyboardCoordinates, shownRects } from "@/components/planning/dnd";
 import {
   AddStopButton,
@@ -1024,6 +1026,7 @@ export function DeliveryBoardView({
           },
         }}
       >
+        <CameBackSection bols={board.cameBack} canEdit={canEdit} />
         {layout ? (
           layout()
         ) : (
@@ -1106,6 +1109,51 @@ export function DeliveryBoardView({
         }}
       />
     </BoardContext.Provider>
+  );
+}
+
+/**
+ * BOLs that came back undelivered and are on no other trip (docs/transport.md, "Not delivered").
+ * They have shipped, so they are no card: they go on a trip from its day on Trips.
+ */
+function CameBackSection({
+  bols,
+  canEdit,
+}: {
+  readonly bols: ReadonlyArray<CameBackBol>;
+  readonly canEdit: boolean;
+}) {
+  if (bols.length === 0) return null;
+  return (
+    <section
+      aria-label="Came back undelivered"
+      className="bg-warning-soft mb-3 rounded-lg px-3.5 py-3 text-sm"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-medium">
+          Came back undelivered: {bols.length === 1 ? "1 BOL needs" : `${bols.length} BOLs need`}{" "}
+          another trip
+        </h2>
+        {canEdit && (
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/trips">Put on a trip</Link>
+          </Button>
+        )}
+      </div>
+      <ul className="mt-1 space-y-0.5">
+        {bols.map((b) => (
+          <li key={b.despatchNo}>
+            <DespatchLink despatchNo={b.despatchNo}>BOL {b.despatchNo}</DespatchLink> ·{" "}
+            {b.customerName} · {b.reason}
+            <span className="text-muted-foreground">
+              {" "}
+              · {b.tripNo !== null && `${tripLabel(b.tripNo)}, `}
+              {formatDate(b.at)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

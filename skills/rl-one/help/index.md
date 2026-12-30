@@ -269,6 +269,7 @@ README: what the area is for, its screens and its words.
 - [BOLs](despatch-finance/bols.md): Every shipment, by BOL or line by line, filtered by customer, status, order, dates, missing proof of delivery, or late; print or export the list, or reprint its BOLs in one run.
 - [Build a trip by hand](despatch-finance/build-a-trip.md): Start a trip on a truck, put the day's waiting BOLs on it as stops, and put them in driving order.
 - [Cancel a BOL](despatch-finance/cancel-a-bol.md): Undo a shipment that didn't go or went on the wrong note, while its invoice is still pending.
+- [Change a delivery record](despatch-finance/change-a-delivery-record.md): Put right a delivery recorded wrong (the outcome, who received it or the note), keeping the record as it was.
 - [Change delivery or freight on a BOL](despatch-finance/change-delivery-or-freight.md): Change how a BOL goes (method, window, freight terms, carrier) or its freight line after it is made.
 - [Close an accounting period (period end)](despatch-finance/close-a-period.md): Close the current period so invoices issued from now on go into the next one.
 - [Collect from a supplier in driver mode](despatch-finance/driver-collections.md): On a collection trip, mark each pick-up collected, or collected only in part, from the phone.
@@ -294,6 +295,7 @@ README: what the area is for, its screens and its words.
 - [Income accounts and charge items](despatch-finance/income-accounts-and-charge-items.md): Set up the accounts invoice lines are charged to, and the charge items (admin fee, tariff charge) a manual invoice line can bill.
 - [Invoices](despatch-finance/invoices.md): The invoice register, with what accounts still has to issue or post to QuickBooks, monthly figures and the batch actions.
 - [Issue and post invoices](despatch-finance/issue-and-post-invoices.md): Mark checked invoices as issued (sent to the customer), then posted once keyed into QuickBooks, with the export file.
+- [Not delivered (a load that came back)](despatch-finance/not-delivered.md): Record that a load couldn't be delivered and came back, with why, then put its BOL on another trip.
 - [Orders due](despatch-finance/orders-due.md): What open orders still have to deliver, late and week by week, by customer, item or machine.
 - [Outstanding orders by customer](despatch-finance/outstanding-orders-by-customer.md): Each customer's open order lines, totalled per customer, by outstanding value or free stock.
 - [Outstanding orders report](despatch-finance/outstanding-orders.md): Open order lines with quantity still to ship, with the free finished stock of each part, to print or download.

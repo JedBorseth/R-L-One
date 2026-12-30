@@ -49,7 +49,9 @@ import {
   DELIVERY_COLUMNS,
   DELIVERY_JOIN,
   DeliveryFields,
+  decodePastDeliveries,
   deliveryOf,
+  PAST_DELIVERIES_COLUMN,
 } from "../transport/stopDeliveries.ts";
 import { fillCustomerPo } from "./fillCustomerPo.ts";
 import { notOpenMessage } from "./notOpenMessage.ts";
@@ -78,7 +80,7 @@ const SUMMARY_FROM = `
   JOIN customers c ON c.code = d.customer_code
   LEFT JOIN invoices i ON i.despatch_no = d.despatch_no
   LEFT JOIN despatch_proofs pr ON pr.despatch_no = d.despatch_no
-  LEFT JOIN trip_stops ts ON ts.despatch_no = d.despatch_no
+  LEFT JOIN trip_stops ts ON ts.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL
   LEFT JOIN trips tr ON tr.trip_no = ts.trip_no
   LEFT JOIN LATERAL (
     SELECT sum(quantity) AS qty, count(*) AS lines
@@ -576,6 +578,7 @@ export class DespatchService extends Context.Service<
                  d.freight_description AS "freightDescription",
                  d.freight_amount::float8 AS "freightAmount",
                  ${sql.literal(DELIVERY_COLUMNS)},
+                 ${sql.literal(PAST_DELIVERIES_COLUMN)},
                  ${sql.literal(PROOF_EMAILING_COLUMNS)},
                  ${sql.literal(jsonRows(`${LINE_SELECT} WHERE dl.despatch_no = d.despatch_no`, "x.id"))}
                    AS lines
@@ -589,6 +592,7 @@ export class DespatchService extends Context.Service<
         const [summary] = yield* decodeSummaries([row]).pipe(Effect.orDie);
         const [printed] = yield* decodePrinted([row]).pipe(Effect.orDie);
         const lines = yield* decodeJsonLines(row.lines);
+        const pastDeliveries = yield* decodePastDeliveries(row.pastDeliveries);
         const proofEmailing = yield* proofEmailingOf(row);
         const proof = printed!;
         const detail: DespatchDetail = {
@@ -611,6 +615,7 @@ export class DespatchService extends Context.Service<
                 }
               : null,
           delivery: deliveryOf(proof),
+          pastDeliveries,
           freight:
             proof.freightMethod === null || proof.freightAmount === null
               ? null
@@ -1568,10 +1573,12 @@ export class DespatchService extends Context.Service<
                 `.pipe(Effect.orDie);
                 yield* moveLotPrices(locked.id);
               }
-              // A cancelled despatch goes nowhere: it comes off its trip.
-              yield* sql`DELETE FROM trip_stops WHERE despatch_no = ${despatchNo}`.pipe(
-                Effect.orDie,
-              );
+              // A cancelled despatch goes nowhere: it comes off its trip. Trips it came back
+              // from keep their stop.
+              yield* sql`
+                DELETE FROM trip_stops
+                WHERE despatch_no = ${despatchNo} AND not_delivered_id IS NULL
+              `.pipe(Effect.orDie);
               yield* sql`
                 UPDATE despatch_notes
                 SET status = 'cancelled',

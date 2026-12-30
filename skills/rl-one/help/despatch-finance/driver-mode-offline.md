@@ -17,6 +17,7 @@ Deliveries can be recorded anywhere, even in a dead spot.
   phone. The stop says "Signed by … · waiting to send".
 - A banner: "… signed deliveries waiting to send. They go by themselves when there is signal."
   with **Send now**.
+- **Not delivered** waits on the phone the same way.
 
 ## Steps
 
@@ -35,7 +36,7 @@ If the office's system refuses a delivery (say the stop came off the trip), the 
 ## Good to know
 
 - A delivery that arrives twice is recorded once.
-- Collections need signal to confirm, unlike deliveries.
+- Collections, and **Change delivery**, need signal, unlike deliveries.
 
 ## Related
 

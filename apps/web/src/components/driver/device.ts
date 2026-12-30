@@ -38,7 +38,7 @@ export const cachedDay = (account: string, key: string): DriverDay | null => {
 export const cacheDay = (account: string, key: string, day: DriverDay) =>
   attempt(() => localStorage.setItem(DAY, JSON.stringify({ account, key, day: encodeDay(day) })));
 
-/** A delivery signed on the phone, waiting to be sent. */
+/** A delivery signed on the phone, or one not delivered (no signature), waiting to be sent. */
 export const QueuedDelivery = Schema.Struct({
   key: Schema.String,
   account: Schema.String,
@@ -51,7 +51,7 @@ export const QueuedDelivery = Schema.Struct({
   location: Schema.NullOr(GeoPoint),
   /** ISO time it was signed. */
   capturedAt: Schema.String,
-  /** The receipt JPEG, base64. */
+  /** The receipt JPEG, base64; "" when not delivered. */
   receipt: Schema.String,
   /**
    * The customer's copy JPEG, base64: the BOL, when, who received it and the signature, without

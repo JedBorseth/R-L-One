@@ -74,6 +74,7 @@ Trips and drivers:
 - [Collection trips](collection-trips.md), [a collection trip](collection-trip-page.md) and
   [collection stops on a delivery trip](collection-stops.md).
 - [Driver mode](driver-mode.md), [record a delivery](record-a-delivery.md),
+  [not delivered](not-delivered.md), [change a delivery record](change-a-delivery-record.md),
   [no signal](driver-mode-offline.md), [collections](driver-collections.md),
   [cover for a driver](cover-for-a-driver.md).
 

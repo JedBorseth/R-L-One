@@ -70,6 +70,11 @@ export class ProofOfDeliveryStore extends Context.Service<
       input: UploadProofOfDeliveryPayload,
     ) => Effect.Effect<ProofOfDelivery, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     readonly get: (despatchNo: number) => Effect.Effect<ProofOfDeliveryFile, NotFound>;
+    /** The signed receipt kept with delivery record `id` when it was changed. */
+    readonly pastReceipt: (
+      despatchNo: number,
+      id: number,
+    ) => Effect.Effect<ProofOfDeliveryFile, NotFound>;
   }
 >()("rl-one/despatch/ProofOfDeliveryStore") {
   static readonly layer = Layer.effect(
@@ -148,7 +153,27 @@ export class ProofOfDeliveryStore extends Context.Service<
         return { ...proof, data };
       });
 
-      return ProofOfDeliveryStore.of({ upload, get });
+      const pastReceipt = Effect.fn("ProofOfDeliveryStore.pastReceipt")(function* (
+        despatchNo: number,
+        id: number,
+      ) {
+        const [file] = yield* sql`
+          SELECT ${`delivery-${despatchNo}-${id}.jpg`}::text AS "fileName",
+                 'image/jpeg' AS "contentType", h.size_bytes AS "sizeBytes",
+                 u.name AS "uploadedBy", h.recorded_at AS "uploadedAt",
+                 h.storage_key AS "storageKey", h.content
+          FROM delivery_history h LEFT JOIN auth_user u ON u.id = h.recorded_by
+          WHERE h.id = ${id} AND h.despatch_no = ${despatchNo} AND h.size_bytes IS NOT NULL
+        `.pipe(Effect.flatMap(decodeFiles), Effect.orDie);
+        const data = file ? yield* readBytes(file) : undefined;
+        if (!file || !data) {
+          return yield* new NotFound({ entity: "ProofOfDelivery", key: `${despatchNo} ${id}` });
+        }
+        const { storageKey: _, content: __, ...receipt } = file;
+        return { ...receipt, data };
+      });
+
+      return ProofOfDeliveryStore.of({ upload, get, pastReceipt });
     }),
   );
 }

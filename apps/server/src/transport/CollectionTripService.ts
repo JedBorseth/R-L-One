@@ -30,6 +30,7 @@ import { actorId } from "../shared/Actor.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { toCollectSql } from "./collectionSql.ts";
+import { STOP_DONE } from "./stopDeliveries.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { arrange, readOrder, writeOrder } from "./tripOrder.ts";
 
@@ -1187,8 +1188,7 @@ export class CollectionTripService extends Context.Service<
                 SELECT ((SELECT count(*) FROM trip_collections
                          WHERE trip_no = ${tripNo} AND collected_qty IS NULL)
                         + (SELECT count(*) FROM trip_stops ts
-                           LEFT JOIN stop_deliveries sd ON sd.despatch_no = ts.despatch_no
-                           WHERE ts.trip_no = ${tripNo} AND sd.despatch_no IS NULL)
+                           WHERE ts.trip_no = ${tripNo} AND NOT ${sql.literal(STOP_DONE)})
                         + (SELECT count(*) FROM trip_pickups
                            WHERE trip_no = ${tripNo} AND kind <> 'collect'
                              AND done_at IS NULL))::int AS n

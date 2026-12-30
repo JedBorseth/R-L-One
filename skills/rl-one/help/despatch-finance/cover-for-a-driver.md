@@ -22,6 +22,7 @@ Delivery and invoicing → Trucks and drivers → **Driver mode** in the sidebar
 2. Find the stop and click **Deliver**.
 3. Fill in **Received by**, the outcome, the note and a signature as the driver tells you (if
    there is no signature, sign yourself and say so in the note), then **Confirm delivery**.
+   If the load came back, click **Not delivered** instead ([Not delivered](not-delivered.md)).
 4. **Trips** at the top goes back to the day board.
 
 ## Good to know

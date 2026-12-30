@@ -3,6 +3,7 @@ import {
   BoardStop,
   BoardStopLine,
   businessDate,
+  CameBackBol,
   CourierTrip,
   DELIVERY_BOARD_DAYS,
   DELIVERY_BOARD_OVERDUE_DAYS,
@@ -43,9 +44,11 @@ import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { type BoardPlace, CollectionTripService } from "./CollectionTripService.ts";
 import { toCollectSql } from "./collectionSql.ts";
 import { SCHEDULE_SELECT } from "./ScheduleRepo.ts";
+import { cameBackSql } from "./stopDeliveries.ts";
 import { TripService } from "./TripService.ts";
 
 const decodeCards = Schema.decodeUnknownEffect(Schema.Array(DeliveryCard));
+const decodeCameBack = Schema.decodeUnknownEffect(Schema.Array(CameBackBol));
 const decodeNotes = Schema.decodeUnknownEffect(Schema.Array(DeliveryNote));
 const decodeRoutes = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ courierTripId: Schema.Int, ...RouteStop.fields })),
@@ -466,6 +469,21 @@ export class DeliveryBoardService extends Context.Service<
           OR (tr.kind = 'delivery' AND tr.trip_date BETWEEN ${first}::date AND ${last}::date)
         `);
 
+        // Whatever the week shown and the filters: a load that came back needs a trip.
+        const cameBack = yield* sql`
+          SELECT d.despatch_no AS "despatchNo", d.customer_code AS "customerCode",
+                 c.name AS "customerName", cb.trip_no AS "tripNo", cb.captured_at AS at,
+                 cb.note AS reason
+          FROM (SELECT DISTINCT despatch_no FROM delivery_history WHERE replaced_at IS NULL) f
+          JOIN despatch_notes d ON d.despatch_no = f.despatch_no
+          JOIN customers c ON c.code = d.customer_code
+          CROSS JOIN LATERAL ${sql.literal(cameBackSql("d.despatch_no"))} cb
+          WHERE d.status = 'confirmed' AND d.delivery_method = 'own_truck'
+            AND NOT EXISTS (SELECT 1 FROM trip_stops ts
+                            WHERE ts.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL)
+          ORDER BY cb.captured_at, d.despatch_no
+        `.pipe(Effect.flatMap(decodeCameBack), Effect.orDie);
+
         const tagList = yield* tags();
         return {
           days,
@@ -476,6 +494,7 @@ export class DeliveryBoardService extends Context.Service<
           tags: tagList,
           stops,
           courierRoutes,
+          cameBack,
         };
       });
 

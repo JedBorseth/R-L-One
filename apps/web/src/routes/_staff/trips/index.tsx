@@ -188,7 +188,7 @@ function BoardView({
       {board.waiting.length > 0 && (
         <Section
           title={`Waiting for a trip (${board.waiting.length})`}
-          description="Shipments of this day going on our own truck."
+          description="Shipments of this day going on our own truck, and any that came back undelivered."
         >
           <ul className="divide-y">
             {board.waiting.map((stop) => (

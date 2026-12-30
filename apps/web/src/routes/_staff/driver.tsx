@@ -43,6 +43,7 @@ function DriverPage() {
     >
       <DriverScreen
         account={user.email}
+        userId={user.id}
         canCover={user.permissions.includes("despatch.edit")}
         driverParam={search.driver}
         dateParam={search.date}

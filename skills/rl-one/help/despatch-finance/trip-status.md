@@ -37,7 +37,8 @@ leaves, so the BOLs go on the trip.
 You may not need to touch the status at all:
 
 - The trip goes **Out** with the driver's first recorded delivery.
-- It is **Done** when every stop has a delivery recorded.
+- It is **Done** when every stop has a delivery recorded, or is marked
+  [not delivered](not-delivered.md).
 - A trip with deliveries can't go back to planned.
 
 ## Good to know

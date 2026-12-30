@@ -300,6 +300,19 @@ export const DELIVERY_BOARD_DAYS = 10;
 /** An overdue delivery shows in Unscheduled for this many days after it was due. */
 export const DELIVERY_BOARD_OVERDUE_DAYS = 92;
 
+/** A BOL that was not delivered and needs another trip (docs/transport.md, "Not delivered"). */
+export const CameBackBol = Schema.Struct({
+  despatchNo: RowId,
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  /** The trip it came back from; null when it went on none of ours. */
+  tripNo: Schema.NullOr(TripNo),
+  /** When the driver gave it up. */
+  at: Schema.Date,
+  reason: Schema.String,
+});
+export type CameBackBol = typeof CameBackBol.Type;
+
 export const DeliveryBoard = Schema.Struct({
   /** The weekdays shown, Monday first. */
   days: Schema.Array(IsoDate),
@@ -325,6 +338,8 @@ export const DeliveryBoard = Schema.Struct({
   courierRoutes: Schema.Array(
     Schema.Struct({ courierTripId: RowId, stops: Schema.Array(RouteStop) }),
   ),
+  /** BOLs that came back undelivered and are on no other trip yet, whatever the week shown. */
+  cameBack: Schema.Array(CameBackBol),
 });
 export type DeliveryBoard = typeof DeliveryBoard.Type;
 
