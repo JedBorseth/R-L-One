@@ -360,21 +360,24 @@ const priceFlagOptions: ReadonlyArray<{ readonly value: OrderPriceFlag; readonly
   [
     { value: "typed", label: "Price typed" },
     { value: "held", label: "On price hold" },
+    { value: "unpaid", label: "Waiting for payment" },
   ];
 
 const priceFlagsOf = (order: SalesOrderSummary): ReadonlyArray<OrderPriceFlag> => [
   ...(order.priceHeld ? (["held"] as const) : []),
+  ...(order.prepaymentDue ? (["unpaid"] as const) : []),
   ...(order.typedPriceLines > 0 ? (["typed"] as const) : []),
 ];
 
 /** Prices to look at: a dispute holding the order's invoices, or lines typed by hand. */
 function PriceFlagBadges({ order }: { readonly order: SalesOrderSummary }) {
-  if (!order.priceHeld && order.typedPriceLines === 0) {
+  if (!order.priceHeld && !order.prepaymentDue && order.typedPriceLines === 0) {
     return <span className="text-muted-foreground/50">—</span>;
   }
   return (
     <span className="inline-flex gap-1.5">
       {order.priceHeld && <StatusBadge tone="warning">Price hold</StatusBadge>}
+      {order.prepaymentDue && <StatusBadge tone="warning">To be paid</StatusBadge>}
       {order.typedPriceLines > 0 && (
         <StatusBadge tone="neutral">
           {order.lineCount > 1 ? `${order.typedPriceLines} typed` : "Price typed"}

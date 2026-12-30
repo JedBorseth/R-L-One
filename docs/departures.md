@@ -755,7 +755,8 @@ carries. There is no batch number: one order holds the lines a batch was groupin
 own job and due date. The same item on two dates is two lines, so two jobs (400 one day and 200
 another are two runs). When one run covers several deliveries, its line takes a call-off
 schedule instead. Credit status, credit limit and the cash account flag are shown
-while entering and do not block; an account on stop is still refused.
+while entering and do not block; an account on stop is still refused, and a pro forma account's
+order waits for its payment before it ships.
 
 Why: "One order with many lines is enough", each produced, shipped and invoiced on its own dates
 (go-live questionnaire S1, 2026-12-14). The same item twice was refused until the owner
@@ -2263,6 +2264,14 @@ approval; it needs the stock adjustment permission. Migration
 adjusted at), rebuilt as at any date from the stock audit, and every valuation screen says
 so.
 
+Stock counts from the day it moved, by its own document: the date on the receipt, BOL, material
+issue, return or count, or the date given on an adjustment. The old system's audit goes by when a
+movement was keyed, so a receipt dated in December and keyed in January was missing at year end.
+Movements made before this was built took the date of the document they came from. Stock held at $0
+that should have a cost is counted and can be listed alone; trim, reused pallets and pallets
+collected at a delivery are $0 on purpose and are not. A PO in another currency with no exchange rate is
+shown as **No rate** in goods received not invoiced and left out of its C$ total, not counted at 1.
+
 Why: the month-end valuation method is still open (go-live questionnaire A17); until it is
 decided the reports use the cost the system already holds. The six stock reports people use
 (R1) are screens under `/reports`, next to the production reports, that print and export
@@ -2921,8 +2930,9 @@ rates all needed Manager, which gave them everything. So:
 - **Receiving is split from buying** (`goods.receive`): the warehouse books goods in and
   returns them without being able to raise or change a purchase order. Purchasing no longer
   ships.
-- **Credit status, credit limit and payment terms are accounting's** (`credit.edit`). Sales
-  keep the rest of the account and see those three greyed out. The old system keeps them on
+- **Credit status, credit limit and payment terms are accounting's** (`credit.edit`), and so is
+  how many orders a pro forma customer prepays. Sales keep the rest of the account and see
+  those greyed out. The old system keeps them on
   Customer Details, open to anyone who can open the screen.
 - **What quotes are priced from is quoting's** (`rates.edit`: rate tables, board prices,
   grades, supplier prices). The quoting settings, with the approver list, stay with managers.
@@ -4992,7 +5002,8 @@ two or three pages is not. Code: `apps/web/src/components/purchasing/pdf/` and
 no place to say that one drop was short, damaged or refused, and the invoice goes out as raised.
 
 **RL One** keeps a delivery that was short, damaged, refused or not taken open until there is a
-customer return, a credit note, or someone says why nothing more is needed. Until then it is
+credit note, a customer return that is credited (or marked as needing no credit), or someone says
+why nothing more is needed. Until then it is
 counted under "Deliveries with a problem", the customer's rep and whoever entered the order are
 told, and its invoice warns when it is looked at, issued or posted. The warning never stops the
 invoice: accounts may have good reason to send it. Carrier and pickup deliveries are recorded on
@@ -5003,6 +5014,42 @@ Why: a full invoice for goods that never arrived costs a dispute and a credit la
 the office hears of it from the driver's phone alone. Migration
 `20270210072112_delivery_problems_and_pickup.sql`; [transport.md](transport.md) ("Deliveries with a
 problem").
+
+## Goods sent back wait for their credit
+
+**The old system** has no customer return: a manual credit can tick "Return Goods" (`PCKt013`).
+
+**RL One** keeps a return on a list for accounts until it has a credit note or a reason why it needs
+none, tells them when one is recorded, and warns on the invoices that bill the goods. When the goods
+ship again, the next invoice bills them a second time and says so until the first bill is credited.
+Empty pallets drivers collect wait for accounts the same way, with each customer's balance.
+
+Decided 2026-12-30 (owner delegated the choice): a collected pallet earns a credit at the price it
+was billed to that customer, up to the number billed and not credited yet, the oldest billed first.
+Pallets past that number, or never billed (the customer's own, or free), earn none. RL One says what
+is due and from which invoice; accounts still raise the credit note. The standard terms bill pallets
+when they ship and credit them when they come back.
+
+Why: the audit of 2026-12-29 found that recording a return cleared the delivery problem with nothing
+credited, and that nobody in accounts heard of pallets coming back. [transport.md](transport.md)
+("Returns to credit"), [empty-pallets.md](empty-pallets.md).
+
+## A pro forma customer's orders are held until paid
+
+**The old system** can raise a proforma invoice for approval (`PCKt021`), but the module is off, and
+a customer on credit status Proforma ships like any other.
+
+**RL One** refuses the BOL of a pro forma customer's order until a payment is recorded on it, for
+every order or the first few, as set on the customer ([sales.md](sales.md), "Prepayment"). There is
+no proforma invoice; the payment is a release, not an accounting entry.
+
+Decided 2026-12-30 (owner delegated the choice): a new customer pays for its **first two** orders. A
+customer put on Pro forma gets that number, which is a setting (**Setup, Company**) and can be changed
+on the customer; emptied there, it is every order. Two is what the new-customer email and package say,
+and they are newer than the terms that say one.
+
+Why: staff said new customers pay for their first orders before they ship, and nothing held them.
+Customers already on Pro forma when this was built pay for every order until a number is set.
 
 ## A moved date keeps the first promise
 

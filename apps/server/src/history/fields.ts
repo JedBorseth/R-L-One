@@ -52,6 +52,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       converted_at converted_by converted_without_checks po_required next_item_no
       delivery_method delivery_window freight_terms call_ahead call_ahead_note house_account
       email_proof_of_delivery signed_bol_required merged_into_code merged_at merged_by
+      prepay_orders
     `),
     contact: fields(`
       address_lines postcode phone fax email credit_limit credit_status payment_terms city
@@ -229,6 +230,12 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       decided_at decided_by
     `),
     price: fields("old_price new_price price_source price_increase_id pre_increase_price"),
+  },
+  order_payments: {
+    open: fields(`
+      id order_no received_on reference note created_by removed_at removed_by removed_reason
+    `),
+    price: fields("amount"),
   },
   sales_order_call_offs: {
     open: fields("id sales_order_line_id seq due_on promised_on quantity reference created_by"),
@@ -413,10 +420,14 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       cancelled_at cancelled_by cancel_reason
     `),
   },
+  pallet_credits: {
+    open: fields("despatch_no quantity credit_note_id reason settled_by settled_at"),
+  },
   customer_returns: {
     open: fields(`
       id despatch_no customer_code returned_on reason notes location_code reopen_lines
-      credit_note_id created_by cancelled_at cancelled_by cancel_reason
+      credit_note_id created_by cancelled_at cancelled_by cancel_reason no_credit_reason
+      no_credit_by no_credit_at
     `),
   },
   customer_return_lines: {
@@ -560,7 +571,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     open: fields(`
       id name address_lines city region postcode country phone email tax_registrations
       payment_instructions stock_board_overage_pct yield_tolerance_pct trim_min_sheets
-      trim_min_width_16ths trim_min_length_16ths ink_count_days
+      trim_min_width_16ths trim_min_length_16ths ink_count_days prepay_orders_default
     `),
     price: fields("revenue_per_labour_hour_target"),
   },

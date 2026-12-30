@@ -15,6 +15,7 @@ import {
   StockReportPage,
   StockReportResult,
 } from "@/components/report/stock-report";
+import { cutText, ValuationNotes } from "@/components/report/valuation-notes";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartNo } from "@/components/stock/part-no";
 import { date, label, money, qty, todayIso } from "@/lib/format";
@@ -27,6 +28,7 @@ const reportSearch = searchParams({
   kind: literal(materialKinds),
   include: literal(materialValuationIncludes),
   detailed: boolean,
+  noCost: boolean,
   from: string,
   to: string,
 });
@@ -49,6 +51,8 @@ interface Row {
   readonly reference: string | null;
   readonly quantity: number;
   readonly unitCost: number;
+  /** Of the quantity, what should have a cost and has none; null on a pallet's own row. */
+  readonly noCostQty: number | null;
   readonly value: number;
 }
 
@@ -70,6 +74,7 @@ const rowsOf = (valuation: MaterialStockValuation, detailed: boolean): ReadonlyA
           reference: p.reference,
           quantity: p.quantity,
           unitCost: p.unitCost,
+          noCostQty: null,
           value: p.value,
         }))
       : [
@@ -81,6 +86,7 @@ const rowsOf = (valuation: MaterialStockValuation, detailed: boolean): ReadonlyA
             reference: null,
             quantity: line.quantity,
             unitCost: line.averageCost,
+            noCostQty: line.noCostQty || null,
             value: line.value,
           },
         ];
@@ -114,6 +120,9 @@ const palletColumns: ReadonlyArray<StockReportColumn<Row>> = [
 const valueColumns = (detailed: boolean): ReadonlyArray<StockReportColumn<Row>> => [
   { header: "Quantity", value: (r) => r.quantity, format: "qty" },
   { header: detailed ? "Unit cost" : "Average cost", value: (r) => r.unitCost, format: "price" },
+  ...(detailed
+    ? []
+    : [{ header: "At no cost", value: (r: Row) => r.noCostQty, format: "qty" } as const]),
   { header: "Value", value: (r) => r.value, format: "money" },
 ];
 
@@ -138,6 +147,7 @@ function MaterialValuationPage() {
       ...(search.kind ? { kind: search.kind } : {}),
       ...(search.include ? { include: search.include } : {}),
       ...(detailed ? { detailed: true } : {}),
+      ...(search.noCost ? { noCostOnly: true } : {}),
       ...partRangePayload(search, false),
     },
     { reactivityKeys: [stockKey] },
@@ -173,6 +183,11 @@ function MaterialValuationPage() {
             checked={detailed}
             onChange={(checked) => setSearch({ detailed: checked || undefined })}
           />
+          <CheckboxFilter
+            label="Only stock at no cost"
+            checked={search.noCost ?? false}
+            onChange={(checked) => setSearch({ noCost: checked || undefined })}
+          />
           <PartRangeFilter value={search} onChange={setSearch} />
         </FilterBar>
       }
@@ -189,17 +204,27 @@ function MaterialValuationPage() {
               includeLabels[search.include ?? "all"],
               ...(search.kind ? [label(search.kind)] : []),
               ...partRangeCriteria(search, false),
+              ...(search.noCost ? ["Only stock at no cost"] : []),
+              ...[cutText(valuation.lines.length, valuation.lineCount, "parts") ?? []].flat(),
             ]}
             summary={
               <div className="space-y-2">
                 <div className="flex flex-wrap gap-8">
                   <ReportFigure label="Total value" value={money(valuation.totalValue)} />
-                  <ReportFigure label="Parts" value={qty(valuation.lines.length)} />
+                  <ReportFigure label="Parts" value={qty(valuation.lineCount)} />
+                  <ReportFigure label="Parts at no cost" value={qty(valuation.noCostLines)} />
                 </div>
+                <ValuationNotes
+                  valuation={valuation}
+                  noCostOnly={search.noCost ?? false}
+                  onNoCostOnly={(only) => setSearch({ noCost: only || undefined })}
+                />
                 <p className="text-muted-foreground text-xs">{valuation.basis}</p>
               </div>
             }
-            empty="No material held at that date."
+            empty={
+              search.noCost ? "No material held at no cost." : "No material held at that date."
+            }
           />
         )}
       </QueryView>

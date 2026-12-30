@@ -11,7 +11,7 @@ import {
   materialStockShows,
   materialValuationIncludes,
 } from "./literals.ts";
-import { PartRangeFields, StockCategory, StyleField } from "./Stock.ts";
+import { NoCostField, NoCostFilter, PartRangeFields, StockCategory, StyleField } from "./Stock.ts";
 import { USAGE_BASIS_WEEKS, weeksOfCover } from "./StockBoardCover.ts";
 
 /**
@@ -32,7 +32,19 @@ export type MaterialKind = typeof MaterialKind.Type;
  * held and say so).
  */
 export const STOCK_VALUATION_BASIS =
-  "Valued at each pallet's own unit cost: what it was received, booked or adjusted at.";
+  "Valued at each pallet's own unit cost: what it was received, booked or adjusted at. Stock counts from the date on its receipt, BOL, issue or adjustment, not the day it was keyed.";
+
+/** The most lines a report returns; its totals and counts still cover every line. */
+export const STOCK_REPORT_LIMIT = 5000;
+
+/** Figures of a valuation over every line that matches, however many `lines` holds. */
+const ValuationTotals = {
+  totalValue: Schema.Number,
+  /** Every line that matches; more than `lines` holds once past `STOCK_REPORT_LIMIT`. */
+  lineCount: Schema.Int,
+  /** Of the lines, those holding stock at no cost (`noCostQty`). */
+  noCostLines: Schema.Int,
+};
 
 // Material stock list (PCKp015) ---------------------------------------------------------
 
@@ -93,6 +105,7 @@ export class MaterialValuationLine extends Schema.Class<MaterialValuationLine>(
   /** `value / quantity`. */
   averageCost: Schema.Number,
   value: Schema.Number,
+  ...NoCostField,
   /** The pallets behind the line; empty unless the detailed report was asked for. */
   pallets: Schema.Array(ValuedPallet),
 }) {}
@@ -103,7 +116,7 @@ export class MaterialStockValuation extends Schema.Class<MaterialStockValuation>
   asAt: IsoDate,
   basis: Schema.String,
   lines: Schema.Array(MaterialValuationLine),
-  totalValue: Schema.Number,
+  ...ValuationTotals,
 }) {}
 
 export class FinishedValuationLine extends Schema.Class<FinishedValuationLine>(
@@ -118,6 +131,7 @@ export class FinishedValuationLine extends Schema.Class<FinishedValuationLine>(
   quantity: Schema.Number,
   averageCost: Schema.Number,
   value: Schema.Number,
+  ...NoCostField,
   /** Day of the part's last stock movement on or before the valuation date. */
   lastMovementOn: Schema.NullOr(IsoDate),
 }) {}
@@ -128,7 +142,7 @@ export class FinishedStockValuation extends Schema.Class<FinishedStockValuation>
   asAt: IsoDate,
   basis: Schema.String,
   lines: Schema.Array(FinishedValuationLine),
-  totalValue: Schema.Number,
+  ...ValuationTotals,
 }) {}
 
 // Customer stock status (PCKp052) -------------------------------------------------------
@@ -289,6 +303,7 @@ export class StockReportRpcs extends RpcGroup.make(
       include: Schema.optionalKey(MaterialValuationInclude),
       /** List each part's pallets. */
       detailed: Schema.optionalKey(Schema.Boolean),
+      ...NoCostFilter,
       ...PartRangeFields,
     },
     success: MaterialStockValuation,
@@ -298,6 +313,7 @@ export class StockReportRpcs extends RpcGroup.make(
       asAt: Schema.optionalKey(IsoDate),
       customerCode: Schema.optionalKey(AccountCode),
       locationCode: Schema.optionalKey(Code),
+      ...NoCostFilter,
       ...PartRangeFields,
       ...StyleField,
     },

@@ -51,6 +51,7 @@ import {
   repCodesAtom,
   updateCustomerMutation,
 } from "@/rpc/customers";
+import { companySettingsAtom } from "@/rpc/invoices";
 import { quotesKey } from "@/rpc/quotes";
 import {
   COUNTRY_OPTIONS,
@@ -113,6 +114,11 @@ const EditCustomerForm = Schema.Struct({
   lapsedReasonCode: Schema.String,
   pipelineStage: Schema.String,
   creditStatus: Schema.Literals(creditStatuses as [CreditStatus, ...Array<CreditStatus>]),
+  prepayOrders: Schema.UndefinedOr(
+    Schema.Int.annotate({ message: "Enter a whole number" }).check(
+      Schema.isBetween({ minimum: 1, maximum: 99 }, { message: "From 1 to 99, or leave it empty" }),
+    ),
+  ),
   creditLimit: Schema.UndefinedOr(
     Schema.Number.check(Schema.isGreaterThanOrEqualTo(0, { message: "Can't be negative" })),
   ),
@@ -170,6 +176,10 @@ const HELP = {
     ["On the map", "used to plan trips that deliver here."],
   ],
   trading: [
+    [
+      "Credit status",
+      "On stop refuses orders and shipping. Pro forma holds shipping until a payment is recorded on the order. The others are only shown.",
+    ],
     ["Tax code", "invoices are taxed at it, unless the delivery address has its own."],
     ["Currency", "orders keep the currency they were entered in."],
     ["Cash account", "flagged on the account and its orders."],
@@ -290,6 +300,11 @@ function EditCustomerFields({
     "Not lapsed",
   );
   const zones = useAccountCodeOptions("zone", customer.zoneCode, "No zone");
+  /** The first orders an account put on pro forma prepays; undefined until the setting is read. */
+  const prepayDefault = AsyncResult.getOrElse(
+    useAtomValue(queryIf(canCall("getCompanySettings"), () => companySettingsAtom)),
+    () => null,
+  )?.prepayOrdersDefault;
   const [formError, setFormError] = useState<string | null>(null);
   const tasks = AsyncResult.getOrElse(
     useAtomValue(queryIf(canCall("pageCrmTasks"), () => customerTasksAtom(customer.code))),
@@ -336,6 +351,7 @@ function EditCustomerFields({
     lapsedReasonCode: customer.sales.lapsedReasonCode ?? NO_CODE,
     pipelineStage: customer.pipelineStage ?? NO_CODE,
     creditStatus: customer.creditStatus as CreditStatus,
+    prepayOrders: customer.prepayOrders ?? (undefined as number | undefined),
     creditLimit: customer.creditLimit as number | undefined,
     paymentTerms: customer.paymentTerms,
     taxNumber: customer.taxNumber,
@@ -389,6 +405,7 @@ function EditCustomerFields({
     ...(canSetCredit
       ? {
           creditStatus: value.creditStatus,
+          prepayOrders: value.prepayOrders ?? null,
           creditLimit: value.creditLimit ?? 0,
           paymentTerms: value.paymentTerms.trim(),
         }
@@ -425,8 +442,9 @@ function EditCustomerFields({
       const terms = Object.keys(termsOf(value.delivery));
       const differs = (key: string) =>
         JSON.stringify(after[key as keyof typeof after]) !== JSON.stringify(before[key]);
-      // The delivery terms are one choice, and so are a province and its country.
-      const together = [terms, ["region", "country"]];
+      // The delivery terms are one choice, and so are a province and its country, and credit
+      // status and the orders it prepays: a number left empty means every order, and is sent.
+      const together = [terms, ["region", "country"], ["creditStatus", "prepayOrders"]];
       const changed = Object.entries(after).filter(
         ([key]) =>
           differs(key) || together.some((group) => group.includes(key) && group.some(differs)),
@@ -436,7 +454,16 @@ function EditCustomerFields({
       const move = differs("repCode") && moveFollowUps && moving.to !== null && moving.count > 0;
       const payload = decodeInput({
         code: customer.code,
-        ...Object.fromEntries(changed),
+        ...Object.fromEntries(
+          // Never offered the usual number, so an empty one wasn't chosen: the server fills it in.
+          changed.filter(
+            ([key, v]) =>
+              key !== "prepayOrders" ||
+              v !== null ||
+              prepayDefault !== undefined ||
+              opened.creditStatus === "pro_forma",
+          ),
+        ),
         ...(move ? { moveFollowUps: true } : {}),
       });
       const keys = customerKeys(customer.code);
@@ -606,7 +633,18 @@ function EditCustomerFields({
             ]}
           >
             <div className={THIRDS}>
-              <form.AppField name="creditStatus">
+              <form.AppField
+                name="creditStatus"
+                listeners={{
+                  onChange: ({ value }) =>
+                    form.setFieldValue(
+                      "prepayOrders",
+                      value === "pro_forma" && opened.creditStatus !== "pro_forma"
+                        ? (opened.prepayOrders ?? prepayDefault)
+                        : opened.prepayOrders,
+                    ),
+                }}
+              >
                 {(f) => (
                   <f.SelectField
                     label="Credit status"
@@ -633,6 +671,25 @@ function EditCustomerFields({
                 )}
               </form.AppField>
             </div>
+            <form.Subscribe selector={(state) => state.values.creditStatus}>
+              {(status) =>
+                status === "pro_forma" && (
+                  <form.AppField name="prepayOrders">
+                    {(f) => (
+                      <f.NumberField
+                        label="First orders paid for before shipping"
+                        min={1}
+                        max={99}
+                        step="1"
+                        placeholder="Every order"
+                        disabled={!canSetCredit}
+                        description="How many of its first orders can't ship until a payment is recorded on them. Leave it empty for every order."
+                      />
+                    )}
+                  </form.AppField>
+                )
+              }
+            </form.Subscribe>
             <div className={PAIRS}>
               <form.AppField name="taxCode">
                 {(f) => (

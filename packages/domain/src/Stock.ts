@@ -68,6 +68,18 @@ export const PartRangeFields = {
   partTo: Schema.optionalKey(Schema.String),
 };
 
+/** The day stock was used, lost or found, when it is keyed later. Default today; not in the future. */
+const MovedOnField = { movedOn: Schema.optionalKey(IsoDate) };
+
+/**
+ * Of a valuation line's quantity, what is held at $0 and should have a cost: the value is short by
+ * it. Trim, and empty pallets kept from deliveries, are $0 on purpose and are not counted.
+ */
+export const NoCostField = { noCostQty: Schema.Number };
+
+/** Only lines holding stock at no cost (`noCostQty`). */
+export const NoCostFilter = { noCostOnly: Schema.optionalKey(Schema.Boolean) };
+
 /** Only finished parts whose spec is in this box style (style number, e.g. "0201"). */
 export const StyleField = { styleNo: Schema.optionalKey(Schema.String) };
 
@@ -180,6 +192,12 @@ export class StockMovement extends Schema.Class<StockMovement>("StockMovement")(
   reasonText: Schema.String,
   /** The part's physical stock after the movement. */
   stockAfter: Schema.Number,
+  /**
+   * The day it happened, from its document (the receipt, BOL, issue, return or count). Stock is
+   * valued as at a day by it.
+   */
+  movedOn: IsoDate,
+  /** When it was keyed. */
   occurredAt: Schema.Date,
   /** Who made the movement; `null` for imported history and system work. */
   createdByName: Schema.NullOr(Schema.String),
@@ -196,6 +214,7 @@ export class StockValuationLine extends Schema.Class<StockValuationLine>("StockV
   value: Schema.Number,
   /** The account its stock is held in: the item's own, else its style's; "" when none is set. */
   assetAccount: Schema.String,
+  ...NoCostField,
 }) {}
 
 /**
@@ -220,6 +239,8 @@ export class StockValuation extends Schema.Class<StockValuation>("StockValuation
   accounts: Schema.Array(
     Schema.Struct({ assetAccount: Schema.String, parts: Schema.Int, value: Schema.Number }),
   ),
+  /** Of the lines, those holding stock at no cost (`noCostQty`). */
+  noCostLines: Schema.Int,
 }) {}
 
 /**
@@ -440,6 +461,7 @@ const listStockMovementsFilters = {
   partId: Schema.optionalKey(RowId),
   palletId: Schema.optionalKey(RowId),
   type: Schema.optionalKey(StockMovementType),
+  /** By the day it happened (`movedOn`), as a valuation counts it. */
   from: Schema.optionalKey(IsoDate),
   to: Schema.optionalKey(IsoDate),
 };
@@ -539,6 +561,7 @@ export class StockRpcs extends RpcGroup.make(
       reference: Schema.optionalKey(Schema.String),
       /** Allocate a new pallet to this open job. */
       worksOrderNo: Schema.optionalKey(Schema.Int),
+      ...MovedOnField,
       /** Required to adjust shared stock (board, rolls, other bought-in parts). */
       confirmSharedStock: Schema.optionalKey(Schema.Boolean),
     },
@@ -563,6 +586,7 @@ export class StockRpcs extends RpcGroup.make(
       add: Schema.optionalKey(NewPalletsInput),
       reasonCode: Schema.optionalKey(Code),
       reasonText: Schema.String,
+      ...MovedOnField,
       /** Required to adjust shared stock (board, rolls, other bought-in parts). */
       confirmSharedStock: Schema.optionalKey(Schema.Boolean),
     },
@@ -589,6 +613,7 @@ export class StockRpcs extends RpcGroup.make(
       palletId: Schema.optionalKey(RowId),
       /** Optional note for the stock audit, e.g. "Packing bench". */
       note: Schema.optionalKey(Schema.String),
+      ...MovedOnField,
     },
     success: StockPartDetail,
     error: Schema.Union([NotFound, ValidationFailed, InsufficientStock, InvalidState]),
@@ -649,6 +674,7 @@ export class StockRpcs extends RpcGroup.make(
       asAt: Schema.optionalKey(IsoDate),
       kind: Schema.optionalKey(StockPartKind),
       partId: Schema.optionalKey(RowId),
+      ...NoCostFilter,
     },
     success: StockValuation,
   }),

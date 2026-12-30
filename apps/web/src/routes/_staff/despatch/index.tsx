@@ -253,6 +253,14 @@ const readyColumns = readyHelper.columns([
           <OneLine fill className="min-w-24 flex-1 font-medium">
             {info.getValue()}
           </OneLine>
+          {info.row.original.line.prepaymentDue && (
+            <span
+              className="shrink-0"
+              title="The customer pays for this order before it ships: record the payment on the order"
+            >
+              <StatusBadge tone="warning">To be paid</StatusBadge>
+            </span>
+          )}
           {/* Null for staff without contacts.view (the shop floor). */}
           {credit !== null && credit !== "clear" && (
             <span className="shrink-0" title={creditStatusMeta[credit].hint}>

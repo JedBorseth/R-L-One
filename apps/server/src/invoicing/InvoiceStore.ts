@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { INVOICE_RETURNS_JSON } from "../despatch/returnsToCredit.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { INVOICE_PROBLEM_JSON } from "../transport/deliveryProblems.ts";
@@ -226,6 +227,7 @@ export const SUMMARY_COLUMNS = `
                               WHERE hl.invoice_id = i.id))
   ) ELSE '[]'::json END AS "heldOrderNos",
   ${INVOICE_PROBLEM_JSON} AS "deliveryProblem",
+  ${INVOICE_RETURNS_JSON} AS "returnsToCredit",
   CASE WHEN i.type = 'credit_note' OR i.despatch_no IS NULL THEN NULL
        WHEN EXISTS (SELECT 1 FROM despatch_proofs sp WHERE sp.despatch_no = i.despatch_no)
          THEN 'kept'

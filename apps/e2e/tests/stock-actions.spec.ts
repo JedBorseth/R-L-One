@@ -287,6 +287,8 @@ test("adjusts stock on the part's own page, reached from its sheet", async ({ pa
   await form.getByLabel("Quantity on each", { exact: true }).fill("4");
   await form.getByLabel("Reference", { exact: true }).fill("ZZ E2E BAY");
   await form.getByLabel("Reason", { exact: true }).fill("ZZ e2e found more");
+  // It happened yesterday, and is keyed today.
+  await form.getByLabel("Date", { exact: true }).fill(businessDaysFromToday(-1));
   await form.getByRole("button", { name: "Save adjustment" }).click();
   await expect(form.getByRole("alert")).toContainText("confirm adjusting shared stock");
   await form.getByLabel("Confirm shared stock adjustment").check();
@@ -296,6 +298,11 @@ test("adjusts stock on the part's own page, reached from its sheet", async ({ pa
   await expect(page.getByRole("cell", { name: "ZZ E2E BAY" })).toHaveCount(2);
   const after = await rpc<{ physical: number }>(request, "getPart", { id: part.id });
   expect(after.physical).toBe(11);
+  // The new pallets count from yesterday; the old one, first stocked today, can't change before.
+  await page.goto(`/stock/movements?part=${part.id}&to=${businessDaysFromToday(-1)}`);
+  await expect(page.getByRole("row").filter({ hasText: "ZZ e2e found more" })).toHaveCount(2, {
+    timeout: 30_000,
+  });
 });
 
 /**

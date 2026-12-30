@@ -57,6 +57,7 @@ interface CompanyValues {
   overagePct: string;
   yieldTolerancePct: string;
   inkCountDays: string;
+  prepayOrdersDefault: string;
 }
 
 const ADDRESS_LINES = 4;
@@ -77,6 +78,7 @@ const valuesOf = (settings: CompanySettings): CompanyValues => ({
   overagePct: String(settings.stockBoardOveragePct),
   yieldTolerancePct: String(settings.yieldTolerancePct),
   inkCountDays: String(settings.inkCountDays),
+  prepayOrdersDefault: String(settings.prepayOrdersDefault),
 });
 
 /** What the form saves, or a sentence saying what is wrong with it. */
@@ -119,6 +121,16 @@ const companyFields = (value: CompanyValues, showTarget: boolean) => {
   if (!(Number.isInteger(inkCountDays) && inkCountDays >= 1 && inkCountDays <= 365)) {
     return { error: "Count ink every is a number of days from 1 to 365, such as 30." };
   }
+  const prepayOrdersDefault = Number(value.prepayOrdersDefault.trim());
+  if (
+    !(
+      Number.isInteger(prepayOrdersDefault) &&
+      prepayOrdersDefault >= 1 &&
+      prepayOrdersDefault <= 99
+    )
+  ) {
+    return { error: "First orders paid for before shipping is a number from 1 to 99, such as 2." };
+  }
   return {
     fields: {
       name: value.name.trim(),
@@ -135,6 +147,7 @@ const companyFields = (value: CompanyValues, showTarget: boolean) => {
       stockBoardOveragePct: overagePct,
       yieldTolerancePct,
       inkCountDays,
+      prepayOrdersDefault,
     },
   };
 };
@@ -316,6 +329,23 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
               {(f) => (
                 <f.TextField
                   label="Count ink every (days)"
+                  inputMode="numeric"
+                  autoComplete="off"
+                />
+              )}
+            </form.AppField>
+          </div>
+        </Section>
+
+        <Section
+          title="New customers paying first"
+          description="A customer put on credit status Pro forma pays for this many of its first orders before they ship. Each customer's own number can be changed on its record; changing this one leaves them as they are."
+        >
+          <div className="max-w-xs">
+            <form.AppField name="prepayOrdersDefault">
+              {(f) => (
+                <f.TextField
+                  label="First orders paid for before shipping"
                   inputMode="numeric"
                   autoComplete="off"
                 />

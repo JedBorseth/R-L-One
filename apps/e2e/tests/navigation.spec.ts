@@ -70,6 +70,7 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/finance/export", "Invoice export"],
   ["/finance/sales-tax", "Sales tax"],
   ["/finance/credit-overrides", "Credit overrides"],
+  ["/finance/pallets", "Customer pallets"],
   ["/reports/production", "Production report"],
   ["/reports/production-efficiency", "Production efficiency"],
   ["/reports/production-valuation", "Production valuation"],

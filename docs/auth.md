@@ -166,7 +166,7 @@ exist to draw those lines:
 | `tooling.view`, `tooling.edit` | The die and plate register from jobs. Whoever keeps it can also add files to a spec (its CAD) without being able to change the spec or its other files (`ATTACHMENT_KIND_ACCESS.spec.upload`). |
 | `machines.edit` | Machines, operators' sign-ins and the floor's switches (sheet requests, problems and who they alert) from the rest of setup: the production office's. |
 | `goods.receive` | Receiving, and returning to the supplier, from buying (`purchasing.edit`): the warehouse books goods in without being able to raise or change a purchase order. Board goes to a job with `production.book` or `stock.edit`. |
-| `credit.edit` | A customer's credit status, credit limit and payment terms from the rest of the account (`sales.edit`): `createCustomer` and `updateCustomer` refuse a change to those three without it, and the form shows them greyed out. |
+| `credit.edit` | A customer's credit status, orders paid before shipping, credit limit and payment terms from the rest of the account (`sales.edit`): `createCustomer` and `updateCustomer` refuse a change to those four without it, and the form shows them greyed out. |
 | `rates.edit` | What quotes are priced from (the quoting rate tables, board price books, board and roll grades, supplier prices and price changes, supplier contracts for outside processes, the exchange-rate refresh) from the rest of setup. The quoting settings stay `setup.edit`: they hold the approver list. |
 
 Deleting specs for good and archiving old specs in bulk take `setup.edit` (Manager and Admin);

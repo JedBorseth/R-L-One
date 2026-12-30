@@ -23,7 +23,9 @@ Click an invoice number anywhere, or **Open full page** in the register's side s
   with **Edit**, or give a reason when issuing. The reason then shows here.
 - **Delivery warning**: the goods it bills were short, damaged, refused or not delivered, and nothing
   has been returned or credited yet. Open the BOL it names to
-  [deal with it](deliveries-with-a-problem.md). You can still issue and post the invoice.
+  [deal with it](deliveries-with-a-problem.md). You can still issue and post the invoice. It warns the same way
+  when goods it bills came back and are [not credited yet](credit-a-return.md), or when it bills goods a
+  second time after they came back and shipped again.
 
 Under the header are the invoice's tabs: **Details** (below), **Comments** and **History** (who
 changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:

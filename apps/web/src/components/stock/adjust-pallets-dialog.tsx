@@ -34,12 +34,13 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { formatNumber, text } from "@/lib/format";
+import { formatNumber, text, todayIso } from "@/lib/format";
 import { palletTypesAtom } from "@/rpc/specs";
 import { adjustPalletStockAtom, locationCodesAtom, reasonCodesAtom, stockKey } from "@/rpc/stock";
 import { FormAlert } from "./form-alert";
 import { NO_PALLET_TYPE, newPalletCostPlaceholder, palletTypeOptions } from "./model";
 import { mutationErrorMessage } from "./rpc-errors";
+import { movedOnPayload, STOCK_DATE_HINT, stockDateProblem } from "./stock-date";
 
 /** A number typed in a field, or `undefined` when it is blank or not a number. */
 const numberOf = (value: string) => {
@@ -104,6 +105,7 @@ function AdjustPalletsBody({
   const [addPalletType, setAddPalletType] = useState(NO_PALLET_TYPE);
   const [addJob, setAddJob] = useState("");
   const [addCost, setAddCost] = useState("");
+  const [movedOn, setMovedOn] = useState<string>(todayIso);
   const [reasonCode, setReasonCode] = useState("");
   const [reasonText, setReasonText] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -157,6 +159,11 @@ function AdjustPalletsBody({
       setError("Change a pallet's quantity or add pallets first.");
       return;
     }
+    const dateProblem = stockDateProblem(movedOn);
+    if (dateProblem) {
+      setError(dateProblem);
+      return;
+    }
     if (reasonText.trim() === "") {
       setError("Say why the stock is changing.");
       return;
@@ -172,6 +179,7 @@ function AdjustPalletsBody({
         partId: part.id,
         pallets: changes,
         reasonText: reasonText.trim(),
+        ...movedOnPayload(movedOn),
         ...(reasonCode ? { reasonCode } : {}),
         ...(shared ? { confirmSharedStock: true } : {}),
         ...(adding && count && each
@@ -358,6 +366,19 @@ function AdjustPalletsBody({
             )}
           </div>
         </fieldset>
+
+        <Field>
+          <FieldLabel htmlFor="pallets-date">Date</FieldLabel>
+          <Input
+            id="pallets-date"
+            type="date"
+            className="w-40"
+            max={todayIso()}
+            value={movedOn}
+            onChange={(e) => setMovedOn(e.target.value)}
+          />
+          <FieldDescription>{STOCK_DATE_HINT}</FieldDescription>
+        </Field>
 
         <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
           {reasons.length > 0 ? (

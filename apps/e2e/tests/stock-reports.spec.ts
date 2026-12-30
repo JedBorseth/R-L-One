@@ -34,6 +34,18 @@ test("runs the stock reports, prints and exports CSV", async ({ page, request })
     quantityDelta: 10,
     reasonText: "ZZ e2e opening stock",
   });
+  const freeNo = testCode("E2E-", 14);
+  const free = await rpc<{ id: number }>(request, "createPart", {
+    kind: "other",
+    partNo: freeNo,
+    description: "ZZ e2e uncosted widget",
+  });
+  await rpc(request, "adjustStock", {
+    confirmSharedStock: true,
+    partId: free.id,
+    quantityDelta: 7,
+    reasonText: "ZZ e2e no cost given",
+  });
 
   await page.goto("/reports/minimum-stock");
   await expect(page.getByRole("heading", { name: "Minimum stock list", level: 1 })).toBeVisible();
@@ -59,4 +71,9 @@ test("runs the stock reports, prints and exports CSV", async ({ page, request })
   await expect(page.getByRole("columnheader", { name: "Pallet" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("row").filter({ hasText: partNo })).toContainText("20.00");
   await expect(page.getByText("pallet's own unit cost")).toBeVisible();
+
+  // Only what should have a cost and has none.
+  await page.getByLabel("Only stock at no cost").check();
+  await expect(page.getByRole("row").filter({ hasText: partNo })).toHaveCount(0);
+  await expect(page.getByRole("row").filter({ hasText: freeNo })).toBeVisible();
 });

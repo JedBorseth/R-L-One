@@ -28,6 +28,41 @@ import { OrderDateMove, OrderDateReason } from "./OrderDates.ts";
 import { PalletPrice } from "./PalletCharge.ts";
 import { PriceHold, PriceHoldReason } from "./PriceHold.ts";
 
+/** A payment the customer made on an order before it shipped. QuickBooks keeps the money. */
+export const OrderPayment = Schema.Struct({
+  id: RowId,
+  receivedOn: IsoDate,
+  /** In the order's currency; 0 lets it ship unpaid (`note` says why). Null without `prices.view`. */
+  amount: Schema.NullOr(Schema.Number),
+  /** The cheque, transfer or card reference. */
+  reference: Schema.String,
+  note: Schema.String,
+  recordedAt: Schema.Date,
+  recordedBy: Schema.NullOr(Schema.String),
+});
+export type OrderPayment = typeof OrderPayment.Type;
+
+/** An order its customer pays for before it ships (docs/sales.md, "Prepayment"). */
+export const OrderPrepayment = Schema.Struct({
+  /** The customer is on pro forma and this order is one it prepays (`Customer.prepayOrders`). */
+  required: Schema.Boolean,
+  /** Nothing is recorded yet, so no BOL can be made for it. */
+  due: Schema.Boolean,
+  payments: Schema.Array(OrderPayment),
+});
+export type OrderPrepayment = typeof OrderPrepayment.Type;
+
+export const RecordOrderPaymentPayload = Schema.Struct({
+  orderNo: PositiveInt,
+  /** Not in the future. */
+  receivedOn: IsoDate,
+  /** In the order's currency. 0 lets the order ship without a payment, and needs a `note`. */
+  amount: NonNegative,
+  reference: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(100))),
+  note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+});
+export type RecordOrderPaymentPayload = typeof RecordOrderPaymentPayload.Type;
+
 /** `OrderStage` (Summary.ts, which can't be imported here without a cycle). */
 const OrderStage = Schema.Literals(orderStages);
 
@@ -362,12 +397,17 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
   typedPriceLines: Schema.Int,
   /** On hold for a price dispute (`PriceHold`): its invoices can't be issued. */
   priceHeld: Schema.Boolean,
+  /** Open, and waiting for its customer's payment before it can ship (`OrderPrepayment.due`). */
+  prepaymentDue: Schema.Boolean,
   /** A line not cancelled ships outside Canada (`isCrossBorder`). */
   crossBorder: Schema.Boolean,
 }) {}
 
-/** The order book's price filter: an open line at a typed price, or a price-dispute hold. */
-export const OrderPriceFlag = Schema.Literals(["typed", "held"]);
+/**
+ * The order book's price filter: an open line at a typed price, a price-dispute hold, or a
+ * payment to come before it ships.
+ */
+export const OrderPriceFlag = Schema.Literals(["typed", "held", "unpaid"]);
 export type OrderPriceFlag = typeof OrderPriceFlag.Type;
 
 /**
@@ -665,6 +705,8 @@ export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   priceChanges: Schema.Array(OrderLinePriceChange),
   /** On hold for a price dispute; null when it is not. */
   priceHold: Schema.NullOr(PriceHold),
+  /** Payment before shipping; null when the order needs none and has none. */
+  prepayment: Schema.NullOr(OrderPrepayment),
   /** Invoices billing this order that are not issued yet, lowest number first. */
   pendingInvoiceNos: Schema.Array(Schema.Int),
 }) {}
@@ -1299,6 +1341,25 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("listOrdersWithPo", {
     payload: ListOrdersWithPoInput,
     success: Schema.Array(OrderWithPo),
+  }),
+  /**
+   * The customer paid for the order before it ships: any payment lets its BOLs be made. Refused on
+   * a cancelled order (`InvalidState`), a date to come, or nothing paid and no reason
+   * (`ValidationFailed`).
+   */
+  Rpc.make("recordOrderPayment", {
+    payload: RecordOrderPaymentPayload,
+    success: SalesOrder,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** Takes off a payment recorded by mistake; the order's History keeps it. */
+  Rpc.make("removeOrderPayment", {
+    payload: {
+      paymentId: RowId,
+      reason: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(500)),
+    },
+    success: SalesOrder,
+    error: NotFound,
   }),
   /** Puts an order on hold for a price dispute, or with a null reason clears it. */
   Rpc.make("setOrderPriceHold", {

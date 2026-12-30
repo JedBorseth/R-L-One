@@ -29,8 +29,10 @@ our warehouse**. It is greyed out when the part has no free stock.
 2. **Quantity used**: how many the warehouse took.
 3. **Take from** (only when the part has more than one free pallet): **Oldest pallets first**, or
    one pallet.
-4. **Note (optional)**, for example "Packing bench".
-5. Click **Take out of stock**.
+4. **Date**: the day they were used, today unless you change it. The stock value at a date goes by
+   it.
+5. **Note (optional)**, for example "Packing bench".
+6. Click **Take out of stock**.
 
 Only free stock is taken. Stock allocated to a job is never used, and you can't take more than
 is free (or more than the chosen pallet holds).

@@ -157,6 +157,13 @@ export const redactOrder = (user: StaffUser, order: SalesOrder): SalesOrder =>
           contactName: "",
         }),
     priceHold: redactHold(user, order.priceHold),
+    prepayment:
+      order.prepayment === null || user.can("prices.view")
+        ? order.prepayment
+        : {
+            ...order.prepayment,
+            payments: order.prepayment.payments.map((p) => ({ ...p, amount: null })),
+          },
     lines: order.lines.map((l) => redactOrderLine(user, l)),
     charges: order.charges.map((c) => redactCharge(user, c)),
     amendments: order.amendments.map((a) => redactAmendment(user, a)),

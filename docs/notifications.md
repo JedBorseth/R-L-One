@@ -224,9 +224,10 @@ When a delivery is recorded as short, damaged or refused, or a carrier's or pick
 delivered, the customer's rep (the person whose preferences hold the customer's rep code) and
 whoever entered the BOL's orders are told, with what went wrong. It comes under **Problems** too.
 Whoever watches the BOL or one of its orders is told as a watcher instead, once. With nobody of
-either kind, everyone with the Sales or Order desk role is told. Marking a pickup **Ready for pickup** tells the
+either kind, everyone with the Sales or Order desk role is told. Recording a customer return tells the Accounts
+role that it is to credit, under **Problems** as well. Marking a pickup **Ready for pickup** tells the
 same people, under **Changes to records you watch**
-([transport.md](transport.md), "Deliveries with a problem" and "Ready for pickup").
+([transport.md](transport.md), "Deliveries with a problem", "Returns to credit" and "Ready for pickup").
 
 ## New jobs
 

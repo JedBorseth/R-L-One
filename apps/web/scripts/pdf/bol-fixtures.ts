@@ -29,6 +29,7 @@ export const company = {
   stockBoardOveragePct: 5,
   yieldTolerancePct: 5,
   inkCountDays: 30,
+  prepayOrdersDefault: 2,
   updatedAt: new Date("2026-12-01T00:00:00Z"),
 } as unknown as CompanySettings;
 

@@ -128,7 +128,7 @@ export const RPC_PERMISSIONS = {
   customerListSummary: "sales.view",
   getCustomer: "sales.view",
   // Credit is accounting's: the handlers also ask for `credit.edit` to set or change the
-  // credit status, credit limit or payment terms.
+  // credit status, prepaid orders, credit limit or payment terms.
   createCustomer: "sales.edit",
   updateCustomer: "sales.edit",
   recordOnboardingCheck: "sales.edit",
@@ -323,6 +323,9 @@ export const RPC_PERMISSIONS = {
   changeOrderCustomer: "orders.edit",
   listOrdersWithPo: "orders.view",
   setOrderPriceHold: "orders.edit",
+  // Payment before shipping: accounts take the money, so they release the order.
+  recordOrderPayment: "credit.override",
+  removeOrderPayment: "credit.override",
   // Using the new item's price without `prices.edit` asks for it instead (checked in the handler).
   changeOrderLineItem: "orders.edit",
   previewOrderLineItemChange: "orders.edit",
@@ -578,6 +581,7 @@ export const RPC_PERMISSIONS = {
   // and credit notes and correct them; accounting marks one posted once it is keyed, as for
   // sales invoices.
   listUnallocatedReceipts: "purchasing.view",
+  receivedNotInvoiced: "purchasing.view",
   listPurchaseVariances: "purchasing.view",
   listUnbilledPurchaseCharges: "purchasing.view",
   listLandedCosts: "purchasing.view",
@@ -749,6 +753,11 @@ export const RPC_PERMISSIONS = {
   getCustomerReturn: "despatch.view",
   creditCustomerReturn: "invoices.credit",
   linkCustomerReturnCredit: "invoices.credit",
+  setCustomerReturnNoCredit: "invoices.credit",
+  // Empty pallets drivers collect: whether they earn a credit is accounts' to say.
+  pagePalletCollections: "invoicing.view",
+  listPalletBalances: "invoicing.view",
+  settlePalletCollection: "invoices.credit",
   // Complaints: the office answers them with the orders. Linking changes nothing on the return,
   // job or credit note itself.
   createComplaint: "orders.edit",

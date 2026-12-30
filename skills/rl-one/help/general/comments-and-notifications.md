@@ -143,7 +143,7 @@ Edge show an install button in the address bar.
   [Submit a quote for approval](../estimating/approve-a-quote.md).
 - **Problems with deliveries** reach the customer's rep and whoever entered the order when a load
   was short, damaged or refused, and anyone watching the BOL or the order. With none of those,
-  everyone in Sales / CSR or Order desk is told. See
+  everyone in Sales / CSR or Order desk is told. When goods come back, Accounts is told the return is to credit. See
   [Deliveries with a problem](../despatch-finance/deliveries-with-a-problem.md).
 - **Staff alerts** come from an admin ("Alert from SYSTEM"), to everybody or to the people they picked. The bell shows the whole message and any pictures;
   click it to mark it read. See [Staff alerts](staff-alerts.md).

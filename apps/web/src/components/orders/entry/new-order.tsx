@@ -19,7 +19,7 @@ import {
   AccountTypeBadge,
   CashAccountBadge,
   CreditStatusBadge,
-  creditStatusMeta,
+  creditStatusHint,
 } from "@/components/customers/customer-meta";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
@@ -206,7 +206,7 @@ function AccountFacts({
           ) : (
             <TriangleAlertIcon className="text-warning-ink mt-0.5 size-4 shrink-0" aria-hidden />
           )}
-          {creditStatusMeta[customer.creditStatus].hint}
+          {creditStatusHint(customer)}
         </p>
       )}
       {stopped && override !== null && (

@@ -74,6 +74,31 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
   await expect(lines).toContainText(/#\d+/);
   expect((await despatchable(request, code))[0]?.outstanding).toBe(500);
 
+  // Nothing is credited yet: accounts' list has it, and the goods ship and are billed again.
+  await page.goto(`/returns?customer=${code}&credited=no`);
+  await expect(page.getByRole("row").filter({ hasText: String(returnNo) })).toContainText(
+    "To credit",
+    { timeout: 30_000 },
+  );
+  const [again] = await despatchable(request, code);
+  const second = await rpc<{ invoiceNo: number }>(request, "createDespatch", {
+    customerCode: code,
+    lines: [{ salesOrderLineId: again!.salesOrderLineId, quantity: 100 }],
+  });
+  await page.goto(`/invoices/${second.invoiceNo}`);
+  const billedAgain = page.getByRole("note", { name: "Delivery warning" });
+  await expect(billedAgain).toContainText("It bills goods a second time", { timeout: 30_000 });
+  await billedAgain.getByRole("link", { name: String(returnNo) }).click();
+
+  // Marked as needing no credit, then put back.
+  await page.getByRole("button", { name: "No credit needed…" }).click({ timeout: 30_000 });
+  const waive = page.getByRole("dialog", { name: `No credit for return ${returnNo}?` });
+  await waive.getByLabel("Why no credit is needed").fill("ZZ settled by phone");
+  await waive.getByRole("button", { name: "No credit needed" }).click();
+  await expect(page.getByText("Not needed: ZZ settled by phone")).toBeVisible();
+  await page.getByRole("button", { name: "Needs a credit after all" }).click();
+  await expect(page.getByText("The customer has not been credited")).toBeVisible();
+
   // Credited from the return, against the BOL's invoice.
   await page.getByRole("button", { name: "Credit the return" }).click();
   const credit = page.getByRole("dialog", { name: `Credit return ${returnNo}` });

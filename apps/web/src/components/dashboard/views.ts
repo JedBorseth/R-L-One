@@ -84,9 +84,11 @@ const HAND_OFFS: ReadonlyArray<keyof WorkQueues> = [
   "latePurchaseOrderLines",
   "boardToIssue",
   "jobsToBookToStock",
+  "ordersToPrepay",
   "linesReadyToShip",
   "despatchesMissingProof",
   "deliveriesWithProblem",
+  "returnsToCredit",
 ];
 
 export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
@@ -230,7 +232,10 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     description: "Invoices to issue and post, the period you're in and who's on stop.",
     queues: [
       "invoicesToIssue",
+      "ordersToPrepay",
       "deliveriesWithProblem",
+      "returnsToCredit",
+      "palletsToCredit",
       "invoicesToPost",
       "supplierInvoicesToPost",
     ],

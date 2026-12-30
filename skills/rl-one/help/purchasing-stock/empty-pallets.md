@@ -66,6 +66,8 @@ PO. Board itself is still received by sheets in [Receive goods](receive-goods.md
 Empty pallets a customer hands back, counted by the driver at the door or by the office on
 [Record delivery](../despatch-finance/record-delivery-from-the-office.md), are added by themselves
 at no cost: don't add them again here. The **History** of the size shows "Collected on BOL …".
+Accounts sees them too, to credit the customer: [Customer
+pallets](../despatch-finance/customer-pallets.md).
 
 ## Take pallets off
 
@@ -116,6 +118,7 @@ stock of empty pallets; pallets were bought on a sundry PO typed by hand.
 
 ## Related
 
+- [Customer pallets](../despatch-finance/customer-pallets.md)
 - [Finished stock](finished-stock.md)
 - [Receive goods](receive-goods.md)
 - [Code tables](../general/code-tables.md)

@@ -48,6 +48,7 @@ Tasks:
 - [Edit a customer's details](edit-a-customer.md)
 - [Convert a prospect to a customer](convert-a-prospect.md)
 - [Put an account on stop, or lift it](put-an-account-on-stop.md)
+- [Orders paid for before they ship](orders-paid-before-shipping.md)
 - [Add and edit contacts](customer-contacts.md)
 - [Log a call, visit or email](log-customer-contact.md)
 - [Manage delivery addresses](delivery-addresses.md)
@@ -85,8 +86,9 @@ Tasks:
 - **Account opening**: the new customer form and credit application, recorded on a prospect
   before its first order.
 - **Rep**: the salesperson who looks after the account (a code from the rep table).
-- **Credit status**: Clear, Refer, Over limit, Pro forma, New / closed or On stop. Only **On
-  stop** blocks anything: no orders and no shipments for that account.
+- **Credit status**: Clear, Refer, Over limit, Pro forma, New / closed or On stop. **On
+  stop** blocks orders and shipments for that account; **Pro forma** holds shipping until the order is
+  paid for.
 - **On stop**: credit control has stopped the account. A **credit override** lets one order or one
   shipment through.
 - **Cash account**: flagged on the account and its orders. What it changes is still to be decided.

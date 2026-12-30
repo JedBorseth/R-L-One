@@ -78,6 +78,7 @@ export const takeOldestFirst = (
           reference: input.reference,
           reasonCode: input.reasonCode ?? null,
           reasonText: input.reasonText ?? "",
+          movedOn: input.movedOn,
         })
         .pipe(Effect.orDie);
       left = round2(left - quantity);
@@ -87,7 +88,7 @@ export const takeOldestFirst = (
 
 /**
  * Finished goods were booked onto pallets `palletIds`: take one empty pallet of each one's size
- * off stock (`pallet_use`, reference `reference`). A pallet's size is its own pallet type, else
+ * off stock (`pallet_use`, with `note`). A pallet's size is its own pallet type, else
  * its item's. Sizes RL does not stock are left alone, and a size never goes below 0: a count
  * that was low is put right at the next count.
  */
@@ -95,7 +96,7 @@ export const useEmptyPallets = (
   sql: SqlClient.SqlClient,
   ledger: Ledger,
   palletIds: ReadonlyArray<number>,
-  reference: string,
+  note: MovementNote,
 ): Effect.Effect<void, never, CurrentUser> =>
   Effect.gen(function* () {
     if (palletIds.length === 0) return;
@@ -118,7 +119,7 @@ export const useEmptyPallets = (
         partNo: use.partNo,
         quantity: use.pallets,
         short: "cap",
-        reference,
+        ...note,
       }).pipe(Effect.catchTag("InsufficientStock", Effect.die));
     }
   });

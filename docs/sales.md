@@ -195,7 +195,8 @@ Staff enter an order at `/orders/new`, from the order book, the customer's recor
 editor.
 
 - **Customer.** The account's credit status, credit limit and cash account flag are shown and do
-  not block. An account on stop is refused, as before. A prospect is converted first, with the
+  not block. An account on stop is refused, as before. A pro forma account is told when the order
+  must be paid for before it ships ("Prepayment" below). A prospect is converted first, with the
   checks and override of its record ("Convert to customer"); converting a quote with an order
   offers the same step (S3).
 - **Delivery address.** The account's own or one of its delivery addresses. It decides which
@@ -292,6 +293,27 @@ An order or a pending invoice can be put on hold for a price dispute, with a rea
 it). `issueInvoices` refuses an invoice that is on hold, or that bills an order on hold, until it is
 cleared. Jobs and shipping carry on: the dispute is about the money. The invoice can still be
 corrected with Edit. A credit note is never held, since it may be what settles the dispute.
+
+## Prepayment
+
+A customer on credit status **Pro forma** pays before its goods ship. `customers.prepay_orders` says
+how many of its first orders: empty is every order, 2 is the first two (cancelled orders don't
+count), after which orders ship on account without anyone changing the status. The definition is
+`PREPAYMENT_DUE` in `apps/server/src/sales/prepayment.ts`, worked out each time, so changing the
+status or the number holds or releases open orders at once. An account put on pro forma with no
+number given takes `company_settings.prepay_orders_default` (Setup, Company; 2 unless changed), and
+one that had a number keeps it. Changing the setting leaves customers as they are.
+
+- **Order entry** says the next order can't ship until it is paid for. The order is still taken, and
+  its jobs and board go ahead.
+- **Shipping.** `createDespatch`, whichever screen calls it, refuses an order waiting for payment. A
+  draft BOL can still be saved.
+- **Recording the payment** (`recordOrderPayment`, `credit.override`): the day, amount and reference
+  on the order. Any amount releases the order, since a deposit may be what was agreed; 0 with a note
+  releases it unpaid. A payment is removed with a reason, and the order's History keeps it. It is a
+  shipping release, not accounting: QuickBooks holds the money.
+- **Orders waiting for payment** is counted under Waiting on you for those who can record it, and is
+  a **Price check** filter in the order book.
 
 ## Changing an order as a whole
 

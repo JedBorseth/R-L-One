@@ -758,20 +758,25 @@
         "takeOffEmptyPallets",
         "emptyPalletHistory",
         "emptyPalletsToOrder",
-        "raiseEmptyPalletOrder"
+        "raiseEmptyPalletOrder",
+        "pagePalletCollections",
+        "listPalletBalances",
+        "settlePalletCollection"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/codes.tsx",
         "apps/web/src/routes/_staff/stock/empty-pallets.tsx",
-        "apps/web/src/routes/_staff/to-order/empty-pallets.tsx"
+        "apps/web/src/routes/_staff/to-order/empty-pallets.tsx",
+        "apps/web/src/routes/_staff/finance/pallets.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/codes.spec.ts",
         "apps/e2e/tests/empty-pallets.spec.ts",
-        "apps/e2e/tests/to-order.spec.ts"
+        "apps/e2e/tests/to-order.spec.ts",
+        "apps/e2e/tests/customer-pallets.spec.ts"
       ],
       "gaps": [],
-      "notes": "Reference code kind pallet_type, with the empty pallet's weight in kg (weightKg). A BOL's gross weight is typed in, so Create BOL says what its empty pallets weigh beside it (in lb) when the lines' items share a pallet type with a weight and the pallet count is given; it never changes the weight typed. Empty pallets (Trello card 110, docs/empty-pallets.md): each size is listed once on Stock, Empty pallets (the old system's import made each twice, \"4048\" and \"40 x 48\"; one is kept and items moved to it), and a stocked size is a stock part with a supplier, cost, minimum and usual order. Staff type a new count over on hand (saved with who, when, old and new), add reused pallets at no cost and take off broken ones with a reason; booking finished goods onto pallets takes one off per pallet and a reversed booking puts them back; Pallets to order proposes a PO per supplier from open jobs and the minimum. The old system kept no stock of empty pallets (docs/departures.md, \"Empty pallets are stocked\")."
+      "notes": "Reference code kind pallet_type, with the empty pallet's weight in kg (weightKg). A BOL's gross weight is typed in, so Create BOL says what its empty pallets weigh beside it (in lb) when the lines' items share a pallet type with a weight and the pallet count is given; it never changes the weight typed. Empty pallets (Trello card 110, docs/empty-pallets.md): each size is listed once on Stock, Empty pallets (the old system's import made each twice, \"4048\" and \"40 x 48\"; one is kept and items moved to it), and a stocked size is a stock part with a supplier, cost, minimum and usual order. Staff type a new count over on hand (saved with who, when, old and new), add reused pallets at no cost and take off broken ones with a reason; booking finished goods onto pallets takes one off per pallet and a reversed booking puts them back; Pallets to order proposes a PO per supplier from open jobs and the minimum. The old system kept no stock of empty pallets (docs/departures.md, \"Empty pallets are stocked\"). Empty pallets collected on a BOL wait on Finance, Customer pallets for accounts to link a credit note or say why none is due, with each customer's pallets billed, collected and credited (docs/empty-pallets.md)."
     },
     "WIPm019": {
       "area": "production",
@@ -1877,7 +1882,9 @@
         "addSalesOrderLines",
         "listOrderLineJobs",
         "getOrderJobSheet",
-        "recordCustomerTold"
+        "recordCustomerTold",
+        "recordOrderPayment",
+        "removeOrderPayment"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -1915,9 +1922,10 @@
         "apps/e2e/tests/order-line-trip.spec.ts",
         "apps/e2e/tests/order-desk.spec.ts",
         "apps/e2e/tests/bol-paperwork.spec.ts",
-        "apps/e2e/tests/rush-and-moved-dates.spec.ts"
+        "apps/e2e/tests/rush-and-moved-dates.spec.ts",
+        "apps/e2e/tests/prepayment.spec.ts"
       ],
-      "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where the old system asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules. One order holds many lines, each with its own job, due date, despatches and invoices (go-live questionnaire S1, 2026-12-14). Amending a line's quantity or due date lets staff choose whether the job's quantity and due date follow and whether the price is kept, re-priced or typed; the cost price follows the quantity and each change is kept on the line's history (go-live questionnaire S2, 2026-12-14; docs/departures.md, \"Order line amendments\"). Orders are entered on screen with all their lines, call-offs and charges at once, and lines are added to open orders; every line is priced by one rule (docs/sales.md, \"How a line is priced\"), amendments included (go-live questionnaire S1, Q2, Q6 and S6, 2026-12-14). Amending a kit line carries to its component jobs and the stock held for it (docs/departures.md, \"Kits\"). Order line flags (2026-12-15): Exact quantity ships no more than ordered (no over/under allowance at despatch); Disposable pallets and V on flats are recorded on the line and carried to the despatch line and job data, not acted on. Cancelling a line whose job has board on order asks what to do with it: cancel the board PO lines not yet received (needs purchasing.edit) or keep them as free stock; part-received lines, and lines on a printed (locked) PO, are unlinked from the job. A bought-in line's back-to-back PO line is cancelled with it once confirmed, and amending a line's quantity offers its back-to-back and board PO lines at the new quantity in the same save; a PO line received on or locked is never changed from the order (docs/departures.md, \"Delivery notes over several POs, and back-to-back orders\"). Stock items (the house account's, the old system's stocked specs of STOCK) are ordered by any customer: order entry lists them after the customer's own, marked Stock item; createOrderFromSpec takes the ordering customer and addOrderLine accepts a stock item's part. Each customer gets their own price list and last order for it; the house account never orders (docs/departures.md, \"Stock items belong to a house account any customer orders from\"). A customer on US dollars is ordered in US dollars: the order keeps its currency and the manual US$ selling divisor of the day it was entered, and its lines are priced from the customer's US$ price list, else the quote's US$ price, else the Canadian price ÷ the divisor (docs/sales.md, \"Orders in US dollars\"; docs/departures.md, \"US dollar orders are priced at the selling divisor and keep it\"). A line drawn wrong is moved to the corrected item with Change item or version: the ordered version stays frozen, the line and its job (while nothing is booked, issued or received on it) move to the new version or another of the customer's approved items, and the job sheet prints the new design and is marked unprinted; the old system let staff save over the ordered version instead (docs/departures.md, \"Spec versions are frozen\"). Cancelling a line whose job has started completes the job as it stands and writes off or frees the stock it made, as staff choose. A line or job on an older version than the item's latest approved one shows Switch to latest version on the order, the job and the item page (Switch all that can there); the dialog previews price and cost either side, a printed job sheet is recorded void until reprinted (job page and floor warn), and a new version's price needs prices.edit or waits for approval (Trello card 60; docs/departures.md, \"Spec versions are frozen\"). An open order line shows the delivery trip it is planned on, and amending the due date of a planned line says so and offers to take it off the trip (amendOrderLine removeFromTrip, ticked by default in the dialog: the old \"ORDER PLANNED - AMEND AND DELETE FROM TRIP?\"); the line's history keeps \"Taken off RT-n\". A trip that has left keeps its lines. An open order is cancelled whole, or moved to another customer while nothing has shipped or been invoiced; a PO the customer already gave on another order is warned about, and one that arrives after shipping goes onto the invoices not issued yet; a price nothing on file gives is marked Price typed and filtered on in the order book, and whoever enters orders may type or re-price at entry and on amend alike; an order can be held for a price dispute, which stops its invoices being issued (docs/sales.md, \"Customer POs\", \"Price disputes\" and \"Changing an order as a whole\"). Ordered by is the customer's contact who placed the order, printed on the acknowledgement; the order links its quotes."
+      "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where the old system asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules. One order holds many lines, each with its own job, due date, despatches and invoices (go-live questionnaire S1, 2026-12-14). Amending a line's quantity or due date lets staff choose whether the job's quantity and due date follow and whether the price is kept, re-priced or typed; the cost price follows the quantity and each change is kept on the line's history (go-live questionnaire S2, 2026-12-14; docs/departures.md, \"Order line amendments\"). Orders are entered on screen with all their lines, call-offs and charges at once, and lines are added to open orders; every line is priced by one rule (docs/sales.md, \"How a line is priced\"), amendments included (go-live questionnaire S1, Q2, Q6 and S6, 2026-12-14). Amending a kit line carries to its component jobs and the stock held for it (docs/departures.md, \"Kits\"). Order line flags (2026-12-15): Exact quantity ships no more than ordered (no over/under allowance at despatch); Disposable pallets and V on flats are recorded on the line and carried to the despatch line and job data, not acted on. Cancelling a line whose job has board on order asks what to do with it: cancel the board PO lines not yet received (needs purchasing.edit) or keep them as free stock; part-received lines, and lines on a printed (locked) PO, are unlinked from the job. A bought-in line's back-to-back PO line is cancelled with it once confirmed, and amending a line's quantity offers its back-to-back and board PO lines at the new quantity in the same save; a PO line received on or locked is never changed from the order (docs/departures.md, \"Delivery notes over several POs, and back-to-back orders\"). Stock items (the house account's, the old system's stocked specs of STOCK) are ordered by any customer: order entry lists them after the customer's own, marked Stock item; createOrderFromSpec takes the ordering customer and addOrderLine accepts a stock item's part. Each customer gets their own price list and last order for it; the house account never orders (docs/departures.md, \"Stock items belong to a house account any customer orders from\"). A customer on US dollars is ordered in US dollars: the order keeps its currency and the manual US$ selling divisor of the day it was entered, and its lines are priced from the customer's US$ price list, else the quote's US$ price, else the Canadian price ÷ the divisor (docs/sales.md, \"Orders in US dollars\"; docs/departures.md, \"US dollar orders are priced at the selling divisor and keep it\"). A line drawn wrong is moved to the corrected item with Change item or version: the ordered version stays frozen, the line and its job (while nothing is booked, issued or received on it) move to the new version or another of the customer's approved items, and the job sheet prints the new design and is marked unprinted; the old system let staff save over the ordered version instead (docs/departures.md, \"Spec versions are frozen\"). Cancelling a line whose job has started completes the job as it stands and writes off or frees the stock it made, as staff choose. A line or job on an older version than the item's latest approved one shows Switch to latest version on the order, the job and the item page (Switch all that can there); the dialog previews price and cost either side, a printed job sheet is recorded void until reprinted (job page and floor warn), and a new version's price needs prices.edit or waits for approval (Trello card 60; docs/departures.md, \"Spec versions are frozen\"). An open order line shows the delivery trip it is planned on, and amending the due date of a planned line says so and offers to take it off the trip (amendOrderLine removeFromTrip, ticked by default in the dialog: the old \"ORDER PLANNED - AMEND AND DELETE FROM TRIP?\"); the line's history keeps \"Taken off RT-n\". A trip that has left keeps its lines. An open order is cancelled whole, or moved to another customer while nothing has shipped or been invoiced; a PO the customer already gave on another order is warned about, and one that arrives after shipping goes onto the invoices not issued yet; a price nothing on file gives is marked Price typed and filtered on in the order book, and whoever enters orders may type or re-price at entry and on amend alike; an order can be held for a price dispute, which stops its invoices being issued (docs/sales.md, \"Customer POs\", \"Price disputes\" and \"Changing an order as a whole\"). Ordered by is the customer's contact who placed the order, printed on the acknowledgement; the order links its quotes. A pro forma customer's order can't ship until a payment is recorded on it, for every order or its first few (docs/sales.md, \"Prepayment\")."
     },
     "PCKt018": {
       "area": "purchasing",
@@ -2234,7 +2242,8 @@
         "pageComplaints",
         "getComplaint",
         "linkComplaint",
-        "unlinkComplaint"
+        "unlinkComplaint",
+        "setCustomerReturnNoCredit"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -2254,7 +2263,7 @@
         "apps/e2e/tests/invoice-corrections.spec.ts",
         "apps/e2e/tests/record-links.spec.ts"
       ],
-      "notes": "'Return Goods' puts each credited part line's quantity back on a new pallet at the line's cost (WHSE unless another location is given); price credits and charges return nothing. Voiding the pending credit note takes the stock off again, and is refused once it has gone. Goods back from a despatch are a customer return instead (docs/quote-to-invoice-gaps.md 5.10, docs/departures.md): recorded on the BOL by line with a reason, each line restocked on a new labelled pallet at the despatched cost or scrapped as a loss, optionally reopening the order lines to ship again, and credited by a credit note raised from the return (without restocking twice) or an existing one linked to it. A return keyed by mistake is cancelled with a reason until it is credited. An issued credit note is amended or voided with a reason until it is posted. A complaint (a record the old system does not have) links the return, the redo order or job and the credit note that answered it."
+      "notes": "'Return Goods' puts each credited part line's quantity back on a new pallet at the line's cost (WHSE unless another location is given); price credits and charges return nothing. Voiding the pending credit note takes the stock off again, and is refused once it has gone. Goods back from a despatch are a customer return instead (docs/quote-to-invoice-gaps.md 5.10, docs/departures.md): recorded on the BOL by line with a reason, each line restocked on a new labelled pallet at the despatched cost or scrapped as a loss, optionally reopening the order lines to ship again, and credited by a credit note raised from the return (without restocking twice) or an existing one linked to it. A return keyed by mistake is cancelled with a reason until it is credited. An issued credit note is amended or voided with a reason until it is posted. A complaint (a record the old system does not have) links the return, the redo order or job and the credit note that answered it. A return waits on Returns to credit until it has a credit note or a reason why it needs none, and the invoices that bill the goods, or bill them again after they ship a second time, warn until then (docs/transport.md, \"Returns to credit\")."
     },
     "SAGESOPs008": {
       "area": "finance",
@@ -2545,7 +2554,8 @@
         "recordSupplierCredit",
         "listUnbilledPurchaseCharges",
         "listLandedCosts",
-        "getSupplierPostingTotals"
+        "getSupplierPostingTotals",
+        "receivedNotInvoiced"
       ],
       "screens": [
         "apps/web/src/routes/_staff/supplier-invoices/index.tsx",
@@ -3211,7 +3221,7 @@
       "gaps": [
         "Finished stock can only be valued at pallet cost, not at selling price, board cost or total spec cost (`value_using`); which to offer waits on the month-end valuation method (go-live questionnaire A17)."
       ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17). Inventory value adds raw material, work in progress and finished goods figures, and stock by asset account."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17). Inventory value adds raw material, work in progress and finished goods figures, and stock by asset account. Stock counts from the date on its receipt, BOL, issue or adjustment, not the day it was keyed; the total covers every part however many are listed, and stock held at no cost is counted and can be listed alone (docs/departures.md, \"Stock reports value stock at pallet cost\")."
     },
     "PCKp017": {
       "area": "reports",
@@ -3230,7 +3240,7 @@
         "apps/e2e/tests/stock.spec.ts"
       ],
       "gaps": [],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17). Inventory value adds raw material, work in progress and finished goods figures, and stock by asset account."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17). Inventory value adds raw material, work in progress and finished goods figures, and stock by asset account. Stock counts from the date on its receipt, BOL, issue or adjustment, not the day it was keyed; the total covers every part however many are listed, and stock held at no cost is counted and can be listed alone (docs/departures.md, \"Stock reports value stock at pallet cost\")."
     },
     "PCKp022": {
       "area": "reports",
@@ -3476,7 +3486,8 @@
       "plan": "phase-1",
       "rpcs": [
         "listUnallocatedReceipts",
-        "listUnbilledPurchaseCharges"
+        "listUnbilledPurchaseCharges",
+        "receivedNotInvoiced"
       ],
       "screens": [
         "apps/web/src/routes/_staff/reports/unallocated-purchase-receipts.tsx"
@@ -3485,7 +3496,7 @@
       "e2e": [
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Receipts no supplier invoice covers, as at a day (receipts, returns and invoices dated on or before it), per supplier, valued at the PO price in the PO's and the home currency: the goods-received-not-invoiced accrual. Charges on their POs still to be billed are listed too."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Receipts no supplier invoice covers, as at a day (receipts, returns and invoices dated on or before it), per supplier, valued at the PO price in the PO's and the home currency: the goods-received-not-invoiced accrual. The total covers every line even when only the oldest 5,000 are listed, and lines on a PO in another currency with no exchange rate are flagged and left out of it. Charges on their POs still to be billed are listed too, by the same rule."
     },
     "PCKm025": {
       "area": "transport",

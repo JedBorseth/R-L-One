@@ -104,6 +104,7 @@ import {
 import { CustomerTold, PromisedDate } from "@/components/orders/new-date";
 import { OrderActions, OrderPriceHoldNotice } from "@/components/orders/order-actions";
 import { OrderNextStep } from "@/components/orders/order-next-step";
+import { OrderPaymentsPanel, OrderPrepaymentNotice } from "@/components/orders/order-prepayment";
 import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
 import { LinePriceNotes } from "@/components/orders/price-notes";
 import { RepeatOrderButton } from "@/components/orders/repeat-order";
@@ -319,6 +320,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               <span className="font-mono tracking-tight">{order.orderNo}</span>
             )}
             <OrderStatusBadge status={order.status} late={late} />
+            {order.prepayment?.due && <StatusBadge tone="warning">To be paid</StatusBadge>}
             {order.priceHold !== null && <StatusBadge tone="warning">Price hold</StatusBadge>}
             {live.some((l) => isCrossBorder(l.shipToCountry)) && <CrossBorderBadge />}
             {prices && openLines.some((l) => l.priceSource === "manual") && (
@@ -350,6 +352,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           </span>
         }
       />
+      <OrderPrepaymentNotice order={order} />
       <OrderPriceHoldNotice order={order} />
       <OrderNextStep order={order} />
     </>
@@ -406,6 +409,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         </Figure>
       </div>
 
+      <OrderPaymentsPanel order={order} />
       <PriceChangeNotices order={order} />
       {order.status === "open" && <OutdatedVersionNotices filter={{ orderNo: order.orderNo }} />}
       {order.status === "open" && <ToolingRepairNotices filter={{ salesOrderNo: order.orderNo }} />}

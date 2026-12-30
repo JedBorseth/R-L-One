@@ -59,6 +59,7 @@ import { Route as StaffExpectedDeliveriesForkliftRouteImport } from './routes/_s
 import { Route as StaffFinanceCalendarRouteImport } from './routes/_staff/finance/calendar'
 import { Route as StaffFinanceCreditOverridesRouteImport } from './routes/_staff/finance/credit-overrides'
 import { Route as StaffFinanceExportRouteImport } from './routes/_staff/finance/export'
+import { Route as StaffFinancePalletsRouteImport } from './routes/_staff/finance/pallets'
 import { Route as StaffFinanceSalesTaxRouteImport } from './routes/_staff/finance/sales-tax'
 import { Route as StaffGoodsInIndexRouteImport } from './routes/_staff/goods-in/index'
 import { Route as StaffGoodsInGrnNoRouteImport } from './routes/_staff/goods-in/$grnNo'
@@ -461,6 +462,11 @@ const StaffFinanceCreditOverridesRoute =
 const StaffFinanceExportRoute = StaffFinanceExportRouteImport.update({
   id: '/finance/export',
   path: '/finance/export',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffFinancePalletsRoute = StaffFinancePalletsRouteImport.update({
+  id: '/finance/pallets',
+  path: '/finance/pallets',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffFinanceSalesTaxRoute = StaffFinanceSalesTaxRouteImport.update({
@@ -1287,6 +1293,7 @@ export interface FileRoutesByFullPath {
   '/finance/calendar': typeof StaffFinanceCalendarRoute
   '/finance/credit-overrides': typeof StaffFinanceCreditOverridesRoute
   '/finance/export': typeof StaffFinanceExportRoute
+  '/finance/pallets': typeof StaffFinancePalletsRoute
   '/finance/sales-tax': typeof StaffFinanceSalesTaxRoute
   '/goods-in/$grnNo': typeof StaffGoodsInGrnNoRoute
   '/goods-in/by-supplier': typeof StaffGoodsInBySupplierRoute
@@ -1484,6 +1491,7 @@ export interface FileRoutesByTo {
   '/finance/calendar': typeof StaffFinanceCalendarRoute
   '/finance/credit-overrides': typeof StaffFinanceCreditOverridesRoute
   '/finance/export': typeof StaffFinanceExportRoute
+  '/finance/pallets': typeof StaffFinancePalletsRoute
   '/finance/sales-tax': typeof StaffFinanceSalesTaxRoute
   '/goods-in/$grnNo': typeof StaffGoodsInGrnNoRoute
   '/goods-in/by-supplier': typeof StaffGoodsInBySupplierRoute
@@ -1683,6 +1691,7 @@ export interface FileRoutesById {
   '/_staff/finance/calendar': typeof StaffFinanceCalendarRoute
   '/_staff/finance/credit-overrides': typeof StaffFinanceCreditOverridesRoute
   '/_staff/finance/export': typeof StaffFinanceExportRoute
+  '/_staff/finance/pallets': typeof StaffFinancePalletsRoute
   '/_staff/finance/sales-tax': typeof StaffFinanceSalesTaxRoute
   '/_staff/goods-in/$grnNo': typeof StaffGoodsInGrnNoRoute
   '/_staff/goods-in/by-supplier': typeof StaffGoodsInBySupplierRoute
@@ -1882,6 +1891,7 @@ export interface FileRouteTypes {
     | '/finance/calendar'
     | '/finance/credit-overrides'
     | '/finance/export'
+    | '/finance/pallets'
     | '/finance/sales-tax'
     | '/goods-in/$grnNo'
     | '/goods-in/by-supplier'
@@ -2079,6 +2089,7 @@ export interface FileRouteTypes {
     | '/finance/calendar'
     | '/finance/credit-overrides'
     | '/finance/export'
+    | '/finance/pallets'
     | '/finance/sales-tax'
     | '/goods-in/$grnNo'
     | '/goods-in/by-supplier'
@@ -2277,6 +2288,7 @@ export interface FileRouteTypes {
     | '/_staff/finance/calendar'
     | '/_staff/finance/credit-overrides'
     | '/_staff/finance/export'
+    | '/_staff/finance/pallets'
     | '/_staff/finance/sales-tax'
     | '/_staff/goods-in/$grnNo'
     | '/_staff/goods-in/by-supplier'
@@ -2800,6 +2812,13 @@ declare module '@tanstack/react-router' {
       path: '/finance/export'
       fullPath: '/finance/export'
       preLoaderRoute: typeof StaffFinanceExportRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/finance/pallets': {
+      id: '/_staff/finance/pallets'
+      path: '/finance/pallets'
+      fullPath: '/finance/pallets'
+      preLoaderRoute: typeof StaffFinancePalletsRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/finance/sales-tax': {
@@ -3860,6 +3879,7 @@ interface StaffRouteChildren {
   StaffFinanceCalendarRoute: typeof StaffFinanceCalendarRoute
   StaffFinanceCreditOverridesRoute: typeof StaffFinanceCreditOverridesRoute
   StaffFinanceExportRoute: typeof StaffFinanceExportRoute
+  StaffFinancePalletsRoute: typeof StaffFinancePalletsRoute
   StaffFinanceSalesTaxRoute: typeof StaffFinanceSalesTaxRoute
   StaffGoodsInGrnNoRoute: typeof StaffGoodsInGrnNoRoute
   StaffGoodsInBySupplierRoute: typeof StaffGoodsInBySupplierRoute
@@ -4043,6 +4063,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffFinanceCalendarRoute: StaffFinanceCalendarRoute,
   StaffFinanceCreditOverridesRoute: StaffFinanceCreditOverridesRoute,
   StaffFinanceExportRoute: StaffFinanceExportRoute,
+  StaffFinancePalletsRoute: StaffFinancePalletsRoute,
   StaffFinanceSalesTaxRoute: StaffFinanceSalesTaxRoute,
   StaffGoodsInGrnNoRoute: StaffGoodsInGrnNoRoute,
   StaffGoodsInBySupplierRoute: StaffGoodsInBySupplierRoute,

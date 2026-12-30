@@ -23,7 +23,7 @@ import {
   AccountTypeBadge,
   CashAccountBadge,
   CreditStatusBadge,
-  creditStatusMeta,
+  creditStatusHint,
   HouseAccountBadge,
   PipelineStageBadge,
 } from "@/components/customers/customer-meta";
@@ -336,7 +336,6 @@ function RecordHeader({
   readonly customer: Customer;
   readonly actions: ReactNode;
 }) {
-  const credit = creditStatusMeta[customer.creditStatus];
   // A merged account is kept to look back at: nothing more is entered on it.
   const merged = customer.mergedInto !== null;
   const { canCall } = useAccess();
@@ -365,7 +364,7 @@ function RecordHeader({
                   <CreditStatusBadge status={customer.creditStatus} />
                 </span>
               </TooltipTrigger>
-              <TooltipContent>{credit.hint}</TooltipContent>
+              <TooltipContent>{creditStatusHint(customer)}</TooltipContent>
             </Tooltip>
             {customer.cashAccount && <CashAccountBadge />}
             {customer.houseAccount && <HouseAccountBadge />}

@@ -14,6 +14,7 @@ import {
   type MaterialValuationInclude,
   MaterialValuationLine,
   RetainedPallet,
+  STOCK_REPORT_LIMIT,
   STOCK_VALUATION_BASIS,
   sheetsPerWeek,
   USAGE_BASIS_WEEKS,
@@ -23,11 +24,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { containsPattern } from "../customers/sqlHelpers.ts";
 import { nextDueOn } from "../sales/deliveries.ts";
 import { PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
 import { rollNeeds } from "./rollDemand.ts";
+import { palletsAsAt } from "./valuationSql.ts";
 
 export interface MaterialStockListInput extends PartRangeInput {
   readonly show?: MaterialStockShow;
@@ -41,12 +44,14 @@ export interface MaterialValuationInput extends PartRangeInput {
   readonly kind?: MaterialKind;
   readonly include?: MaterialValuationInclude;
   readonly detailed?: boolean;
+  readonly noCostOnly?: boolean;
 }
 
 export interface FinishedValuationInput extends PartRangeInput {
   readonly asAt?: IsoDate;
   readonly customerCode?: string;
   readonly locationCode?: string;
+  readonly noCostOnly?: boolean;
 }
 
 export interface FinishedCoverInput extends PartRangeInput {
@@ -59,12 +64,20 @@ export interface RetentionInput extends PartRangeInput {
   readonly customerCode?: string;
 }
 
-/** Reports return every matching row; this caps a runaway query. */
-const REPORT_LIMIT = 5000;
-
 const decodeMaterialLines = Schema.decodeUnknownEffect(Schema.Array(MaterialStockLine));
-const decodeMaterialValuation = Schema.decodeUnknownEffect(Schema.Array(MaterialValuationLine));
-const decodeFinishedValuation = Schema.decodeUnknownEffect(Schema.Array(FinishedValuationLine));
+const valuedRows = <S extends Schema.Top & { readonly DecodingServices: never }>(line: S) =>
+  Schema.decodeUnknownEffect(
+    Schema.Array(
+      Schema.Struct({
+        lineCount: Schema.Int,
+        totalValue: Schema.Number,
+        noCostLines: Schema.Int,
+        lines: Schema.Array(line),
+      }),
+    ),
+  );
+const decodeMaterialValuation = valuedRows(MaterialValuationLine);
+const decodeFinishedValuation = valuedRows(FinishedValuationLine);
 const decodeStatus = Schema.decodeUnknownEffect(Schema.Array(CustomerStockStatusLine));
 const decodeCover = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -90,9 +103,6 @@ const decodeCover = Schema.decodeUnknownEffect(
 );
 const decodeRetained = Schema.decodeUnknownEffect(Schema.Array(RetainedPallet));
 const decodeAsAt = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ asAt: Schema.String })));
-
-const total = (lines: ReadonlyArray<{ readonly value: number }>) =>
-  Math.round(lines.reduce((sum, line) => sum + line.value, 0) * 100) / 100;
 
 /** The stock reports (go-live questionnaire R1). Read-only. */
 export class StockReportRepo extends Context.Service<
@@ -131,17 +141,22 @@ export class StockReportRepo extends Context.Service<
           Effect.orDie,
         );
 
-      /** Each pallet's quantity, value and location at the end of `asAt`, rebuilt from the ledger. */
-      const palletsAsAt = (asAt: IsoDate) => sql`
-        SELECT sm.pallet_id, sm.part_id, sum(sm.quantity_delta) AS qty,
-               sum(sm.quantity_delta * sm.unit_cost) AS val,
-               (array_agg(sm.location_code ORDER BY sm.occurred_at DESC, sm.id DESC))[1]
-                 AS location_code
-        FROM stock_movements sm
-        WHERE sm.occurred_at < ${asAt}::date + 1
-        GROUP BY sm.pallet_id, sm.part_id
-        HAVING sum(sm.quantity_delta) <> 0
-      `;
+      /** The lines of valuation query `lines`, up to the limit, with the totals of all of them. */
+      const valued = (
+        lines: Statement.Fragment,
+        orderBy: Statement.Fragment,
+        noCostOnly: boolean | undefined,
+      ) =>
+        sql`
+          WITH every AS MATERIALIZED (${lines}),
+          l AS (SELECT * FROM every ${noCostOnly ? sql`WHERE "noCostQty" > 0` : sql``})
+          SELECT (SELECT count(*) FROM l)::int AS "lineCount",
+                 (SELECT coalesce(sum(value::numeric), 0) FROM l)::float8 AS "totalValue",
+                 (SELECT count(*) FROM every WHERE "noCostQty" > 0)::int AS "noCostLines",
+                 coalesce((SELECT json_agg(x) FROM (
+                   SELECT * FROM l ORDER BY ${orderBy} LIMIT ${STOCK_REPORT_LIMIT}
+                 ) x), '[]'::json) AS lines
+        `;
 
       const materialStockList = Effect.fn("StockReportRepo.materialStockList")(function* (
         input: MaterialStockListInput,
@@ -180,7 +195,7 @@ export class StockReportRepo extends Context.Service<
           ${partFigures(sql, rolls)}
           WHERE ${sql.and(where)}
           ORDER BY p.kind, p.part_no
-          LIMIT ${REPORT_LIMIT}
+          LIMIT ${STOCK_REPORT_LIMIT}
         `.pipe(Effect.flatMap(decodeMaterialLines), Effect.orDie);
       });
 
@@ -203,30 +218,27 @@ export class StockReportRepo extends Context.Service<
                 'unitCost', round(pa.val / pa.qty, 4)::float8,
                 'value', round(pa.val, 2)::float8) ORDER BY pl.id)`
           : sql`'[]'::json`;
-        const lines = yield* sql`
-            WITH pa AS (${palletsAsAt(asAt)})
+        const lines = sql`
             SELECT p.id AS "partId", p.part_no AS "partNo", p.kind, p.description,
                    p.unit_code AS "unitCode", p.is_stock_board AS "isStockBoard",
                    sum(pa.qty)::float8 AS quantity,
                    CASE WHEN sum(pa.qty) = 0 THEN 0
                         ELSE round(sum(pa.val) / sum(pa.qty), 4) END::float8 AS "averageCost",
                    round(sum(pa.val), 2)::float8 AS value,
+                   sum(pa.no_cost_qty)::float8 AS "noCostQty",
                    ${pallets} AS pallets
-            FROM pa
+            FROM (${palletsAsAt(sql, asAt)}) pa
             JOIN parts p ON p.id = pa.part_id
             JOIN pallets pl ON pl.id = pa.pallet_id
             WHERE ${sql.and(where)}
             GROUP BY p.id
             HAVING sum(pa.qty) <> 0
-            ORDER BY p.kind, p.part_no
-            LIMIT ${REPORT_LIMIT}
-          `.pipe(Effect.flatMap(decodeMaterialValuation), Effect.orDie);
-        return new MaterialStockValuation({
-          asAt,
-          basis: STOCK_VALUATION_BASIS,
-          lines,
-          totalValue: total(lines),
-        });
+          `;
+        const [result] = yield* valued(lines, sql`kind, "partNo"`, input.noCostOnly).pipe(
+          Effect.flatMap(decodeMaterialValuation),
+          Effect.orDie,
+        );
+        return new MaterialStockValuation({ asAt, basis: STOCK_VALUATION_BASIS, ...result! });
       });
 
       const finishedStockValuation = Effect.fn("StockReportRepo.finishedStockValuation")(function* (
@@ -239,8 +251,7 @@ export class StockReportRepo extends Context.Service<
           ...(input.locationCode ? [sql`pa.location_code = ${input.locationCode}`] : []),
           ...partRangeWhere(sql, input),
         ];
-        const lines = yield* sql`
-            WITH pa AS (${palletsAsAt(asAt)})
+        const lines = sql`
             SELECT p.id AS "partId", p.part_no AS "partNo",
                    coalesce(nullif(p.description, ''), v.description, '') AS description,
                    p.customer_code AS "customerCode", c.name AS "customerName",
@@ -248,10 +259,11 @@ export class StockReportRepo extends Context.Service<
                    CASE WHEN sum(pa.qty) = 0 THEN 0
                         ELSE round(sum(pa.val) / sum(pa.qty), 4) END::float8 AS "averageCost",
                    round(sum(pa.val), 2)::float8 AS value,
-                   (SELECT max(sm.occurred_at)::date::text FROM stock_movements sm
+                   sum(pa.no_cost_qty)::float8 AS "noCostQty",
+                   (SELECT max(sm.moved_on)::text FROM stock_movements sm
                     WHERE sm.part_id = p.id AND sm.type <> 'allocation'
-                      AND sm.occurred_at < ${asAt}::date + 1) AS "lastMovementOn"
-            FROM pa
+                      AND sm.moved_on <= ${asAt}::date) AS "lastMovementOn"
+            FROM (${palletsAsAt(sql, asAt)}) pa
             JOIN parts p ON p.id = pa.part_id
             LEFT JOIN customers c ON c.code = p.customer_code
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
@@ -259,15 +271,12 @@ export class StockReportRepo extends Context.Service<
             WHERE ${sql.and(where)}
             GROUP BY p.id, c.name, v.description, sp.item_no
             HAVING sum(pa.qty) <> 0
-            ORDER BY p.customer_code, p.part_no
-            LIMIT ${REPORT_LIMIT}
-          `.pipe(Effect.flatMap(decodeFinishedValuation), Effect.orDie);
-        return new FinishedStockValuation({
-          asAt,
-          basis: STOCK_VALUATION_BASIS,
-          lines,
-          totalValue: total(lines),
-        });
+          `;
+        const [result] = yield* valued(lines, sql`"customerCode", "partNo"`, input.noCostOnly).pipe(
+          Effect.flatMap(decodeFinishedValuation),
+          Effect.orDie,
+        );
+        return new FinishedStockValuation({ asAt, basis: STOCK_VALUATION_BASIS, ...result! });
       });
 
       const customerStockStatus = Effect.fn("StockReportRepo.customerStockStatus")(
@@ -319,7 +328,7 @@ export class StockReportRepo extends Context.Service<
           ) wip ON true
           WHERE ${sql.and(where)}
           ORDER BY p.customer_code, p.part_no
-          LIMIT ${REPORT_LIMIT}
+          LIMIT ${STOCK_REPORT_LIMIT}
         `.pipe(Effect.flatMap(decodeStatus), Effect.orDie);
         },
       );
@@ -355,7 +364,7 @@ export class StockReportRepo extends Context.Service<
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
             WHERE ${sql.and(where)}
             ORDER BY src.created_at, pl.id
-            LIMIT ${REPORT_LIMIT}
+            LIMIT ${STOCK_REPORT_LIMIT}
           `.pipe(Effect.flatMap(decodeRetained), Effect.orDie);
       });
 
@@ -438,7 +447,7 @@ export class StockReportRepo extends Context.Service<
           ) u
           WHERE ${sql.and(where)}
           ORDER BY p.customer_code, p.part_no
-          LIMIT ${REPORT_LIMIT}
+          LIMIT ${STOCK_REPORT_LIMIT}
         `.pipe(Effect.flatMap(decodeCover), Effect.orDie);
         const lines = rows.map(({ used4, used13, used52, historyWeeks, ...row }) => {
           const perWeek13 = sheetsPerWeek(used13, USAGE_BASIS_WEEKS, historyWeeks);

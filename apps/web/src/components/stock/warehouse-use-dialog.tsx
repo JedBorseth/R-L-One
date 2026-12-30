@@ -23,10 +23,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, todayIso } from "@/lib/format";
 import { partPalletsAtom, recordWarehouseUseAtom, stockKey } from "@/rpc/stock";
 import { FormAlert } from "./form-alert";
 import { mutationErrorMessage } from "./rpc-errors";
+import { movedOnPayload, STOCK_DATE_HINT, stockDateProblem } from "./stock-date";
 
 /** The part the warehouse team took stock of. */
 export interface WarehouseUsePart {
@@ -83,6 +84,7 @@ function WarehouseUseBody({
   const free = pallets.filter((p) => p.worksOrderNo === null);
   const [quantity, setQuantity] = useState("");
   const [palletId, setPalletId] = useState(OLDEST);
+  const [movedOn, setMovedOn] = useState<string>(todayIso);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -104,11 +106,17 @@ function WarehouseUseBody({
       );
       return;
     }
+    const dateProblem = stockDateProblem(movedOn);
+    if (dateProblem) {
+      setError(dateProblem);
+      return;
+    }
     setSaving(true);
     const exit = await record({
       payload: {
         partId: part.id,
         quantity: amount,
+        ...movedOnPayload(movedOn),
         ...(chosen ? { palletId: chosen.id } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
       },
@@ -176,6 +184,18 @@ function WarehouseUseBody({
             <FieldDescription>Stock held for a job is never taken.</FieldDescription>
           </Field>
         )}
+        <Field>
+          <FieldLabel htmlFor="warehouse-use-date">Date</FieldLabel>
+          <Input
+            id="warehouse-use-date"
+            type="date"
+            className="w-40"
+            max={todayIso()}
+            value={movedOn}
+            onChange={(e) => setMovedOn(e.target.value)}
+          />
+          <FieldDescription>{STOCK_DATE_HINT}</FieldDescription>
+        </Field>
         <Field>
           <FieldLabel htmlFor="warehouse-use-note">Note (optional)</FieldLabel>
           <Textarea

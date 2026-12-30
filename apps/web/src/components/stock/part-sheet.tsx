@@ -380,7 +380,7 @@ function MovementItem({
         <div className="min-w-0">
           <p className="text-sm font-medium">{movementLabels[m.type]}</p>
           <p className="text-muted-foreground truncate text-xs">
-            {formatDate(m.occurredAt)}
+            {formatDate(m.movedOn)}
             {note && ` · ${note}`}
           </p>
         </div>

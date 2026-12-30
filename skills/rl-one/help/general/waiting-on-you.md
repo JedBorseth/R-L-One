@@ -54,14 +54,17 @@ dashboard and Warehouse / Shipping (Warehouse below) on the Purchasing dashboard
 | Trips today | planned or on the road | Trips, today | Purchasing | Order desk, Production, Warehouse |
 | Proofs of delivery missing | shipped, not signed for | BOLs, proof missing | Overview, Purchasing | Order desk, Production, Warehouse |
 | Deliveries with a problem | short, damaged or refused, not dealt with | BOLs, delivery problem to deal with | Overview, Sales, Purchasing, Accounts | Sales, Order desk, Production, Warehouse, Accounts |
+| Orders waiting for payment | can't ship until it is recorded | Sales orders, waiting for payment | Overview, Accounts | Accounts |
+| Returns to credit | goods back, no credit note yet | Customer returns, to credit | Overview, Accounts | Accounts |
+| Collected pallets to credit | BOLs with empty pallets brought back | Customer pallets | Accounts | Accounts |
 | Invoices to issue | pending, not sent to the customer | Invoices, to issue | Accounts | Order desk, Accounts |
 | Invoices to post | issued, not in QuickBooks yet | Invoices, to post | Accounts | Order desk, Accounts |
 | Supplier invoices to post | entered, not posted yet | Supplier invoices, entered | Accounts | Order desk, Accounts |
 
 ## Good to know
 
-- **Deliveries with a problem** counts a BOL until it has a customer return, a credit note or a reason
-  why neither is needed
+- **Deliveries with a problem** counts a BOL until it has a credit note, a customer return that is credited
+  or needs no credit, or a reason why nothing is needed
   ([Deliveries with a problem](../despatch-finance/deliveries-with-a-problem.md)).
 - You only see a queue if you can do the work that clears it. A production planner sees
   **Board decisions** only if they also hold Purchasing. Read-only users act on

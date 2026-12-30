@@ -298,14 +298,79 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
           reason: "damaged",
           lines: [{ despatchLineId: made.bol.lines[0]!.id, quantity: 5, disposition: "scrap" }],
         });
-        expect(yield* listed(client, customerCode)).toEqual([]);
-        expect((yield* client.getDespatch({ despatchNo: no })).deliveryProblem?.handled).toBe(
-          "return",
+        // The goods are back but the customer still pays for them: it stays open, and only
+        // crediting the return, or saying it needs no credit, closes it.
+        const problemNow = client
+          .getDespatch({ despatchNo: no })
+          .pipe(Effect.map((d) => d.deliveryProblem));
+        expect(yield* listed(client, customerCode)).toEqual([no]);
+        expect(yield* problemNow).toMatchObject({ handled: null, returnsToCredit: [returnNo] });
+        expect((yield* invoice).returnsToCredit).toEqual([
+          { returnNo, despatchNo: no, billedAgain: false },
+        ]);
+        const tooSoon = yield* client
+          .resolveDeliveryProblem({ despatchNo: no, note: "ZZ" })
+          .pipe(Effect.flip);
+        expect(tooSoon._tag).toBe("InvalidState");
+        const settle = (reason: string | null) =>
+          client.setCustomerReturnNoCredit({ returnNo, reason });
+        expect((yield* settle(" ").pipe(Effect.flip))._tag).toBe("ValidationFailed");
+        expect((yield* settle("ZZ").pipe(asRoles(["purchasing"]), Effect.flip))._tag).toBe(
+          "Forbidden",
         );
-        // The return was a mistake, so the problem waits again.
+        expect((yield* settle("ZZ pays for them")).noCredit).toMatchObject({
+          reason: "ZZ pays for them",
+          by: testUser.name,
+        });
+        expect(yield* listed(client, customerCode)).toEqual([]);
+        expect((yield* problemNow)?.handled).toBe("return");
+        expect((yield* invoice).returnsToCredit).toEqual([]);
+        yield* settle(null);
+        expect(yield* listed(client, customerCode)).toEqual([no]);
+
+        // The return was a mistake, so nothing is left to credit and the problem waits.
         yield* client.cancelCustomerReturn({ returnNo, reason: "ZZ wrong BOL" });
         expect(yield* listed(client, customerCode)).toEqual([no]);
+        expect((yield* problemNow)?.returnsToCredit).toEqual([]);
       }),
+  );
+
+  it.effect("warns on the second invoice when returned goods ship again before a credit", () =>
+    Effect.gen(function* () {
+      const client = yield* makeClient;
+      const accounts = yield* staff("ZZ Accounts", ["accounts"]);
+      const { bol, no, customerCode, invoiceNo } = yield* shipped(client, "carrier");
+      yield* client.issueInvoices({ invoiceNos: [invoiceNo] });
+      const line = bol.lines[0]!;
+      const { returnNo } = yield* client.recordCustomerReturn({
+        despatchNo: no,
+        reason: "wrong_item",
+        notes: "ZZ call 604-555-0199",
+        reopenLines: true,
+        lines: [{ despatchLineId: line.id, quantity: 10, disposition: "restock" }],
+      });
+      expect(yield* bell(client, accounts)).toEqual([
+        `problem: Goods returned, not credited yet: 10 of ${line.partNo} (ZZ call [contact hidden])`,
+      ]);
+      const again = yield* client.createDespatch({
+        customerCode,
+        deliveryMethod: "carrier",
+        lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 10 }],
+      });
+      const warned = (no: number) =>
+        client.getInvoice({ invoiceNo: no }).pipe(Effect.map((i) => i.returnsToCredit));
+      expect(yield* warned(again.invoiceNo!)).toEqual([
+        { returnNo, despatchNo: no, billedAgain: true },
+      ]);
+      const waiting = client
+        .listCustomerReturns({ customerCode, credited: false })
+        .pipe(Effect.map((rows) => rows.map((r) => r.returnNo)));
+      expect(yield* waiting).toEqual([returnNo]);
+      yield* client.creditCustomerReturn({ returnNo });
+      expect(yield* warned(again.invoiceNo!)).toEqual([]);
+      expect(yield* warned(invoiceNo)).toEqual([]);
+      expect(yield* waiting).toEqual([]);
+    }),
   );
 
   it.effect("counts a credit raised since the delivery, not one from before it", () =>

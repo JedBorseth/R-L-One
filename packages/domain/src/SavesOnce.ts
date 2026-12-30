@@ -100,6 +100,7 @@ export const SAVES_ONCE = [
   "raiseStockBoardPurchaseOrders",
   "receiveCustomerSheets",
   "recordCustomerReturn",
+  "recordOrderPayment",
   "recordPurchaseOrderSent",
   "recordStocktakeCount",
   "recordSupplierRequestReply",

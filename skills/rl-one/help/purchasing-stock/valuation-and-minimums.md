@@ -18,15 +18,19 @@ Inventory → **Inventory**, then the **Valuation and minimums** button. Needs `
 
 1. Pick **As at** (today by default) and, optionally, the **Kind**.
 2. **Stock valuation as at …** lists each **Part**, **Kind**, **Description**,
-   **Quantity**, **Average cost**, **Value** and **Asset account**.
+   **Quantity**, **Average cost**, **At no cost**, **Value** and **Asset account**.
 3. Above the list are the figures a bank asks for: **Raw material and supplies**, **Finished goods**,
    **Work in progress** and **Inventory with work in progress**.
 4. Beside them, the value by **Asset account**, once any is set on
    [Income accounts](../despatch-finance/income-accounts-and-charge-items.md). **None set** is stock
    whose style has no stock account yet.
+5. Tick **Only stock at no cost** to list the parts whose stock has no cost and should have one
+   ([Stock at no cost](stock-valuation-reports.md#stock-at-no-cost)). The figures above the list are left
+   out while it is ticked.
 
 The value is rebuilt from the [stock audit](stock-audit.md) as at the end of that day, at each
-pallet's own unit cost (what it was received, booked or adjusted at).
+pallet's own unit cost (what it was received, booked or adjusted at). Stock counts from the date on
+its receipt, BOL, issue or adjustment, not the day it was keyed.
 
 **Work in progress** is the material issued to jobs still open at the end of that day, less the share of
 each job already made. Labour and overheads aren't in it. It shows only with every **Kind** picked, and

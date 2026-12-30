@@ -21,7 +21,8 @@ Cancelled), and the customer (a link to its record, with **Cash account** when s
 in US dollars shows **In USD**, and its prices and values are in US dollars
 ([Orders in US dollars](orders-in-us-dollars.md)). **Price typed** marks an open line at a price
 nothing on file gives, and **Price hold** an order [held for a price
-dispute](hold-for-a-price-dispute.md). **Cross-border** marks an order with a line that ships
+dispute](hold-for-a-price-dispute.md). **To be paid** marks one that can't ship until its payment is
+[recorded](orders-paid-before-shipping.md). **Cross-border** marks an order with a line that ships
 outside Canada: its BOL prints with a [commercial invoice for
 customs](../despatch-finance/print-a-bol.md#shipping-to-the-us).
 

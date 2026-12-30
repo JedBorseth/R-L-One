@@ -954,6 +954,54 @@ export const seedLateFeatures = Effect.fn("seed.lateFeatures")(function* (ctx: F
       });
     }
   }
+  // ---- pallets handed back, and a return for accounts to credit ---------------------------------
+
+  // Shipments of the last month that are on no trip: two were picked up by customers who gave
+  // empty pallets back, and part of a third came back faulty. All wait for accounts.
+  const shipped = yield* sql`
+    SELECT despatch_no AS "despatchNo", despatch_date::text AS "despatchDate"
+    FROM despatch_notes d
+    WHERE customer_code IN ${seeded} AND status = 'confirmed'
+      AND despatch_date BETWEEN ${addDays(today, -30)} AND ${addDays(today, -4)}
+      AND NOT EXISTS (SELECT 1 FROM trip_stops t WHERE t.despatch_no = d.despatch_no)
+      AND NOT EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = d.despatch_no)
+    ORDER BY despatch_date DESC, despatch_no DESC LIMIT 3
+  `.pipe(Effect.flatMap(decodeDespatches), Effect.orDie);
+  for (const [i, bol] of shipped.slice(0, 2).entries()) {
+    yield* sql`
+      UPDATE despatch_notes SET delivery_method = 'pickup' WHERE despatch_no = ${bol.despatchNo}
+    `.pipe(Effect.orDie);
+    yield* client.recordDeliveryWithoutTrip({
+      despatchNo: bol.despatchNo,
+      outcome: "delivered",
+      receiverName: ["J. Park", "L. Ortiz"][i]!,
+      note: "",
+      shortLines: [],
+      emptyPallets: [{ code: "STD", quantity: [14, 6][i]! }],
+      capturedAt: at(bol.despatchDate, 14),
+      idempotencyKey: `seed-pallets-${bol.despatchNo}`,
+    });
+  }
+  const faulty = shipped[2];
+  const [faultyLine] = faulty
+    ? (yield* client.getDespatch({ despatchNo: faulty.despatchNo })).lines
+    : [];
+  if (faulty && faultyLine) {
+    yield* client.recordCustomerReturn({
+      despatchNo: faulty.despatchNo,
+      reason: "quality",
+      notes: "Glue seam opened on part of the load",
+      returnedOn: iso(addDays(faulty.despatchDate, 2)),
+      lines: [
+        {
+          despatchLineId: faultyLine.id,
+          quantity: Math.max(1, Math.round(faultyLine.quantity * 0.1)),
+          disposition: "scrap",
+        },
+      ],
+    });
+  }
+
   // ---- shop-floor timers ----------------------------------------------------------------------
 
   // Tablets on three machines: one ran setup and is now running the job, one ran part of a
