@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { chooseInvoiceCustomer, pickInvoiceLineItem } from "./invoice-helpers.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
@@ -87,14 +88,17 @@ test("raises a manual invoice from a part at its item price, then reprints it as
   await expect(page.getByRole("heading", { name: "1 document to print" })).toBeVisible({
     timeout: 20_000,
   });
-  const doc = page.getByRole("article", { name: `Invoice ${invoiceNo}` });
-  await expect(doc.getByTestId("copy-mark")).toHaveText("Copy");
-  await expect(doc).toContainText("1,125.00");
-  await expect(doc).toContainText("ZZ Freight");
+  const copy = (await downloadPdf(page)).text;
+  expect(copy).toContain("INVOICE (COPY)");
+  expect(copy).toContain("1,125.00");
+  expect(copy).toContain("ZZ Freight");
 
   // Without the mark it prints as the original.
   await page.getByLabel("Mark as copy").uncheck();
-  await expect(doc.getByTestId("copy-mark")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/copy=true/);
+  const original = (await downloadPdf(page)).text;
+  expect(original).not.toContain("COPY");
+  expect(original).toContain("ZZ Freight");
 });
 
 test("a manual invoice that is not invoice-only issues the part's stock from its pallets", async ({

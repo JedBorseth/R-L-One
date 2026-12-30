@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { printCount, rpc, stubPrint, testCode } from "./print-helpers.ts";
+import { downloadPdf } from "./pdf-text.ts";
+import { rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -45,12 +46,15 @@ async function newOrder(request: Parameters<typeof rpc>[0]) {
   return { code, orderNo, specNo: spec.specNo };
 }
 
+/** The acknowledgement's own line at its foot, naming its order (and no longer number). */
+const names = (orderNo: number) =>
+  new RegExp(`RL Packaging · Order acknowledgement ${orderNo}(?!\\d)`);
+
 test("acknowledges an order: asks for the PO, then prints it and marks it sent", async ({
   page,
   request,
 }) => {
   const { code, orderNo } = await newOrder(request);
-  await stubPrint(page);
   await page.goto(`/orders/${orderNo}`);
   await expect(
     page.getByRole("heading", { level: 1, name: new RegExp(String(orderNo)) }),
@@ -60,20 +64,22 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
   // No PO yet: the acknowledgement asks for it.
   await page.getByRole("link", { name: "Order acknowledgement" }).click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}/acknowledgement$`));
-  const doc = page.getByRole("article", { name: `Order acknowledgement ${orderNo}` });
-  await expect(doc).toContainText(`ZZ Ack ${code}`);
-  await expect(doc).toContainText("9 ZZ Box Lane");
-  await expect(doc).toContainText("Please send your PO number");
-  await expect(doc).toContainText("Net 30 · F.O.B. our plant");
-  await expect(doc).toContainText("ZZ shipper");
-  await expect(doc).toContainText("2,000");
-  await expect(doc).toContainText("1,500.00");
-  await expect(doc).toContainText("ZZ print plates");
-  await expect(doc).toContainText("One-time, billed on the first invoice");
+  const first = await downloadPdf(page);
+  expect(first.fileName).toBe(`Order acknowledgement ${orderNo}.pdf`);
+  const doc = first.text;
+  expect(doc).toContain(`ZZ Ack ${code}`);
+  expect(doc).toContain("9 ZZ Box Lane");
+  expect(doc).toContain("Please send your PO number");
+  expect(doc).toContain("Net 30 · F.O.B. our plant");
+  expect(doc).toContain("ZZ shipper");
+  expect(doc).toContain("2,000");
+  expect(doc).toContain("1,500.00");
+  expect(doc).toContain("ZZ print plates");
+  expect(doc).toContain("One-time, billed on the first invoice");
   // 2,000 x 0.75 + 180 of plates; taxes extra; the over/under note.
-  await expect(doc).toContainText("1,680.00");
-  await expect(doc).toContainText("extra as applicable");
-  await expect(doc).toContainText(/Quantities may run [\d.]+% over or under/);
+  expect(doc).toContain("1,680.00");
+  expect(doc).toContain("extra as applicable");
+  expect(doc).toMatch(/Quantities may run [\d.]+% over or under/);
 
   // Their PO arrives: edit it on the order.
   await page
@@ -88,11 +94,12 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
   await expect(page.getByText(`PO-${code}`).first()).toBeVisible();
 
   await page.getByRole("link", { name: "Order acknowledgement" }).click();
-  await expect(doc).toContainText(`PO-${code}`);
-  await expect(doc).not.toContainText("Please send your PO number");
+  const withPo = (await downloadPdf(page)).text;
+  expect(withPo).toContain(`PO-${code}`);
+  expect(withPo).not.toContain("Please send your PO number");
+  // Print prints the PDF once the viewer has it.
+  await expect(page.getByTitle("Order acknowledgement PDF")).toBeVisible();
 
-  await page.getByRole("button", { name: "Print", exact: true }).click();
-  expect(await printCount(page)).toBe(1);
   await page.getByRole("button", { name: "Mark sent", exact: true }).click();
   await expect(page.getByText(`Acknowledgement for order ${orderNo} marked sent`)).toBeVisible();
   await expect(page.getByText(/^Sent .+ by /)).toBeVisible();
@@ -121,10 +128,10 @@ test("an order from a quote names our quote on the acknowledgement", async ({ pa
   const orderNo = converted.salesOrderNo;
   expect(orderNo).not.toBeNull();
   await page.goto(`/orders/${orderNo}/acknowledgement`);
-  const doc = page.getByRole("article", { name: `Order acknowledgement ${orderNo}` });
-  await expect(doc).toContainText("Our quote");
-  await expect(doc).toContainText(quote.reference);
-  await expect(doc).toContainText(`PO-${code}`);
+  const { text } = await downloadPdf(page);
+  expect(text).toContain("Our quote");
+  expect(text).toContain(quote.reference);
+  expect(text).toContain(`PO-${code}`);
 });
 
 test("prints acknowledgements for a range of orders and marks them all sent", async ({
@@ -134,7 +141,6 @@ test("prints acknowledgements for a range of orders and marks them all sent", as
   const first = await newOrder(request);
   const second = await newOrder(request);
   const [low, high] = [first.orderNo, second.orderNo].sort((a, b) => a - b) as [number, number];
-  await stubPrint(page);
 
   await page.goto("/orders");
   await page.getByRole("link", { name: "Print acknowledgements" }).click();
@@ -144,13 +150,11 @@ test("prints acknowledgements for a range of orders and marks them all sent", as
   await page.getByRole("button", { name: "Show acknowledgements" }).click();
   await expect(page).toHaveURL(new RegExp(`fromNo=${low}.*toNo=${high}`));
 
-  // Other agents' orders may fall between the two; ours are both there.
-  await expect(page.getByRole("article", { name: `Order acknowledgement ${low}` })).toBeVisible({
-    timeout: 20_000,
-  });
-  await expect(page.getByRole("article", { name: `Order acknowledgement ${high}` })).toBeVisible();
-  await page.getByRole("button", { name: "Print", exact: true }).click();
-  expect(await printCount(page)).toBe(1);
+  // Other agents' orders may fall between the two; ours are both there, each from a new page.
+  const batch = await downloadPdf(page);
+  const pageOf = (orderNo: number) => batch.pages.findIndex((p) => names(orderNo).test(p));
+  expect(pageOf(low)).toBeGreaterThanOrEqual(0);
+  expect(pageOf(high)).toBeGreaterThan(pageOf(low));
   await page.getByRole("button", { name: "Mark all sent" }).click();
   await expect(page.getByText(/^\d+ acknowledgements marked sent$/)).toBeVisible();
 
@@ -158,8 +162,15 @@ test("prints acknowledgements for a range of orders and marks them all sent", as
   await page.getByLabel("Only those not sent yet, or changed since").check();
   await page.getByRole("button", { name: "Show acknowledgements" }).click();
   await expect(page).toHaveURL(/awaiting=true/);
-  await expect(page.getByRole("article", { name: `Order acknowledgement ${low}` })).toHaveCount(0);
-  await expect(page.getByRole("article", { name: `Order acknowledgement ${high}` })).toHaveCount(0);
+  // Others' orders may still be waiting, and print; ours don't.
+  const nothing = page.getByText("No orders are in this range.");
+  const download = page.getByRole("link", { name: "Download PDF" });
+  await expect(nothing.or(download)).toBeVisible({ timeout: 30_000 });
+  if (await download.isVisible()) {
+    const awaiting = (await downloadPdf(page)).text;
+    expect(awaiting).not.toMatch(names(low));
+    expect(awaiting).not.toMatch(names(high));
+  }
 });
 
 test("lists the spec documents to send with the acknowledgement, and prints them enclosed", async ({
@@ -183,7 +194,7 @@ test("lists the spec documents to send with the acknowledgement, and prints them
     "https://example.com/zz-proof.pdf",
   );
   await expect(reminder).toContainText("Sign and return");
-  const doc = page.getByRole("article", { name: `Order acknowledgement ${orderNo}` });
-  await expect(doc).toContainText("Enclosed");
-  await expect(doc).toContainText("ZZ artwork proof (line 1)");
+  const { text } = await downloadPdf(page);
+  expect(text).toContain("ENCLOSED");
+  expect(text).toContain("ZZ artwork proof (line 1)");
 });

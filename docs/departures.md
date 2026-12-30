@@ -3460,7 +3460,7 @@ invoice keeps the gaps it was issued with.
 Why: staff asked to control the spacing. Pending invoices are the ones staff still correct
 freely; an issued invoice is amended only with a reason, which spacing does not warrant.
 Migration `20270106100000_invoice_line_spacing.sql`; `InvoiceStore.insertLine`;
-`InvoiceService.updatePending`; `invoice-document.tsx`.
+`InvoiceService.updatePending`; `components/invoices/pdf/invoice-pdf.tsx`.
 
 ## Income accounts on invoice lines, and charge items
 
@@ -4361,11 +4361,28 @@ customer document follows one page rule:
    - the footer reads "Quote ZZQ1004 · Page 1 of 2", and only when there is more than one page.
 6. Quotes printed together each start a new page.
 
+The order acknowledgement (`/orders/$orderNo/acknowledgement`, the batch print
+`/orders/acknowledgements`) and the invoice and credit note (`/invoices/$invoiceNo/print`, and
+`/invoices/print` for picked documents, a range, a customer's or a reprint marked "Copy") follow
+the same rule. Their layout is the HTML one they replace, set at the line height of the table
+designs (1.5); a short one is ten lines or fewer. One that runs over:
+
+- repeats the table's column headings at the top of each page;
+- never splits a line;
+- carries its last lines over with the totals (three on an acknowledgement, two on an
+  invoice; fewer or more when that leaves a page too empty), so the totals never stand alone;
+- reads "Order acknowledgement 1234 · Page 2 of 3" or "Invoice 500123 · Page 2 of 3" at the
+  foot of each page.
+
+A word with no spaces that is wider than its column (a pasted reference) breaks inside, as the
+HTML's `wrap-anywhere` did. The acknowledgement's emailed text (**Copy text**) is unchanged.
+
 Paperwork for the floor (dockets, job sheets) stays one page and does not follow this rule.
 
 Why: the owner wants documents that look the same wherever they are opened, printed or
 emailed, without a browser's print settings deciding the margins, and without a quote that
 runs a few lines onto a second page. Making the PDF in the browser keeps the server free of a
 PDF engine, and the email can attach exactly what staff saw. Code:
-`apps/web/src/components/pdf/kit/` (its README has the rules and react-pdf's quirks) and
-`apps/web/src/components/quotes/pdf/`.
+`apps/web/src/components/pdf/kit/` (its README has the rules and react-pdf's quirks),
+`apps/web/src/components/quotes/pdf/`, `apps/web/src/components/orders/pdf/` and
+`apps/web/src/components/invoices/pdf/`.

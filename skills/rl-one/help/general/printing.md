@@ -9,8 +9,9 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
 
 Every document RL One makes (quotes, order acknowledgements, job sheets and pallet labels,
 purchase orders, BOLs, invoices and credit notes, return notes, trip sheets, price increase
-letters) prints from your browser. There is no print server. A quote's customer copy is a PDF
-that RL One makes in the browser; the other documents are print pages.
+letters) prints from your browser. There is no print server. A quote's customer copy, the order
+acknowledgement and invoices and credit notes are PDFs that RL One makes in the browser; the
+other documents are print pages.
 
 ## Steps
 
@@ -21,9 +22,12 @@ that RL One makes in the browser; the other documents are print pages.
 3. Pick the printer, or choose **Save as PDF** to email it yourself. The browser names the PDF
    after the tab.
 
-A quote's customer copy is different: the page shows the PDF itself, with **Print** and
-**Download PDF**. It fits its own pages, so there is nothing to set in the print dialog (see
-[Customer's copy](../estimating/quote-customers-copy.md)).
+A quote's customer copy, an order acknowledgement and an invoice or credit note are different:
+the page shows the PDF itself, with **Print** and **Download PDF**. They fit their own pages, so
+there is nothing to set in the print dialog (see
+[Customer's copy](../estimating/quote-customers-copy.md),
+[Send an order acknowledgement](../sales/order-acknowledgement.md) and
+[Print invoices](../despatch-finance/print-invoices.md)).
 
 To print a batch (several job sheets, the day's invoices, POs), use the area's print screen
 (for example Purchasing → Print board orders), tick what you want and print once.
@@ -46,7 +50,8 @@ To print a batch (several job sheets, the day's invoices, POs), use the area's p
   dialog and prints straight to the default printer. See
   [Print job sheets](../production/print-job-sheets.md#from-the-shop-floor-tablet).
 - Quotes can be emailed from orders@ with their PDF attached ([Send a quote](../estimating/send-a-quote.md)).
-  For other documents, save as PDF and attach it to your own email.
+  Download an acknowledgement's or invoice's PDF to attach it to your own email; for other
+  documents, save as PDF.
 - Prices print only for staff who can see them.
 
 ## Coming from the old system

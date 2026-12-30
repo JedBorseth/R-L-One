@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { chooseInvoiceCustomer } from "./invoice-helpers.ts";
+import { downloadPdf, textBeyond } from "./pdf-text.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
@@ -127,15 +128,18 @@ test("a long PO, haulier and description stay on the printed invoice", async ({
     lines: [{ description: "ZZDESCRIPTION".repeat(15), quantity: 10, price: 2 }],
   });
   await page.goto(`/invoices/${long.invoiceNo}/print`);
-  const sheet = page.getByRole("article", { name: new RegExp(`${long.invoiceNo}`) });
-  await expect(sheet).toContainText("ZZDESCRIPTION", { timeout: 20_000 });
-  const spill = await sheet.evaluate((element) => {
-    const right = element.getBoundingClientRect().right;
-    return [...element.querySelectorAll("*")].filter(
-      (child) => child.getBoundingClientRect().right > right + 1,
-    ).length;
-  });
-  expect(spill).toBe(0);
+  const pdf = await downloadPdf(page);
+  // Every character prints, wrapped inside the page.
+  const unspaced = pdf.text.replace(/\s/g, "");
+  for (const text of [
+    "ZZPO".repeat(15),
+    "ZZHAULIER".repeat(20),
+    "ZZNOTES".repeat(40),
+    "ZZDESCRIPTION".repeat(15),
+  ]) {
+    expect(unspaced).toContain(text);
+  }
+  expect(await textBeyond(pdf.bytes)).toEqual([]);
 });
 
 test("a credit override asks before dropping a reason, and links to the invoice it let through", async ({
