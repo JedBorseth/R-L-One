@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday, shownDate } from "./dates.ts";
+import { businessDaysFromToday, nextMonday, shownDate } from "./dates.ts";
 import { drop } from "./drag.ts";
 import { rpc, stubPrint, testCode } from "./print-helpers.ts";
 
@@ -87,7 +87,9 @@ async function drag(page: Page, source: Locator, target: Locator, over: string) 
 
 test("plans a delivery by dragging it onto a day's trip", async ({ page, request }) => {
   test.setTimeout(120_000);
-  const day = nextWeekday();
+  // On the board of its own week, a Monday is the first day after the holding lanes, on screen
+  // with them whatever today is. A day past the edge makes the board scroll under the pointer.
+  const day = nextMonday();
   const order = await newOrder(request, day);
   const truckCode = testCode();
   await rpc(request, "saveTruck", {
@@ -99,7 +101,7 @@ test("plans a delivery by dragging it onto a day's trip", async ({ page, request
   const trip = await rpc<{ tripNo: number }>(request, "createTrip", { tripDate: day, truckCode });
 
   // The board, starred orders only, so the lanes hold this test's order.
-  await page.goto("/trips/schedule?view=board&starred=true");
+  await page.goto(`/trips/schedule?view=board&starred=true&week=${day}`);
   await expect(page.getByRole("radio", { name: "Board" })).toHaveAttribute("aria-checked", "true");
   const unscheduled = page.locator('section[data-delivery-lane="unscheduled"]');
   const card = (lane: Locator) =>
