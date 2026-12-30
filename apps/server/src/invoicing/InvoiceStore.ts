@@ -2,7 +2,7 @@ import type { CurrentUser } from "@rl-one/domain";
 import {
   BUSINESS_TIME_ZONE,
   InvalidState,
-  type InvoiceDetail,
+  InvoiceDetail,
   InvoiceLine,
   InvoiceStatus,
   InvoiceSummary,
