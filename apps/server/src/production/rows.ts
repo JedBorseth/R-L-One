@@ -322,11 +322,15 @@ export const JOB_HOLD_JSON = `(CASE WHEN w.held_at IS NOT NULL AND w.status IN (
 
 /**
  * Job `w` is rush: marked itself, or its order line is. A kit's component is when its kit is.
+ *
+ * A value read from the one job, not `EXISTS (…)`: the planner answers an EXISTS in a list by
+ * reading every job ever made once, with its order line, before the first row.
  */
-export const JOB_RUSH = `EXISTS (
-  SELECT 1 FROM works_orders rw LEFT JOIN sales_order_lines rl
+export const JOB_RUSH = `coalesce((
+  SELECT rw.rush OR coalesce(rl.rush, false)
+  FROM works_orders rw LEFT JOIN sales_order_lines rl
     ON rl.id = job_line_id(rw.sales_order_line_id, rw.split_from_wo_no)
-  WHERE rw.wo_no = coalesce(w.kit_wo_no, w.wo_no) AND (rw.rush OR coalesce(rl.rush, false)))`;
+  WHERE rw.wo_no = coalesce(w.kit_wo_no, w.wo_no)), false)`;
 
 /** The notes of the sample job `w` makes, as they are now; empty for every other job. */
 export const JOB_SAMPLE_NOTES = `coalesce((

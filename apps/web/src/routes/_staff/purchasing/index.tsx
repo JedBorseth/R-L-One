@@ -345,7 +345,9 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
             table={table}
             columns={purchaseOrderCsvColumns}
             filename="purchase-orders"
-            fetchAll={async () => buildPoRows(await list.fetchAll(), lines, today)}
+            fetchAll={async (onProgress) =>
+              buildPoRows(await list.fetchAll(onProgress), lines, today)
+            }
           />
         </DataTableToolbar>
         {AsyncResult.builder(list.result)

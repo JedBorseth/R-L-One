@@ -1,6 +1,7 @@
 import { createContext } from "react";
 import type { CsvColumn, CsvValue } from "@/lib/csv";
 import { dateTimeForCsv } from "@/lib/format";
+import type { FetchAll } from "@/lib/paged-list";
 
 /**
  * What an exporting `DataTable` (`exportAs`) needs to know of the view that loads its rows, so
@@ -9,7 +10,7 @@ import { dateTimeForCsv } from "@/lib/format";
  */
 export const ListRows = createContext<{
   // biome-ignore lint/suspicious/noExplicitAny: the rows of the table inside, whatever they are.
-  readonly fetchAll?: () => Promise<ReadonlyArray<any>>;
+  readonly fetchAll?: FetchAll<any>;
   readonly loading?: boolean;
 }>({});
 

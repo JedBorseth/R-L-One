@@ -8,6 +8,8 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
+import { rowsSoFar } from "@/lib/format";
+import type { FetchAll } from "@/lib/paged-list";
 import { despatchAtom } from "@/rpc/despatch";
 import { bolsFileName, printableBols } from "./bol-copy";
 import { BolsPdfView, useBolsPdfInput } from "./pdf/bol-pdf-view";
@@ -56,10 +58,11 @@ export function PrintBolsButton({
   fetchAll,
 }: {
   readonly despatchNos: ReadonlyArray<number>;
-  readonly fetchAll?: () => Promise<ReadonlyArray<number>>;
+  readonly fetchAll?: FetchAll<number>;
 }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  const [fetched, setFetched] = useState<number | null>(null);
   const inOrder = (all: ReadonlyArray<number>) => [...new Set(all)].sort((a, b) => a - b);
   const nos = inOrder(despatchNos);
   const tooMany = `One run prints ${MAX_BOLS} BOLs at most: narrow the list down.`;
@@ -78,19 +81,25 @@ export function PrintBolsButton({
     const printAll = async () => {
       setBusy(true);
       try {
-        const every = inOrder(await fetchAll());
+        const every = inOrder(await fetchAll(setFetched));
         if (every.length > MAX_BOLS) toast.error(tooMany);
         else await navigate({ to: "/despatches/print", search: { nos: every.join(",") } });
       } catch {
         toast.error("Couldn't load every BOL to print. Try again.");
       } finally {
         setBusy(false);
+        setFetched(null);
       }
     };
     return (
-      <Button variant="outline" disabled={busy} onClick={() => void printAll()}>
+      <Button
+        variant="outline"
+        className="tabular-nums"
+        disabled={busy}
+        onClick={() => void printAll()}
+      >
         {busy ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
-        Print BOLs
+        {fetched === null ? "Print BOLs" : `Loading… ${rowsSoFar(fetched)}`}
       </Button>
     );
   }

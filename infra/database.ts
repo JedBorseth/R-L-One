@@ -9,7 +9,10 @@ import { resourceName } from "./names.ts";
 
 const MIGRATIONS = "./apps/server/migrations";
 
-/** Where the Neon projects live. */
+/**
+ * Where the Neon projects live: Ohio, a long way from the plant. docs/performance.md has what
+ * that costs each click and the plan to move west.
+ */
 const NEON_REGION = "aws-us-east-2";
 
 /**

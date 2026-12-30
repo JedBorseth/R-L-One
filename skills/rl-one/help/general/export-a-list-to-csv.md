@@ -47,6 +47,10 @@ inside a record's page, and the Setup screens.
   are blank in the file too.
 - The button is greyed out while a long list is still loading, and greyed out or not there when
   the list is empty.
+- A list of more than 500 rows is fetched 500 at a time. While it is, the button reads
+  **Exporting… 1,500 rows so far** and the number climbs, so you can see a big export is still
+  working; the file downloads once it has every row. **Print BOLs** on the shipped lines does the
+  same.
 - "Couldn't export the list. Try again." means the download failed part way; try again.
 - For the item, contact and marketing exports that came from the old system's Special Routines,
   use [Exports](exports.md).

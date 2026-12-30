@@ -35,7 +35,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { downloadCsv, toCsv } from "@/lib/csv";
-import { date, label, money, price, qty } from "@/lib/format";
+import { date, label, money, price, qty, rowsSoFar } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -490,14 +490,16 @@ function OrderBookLines({
   const list = useInfiniteList("pagePurchaseOrderLines", payload, orderBookPaging);
   // The file holds every line that matches, not only the ones scrolled to.
   const [exporting, setExporting] = useState(false);
+  const [fetched, setFetched] = useState<number | null>(null);
   const exportCsv = async () => {
     setExporting(true);
     try {
-      downloadCsv("po-order-book.csv", orderBookCsv(await list.fetchAll(), showCosts));
+      downloadCsv("po-order-book.csv", orderBookCsv(await list.fetchAll(setFetched), showCosts));
     } catch {
       toast.error("Couldn't export the order book. Try again.");
     } finally {
       setExporting(false);
+      setFetched(null);
     }
   };
 
@@ -516,11 +518,12 @@ function OrderBookLines({
           <Button
             variant="outline"
             size="sm"
+            className="tabular-nums"
             disabled={rows.length === 0 || exporting}
             onClick={() => void exportCsv()}
           >
             {exporting ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
-            Download CSV
+            {fetched === null ? "Download CSV" : `Exporting… ${rowsSoFar(fetched)}`}
           </Button>
         </div>
         {/* The headings sort once every line is loaded; until then "Sort by" asks the server. */}
