@@ -23,7 +23,8 @@ Each BOL keeps one signed proof of delivery (POD), so anyone can show the custom
 
 Needs `despatch.edit`.
 
-1. Open the BOL's page. The **Proof of delivery** section says **Missing**.
+1. Open the BOL's page, or stay on the side sheet that opens when you ship. The **Proof of
+   delivery** section says **Missing**.
 2. Click **Upload proof of delivery…** and choose a PDF or a photo (JPEG, PNG or WebP).
 3. RL One says "Proof of delivery saved for BOL …".
 

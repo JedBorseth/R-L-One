@@ -61,7 +61,8 @@ that order alone with its lines ticked, so go straight to step 2.
 11. If freight is set up, check the freight line (**Change freight**, **Remove freight**).
 12. Click **Ship and invoice**. RL One says "BOL 600123 created" and "Invoice 500456 is
     waiting for accounting to issue", and opens the BOL in a side sheet with links to its
-    invoice and orders. **Ship another** goes back to everything ready to ship.
+    invoice and orders, and its **Proof of delivery** section to record the delivery or upload
+    the signed BOL ([Proof of delivery](proof-of-delivery.md)). **Ship another** goes back to everything ready to ship.
 
 Or click **Save as draft** to print a note for picking first ([drafts](draft-despatch-notes.md)).
 

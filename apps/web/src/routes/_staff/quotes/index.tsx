@@ -5,6 +5,7 @@ import { PageFigures } from "@/components/app/page-figures";
 import { DataTableSkeleton } from "@/components/data-table/data-table";
 import { keepTableFilters, type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { QuoteList, QuoteStats, QuoteStatsSkeleton } from "@/components/quotes/quote-list";
+import { QuoteQuickLook } from "@/components/quotes/quote-quick-look";
 import { type QuoteTab, quoteTabs } from "@/components/quotes/quote-tabs";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -19,6 +20,8 @@ interface QuotesSearch extends TableSearch {
   readonly reason?: string;
   /** Every quote open to show all its prices. */
   readonly prices?: "all";
+  /** The quote open in the quick look. */
+  readonly quote?: number;
 }
 
 /** The tabs with quotes that can run out: a won or lost one is decided. */
@@ -28,6 +31,9 @@ export const Route = createFileRoute("/_staff/quotes/")({
   validateSearch: (search: Record<string, unknown>): QuotesSearch => {
     const table: QuotesSearch = {
       ...tableSearch(search),
+      ...(typeof search.quote === "number" && Number.isInteger(search.quote) && search.quote > 0
+        ? { quote: search.quote }
+        : {}),
       ...(search.prices === "all" ? { prices: "all" as const } : {}),
       // Mine was a tab of its own: a saved link to it still opens it.
       ...(search.mine === true || search.tab === "mine" ? { mine: true as const } : {}),
@@ -132,6 +138,21 @@ function QuotesPage() {
             })
           }
           newQuoteAction={<NewQuoteButton />}
+          // The approval queue is worked through beside the list; elsewhere a row opens the quote.
+          rowLink={
+            search.tab === "approval"
+              ? (row) => ({
+                  to: "/quotes",
+                  search: { ...search, quote: row.quoteNo },
+                  resetScroll: false,
+                })
+              : undefined
+          }
+        />
+        <QuoteQuickLook
+          quoteNo={search.quote}
+          link={(quote) => ({ to: "/quotes", search: { ...search, quote } })}
+          onClose={() => navigate({ search: ({ quote: _, ...s }) => s, resetScroll: false })}
         />
       </ClientOnly>
     </Page>

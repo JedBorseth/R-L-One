@@ -53,6 +53,10 @@ and click **Submit again**.
 4. Click **Approve**, **Send back with comments** or **Reject**. A comment is needed to send back
    or reject.
 
+On **Needs my approval**, clicking a row opens the quote in a quick look beside the list with the
+same Approval panel, so you can decide there and use the arrows at the top to go to the next one
+waiting. To edit a quote first, click **Open full quote**.
+
 ## Good to know
 
 - Approving saves the quote first, so what you approve is what is on screen.
