@@ -39,6 +39,9 @@ import {
   itemColours,
   jobPrintText,
   MAX_PRINT_COLOURS,
+  missingQuoteSize,
+  type OtherPrice,
+  oneTimeForQty,
   palletTypeOfSize,
   parseStockGrade,
   type QuotingContext,
@@ -181,6 +184,7 @@ const storedResult = (v: unknown): CalcResult => {
     nearBreaks: arr(r.nearBreaks),
     oneTime: arr(r.oneTime),
     alternatives: arr(r.alternatives),
+    ...(isRecord(r.otherPrice) ? { otherPrice: r.otherPrice as unknown as OtherPrice } : {}),
   };
 };
 
@@ -412,15 +416,16 @@ const DRAWING_FILE = `(a.drawing IS NOT NULL OR a.content_type LIKE 'image/%'
 
 /** What a supplier does and what is bought in, for the job notes: the route can't show either. */
 const outsideNotes = (work: NonNullable<SpecDraft["outsideWork"]>): ReadonlyArray<string> => {
-  const named = (kind: "outside" | "bought_in") =>
+  const named = (kind: (typeof work)[number]["kind"]) =>
     work
       .filter((w) => w.kind === kind)
       .map((w) => w.label)
       .join(", ");
-  const [outside, parts] = [named("outside"), named("bought_in")];
+  const [outside, parts, extras] = [named("outside"), named("bought_in"), named("extra")];
   return [
     ...(outside === "" ? [] : [`Outside work: ${outside}`]),
     ...(parts === "" ? [] : [`Bought-in parts: ${parts}`]),
+    ...(extras === "" ? [] : [`Extras: ${extras}`]),
   ];
 };
 
@@ -523,7 +528,10 @@ export class ConvertQuote extends Context.Service<
         const run = engines.run(quoteType, inputs, ctx);
         const draft: SpecDraft | null =
           column === undefined ? null : engines.toSpec(quoteType, run.inputs, column, ctx);
-        const routeDrafts = draft?.route ?? [];
+        // Setup's machine codes are upper case; one typed on Quoting rates may not be.
+        const routeDrafts = (draft?.route ?? []).map((r) =>
+          r.machineCode ? { ...r, machineCode: r.machineCode.trim().toUpperCase() } : r,
+        );
         const codes = [
           ...new Set(routeDrafts.flatMap((r) => (r.machineCode ? [r.machineCode] : []))),
         ];
@@ -965,6 +973,12 @@ export class ConvertQuote extends Context.Service<
           if (unpriced !== null) {
             return yield* refuse(`${unpriced} The quote cannot be converted until then.`);
           }
+          const unsized = missingQuoteSize(quoteType, row.inputs);
+          if (unsized !== null) {
+            return yield* refuse(
+              `${unsized}. Enter it (requote it, if it was sent) before it is converted.`,
+            );
+          }
 
           // What the engine says the job is, for the ordered (or first chosen) break.
           const ctx = quoteCtx;
@@ -972,6 +986,8 @@ export class ConvertQuote extends Context.Service<
           const main = orderBreak ?? chosen[0]!;
           const analysis = yield* analyse(quoteType, row.inputs, results, main.seq, ctx);
           const { draft, column, run, routeDrafts, known } = analysis;
+          // A die only another break is made with is not this order's.
+          const oneTime = oneTimeForQty(results.oneTime, column?.qty);
           const boardLabel = draft?.boardLabel ?? run.description.boardLabel;
           // A product of several pieces: an item per piece, and this one a kit of them. A
           // bought-in product is bought whole.
@@ -1190,12 +1206,21 @@ export class ConvertQuote extends Context.Service<
           // A charge quoted "to be confirmed" that nobody has priced yet: it is billed only once
           // someone adds it, so the item says so.
           const confirmed = input.confirmedCharges ?? {};
-          const unconfirmed = results.oneTime.filter(
-            (c) => c.toConfirm && !((confirmed[c.key] ?? 0) > 0),
-          );
+          const unconfirmed = oneTime.filter((c) => c.toConfirm && !((confirmed[c.key] ?? 0) > 0));
           if (unconfirmed.length > 0) {
             notes.push(
               `Quoted to be confirmed, not charged yet: ${unconfirmed.map((c) => c.label).join(", ")}`,
+            );
+          }
+          const otherDies = results.oneTime.filter((c) => !oneTime.includes(c));
+          if (otherDies.length > 0) {
+            notes.push(
+              `Quoted for other quantities only: ${otherDies.map((c) => c.label).join(", ")}`,
+            );
+          }
+          if (results.otherPrice) {
+            notes.push(
+              `Also quoted ${results.otherPrice.label.toLowerCase()}: this item is ${results.otherPrice.ownLabel.toLowerCase()}`,
             );
           }
           if (row.internalNotes.trim() !== "") {
@@ -1339,6 +1364,7 @@ export class ConvertQuote extends Context.Service<
                   innerSupplierMaterialId: innerBoard.supplierMaterialId,
                   innerStockBoardPartId: innerBoard.stockBoardPartId,
                   ...innerSizeOf(draft.innerSize),
+                  ...(draft.innerPieces ? { innerPieces: draft.innerPieces } : {}),
                 }
               : {}),
             jobNotes: [
@@ -1355,7 +1381,7 @@ export class ConvertQuote extends Context.Service<
           });
           const specRef = { specNo: spec.specNo, versionNo: spec.versionNo };
           yield* specs.setQtyBreaks(specRef, qtyBreaks);
-          const charges: Array<SpecChargeInput> = results.oneTime
+          const charges: Array<SpecChargeInput> = oneTime
             .map((c) => ({
               description: c.label.trim() || c.kind,
               price: r2(c.toConfirm ? (confirmed[c.key] ?? 0) : c.amount),
@@ -1539,7 +1565,7 @@ export class ConvertQuote extends Context.Service<
           // raises the PO.
           const chargeOf = (kind: "die" | "plates") =>
             r2(
-              results.oneTime
+              oneTime
                 .filter((c) => c.kind === kind)
                 .reduce(
                   (total, c) =>
@@ -1549,7 +1575,7 @@ export class ConvertQuote extends Context.Service<
             );
           // Whoever converts says which; else the quote's ticks, and what it charges for when the
           // job is made here. A die it already has a number for is not made again.
-          const charged = chargedTooling(quoteType, run.inputs, results.oneTime);
+          const charged = chargedTooling(quoteType, run.inputs, oneTime);
           const { newDie, newPlates } = input.newTooling ?? {
             newDie: row.newDieNeeded || (made && charged.die && dieRef === ""),
             newPlates: row.newPlateNeeded || (made && charged.plates),

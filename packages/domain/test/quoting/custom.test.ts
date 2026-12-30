@@ -621,3 +621,41 @@ describe("custom engine: inputs, rates, describe, item", () => {
     expect(run.result.columns[0]?.values.sheets).toBe(250);
   });
 });
+
+describe("outside work centres", () => {
+  it("warns both ways when the work centre and its outside process don't match", () => {
+    const warned = (centre: object) => {
+      const rates = {
+        workcenters: [
+          {
+            key: "zz_out",
+            name: "ZZ coater",
+            kind: "outside",
+            active: true,
+            ratePerHr: 50,
+            ...centre,
+          },
+        ],
+      };
+      const out: QuotingContext = {
+        settings: DEFAULT_SETTINGS,
+        savedRates: (key) => (key === "custom" ? rates : undefined),
+        board: fakePricer().pricer,
+        today: "2026-12-12",
+      };
+      return customEngine
+        .calc(
+          { ...customEngine.defaults(out), ops: [newCustomOp(customRates(out), "zz_out")] },
+          out,
+        )
+        .warnings.filter(
+          (w) => w.includes("ZZ coater is outside") || w.includes("outside process"),
+        );
+    };
+    expect(warned({ machineCode: "ZZM" })).toEqual([expect.stringContaining("no outside process")]);
+    expect(warned({ outsideProcessCode: "ZZCOAT" })).toEqual([
+      expect.stringContaining("no RL One machine"),
+    ]);
+    expect(warned({ machineCode: "ZZM", outsideProcessCode: "ZZCOAT" })).toEqual([]);
+  });
+});

@@ -25,7 +25,7 @@ Shared by every quote type; new prices use them as soon as you click **Save sett
 | Group | Fields |
 | --- | --- |
 | Benefits on wages | Added to every wage rate to give the burdened labour cost per hour. |
-| Currency and costing | **Follow the Bank of Canada daily rate** (see below), **FX US$ → CA$** (CA$ per US$ when buying from a US$ price book), **Buffer on the bank's rate** (a % added to the bank's rate; see below), **US$ selling divisor** (CA$ price ÷ this = the US$ price on a quote, and on orders for customers on US dollars, which keep the divisor of the day they were entered: [Orders in US dollars](../sales/orders-in-us-dollars.md); always typed in, with the bank's latest rate shown under it for reference; a quote can use its own), **Overhead** (on labour, custom quotes), **Overs** (extra sheets; RL uses 0), **Near break** (offer a quantity within this % of a cheaper board tier). |
+| Currency and costing | **Follow the Bank of Canada daily rate** (see below), **FX US$ → CA$** (CA$ per US$ when buying from a US$ price book), **Buffer on the bank's rate** (a % added to the bank's rate; see below), **US$ selling divisor** (CA$ price ÷ this = the US$ price on a quote, and on orders for customers on US dollars, which keep the divisor of the day they were entered: [Orders in US dollars](../sales/orders-in-us-dollars.md); always typed in, with the bank's latest rate shown under it for reference; a quote can use its own), **Overhead** (on labour, custom quotes), **Overs** (extra sheets; RL uses 0), **Near break** (offer a quantity within this % of a cheaper board tier), **Price breaks by MSF** (the bands a quote priced by sq ft starts with: 5, 10, 25, 50 and 100). |
 | Customer's quote | **Valid for**, **Over or under** (how far quantities may run over or under an order, printed on acknowledgements), **Minimum order value** (each quantity break is billed at least this; 0 = none), **Print an approval line** (off: customers send a PO instead), **Print "Prices are valid until …" with the terms** (turn it off when your terms already say so). |
 | Pallet prices | What each pallet costs the customer, by name (Standard, Oversize…), with its **Size** (e.g. 40 × 48) and the **Default** a new quote starts at. Up to 12. The standard is a 40 × 48 pallet at $12, the default, so every new quote charges it until staff change it on the quote. While the default has no price, new quotes have no pallet charge. Changing one here changes no quote, item or order already made; **Apply to items** does that for items (below). Needs `prices.view`. |
 | Quote terms | **Closing (printed above the terms)** and **Terms**: see below. |
@@ -113,14 +113,19 @@ A box marked red holds something it can't take (0 days, a minus, letters): put i
 saving. Leaving the page with changes not saved asks first.
 
 On the Custom table, a work centre of kind **Outside** also takes the **Outside process**: a won
-custom quote's step on it then goes on the item's route as outwork.
+custom quote's step on it then goes on the item's route as outwork. It needs both the process and an
+**RL One machine**: with either missing the table says so, and so does a quote that uses it.
+
+**RL One machine**, on every table, is picked from the active machines on Setup › Machines. One
+saved before that isn't there any more says "is not an active machine in Setup": pick another.
 
 The box table holds:
 
 - **Machines**: a row per machine with its speed (DW pcs / hr), its rates (Total $/h, Set-up $), and the
   **RL One machine** it is. Naming the machine is what lets a won quote's route, and an item's
   costing, land on real machines.
-- **Small runs, waste and freight**: handling, waste, and the pallet and truck sizes used to work
+- **Small runs, waste and freight**: handling, waste, what a small run's board price is multiplied by
+  when its supplier's book has no small-order price, and the pallet and truck sizes used to work
   out quantity per pallet and per truck. **Bundle qty, boxes** and **Bundle qty, flat** are the
   bundle quantity a box quote uses when its own is blank (0 = not bundled): boxes start at none,
   flat work at 25. The worked-out quantity per pallet rounds down to whole bundles.
@@ -129,11 +134,15 @@ The box table holds:
   on a quote, spread over the run like other set-up. 0 charges nothing.
 - **Die cut**: gap between blanks (0 = common-line), sheet edge, the stripping machine.
 - **Flute allowances**: per flute, the inches added to each inside Length, Width and Depth per
-  panel, and the caliper.
+  panel, and the caliper. To add a flute that isn't there, type it in **Another flute** and click
+  **Add flute**; it starts with C's figures (BC's for double wall), so change them to its own, then
+  **Save**. **Remove** takes off one you added. Until a flute is here, a quote on it uses C's (or
+  BC's) allowances and warns.
 
 The Partitions card holds its machines, rates, chipboard prices, cell types and **Partition
 pallets**:
 
+- **Air cell width**: how wide an air cell starts on a quote (0.5").
 - **Partitions in a bundle**: the bundle quantity a new partition quote starts with, a multiple
   of 5 (15 to start).
 - **Stock sheet spoilage**: the percentage added to the stock sheets a partition orders (5 to

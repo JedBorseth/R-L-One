@@ -2,10 +2,14 @@ import type { BoardSpec } from "@rl-one/domain";
 // The partition engine's own exports are not re-exported from "@rl-one/domain/quoting" yet.
 import {
   benefitsTotal,
+  DIE_CUTTER_LABELS,
   defaultPartitionRates,
   intText,
+  isFreeTooling,
   mergeRates,
+  otherAssemblyLabel,
   PARTITION_CHIP_BRACKETS,
+  PARTITION_DIE_CUTTERS,
   PARTITION_MACHINE_ORDER,
   PARTITION_SET_KEY,
   type PartitionCell,
@@ -27,6 +31,7 @@ import {
   partitionWithMetric,
   r4,
   stockSheetOnPartition,
+  strippedByHand,
   unitPriceText,
 } from "@rl-one/domain/quoting";
 import { type ReactNode, useMemo, useState } from "react";
@@ -50,9 +55,13 @@ import {
 } from "../fields.tsx";
 import { RollPriceLinks } from "../price-book-link.tsx";
 import { StockSheetDialog, StockSheetsCard } from "../stock-sheets-card.tsx";
-import { ToConfirm } from "../to-confirm.tsx";
+import { hasNoAmount, type ToolingState, ToolingStateFields } from "../to-confirm.tsx";
 import { BoardAndPrice } from "./board-and-price.tsx";
+import { DieProcessesFields } from "./die-processes-fields.tsx";
+import { withFlag, withOptional } from "./flags.ts";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
+import { JobPrintSection } from "./job-print-section.tsx";
+import { MachineCodeField } from "./machine-code-field.tsx";
 import { GpField, PricingField } from "./pricing.tsx";
 
 /**
@@ -230,6 +239,19 @@ export function PartitionForm({
     setCut({ dies: { ...cut.dies, [key]: { ...cut.dies[key], ...patch } } });
   };
   const dieCut = cut?.method === "diecut";
+  const dieState: ToolingState = {
+    ...(I.dieToConfirm ? { toConfirm: true } : {}),
+    ...(I.dieStatus ? { status: I.dieStatus } : {}),
+  };
+  const die2State: ToolingState = {
+    ...(cut?.die2ToConfirm ? { toConfirm: true } : {}),
+    ...(cut?.die2Status ? { status: cut.die2Status } : {}),
+  };
+  const air = I.airCells ?? { ends: false, sides: false, width: R.airCell };
+  const setAir = (patch: Partial<typeof air>) => {
+    const next = { ...air, ...patch };
+    onChange(withOptional(I, "airCells", next.ends || next.sides ? next : undefined));
+  };
 
   const editLine = (key: string, patch: Partial<PartitionOrderLine>) => {
     const cur = h.orderLines.find((l) => l.key === key);
@@ -378,6 +400,32 @@ export function PartitionForm({
             />
           </FieldGrid>
         )}
+        {!g.cell.pad && (
+          <ChipRow>
+            <CheckChip
+              checked={air.ends}
+              title="A narrow empty cell at each end, so the product does not touch the box: two more short pieces"
+              onChange={(ends) => setAir({ ends })}
+            >
+              Air cells at the ends
+            </CheckChip>
+            <CheckChip
+              checked={air.sides}
+              title="A narrow empty cell along each side: two more long pieces"
+              onChange={(sides) => setAir({ sides })}
+            >
+              Air cells at the sides
+            </CheckChip>
+            {(air.ends || air.sides) && (
+              <InchInput
+                label="Air cell width"
+                className="w-28"
+                value={air.width}
+                onChange={(width) => setAir({ width })}
+              />
+            )}
+          </ChipRow>
+        )}
         <Live>
           Sq ft per partition <b>{g.sqft.toFixed(4)}</b>
           {!g.cell.pad && h.cellSize && (
@@ -426,6 +474,13 @@ export function PartitionForm({
           ]}
           onChange={setMaterial}
         />
+        <CheckChip
+          checked={I.boardSupplied === true}
+          title="Labour only: the full price less the material"
+          onChange={(on) => onChange(withFlag(I, "boardSupplied", on))}
+        >
+          Customer supplies the material
+        </CheckChip>
         {chip ? (
           <>
             <TextInput
@@ -738,6 +793,8 @@ export function PartitionForm({
         </Live>
       </QuoteSection>
 
+      <JobPrintSection inputs={I} onChange={onChange} />
+
       <QuoteSection
         title="Making it"
         hint="tick what the job runs on"
@@ -753,7 +810,7 @@ export function PartitionForm({
                   <b>{unitPriceText(partitionMachPerPc(mc, h.benefits, h.doubleWall))}</b>/{per} ·
                   set-up <b>{formatMoney(partitionMachSetup(mc, h.benefits))}</b>
                   {k === "slotter" && h.slotterSetups === 2 ? " × 2 (long and short pieces)" : ""}
-                  {(k === "rotary" || k === "flatbed") && h.dies === 2
+                  {(PARTITION_DIE_CUTTERS as ReadonlyArray<string>).includes(k) && h.dies === 2
                     ? " × 2 (a die for each piece)"
                     : ""}
                 </div>
@@ -809,18 +866,27 @@ export function PartitionForm({
           >
             Assembly
           </CheckChip>
+          {!g.cell.pad && (
+            <CheckChip
+              checked={I.bothWays === true}
+              title="The customer's copy gives both prices for each quantity"
+              onChange={(on) => onChange(withFlag(I, "bothWays", on))}
+            >
+              Also price it {otherAssemblyLabel(I).toLowerCase()}
+            </CheckChip>
+          )}
         </ChipRow>
-        {(on.rotary || on.flatbed) && (
+        {PARTITION_DIE_CUTTERS.some((k) => on[k]) && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Segmented
               label="Die cutter"
               value={I.dcMachine}
-              options={[
-                { value: "rotary", label: "Rotary" },
-                { value: "flatbed", label: "Flatbed" },
-              ]}
-              // Flatbed sheets are stripped by hand.
-              onChange={(dcMachine) => set({ dcMachine, strip: dcMachine === "flatbed" })}
+              options={PARTITION_DIE_CUTTERS.map((value) => ({
+                value,
+                label: DIE_CUTTER_LABELS[value],
+              }))}
+              // Flatbed and handfed sheets are stripped by hand.
+              onChange={(dcMachine) => set({ dcMachine, strip: strippedByHand(dcMachine) })}
             />
             <span
               className="flex items-center gap-2"
@@ -835,19 +901,28 @@ export function PartitionForm({
                 value={I.dieCost}
                 prefix="$"
                 min={0}
-                disabled={I.dieToConfirm === true}
+                disabled={hasNoAmount(dieState)}
                 onChange={(v) => set({ dieCost: v ?? 0 })}
               />
             </span>
-            <ToConfirm
+            <ToolingStateFields
               what="New die"
-              checked={I.dieToConfirm === true}
-              onChange={(on) => {
-                const { dieToConfirm: _, ...rest } = I;
-                onChange(on ? { ...rest, dieToConfirm: true } : rest);
-              }}
+              value={dieState}
+              onChange={(s) =>
+                onChange(
+                  withOptional(
+                    withOptional(
+                      I,
+                      "dieToConfirm",
+                      isFreeTooling(s.status) ? undefined : s.toConfirm,
+                    ),
+                    "dieStatus",
+                    s.status,
+                  ),
+                )
+              }
             />
-            {!(I.dieCost > 0) && !I.dieToConfirm && (
+            {!(I.dieCost > 0 && !isFreeTooling(I.dieStatus)) && !I.dieToConfirm && (
               <TextInput
                 aria-label="Existing die"
                 className="w-40"
@@ -874,17 +949,26 @@ export function PartitionForm({
                     value={cut.die2Cost}
                     prefix="$"
                     min={0}
-                    disabled={cut.die2ToConfirm === true}
+                    disabled={hasNoAmount(die2State)}
                     onChange={(v) => setCut({ die2Cost: v ?? 0 })}
                   />
                 </span>
-                <ToConfirm
+                <ToolingStateFields
                   what="New die, short pieces"
-                  checked={cut.die2ToConfirm === true}
-                  onChange={(on) => {
-                    const { die2ToConfirm: _, ...rest } = cut;
-                    set({ cutting: on ? { ...rest, die2ToConfirm: true } : rest });
-                  }}
+                  value={die2State}
+                  onChange={(s) =>
+                    set({
+                      cutting: withOptional(
+                        withOptional(
+                          cut,
+                          "die2ToConfirm",
+                          isFreeTooling(s.status) ? undefined : s.toConfirm,
+                        ),
+                        "die2Status",
+                        s.status,
+                      ),
+                    })
+                  }
                 />
               </>
             )}
@@ -908,6 +992,13 @@ export function PartitionForm({
               />
             )}
           </div>
+        )}
+        {PARTITION_DIE_CUTTERS.some((k) => on[k]) && (
+          <DieProcessesFields
+            value={I.dieProcesses}
+            cutters={PARTITION_DIE_CUTTERS}
+            onChange={(next) => onChange(withOptional(I, "dieProcesses", next))}
+          />
         )}
       </QuoteSection>
 
@@ -1272,13 +1363,10 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
                   allowBlank
                   onChange={(perPc) => setMachine(k, { perPc })}
                 />
-                <TextInput
-                  label="RL One machine"
+                <MachineCodeField
                   hint="for the job route"
-                  value={mc.machineCode ?? ""}
-                  onChange={(v) =>
-                    setMachine(k, { machineCode: v.trim() === "" ? null : v.trim() })
-                  }
+                  value={mc.machineCode}
+                  onChange={(machineCode) => setMachine(k, { machineCode })}
                 />
               </FieldGrid>
             </div>
@@ -1346,6 +1434,11 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
             value={R.dieTrim}
             onChange={(dieTrim) => set({ dieTrim })}
           />
+          <InchInput
+            label="Air cell width"
+            value={R.airCell}
+            onChange={(airCell) => set({ airCell })}
+          />
           <NumberInput
             label="Metric factor (mm → in)"
             value={R.metricFactor}
@@ -1378,17 +1471,15 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
               onChange={(rollWidths) => set({ rollWidths })}
             />
           </QField>
-          <TextInput
-            label="Assembly machine"
-            hint="RL One machine"
-            value={R.manualMachineCode ?? ""}
-            onChange={(v) => set({ manualMachineCode: v.trim() || null })}
+          <MachineCodeField
+            label="Assembly: RL One machine"
+            value={R.manualMachineCode}
+            onChange={(manualMachineCode) => set({ manualMachineCode })}
           />
-          <TextInput
-            label="Stripping machine"
-            hint="RL One machine"
-            value={R.stripMachineCode ?? ""}
-            onChange={(v) => set({ stripMachineCode: v.trim() || null })}
+          <MachineCodeField
+            label="Stripping: RL One machine"
+            value={R.stripMachineCode}
+            onChange={(stripMachineCode) => set({ stripMachineCode })}
           />
         </FieldGrid>
       </QuoteSection>

@@ -27,7 +27,9 @@ edit it) or on a quote already replaced by a requote (open the newest version).
      sent at the minimum order value keeps its exact price and total.
    - **The prices sent plus the price increase since** (only when a customer price increase has
      taken effect since the quote): raises each price by that increase.
-   - **Today's costs**: reprices on today's board prices, labour and rates.
+   - **Today's costs**: reprices on today's board, chipboard and roll prices, labour and rates, on
+     every quote type. A figure somebody typed on the quote (its own chipboard price, a crew) stays,
+     and so do its margins and waste %: check those yourself.
 4. The new version takes today's exchange rates from the quoting settings. When this quote's
    own rates differ, tick **Keep this quote's exchange rates** to keep them instead
    ([Exchange rates](quote-editor.md#exchange-rates)).

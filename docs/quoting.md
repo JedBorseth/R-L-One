@@ -143,6 +143,7 @@ rows), and where it has them `Shipping` and `StockSheets` (`QuoteTypeUi`).
 | `calc(inputs, ctx)` | `CalcResult`: columns, bottom-table rows, summary, warnings, near breaks, one-time charges, alternatives |
 | `describe(inputs, ctx)` | title, dimensions, customer-facing lines, board label |
 | `toSpec(inputs, column, ctx)` | the spec and job a won quote becomes: route, sheets to order, job notes |
+| `atTodaysRates(inputs, ctx)` | only on types that copy rates onto the quote: those copies at Setup's figures now (below) |
 | `defaultRates()`, `rates(ctx)` | the rate table's defaults, and the saved table merged over them (`mergeRates`) |
 
 Every engine's inputs have `columns: { mode, values, small? }` (the editor draws the quantity
@@ -225,10 +226,15 @@ cheapest book that can make it, in CAD (USD books × `settings.fxUSDCAD`). Every
 keeps the previous version in `board_price_book_history`.
 
 A grade row can carry the supplier's sheet limits (`PriceGrade.limits`, the old system's Adjust
-Material Prices `PCKm011`): minimum deckle and chop, maximum number of scores and minimum gap
-between scores, in inches, edited on the book's **Sheet limits** tab. The pricer warns when a
-quote's sheet is under the grade's minimum deckle (sheet width) or chop (sheet length); it never
-refuses. The score limits are kept for reference: the board spec carries no scores to check.
+Material Prices `PCKm011`): smallest and largest deckle and chop, maximum number of scores and
+minimum gap between scores, in inches, edited on the book's **Sheet limits** tab. The pricer warns
+when a quote's sheet is outside the grade's deckle (sheet width) or chop (sheet length), has more
+mill scores than it takes, or has two closer than its gap; it never refuses. A book can also say how
+many scores its price includes (`extraScore`): a sheet with more gets a warning to check the charge,
+since the books give no price for them. An upgrade priced per 1,000 lineal ft goes in the price once
+the sheet's width is known (12,000 ÷ width in inches is the lineal ft in an MSF). The insert charge
+(`insertCharge`, a % with a minimum) is added only when a quote asks for it: see "The supplier's insert
+charge" under Board prices by supplier.
 
 **Flutes (departs from rl-erp).** A book prices a grade by wall: the supplier's single-wall
 price holds for B, C, E or any single-wall flute, and the double-wall price for any double-wall
@@ -249,7 +255,7 @@ board is next changed.
 warning, so the quote went out with the board left out of its cost and a normal-looking
 margin. In RL One a price of $0 is no price: the pricer never takes a $0 grade cell, white top
 or upgrade (an upgrade listed only at $0 is price on request, and a $/MSF option beats a
-per-1000-lineal-ft one, which is quoted separately), and the importer reads a $0 grade cell as
+per-1000-lineal-ft one), and the importer reads a $0 grade cell as
 blank. A column whose board still has no price (no book, no typed $/MSF or $/sheet, a custom
 line with no sheet size) carries `CalcColumn.unpriced`; the editor heads it **No board price**,
 and the server refuses to send it, mark it won, convert it, cost an item at it, or recost an item
@@ -310,11 +316,12 @@ screen at once, and to see a supplier's price break when ordering a bit more boa
 it: order 1,000 sheets with a price break at 1,010, and he should probably just order the 10
 extra. This is about the board RL buys from the supplier, not the boxes it sells.
 
-The quote's **Board and costing** tab has it as the **Board prices** panel, for the quote types that
-price one corrugated board from the books: the box types (slotted, pads, trays, wraps,
-specialty, die cut) and corrugated partitions. Chipboard partitions buy rolls, laminated quotes
-price two boards and custom quotes a board per line, so they have no panel. Supplier prices are
-costs: the panel needs `prices.view` and `costs.view`.
+The quote's **Board and costing** tab has it as the **Board prices** panel, one for each corrugated
+board the quote prices from the books (`quoteBoards`, `quoting/quote-boards.ts`): one on the box
+types and corrugated partitions, one a piece on laminated quotes, a layer on custom laminated ones
+and a board line on custom ones, each named ("Board prices: Outer piece") and read on that board's
+own sheets. Chipboard partitions and sheeter quotes buy rolls and kitted ones no board, so they
+have none; nor does hex. Supplier prices are costs: the panel needs `prices.view` and `costs.view`.
 
 - **Every supplier's prices.** Each active book that can make the board, cheapest first (the
   ranking Auto uses), with every one of its tiers: label, $/MSF in CAD (and US$ for USD books)
@@ -326,6 +333,15 @@ costs: the panel needs `prices.view` and `costs.view`.
   now and at the break. A break is reached at ⌈tier minimum MSF × 1000 ÷ sq ft per sheet⌉
   sheets. With several sheet lines (partitions' long and short pieces) every line is scaled in
   proportion and rounded up, so the pieces still pair up, and the panel gives each line's count.
+- **The supplier's insert charge.** When a supplier that makes the board lists one, the panel has a
+  tick, **Add the supplier's insert charge**, off by default (`BoardSpec.insertCharge`): the lists
+  don't say when it applies. Ticked, each quantity pays the book's % of that board's cost as the
+  quote prices it, or the book's minimum if that is more (US$ at the quote's rate), once an order,
+  spread over the pieces. Set-up charges are not part of what the % is taken on. It has its own
+  costing row on every type, so it earns the margin and is in the board bills above, and Auto counts
+  it when it picks a supplier. Each board of a quote has its own tick. It is not added to a typed
+  $/MSF, a typed board or a board the customer supplies, and it does not make a price a small-order
+  price. `insertChargeOf`.
 - **Upgrades by supplier** (the owner's follow-up: every supplier "with upgrade options for all
   of them"). A table with a column per supplier that makes the plain board and a row per option
   any book lists for it: white and coated tops, the upgrades (33# medium, WRA, wax, non-skid by
@@ -351,10 +367,17 @@ costs: the panel needs `prices.view` and `costs.view`.
 - The advice is for whoever buys the board. The quote's prices and sheets to order stay as they
   are, and the near-break suggestions (add a quantity) work as before.
 
+**Near a price break** (rl-erp round 9). Beside the prices, a quantity a little above one quoted that
+takes the board to its supplier's next price is offered as another quantity, when the order is
+within `settings.nearBreakPct` of it. Box types and partitions work it out in their engines;
+`withBoardNearBreaks` does it for the types with several boards (laminated, custom laminated,
+custom), a tip for each piece, layer or line that is near, at the price the whole quote would then
+have. A board with a typed price has no break to reach.
+
 rl-erp has only "Compare suppliers", a link in the board picker that opens a table of one
-$/MSF per supplier at the order's size. In the quote editor the panel replaces it for these
-types (**Compare**, beside the board's price, opens it); the picker keeps it elsewhere (laminated, custom, the price check under Setup › Board
-prices). The picker's "Add an upgrade" list names prices only for the chosen supplier or as
+$/MSF per supplier at the order's size. In the quote editor the panel replaces it
+(**Compare**, beside the board's price, opens it); the picker keeps it elsewhere (the price check
+under Setup › Board prices). The picker's "Add an upgrade" list names prices only for the chosen supplier or as
 text; the table sets them side by side. The maths is `boardLadder`, `boardOrderBreaks` and
 `boardUpgradeTable` in `quoting/board-breaks.ts`.
 
@@ -365,7 +388,28 @@ selling divisor, overhead, overs %, near-break %, validity, lead time, the closi
 printed on the customer's copy, and approval settings (`QuotingSettingsValue`, defaults in `common.ts`). `quoting_rates` holds one JSON rate
 table per rates key; the engine merges it over `defaultRates()`, so a table only stores what
 someone changed. A machine row can name an RL One machine (`machineCode`) so a won quote's route
-lands on real machines.
+lands on real machines. Every rate table picks it from Setup's active machines
+(`MachineCodeField`); a code saved before that is not one of them stays, marked, until changed.
+
+**Rates copied onto a quote** (`quoting/copied-rates.ts`). Most rates are read from Setup each time
+a quote is priced. Some are copied onto a new quote so an estimator can change them for the job: a
+partition's chipboard prices, a sheeter quote's roll price, weight, convert, transport and
+laminating charges, the laminator's crew, rates, speed, set-up and spoilage, and the kitting labour
+rate. Opening and saving a quote keep its copies. Quoting the job again takes today's: a requote
+(whichever prices it starts from), **Duplicate**, **Recost items** and an item's own costing call
+the engine's `atTodaysRates`.
+
+- *A figure typed for the job stays.* The quote keeps what Setup said when each figure was copied
+  (`setupFigures`; `setupRate` on a kitting labour line). A figure that differs from it was typed.
+- *Quotes saved before that record* take today's prices ($/MSF, $/ton, $/hr), as nothing says
+  otherwise, and keep how the job runs (crew, speed, set-up, spoilage), which may have been typed.
+  Chipboard and roll stock that is not on Setup's list keeps its price.
+- *Margin, markup and waste %* are the quote's own on every type and stay.
+
+**A flute the allowance table doesn't have** takes C's allowances (BC's on double wall) and warns on
+the quote, on every type sized from inside. A flute is added to the Boxes table on Quoting rates;
+double wall reads either way round (CB is BC). The Custom type's suggested blank has its own
+approximate list (`CUSTOM_FLUTE_ALLOW`) and says so when a flute is not on it.
 
 **The buying FX follows the Bank of Canada.** `fxUSDCAD` (CA$ per US$, used to cost US$ price
 books) follows the bank's daily average rate (Valet series FXUSDCAD) plus a buffer while
@@ -599,8 +643,10 @@ the same information as rl-erp's form. It fits its pages by the customer-documen
   description's `colours`: "1 colour", "2 colours: Black, PMS 186 red" once they are named, or
   PLAIN when 0); one row per break with quantity, unit price,
   the delivered price when chosen, the US$ price when ticked (CAD ÷ the quote's own selling
-  divisor, "A quote's own exchange rates"), the unit (each or per M) and the
-  total; one-time charges as "lot" rows. Per M prints the unit price × 1,000.
+  divisor, "A quote's own exchange rates"), the unit (each, per M or per set) and the
+  total; one-time charges as "lot" rows, each with its status ("Plates, dies and tooling"). Per M
+  prints the unit price × 1,000; per set is the unit price under another name, and converts as a
+  price each. A partition quoted both ways prints a second block of prices.
 - **Choices made for the copy**: which quantities go to the customer (the Send ticks beside the
   prices; "The quote page" below), "Show delivered price" (offered when the quote prices freight), a note to the
   customer (top of the copy), attention (blank prints the quote's contact) and special
@@ -778,7 +824,7 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
   (`THO`), and an order at the price per 1,000.
 - **Outside work.** A custom quote's step on a work centre of kind Outside goes on the route as
   outwork, with the outside process and machine named on its Quoting rates row.
-- **Print and die on a custom quote.** Its **Print** section (`CustomInputs.print`) says how many
+- **Print and die on a custom quote.** Its **Ink colours** section (`CustomInputs.print`) says how many
   colours and which: they print on the customer's copy and go on the item. The cost stays where
   it was, in operations, extras and tooling. A custom or partition quote can also name the
   existing die it runs on (`dieRef`).
@@ -1114,6 +1160,33 @@ board line of a custom quote offer **Hex** beside the flutes (`BoardPicker`'s `h
   the hex grade on the board list.
 - The Board prices panel is not shown: there are no supplier prices to compare.
 
+### Sizes a quote needs
+
+A quote is not sent, won or converted without its size or its material's price, on any type:
+
+- *Its size* (`missingQuoteSize`, `quoting/quote-size.ts`): the box's length, width and depth as its
+  style needs them, a partition's three sizes (a pad's two), a sheeter quote's sheet, a laminated
+  quote's box, or its blank when quoted by the blank, a custom laminated quote's blank. A custom
+  quote needs its inside size only as an RSC, HSC, FOL or tray: anything else can be quoted
+  free-form. A kitted quote has none.
+- *Its material's price* (`CalcColumn.unpriced`): a board no book sells, chipboard at $0/MSF, roll
+  stock with no cost per ton or weight.
+
+### Printing on a partition or sheet
+
+Partitions and sheeter quotes price no printing, but the job can be printed. **Ink colours** records how
+many colours and which (`jobPrint` on the inputs, `withJobPrint`), as a Custom quote's does: they go
+on the customer's copy, the item's colours and the job notes, and add nothing to the price. The
+printing is priced as an extra and the plates as a one-time charge. On a Custom laminated quote the
+printing is the outside layer's, so its item has the colours and the other layers' items are plain.
+
+### Hand holes
+
+Slotted boxes, trays, wraps and specialty boxes price hand holes on the Jumbo from the Boxes rates'
+extras. A Laminated quote sized by its inside has them in both pieces, each priced the same way. A
+Custom quote records them for the item and costs the cutting as an operation. Pads have none, and a
+die cuts them on a die-cut job, so those types (and Custom laminated, a flat blank) don't ask.
+
 ### Pallets and trucks
 
 Owner (December 2026, as relayed): he wants a total per pallet of items. A 22 × 44 box takes up
@@ -1244,8 +1317,9 @@ needs `prices.view`.
   with none, as the file never offered it.
   It sits on the quote, not in the engine's inputs: it is never in the unit price, cost, margin or
   total, and changing it sends no approved quote back for approval. **Pallet charge** in the facts
-  is whole pallets × price for each quantity, where the type works out pieces per pallet (box
-  types); other types show the price alone.
+  is whole pallets × price for each quantity, by the pieces per pallet the type works out (boxes,
+  partitions) or the ones typed on the quote (laminated, custom laminated, sheeter, kitted, custom;
+  `withPiecesPerPallet`). With none it is the price alone.
 - **The customer's copy** prints "Pallets (extra)" ("40 × 48 pallets (extra)" with a size), the
   price per pallet, and the pallets and amount for each quantity sent when pieces per pallet is
   known. Free prints "Pallets included".
@@ -1288,6 +1362,29 @@ It is never also an order charge: that would bill it twice. An order's own recur
 charge, typed by hand, still bills as typed, so take it off a line that now has a price per pallet.
 Customer price increases do not move it.
 
+### Small runs
+
+A box or flat piece priced under `smallSqft` (5,000 sq ft, Boxes rates) takes its board at the first
+of these that applies (`smallBoardPrice`), and the row **Small-run board price** on the quote says
+which one did:
+
+1. the $/MSF typed on the quote, or a board not listed: its own price, as it is
+2. the supplier's own small-order price and per-order set-up charge, at the run's own MSF, when the
+   price book has either (a tier that starts at or below the run, or a set-up charge)
+3. otherwise the book's price at 5 MSF × `smallPriceX` (1.2)
+
+### Breaks by MSF
+
+Every type that prices corrugated or a kit can be priced by the MSF of board instead of by quantity
+(`columns.mode: "sqft"`). The box types, partitions and roll stock sheets do it in their engines;
+`withMsfBands` (`quoting/msf-bands.ts`) does it for laminated, custom laminated, custom and kitted,
+by the board the job takes most of. A kit buys no board itself, so it asks how many sq ft are in one
+kit (`boardSqft`).
+
+A band's quantity is the fewest units whose board reaches it, so the order gets the price the band
+is for. A new quote starts at the company's bands, `settings.msfBands` (Setup › Quoting rates, 5, 10,
+25, 50 and 100 MSF), after a small-run column. A saved quote keeps the bands it has.
+
 ### Plates, dies and tooling
 
 A one-time charge (`CalcResult.oneTime`) is billed once, as its own line, and never in the unit
@@ -1301,32 +1398,112 @@ Each can be **to be confirmed** (`toConfirm`) when its cost isn't known: the cop
 place of an amount. Converting asks for the amounts (`confirmedCharges`, by the charge's key). One
 left blank is not charged, and the item's internal notes say it is still to come.
 
+Each can also say what it is (`status`, `TOOLING_STATUSES`), printed after its name:
+
+| Status | Prints | Charged |
+| --- | --- | --- |
+| Estimated | estimated | the amount |
+| On file | on file | never |
+| Customer supplies it | supplied by you | never |
+| Shared cost | your share | the amount, which is the customer's share |
+| One-time | nothing more: every one of them prints as one-time | the amount |
+
+A charge can belong to some breaks only (`quantities`), as a die does when each break has its own
+process. `oneTimeForQty` is what an order at one break pays: converting bills those and lists the
+others in the internal notes.
+
 ### Outside work and bought-in parts
 
-A coating another company puts on, or a handle bought in, is a cost in the unit price. A Custom
-quote has its own extras and a Kitted one its other costs; every other type takes a list
-(`BaseInputs.priceExtras`, More › **Extras**): `QUOTE_ENGINES` wraps each engine
-in `withPriceExtras` (`quoting/price-extras.ts`). Each is a cost per piece or per order, for a
-break of Q pieces with gross profit g:
+A coating another company puts on, or a handle bought in, is a cost in the unit price. Every type
+takes a list (`BaseInputs.priceExtras`, More › **Extras**): `QUOTE_ENGINES` wraps each engine
+in `withPriceExtras` (`quoting/price-extras.ts`). A Custom quote has its own extras and a Kitted one
+its other costs as well. Each is a cost per piece or per order, with a supplier, a currency, its
+shipping (S, per order) and a gross profit of its own when they are typed. For a break of Q pieces,
+with g the line's gross profit, or the break's:
 
-    adds to the cost   c = cost (per piece), or cost ÷ Q (per order)
+    adds to the cost   c = cost (per piece), or cost ÷ Q (per order), + S ÷ Q
     adds to the price  c ÷ (1 − g) with margin, or c at cost
 
+A US$ line is converted at the quote's buying rate (`settings.fxUSDCAD`) first.
+
 The rows show in the cost breakdown, never on the customer's copy. Converting names them in the
-item's job notes, with their costs in the internal notes. Nothing is bought for them. Left out when
+item's job notes, with their costs in the internal notes; a Custom quote's extras and a Kitted
+one's other costs are named there too ("Extras: …"). Nothing is bought for them. Left out when
 empty, so an older quote reads back as it was saved.
+
+### The customer supplies the board
+
+A box type, a partition, or a piece or layer of a laminated quote can be made from the customer's own board
+(`boardSupplied`). The board is left out of the cost and the price, no price book is asked, the copy says
+"supplied by you" and the item names no board. A partition is priced at its **labour-only price**: the full price
+less the material, so labour keeps the margin on the whole job. Its costing always shows that price
+beside the full one.
+
+### One product from two sheets
+
+A box too big for one sheet is joined from two (`twoSheets`): slotted and specialty boxes, each
+piece of a laminated box and each layer of a custom laminated sheet. The blank is half the product,
+each product takes two of them, and there are two joints to glue. Where every layer is two sheets the
+product goes through the laminator twice, once a half; where only one is, the two are laid on one
+whole sheet in a pass. On the item, the outer's count is `pieces_per_unit` and the sleeve's is
+`inner_pieces` (spec versions, 1 to 12): board to order, stock on order and the job sheet count both.
+
+### A process for each break
+
+A die cut quote can name up to three processes for its larger quantities (`dieProcesses`,
+`withDieProcesses`): each has the quantity it starts at, its die cutter, stripping, number up, die and
+(on die cut) sheet. Smaller quantities run on the quote's own cutter. Every break is the whole
+quote priced on its process, so its set-ups and number up are its own. Each die is charged only to
+an order at that process's quantities, and the item takes the route of the break ordered. Die cut,
+partitions and both laminated types have it.
+
+### Price an hour
+
+Every break shows what it earns an hour (`withHourlyRate`, `quoting/hourly.ts`):
+
+    $ an hour = (price − board and what is bought in) × Q ÷ labour hours
+
+It includes set-up hours. A **Target $ an hour** (`targetHourly`, beside the margin for all breaks)
+prices the quote by it instead of by a margin, and the margin follows:
+
+    price = board and what is bought in + target × hours ÷ Q
+
+Extras, pallets charged in the price and a price typed on a break come after it, as they do with a
+margin.
+
+### A partition's options
+
+- **Air cells** (`airCells`): narrow empty cells along the box wall, so the product doesn't touch
+  it. At the ends they add two short pieces, at the sides two long ones, and the product's cells
+  share what is left of the box. The width starts at the Partitions rates' `airCell` (0.5").
+- **Both prices** (`bothWays`): the same partition priced assembled and unassembled
+  (`CalcResult.otherPrice`), both printed on the copy. The item is made the way the quote says;
+  to sell it the other way, change **Assembly** and requote.
 
 ### Die cutting a laminated quote
 
 Both laminated types can be die cut after the laminator (`dieCut`,
-`quoting/types/lamination-die-cut.ts`): rotary, Jumbo or flatbed, one laminated piece to a stroke, on
-the Boxes rates' machine at its double-wall speed, as laminated board is at least two walls thick.
-For Q good pieces, f = pieces made ÷ Q:
+`quoting/types/lamination-die-cut.ts`): rotary, Jumbo or flatbed, on the Boxes rates' machine at its
+double-wall speed, as laminated board is at least two walls thick. The die cuts one laminated piece
+to a stroke unless a number out is typed (`numberOut`). For Q good pieces, f = pieces made ÷ Q:
 
-    set-up ÷ Q + $/hr ÷ pcs/hr × f + stripping (flatbed) × f, ÷ (1 − margin)
+    set-up ÷ Q + $/hr ÷ strokes/hr ÷ number out × f + stripping (flatbed) × f, ÷ (1 − margin)
+
+The number out sets only the strokes: each piece's blank and sheet stay as typed, and stripping is
+by the piece.
 
 The die is a one-time charge, to be confirmed if need be, and none for the customer's existing die.
 Converting adds the die-cutting step (and hand stripping) after laminating, and the die's number.
+
+### Gluing a laminated quote
+
+Both laminated types can be glued after the laminator (`gluing`, `quoting/types/lamination-gluing.ts`),
+on the Boxes rates' gluing machine. A product joined from two sheets has two joints. For Q good
+pieces, f = pieces made ÷ Q:
+
+    set-up ÷ Q + $/hr ÷ pieces/hr × difficulty (1 to 4) × joints × f, ÷ (1 − margin)
+
+Converting adds the gluing step last and gives the item a glued joint.
 
 ### Chipboard rolls
 

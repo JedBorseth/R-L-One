@@ -33,7 +33,13 @@ export interface PartitionMachine {
   readonly machineCode: string | null;
 }
 
-export type PartitionMachineKey = "sheeter" | "guillotine" | "slotter" | "rotary" | "flatbed";
+export type PartitionMachineKey =
+  | "sheeter"
+  | "guillotine"
+  | "slotter"
+  | "rotary"
+  | "flatbed"
+  | "handfed";
 
 /** A cell count (rl-erp PART TABLES A73:G88): pieces each way and manual assembly $. */
 export interface PartitionCell {
@@ -61,6 +67,8 @@ export interface PartitionRates {
    * bigger than the die each way). A quote can change it. RL One only.
    */
   readonly dieTrim: number;
+  /** Air cells: inches from the box wall to the extra piece. A quote can change it. RL One only. */
+  readonly airCell: number;
   /** Default corrugated stock sheet, inches. */
   readonly stock: { readonly w: number; readonly l: number };
   /** Chipboard roll stock widths, inches. */
@@ -143,6 +151,7 @@ export const PARTITION_MACHINE_ORDER: ReadonlyArray<PartitionMachineKey> = [
   "slotter",
   "rotary",
   "flatbed",
+  "handfed",
 ];
 
 /** Sq ft brackets of the chipboard row. */
@@ -218,10 +227,24 @@ export const defaultPartitionRates = (): PartitionRates => ({
       basis: "sheet",
       machineCode: null,
     },
+    // No rate until staff enter one: a quote on it is warned, not priced on a made-up figure.
+    handfed: {
+      label: "Handfed die cutter",
+      wages: 0,
+      machine: 0,
+      noBen: true,
+      setupHrs: 0,
+      setupRate: null,
+      pcsHr: 0,
+      perPc: null,
+      basis: "sheet",
+      machineCode: null,
+    },
   },
   wastePct: 10,
   stockSpoilagePct: 5,
   dieTrim: 0.5,
+  airCell: 0.5,
   stock: { w: 48, l: 80 },
   rollWidths: [36, 42, 48],
   maxSheetL: 80,

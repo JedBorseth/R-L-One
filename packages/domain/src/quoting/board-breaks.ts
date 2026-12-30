@@ -5,6 +5,7 @@ import {
   type BoardResolution,
   type BoardTier,
   boardBookOffers,
+  insertChargeOf,
   NONSKID_VARIANTS,
   type NonskidVariant,
   nonskidVariant,
@@ -20,7 +21,8 @@ import type { CalcColumn, OrderSheet } from "./types.ts";
  *
  * This is about the board RL buys, not the boxes it sells: "I order 1000 sheets but there is
  * a price break at 1010, I should probably just order 10 extra." The board bill is the
- * supplier's: MSF ordered × $/MSF (CAD) + the book's set-up charges. It is not the quote's
+ * supplier's: MSF ordered × $/MSF (CAD) + the book's set-up charges, and its insert charge when
+ * the quote's board asks for it. It is not the quote's
  * material cost, which adds waste and spreads set-ups over the run.
  *
  * Pure: no I/O, no clock. Prices come from the `BoardPricer`, so tiers, below-minimum, set-up
@@ -216,7 +218,7 @@ export interface BoardBreak {
   readonly perMSF: number;
   readonly perMSFCAD: number;
   readonly setupCharge: number;
-  /** The board bill at the break, CAD: MSF × $/MSF + set-up. */
+  /** The board bill at the break, CAD: MSF × $/MSF + set-up, and the insert charge when ticked. */
   readonly cost: number;
   /** This book's bill now − the bill at the break: more than 0 means ordering up costs less in total. */
   readonly saves: number;
@@ -337,7 +339,8 @@ export const boardOrderBreaks = (
     if (!lines.length) {
       const r = inBook(pricer, baseSpec, code, at);
       if (!r.ok) return null;
-      return { r, cost: at * r.perMSFCAD + num(r.setupCharge) };
+      const board = at * r.perMSFCAD;
+      return { r, cost: board + num(r.setupCharge) + insertChargeOf(r, board) };
     }
     let first: BoardResolution | null = null;
     let cost = 0;
@@ -349,7 +352,7 @@ export const boardOrderBreaks = (
       cost += num(parts[i]) * r.perMSFCAD;
       setup = Math.max(setup, num(r.setupCharge));
     }
-    return first ? { r: first, cost: cost + setup } : null;
+    return first ? { r: first, cost: cost + setup + insertChargeOf(first, cost) } : null;
   };
 
   /** Sheet counts that reach `min` MSF, never one short. */

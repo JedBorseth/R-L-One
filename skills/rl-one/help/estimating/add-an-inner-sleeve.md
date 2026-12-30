@@ -24,6 +24,8 @@ pending or unapproved.
    when they are missing.
 2. On **Lamination** ("Not laminated"), click **Add an inner sleeve** (**Change** once it has
    one) and tick **Laminated: an inner sleeve glued to the back of the body**.
+   Tick **Two sleeves in one box** when the box is joined from two sheets: the board to order and
+   the job sheet count two a box.
 3. Under **Sleeve size**, leave **Its own size, not the outer's** unticked to cut it to the
    outer, or tick it and type its **Height** and **Length** in inches. A sleeve of its own size
    keeps its scores while its length stays the same; a new length leaves it unscored.
@@ -38,7 +40,7 @@ pending or unapproved.
   then the sleeve flat with its board and steps, drawn mirrored as it lies on the outer.
 - A laminated quote converts with the sleeve already on, priced on the board the quote used.
 - When the sleeve's board is a mill grade, [Board to order](../purchasing-stock/board-to-order.md)
-  proposes it on its own **Inner sleeve** line (one sheet a box, at the sleeve's own size when it
+  proposes it on its own **Inner sleeve** line (one sheet a box, two when the box has two sleeves, at the sleeve's own size when it
   has one) beside the outer's, and
   "Order the board now" on the order raises both. A sleeve on a stock sheet is cut from stock:
   the job sheet says how many fit a sheet and the sheets to pull.

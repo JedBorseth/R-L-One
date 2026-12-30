@@ -27,7 +27,9 @@ import {
   SelectInput,
   TextInput,
 } from "../fields.tsx";
+import { withOptional } from "./flags.ts";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
+import { MachineCodeField } from "./machine-code-field.tsx";
 import { GpField } from "./pricing.tsx";
 
 /**
@@ -69,6 +71,16 @@ export function KittingForm({
           value={inputs.desc}
           placeholder="e.g. tray + 2 inserts + customer's product"
           onChange={(desc) => set({ desc })}
+        />
+        <NumberInput
+          label="Board in one kit"
+          suffix="sq ft"
+          className="w-48"
+          allowBlank
+          min={0}
+          value={inputs.boardSqft ?? null}
+          onChange={(v) => onChange(withOptional(inputs, "boardSqft", v && v > 0 ? v : undefined))}
+          hint="Only for price breaks by sq ft"
         />
       </QuoteSection>
 
@@ -290,12 +302,10 @@ export function KittingRates({ value, onChange }: RatesEditorProps) {
             aria-label="Default quantities"
           />
         </QField>
-        <TextInput
-          label="RL One machine"
-          value={R.machineCode ?? ""}
-          placeholder="none"
+        <MachineCodeField
+          value={R.machineCode}
           hint="Where a won kit's labour steps land"
-          onChange={(code) => set({ machineCode: code.trim() ? code.trim().toUpperCase() : null })}
+          onChange={(machineCode) => set({ machineCode })}
         />
       </FieldGrid>
     </QuoteSection>

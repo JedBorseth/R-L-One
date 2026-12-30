@@ -117,6 +117,7 @@ const JobRow = Schema.Struct({
   innerBlankWidth16ths: Schema.Int,
   innerBlankLength16ths: Schema.Int,
   innerCrossScores16ths: Schema.Array(Schema.Int),
+  innerPieces: Schema.Int,
   /** The job's board by grade and size, for a sleeve bought for it (else empty). */
   boardCover: Schema.Array(
     Schema.Struct({
@@ -314,7 +315,7 @@ const sleeveOf = (job: JobRow) => {
   const geometry = innerSleeveOf(job);
   const deckle = geometry?.blankWidth16ths ?? 0;
   const chop = geometry?.blankLength16ths ?? 0;
-  const neededSheets = Math.ceil(job.jobQuantity);
+  const neededSheets = Math.ceil(job.jobQuantity * job.innerPieces);
   const matching = job.boardCover.filter(
     (r) =>
       geometry !== null &&
@@ -342,7 +343,7 @@ const sleeveOf = (job: JobRow) => {
     blankLength16ths: chop,
     numberOutDeckle: 1,
     numberOutChop: 1,
-    piecesPerBox: 1,
+    piecesPerBox: job.innerPieces,
     deckle16ths: deckle,
     chop16ths: chop,
     neededSheets,
@@ -709,6 +710,7 @@ export class BoardPurchasing extends Context.Service<
                  coalesce(v.inner_blank_width_16ths, 0) AS "innerBlankWidth16ths",
                  coalesce(v.inner_blank_length_16ths, 0) AS "innerBlankLength16ths",
                  coalesce(v.inner_cross_scores_16ths, '{}') AS "innerCrossScores16ths",
+                 coalesce(v.inner_pieces, 1) AS "innerPieces",
                  (CASE WHEN im.id IS NULL THEN '[]'::json ELSE ${boardCover} END) AS "boardCover",
                  v.blank_width_16ths AS "blankWidth16ths",
                  v.blank_length_16ths AS "blankLength16ths",

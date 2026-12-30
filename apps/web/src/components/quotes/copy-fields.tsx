@@ -91,6 +91,7 @@ export function CustomerCopyFields({
               <SelectContent>
                 <SelectItem value="each">each</SelectItem>
                 <SelectItem value="per_m">per M (1,000)</SelectItem>
+                <SelectItem value="per_set">per set</SelectItem>
               </SelectContent>
             </Select>
           </QField>

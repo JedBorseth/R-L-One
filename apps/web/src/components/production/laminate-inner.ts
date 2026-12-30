@@ -21,6 +21,8 @@ export interface LaminatedInner {
   readonly sleeve: InnerSleeveGeometry | null;
   /** The sleeve has a size of its own, not the outer's. */
   readonly ownSize: boolean;
+  /** Sleeves glued in one box: 2 when it is joined from two sheets. */
+  readonly piecesPerBox: number;
   readonly board: JobSheetBoard | null;
   /** The steps that make the sleeve, before it goes to the laminator. */
   readonly operations: ReadonlyArray<JobSheetOperation>;
@@ -40,6 +42,7 @@ export const laminatedInner = (sheet: JobSheet): LaminatedInner | null =>
     ? {
         sleeve: innerSleeveOf(innerSizeOf(sheet)),
         ownSize: innerSleeveHasOwnSize(innerSizeOf(sheet)),
+        piecesPerBox: sheet.innerSleeve.piecesPerBox,
         board: sheet.innerSleeve.board,
         operations: sheet.operations.filter((op) => op.piece === "inner"),
       }

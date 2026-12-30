@@ -27,10 +27,7 @@ const handles = {
 
 describe("outside work and bought-in parts", () => {
   it("add their cost to every type's break, marked up at its gross profit or passed on at cost", () => {
-    // A custom quote has its own extras, a kitted one its other costs.
-    const types = quoteEngines().filter((e) => e.id !== "custom" && e.id !== "kitting");
-    expect(types.length).toBe(10);
-    for (const e of types) {
+    for (const e of quoteEngines()) {
       const inputs = e.defaults(ctx);
       const plain = runQuote(e.id, inputs, ctx);
       const run = runQuote(e.id, { ...inputs, priceExtras: [coating, handles] }, ctx);
@@ -154,6 +151,23 @@ describe("die cutting a laminated quote", () => {
       // The breakdown's own totals agree with the price.
       expect(now.values.sell, type).toBeCloseTo(now.pricePerPc, 8);
       expect(priceBreaks(cut.result, {})[1]!.unitCost).toBeCloseTo(now.costPerPc, 3);
+    }
+  });
+
+  it("cuts as many to a stroke as the die has out; the set-up and stripping stay", () => {
+    for (const type of ["lamination", "custom_lamination"] as const) {
+      const inputs = quoteEngine(type).defaults(ctx) as LaminationInputs;
+      const costOf = (numberOut?: number) =>
+        runQuote(
+          type,
+          {
+            ...inputs,
+            dieCut: { ...dieCut("flatbed", {}), ...(numberOut ? { numberOut } : {}) },
+          },
+          ctx,
+        ).result.columns[1]!.costPerPc;
+      // The $75/hr cutter at 400 strokes/hr, for 1,050 made: 2 out takes half the strokes.
+      expect(costOf() - costOf(2), type).toBeCloseTo((75 / 400) * 1.05 * 0.5, 8);
     }
   });
 

@@ -374,7 +374,11 @@ function InnerSleevePage({
         <ProductHeading
           s={s}
           name={timesSign(`Inner sleeve for ${sheet.description || sheet.partNo}`)}
-          detail={["Sleeve", inner.board?.fluteCode && `${inner.board.fluteCode} flute`]
+          detail={[
+            "Sleeve",
+            inner.board?.fluteCode && `${inner.board.fluteCode} flute`,
+            inner.piecesPerBox > 1 && `${inner.piecesPerBox} a box`,
+          ]
             .filter(Boolean)
             .join(" · ")}
           board={inner.board}

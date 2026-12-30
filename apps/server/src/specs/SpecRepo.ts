@@ -239,6 +239,7 @@ const designColumns = {
   innerBlankWidth16ths: "inner_blank_width_16ths",
   innerBlankLength16ths: "inner_blank_length_16ths",
   innerCrossScores16ths: "inner_cross_scores_16ths",
+  innerPieces: "inner_pieces",
   blankWidth16ths: "blank_width_16ths",
   blankLength16ths: "blank_length_16ths",
   millScores16ths: "mill_scores_16ths",

@@ -1,5 +1,12 @@
 import type { BoardSpec, QuotingSettingsValue } from "../../../Quote.ts";
-import { type BoardResolution, CUSTOM_BOARD_TEXT, STOCK_COST_TEXT } from "../../board.ts";
+import {
+  type BoardResolution,
+  CUSTOM_BOARD_TEXT,
+  CUSTOMER_BOARD_TEXT,
+  INSERT_CHARGE_TEXT,
+  insertChargeOf,
+  STOCK_COST_TEXT,
+} from "../../board.ts";
 import {
   breakGp,
   ceilInt,
@@ -14,7 +21,7 @@ import {
   sheetOrder,
   unitPriceText,
 } from "../../common.ts";
-import { oneTimeCharge } from "../../one-time.ts";
+import { oneTimeAmountText, oneTimeCharge } from "../../one-time.ts";
 import type {
   Alternative,
   CalcColumn,
@@ -28,19 +35,30 @@ import {
   type Blank,
   BOX_STYLES,
   blankInUse,
+  blanksPerBox,
   blanksUp,
   cutFromStock,
+  DIE_CUTTER_LABELS,
   type Dims,
   dimsOf,
+  fluteNotListed,
   isDw,
   missingBoxSize,
   padLayout,
+  pricesPrint,
   type ScoreLayout,
   type SheetLayout,
   scoreLayout,
+  strippedByHand,
   usesAllow,
 } from "./geometry.ts";
-import { applyStyle, type BoxesInputs, difficultyOf } from "./inputs.ts";
+import {
+  applyStyle,
+  type BoxesInputs,
+  type CuttingDie,
+  type DieCutter,
+  difficultyOf,
+} from "./inputs.ts";
 import { coloursText, customInks, printColours } from "./print.ts";
 import { type BoxesRates, type MachineCost, machineCalc } from "./rates.ts";
 import { scoreOverrideMismatch, withScoreOverride } from "./score-override.ts";
@@ -138,8 +156,12 @@ const boardPrice = (
   msf: number,
   w: number,
   l: number,
+  millScores?: ReadonlyArray<number>,
 ): BoardPrice => {
-  const sp: BoardSpec = w > 0 && l > 0 ? { ...spec, sheetW: r3(w), sheetL: r3(l) } : spec;
+  const sp: BoardSpec =
+    w > 0 && l > 0
+      ? { ...spec, sheetW: r3(w), sheetL: r3(l), ...(millScores ? { millScores } : {}) }
+      : spec;
   let res: BoardResolution | null = null;
   let reason = "";
   try {
@@ -158,6 +180,50 @@ const boardPrice = (
   return { perMSF: ok && res ? num(res.perMSFCAD) : 0, ok, manual: false, res, reason };
 };
 
+/**
+ * Whether the price a supplier gives a small run is its own: a price its list has at that size
+ * (not the lowest tier's, borrowed), or a set-up charge the order pays.
+ */
+const smallOrderPriced = (res: BoardResolution, msf: number): boolean =>
+  num(res.setupCharge) > 0 || (!res.belowMin && num(res.tier?.minMsf) <= msf + 1e-9);
+
+/** A small run's $/MSF, the MSF it is priced at, and which rule priced it. */
+interface SmallPrice extends BoardPrice {
+  readonly msf: number;
+  readonly rule: string;
+}
+
+/**
+ * The board of a run under `smallSqft` (docs/quoting.md, "Small runs"): the $/MSF typed on the
+ * quote or the board's own price as it is, else the supplier's own small-order price and set-up
+ * charge when its price book has them, else its price at `smallSqft` × `smallPriceX`.
+ */
+const smallBoardPrice = (
+  R: BoxesRates,
+  msf: number,
+  at: (msf: number) => BoardPrice,
+): SmallPrice => {
+  const own = at(msf);
+  if (own.manual) return { ...own, msf, rule: "Your $/MSF, as typed" };
+  if (own.res?.custom) return { ...own, msf, rule: "The board's own price" };
+  if (own.ok && own.res && smallOrderPriced(own.res, msf)) {
+    const setup = num(own.res.setupCharge);
+    return {
+      ...own,
+      msf,
+      rule: `${own.res.supplier || "Supplier"}'s small-order price${setup > 0 ? ` + ${money(setup)} set-up` : ""}`,
+    };
+  }
+  const least = R.smallSqft / 1000;
+  const book = at(least);
+  return {
+    ...book,
+    perMSF: book.perMSF * R.smallPriceX,
+    msf: least,
+    rule: `${fixed(least, 2)} MSF price × ${fixed(R.smallPriceX, 2)} (no small-order price listed)`,
+  };
+};
+
 // ---------------------------------------------------------------------------------------
 // Geometry for a quote
 
@@ -167,11 +233,13 @@ export interface BoxGeometry {
   readonly rates: BoxesRates;
   readonly blank: Blank;
   readonly sqftBlank: number;
+  /** Blanks one box takes: 2 when it is joined from two sheets, else 1. */
+  readonly blanks: 1 | 2;
   /** The sheet ordered for normal columns. */
   readonly orderLine: SheetLine;
   /** The ordered sheet differs from the blank or is several up. */
   readonly customSheet: boolean;
-  /** Sq ft of board bought per piece: the blank, or the ordered sheet ÷ up. */
+  /** Sq ft of board bought per box: its blanks, or as much of the ordered sheets. */
   readonly sqftBox: number;
   readonly hasActual: boolean;
   /** Small runs: the actual sheet ÷ amount per sheet (else sqftBox). */
@@ -197,6 +265,7 @@ export const boxGeometry = (
   const st = BOX_STYLES[inp.style];
   const blank = blankInUse(inp, R);
   const sqftBlank = Math.max(0, (blank.l * blank.w) / 144);
+  const blanks = blanksPerBox(inp);
   const x = inp.orderSheets[0] ?? { auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: null };
   const auto = x.auto !== false;
   const overs =
@@ -207,19 +276,19 @@ export const boxGeometry = (
     sheetW: auto ? blank.w : num(x.sheetW),
     sheetL: auto ? blank.l : num(x.sheetL),
     up: Math.max(1, Math.round(num(x.up) || 1)),
-    piecesPerUnit: 1,
+    piecesPerUnit: blanks,
     oversPct: overs,
     boardLabel,
     pieceSqft: sqftBlank,
   };
   const osqft = (orderLine.sheetW * orderLine.sheetL) / 144;
   const customSheet = !auto || orderLine.up !== 1;
-  const sqftBox = customSheet && osqft > 0 ? osqft / orderLine.up : sqftBlank;
+  const sqftBox = blanks * (customSheet && osqft > 0 ? osqft / orderLine.up : sqftBlank);
   const aW = num(inp.actualW);
   const aL = num(inp.actualL);
   const per = num(inp.perSheet);
   const hasActual = per > 0 && aW * aL > 0;
-  const actualSqft = hasActual ? (aW * aL) / 144 / per : sqftBox;
+  const actualSqft = hasActual ? ((aW * aL) / 144 / per) * blanks : sqftBox;
   const smallLine: SheetLine | null = hasActual
     ? {
         key: "small",
@@ -227,7 +296,7 @@ export const boxGeometry = (
         sheetW: aW,
         sheetL: aL,
         up: per || 1,
-        piecesPerUnit: 1,
+        piecesPerUnit: blanks,
         oversPct: overs,
         boardLabel,
       }
@@ -245,6 +314,7 @@ export const boxGeometry = (
     rates: R,
     blank,
     sqftBlank,
+    blanks,
     orderLine,
     customSheet,
     sqftBox,
@@ -271,11 +341,12 @@ export const quoteMachines = (
   settings: QuotingSettingsValue,
 ): ReadonlyArray<MachineCost> => {
   const st = BOX_STYLES[inp.style];
-  const colours = st.print ? printColours(inp.print) : 0;
+  const priced = pricesPrint(inp);
+  const colours = priced ? printColours(inp.print) : 0;
   const perColourHrs = (colours * num(R.printSetupMinPerColour)) / 60;
-  const dcPrinted = st.dieCut && inp.dcPrinted && inp.dcMachine !== "flatbed" && st.print;
+  const dcPrinted = st.dieCut && inp.dcPrinted && !strippedByHand(inp.dcMachine) && priced;
   return R.machines.map((m) => {
-    if (st.print && m.key === "jumboprint" && inp.machines.jumboprint) {
+    if (priced && m.key === "jumboprint" && inp.machines.jumboprint) {
       // Round 9: set-up per colour, ink by coverage instead of ink $/hr.
       return machineCalc({ ...m, ink: 0, setupHrs: perColourHrs }, settings);
     }
@@ -388,13 +459,13 @@ export const calcBoxes = (
   const warnings: Array<string> = [];
   const M = quoteMachines(inp, R, S);
   const blank = g.blank;
-  const pr = st.print ? inp.print : null;
+  const pr = pricesPrint(inp) ? inp.print : null;
   const colours = pr ? printColours(pr) : 0;
   const coverage = pr ? clamp(num(pr.coverage), 0, 100) : 0;
   const dc = st.dieCut;
-  const dcPrinted = dc && inp.dcPrinted && inp.dcMachine !== "flatbed" && !!pr;
-  const stripDiff =
-    dc && inp.dcMachine === "flatbed" ? clamp(Math.round(num(inp.stripDiff)), 0, 4) : 0;
+  const byHand = strippedByHand(inp.dcMachine);
+  const dcPrinted = dc && inp.dcPrinted && !byHand && !!pr;
+  const stripDiff = dc && byHand ? clamp(Math.round(num(inp.stripDiff)), 0, 4) : 0;
   const onJumbo = !!(inp.machines.jumbo || inp.machines.jumboprint);
   const extrasOn: Readonly<Record<string, boolean>> = st.extras ? inp.extras : {};
   const extraKeys = Object.keys(R.extras).filter(
@@ -413,18 +484,27 @@ export const calcBoxes = (
   } else if (!(g.sqftBlank > 0)) {
     warnings.push("Enter the length and width to work out the blank.");
   }
+  // Styles laid out by formula only stack by the board's thickness.
+  const flute = usesAllow(inp)
+    ? fluteNotListed(inp, R, "the blank")
+    : opts.pallet === false
+      ? null
+      : fluteNotListed(inp, R, "the stack height");
+  if (flute !== null) warnings.push(flute);
   const scoresOff = scoreOverrideMismatch(g.scores);
   if (scoresOff) warnings.push(scoresOff);
   const oline = g.orderLine;
   const osqft = (oline.sheetW * oline.sheetL) / 144;
   const custom = g.customSheet;
   const sqftBox = g.sqftBox;
+  const blanks = g.blanks;
+  const supplied = inp.boardSupplied === true;
   if (custom && !(osqft > 0)) {
     warnings.push("Enter the sheet size to order: costing uses the blank until you do.");
   }
-  if (custom && osqft > 0 && sqftBox + 1e-9 < g.sqftBlank) {
+  if (custom && osqft > 0 && sqftBox / blanks + 1e-9 < g.sqftBlank) {
     warnings.push(
-      `The ordered sheet ÷ number up (${fixed(sqftBox, 2)} sq ft) is smaller than the blank (${fixed(g.sqftBlank, 2)} sq ft): check the sheet size and number up.`,
+      `The ordered sheet ÷ number up (${fixed(sqftBox / blanks, 2)} sq ft) is smaller than the blank (${fixed(g.sqftBlank, 2)} sq ft): check the sheet size and number up.`,
     );
   }
   const onStock = cutFromStock(inp);
@@ -442,6 +522,12 @@ export const calcBoxes = (
   const diff = difficultyOf(inp);
   const quoteGp = clamp(num(inp.gpPct), 0, 95);
   const ticked = M.filter((m) => inp.machines[m.key]);
+  if (dc) {
+    const cutter = ticked.find((m) => m.key === inp.dcMachine);
+    if (cutter && !(cutter.hourly > 0 && num(cutter.pcsPerHr) > 0)) {
+      warnings.push(noCutterRate(inp.dcMachine));
+    }
+  }
   const light = isLight(inp.board, R);
   const print = !!inp.machines.jumboprint || dcPrinted;
   // Custom inks, $ for the run. The small-run set-up multiplier is for machine time, not ink.
@@ -470,51 +556,60 @@ export const calcBoxes = (
     !padMode &&
     !dc &&
     g.sqftBlank > 0 &&
-    actualSqft + 1e-9 < g.sqftBlank * 0.98
+    actualSqft / blanks + 1e-9 < g.sqftBlank * 0.98
   ) {
     warnings.push(
-      `The small-run sheet (${inchesText(num(inp.actualW))} × ${inchesText(num(inp.actualL))}, ${num(inp.perSheet)} per sheet = ${fixed(actualSqft, 2)} sq ft a ${one}) is smaller than the blank (${fixed(g.sqftBlank, 2)} sq ft): check the actual sheet size.`,
+      `The small-run sheet (${inchesText(num(inp.actualW))} × ${inchesText(num(inp.actualL))}, ${num(inp.perSheet)} per sheet = ${fixed(actualSqft / blanks, 2)} sq ft a ${blanks > 1 ? "blank" : one}) is smaller than the blank (${fixed(g.sqftBlank, 2)} sq ft): check the actual sheet size.`,
     );
   }
   const smallLine = g.smallLine;
   const upN = Math.max(1, num(oline.up) || 1);
   const boardWarn = new Set<string>();
+  // The scores on one blank's width: a sheet of several across is slit between them.
+  const millOn = (sheetW: number) =>
+    g.scores && g.scores.corrugator.length > 0 && blank.w > 0 && sheetW < 2 * blank.w
+      ? g.scores.corrugator
+      : undefined;
+  const [priceW, priceL] = custom && osqft > 0 ? [oline.sheetW, oline.sheetL] : [blank.w, blank.l];
 
   const cols = plan.map((c) => {
     const qty = c.qty;
     const gp = clamp(breakGp(inp.gpByCol, c.key, quoteGp), 0, 95);
-    const msf = c.small
-      ? Math.max((qty * actualSqft) / 1000, R.smallSqft / 1000)
-      : c.bracket !== null
-        ? c.bracket / 1000
-        : (qty * sqftBox) / 1000;
-    const bp =
-      c.small && g.hasActual
-        ? boardPrice(ctx, inp.board, inp.msfOverride, msf, num(inp.actualW), num(inp.actualL))
-        : custom && osqft > 0
-          ? boardPrice(ctx, inp.board, inp.msfOverride, msf, oline.sheetW, oline.sheetL)
-          : boardPrice(ctx, inp.board, inp.msfOverride, msf, blank.w, blank.l);
+    const [w, l] = c.small && g.hasActual ? [num(inp.actualW), num(inp.actualL)] : [priceW, priceL];
+    const at = (msf: number): BoardPrice =>
+      supplied
+        ? { perMSF: 0, ok: true, manual: true, res: null, reason: "" }
+        : boardPrice(ctx, inp.board, inp.msfOverride, msf, w, l, millOn(w));
+    const small = c.small ? smallBoardPrice(R, (qty * actualSqft) / 1000, at) : null;
+    const msf = small?.msf ?? (c.bracket !== null ? c.bracket / 1000 : (qty * sqftBox) / 1000);
+    const bp = small ?? at(msf);
     if (!bp.ok)
       boardWarn.add(
         `No board price (${bp.reason || "not found"}): type a $/MSF in the Board card.`,
       );
     for (const w of bp.res?.warnings ?? []) boardWarn.add(String(w));
-    const perMSF = c.small ? bp.perMSF * R.smallPriceX : bp.perMSF;
+    const perMSF = bp.perMSF;
     const sqftPc = c.small ? actualSqft : sqftBox;
     // Round 12: a custom no-trim sheet carries a one-time set-up, spread over the run.
     const customSetup =
-      st.padSheet && inp.padSheet.mode === "custom" && qty > 0 ? num(R.padCustomSetup) / qty : 0;
+      !supplied && st.padSheet && inp.padSheet.mode === "custom" && qty > 0
+        ? num(R.padCustomSetup) / qty
+        : 0;
     const boardSetup =
       (!bp.manual && bp.res && num(bp.res.setupCharge) > 0 && qty > 0
         ? num(bp.res.setupCharge) / qty
         : 0) + customSetup;
-    const material =
-      ((perMSF * sqftPc) / 1000) * (c.small ? R.wasteSmall : R.wasteNormal) + boardSetup;
+    const boardPc = ((perMSF * sqftPc) / 1000) * (c.small ? R.wasteSmall : R.wasteNormal);
+    const material = boardPc + boardSetup;
+    // The supplier's insert charge, when ticked: once an order, on the board it buys.
+    const insert = !bp.manual && bp.ok && qty > 0 ? insertChargeOf(bp.res, boardPc * qty) / qty : 0;
     const handling = c.small && qty > 0 ? (light ? R.smallRun.light : R.smallRun.heavy) / qty : 0;
     const values: Record<string, number | string | null> = {};
     let machines = 0;
     for (const m of ticked) {
-      const v = (m.perPc * (m.key === "gluing" ? diff : 1)) / (m.basis === "sheet" ? upN : 1);
+      // A box of two sheets runs two blanks, and glues a joint on each.
+      const v =
+        (m.perPc * (m.key === "gluing" ? diff : 1) * blanks) / (m.basis === "sheet" ? upN : 1);
       values[`m_${m.key}`] = v;
       machines += v;
     }
@@ -542,7 +637,7 @@ export const calcBoxes = (
     const customInkPc = qty > 0 ? customInkRun / qty : 0;
     if (customInkRun > 0) values.customInk = customInkPc;
     const production = machines + setup + customInkPc;
-    const cost = material + handling + production;
+    const cost = material + insert + handling + production;
     const printAdd = print ? (material * num(R.printMaterialPct)) / 100 : 0;
     const band = st.padSheet && !dc && inp.band ? num(R.bandPerPc) : 0;
     const price = qty > 0 ? cost / (1 - gp / 100) + printAdd + band : 0;
@@ -560,20 +655,22 @@ export const calcBoxes = (
       if (m.hourly > 0 && num(m.pcsPerHr) > 0) {
         hrs +=
           num(m.setupHrs) +
-          (qty * (m.key === "gluing" ? diff : 1)) /
+          (qty * blanks * (m.key === "gluing" ? diff : 1)) /
             (m.basis === "sheet" ? upN : 1) /
             num(m.pcsPerHr);
       }
     }
     const line = c.small && smallLine ? smallLine : oline;
     const os = sheetOrder(line, qty);
-    const tier = bp.manual
-      ? "your $/MSF"
-      : bp.res?.custom
-        ? bp.res.stockPartNo
-          ? STOCK_COST_TEXT
-          : CUSTOM_BOARD_TEXT
-        : [bp.res?.supplier, bp.res?.tier?.label].filter((x) => x).join(" ");
+    const tier = supplied
+      ? CUSTOMER_BOARD_TEXT
+      : bp.manual
+        ? "your $/MSF"
+        : bp.res?.custom
+          ? bp.res.stockPartNo
+            ? STOCK_COST_TEXT
+            : CUSTOM_BOARD_TEXT
+          : [bp.res?.supplier, bp.res?.tier?.label].filter((x) => x).join(" ");
     Object.assign(values, {
       sqft: c.bracket ?? qty * sqftPc,
       qty,
@@ -581,7 +678,9 @@ export const calcBoxes = (
       os_small: c.small && smallLine ? os.sheets : null,
       perMSF,
       tier,
+      boardRule: supplied ? null : (small?.rule ?? null),
       material,
+      ...(insert > 0 ? { insertCharge: insert } : {}),
       handling,
       setup,
       production,
@@ -623,6 +722,7 @@ export const calcBoxes = (
 
   // Bottom table rows, in rl-erp's order.
   const anySmall = cols.some((c) => c.small);
+  const ruled = cols.some((c) => c.col.values.boardRule);
   const rows: Array<CalcRow> = [
     { key: "sqft", label: "Total sq ft", fmt: "int", section: "Quantity" },
     { key: "qty", label: `${unitWord[0]?.toUpperCase()}${unitWord.slice(1)} required`, fmt: "int" },
@@ -641,12 +741,15 @@ export const calcBoxes = (
   }
   rows.push(
     { key: "perMSF", label: "Material $/MSF", fmt: "money", section: "Material" },
+    ...(ruled ? [{ key: "boardRule", label: "Small-run board price", fmt: "text" as const }] : []),
     {
       key: "material",
       label: custom ? `Material / ${one} (sheet ÷ ${oline.up} up)` : `Material / ${one}`,
       fmt: "money4",
     },
   );
+  if (cols.some((c) => c.col.values.insertCharge))
+    rows.push({ key: "insertCharge", label: INSERT_CHARGE_TEXT, fmt: "money4" });
   if (anySmall) rows.push({ key: "handling", label: "Small-run handling", fmt: "money4" });
   let first = true;
   const printLabel = coloursText(colours, pr?.inks);
@@ -753,11 +856,14 @@ export const calcBoxes = (
   summary.push(
     {
       label: "Blank (W × L)",
-      value: sqftBox > 0 ? `${inchesText(blank.w)} × ${inchesText(blank.l)} in` : "—",
+      value:
+        sqftBox > 0
+          ? `${inchesText(blank.w)} × ${inchesText(blank.l)} in${blanks > 1 ? ` · ${blanks} sheets a ${one}` : ""}`
+          : "—",
     },
     {
       label: `Sq ft / ${one}`,
-      value: `${fixed(sqftBox, 3)}${custom ? ` (ordered sheet ÷ ${oline.up})` : ""}${
+      value: `${fixed(sqftBox, 3)}${custom ? ` (ordered sheet ÷ ${oline.up}${blanks > 1 ? ` × ${blanks}` : ""})` : ""}${
         anySmall && g.hasActual ? ` · small run ${fixed(actualSqft, 2)}` : ""
       }`,
     },
@@ -765,17 +871,17 @@ export const calcBoxes = (
       label: "Sheet to order",
       value: orderLineText(oline, firstCol ? (firstCol.col.orderSheets[0]?.sheets ?? null) : null),
     },
-    { label: "Board", value: boardLabel || "—" },
+    {
+      label: "Board",
+      value: `${boardLabel || "—"}${supplied ? ` (${CUSTOMER_BOARD_TEXT})` : ""}`,
+    },
   );
-  if (firstCol) {
+  if (firstCol && !supplied) {
     const per = num(firstCol.col.values.perMSF);
     const tier = String(firstCol.col.values.tier ?? "");
     summary.push({
       label: "$/MSF",
-      value:
-        per > 0
-          ? `${money(firstCol.small ? per / R.smallPriceX : per)}${tier ? ` · ${tier}` : ""}`
-          : "no price",
+      value: per > 0 ? `${money(per)}${tier ? ` · ${tier}` : ""}` : "no price",
     });
   }
   if (showPallet && g.sqftBlank > 0) {
@@ -804,34 +910,14 @@ export const calcBoxes = (
     { key: "plates", label: "Printing plates", kind: "plates" },
     pr && print ? num(pr.plateCost) : 0,
     pr && print ? pr.toConfirm : false,
+    pr && print ? pr.status : undefined,
   );
-  for (const p of plates) {
-    summary.push({
-      label: "Printing plates",
-      value: `${p.toConfirm ? "to be confirmed" : `${money(p.amount)} one-time`}, billed separately`,
-    });
-  }
+  for (const p of plates) summary.push({ label: "Printing plates", value: oneTimeAmountText(p) });
   oneTime.push(...plates);
   if (dc) {
-    const dieId = inp.die.existingId;
-    const dieCost = dieId ? 0 : num(inp.die.cost);
-    summary.push({
-      label: "Cutting die",
-      value: dieId
-        ? `existing die ${dieId}: no charge`
-        : inp.die.toConfirm
-          ? "to be confirmed, billed separately"
-          : dieCost > 0
-            ? `${money(dieCost)} one-time, billed separately`
-            : "enter the die cost",
-    });
-    oneTime.push(
-      ...oneTimeCharge(
-        { key: "die", label: "Cutting die", kind: "die" },
-        dieCost,
-        dieId ? false : inp.die.toConfirm,
-      ),
-    );
+    const charges = dieCharges(inp.die);
+    summary.push({ label: "Cutting die", value: dieText(inp.die) });
+    oneTime.push(...charges);
   }
 
   const columns = cols.map((c) => c.col);
@@ -852,6 +938,28 @@ export const calcBoxes = (
       ...(showPallet ? { pallet } : {}),
     },
   };
+};
+
+/** The one-time charge of a die: none for one they already have by its number. */
+export const dieCharges = (die: CuttingDie): ReadonlyArray<OneTimeCharge> =>
+  die.existingId
+    ? []
+    : oneTimeCharge(
+        { key: "die", label: "Cutting die", kind: "die" },
+        die.cost,
+        die.toConfirm,
+        die.status,
+      );
+
+/** What to say of a die cutter whose rate row is empty. */
+export const noCutterRate = (cutter: DieCutter, table = "Boxes"): string =>
+  `${DIE_CUTTER_LABELS[cutter]} die cutting has no rate, so the price leaves it out: enter its wage and speed on Quoting rates, under ${table}.`;
+
+/** What the die comes to, for staff. */
+export const dieText = (die: CuttingDie): string => {
+  if (die.existingId) return `existing die ${die.existingId}: no charge`;
+  const [charge] = dieCharges(die);
+  return charge ? oneTimeAmountText(charge) : "enter the die cost";
 };
 
 /**

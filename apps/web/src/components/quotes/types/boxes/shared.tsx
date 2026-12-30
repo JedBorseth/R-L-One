@@ -12,6 +12,7 @@ import {
   inchesText,
   intText,
   isHexBoard,
+  pricesPrint,
   type QuotingContext,
   round16,
   scoreOverrideMismatch,
@@ -35,12 +36,14 @@ import {
   QuoteSection,
   Segmented,
   SelectInput,
+  SideTick,
   span,
   TextInput,
 } from "../../fields.tsx";
 import type { HexOffer } from "../../hex-board.tsx";
 import { StockSheetDialog, StockSheetsCard } from "../../stock-sheets-card.tsx";
 import { BoardAndPrice } from "../board-and-price.tsx";
+import { withFlag } from "../flags.ts";
 import type { QuoteFormProps } from "../form-types.ts";
 import { GpField } from "../pricing.tsx";
 import { PalletCard } from "./pallet-card.tsx";
@@ -315,6 +318,7 @@ export const SCORES_HELP =
 /** Board picker and the manual $/MSF. The price in use is beside the prices. */
 export function BoardSection({
   inputs,
+  onChange,
   set,
   ctx,
   result,
@@ -344,6 +348,28 @@ export function BoardSection({
           the price book's. Single or double wall boxes follow the board's wall.
           {hex && " Hex is priced at what the stock sheet you choose cost."}
         </p>
+      }
+      side={
+        <>
+          <SideTick
+            label="Customer supplies the board"
+            title="Customer supplies the board: it is not in the price, and the item names none"
+            checked={inputs.boardSupplied === true}
+            onChange={(on) => onChange(withFlag(inputs, "boardSupplied", on))}
+          >
+            Customer's board
+          </SideTick>
+          {(inputs.style === "slotted" || inputs.style === "specialty") && (
+            <SideTick
+              label="Joined from two sheets"
+              title="For a box too big for one sheet: two equal blanks, with two joints to glue"
+              checked={inputs.twoSheets === true}
+              onChange={(on) => onChange(withFlag(inputs, "twoSheets", on))}
+            >
+              Two sheets
+            </SideTick>
+          )}
+        </>
       }
     >
       <BoardAndPrice
@@ -388,10 +414,18 @@ export function PrintSection({
   readonly ctx: QuotingContext;
 }) {
   const st = BOX_STYLES[inputs.style];
-  if (!st.print || st.dieCut) return null;
+  // A specialty quote saved before its printing could be priced keeps its price until someone
+  // asks for it here.
+  const unpriced = inputs.style === "specialty" && !pricesPrint(inputs);
+  if (st.dieCut || !(pricesPrint(inputs) || unpriced)) return null;
   return (
     <QuoteSection title="Printing" help={<PrintHelp ctx={ctx} />}>
-      {inputs.machines.jumboprint ? (
+      {unpriced && (
+        <CheckChip checked={false} onChange={() => set({ pricedPrint: true })}>
+          Price the colours, ink and plates
+        </CheckChip>
+      )}
+      {unpriced ? null : inputs.machines.jumboprint ? (
         <PrintFields inputs={inputs} set={set} ctx={ctx} />
       ) : (
         <p className="text-muted-foreground py-1 text-[13px]">

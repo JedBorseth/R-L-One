@@ -11,6 +11,7 @@ import {
   num,
   numOr,
 } from "../common.ts";
+import { refreshFigures, setupFiguresPart } from "../copied-rates.ts";
 import type {
   BaseInputs,
   CalcColumn,
@@ -275,6 +276,11 @@ const sheeterCalc = (I: SheeterInputs, ctx: QuotingContext): CalcResult => {
         div(sheets, numOr(R.sheeterRunPerHr, 1000)) +
         (lam ? div(c.qty, numOr(I.lamPcsHr, R.lamPcsHr)) : 0)
       : 0;
+    const unpriced = !(num(I.costPerTon) > 0)
+      ? "no cost per ton for the roll stock"
+      : !(num(I.weightPerMSF) > 0)
+        ? "no weight per MSF for the roll stock"
+        : null;
     columns.push({
       key: c.key,
       label: c.label,
@@ -310,6 +316,7 @@ const sheeterCalc = (I: SheeterInputs, ctx: QuotingContext): CalcResult => {
         tons: lbs / 2000,
       },
       orderSheets: [],
+      ...(unpriced === null || !(c.qty > 0) ? {} : { unpriced }),
     });
   }
   const rows: Array<CalcRow> = [
@@ -377,9 +384,76 @@ const sheeterCalc = (I: SheeterInputs, ctx: QuotingContext): CalcResult => {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** The reference stock a quote's material names, if Setup lists it. */
+const chipOf = (material: string, R: SheeterRates): SheeterChip | undefined => {
+  const name = material.trim().toLowerCase();
+  return R.chips.find((c) => c.label.trim().toLowerCase() === name);
+};
+
+/** What Setup says today for the figures a sheeter quote copies. */
+const sheeterSetup = (material: string, R: SheeterRates) => {
+  const chip = chipOf(material, R);
+  return {
+    costPerTon: chip && num(chip.ton),
+    weightPerMSF: chip && num(chip.weight),
+    convert: num(chip?.convert ?? R.convert),
+    transport: R.transport,
+    lamGlue: R.lamGlue,
+    lamPcsHr: R.lamPcsHr,
+    lamHourly: R.lamHourly,
+  };
+};
+type SheeterCopied = keyof ReturnType<typeof sheeterSetup>;
+
+/** The quote on a reference stock from Setup: its price, weight and convert charge. */
+export const sheeterWithStock = (
+  I: SheeterInputs,
+  chip: SheeterChip,
+  R: SheeterRates,
+): SheeterInputs => {
+  const stock = {
+    costPerTon: num(chip.ton),
+    weightPerMSF: num(chip.weight),
+    convert: num(chip.convert ?? R.convert),
+  };
+  // A convert charge typed for the job stays, unless the stock has its own.
+  const typed = I.setupFigures?.convert !== undefined && I.convert !== I.setupFigures.convert;
+  return {
+    ...I,
+    material: chip.label,
+    ...stock,
+    ...(typed && chip.convert === undefined ? { convert: I.convert } : {}),
+    setupFigures: { ...I.setupFigures, ...stock },
+  };
+};
+
+/** The roll price, charges and laminating at today's Setup figures (`copied-rates.ts`). */
+const sheeterAtTodaysRates = (I: SheeterInputs, ctx: QuotingContext): SheeterInputs => {
+  const today = sheeterSetup(I.material, sheeterRates(ctx));
+  const figure = (key: SheeterCopied, perJob = false) => ({
+    onQuote: I[key],
+    today: today[key],
+    perJob,
+  });
+  const { values, setupFigures } = refreshFigures(
+    {
+      costPerTon: figure("costPerTon"),
+      weightPerMSF: figure("weightPerMSF"),
+      convert: figure("convert"),
+      transport: figure("transport"),
+      lamGlue: figure("lamGlue"),
+      lamPcsHr: figure("lamPcsHr", true),
+      lamHourly: figure("lamHourly"),
+    },
+    I.setupFigures,
+  );
+  return { ...I, ...values, setupFigures };
+};
+
 const sheeterDefaults = (ctx: QuotingContext): SheeterInputs => {
   const R = sheeterRates(ctx);
   const chip = R.chips.find((c) => c.label === "40pt chip");
+  const { costPerTon: ton, weightPerMSF: weight, ...charges } = sheeterSetup("40pt chip", R);
   return {
     columns: { mode: "qty", values: [...R.columns] },
     material: "40pt chip",
@@ -387,7 +461,7 @@ const sheeterDefaults = (ctx: QuotingContext): SheeterInputs => {
     weightPerMSF: chip ? num(chip.weight) : 110,
     sheetW: 40,
     sheetL: 48,
-    convert: R.convert,
+    convert: charges.convert,
     transport: R.transport,
     addTransport: false,
     markupPct: R.markupPct,
@@ -395,6 +469,12 @@ const sheeterDefaults = (ctx: QuotingContext): SheeterInputs => {
     lamGlue: R.lamGlue,
     lamPcsHr: R.lamPcsHr,
     lamHourly: R.lamHourly,
+    setupFigures: {
+      ...charges,
+      ...(ton === undefined || weight === undefined
+        ? {}
+        : { costPerTon: ton, weightPerMSF: weight }),
+    },
     rolls: clone(SHEETER_DEFAULT_ROLLS),
   };
 };
@@ -423,6 +503,7 @@ const sheeterNormalize = (raw: unknown, ctx: QuotingContext): SheeterInputs => {
     lamGlue: n("lamGlue"),
     lamPcsHr: n("lamPcsHr"),
     lamHourly: n("lamHourly"),
+    ...setupFiguresPart(raw),
     rolls,
   };
 };
@@ -558,6 +639,7 @@ export const sheeterEngine: QuoteEngine<SheeterInputs> = {
   unit: "sheets",
   defaults: sheeterDefaults,
   normalize: sheeterNormalize,
+  atTodaysRates: sheeterAtTodaysRates,
   calc: sheeterCalc,
   describe: (inputs) => sheeterDescribe(inputs),
   toSpec: sheeterToSpec,

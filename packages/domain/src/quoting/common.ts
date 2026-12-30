@@ -1,7 +1,14 @@
 import { inchesText } from "../Inches.ts";
 import type { Benefits, PriceBook, QuotingSettingsValue } from "../Quote.ts";
 import { makeBoardPricer } from "./board.ts";
-import type { CalcColumn, CalcResult, ColumnsInput, OrderSheet, QuotingContext } from "./types.ts";
+import type {
+  CalcColumn,
+  CalcResult,
+  ColumnsInput,
+  OrderSheet,
+  OtherPrice,
+  QuotingContext,
+} from "./types.ts";
 
 export { inchesText };
 
@@ -44,6 +51,18 @@ const unitPriceFormat = new Intl.NumberFormat("en-CA", {
   minimumFractionDigits: 3,
   maximumFractionDigits: 3,
 });
+/**
+ * A break's second price (`CalcResult.otherPrice`) from its own, which may have been typed; null
+ * when the quote gives none for the quantity.
+ */
+export const otherUnitPrice = (
+  other: OtherPrice,
+  quantity: number,
+  unitPrice: number,
+): number | null => {
+  const add = other.addByQty[String(quantity)];
+  return add === undefined ? null : roundUnitPrice(unitPrice + add);
+};
 /** A price or cost each as a quote shows it, always to 3 decimals: "$1.379", "$13.120". */
 export const unitPriceText = (v: number) =>
   `${v < 0 ? "-" : ""}$${unitPriceFormat.format(Math.abs(v))}`;
@@ -107,6 +126,7 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
   // its own code default, not RL's).
   oversPct: 0,
   nearBreakPct: 15,
+  msfBands: [5, 10, 25, 50, 100],
   defaultValidDays: 30,
   terms:
     "Prices are in Canadian dollars, FOB our plant, plus applicable taxes. Quantities may vary ±10%. Valid for the period shown.",
@@ -310,7 +330,6 @@ export const withQuoteRates = (ctx: QuotingContext, rates: QuoteRates | null): Q
 // Columns
 
 export const DEFAULT_QTY_COLUMNS: ReadonlyArray<number> = [500, 1000, 2500, 5000];
-export const DEFAULT_SQFT_COLUMNS: ReadonlyArray<number> = [5000, 20000, 50000, 75000, 100000];
 
 /** Reads stored `columns`, falling back to `fallback` for anything missing. */
 export const normalizeColumns = (raw: unknown, fallback: ColumnsInput): ColumnsInput => {
@@ -509,7 +528,7 @@ export const unpricedBoardMessage = (
   }
   if (hit.length === 0) return null;
   const why = [...new Set(hit.map((h) => h.why))].join("; ");
-  return `The board has no price at ${hit.map((h) => intText(h.qty)).join(", ")} (${why}): the cost leaves the board out. Type a $/MSF for the board, or pick one a price book sells.`;
+  return `The material has no price at ${hit.map((h) => intText(h.qty)).join(", ")} (${why}): the cost leaves it out. Type its price, or pick a board a price book sells.`;
 };
 
 /**
@@ -569,9 +588,26 @@ export const applyMinimumPerBreak = (result: CalcResult, minimum: number): CalcR
     };
   });
   if (hit.length === 0) return result;
+  const { otherPrice } = result;
   return {
     ...result,
     columns,
+    // Either way it ships, a break is billed the minimum at least.
+    ...(otherPrice
+      ? {
+          otherPrice: {
+            ...otherPrice,
+            addByQty: Object.fromEntries(
+              result.columns.map((was, i) => {
+                const other = was.pricePerPc + (otherPrice.addByQty[String(was.qty)] ?? 0);
+                const least = was.qty > 0 ? minimum / was.qty : 0;
+                const now = columns[i]?.pricePerPc ?? was.pricePerPc;
+                return [String(was.qty), Math.max(other, least) - now];
+              }),
+            ),
+          },
+        }
+      : {}),
     rows: [
       ...result.rows,
       {

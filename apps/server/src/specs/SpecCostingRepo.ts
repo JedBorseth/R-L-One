@@ -16,6 +16,7 @@ import {
   ValidationFailed,
 } from "@rl-one/domain";
 import {
+  atTodaysRates,
   type BaseInputs,
   costingSetsBlank,
   type QuotingContext,
@@ -213,7 +214,10 @@ export class SpecCostingRepo extends Context.Service<
             specNo: spec.specNo,
             versionNo: spec.versionNo,
             quoteType: saved.quoteType,
-            inputs: saved.inputs,
+            // Costed at today's rates, those it copied from Setup too.
+            inputs: registry[saved.quoteType].atTodaysRates
+              ? atTodaysRates(registry[saved.quoteType], saved.inputs, yield* context)
+              : saved.inputs,
             saved: true,
             costedAt: saved.costedAt,
             costedBy: saved.costedBy,

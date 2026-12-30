@@ -28,6 +28,7 @@ import {
   FieldGrid,
   NumberInput,
   QField,
+  QuantityListInput,
   QuoteHint,
   QuoteSection,
   refusedBox,
@@ -328,6 +329,19 @@ export function QuotingSettingsCard({
               prefix="$"
               min={0}
             />
+            <QField
+              label="Price breaks by MSF"
+              hint="The bands a quote priced by sq ft starts with. Its quantities round up to reach each one."
+            >
+              <QuantityListInput
+                aria-label="Price breaks by MSF"
+                value={draft.msfBands}
+                onChange={(msfBands) => {
+                  const bands = [...new Set(msfBands)].sort((a, b) => a - b).slice(0, 10);
+                  if (bands.length > 0) set("msfBands", bands);
+                }}
+              />
+            </QField>
           </FieldGrid>
           <div className="space-y-2">
             <SettingSwitch

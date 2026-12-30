@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import {
   acquireQuotingSettingsLock,
   newCustomer,
@@ -189,4 +190,52 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
   await expect(
     page.getByRole("row", { name: /^Pallets \(780 per pallet\)/ }).getByRole("cell"),
   ).toHaveText(["2"]);
+});
+
+test("records what a partition is printed in", async ({ page, request }) => {
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    title: "ZZ printed partition",
+  });
+  await openQuote(page, quote);
+  const print = page.getByRole("region", { name: "Ink colours" });
+  await print.getByRole("combobox", { name: "Printed" }).selectOption({ label: "2 colours" });
+  await print.getByRole("textbox", { name: "Colour 1" }).fill("Black");
+  await print.getByRole("textbox", { name: "Colour 2" }).fill("ZZ red");
+  await page.getByRole("button", { name: /^Save\b/ }).click();
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+  await page.reload();
+  await expect(print.getByRole("textbox", { name: "Colour 2" })).toHaveValue("ZZ red");
+});
+
+test("prices a partition both ways, with air cells and a die on file", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    title: "ZZ air cells",
+  });
+  await openQuote(page, quote);
+  await page.getByRole("checkbox", { name: "Air cells at the ends" }).check();
+  await expect(page.getByRole("textbox", { name: "Air cell width" }).first()).toBeVisible();
+  await page.getByRole("checkbox", { name: /^Also price it / }).check();
+  await page
+    .getByRole("combobox", { name: /die status$/i })
+    .first()
+    .selectOption("On file");
+  await page.getByRole("button", { name: /^Save\b/ }).click();
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+
+  await page.goto(`/quotes/${quote.quoteNo}/print`);
+  const { text } = await downloadPdf(page);
+  expect(text).toMatch(/air cells .* at the ends/);
+  expect(text).toContain("Assembled");
+  expect(text).toContain("Shipped unassembled");
+  expect(text).toContain("(on file)");
+  expect(text).toContain("No charge");
 });

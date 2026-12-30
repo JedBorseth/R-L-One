@@ -80,13 +80,15 @@ export const PriceTier = Schema.Struct({
 export type PriceTier = typeof PriceTier.Type;
 
 /**
- * What the supplier can run in a grade (OrderlineBOX `PCKm011`): the smallest sheet across
- * the corrugator (deckle) and along it (chop), in inches, the most scores it puts on a sheet,
+ * What the supplier can run in a grade (OrderlineBOX `PCKm011`): the smallest and largest sheet
+ * across the corrugator (deckle) and along it (chop), in inches, the most scores it puts on a sheet,
  * and the least gap between two scores, in inches. Each is optional; absent means no limit.
  */
 export const PriceGradeLimits = Schema.Struct({
   minDeckle: Schema.optionalKey(NonNegative),
   minChop: Schema.optionalKey(NonNegative),
+  maxDeckle: Schema.optionalKey(NonNegative),
+  maxChop: Schema.optionalKey(NonNegative),
   maxScores: Schema.optionalKey(NonNegativeInt),
   minScoreGap: Schema.optionalKey(NonNegative),
 });
@@ -220,7 +222,7 @@ export const PriceBookBody = Schema.Struct({
   linerInGrades: Schema.optionalKey(Schema.Boolean),
   /** Whether the supplier's list states the flutes each grade comes in. */
   flutesStated: Schema.optionalKey(Schema.Boolean),
-  /** Extra scores included free per sheet, as the supplier lists it. */
+  /** Extra scores included free per sheet, as the supplier lists it; more are warned about. */
   extraScore: Schema.optionalKey(Schema.Number),
   /** Supplier's insert charge: `pct` % with a `min` per order (book currency). */
   insertCharge: Schema.optionalKey(Schema.Struct({ min: Schema.Number, pct: Schema.Number })),
@@ -367,6 +369,11 @@ export const BoardSpec = Schema.Struct({
   /** Ordered sheet size in inches, for size adders. */
   sheetW: Schema.optionalKey(Schema.Number),
   sheetL: Schema.optionalKey(Schema.Number),
+  /**
+   * The corrugator scores the ordered sheet takes, inches: each part across it, in order. Sent
+   * by the engine with the sheet size, for the supplier's score limits.
+   */
+  millScores: Schema.optionalKey(Schema.Array(Schema.Number)),
   /** 'auto' = cheapest book that can make it, in CAD; otherwise a book code. */
   supplier: Schema.String,
   /** A board the books don't list, with its typed price: the books and `supplier` are not read. */
@@ -376,6 +383,11 @@ export const BoardSpec = Schema.Struct({
    * never reads it; converting the quote gives it to the item when its grade has another.
    */
   combination: Schema.optionalKey(BoardCombination),
+  /**
+   * Adds the price book's insert charge (`PriceBookBody.insertCharge`) to the order. Off unless
+   * ticked: the suppliers' lists don't say when they charge it (docs/departures.md).
+   */
+  insertCharge: Schema.optionalKey(Schema.Literal(true)),
 });
 export type BoardSpec = typeof BoardSpec.Type;
 
@@ -469,6 +481,17 @@ export const QuotingSettingsValue = Schema.Struct({
   oversPct: NonNegative,
   /** Offer the next quantity when it is within this % of a cheaper board tier. */
   nearBreakPct: NonNegative,
+  /**
+   * MSF of board: the breaks a quote starts at when it is priced by MSF, beside its small-run
+   * column.
+   */
+  msfBands: Schema.Array(Positive).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(10),
+    Schema.makeFilter((list) =>
+      new Set(list).size < list.length ? "two bands are the same" : undefined,
+    ),
+  ),
   defaultValidDays: PositiveInt,
   /**
    * Terms printed on the customer's quote, as typed: each line prints as its own line and a
@@ -781,8 +804,8 @@ export class QuoteBreak extends Schema.Class<QuoteBreak>("QuoteBreak")({
   deliveredUnitPrice: Schema.NullOr(Schema.Number),
 }) {}
 
-/** How the customer's copy prints a price: each, or per thousand (per M). */
-export const QuotePriceUnit = Schema.Literals(["each", "per_m"]);
+/** How the customer's copy prints a price: each, per thousand (per M), or per set (a set is one piece quoted). */
+export const QuotePriceUnit = Schema.Literals(["each", "per_m", "per_set"]);
 export type QuotePriceUnit = typeof QuotePriceUnit.Type;
 
 /** The joins a quote offers; the field takes any text, and a quote keeps the one it has. */

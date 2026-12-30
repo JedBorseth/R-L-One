@@ -183,7 +183,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       internal_notes inner_blank_width_16ths inner_blank_length_16ths inner_cross_scores_16ths
       die_cut_type die_width_16ths die_length_16ths order_across order_along
       order_trim_width_16ths order_trim_length_16ths pieces_per_unit pieces2_per_unit
-      sheet2_deckle_16ths sheet2_chop_16ths partition_pieces
+      sheet2_deckle_16ths sheet2_chop_16ths partition_pieces inner_pieces
     `),
     price: fields("pallet_price"),
     contact: fields("contact_id"),

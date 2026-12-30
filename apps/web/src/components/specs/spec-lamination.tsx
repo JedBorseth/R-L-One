@@ -72,6 +72,7 @@ export function SpecLamination({ spec }: { readonly spec: SpecDetail }) {
                   <span className="tabular">
                     {sizeInches([sleeve.blankWidth16ths, sleeve.blankLength16ths])}
                   </span>
+                  {spec.innerPieces > 1 && <> · {spec.innerPieces} a box</>}
                   <div className="text-muted-foreground mt-0.5 text-xs tabular">
                     {ownSize
                       ? sleeve.crossScores16ths.length > 0
@@ -162,6 +163,7 @@ function LaminationForm({
   const [own, setOwn] = useState(innerSleeveHasOwnSize(spec));
   const [height, setHeight] = useState(sixteenthsText(spec.innerBlankWidth16ths));
   const [length, setLength] = useState(sixteenthsText(spec.innerBlankLength16ths));
+  const [two, setTwo] = useState(spec.innerPieces > 1);
   const [board, setBoard] = useState(
     boardValue(spec.innerSupplierMaterialId, spec.innerStockBoardPartId),
   );
@@ -172,8 +174,10 @@ function LaminationForm({
   const [error, setError] = useState<string | null>(null);
   // The item as it was when this opened: the server refuses to save over a newer one.
   const [opened] = useState(spec);
-  const [picks] = useState({ own, board, inner });
-  useDirtyDialog(!on || own !== picks.own || board !== picks.board || inner !== picks.inner);
+  const [picks] = useState({ own, board, inner, two });
+  useDirtyDialog(
+    !on || own !== picks.own || board !== picks.board || inner !== picks.inner || two !== picks.two,
+  );
   useSavingDialog(saving);
 
   const save = async () => {
@@ -200,6 +204,8 @@ function LaminationForm({
         innerBlankWidth16ths: ownHeight,
         innerBlankLength16ths: ownLength,
         innerCrossScores16ths: keepScores ? spec.innerCrossScores16ths : [],
+        // A count set some other way than here stays while the tick does.
+        innerPieces: on && two ? Math.max(2, spec.innerPieces) : 1,
       },
       reactivityKeys: keys,
     });
@@ -263,6 +269,12 @@ function LaminationForm({
       </div>
       {on && (
         <>
+          <div className="flex items-start gap-2.5">
+            <Checkbox id="inner-two" checked={two} onCheckedChange={(c) => setTwo(c === true)} />
+            <Label htmlFor="inner-two" className="font-normal">
+              Two sleeves in one box: it is joined from two sheets
+            </Label>
+          </div>
           <fieldset className="grid gap-2">
             <legend className="mb-1 text-sm font-medium">Sleeve size</legend>
             <div className="flex items-start gap-2.5">

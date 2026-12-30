@@ -1,4 +1,14 @@
-import { type CalcResult, inchesText, intText, type OrderSheet } from "@rl-one/domain/quoting";
+import {
+  type CalcResult,
+  inchesText,
+  intText,
+  isFreeTooling,
+  type OrderSheet,
+  oneTimePrintedLabel,
+  otherUnitPrice,
+  perPalletOfResult,
+  unitPriceText,
+} from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
 import { addDays, formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { PalletChargeText } from "./pallet-price";
@@ -67,9 +77,11 @@ export function QuoteFacts({
   const sheets = first?.orderSheets ?? [];
   const board = showPrices && showCosts ? line(result, /MSF$/) : null;
   const pallet = result.pallet;
+  const typedPerPallet = pallet ? null : perPalletOfResult(result);
   // One-time charges are prices: staff without `prices.view` don't see them.
   const once = showPrices ? result.oneTime : [];
   const freight = first?.values.freightPc;
+  const other = result.otherPrice;
   return (
     <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2.5 gap-y-1 text-[13px] leading-5 compact:gap-y-0.5">
       {blankFacts(result).map(([label, value]) => (
@@ -102,6 +114,11 @@ export function QuoteFacts({
             : ""}
         </Fact>
       )}
+      {typedPerPallet !== null && (
+        <Fact label="Pallet" action="Edit pieces per pallet" onAction={onEditShipping}>
+          {intText(typedPerPallet)} per pallet
+        </Fact>
+      )}
       {showPrices && palletPrice !== null && (
         <Fact label="Pallet charge">
           {palletSize.trim() !== "" && palletPrice > 0 && (
@@ -110,14 +127,33 @@ export function QuoteFacts({
           <PalletChargeText result={result} price={palletPrice} />
         </Fact>
       )}
+      {showPrices && other && (
+        <Fact label={other.label}>
+          {result.columns.flatMap((c) => {
+            const price = otherUnitPrice(other, c.qty, c.pricePerPc);
+            return price === null || !(c.qty > 0)
+              ? []
+              : [
+                  <span key={c.key} className="block">
+                    {intText(c.qty)}: {unitPriceText(price)} each
+                  </span>,
+                ];
+          })}
+        </Fact>
+      )}
       {once.length > 0 && (
         <Fact label="Billed once">
           {once.map((c) => (
             <span key={c.key} className="block">
-              {c.label} {c.toConfirm ? "to be confirmed" : formatMoney(c.amount)}
+              {oneTimePrintedLabel(c)}{" "}
+              {isFreeTooling(c.status)
+                ? "no charge"
+                : c.toConfirm
+                  ? "to be confirmed"
+                  : formatMoney(c.amount)}
             </span>
           ))}
-          {once.filter((c) => !c.toConfirm).length > 1 && (
+          {once.filter((c) => !c.toConfirm && !isFreeTooling(c.status)).length > 1 && (
             <span className="block font-medium">
               Total {formatMoney(once.reduce((a, c) => a + c.amount, 0))}
             </span>

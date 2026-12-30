@@ -1,6 +1,5 @@
-import type { BoardSpec, QuoteTypeId } from "@rl-one/domain";
+import type { BoardSpec } from "@rl-one/domain";
 import {
-  type BaseInputs,
   type BoardBreak,
   type BoardLadderBook,
   type BoardOrder,
@@ -12,20 +11,23 @@ import {
   boardOrderBreaks,
   boardSpecForOrder,
   boardUpgradeTable,
+  bookInsertCharge,
   type CalcColumn,
   type CalcResult,
   columnBoardOrder,
   DEFAULT_BOARD_GRADE,
   intText,
-  isHexBoard,
   normalizeBoardSpec,
+  type QuoteBoard,
   type QuotingContext,
   withoutCustomBoard,
 } from "@rl-one/domain/quoting";
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { Panel } from "@/components/app/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -40,63 +42,37 @@ import { PriceBookLink } from "../price-book-link";
 
 /**
  * Board prices by supplier (docs/quoting.md; the owner's request, December 2026): every
- * supplier's whole price list for the quote's board, with the tier each quantity lands in, and
+ * supplier's whole price list for a board of the quote, with the tier each quantity lands in, and
  * per quantity the supplier price breaks a few more sheets would reach, and what every liner,
  * upgrade and extra adds at each supplier. The maths is `boardLadder`, `boardOrderBreaks` and
  * `boardUpgradeTable` in @rl-one/domain/quoting; this only lays it out.
  *
- * For the quote types that price one corrugated board from the price books: the box types and
- * corrugated partitions. Supplier prices are costs: the editor shows it only to staff with
+ * One panel for each corrugated board the quote prices from the books (`quoteBoards`). Supplier prices are costs: the editor shows it only to staff with
  * `prices.view` and `costs.view`.
  */
 
-/** Box types and partitions keep one `board: BoardSpec` priced through `ctx.board`. */
-const ONE_BOARD_TYPES: ReadonlySet<QuoteTypeId> = new Set([
-  "slotted",
-  "pad",
-  "tray",
-  "wrap",
-  "specialty",
-  "diecut",
-  "partition",
-]);
-
-/** The board a quote prices from the books, or null when it has none (chipboard, hex, other types). */
-export const quoteBoard = (quoteType: QuoteTypeId, inputs: BaseInputs): BoardSpec | null => {
-  if (!ONE_BOARD_TYPES.has(quoteType)) return null;
-  const i = inputs as BaseInputs & { readonly board?: BoardSpec; readonly material?: string };
-  if (!i.board || isHexBoard(i.board)) return null;
-  if (quoteType === "partition" && i.material !== "board") return null;
-  return i.board;
-};
-
 export function BoardPrices({
-  quoteType,
-  inputs,
+  quoteBoard,
   result,
   ctx,
   unit,
   readOnly,
   onBoardChange,
 }: {
-  readonly quoteType: QuoteTypeId;
-  /** The quote's inputs as the engine read them. */
-  readonly inputs: BaseInputs;
+  readonly quoteBoard: QuoteBoard;
   readonly result: CalcResult;
   readonly ctx: QuotingContext;
   /** "boxes", "partitions", ... */
   readonly unit: string;
   readonly readOnly: boolean;
-  /** The board with its supplier set to a price book's code ("Use"). */
+  /** The board with another supplier ("Use"), an upgrade added, or the insert charge ticked. */
   readonly onBoardChange: (next: BoardSpec) => void;
 }) {
-  const raw = quoteBoard(quoteType, inputs);
-  const shortFirst = quoteType === "partition";
+  const { board: raw, columnOf, ownPrice, shortSideFirst: shortFirst } = quoteBoard;
   const data = useMemo(() => {
-    if (!raw) return null;
     const n = normalizeBoardSpec(raw);
     const spec: BoardSpec = n.grade ? n : { ...n, grade: DEFAULT_BOARD_GRADE[n.wall] };
-    const cols = result.columns.filter((c) => c.qty > 0);
+    const cols = result.columns.filter((c) => c.qty > 0).map(columnOf);
     const orders = cols.map(columnBoardOrder);
     const ladder = boardLadder(
       ctx.board,
@@ -115,21 +91,21 @@ export function BoardPrices({
     );
     const upgrades = boardUpgradeTable(ctx.board, spec, orders[0]?.msf ?? 0);
     return { spec, cols, orders, ladder, breaks, upgrades };
-  }, [raw, result, ctx, shortFirst]);
+  }, [raw, columnOf, result, ctx, shortFirst]);
 
-  if (!data || !ctx.board.books.some((b) => b.active)) return null;
+  if (!ctx.board.books.some((b) => b.active)) return null;
   const { spec, cols, orders, ladder, breaks, upgrades } = data;
   const canMake = ladder.books.filter((b) => b.ok);
   const cannot = ladder.books.filter((b) => !b.ok);
   const custom = spec.custom;
-  const typedPrice =
-    !custom && Number((inputs as { readonly msfOverride?: unknown }).msfOverride) > 0;
+  const typedPrice = !custom && ownPrice;
+  const title = quoteBoard.label === null ? "Board prices" : `Board prices: ${quoteBoard.label}`;
   const pct = Number(ctx.settings.nearBreakPct) || 15;
 
   return (
-    <section aria-label="Board prices" className="min-w-0">
+    <section aria-label={title} className="min-w-0">
       <Panel
-        title="Board prices"
+        title={title}
         description="Every supplier's price list for this board, in CAD. For buying the board; never on the quote."
         contentClassName="space-y-5"
       >
@@ -144,6 +120,15 @@ export function BoardPrices({
           <p className="text-muted-foreground text-sm">
             This quote is priced at your own $/MSF; the supplier prices are for comparison.
           </p>
+        )}
+        {!custom && !typedPrice && (
+          <InsertCharge
+            board={raw}
+            suppliers={canMake.map((b) => b.bookCode)}
+            ctx={ctx}
+            readOnly={readOnly}
+            onChange={onBoardChange}
+          />
         )}
         {canMake.length === 0 ? (
           <p className="text-sm">
@@ -187,9 +172,7 @@ export function BoardPrices({
                 cheapest={ladder.cheapest}
                 inUse={spec.supplier === b.bookCode}
                 readOnly={readOnly}
-                onUse={() =>
-                  onBoardChange({ ...withoutCustomBoard(raw ?? spec), supplier: b.bookCode })
-                }
+                onUse={() => onBoardChange({ ...withoutCustomBoard(raw), supplier: b.bookCode })}
               />
             ))}
           </section>
@@ -219,6 +202,67 @@ export function BoardPrices({
         )}
       </Panel>
     </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// The insert charge
+
+/**
+ * Adds the supplier's insert charge to the board. Off until ticked: the price lists don't say
+ * when it applies (docs/departures.md). Shown when a supplier that can make the board has one.
+ */
+function InsertCharge({
+  board,
+  suppliers,
+  ctx,
+  readOnly,
+  onChange,
+}: {
+  readonly board: BoardSpec;
+  /** The codes of the price books that can make the board. */
+  readonly suppliers: ReadonlyArray<string>;
+  readonly ctx: QuotingContext;
+  readonly readOnly: boolean;
+  readonly onChange: (next: BoardSpec) => void;
+}) {
+  const id = useId();
+  const on = board.insertCharge === true;
+  const charges = suppliers.flatMap((code) => {
+    const book = ctx.board.books.find((b) => b.code === code);
+    const charge = book ? bookInsertCharge(book) : null;
+    return book && charge ? [{ book, charge }] : [];
+  });
+  if (!on && charges.length === 0) return null;
+  return (
+    <div className="flex items-start gap-2">
+      <Checkbox
+        id={id}
+        className="mt-0.5"
+        checked={on}
+        disabled={readOnly}
+        aria-describedby={`${id}-help`}
+        onCheckedChange={(checked) => {
+          const { insertCharge: _, ...rest } = board;
+          onChange(checked === true ? { ...rest, insertCharge: true } : rest);
+        }}
+      />
+      <div className="min-w-0 space-y-0.5">
+        <Label htmlFor={id} className="text-sm font-normal">
+          Add the supplier's insert charge
+        </Label>
+        <p id={`${id}-help`} className="text-muted-foreground text-xs tabular-nums">
+          {charges.length > 0
+            ? `Once an order, on this board's cost. ${charges
+                .map(
+                  ({ book, charge }) =>
+                    `${book.name}: ${formatNumber(charge.pct)}%, at least ${boardMoney(charge.min, book.currency)}`,
+                )
+                .join("; ")}.`
+            : "No supplier that makes this board lists one, so nothing is added."}
+        </p>
+      </div>
+    </div>
   );
 }
 

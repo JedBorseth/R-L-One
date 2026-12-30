@@ -95,7 +95,8 @@ const skipReasonOf = (c: Candidate): string | null => {
  * Recosting many specs at once (OrderlineBOX PCKs008 Spec Rate Change, PCKm007's Recost and
  * WIPm002's recost spec process cost): each costed spec in scope is costed again on the quote
  * engine with its saved inputs, from today's price books, quoting rates and FX, as `costSpec`
- * costs one, and every break's old and new cost and price is recorded with the reason.
+ * costs one (rates the inputs copied from Setup at today's too), and every break's old and new
+ * cost and price is recorded with the reason.
  */
 export class SpecRecostRepo extends Context.Service<
   SpecRecostRepo,
@@ -189,6 +190,10 @@ export class SpecRecostRepo extends Context.Service<
           ORDER BY s.customer_code, s.item_no
         `);
 
+      /** The saved inputs with the rates they copied from Setup at today's. */
+      const todaysInputs = (c: Candidate, ctx: QuotingContext) =>
+        engines.atTodaysRates(c.quoteType as QuoteTypeId, c.inputs, ctx);
+
       const breaksOf = (c: Candidate, ctx: QuotingContext): SpecRecostItem => {
         const base = {
           specNo: c.specNo,
@@ -204,7 +209,11 @@ export class SpecRecostRepo extends Context.Service<
         if (skip !== null) return skipped(skip);
         let costed: ReturnType<typeof runSpecCosting>;
         try {
-          costed = runSpecCosting(engines.engine(c.quoteType as QuoteTypeId), c.inputs, ctx);
+          costed = runSpecCosting(
+            engines.engine(c.quoteType as QuoteTypeId),
+            todaysInputs(c, ctx),
+            ctx,
+          );
         } catch (error) {
           return skipped(`The engine could not cost it: ${String(error)}`);
         }
@@ -366,13 +375,13 @@ export class SpecRecostRepo extends Context.Service<
               for (const row of rows) {
                 const item = breaksOf(row, ctx);
                 if (!item.recostable || row.quoteType === null) continue;
-                // As costing one spec: the same inputs, written back with the new costs.
+                // As costing one spec: the inputs it was previewed at, saved with the new costs.
                 const costed = yield* costing
                   .cost({
                     specNo: row.specNo,
                     versionNo: row.versionNo,
                     quoteType: row.quoteType as QuoteTypeId,
-                    inputs: row.inputs,
+                    inputs: todaysInputs(row, ctx),
                   })
                   .pipe(
                     Effect.as(true),

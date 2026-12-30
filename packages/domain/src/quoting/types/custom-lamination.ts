@@ -1,4 +1,5 @@
 import type { BoardSpec } from "../../Quote.ts";
+import { CUSTOMER_BOARD_TEXT, INSERT_CHARGE_TEXT } from "../board.ts";
 import {
   breakGp,
   clone,
@@ -11,7 +12,8 @@ import {
   num,
   numOr,
 } from "../common.ts";
-import { oneTimeCharge } from "../one-time.ts";
+import { setupFiguresPart } from "../copied-rates.ts";
+import { oneTimeAmountText, oneTimeCharge } from "../one-time.ts";
 import type {
   CalcColumn,
   CalcResult,
@@ -37,8 +39,11 @@ import {
   LAMINATION_DEFAULT_RATES,
   type LaminationLam,
   type LaminationRateTable,
+  laminationAtTodaysRates,
   laminationLamOf,
+  laminationPieceFlags,
   laminationRates,
+  laminatorRuns,
   newLaminationBoard,
   normalizeLaminationBoard,
   normalizeLaminationLam,
@@ -79,6 +84,10 @@ export interface CustomLaminationLayer {
   readonly print: BoxesInputs["print"];
   /** The stock sheet it is cut from; null (the usual) = the blank is ordered. */
   readonly stockSheet: PieceStockSheet | null;
+  /** The layer is laid up from two sheets, being too big for one; left out for one. */
+  readonly twoSheets?: true;
+  /** The customer supplies this layer's board: no material in the price. */
+  readonly boardSupplied?: true;
 }
 
 export interface CustomLaminationInputs extends LaminationDieCutInputs {
@@ -131,6 +140,7 @@ const defaults = (ctx: QuotingContext): CustomLaminationInputs => {
     blankL: 48,
     layers: [newCustomLaminationLayer(), newCustomLaminationLayer(), newCustomLaminationLayer()],
     lam: laminationLamOf(R),
+    setupFigures: { ...laminationLamOf(R) },
     marginPct: R.marginPct,
   };
 };
@@ -149,6 +159,7 @@ const normalizeLayer = (raw: unknown, i: number): CustomLaminationLayer => {
     machine: i > 0 && machine === "jumboprint" ? "jumbo" : machine,
     print: normalizePrint(o.print, d.print),
     stockSheet: readPieceStockSheet(o.stockSheet),
+    ...laminationPieceFlags(o),
   };
 };
 
@@ -166,6 +177,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomLaminationInputs =>
     lam: normalizeLaminationLam(raw.lam, d.lam),
     marginPct: numOr(raw.marginPct, d.marginPct),
     ...gpByColIfAny(raw),
+    ...setupFiguresPart(raw),
   };
 };
 
@@ -200,6 +212,7 @@ const priceLayers = (
         print: l.print,
         msfOverride: l.msfOverride,
         stockSheet: l.stockSheet,
+        ...laminationPieceFlags(l),
       },
       made,
       ctx,
@@ -225,6 +238,7 @@ const calc = (I: CustomLaminationInputs, ctx: QuotingContext): CalcResult => {
   if (!(blankSqft > 0)) warnings.push("Enter the blank width and length to price the layers.");
   const joins = joinsOf(I);
   const crewRate = num(L.crew) * num(L.ratePerPerson);
+  const runs = joins * laminatorRuns(I.layers);
 
   const columns: Array<CalcColumn> = qtys.map((q, ci) => {
     const made = runQ(q);
@@ -236,19 +250,21 @@ const calc = (I: CustomLaminationInputs, ctx: QuotingContext): CalcResult => {
     let layerHrs = 0;
     layerCols.forEach((c, i) => {
       const v = num(c?.costPerPc) * f;
-      layerValues[`layer${i}`] = v;
+      const insert = num(c?.values.insertCharge) * f;
+      layerValues[`layer${i}`] = v - insert;
+      if (insert > 0) layerValues[`layer${i}Insert`] = insert;
       layersCost += v;
       printAdd += num(c?.values.printAdd) * f;
       layerHrs += num(c?.labourHrs);
     });
     const lamSetup = q > 0 ? (joins * (num(L.setupMin) / 60) * crewRate) / q : 0;
-    const lamRun = joins * div(crewRate, num(L.speed)) * f;
+    const lamRun = runs * div(crewRate, num(L.speed)) * f;
     const glue = joins * (blankSqft / 1000) * num(L.adhesivePerMSF) * f;
     const cost = layersCost + lamSetup + lamRun + glue;
     const m = Math.min(0.95, Math.max(0, num(breakGp(I.gpByCol, `q${q}`, num(I.marginPct))) / 100));
     const price = q > 0 ? cost / (1 - m) + printAdd : 0;
     const labourHrs =
-      (q > 0 ? joins * (num(L.setupMin) / 60 + div(made, num(L.speed))) : 0) * num(L.crew) +
+      (q > 0 ? (joins * num(L.setupMin)) / 60 + runs * div(made, num(L.speed)) : 0) * num(L.crew) +
       layerHrs;
     const unpriced = layerCols.findIndex((c) => c?.unpriced !== undefined);
     return {
@@ -276,7 +292,13 @@ const calc = (I: CustomLaminationInputs, ctx: QuotingContext): CalcResult => {
         orderTotal: price * q,
         labourHrs,
         // Hints for the form (no rows): each layer's board MSF at this column.
-        ...Object.fromEntries(layerCols.map((c, i) => [`layer${i}Msf`, c?.msf ?? null])),
+        ...Object.fromEntries(
+          layerCols.flatMap((c, i) => [
+            [`layer${i}Msf`, c?.msf ?? null],
+            [`layer${i}Rule`, c?.values.boardRule ?? null],
+            [`layer${i}Board`, num(c?.values.material) * f],
+          ]),
+        ),
       },
       orderSheets: layerCols.flatMap((c, i) =>
         (c?.orderSheets ?? []).map((s) =>
@@ -297,13 +319,33 @@ const calc = (I: CustomLaminationInputs, ctx: QuotingContext): CalcResult => {
 
   const rows: Array<CalcRow> = [
     { key: "made", label: "Pieces made (incl. spoilage)", fmt: "int", section: "Quantity" },
-    ...I.layers.map(
-      (l, i): CalcRow => ({
-        key: `layer${i}`,
-        label: `${customLaminationLayerLabel(i)}${l.machine === "none" ? " — board" : ` — board and ${CUSTOM_LAMINATION_MACHINES[l.machine]}`}`,
-        fmt: "money4",
-        ...(i === 0 ? { section: "Layers" } : {}),
-      }),
+    ...I.layers.flatMap(
+      (l, i): ReadonlyArray<CalcRow> => [
+        {
+          key: `layer${i}`,
+          label: `${customLaminationLayerLabel(i)}${l.machine === "none" ? " — board" : ` — board and ${CUSTOM_LAMINATION_MACHINES[l.machine]}`}`,
+          fmt: "money4",
+          ...(i === 0 ? { section: "Layers" } : {}),
+        },
+        ...(columns.some((c) => c.values[`layer${i}Rule`])
+          ? [
+              {
+                key: `layer${i}Rule`,
+                label: `${customLaminationLayerLabel(i)} — small-run board price`,
+                fmt: "text" as const,
+              },
+            ]
+          : []),
+        ...(columns.some((c) => c.values[`layer${i}Insert`])
+          ? [
+              {
+                key: `layer${i}Insert`,
+                label: `${customLaminationLayerLabel(i)} — ${INSERT_CHARGE_TEXT.toLowerCase()}`,
+                fmt: "money4" as const,
+              },
+            ]
+          : []),
+      ],
     ),
     { key: "lamSetup", label: "Laminator set-up", fmt: "money4", section: "Laminating" },
     { key: "lamRun", label: "Laminating", fmt: "money4" },
@@ -332,7 +374,7 @@ const calc = (I: CustomLaminationInputs, ctx: QuotingContext): CalcResult => {
     const per = p.result.summary.find((x) => x.label === "$/MSF")?.value ?? "";
     summary.push({
       label: customLaminationLayerLabel(i),
-      value: `${ctx.board.label(l.board) || "—"}${l.machine === "none" ? "" : ` · ${CUSTOM_LAMINATION_MACHINES[l.machine]}`}${per ? ` · ${per}` : ""}`,
+      value: `${ctx.board.label(l.board) || "—"}${l.boardSupplied ? ` (${CUSTOMER_BOARD_TEXT})` : ""}${l.twoSheets ? " · 2 sheets a piece" : ""}${l.machine === "none" ? "" : ` · ${CUSTOM_LAMINATION_MACHINES[l.machine]}`}${per ? ` · ${per}` : ""}`,
     });
   });
   summary.push({
@@ -345,14 +387,10 @@ const calc = (I: CustomLaminationInputs, ctx: QuotingContext): CalcResult => {
       { key: "plates", label: "Printing plates", kind: "plates" },
       plateCharges.reduce((a, x) => a + x.amount, 0),
       plateCharges.some((x) => x.toConfirm),
+      plateCharges[0]?.status,
     ),
   ];
-  for (const p of oneTime) {
-    summary.push({
-      label: "Printing plates",
-      value: `${p.toConfirm ? "to be confirmed" : `${money(p.amount)} one-time`}, billed separately`,
-    });
-  }
+  for (const p of oneTime) summary.push({ label: "Printing plates", value: oneTimeAmountText(p) });
   return {
     columns,
     rows,
@@ -383,7 +421,7 @@ const describe = (I: CustomLaminationInputs, ctx: QuotingContext): QuoteDescript
       `Laminated sheet · ${blankText(I)} in · ${n} layers`,
       ...labels.map(
         (b, i) =>
-          `${customLaminationLayerLabel(i)}: ${b}${i === 0 && printed && first ? `, printed ${coloursText(colours, first.print.inks)}` : ""}`,
+          `${customLaminationLayerLabel(i)}: ${b}${I.layers[i]?.boardSupplied ? ", supplied by you" : ""}${I.layers[i]?.twoSheets ? ", in two sheets" : ""}${i === 0 && printed && first ? `, printed ${coloursText(colours, first.print.inks)}` : ""}`,
       ),
       "Laminated together",
     ],
@@ -423,7 +461,8 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
       ),
     );
     sheets.push(...layerSheets);
-    const boardLabel = ctx.board.label(layer.board);
+    const boardLabel = `${ctx.board.label(layer.board)}${layer.boardSupplied ? ` (${CUSTOMER_BOARD_TEXT})` : ""}`;
+    const blank = p.geometry.blank;
     const sheet = layerSheets[0];
     const layerNotes = [
       `${label}: ${boardLabel || "—"}${layer.machine === "none" ? "" : ` · ${CUSTOM_LAMINATION_MACHINES[layer.machine]}`}`,
@@ -438,9 +477,9 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
       key: `layer${i}`,
       label,
       description: `${label} for ${d.title}`,
-      perUnit: 1,
-      blankWidthIn: W,
-      blankLengthIn: L,
+      perUnit: p.geometry.blanks,
+      blankWidthIn: blank.w,
+      blankLengthIn: blank.l,
       numberUp: p.geometry.orderLine.up,
       ...(s.stockSheet && s.orderedSheet
         ? {
@@ -448,13 +487,23 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
             orderedSheet: s.orderedSheet,
             ...(s.layout ? { layout: s.layout } : {}),
           }
-        : W > 0 && L > 0
-          ? { orderedSheet: { widthIn: W, lengthIn: L, custom: true } }
+        : blank.w > 0 && blank.l > 0
+          ? { orderedSheet: { widthIn: blank.w, lengthIn: blank.l, custom: true } }
           : {}),
       dieCut: false,
-      board: layer.board,
+      // Only the outside face is printed.
+      ...(i === 0 && printedOf(I)
+        ? {
+            print: {
+              colours: printColours(layer.print),
+              ...(layer.print.inks ? { inks: layer.print.inks } : {}),
+            },
+          }
+        : {}),
+      board: layer.boardSupplied ? null : layer.board,
       boardLabel: boardLabel || null,
-      route: steps,
+      // A piece an hour, as the layer's own item counts them.
+      route: steps.map((r) => ({ ...r, runPerHour: r.runPerHour * p.geometry.blanks })),
       jobNotes: [`${label} of ${I.layers.length}: ${d.title}`, ...layerNotes],
     });
   });
@@ -463,7 +512,7 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
     machineKey: "laminator",
     label: `Laminate layer ${j + 2} to layer ${j + 1} (${num(I.lam.crew)} people, glue at lamination)`,
     setupMinutes: num(I.lam.setupMin),
-    runPerHour: num(I.lam.speed),
+    runPerHour: num(I.lam.speed) / laminatorRuns(I.layers),
     basis: "pieces" as const,
     operators: Math.max(1, num(I.lam.crew)),
     machineCode: R.machineCode,
@@ -488,7 +537,7 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
     printed,
     colours: printed && first ? printColours(first.print) : 0,
     ...(printed && first?.print.inks ? { inks: first.print.inks } : {}),
-    board: first?.board ?? null,
+    board: first && !first.boardSupplied ? first.board : null,
     boardLabel: first ? ctx.board.label(first.board) : null,
     route,
     sheets,
@@ -512,6 +561,7 @@ export const customLaminationEngine: QuoteEngine<CustomLaminationInputs> = {
   unit: "pieces",
   defaults,
   normalize,
+  atTodaysRates: laminationAtTodaysRates,
   calc,
   describe,
   toSpec,

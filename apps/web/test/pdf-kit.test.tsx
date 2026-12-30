@@ -83,6 +83,53 @@ describe("the quote's page rule", () => {
     expect(file?.pageCount).toBe(file?.fits.reduce((n, f) => n + f.fills.length, 0));
   });
 
+  it("prints both prices of a quote that has two, and what each die is", () => {
+    const input = fixture("d-several-quotes");
+    const base = input.items[1]!;
+    const page = quotePdfPages({
+      ...input,
+      showUsd: false,
+      items: [
+        {
+          ...base,
+          quote: { ...base.quote, copy: { ...base.quote.copy, priceUnit: "per_set" } },
+          otherPrice: {
+            label: "Shipped unassembled",
+            ownLabel: "Assembled",
+            addByQty: { "1000": -0.4, "3000": -0.3 },
+          },
+          oneTime: [
+            { key: "a", label: "Die A", amount: 250, kind: "die", status: "shared" },
+            { key: "b", label: "Die B", amount: 0, kind: "die", status: "customer" },
+            // Only a quantity that is not on the copy is cut with it.
+            { key: "c", label: "Die C", amount: 90, kind: "die", quantities: [500] },
+          ],
+        },
+      ],
+    } as typeof input)[0]!;
+    expect(
+      page.items[0]!.rows.flatMap((r) =>
+        r.kind === "break"
+          ? [`${r.quantity} ${r.price} ${r.unit} ${r.total}`]
+          : r.kind === "span"
+            ? [r.text]
+            : r.kind === "oneTime"
+              ? [`${r.label}: ${r.price ?? r.says}`]
+              : [],
+      ),
+    ).toEqual([
+      "Assembled",
+      "1,000 $3.412 per set $3,412.00",
+      "3,000 $2.874 per set $8,622.00",
+      "Shipped unassembled",
+      "1,000 $3.012 per set $3,012.00",
+      "3,000 $2.574 per set $7,722.00",
+      expect.stringMatching(/pallet/i),
+      "Die A (your share): $250.00",
+      "Die B (supplied by you): No charge",
+    ]);
+  });
+
   it("names who prepared each quote beside the rep, and a rep's own quote once", () => {
     const input = fixture("d-several-quotes");
     const preparedBy = (repCode: string | null) =>

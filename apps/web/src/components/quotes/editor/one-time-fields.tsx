@@ -9,7 +9,7 @@ import { PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NumberInput, QuoteForm, QuoteSection } from "../fields";
-import { ToConfirm, withToConfirm } from "../to-confirm";
+import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm";
 
 /** The quote types with a field of their own for the die, or for the plates. */
 const OWN_DIE: ReadonlySet<QuoteTypeId> = new Set(["diecut", "partition"]);
@@ -58,7 +58,8 @@ export function OneTimeFields({
           <p>
             Each is a line of its own on the quote and on the first invoice, never in the unit
             price. Tick “To be confirmed” when the cost isn't known yet: the quote says so, and
-            converting asks for the amount.
+            converting asks for the amount. The status prints beside it: tooling on file or the
+            customer's own is listed at no charge.
           </p>
         }
       >
@@ -83,14 +84,14 @@ export function OneTimeFields({
                     prefix="$"
                     min={0}
                     className="w-28"
-                    disabled={c.toConfirm === true}
+                    disabled={hasNoAmount(c)}
                     value={c.amount}
                     onChange={(v) => change(i, { ...c, amount: v ?? 0 })}
                   />
-                  <ToConfirm
+                  <ToolingStateFields
                     what={what}
-                    checked={c.toConfirm === true}
-                    onChange={(on) => change(i, withToConfirm(c, on))}
+                    value={c}
+                    onChange={(state) => change(i, withToolingState(c, state))}
                   />
                   <Button
                     type="button"

@@ -33,6 +33,7 @@ export function QuoteSection({
   hint,
   help,
   actions,
+  side,
   children,
   className,
 }: {
@@ -41,6 +42,8 @@ export function QuoteSection({
   /** How the section works, a click away in a quote form; a card shows it under its fields. */
   readonly help?: ReactNode | undefined;
   readonly actions?: ReactNode | undefined;
+  /** Ticks under a row's name, beside its fields, so they add no height (`SideTick`). */
+  readonly side?: ReactNode | undefined;
   readonly children: ReactNode;
   readonly className?: string | undefined;
 }) {
@@ -56,7 +59,12 @@ export function QuoteSection({
           className,
         )}
       >
-        <header className="flex items-start gap-1 @xl/quote-form:pt-[1.1rem]">
+        <header
+          className={cn(
+            "flex items-start gap-1 @xl/quote-form:pt-[1.1rem]",
+            side !== undefined && "flex-wrap content-start",
+          )}
+        >
           <h3 id={titleId} className="text-[13px] leading-5 font-semibold">
             {title}
           </h3>
@@ -67,6 +75,11 @@ export function QuoteSection({
             </HelpTip>
           )}
           {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
+          {side && (
+            <div className="flex basis-full flex-wrap gap-x-3 gap-y-1 @xl/quote-form:flex-col">
+              {side}
+            </div>
+          )}
         </header>
         <div className="min-w-0 space-y-2 compact:space-y-1">{children}</div>
       </section>
@@ -84,10 +97,46 @@ export function QuoteSection({
         {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
         {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
       </header>
+      {side && <div className="flex flex-wrap gap-x-3 gap-y-1">{side}</div>}
       {children}
       {/* A div, not QuoteHint's <p>: help is often paragraphs, and a <p> can't hold another. */}
       {help && <div className="text-muted-foreground text-xs leading-relaxed">{help}</div>}
     </section>
+  );
+}
+
+/** A small tick under a section's name (`QuoteSection.side`): a short word, its full name said. */
+export function SideTick({
+  label,
+  title,
+  checked,
+  onChange,
+  children,
+}: {
+  /** The full name, for a screen reader: "Customer supplies the board". */
+  readonly label: string;
+  readonly title: string;
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <label
+      title={title}
+      className={cn(
+        "inline-flex cursor-pointer items-start gap-1.5 text-xs leading-4 select-none",
+        checked ? "font-medium" : "text-muted-foreground",
+      )}
+    >
+      <input
+        type="checkbox"
+        aria-label={label}
+        className="accent-foreground mt-px size-3.5 shrink-0"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      {children}
+    </label>
   );
 }
 
@@ -412,6 +461,7 @@ export function Segmented<T extends string>({
 /** A native select (fast, phone-friendly) styled like the inputs. */
 export function SelectInput<T extends string>({
   label,
+  "aria-label": ariaLabel,
   value,
   options,
   onChange,
@@ -419,7 +469,9 @@ export function SelectInput<T extends string>({
   disabled,
   className,
 }: {
-  readonly label: ReactNode;
+  readonly label?: ReactNode;
+  /** The name for a screen reader where no label is shown, as in a table. */
+  readonly "aria-label"?: string | undefined;
   readonly value: T;
   readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>;
   readonly onChange: (value: T) => void;
@@ -432,6 +484,7 @@ export function SelectInput<T extends string>({
     <QField label={label} hint={hint} htmlFor={id} className={className}>
       <select
         id={id}
+        aria-label={ariaLabel}
         disabled={disabled}
         value={value}
         onChange={(e) => onChange(e.target.value as T)}

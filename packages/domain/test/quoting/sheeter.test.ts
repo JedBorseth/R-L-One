@@ -46,6 +46,14 @@ const inputs = (patch: Partial<SheeterInputs> = {}): SheeterInputs =>
   sheeterEngine.normalize({ ...base, ...patch }, ctx);
 
 describe("sheeter engine", () => {
+  it("has no price without the roll's cost and weight, so it can't be sent", () => {
+    const unpriced = (patch: Partial<SheeterInputs>) =>
+      sheeterEngine.calc(inputs(patch), ctx).columns.map((c) => c.unpriced !== undefined);
+    expect(new Set(unpriced({ costPerTon: 0 }))).toEqual(new Set([true]));
+    expect(new Set(unpriced({ weightPerMSF: 0 }))).toEqual(new Set([true]));
+    expect(new Set(unpriced({ costPerTon: 1000, weightPerMSF: 110 }))).toEqual(new Set([false]));
+  });
+
   it("prices a sheet from the ton price by hand", () => {
     // 40 × 48 = 13.333 sq ft → 75 sheets/MSF, 110 ÷ 75 = 1.4667 lb, 2,000 ÷ 1.4667 = 1,363.6 sheets/ton.
     // $1,000 ÷ 1,363.6 × 1.05 = $0.77, + $0.05 convert = $0.82, × 1.40 markup = $1.148.

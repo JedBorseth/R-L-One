@@ -2,8 +2,6 @@ import {
   type CalcColumn,
   type CalcResult,
   type ColumnsInput,
-  DEFAULT_QTY_COLUMNS,
-  DEFAULT_SQFT_COLUMNS,
   intText,
   unitPriceText,
 } from "@rl-one/domain/quoting";
@@ -28,8 +26,6 @@ import { type BreakPlace, type BreakRow, breakRows, type OwnChoices } from "./br
 
 /** The quantities or brackets of the mode not in use, to go back to. */
 export type RememberedColumns = Partial<Record<ColumnsInput["mode"], ReadonlyArray<number>>>;
-
-const modeDefaults = { qty: DEFAULT_QTY_COLUMNS, sqft: DEFAULT_SQFT_COLUMNS } as const;
 
 /** Runs under this many sq ft use the small-run rules (rl-erp's `smallSqft`). */
 const SMALL_RUN_SQFT = 5000;
@@ -62,6 +58,7 @@ export function PricePanel({
   showCosts,
   showMargins,
   remembered,
+  startAt,
   onColumnsChange,
   onValueChange,
   onRemove,
@@ -91,6 +88,8 @@ export function PricePanel({
   readonly showMargins: boolean;
   /** Where the other mode's quantities are kept while this one is in use. */
   readonly remembered: MutableRefObject<RememberedColumns>;
+  /** What a mode starts at when it was not used yet (`startingColumns`). */
+  readonly startAt: (mode: ColumnsInput["mode"]) => ReadonlyArray<number>;
   /** The mode, the small-run column or a new quantity. */
   readonly onColumnsChange: (next: ColumnsInput) => void;
   readonly onValueChange: (place: BreakPlace, value: number, own: OwnChoices) => void;
@@ -117,7 +116,7 @@ export function PricePanel({
     onColumnsChange({
       ...columns,
       mode,
-      values: [...(remembered.current[mode] ?? modeDefaults[mode])],
+      values: [...(remembered.current[mode] ?? startAt(mode))],
     });
   };
   const add = () => {
@@ -343,6 +342,9 @@ function PriceRow({
   const own = useRef<OwnChoices>({ gpPct: undefined, sent: true });
   const realMargin = showPrices && showMargins;
   const costs = showPrices && showCosts;
+  // A typed price earns its own, which the calculation did not price.
+  const perHour =
+    typeof c?.values.perHour === "number" && !p?.priceOverride ? c.values.perHour : null;
   const minimum = c?.values.minApplied === 1 && !p?.priceOverride;
   const cell = "border-b px-1 py-1 align-top compact:py-0.5";
   const plain = "leading-8 compact:leading-7";
@@ -402,6 +404,14 @@ function PriceRow({
       {costs && (
         <td className={cn(cell, plain, WIDE, "text-right whitespace-nowrap")}>
           {p ? unitPriceText(p.unitCost) : none}
+          {perHour !== null && (
+            <span
+              className={note}
+              title="The price less board and what is bought in, over the labour hours"
+            >
+              {formatMoney(perHour)}/h
+            </span>
+          )}
         </td>
       )}
       <td className={cn(cell, "text-right")}>

@@ -6,12 +6,16 @@ import {
   type CustomLaminationLayer,
   type CustomLaminationMachine,
   customLaminationLayerLabel,
+  type DieProcessInputs,
+  type LaminationGluingInputs,
   newCustomLaminationLayer,
 } from "@rl-one/domain/quoting";
 import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BoardPicker } from "../board-picker.tsx";
 import {
+  CheckChip,
+  ChipRow,
   FieldGrid,
   InchInput,
   LineItem,
@@ -25,9 +29,11 @@ import {
 import { BoardAndPrice } from "./board-and-price.tsx";
 import { InkFields } from "./boxes/print-fields.tsx";
 import { LiveLine } from "./boxes/shared.tsx";
+import { withFlag, withOptional } from "./flags.ts";
 import type { QuoteFormProps } from "./form-types.ts";
 import { LaminationDieCutSection } from "./lamination-die-cut-section.tsx";
 import { LaminatorSection } from "./lamination-form.tsx";
+import { LaminationGluingSection } from "./lamination-gluing-section.tsx";
 import { PieceStockSheetField } from "./piece-stock-sheet.tsx";
 
 /**
@@ -90,6 +96,22 @@ function LayerRow({
           onChange={(machine) => set({ machine })}
         />
       </QField>
+      <ChipRow>
+        <CheckChip
+          checked={layer.twoSheets === true}
+          title="For a blank too big for one sheet: two sheets make one layer, and are laminated and glued together"
+          onChange={(on) => onChange(withFlag(layer, "twoSheets", on))}
+        >
+          Joined from two sheets
+        </CheckChip>
+        <CheckChip
+          checked={layer.boardSupplied === true}
+          title="Its board is not in the price"
+          onChange={(on) => onChange(withFlag(layer, "boardSupplied", on))}
+        >
+          Customer supplies the board
+        </CheckChip>
+      </ChipRow>
       <BoardAndPrice
         price={
           !layer.board.custom && (
@@ -143,6 +165,9 @@ function LayerRow({
 
 export function CustomLaminationForm({ inputs, onChange, result, readOnly, ctx }: Props) {
   const set = (patch: Partial<CustomLaminationInputs>) => onChange({ ...inputs, ...patch });
+  const { dieProcesses, gluing } = inputs as CustomLaminationInputs &
+    DieProcessInputs &
+    LaminationGluingInputs;
   const layers = inputs.layers;
   const setLayers = (next: ReadonlyArray<CustomLaminationLayer>) =>
     // Only the outside layer is printed: a printed layer moved inside runs on the Jumbo.
@@ -257,6 +282,12 @@ export function CustomLaminationForm({ inputs, onChange, result, readOnly, ctx }
           const { dieCut: _, ...rest } = inputs;
           onChange(dieCut ? { ...rest, dieCut } : rest);
         }}
+        processes={dieProcesses}
+        onProcessesChange={(next) => onChange(withOptional(inputs, "dieProcesses", next))}
+      />
+      <LaminationGluingSection
+        value={gluing}
+        onChange={(next) => onChange(withOptional(inputs, "gluing", next))}
       />
     </QuoteForm>
   );

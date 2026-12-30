@@ -13,18 +13,17 @@ import {
   type CustomExtra,
   type CustomInputs,
   type CustomOp,
-  type CustomPrint,
   type CustomRates as CustomRateTable,
   type CustomTooling,
   type CustomWorkCentre,
+  customFluteListed,
   customOutsOnSheet,
   customRates,
   customSuggestBlank,
   defaultBoardSpec,
-  INK_NAME_MAX,
   inchesText,
+  isFreeTooling,
   isHexBoard,
-  MAX_PRINT_COLOURS,
   mergeRates,
   newCustomBoardLine,
   newCustomOp,
@@ -54,8 +53,10 @@ import {
   TextInput,
 } from "../fields.tsx";
 import { StockSheetDialog } from "../stock-sheets-card.tsx";
-import { ToConfirm, withToConfirm } from "../to-confirm.tsx";
+import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
+import { InksSection } from "./job-print-section.tsx";
+import { MachineCodeField } from "./machine-code-field.tsx";
 import { PricingField } from "./pricing.tsx";
 
 /**
@@ -92,9 +93,16 @@ export function CustomForm({
   const set = (patch: Partial<CustomInputs>) => onChange({ ...inputs, ...patch });
   return (
     <QuoteForm readOnly={readOnly}>
-      <BoxSection inputs={inputs} set={set} R={R} ctx={ctx} />
+      <BoxSection inputs={inputs} set={set} onChange={onChange} R={R} ctx={ctx} />
       <BoardSection inputs={inputs} set={set} ctx={ctx} top={top} readOnly={readOnly} />
-      <PrintSection inputs={inputs} onChange={onChange} />
+      <InksSection
+        inks={inputs.print?.inks ?? []}
+        onChange={(inks) => {
+          const { print: _, ...rest } = inputs;
+          onChange(inks.length === 0 ? rest : { ...rest, print: { inks } });
+        }}
+        costing="cost the printing as an operation, the ink as an extra and the plates as tooling"
+      />
       <OpsSection inputs={inputs} set={set} R={R} top={top} />
       <ExtrasSection inputs={inputs} set={set} top={top} />
       <ToolingSection inputs={inputs} set={set} onChange={onChange} />
@@ -128,9 +136,14 @@ type SectionProps = {
 function BoxSection({
   inputs,
   set,
+  onChange,
   R,
   ctx,
-}: SectionProps & { readonly R: CustomRateTable; readonly ctx: QuoteFormProps["ctx"] }) {
+}: SectionProps & {
+  readonly onChange: (next: CustomInputs) => void;
+  readonly R: CustomRateTable;
+  readonly ctx: QuoteFormProps["ctx"];
+}) {
   const [blankOpen, setBlankOpen] = useState(false);
   const first = inputs.board[0];
   const flute = first?.board?.flute ?? "C";
@@ -179,6 +192,16 @@ function BoxSection({
             Blank on the quote: {inchesText(inputs.blank.w)} × {inchesText(inputs.blank.l)} in
           </span>
         )}
+        <CheckChip
+          checked={inputs.handHoles === true}
+          title="Goes on the item; cost cutting them as an operation"
+          onChange={(on) => {
+            const { handHoles: _, ...rest } = inputs;
+            onChange(on ? { ...rest, handHoles: true } : rest);
+          }}
+        >
+          Hand holes
+        </CheckChip>
       </div>
       {blankOpen && (
         <div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
@@ -200,6 +223,11 @@ function BoxSection({
                   approximate allowances; confirm in ArtiosCAD)
                 </span>
               </p>
+              {!customFluteListed(flute) && (
+                <p className="text-warning-ink text-xs">
+                  There is no allowance for {flute} flute: this uses C's.
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
                 <Button type="button" size="sm" onClick={useBlank}>
                   Order sheets to this size
@@ -483,69 +511,6 @@ function BoardLineRow({
         </FieldGrid>
       )}
     </LineItem>
-  );
-}
-
-// ---------------------------------------------------------------------------------------
-// Print
-
-const colourWord = (n: number) => `${n} colour${n === 1 ? "" : "s"}`;
-
-/** How many colours it prints and which: for the customer's copy and the item, not the price. */
-function PrintSection({
-  inputs,
-  onChange,
-}: {
-  readonly inputs: CustomInputs;
-  readonly onChange: (next: CustomInputs) => void;
-}) {
-  const inks = inputs.print?.inks ?? [];
-  const setInks = (next: CustomPrint["inks"]) => {
-    const { print: _, ...rest } = inputs;
-    onChange(next.length === 0 ? rest : { ...rest, print: { inks: next } });
-  };
-  return (
-    <QuoteSection
-      title="Print"
-      help={
-        <p>
-          Prints on the customer's copy and goes on the item. It adds nothing to the price: cost the
-          printing as an operation, the ink as an extra and the plates as tooling.
-        </p>
-      }
-    >
-      <FieldGrid cols={4}>
-        <SelectInput
-          label="Printed"
-          value={String(inks.length)}
-          options={[
-            { value: "0", label: "Plain" },
-            ...Array.from({ length: MAX_PRINT_COLOURS }, (_, i) => ({
-              value: String(i + 1),
-              label: colourWord(i + 1),
-            })),
-          ]}
-          onChange={(count) =>
-            setInks(
-              Array.from(
-                { length: Number(count) },
-                (_, i) => inks[i] ?? { name: "", kind: "stock" as const },
-              ),
-            )
-          }
-        />
-        {inks.map((ink, i) => (
-          <TextInput
-            // A colour is its place in the list: two can share a name while being typed.
-            key={i}
-            label={`Colour ${i + 1}`}
-            value={ink.name}
-            placeholder="Black, PMS 186…"
-            onChange={(name) => setInks(replace(inks, i, { name: name.slice(0, INK_NAME_MAX) }))}
-          />
-        ))}
-      </FieldGrid>
-    </QuoteSection>
   );
 }
 
@@ -907,7 +872,7 @@ function ToolingSection({
               label="Cost"
               prefix="$"
               min={0}
-              disabled={t.billing === "separate" && t.toConfirm === true}
+              disabled={isFreeTooling(t.status) || (t.billing === "separate" && hasNoAmount(t))}
               value={t.cost}
               onChange={(cost) => setTooling(replace(inputs.tooling, i, { cost: cost ?? 0 }))}
             />
@@ -918,12 +883,14 @@ function ToolingSection({
               onChange={(billing) => setTooling(replace(inputs.tooling, i, { billing }))}
             />
             {t.billing === "separate" && (
-              <ToConfirm
+              <ToolingStateFields
                 what={t.desc || `Tooling ${i + 1}`}
                 className="col-span-full"
-                checked={t.toConfirm === true}
-                onChange={(on) =>
-                  setTooling(inputs.tooling.map((x, j) => (j === i ? withToConfirm(x, on) : x)))
+                value={t}
+                onChange={(state) =>
+                  setTooling(
+                    inputs.tooling.map((x, j) => (j === i ? withToolingState(x, state) : x)),
+                  )
                 }
               />
             )}
@@ -1024,7 +991,7 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
       >
         <QuoteHint>
           The starting numbers are placeholders, not RL Packaging's rates: enter your own. A work
-          centre can name an RL One machine code so a won quote's route lands on it.
+          centre can name an RL One machine so a won quote's route lands on it.
         </QuoteHint>
         {R.workcenters.map((w, i) => (
           <LineItem
@@ -1080,7 +1047,10 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
                   { value: "manual", label: "Manual" },
                   { value: "outside", label: "Outside" },
                 ]}
-                onChange={(kind) => setWc(i, { kind })}
+                // A step made in-house has no outside process.
+                onChange={(kind) =>
+                  setWc(i, kind === "outside" ? { kind } : { kind, outsideProcessCode: null })
+                }
               />
               <SelectInput
                 label="Counts"
@@ -1092,13 +1062,9 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
                 ]}
                 onChange={(unitLabel) => setWc(i, { unitLabel })}
               />
-              <TextInput
-                label="RL One machine"
-                value={w.machineCode ?? ""}
-                placeholder="none"
-                onChange={(code) =>
-                  setWc(i, { machineCode: code.trim() ? code.trim().toUpperCase() : null })
-                }
+              <MachineCodeField
+                value={w.machineCode}
+                onChange={(machineCode) => setWc(i, { machineCode })}
               />
               {w.kind === "outside" && (
                 <SelectInput
@@ -1117,9 +1083,11 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
                   ]}
                   onChange={(code) => setWc(i, { outsideProcessCode: code || null })}
                   hint={
-                    w.outsideProcessCode && !w.machineCode
-                      ? "Name an RL One machine too, or the step stays off the route"
-                      : undefined
+                    !w.outsideProcessCode
+                      ? "Pick a process, or Outwork doesn't know the step is sent out"
+                      : !w.machineCode
+                        ? "Pick an RL One machine too, or the step stays off the route"
+                        : undefined
                   }
                   className="col-span-2"
                 />
