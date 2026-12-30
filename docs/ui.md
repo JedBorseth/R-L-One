@@ -76,7 +76,9 @@ under `apps/web/src/routes/_staff/`.
   A board sheet's sizes are **width** (across the corrugator) and **length** (along it), never
   deckle and chop, written width × length in inches: `sheetSizeText` in `lib/units.ts`
   ("39.25 × 78.5 in"). Show a board part with `PartNo`
-  (`components/stock/part-no.tsx`): its size leads and the part number is muted. Board sizes
+  (`components/stock/part-no.tsx`): its size leads and the part number is muted. Where staff
+  choose a board, name it by grade and size alone (`describePart`, "ECT 32 C · 48 × 96 in") and let
+  them find it by typing "48 x 96" (`isSizeSearched`), both in `lib/units.ts`. Board sizes
   are inches only; millimetres appear only beside a box's own sizes on dockets, for the Jumbo.
 - **Sizes** show in decimal inches, to four places with no trailing zeros (14.25, 18.3125, 8),
   never as a fraction, in hints and placeholders too. `inchesText` in `@rl-one/domain` writes

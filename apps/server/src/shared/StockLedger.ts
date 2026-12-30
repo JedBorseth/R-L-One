@@ -19,7 +19,7 @@ export type InboundType =
   | "customer_return"
   /** Goods back on their pallets: the return to the supplier was cancelled. */
   | "supplier_return"
-  /** Sheets moved into trim stock at $0 (`moveToTrim`). */
+  /** Sheets put into trim stock at $0 (`moveToTrim`, `addTrimLot`). */
   | "trim"
   /** Empty pallets put back when the booking that used them is reversed. */
   | "pallet_use"

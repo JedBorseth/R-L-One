@@ -582,11 +582,12 @@ supplier's load tag) behind each size's total; trim is reused at $0 (docs/depart
 | RPC | What |
 | --- | --- |
 | `listBoardLots` | Board sheets per PO lot (free, or held per job), oldest first: one part's, what a job can be issued, or trim only. Cost a sheet blank without `costs.view`. |
-| `traceBoardPo` | Recall tracing from a board or roll PO number: every job and customer order that used it, as sheets, rolls (in pounds), tracked trim or rack trim, what is still in stock, and what was moved to trim. |
+| `traceBoardPo` | Recall tracing from a board or roll PO number: every job and customer order that used it, as sheets, rolls (in pounds), tracked trim or rack trim, what is still in stock, and what was moved or added to trim. |
 | `getTrimSettings`, `setTrimSettings` | The trim cut-off: the sheets of one size and grade from which a lot is tracked (50 to start) and the smallest sheet worth tracking (blank = none). |
 | `moveToTrim` | Move to trim: sheets into trim stock at $0 by size and grade with their original PO. A job's leftovers keep their cost on the job (not a return); stock board is taken out and written off with a reason (`stock.adjust`). Under the cut-off it needs `acceptBelowCutOff`. |
+| `addTrimLot` | Add trim that was never on a job or in stock in RL One (an opening count, sheets found on the floor): size, grade, sheets, the PO on the load tag (null = unknown) and a reason. Goes in at $0 on the trim part `moveToTrim` uses; nothing is taken from a job or stock board, or written off. The same cut-off and `acceptBelowCutOff`. |
 | `moveTrimToRack` | A trim lot run down below the cut-off: what is left goes to the trim rack and the count is cleared. |
-| `listTrimMoves` | Moves to trim, newest first, with the write-off value of stock board (blank without `costs.view`). |
+| `listTrimMoves` | Moves to trim and lots added by hand (`source` `added`), newest first, with who, when and why, and the write-off value of stock board (blank without `costs.view`). |
 | `getJobTrim` | A job's rack trim and leftovers moved to trim. |
 | `markRackTrim`, `unmarkRackTrim` | Used rack trim: the job ran on uncounted rack trim from a PO (or unknown); no stock moves, and the job no longer waits for board. |
 

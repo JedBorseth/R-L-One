@@ -30,7 +30,7 @@ import {
 import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
-import { boardSize, PartNo } from "@/components/stock/part-no";
+import { PartNo } from "@/components/stock/part-no";
 import { MsfInput, StockSheetLineReview } from "@/components/stock/stock-board-review";
 import { useDieTypeOptions } from "@/components/tooling/die-types";
 import { Button } from "@/components/ui/button";
@@ -60,6 +60,7 @@ import {
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { boardSheetOf, describePart, isSizeSearched, sizeSearch } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { productionKey } from "@/rpc/production";
 import {
@@ -1235,7 +1236,7 @@ function MakerFields({
   );
 }
 
-/** Board parts by part number or grade, stock sheets first. */
+/** Board parts by size, grade or part number, stock sheets first. */
 function BoardPicker({
   selected,
   onPick,
@@ -1249,6 +1250,17 @@ function BoardPicker({
   // A size typed as a fraction finds the decimals shown.
   const needles = sizeSpellings(search.trim().toLowerCase());
   const found = (text: string) => needles.some((n) => text.toLowerCase().includes(n));
+  const size = sizeSearch(search);
+  // "48 x 96", with or without the grade.
+  const ofSize = (p: StockPart) => {
+    const sheet = boardSheetOf(p);
+    return (
+      size !== null &&
+      sheet !== null &&
+      isSizeSearched(size, sheet) &&
+      sheet.grade.toLowerCase().includes(size.rest.toLowerCase())
+    );
+  };
   return (
     <Field>
       <FieldLabel htmlFor={id}>Board</FieldLabel>
@@ -1271,8 +1283,9 @@ function BoardPicker({
               .filter(
                 (p) =>
                   p.active &&
-                  (found(p.partNo) ||
-                    found(boardSize(p.partNo, p.deckle16ths, p.chop16ths) ?? "") ||
+                  (ofSize(p) ||
+                    found(p.partNo) ||
+                    found(describePart(p)) ||
                     found(p.grade ?? "") ||
                     found(p.description)),
               )
@@ -1299,14 +1312,8 @@ function BoardPicker({
                         selected?.id === p.id && "bg-muted",
                       )}
                     >
-                      <PartNo
-                        partNo={p.partNo}
-                        width16ths={p.deckle16ths}
-                        length16ths={p.chop16ths}
-                        inline
-                      />
-                      <span className="text-muted-foreground min-w-0 flex-1 truncate">
-                        {p.grade ?? p.description}
+                      <span className="min-w-0 flex-1 truncate font-medium tabular">
+                        {describePart(p)}
                       </span>
                       {p.isStockBoard && (
                         <span className="text-muted-foreground text-xs">stock sheet</span>

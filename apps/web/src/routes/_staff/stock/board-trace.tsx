@@ -2,7 +2,7 @@ import { type BoardLot, type BoardTraceJob, poRefText, type TrimMove } from "@rl
 import { createFileRoute } from "@tanstack/react-router";
 import { SearchIcon } from "lucide-react";
 import { useState } from "react";
-import { Code, Page, PageHeader, Panel } from "@/components/app/page";
+import { Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import {
   CustomerLink,
@@ -16,8 +16,9 @@ import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { dateTime, formatDate, qty, text } from "@/lib/format";
+import { dateTime, formatDate, qty } from "@/lib/format";
 import { code, searchParams } from "@/lib/search-params";
+import { describePartNo, describeSheets } from "@/lib/units";
 import { traceBoardPoAtom } from "@/rpc/stock";
 
 /**
@@ -92,8 +93,8 @@ const jobColumns: ReadonlyArray<Column<BoardTraceJob>> = [
   },
   {
     header: "Board",
-    cell: (j) => (j.partNo ? <Code>{j.partNo}</Code> : "—"),
-    sort: (j) => j.partNo,
+    cell: (j) => (j.partNo ? describePartNo(j.partNo) : "—"),
+    sort: (j) => (j.partNo ? describePartNo(j.partNo) : null),
     priority: 2,
   },
   {
@@ -112,12 +113,8 @@ const jobColumns: ReadonlyArray<Column<BoardTraceJob>> = [
 const stockColumns: ReadonlyArray<Column<BoardLot>> = [
   {
     header: "Board",
-    cell: (l) => (
-      <PartLink partId={l.partId}>
-        <Code>{l.partNo}</Code>
-      </PartLink>
-    ),
-    sort: (l) => l.partNo,
+    cell: (l) => <PartLink partId={l.partId}>{describeSheets(l)}</PartLink>,
+    sort: (l) => describeSheets(l),
   },
   {
     header: "Kind",
@@ -151,21 +148,31 @@ const trimColumns: ReadonlyArray<Column<TrimMove>> = [
         <span>
           Job <JobLink woNo={m.fromWoNo} />
         </span>
+      ) : m.source === "added" ? (
+        "Added by hand"
       ) : (
-        <span>Stock board {text(m.fromPartNo)}</span>
+        <span>Stock board {describePartNo(m.fromPartNo ?? "")}</span>
       ),
-    sort: (m) => (m.fromWoNo !== null ? `Job ${m.fromWoNo}` : `Stock board ${m.fromPartNo ?? ""}`),
+    sort: (m) =>
+      m.fromWoNo !== null
+        ? `Job ${m.fromWoNo}`
+        : m.source === "added"
+          ? "Added by hand"
+          : `Stock board ${describePartNo(m.fromPartNo ?? "")}`,
   },
   {
     header: "Trim",
-    cell: (m) => (
-      <PartLink partId={m.partId}>
-        <Code>{m.partNo}</Code>
-      </PartLink>
-    ),
-    sort: (m) => m.partNo,
+    cell: (m) => <PartLink partId={m.partId}>{describeSheets(m)}</PartLink>,
+    sort: (m) => describeSheets(m),
   },
   { header: "Sheets", cell: (m) => qty(m.quantity), numeric: true, sort: (m) => m.quantity },
+  {
+    header: "Reason",
+    cell: (m) => <OneLine fill>{m.reason}</OneLine>,
+    sort: (m) => m.reason,
+    className: "w-full",
+    priority: 2,
+  },
 ];
 
 function BoardTracePage() {
@@ -238,7 +245,7 @@ function BoardTracePage() {
                 />
               </Panel>
               {trace.movedToTrim.length > 0 && (
-                <Panel title="Moved to trim">
+                <Panel title="Moved or added to trim">
                   <DataTable rows={trace.movedToTrim} columns={trimColumns} rowKey={(m) => m.id} />
                 </Panel>
               )}

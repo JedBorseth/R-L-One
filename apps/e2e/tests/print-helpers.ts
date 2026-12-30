@@ -9,6 +9,9 @@ import { testCode } from "./test-codes.ts";
 
 export { testCode };
 
+/** How lists name a board part numbered from its grade and size: "ZZ32C-30x60" → "ZZ32C · 30 × 60 in". */
+export const boardName = (partNo: string) => partNo.replace(/-([\d.]+)x([\d.]+)$/, " · $1 × $2 in");
+
 /** Calls a staff RPC with the signed-in cookies and returns its success value. */
 export async function rpc<A = unknown>(
   request: APIRequestContext,

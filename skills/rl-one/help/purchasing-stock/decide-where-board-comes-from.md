@@ -80,7 +80,7 @@ nothing, so until the office answers, the job has no board on the way. What happ
 
 Lists every stock board with free sheets, of any grade, best use first. For each sheet:
 
-- **Sheet** (part number and size), **Board** (its grade), **Free** sheets (red when fewer
+- **Sheet** (its size in inches), **Board** (its grade), **Free** sheets (red when fewer
   than the job needs). Free leaves out sheets promised to other jobs, which **Promised** shows
   when any sheet listed has some.
 - **Up**: how many of the job's blanks one sheet gives.

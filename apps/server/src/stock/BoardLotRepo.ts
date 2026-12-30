@@ -1,4 +1,5 @@
 import {
+  type AddTrimLotInput,
   BoardLot,
   BoardTrace,
   BoardTraceJob,
@@ -94,6 +95,8 @@ const cents = (quantity: number) => Math.round(quantity * 100);
 const MOVE_COLUMNS = `
   t.id, t.source, t.from_wo_no AS "fromWoNo", fp.part_no AS "fromPartNo",
   t.from_quantity::float8 AS "fromQuantity", t.part_id AS "partId", tp.part_no AS "partNo",
+  (SELECT m.grade FROM materials m WHERE m.id = tp.material_id) AS grade,
+  tp.deckle_16ths AS "width16ths", tp.chop_16ths AS "length16ths",
   t.pallet_id AS "palletId", t.quantity::float8 AS quantity, t.po_ref AS "poRef",
   t.write_off_value::float8 AS "writeOffValue", t.reason, t.below_cut_off AS "belowCutOff",
   (SELECT u.name FROM auth_user u WHERE u.id = t.created_by) AS "createdByName",
@@ -103,7 +106,8 @@ const MOVE_FROM = `
 
 /**
  * Board by the sheet and trim (docs/departures.md, "Board is tracked by the sheet, by PO" and
- * "Trim is reused at $0"): board lots per PO, recall tracing by PO, Move to trim and rack trim.
+ * "Trim is reused at $0"): board lots per PO, recall tracing by PO, Move to trim, trim added by
+ * hand and rack trim.
  */
 export class BoardLotRepo extends Context.Service<
   BoardLotRepo,
@@ -120,6 +124,9 @@ export class BoardLotRepo extends Context.Service<
       NotFound | InvalidState | ValidationFailed | InsufficientStock,
       CurrentUser
     >;
+    readonly addTrim: (
+      input: AddTrimLotInput,
+    ) => Effect.Effect<TrimMove, NotFound | ValidationFailed, CurrentUser>;
     readonly toRack: (
       partId: number,
       poRef: string | null,
@@ -152,14 +159,17 @@ export class BoardLotRepo extends Context.Service<
             : []),
         ];
         return yield* sql`
-          SELECT pl.part_id AS "partId", p.part_no AS "partNo", pl.po_ref AS "poRef",
-                 pl.works_order_no AS "worksOrderNo", sum(pl.quantity)::float8 AS sheets,
+          SELECT pl.part_id AS "partId", p.part_no AS "partNo", m.grade,
+                 p.deckle_16ths AS "width16ths", p.chop_16ths AS "length16ths",
+                 pl.po_ref AS "poRef", pl.works_order_no AS "worksOrderNo",
+                 sum(pl.quantity)::float8 AS sheets,
                  min(pl.created_at) AS "receivedAt",
                  (sum(pl.quantity * pl.unit_cost) / sum(pl.quantity))::float8 AS "unitCost",
                  p.is_trim AS "isTrim", p.kind = 'roll' AS "isRoll"
           FROM pallets pl JOIN parts p ON p.id = pl.part_id
+          LEFT JOIN materials m ON m.id = p.material_id
           WHERE ${sql.and(where)}
-          GROUP BY pl.part_id, p.part_no, pl.po_ref, pl.works_order_no, p.is_trim, p.kind
+          GROUP BY pl.part_id, p.id, m.id, pl.po_ref, pl.works_order_no, p.is_trim, p.kind
           ORDER BY p.part_no, (pl.works_order_no IS NULL), min(pl.created_at), pl.po_ref
         `.pipe(Effect.flatMap(decodeLots), Effect.orDie);
       });
@@ -232,14 +242,17 @@ export class BoardLotRepo extends Context.Service<
           ORDER BY x.first_used_at, x.wo_no
         `.pipe(Effect.flatMap(decodeTraceJobs), Effect.orDie);
         const inStock = yield* sql`
-          SELECT pl.part_id AS "partId", p.part_no AS "partNo", pl.po_ref AS "poRef",
-                 pl.works_order_no AS "worksOrderNo", sum(pl.quantity)::float8 AS sheets,
+          SELECT pl.part_id AS "partId", p.part_no AS "partNo", m.grade,
+                 p.deckle_16ths AS "width16ths", p.chop_16ths AS "length16ths",
+                 pl.po_ref AS "poRef", pl.works_order_no AS "worksOrderNo",
+                 sum(pl.quantity)::float8 AS sheets,
                  min(pl.created_at) AS "receivedAt",
                  (sum(pl.quantity * pl.unit_cost) / sum(pl.quantity))::float8 AS "unitCost",
                  p.is_trim AS "isTrim", p.kind = 'roll' AS "isRoll"
           FROM pallets pl JOIN parts p ON p.id = pl.part_id
+          LEFT JOIN materials m ON m.id = p.material_id
           WHERE pl.quantity > 0 AND pl.po_ref = ${poRef}
-          GROUP BY pl.part_id, p.part_no, pl.po_ref, pl.works_order_no, p.is_trim, p.kind
+          GROUP BY pl.part_id, p.id, m.id, pl.po_ref, pl.works_order_no, p.is_trim, p.kind
           ORDER BY p.part_no
         `.pipe(Effect.flatMap(decodeLots), Effect.orDie);
         const movedToTrim = yield* sql`
@@ -300,7 +313,13 @@ export class BoardLotRepo extends Context.Service<
             AND deckle_16ths = ${width16ths} AND chop_16ths = ${length16ths}
           ORDER BY id LIMIT 1
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-        if (found) return found.id;
+        if (found) {
+          // Sheets on it again: planning only suggests active parts.
+          yield* sql`
+            UPDATE parts SET active = true WHERE id = ${found.id} AND NOT active
+          `.pipe(Effect.orDie);
+          return found.id;
+        }
         const [material] = yield* sql`
           SELECT id, grade FROM materials WHERE id = ${materialId}
         `.pipe(Effect.flatMap(decodeMaterial), Effect.orDie);
@@ -330,16 +349,26 @@ export class BoardLotRepo extends Context.Service<
         return yield* Effect.die(new Error(`No free part number for ${base}`));
       });
 
+      /**
+       * Whether a lot is under the trim cut-off (or smaller than the minimum sheet); refused
+       * then unless staff said to track it anyway.
+       */
+      const checkCutOff = Effect.fn("BoardLotRepo.checkCutOff")(function* (
+        lot: Pick<AddTrimLotInput, "quantity" | "width16ths" | "length16ths" | "acceptBelowCutOff">,
+      ) {
+        const below = trimBelowCutOff(yield* settings, lot);
+        if (below.length > 0 && lot.acceptBelowCutOff !== true) {
+          return yield* new ValidationFailed({
+            message: `${below.join("; ")}: put it on the trim rack, or confirm to track it anyway`,
+          });
+        }
+        return below.length > 0;
+      });
+
       const moveToTrim = Effect.fn("BoardLotRepo.moveToTrim")(
         function* (input: MoveToTrimInput, leftoversFrom?: LeftoversFrom) {
           const reason = input.reason?.trim() ?? "";
-          const cutOff = yield* settings;
-          const below = trimBelowCutOff(cutOff, input);
-          if (below.length > 0 && input.acceptBelowCutOff !== true) {
-            return yield* new ValidationFailed({
-              message: `${below.join("; ")}: put it on the trim rack, or confirm to track it anyway`,
-            });
-          }
+          const belowCutOff = yield* checkCutOff(input);
           let poRef =
             input.poRef === undefined ? undefined : normalisePoRef(input.poRef ?? undefined);
           let fromQuantity = 0;
@@ -506,7 +535,46 @@ export class BoardLotRepo extends Context.Service<
               po_ref: poRef ?? null,
               write_off_value: Math.round(writeOffValue * 100) / 100,
               reason,
-              below_cut_off: below.length > 0,
+              below_cut_off: belowCutOff,
+              created_by: yield* actorId,
+            })}
+            RETURNING id
+          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          return yield* readMove(row!.id);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const addTrim = Effect.fn("BoardLotRepo.addTrim")(
+        function* (input: AddTrimLotInput) {
+          const reason = input.reason.trim();
+          if (reason === "") {
+            return yield* new ValidationFailed({
+              message: "Say why the trim is added, such as opening count or found on floor",
+            });
+          }
+          const belowCutOff = yield* checkCutOff(input);
+          const poRef = normalisePoRef(input.poRef);
+          const partId = yield* trimPart(input.materialId, input.width16ths, input.length16ths);
+          const palletId = yield* ledger.receive({
+            type: "trim",
+            partId,
+            quantity: input.quantity,
+            unitCost: 0,
+            reference: "Trim added by hand",
+            reasonText: reason,
+            poRef,
+          });
+          const [row] = yield* sql`
+            INSERT INTO trim_moves ${sql.insert({
+              source: "added",
+              part_id: partId,
+              pallet_id: palletId,
+              quantity: input.quantity,
+              po_ref: poRef,
+              reason,
+              below_cut_off: belowCutOff,
               created_by: yield* actorId,
             })}
             RETURNING id
@@ -613,6 +681,7 @@ export class BoardLotRepo extends Context.Service<
         settings,
         setSettings,
         moveToTrim,
+        addTrim,
         toRack,
         moves,
         jobTrim,

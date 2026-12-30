@@ -1,5 +1,6 @@
+import { defaultFilter } from "cmdk";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -11,13 +12,24 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatNumber } from "@/lib/format";
+import {
+  boardSheetOf,
+  describePart,
+  isSizeSearched,
+  type NamedPart,
+  parseBoardPartNo,
+  sizeSearch,
+} from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { PartNo } from "./part-no";
 
-/** What the picker shows of a part. */
-export interface PickablePart {
+/**
+ * What the picker shows of a part. Board reads as its grade and sheet size in inches, not its
+ * part number, whose size can be in sixteenths; it takes both from the part's record when the
+ * caller passes them (a `StockPart` does), else from the part number.
+ */
+export interface PickablePart extends NamedPart {
   readonly id: number;
-  readonly partNo: string;
   readonly description: string;
   /** Stock on hand, shown at the right; or `note` there instead. */
   readonly physical?: number;
@@ -25,6 +37,25 @@ export interface PickablePart {
   /** A second line under the part in the list. */
   readonly detail?: string;
 }
+
+const searchValue = (part: PickablePart) => `${part.partNo} ${part.description}`.trim();
+
+/**
+ * How well a part answers a search, 0 for not at all: by part number, description or, for
+ * board, its grade and its size as typed ("48 x 96").
+ */
+const searchScore = (part: PickablePart, search: string): number => {
+  const value = searchValue(part);
+  const sheet = boardSheetOf(part);
+  if (sheet === null) return defaultFilter(value, search);
+  const text = `${value} ${describePart(part)}`;
+  const size = sizeSearch(search);
+  if (size === null || value.toLowerCase().includes(search.trim().toLowerCase())) {
+    return defaultFilter(text, search);
+  }
+  if (!isSizeSearched(size, sheet)) return 0;
+  return size.rest === "" ? 1 : defaultFilter(text, size.rest);
+};
 
 /** A searchable part chooser. */
 export function PartPicker({
@@ -46,6 +77,7 @@ export function PartPicker({
 }) {
   const [open, setOpen] = useState(false);
   const selected = parts.find((r) => r.id === value);
+  const bySearchValue = useMemo(() => new Map(parts.map((p) => [searchValue(p), p])), [parts]);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -59,8 +91,10 @@ export function PartPicker({
         >
           {selected ? (
             <span className="flex min-w-0 items-baseline gap-2">
-              <PartNo partNo={selected.partNo} inline />
-              <span className="text-muted-foreground truncate text-sm">{selected.description}</span>
+              <PartName part={selected} />
+              <span className="text-muted-foreground truncate text-sm">
+                {descriptionOf(selected)}
+              </span>
             </span>
           ) : (
             <span className="text-muted-foreground">{placeholder}</span>
@@ -69,7 +103,12 @@ export function PartPicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-80 p-0" align="start">
-        <Command>
+        <Command
+          filter={(itemValue, search) => {
+            const part = bySearchValue.get(itemValue);
+            return part ? searchScore(part, search) : defaultFilter(itemValue, search);
+          }}
+        >
           <CommandInput placeholder={searchPlaceholder} />
           <CommandList>
             <CommandEmpty>{emptyText}</CommandEmpty>
@@ -77,7 +116,7 @@ export function PartPicker({
               {parts.map((r) => (
                 <CommandItem
                   key={r.id}
-                  value={`${r.partNo} ${r.description}`}
+                  value={searchValue(r)}
                   onSelect={() => {
                     onChange(r.id);
                     setOpen(false);
@@ -88,17 +127,17 @@ export function PartPicker({
                   />
                   {r.detail === undefined ? (
                     <>
-                      <PartNo partNo={r.partNo} inline />
-                      <span className="text-muted-foreground truncate">{r.description}</span>
+                      <PartName part={r} />
+                      <span className="text-muted-foreground truncate">{descriptionOf(r)}</span>
                       <PartAside part={r} />
                     </>
                   ) : (
                     <span className="grid min-w-0 flex-1 gap-0.5">
                       <span className="flex min-w-0 items-baseline gap-2">
                         <span className="shrink-0 whitespace-nowrap">
-                          <PartNo partNo={r.partNo} inline />
+                          <PartName part={r} />
                         </span>
-                        <span className="text-muted-foreground truncate">{r.description}</span>
+                        <span className="text-muted-foreground truncate">{descriptionOf(r)}</span>
                       </span>
                       <span className="flex items-baseline gap-2">
                         <span className="text-muted-foreground text-xs tabular">{r.detail}</span>
@@ -115,6 +154,22 @@ export function PartPicker({
     </Popover>
   );
 }
+
+/** Board by its grade and size ("ECT 32 C · 48 × 96 in"), any other part by its number. */
+function PartName({ part }: { readonly part: PickablePart }) {
+  if (boardSheetOf(part) === null) return <PartNo partNo={part.partNo} inline />;
+  return (
+    <span className="font-medium whitespace-nowrap tabular" title={part.partNo}>
+      {describePart(part)}
+    </span>
+  );
+}
+
+/** A description that only repeats a board's grade and size is left out. */
+const descriptionOf = (part: PickablePart) =>
+  boardSheetOf(part) !== null && parseBoardPartNo(part.description) !== null
+    ? ""
+    : part.description;
 
 /** The stock or note at the right of a part in the list. */
 function PartAside({ part }: { readonly part: PickablePart }) {

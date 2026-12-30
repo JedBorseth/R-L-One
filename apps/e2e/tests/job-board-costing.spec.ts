@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { boardName, rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 // The job screen loads several RPCs; a cold dev server can take a while.
@@ -80,7 +80,7 @@ test("costs a job's stock with the substitute board issued to it", async ({ page
   await expect(issue.getByRole("heading", { name: "Issue material" })).toBeVisible();
   // Swapping the first line's board for another makes it a substitute, shown on the line.
   await issue.getByRole("combobox", { name: "Board 1" }).click();
-  await page.getByRole("option", { name: new RegExp(other.partNo) }).click();
+  await page.getByRole("option", { name: boardName(other.partNo) }).click();
   await expect(issue.getByText("Substitute", { exact: true })).toBeVisible();
   await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("50");
   await issue.getByRole("textbox", { name: "Notes" }).fill("ZZ item board ran out");

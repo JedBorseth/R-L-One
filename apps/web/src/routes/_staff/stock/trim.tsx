@@ -3,21 +3,19 @@ import { type BoardLot, poRefText, type TrimMove, type TrimSettings } from "@rl-
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ScissorsIcon, SettingsIcon, WarehouseIcon } from "lucide-react";
+import { PlusIcon, ScissorsIcon, SettingsIcon, WarehouseIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Code, Page, PageHeader, Panel } from "@/components/app/page";
+import { Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { JobLink, PartLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
+import { AddTrimDialog } from "@/components/stock/add-trim-dialog";
 import { FormAlert } from "@/components/stock/form-alert";
-import {
-  inchesTo16ths,
-  MoveToTrimDialog,
-  type TrimFrom,
-} from "@/components/stock/move-to-trim-dialog";
+import { MoveToTrimDialog, type TrimFrom } from "@/components/stock/move-to-trim-dialog";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { inchesTo16ths } from "@/components/stock/trim-fields";
 import { WarehouseUseDialog, type WarehouseUsePart } from "@/components/stock/warehouse-use-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,7 +30,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { dateTime, formatDate, formatMoney, formatNumber, qty } from "@/lib/format";
-import { inchText } from "@/lib/units";
+import { describePartNo, describeSheets, inchText } from "@/lib/units";
 import {
   boardLotsAtom,
   moveTrimToRackAtom,
@@ -44,8 +42,9 @@ import {
 
 /**
  * Board inventory › Trim (Trello #100; docs/departures.md, "Trim is reused at $0"): trim kept
- * by size and grade at $0, the cut-off for what is tracked, Move to trim, and every move with
- * what stock board written off cost. Small lots go on the trim rack, uncounted.
+ * by size and grade at $0, the cut-off for what is tracked, Move to trim, Add trim for sheets
+ * that were never in RL One, and every move and added lot with what stock board written off
+ * cost. Small lots go on the trim rack, uncounted.
  */
 export const Route = createFileRoute("/_staff/stock/trim")({ component: TrimPage });
 
@@ -59,9 +58,18 @@ const cutOffText = (s: TrimSettings) =>
       : ""
   }`;
 
+/** Where trim came from: "Job 1234", the stock board cut down, or "Added by hand". */
+const cameFrom = (m: TrimMove) =>
+  m.source === "added"
+    ? "Added by hand"
+    : m.fromWoNo !== null
+      ? `Job ${m.fromWoNo}`
+      : `Stock board ${describePartNo(m.fromPartNo ?? "")}`;
+
 function TrimPage() {
   const { canCall, can } = useAccess();
   const seesCosts = can("costs.view");
+  const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState<TrimFrom | null>(null);
   const [using, setUsing] = useState<WarehouseUsePart | null>(null);
   const [editing, setEditing] = useState(false);
@@ -74,7 +82,7 @@ function TrimPage() {
     });
     if (Exit.isSuccess(exit)) {
       toast.success(
-        `${formatNumber(exit.value.sheets)} sheets of ${lot.partNo} moved to the rack`,
+        `${formatNumber(exit.value.sheets)} sheets of ${describeSheets(lot)} moved to the rack`,
         {
           description: "The count is cleared; rack trim is not counted.",
         },
@@ -89,12 +97,8 @@ function TrimPage() {
   const lotColumns: ReadonlyArray<Column<BoardLot>> = [
     {
       header: "Trim",
-      cell: (l) => (
-        <PartLink partId={l.partId}>
-          <Code>{l.partNo}</Code>
-        </PartLink>
-      ),
-      sort: (l) => l.partNo,
+      cell: (l) => <PartLink partId={l.partId}>{describeSheets(l)}</PartLink>,
+      sort: (l) => describeSheets(l),
     },
     { header: "PO", cell: (l) => poRefText(l.poRef), sort: (l) => l.poRef },
     { header: "Sheets", cell: (l) => qty(l.sheets), numeric: true, sort: (l) => l.sheets },
@@ -105,7 +109,7 @@ function TrimPage() {
       priority: 2,
     },
     {
-      header: "Moved",
+      header: "In trim since",
       cell: (l) => formatDate(l.receivedAt),
       sort: (l) => l.receivedAt.toISOString(),
       priority: 2,
@@ -152,30 +156,21 @@ function TrimPage() {
             Job <JobLink woNo={m.fromWoNo} />
           </span>
         ) : (
-          <span>
-            Stock board <Code>{m.fromPartNo ?? ""}</Code>
-          </span>
+          cameFrom(m)
         ),
-      sort: (m) =>
-        m.source === "job" && m.fromWoNo !== null
-          ? `Job ${m.fromWoNo}`
-          : `Stock board ${m.fromPartNo ?? ""}`,
+      sort: cameFrom,
     },
     {
       header: "Board sheets",
-      cell: (m) => (m.source === "job" && m.fromWoNo !== null ? "—" : qty(m.fromQuantity)),
+      cell: (m) => (m.source === "stock" ? qty(m.fromQuantity) : "—"),
       numeric: true,
-      sort: (m) => (m.source === "job" && m.fromWoNo !== null ? null : m.fromQuantity),
+      sort: (m) => (m.source === "stock" ? m.fromQuantity : null),
       priority: 1,
     },
     {
       header: "Trim",
-      cell: (m) => (
-        <PartLink partId={m.partId}>
-          <Code>{m.partNo}</Code>
-        </PartLink>
-      ),
-      sort: (m) => m.partNo,
+      cell: (m) => <PartLink partId={m.partId}>{describeSheets(m)}</PartLink>,
+      sort: (m) => describeSheets(m),
     },
     { header: "Sheets", cell: (m) => qty(m.quantity), numeric: true, sort: (m) => m.quantity },
     { header: "PO", cell: (m) => poRefText(m.poRef), sort: (m) => m.poRef },
@@ -234,6 +229,12 @@ function TrimPage() {
                 Cut-off
               </Button>
             )}
+            {canCall("addTrimLot") && (
+              <Button variant="outline" onClick={() => setAdding(true)}>
+                <PlusIcon />
+                Add trim
+              </Button>
+            )}
             {canCall("moveToTrim") && can("stock.adjust") && (
               <Button onClick={() => setMoving({ kind: "stock" })}>
                 <ScissorsIcon />
@@ -254,14 +255,14 @@ function TrimPage() {
               exportAs="trim"
               columns={lotColumns}
               rowKey={(l) => `${l.partId}-${l.poRef ?? ""}-${l.worksOrderNo ?? ""}`}
-              empty="No trim tracked. Move a job's leftovers to trim from the job, or stock board here."
+              empty="No trim tracked. Move a job's leftovers to trim from the job, or stock board here; add trim that was never in RL One with Add trim."
             />
           )}
         </QueryView>
       </Panel>
       <Panel
-        title="Moves to trim"
-        description="A job's leftovers keep their cost on the job. Stock board moved to trim is written off."
+        title="Trim history"
+        description="Moves to trim and lots added by hand. A job's leftovers keep their cost on the job; stock board moved to trim is written off."
       >
         <QueryView atom={trimMovesAtom()}>
           {(moves) => (
@@ -270,12 +271,13 @@ function TrimPage() {
               exportAs="trim-moves"
               columns={moveColumns}
               rowKey={(m) => m.id}
-              empty="Nothing moved to trim yet."
+              empty="Nothing moved or added to trim yet."
             />
           )}
         </QueryView>
       </Panel>
       <MoveToTrimDialog from={moving} onOpenChange={(open) => !open && setMoving(null)} />
+      <AddTrimDialog open={adding} onOpenChange={setAdding} />
       <WarehouseUseDialog part={using} onOpenChange={(open) => !open && setUsing(null)} />
       {settings && (
         <TrimSettingsDialog open={editing} settings={settings} onOpenChange={setEditing} />

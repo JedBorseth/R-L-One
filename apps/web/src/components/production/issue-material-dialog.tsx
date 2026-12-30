@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
 import { PartNo } from "@/components/stock/part-no";
-import { PartPicker } from "@/components/stock/part-picker";
+import { PartPicker, type PickablePart } from "@/components/stock/part-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -183,6 +183,9 @@ export function IssueMaterialDialog({
 interface BoardChoice {
   readonly id: number;
   readonly partNo: string;
+  /** Its board grade; null when only the pallets held for the job say what it is. */
+  readonly grade: string | null;
+  readonly isTrim: boolean;
   readonly description: string;
   readonly kind: StockPartKind;
   readonly width16ths: number | null;
@@ -237,6 +240,8 @@ function useBoardChoices(job: WorksOrder): {
     choices.push({
       id: p.id,
       partNo: p.partNo,
+      grade: p.grade,
+      isTrim: p.isTrim,
       description: p.description,
       kind: p.kind,
       width16ths: p.deckle16ths,
@@ -251,6 +256,8 @@ function useBoardChoices(job: WorksOrder): {
     choices.push({
       id,
       partNo: h.partNo,
+      grade: null,
+      isTrim: false,
       description: h.description,
       kind: h.kind,
       width16ths: null,
@@ -607,6 +614,10 @@ function IssueMaterialForm({
     return {
       id: c.id,
       partNo: c.partNo,
+      grade: c.grade,
+      isTrim: c.isTrim,
+      deckle16ths: c.width16ths,
+      chop16ths: c.length16ths,
       description: c.description,
       note: `${formatNumber(c.available)} available`,
       ...(use ? { detail: boardUseText(use) } : {}),
@@ -889,12 +900,7 @@ function LineRow({
   readonly use: BoardUse | null;
   readonly overagePct: number;
   readonly canChoose: boolean;
-  readonly pickable: ReadonlyArray<{
-    id: number;
-    partNo: string;
-    description: string;
-    note: string;
-  }>;
+  readonly pickable: ReadonlyArray<PickablePart>;
   /** Set once the line went to the job. */
   readonly issuedAs: string | undefined;
   readonly removable: boolean;
@@ -926,7 +932,7 @@ function LineRow({
             value={line.partId ?? 0}
             onChange={(partId) => onChange({ partId })}
             placeholder="Choose a board…"
-            searchPlaceholder="Search board grade or size…"
+            searchPlaceholder="Search size or grade, e.g. 48 x 96…"
             emptyText="No board in stock matches."
           />
         ) : (

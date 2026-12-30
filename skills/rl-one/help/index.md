@@ -269,7 +269,7 @@ README: what the area is for, its screens and its words.
 - [To order (everything to buy, and POs not sent)](purchasing-stock/to-order.md): One page for everything to order, a tab each for board, stock sheets, rolls, ink, tooling and empty pallets with how many wait on it, and one list of every PO raised but not yet printed or sent.
 - [Trace a board PO](purchasing-stock/trace-a-board-po.md): For a recall, find every job and customer order that used board or rolls from a PO (as sheets, rolls, trim or rack trim), and what is left in stock.
 - [Transfer and allocate stock](purchasing-stock/transfer-and-allocate-stock.md): Move free stock to another part, or hold a pallet for a job and free it again.
-- [Trim](purchasing-stock/trim.md): Keep usable offcuts as trim at $0, by size, grade and PO; move a job's leftovers or stock board to trim, set the trim cut-off, and mark rack trim a job used.
+- [Trim](purchasing-stock/trim.md): Keep usable offcuts as trim at $0, by size, grade and PO; add trim by hand (an opening count, or found on the floor), move a job's leftovers or stock board to trim, set the trim cut-off, and mark rack trim a job used.
 - [Used in warehouse](purchasing-stock/used-in-warehouse.md): Take stock boxes our own warehouse team used out of stock, recorded as warehouse use, and list the parts the warehouse uses together.
 - [Valuation and minimums](purchasing-stock/valuation-and-minimums.md): Stock value as at any date, with raw material, work in progress and finished goods figures and totals by asset account, stock adjustments by asset account for the period-end journal, and the parts below their minimum.
 

@@ -23,6 +23,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
+import { describeSheets } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { productionKey } from "@/rpc/production";
 import { jobTrimAtom, markRackTrimAtom, stockKey, unmarkRackTrimAtom } from "@/rpc/stock";
@@ -141,7 +142,7 @@ export function JobTrimPanel({ job }: { readonly job: WorksOrder }) {
             <dt className="text-muted-foreground">Leftovers moved to trim</dt>
             {trim.movedToTrim.map((m) => (
               <dd key={m.id}>
-                {formatNumber(m.quantity)} × {m.partNo} · {poRefText(m.poRef)}
+                {formatNumber(m.quantity)} × {describeSheets(m)} · {poRefText(m.poRef)}
                 <span className="text-muted-foreground text-xs"> · {formatDate(m.createdAt)}</span>
               </dd>
             ))}

@@ -4015,6 +4015,7 @@
         "getTrimSettings",
         "setTrimSettings",
         "moveToTrim",
+        "addTrimLot",
         "moveTrimToRack",
         "listTrimMoves",
         "countInk"
