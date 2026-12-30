@@ -403,11 +403,11 @@ export const CustomBoard = Schema.Struct({
 });
 export type CustomBoard = typeof CustomBoard.Type;
 
-/** What the estimator picked: base grade + liner + upgrades, priced from the books. */
 /** One of a board's liners; `centre` on double wall only. */
 export const LinerSide = Schema.Literals(["outside", "centre", "inside"]);
 export type LinerSide = typeof LinerSide.Type;
 
+/** What the estimator picked: base grade + liner + upgrades, priced from the books. */
 export const BoardSpec = Schema.Struct({
   wall: Wall,
   flute: Schema.NullOr(Schema.String),
