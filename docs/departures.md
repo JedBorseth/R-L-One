@@ -2371,9 +2371,9 @@ person printing ticks "Reprint" on the range form, or "Mark as copy" on any prin
 registration numbers print from Setup > Company (`company_settings`); a tax code's own
 registration number wins for its tax.
 
-An invoice or credit note with something it prints amended after it was issued is the exception,
-since RL One knows that: it always prints **AMENDED** (or **AMENDED COPY**) with the date of the last amendment, so the customer can
-tell it from the one they were sent.
+An invoice or credit note amended after it was issued, in something it prints, is the exception,
+since RL One knows that: it always prints **AMENDED** (or **AMENDED COPY**) with the date of the
+last amendment, so the customer can tell it from the one they were sent.
 
 Why: issuing is accounting's step, not the printer's. Migration
 `20261221000000_invoicing_parity.sql`.
