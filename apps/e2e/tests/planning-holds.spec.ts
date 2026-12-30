@@ -173,16 +173,22 @@ test.describe("on a tablet", () => {
     const cdp = await page.context().newCDPSession(page);
 
     // The card sits low on the page, so once scrolled to there is page above it to swipe back to.
+    // Touch events, as a finger sends them: CDP's `synthesizeScrollGesture` scrolls nothing here.
+    // The page's own scroll is read, for another test's job can shift the card on the screen.
     await target.evaluate((el) => el.scrollIntoView({ block: "center", inline: "center" }));
+    const scrolled = () => page.evaluate(() => window.scrollY);
+    const start = await scrolled();
+    expect(start).toBeGreaterThan(100);
     const from = await middle();
-    await cdp.send("Input.synthesizeScrollGesture", {
-      x: from.x,
-      y: from.y,
-      yDistance: 120,
-      gestureSourceType: "touch",
-      speed: 1200,
-    });
-    await expect.poll(async () => (await middle()).y - from.y).toBeGreaterThan(50);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+    for (let step = 1; step <= 10; step++) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: from.x, y: from.y + 12 * step }],
+      });
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect.poll(async () => start - (await scrolled())).toBeGreaterThan(50);
     await expect(picked).toHaveCount(0);
 
     // Held still for a moment, then moved: now it drags.
