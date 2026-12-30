@@ -111,7 +111,9 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, StaffAlerts.layer)), {
         const admin = yield* staff(["admin"], "ZZ Admin");
         const sales = yield* staff(["sales"], "ZZ Sales");
         const floor = yield* staff(["shopfloor"], "ZZ Floor");
-        const buyer = yield* staff(["purchasing"], "ZZ Buyer");
+        // A name of their own: a role reaches the buyers other test files made, too.
+        const buyerName = `ZZ Buyer ${zz("B")}`;
+        const buyer = yield* staff(["purchasing"], buyerName);
         const outsider = yield* staff(["designer"], "ZZ Outside");
         const leaver = yield* staff(["shopfloor"], "ZZ Leaver");
         const pending = yield* staff([], "ZZ Pending");
@@ -157,8 +159,8 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, StaffAlerts.layer)), {
           toPeople: 2,
         });
         const names = mixed.recipients.map((person) => person.name);
-        expect(names).toEqual(expect.arrayContaining(["ZZ Floor", "ZZ Buyer", "ZZ Sales"]));
-        expect(names.filter((name) => name === "ZZ Buyer")).toHaveLength(1);
+        expect(names).toEqual(expect.arrayContaining(["ZZ Floor", buyerName, "ZZ Sales"]));
+        expect(names.filter((name) => name === buyerName)).toHaveLength(1);
         expect(names).not.toContain("ZZ Leaver");
         expect(names).not.toContain("ZZ Admin");
         expect(mixed.sentTo).toBe(names.length);

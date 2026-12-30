@@ -442,10 +442,10 @@ test("puts a charge on a purchase order", async ({ page, request }) => {
   });
   await page.goto(`/purchasing/${r.poNo}`);
   const dialog = page.getByRole("dialog", { name: `Charges on PO ${r.poNo}` });
-  await expect(async () => {
-    await page.getByRole("button", { name: "Add charges" }).click({ timeout: 1000 });
-    await expect(dialog).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 30_000 });
+  // The order renders in the browser only: once the button shows, React has hydrated. One click,
+  // then wait: a slow dialog covers the button, so another try could never click it.
+  await page.getByRole("button", { name: "Add charges" }).click();
+  await expect(dialog).toBeVisible({ timeout: 20_000 });
   await dialog.getByRole("combobox", { name: "Charge type, 1" }).click();
   await page.getByRole("option", { name: `ZZ setup ${chargeCode}` }).click();
   await dialog.getByLabel("Charge value, 1").fill("12.50");
