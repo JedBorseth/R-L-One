@@ -24,7 +24,8 @@ export const purchaseValueSql = (sql: SqlClient.SqlClient) => {
   const creditedQty = sql`coalesce((
     SELECT sum(r.quantity) FROM supplier_returns r
     JOIN goods_receipt_lines rl ON rl.id = r.grn_line_id
-    WHERE rl.po_line_id = l.id AND NOT r.retain_stock AND NOT r.expect_replacement), 0)`;
+    WHERE rl.po_line_id = l.id AND r.cancelled_at IS NULL
+      AND NOT r.retain_stock AND NOT r.expect_replacement), 0)`;
   /** Of a complete line, what will never come. */
   const neverToCome = sql`(CASE WHEN l.status = 'complete'
     THEN greatest(l.quantity - l.received_qty - ${creditedQty}, 0) ELSE 0 END)`;
@@ -50,7 +51,8 @@ export const purchaseValueSql = (sql: SqlClient.SqlClient) => {
         FROM (
           SELECT ol.id, ol.quantity - coalesce((
                    SELECT sum(r.quantity) FROM supplier_returns r
-                   WHERE r.grn_line_id = ol.id AND NOT r.retain_stock), 0) AS net
+                   WHERE r.grn_line_id = ol.id AND NOT r.retain_stock
+                     AND r.cancelled_at IS NULL), 0) AS net
           FROM goods_receipt_lines ol JOIN goods_receipts og ON og.grn_no = ol.grn_no
           WHERE ol.po_line_id = l.id AND og.cancelled_at IS NULL) o) n
       CROSS JOIN LATERAL (

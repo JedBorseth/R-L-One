@@ -24,8 +24,9 @@ import { customerReturnDispositions, customerReturnReasons } from "./literals.ts
  * a despatch (BOL). Each line goes back into stock on a new pallet at what it cost when it was
  * despatched, or is scrapped (a loss at that cost, no stock). The return can reopen the order
  * lines so the quantity ships again, and is credited by a credit note raised from it or linked
- * to it. OrderlineBOX has only the credit note's "Return Goods" tick (PCKt013); see
- * docs/departures.md, "Customer returns are recorded against the despatch".
+ * to it. One recorded by mistake is cancelled, until it is credited. OrderlineBOX has only the
+ * credit note's "Return Goods" tick (PCKt013); see docs/departures.md, "Customer returns are
+ * recorded against the despatch".
  */
 
 export const CustomerReturnReason = Schema.Literals(customerReturnReasons);
@@ -91,6 +92,10 @@ export const CustomerReturn = Schema.Struct({
   /** What the scrapped lines cost; null without `costs.view`. */
   scrappedValue: Schema.NullOr(Schema.Number),
   lines: Schema.Array(CustomerReturnLine),
+  /** Set when it was cancelled as recorded by mistake: it counts for nothing. */
+  cancelledAt: Schema.NullOr(Schema.Date),
+  cancelledByName: Schema.NullOr(Schema.String),
+  cancelReason: Schema.String,
   createdAt: Schema.Date,
   createdByName: Schema.NullOr(Schema.String),
 });
@@ -128,7 +133,7 @@ export const ListCustomerReturnsPayload = Schema.Struct({
   orderNo: Schema.optionalKey(RowId),
   /** Returns credited by this credit note. */
   creditNoteNo: Schema.optionalKey(RowId),
-  /** Only returns with (true) or without (false) a credit note. */
+  /** Only returns with a credit note (true), or still waiting for one (false). */
   credited: Schema.optionalKey(Schema.Boolean),
   returnedFrom: Schema.optionalKey(IsoDate),
   returnedTo: Schema.optionalKey(IsoDate),
@@ -191,6 +196,22 @@ export class CustomerReturnRpcs extends RpcGroup.make(
     /**
      * ValidationFailed: not a credit note, another customer's, void, or one that took goods
      * back itself ("Return Goods", which would count them twice).
+     */
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Undo a return recorded by mistake: restocked goods come off their pallets again, and order
+   * lines it reopened count them as shipped again. It stays listed, cancelled, with the reason.
+   */
+  Rpc.make("cancelCustomerReturn", {
+    payload: {
+      returnNo: RowId,
+      reason: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+    },
+    success: CustomerReturn,
+    /**
+     * InvalidState: already cancelled, credited (void the credit note first), restocked goods
+     * are no longer on their pallet, or a reopened line has shipped again.
      */
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),

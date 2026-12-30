@@ -27,6 +27,8 @@ export const CustomerReturnHandlers = CustomerReturnRpcs.toLayer(
       creditCustomerReturn: (input) => returns.credit(input).pipe(withCosts(blankReturn)),
       linkCustomerReturnCredit: ({ returnNo, creditNoteNo }) =>
         returns.linkCredit(returnNo, creditNoteNo).pipe(withCosts(blankReturn)),
+      cancelCustomerReturn: ({ returnNo, reason }) =>
+        returns.cancel(returnNo, reason).pipe(withCosts(blankReturn)),
     };
   }),
 ).pipe(

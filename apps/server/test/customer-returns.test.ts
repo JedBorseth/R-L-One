@@ -371,6 +371,103 @@ layer(TestLive)("customer returns", (it) => {
     }),
   );
 
+  it.effect("cancels a return recorded by mistake, putting stock, order and BOL back", () =>
+    Effect.gen(function* () {
+      const returns = yield* RpcTest.makeClient(CustomerReturnRpcs);
+      const despatch = yield* RpcTest.makeClient(DespatchRpcs);
+      const d = yield* despatched;
+      const wrong = yield* returns.recordCustomerReturn({
+        despatchNo: d.despatchNo,
+        reason: "damaged",
+        reopenLines: true,
+        lines: [{ despatchLineId: d.despatchLineId, quantity: 400, disposition: "restock" }],
+      });
+      expect(yield* lineState(d.salesOrderLineId)).toMatchObject({ status: "open" });
+
+      const cancelled = yield* returns.cancelCustomerReturn({
+        returnNo: wrong.returnNo,
+        reason: "ZZ wrong BOL",
+      });
+      expect(cancelled).toMatchObject({ cancelReason: "ZZ wrong BOL", cancelledByName: "ZZ Test" });
+      expect(cancelled.cancelledAt).not.toBeNull();
+      expect(yield* stockOf(d.partId)).toBe(0);
+      expect(yield* lineState(d.salesOrderLineId)).toEqual({
+        status: "complete",
+        despatchedQty: 400,
+        orderStatus: "complete",
+      });
+      const twice = yield* returns
+        .cancelCustomerReturn({ returnNo: wrong.returnNo, reason: "ZZ" })
+        .pipe(Effect.flip);
+      expect(twice.message).toContain("already cancelled");
+      const credit = yield* returns
+        .creditCustomerReturn({ returnNo: wrong.returnNo })
+        .pipe(Effect.flip);
+      expect(credit.message).toContain("is cancelled");
+
+      // It still shows on the BOL, but isn't waiting for a credit and holds nothing back: the
+      // whole quantity can come back again, and with no live return the BOL can be cancelled.
+      expect(
+        (yield* returns.listCustomerReturns({ despatchNo: d.despatchNo })).map((r) => r.returnNo),
+      ).toEqual([wrong.returnNo]);
+      expect(
+        yield* returns.listCustomerReturns({ despatchNo: d.despatchNo, credited: false }),
+      ).toEqual([]);
+      const right = yield* returns.recordCustomerReturn({
+        despatchNo: d.despatchNo,
+        reason: "damaged",
+        lines: [{ despatchLineId: d.despatchLineId, quantity: 400, disposition: "scrap" }],
+      });
+      yield* returns.cancelCustomerReturn({ returnNo: right.returnNo, reason: "ZZ" });
+      yield* despatch.cancelDespatch({ despatchNo: d.despatchNo, reason: "ZZ never left" });
+      expect(yield* stockOf(d.partId)).toBe(400);
+      expect(yield* lineState(d.salesOrderLineId)).toMatchObject({ despatchedQty: 0 });
+    }),
+  );
+
+  it.effect("keeps a return whose goods are used, shipped again or credited", () =>
+    Effect.gen(function* () {
+      const returns = yield* RpcTest.makeClient(CustomerReturnRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const despatch = yield* RpcTest.makeClient(DespatchRpcs);
+      const d = yield* despatched;
+      yield* invoices.issueInvoices({ invoiceNos: [d.invoiceNo] });
+      const ret = yield* returns.recordCustomerReturn({
+        despatchNo: d.despatchNo,
+        reason: "damaged",
+        reopenLines: true,
+        lines: [{ despatchLineId: d.despatchLineId, quantity: 50, disposition: "restock" }],
+      });
+      const refusal = returns.cancelCustomerReturn({ returnNo: ret.returnNo, reason: "ZZ" }).pipe(
+        Effect.flip,
+        Effect.map((e) => e.message),
+      );
+
+      const again = yield* despatch.createDespatch({
+        customerCode: d.customerCode,
+        lines: [{ salesOrderLineId: d.salesOrderLineId, quantity: 50 }],
+      });
+      expect(yield* refusal).toContain(`shipped again on BOL ${again.despatchNo}`);
+      yield* despatch.cancelDespatch({ despatchNo: again.despatchNo, reason: "ZZ" });
+
+      const palletId = ret.lines[0]!.palletId!;
+      const ledger = yield* StockLedger;
+      const note = { type: "adjustment", palletId, quantity: 20, reference: "ZZ" } as const;
+      yield* ledger.take(note).pipe(Effect.orDie);
+      expect(yield* refusal).toContain("Only 30 of the 50");
+      // Nothing moved on the refusal: the order line still owes the 50.
+      expect(yield* lineState(d.salesOrderLineId)).toMatchObject({ despatchedQty: 350 });
+      yield* ledger.addToPallet(note).pipe(Effect.orDie);
+
+      const { creditNoteNo } = yield* returns.creditCustomerReturn({ returnNo: ret.returnNo });
+      yield* invoices.issueInvoices({ invoiceNos: [creditNoteNo!] });
+      expect(yield* refusal).toContain(`void that credit note first`);
+      yield* invoices.voidInvoice({ invoiceNo: creditNoteNo!, reason: "ZZ" });
+      yield* returns.cancelCustomerReturn({ returnNo: ret.returnNo, reason: "ZZ" });
+      expect(yield* lineState(d.salesOrderLineId)).toMatchObject({ despatchedQty: 400 });
+    }),
+  );
+
   it.effect("blanks what the goods cost without costs.view", () =>
     Effect.gen(function* () {
       const d = yield* despatched;

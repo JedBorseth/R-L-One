@@ -37,13 +37,24 @@ import { amendIssuedInvoiceMutation, amendmentsKey } from "@/rpc/finance";
 import { invoiceKey, invoicesKey, invoiceTaxCodesAtom, priceUnitsAtom } from "@/rpc/invoices";
 
 /**
- * An issued invoice that accounting has not posted yet can be amended in place (PCKs025):
- * customer PO, notes, date, and each line's quantity, price, per, tax code, cost and PO.
- * Each change is kept with the reason. Credit notes are raised again instead, and a posted invoice is
- * corrected by a credit note.
+ * An issued invoice or credit note that accounting has not posted yet can be amended in place
+ * (PCKs025): customer PO, notes, date, and each line's quantity, price, per, tax code, cost and
+ * PO. Each change is kept with the reason. A credit note's line keeps the unit and tax code it was
+ * invoiced in, and its price unless it is a price credit. A posted invoice is corrected by a
+ * credit note.
  */
-export const canAmendInvoice = (invoice: InvoiceDetail) =>
-  invoice.type !== "credit_note" && invoice.status === "issued";
+export const canAmendInvoice = (invoice: InvoiceDetail) => invoice.status === "issued";
+
+/** What of a credit note's line follows the invoice line it credits, so isn't amended. */
+const lockedOn = (line: InvoiceDetail["lines"][number]) => {
+  const credits = line.creditedLineId !== null;
+  return {
+    unitAndTax: credits,
+    price: credits && !line.priceCredit,
+    // Its goods went back into stock with it.
+    quantity: credits && line.pallets.length > 0,
+  };
+};
 
 interface LineDraft {
   quantity: string;
@@ -68,16 +79,21 @@ export function AmendInvoiceDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
+  const credit = invoice.type === "credit_note";
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-4xl">
         <DialogHeader>
-          <DialogTitle>Amend invoice {invoice.invoiceNo}</DialogTitle>
+          <DialogTitle>
+            Amend {credit ? "credit note" : "invoice"} {invoice.invoiceNo}
+          </DialogTitle>
           <DialogDescription>
             Issued and not yet posted. Every change is recorded with your reason; goods, tax and the
-            total are worked out again. A new quantity changes what is billed, not the BOL or stock.
-            A price per 1,000 ft², pound or pallet is saved as a price per 1,000 pieces. The
-            customer already has the issued copy, so send them the amended one.
+            total are worked out again.{" "}
+            {credit
+              ? "A line can't credit more than its invoice line has left. A quantity of 0 takes a line off. Only a price credit's price can change."
+              : "A new quantity changes what is billed, not the BOL or stock. A price per 1,000 ft², pound or pallet is saved as a price per 1,000 pieces."}{" "}
+            The customer already has the issued copy, so send them the amended one.
           </DialogDescription>
         </DialogHeader>
         {open && <AmendForm invoice={invoice} onDone={() => onOpenChange(false)} />}
@@ -96,6 +112,7 @@ function AmendForm({
   // The invoice as it was when the form opened. Live updates replace the prop while someone
   // types; comparing with that would send every untouched field back to its old value.
   const [invoice] = useState(live);
+  const document = invoice.type === "credit_note" ? "credit note" : "invoice";
   const amend = useAtomSet(amendIssuedInvoiceMutation, { mode: "promiseExit" });
   const taxCodes = AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => []);
   const units = AsyncResult.getOrElse(useAtomValue(priceUnitsAtom), () => []);
@@ -151,11 +168,11 @@ function AmendForm({
   const submit = async () => {
     setError(null);
     if (reason.trim() === "") {
-      setError("Say why the invoice is amended.");
+      setError(`Say why the ${document} is amended.`);
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)) {
-      setError("Enter the invoice date.");
+      setError(`Enter the ${document} date.`);
       return;
     }
     const changes = [];
@@ -214,9 +231,12 @@ function AmendForm({
     });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
-      toast.success(`Invoice ${invoice.invoiceNo} amended`, {
-        description: `Total ${formatMoney(exit.value.total)} ${exit.value.currencyCode}`,
-      });
+      toast.success(
+        `${document === "invoice" ? "Invoice" : "Credit note"} ${invoice.invoiceNo} amended`,
+        {
+          description: `Total ${formatMoney(exit.value.total)} ${exit.value.currencyCode}`,
+        },
+      );
       onDone();
     } else {
       setError(describeExit(exit));
@@ -244,7 +264,9 @@ function AmendForm({
           />
         </div>
         <div className="grid gap-2">
-          <Label htmlFor="amend-date">Invoice date</Label>
+          <Label htmlFor="amend-date">
+            {document === "invoice" ? "Invoice date" : "Credit note date"}
+          </Label>
           <Input
             id="amend-date"
             type="date"
@@ -279,12 +301,18 @@ function AmendForm({
           <tbody>
             {invoice.lines.map((line) => {
               const draft = lines[line.id]!;
+              const locked = lockedOn(line);
               return (
                 <tr key={line.id} className="border-t align-top [&>td]:px-2 [&>td]:py-1.5">
                   <td className="max-w-48">
                     <div className="truncate">{line.description || "—"}</div>
                     <div className="text-muted-foreground text-xs">
-                      {[`Line ${line.lineNo}`, line.partNo, line.isCharge && "Charge"]
+                      {[
+                        `Line ${line.lineNo}`,
+                        line.partNo,
+                        line.isCharge && "Charge",
+                        line.priceCredit && "Price credit",
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
                     </div>
@@ -305,6 +333,7 @@ function AmendForm({
                       step="any"
                       className="h-8 text-right tabular"
                       value={draft.quantity}
+                      disabled={locked.quantity}
                       onChange={(e) => setLine(line.id, { quantity: e.target.value })}
                     />
                   </td>
@@ -317,6 +346,7 @@ function AmendForm({
                       step="any"
                       className="h-8 text-right tabular"
                       value={draft.price}
+                      disabled={locked.price}
                       onChange={(e) => setLine(line.id, { price: e.target.value })}
                     />
                   </td>
@@ -327,6 +357,7 @@ function AmendForm({
                     ) : (
                       <Select
                         value={draft.priceUnitCode}
+                        disabled={locked.unitAndTax}
                         onValueChange={(priceUnitCode) => setLine(line.id, { priceUnitCode })}
                       >
                         <SelectTrigger
@@ -352,6 +383,7 @@ function AmendForm({
                   <td>
                     <Select
                       value={draft.taxCode}
+                      disabled={locked.unitAndTax}
                       onValueChange={(taxCode) => setLine(line.id, { taxCode })}
                     >
                       <SelectTrigger

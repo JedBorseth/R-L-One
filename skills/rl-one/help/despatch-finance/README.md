@@ -135,7 +135,8 @@ Setup and reports:
   account, price and tax; picked on a manual invoice line.
 - **Credit note**: a negative invoice against an issued or posted one.
 - **Price credit**: a credit line with its own price, for an overcharge.
-- **Void**: cancelling a pending manual invoice or credit note. It keeps its number.
+- **Void**: cancelling a pending manual invoice, or a credit note not posted yet. It keeps its
+  number.
 - **Amendment**: a change to an issued, unposted invoice, with a reason, kept on record.
 - **Account year** (2627 = 2026-27) and **accounting period** (03/2627): what an invoice is
   issued into.

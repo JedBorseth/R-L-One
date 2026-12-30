@@ -213,7 +213,7 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "Goods sent back to suppliers, newest first: item, quantity, reason, value at the PO " +
       "price, and whether they are to send it again (expectReplacement) or the goods stayed in " +
       "stock and only a credit is claimed (retainStock). Filter by supplierCode, poNo, grnNo, " +
-      "returnedFrom and returnedTo.",
+      "returnedFrom and returnedTo. cancelled: false leaves out the ones recorded by mistake.",
     defaults: { limit: PAGE },
   }),
   readTool("listSupplierRequests", {

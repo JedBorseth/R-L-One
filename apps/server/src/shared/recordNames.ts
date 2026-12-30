@@ -18,6 +18,7 @@ const NUMBERED: ReadonlySet<CommentKind> = new Set([
   "despatch",
   "invoice",
   "trip",
+  "complaint",
 ]);
 
 /** A record's key as comments and watches keep it: a number without leading zeros, a code in capitals. */
@@ -56,6 +57,7 @@ export const RECORD_PAGES: {
   despatch: { word: "BOL", plural: "BOLs", path: "/despatches" },
   invoice: { word: "Invoice", plural: "invoices", path: "/invoices" },
   trip: { word: "Trip", plural: "trips", path: "/trips" },
+  complaint: { word: "Complaint", plural: "complaints", path: "/complaints" },
 };
 
 const NameRow = Schema.Struct({ key: Schema.String, name: Schema.NullOr(Schema.String) });
@@ -133,6 +135,10 @@ export const findRecords = (
           return sql`
             SELECT trip_no::text AS key, trip_date::text AS name FROM trips
             WHERE trip_no IN ${numbers}`;
+        case "complaint":
+          return sql`
+            SELECT k.id::text AS key, c.name FROM complaints k
+            JOIN customers c ON c.code = k.customer_code WHERE k.id IN ${numbers}`;
       }
     };
     const rows = yield* select().pipe(Effect.flatMap(decodeNames), Effect.orDie);

@@ -97,6 +97,21 @@ test("returns goods to the supplier from the receipt, and the PO line is expecte
   await expect(row).toBeVisible({ timeout: 30_000 });
   await expect(row).toContainText(`${r.poNo}/1`);
   await expect(row).toContainText("$10.00");
+
+  // Recorded by mistake: cancelled on the receipt, and off the report.
+  await page.goto(`/goods-in/${r.grnNo}`);
+  await returned.getByRole("button", { name: /^Cancel return \d+$/ }).click({ timeout: 30_000 });
+  const cancel = page.getByRole("dialog", { name: /^Cancel return \d+\?$/ });
+  await cancel.getByLabel("Reason").fill("ZZ wrong receipt");
+  await cancel.getByRole("button", { name: "Cancel return" }).click();
+  await expect(cancel).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("row").filter({ hasText: "ZZ wrong receipt" })).toContainText(
+    "Cancelled",
+  );
+  await page.goto(`/reports/supplier-returns?supplier=${r.supplierCode}`);
+  await expect(page.getByText("Nothing was returned to a supplier on these dates.")).toBeVisible({
+    timeout: 30_000,
+  });
 });
 
 test("allocates a supplier invoice to part of a receipt with a delivery charge, then posts it", async ({

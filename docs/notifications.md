@@ -12,8 +12,8 @@ comment and key change on it, and each person chooses [what they are told](#sett
 
 ## Comments
 
-Every customer, supplier, item, quote, sales order, job, purchase order, BOL, invoice and trip
-takes comments (`COMMENT_KINDS`, `packages/domain/src/Comment.ts`). They show:
+Every customer, supplier, item, quote, sales order, job, purchase order, BOL, invoice, trip
+and complaint takes comments (`COMMENT_KINDS`, `packages/domain/src/Comment.ts`). They show:
 
 - on a record's page, as the **Comments** tab, with the count on the tab
   ([ui.md](ui.md#record-pages)); a notification's link (`#comment-12`) opens it at the comment;

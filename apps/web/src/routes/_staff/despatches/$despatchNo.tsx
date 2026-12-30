@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleSlashIcon, PrinterIcon, ReceiptIcon, TruckIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
 import { RecordTabs } from "@/components/app/record-tabs";
+import { ComplaintsSection, RaiseComplaintButton } from "@/components/complaints/complaints";
 import { type Column, DataTable } from "@/components/data-table";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { CancelDespatchDialog } from "@/components/despatch/cancel-despatch-dialog";
@@ -167,6 +168,13 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                         Record return
                       </Button>
                     )}
+                    <RaiseComplaintButton
+                      about={{
+                        customerCode: d.customerCode,
+                        customerName: d.customerName,
+                        despatchNo: d.despatchNo,
+                      }}
+                    />
                     {freightEditable && (
                       <Button variant="outline" onClick={() => setChangingFreight(true)}>
                         <ReceiptIcon />
@@ -323,6 +331,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                           />
                         </Section>
                       )}
+                      <ComplaintsSection filter={{ despatchNo: d.despatchNo }} />
                     </>
                   ),
                 },

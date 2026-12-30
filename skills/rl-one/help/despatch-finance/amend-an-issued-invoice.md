@@ -1,6 +1,6 @@
 ---
 title: Amend an issued invoice
-summary: Change an issued but unposted invoice's PO, date, notes, quantities, prices, per, tax codes or costs, with a reason that is kept.
+summary: Change an issued but unposted invoice's or credit note's PO, date, notes, quantities, prices, per, tax codes or costs, with a reason that is kept.
 screens: ["/invoices/$invoiceNo"]
 roles: [accounts, manager, admin]
 ---
@@ -12,7 +12,7 @@ change is recorded with a reason.
 
 ## Where
 
-The invoice → **Amend**. Shown on an **Issued** invoice or manual invoice. Needs
+The invoice or credit note → **Amend**. Shown while it is **Issued**. Needs
 `invoices.amend` and `prices.view` (Accounts, Manager, Admin).
 
 ## Steps
@@ -43,6 +43,18 @@ The invoice → **Amend**. Shown on an **Issued** invoice or manual invoice. Nee
 - Changing the date can move the invoice to another accounting period.
 - A line a credit note has credited keeps its quantity, price, per and tax code.
 - Once posted, correct it with a [credit note](raise-a-credit-note.md).
+
+## An issued credit note
+
+It is amended the same way, with less to change:
+
+- **Quantity** on a line credited by quantity, and **Price** on a line credited by price. Neither
+  can go past what its invoice line has left to credit.
+- **Per** and **Tax code** are the invoice line's, so they stay. A line credited by quantity keeps
+  the invoiced price.
+- **Quantity** 0 takes a line off. To take them all off, [void it](void-an-invoice.md).
+- A line that put goods back into stock keeps its quantity: void the credit note and raise it
+  again.
 
 ## Coming from the old system
 

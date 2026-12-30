@@ -4,13 +4,19 @@ import {
   type CustomerReturnLine,
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { PrinterIcon, ReceiptTextIcon } from "lucide-react";
+import { PrinterIcon, ReceiptTextIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
+import { ComplaintsSection, RaiseComplaintButton } from "@/components/complaints/complaints";
 import { type Column, DataTable } from "@/components/data-table";
-import { CreditReturnDialog, ReturnCredit } from "@/components/despatch/customer-returns";
+import {
+  CancelCustomerReturnDialog,
+  CreditReturnDialog,
+  ReturnCredit,
+} from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, DespatchLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
+import { cancelledText } from "@/components/purchasing/supplier-returns";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -65,37 +71,65 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
   const { can, canCall } = useAccess();
   const costs = can("costs.view");
   const mayCredit = canCall("creditCustomerReturn");
+  const mayCancel = canCall("cancelCustomerReturn");
   const [crediting, setCrediting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   return (
     <QueryView
       atom={customerReturnAtom(returnNo)}
       loading={<DetailPageSkeleton title={`Return ${returnNo}`} />}
     >
       {(r) => {
+        const live = r.cancelledAt === null;
         const credited = r.creditNoteNo !== null && r.creditNoteStatus !== "void";
         return (
           <Page
             title={`Return ${r.returnNo}`}
-            description={`${r.customerName}, against BOL ${r.despatchNo}`}
+            description={
+              live
+                ? `${r.customerName}, against BOL ${r.despatchNo}`
+                : `${cancelledText(r)}. It counts for nothing.`
+            }
             actions={
               <div className="flex flex-wrap gap-2">
-                {mayCredit && !credited && (
+                {live && (
+                  <RaiseComplaintButton
+                    about={{
+                      customerCode: r.customerCode,
+                      customerName: r.customerName,
+                      despatchNo: r.despatchNo,
+                      returnNo: r.returnNo,
+                    }}
+                  />
+                )}
+                {mayCancel && live && (
+                  <Button variant="outline" onClick={() => setCancelling(true)}>
+                    <Undo2Icon />
+                    Cancel return
+                  </Button>
+                )}
+                {mayCredit && live && !credited && (
                   <Button variant="outline" onClick={() => setCrediting(true)}>
                     <ReceiptTextIcon />
                     Credit the return
                   </Button>
                 )}
-                <Button asChild>
-                  <Link to="/returns/$returnNo/print" params={{ returnNo: String(r.returnNo) }}>
-                    <PrinterIcon />
-                    Print returns note
-                  </Link>
-                </Button>
+                {live && (
+                  <Button asChild>
+                    <Link to="/returns/$returnNo/print" params={{ returnNo: String(r.returnNo) }}>
+                      <PrinterIcon />
+                      Print returns note
+                    </Link>
+                  </Button>
+                )}
               </div>
             }
           >
             {mayCredit && (
               <CreditReturnDialog ret={r} open={crediting} onOpenChange={setCrediting} />
+            )}
+            {mayCancel && live && (
+              <CancelCustomerReturnDialog ret={r} open={cancelling} onOpenChange={setCancelling} />
             )}
             <Section title="Return">
               <DetailList
@@ -141,6 +175,7 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
                 empty="No lines."
               />
             </Section>
+            <ComplaintsSection filter={{ returnNo: r.returnNo }} />
           </Page>
         );
       }}

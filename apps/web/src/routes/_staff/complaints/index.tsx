@@ -1,0 +1,109 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { IsoDate } from "@rl-one/domain";
+import { createFileRoute } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { MessageSquareWarningIcon } from "lucide-react";
+import { useId, useState } from "react";
+import { ComplaintDialog } from "@/components/complaints/complaint-dialog";
+import { ComplaintList } from "@/components/complaints/complaints";
+import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { Page, Section } from "@/components/page";
+import { PagedView } from "@/components/paged-view";
+import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
+import { code, literal, searchParams, string } from "@/lib/search-params";
+import { complaintReasonsAtom, complaintsList } from "@/rpc/complaints";
+
+const complaintsSearch = searchParams({
+  customer: string,
+  /** Open complaints unless it says otherwise. */
+  status: literal(["closed", "all"] as const),
+  reason: code,
+  from: string,
+  to: string,
+});
+
+/** What customers complained about, newest first, with what was done about each. */
+export const Route = createFileRoute("/_staff/complaints/")({
+  validateSearch: complaintsSearch,
+  component: ComplaintsPage,
+});
+
+function ComplaintsPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const mayRaise = useAccess().canCall("createComplaint");
+  const [raising, setRaising] = useState(false);
+  const customerId = useId();
+  const reasons = AsyncResult.getOrElse(useAtomValue(complaintReasonsAtom), () => []);
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const list = complaintsList({
+    customerCode: search.customer?.toUpperCase(),
+    status: search.status === "all" ? undefined : (search.status ?? "open"),
+    reasonCode: search.reason,
+    raisedFrom: search.from as IsoDate | undefined,
+    raisedTo: search.to as IsoDate | undefined,
+  });
+  return (
+    <Page
+      title="Complaints"
+      description="What customers were unhappy with, and the return, redo and credit note that answered it."
+      actions={
+        mayRaise && (
+          <Button onClick={() => setRaising(true)}>
+            <MessageSquareWarningIcon />
+            Raise complaint
+          </Button>
+        )
+      }
+    >
+      {mayRaise && <ComplaintDialog open={raising} onOpenChange={setRaising} />}
+      <Section title="Complaints">
+        <div className="space-y-4">
+          <FilterBar>
+            <div className="grid w-full gap-1.5 sm:w-64">
+              <Label htmlFor={customerId}>Customer</Label>
+              <CustomerPicker
+                id={customerId}
+                value={search.customer?.toUpperCase() ?? null}
+                onChange={(customer) => setSearch({ customer: customer ?? undefined })}
+                placeholder="All customers"
+                noneLabel="All customers"
+              />
+            </div>
+            <SelectFilter
+              label="Status"
+              value={search.status}
+              options={[
+                ["closed", "Closed"],
+                ["all", "Open and closed"],
+              ]}
+              allLabel="Open"
+              onChange={(status) => setSearch({ status })}
+            />
+            <SelectFilter
+              label="Reason"
+              value={search.reason}
+              options={reasons.map((r) => [r.code, r.description || r.code] as const)}
+              onChange={(reason) => setSearch({ reason })}
+            />
+            <DateFilter label="From" value={search.from} onChange={(from) => setSearch({ from })} />
+            <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
+          </FilterBar>
+          <PagedView query={list} noun="complaints">
+            {(rows) => (
+              <ComplaintList
+                complaints={rows}
+                showCustomer
+                empty="No complaints match. Raise one here, or from its order or BOL."
+              />
+            )}
+          </PagedView>
+        </div>
+      </Section>
+    </Page>
+  );
+}

@@ -37,6 +37,13 @@ Buttons:
 - **Print returns note**: the returns note, with labels for restocked pallets.
 - **Credit the return**: raise or link the credit note ([credit a return](credit-a-return.md)).
   Needs `invoices.credit` (Accounts, Manager, Admin); gone once credited.
+- **Cancel return**: undo a return
+  [recorded by mistake](record-a-customer-return.md#recorded-by-mistake). Needs `despatch.edit`.
+- **Raise complaint**: start a [complaint](../sales/complaints.md) with this return linked. Needs
+  `orders.edit`.
+
+A cancelled return stays listed with **Return cancelled** under Goods. It counts for nothing and
+is left out of "Not credited".
 
 ## Reasons
 

@@ -16,6 +16,7 @@ export * from "./CollectionTrip.ts";
 export * from "./Comment.ts";
 export * from "./Common.ts";
 export * from "./Company.ts";
+export * from "./Complaint.ts";
 export * from "./Csv.ts";
 export * from "./Customer.ts";
 export * from "./CustomerReturn.ts";

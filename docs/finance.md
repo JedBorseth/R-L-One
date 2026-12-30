@@ -106,7 +106,14 @@ Goods, tax and totals are worked out again, and every value that changed is kept
 and new value, the reason, who and when; the invoice page lists them under **Amendments**. It
 needs the `invoices.amend` permission (Accounts, Manager, Admin).
 
-- A posted invoice is corrected by a credit note, and a credit note is voided and raised again.
+- A posted invoice is corrected by a credit note.
+- An issued credit note is amended or voided (`voidInvoice`) the same way, until it is posted. Its
+  lines stay within what their invoice lines have left to credit and keep the invoice's unit and
+  tax code; a line that restocked goods keeps its quantity. Voiding one is kept in
+  `invoice_amendments` too (`status`, issued to void). A posted one stands: bill it back on a
+  manual invoice.
+- "Posted" is the only thing that stops a correction. The CSV export and QuickBooks leave no mark
+  on a document, so one exported while issued and corrected since has to be exported again.
 - A new quantity changes what is billed only: the BOL, the order, stock and the pallets a manual
   invoice issued stay as they are. Goods that came back are recorded as a return.
 - A line a credit note has credited keeps its quantity, price, per and tax code.

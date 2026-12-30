@@ -13,11 +13,12 @@ export const canCredit = (invoice: InvoiceSummary) =>
   invoice.type !== "credit_note" && (invoice.status === "issued" || invoice.status === "posted");
 
 /**
- * A pending manual invoice or credit note can be voided. A despatch invoice is cancelled
- * with its despatch, and an issued document is corrected by a credit note.
+ * A pending manual invoice can be voided, and a credit note until accounting posts it. A despatch
+ * invoice is cancelled with its despatch, and an issued invoice is corrected by a credit note.
  */
 export const canVoid = (invoice: InvoiceSummary) =>
-  invoice.type !== "invoice" && invoice.status === "pending";
+  (invoice.type !== "invoice" && invoice.status === "pending") ||
+  (invoice.type === "credit_note" && invoice.status === "issued");
 
 /**
  * "Edit" (pending), "Amend" (issued, not posted), "Raise credit note" and "Void" for one document, shown only where they apply.

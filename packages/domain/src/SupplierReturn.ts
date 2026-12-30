@@ -49,6 +49,10 @@ export class SupplierReturn extends Schema.Class<SupplierReturn>("SupplierReturn
   /** The quantity at the PO price, in the PO's currency; `null` without `costs.view`. */
   value: Schema.NullOr(Schema.Number),
   currencyCode: Schema.String,
+  /** Set when it was cancelled as recorded by mistake: it counts for nothing. */
+  cancelledAt: Schema.NullOr(Schema.Date),
+  cancelledByName: Schema.NullOr(Schema.String),
+  cancelReason: Schema.String,
   createdAt: Schema.Date,
   createdByName: Schema.NullOr(Schema.String),
 }) {}
@@ -80,6 +84,22 @@ export class SupplierReturnRpcs extends RpcGroup.make(
      */
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
+  /**
+   * Undo a return recorded by mistake: the goods go back on the pallets they came off and onto
+   * the PO line, and its credit follow-up is cleared. It stays listed, with the reason.
+   */
+  Rpc.make("cancelSupplierReturn", {
+    payload: {
+      id: RowId,
+      reason: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+    },
+    success: SupplierReturn,
+    /**
+     * InvalidState: already cancelled, the supplier's credit has been dealt with (its follow-up
+     * is cleared), or the replacement has come in.
+     */
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
   Rpc.make("listSupplierReturns", {
     payload: {
       /** One return, for its returns note. */
@@ -89,6 +109,8 @@ export class SupplierReturnRpcs extends RpcGroup.make(
       poNo: Schema.optionalKey(PositiveInt),
       returnedFrom: Schema.optionalKey(IsoDate),
       returnedTo: Schema.optionalKey(IsoDate),
+      /** Only cancelled returns (true), or only live ones (false). */
+      cancelled: Schema.optionalKey(Schema.Boolean),
       ...Paging,
     },
     success: Schema.Array(SupplierReturn),

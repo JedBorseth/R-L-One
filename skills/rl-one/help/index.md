@@ -10,7 +10,7 @@ README: what the area is for, its screens and its words.
 ## Getting started, dashboards, reports and setup
 
 - [Start here](general/README.md): What RL One is, how it is laid out by area, your first steps, and the words used everywhere.
-- [A record's History](general/record-history.md): See who changed a customer, item, quote, order, job, PO, BOL or invoice, when, and each field before and after.
+- [A record's History](general/record-history.md): See who changed a customer, item, quote, order, job, PO, BOL, invoice or complaint, when, and each field before and after.
 - [A record's tabs](general/record-tabs.md): Documents, comments, history and notes are tabs under a record's header; a tinted tab with a number has something in it.
 - [Access activity log](general/access-activity-log.md): See every role given or taken away and every account disabled or enabled, who did it and when.
 - [Access hours](general/access-hours.md): Restrict someone to set hours of the day (Vancouver time); outside them they see "Outside your access hours".
@@ -72,6 +72,7 @@ README: what the area is for, its screens and its words.
 - [Change an order line's item or version](sales/change-a-line-item.md): Put an order line, and its job, on the corrected version of the item or on another of the customer's items, so the job sheet prints the right size and drawing.
 - [Change an order's PO, delivery or line details](sales/change-order-details.md): Correct the customer's PO, where an order is delivered and its special instructions, or a line's own PO, delivery reference, description and flags.
 - [Charges on an order](sales/order-charges.md): Add or correct the extra charges billed with an order (plates, dies, freight), once or with every shipment, and see what its pallets will cost.
+- [Complaints](sales/complaints.md): Record what a customer complained about, link the return, redo and credit note that answered it, and close it.
 - [Convert a prospect to a customer](sales/convert-a-prospect.md): Record the new customer form and credit application, then turn a prospect into a trading customer when its first purchase order arrives.
 - [CRM tasks](sales/crm-tasks.md): Follow-ups on accounts and items, most urgent first, and the unapproved items you created.
 - [Customer prices](sales/customer-prices.md): Every customer's price lists (price bands per part, default and deliver-to) and the latest price changes with their reasons.
@@ -264,7 +265,7 @@ README: what the area is for, its screens and its words.
 - [A collection trip](despatch-finance/collection-trip-page.md): One collection trip: its lines in calling order, quantities and pallets, its status, the collection sheet (the trip's or one supplier's) and booking in.
 - [Accounting periods](despatch-finance/accounting-periods.md): The account years and their periods, the current period invoices are issued into, and setting up the calendar.
 - [All trips](despatch-finance/all-trips.md): Delivery trips across days, by status, truck and driver, with each trip's load and drops.
-- [Amend an issued invoice](despatch-finance/amend-an-issued-invoice.md): Change an issued but unposted invoice's PO, date, notes, quantities, prices, per, tax codes or costs, with a reason that is kept.
+- [Amend an issued invoice](despatch-finance/amend-an-issued-invoice.md): Change an issued but unposted invoice's or credit note's PO, date, notes, quantities, prices, per, tax codes or costs, with a reason that is kept.
 - [An invoice's page](despatch-finance/invoice-page.md): One invoice or credit note: totals, details, lines, amendments, credit notes against it and goods returned.
 - [BOLs](despatch-finance/bols.md): Every shipment, by BOL or line by line, filtered by customer, status, order, dates, missing proof of delivery, or late; print or export the list, or reprint its BOLs in one run.
 - [Build a trip by hand](despatch-finance/build-a-trip.md): Start a trip on a truck, put the day's waiting BOLs on it as stops, and put them in driving order.
@@ -321,4 +322,4 @@ README: what the area is for, its screens and its words.
 - [Transport setup (trucks, drivers, trip settings)](despatch-finance/transport-setup.md): Keep the trucks with their capacity and restrictions, the drivers and their sign-in emails, and how trips are timed.
 - [Trips day board](despatch-finance/trips-day-board.md): One day of our own truck's deliveries: the trips, their stops and load, and the BOLs still waiting for a trip.
 - [Truck has left and truck is back](despatch-finance/trip-status.md): Press Truck has left when the truck leaves (the trip goes Out and is locked), and Truck is back when it returns (Done).
-- [Void a manual invoice or credit note](despatch-finance/void-an-invoice.md): Cancel a manual invoice or credit note raised in error, before it is issued; it keeps its number.
+- [Void a manual invoice or credit note](despatch-finance/void-an-invoice.md): Cancel a manual invoice before it is issued, or a credit note before it is posted; it keeps its number.

@@ -53,6 +53,7 @@ const recordNouns: Readonly<Record<string, string>> = {
   invoiceNo: "Invoice",
   despatchNo: "BOL",
   tripNo: "Trip",
+  complaintNo: "Complaint",
   specNo: "Item",
   stocktakeId: "Stocktake",
   partId: "Part",

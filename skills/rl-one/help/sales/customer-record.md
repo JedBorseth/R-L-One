@@ -64,6 +64,7 @@ Under the highlights:
 | Quotes | The account's quotes, newest first, one line each: quote number, title with the style, size and board after it, customer ref, type, the smallest quantity with its unit price, margin and total, status, approval, date, valid to (open quotes; amber once expired) and author. **+** shows its other prices. Customer ref and Approval show only when a quote has one. Click a row to open the quote. **Print quotes together** puts the ticked ones on one customer's copy (see below). **New quote** starts one for the account. | `estimating.view`; printing needs `prices.view` and the quote workings |
 | Items | Every item on file for the account: customer ref, description, style, size (L × W × D), grade, status. | `estimating.view` |
 | Prices | The account's price lists and its recent price changes. See [Change a customer's prices](change-customer-prices.md). | `prices.view` |
+| Complaints | What the customer [complained about](complaints.md) and what was done about it, newest first. **Raise complaint** starts one. | `orders.view`; raising needs `orders.edit` |
 | Contacts | The people you deal with, with their job, phone, mobile, email and notes. | everyone who can open the record |
 | Contact log | Calls, visits, emails and meetings, newest first. **Log activity** adds one. | everyone; logging needs `sales.edit` |
 | Delivery addresses | Other places the goods go, each with who to ask for there. | everyone; changes need `sales.edit` |

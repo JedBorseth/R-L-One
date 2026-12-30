@@ -86,6 +86,13 @@ function ReturnsNotePrint({ returnNo }: { readonly returnNo: number }) {
     );
   }
   const r = result.value;
+  if (r.cancelledAt !== null) {
+    return (
+      <PrintShell title={title} back={back}>
+        <PrintNotice title="Can't print" reasons={[`Return ${returnNo} is cancelled.`]} />
+      </PrintShell>
+    );
+  }
   const restocked = r.lines.filter((l) => l.palletId !== null);
   return (
     <PrintShell title={title} back={back} actions={<PrintButton />}>

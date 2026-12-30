@@ -1212,12 +1212,42 @@ with a label printed with the returns note. Scrapped goods add no stock and are 
 loss at that cost. The return can reopen the order lines, taking what came back off their
 despatched quantity so it ships again. It is credited by a credit note raised from it (the
 returned lines at the invoiced price, against the BOL's issued invoice) or by linking one
-raised by hand. A BOL with a return can no longer be cancelled.
+raised by hand. A BOL with a return can no longer be cancelled, unless the return is.
 
 Why: the stock, the order and the money each need to know what came back
 (docs/quote-to-invoice-gaps.md 5.10). The credit note's own "Goods are coming back" tick stays
 for credits with no BOL, such as manual invoices; a credit note that ticked it cannot be linked
 to a return, so goods are never restocked twice.
+
+## A return keyed by mistake is cancelled
+
+**The old system** has no customer return, and no way back from a supplier return (`PCKt001err`)
+but a stock adjustment and a new receipt.
+
+**RL One** cancels one, with a reason (`cancelCustomerReturn`, `cancelSupplierReturn`): the stock
+it moved goes back where it was, its order or PO line counts the goods again, and a follow-up
+still asking the supplier for credit is cleared. The return is kept, marked cancelled, and counts
+for nothing, so its BOL or receipt can be returned against again or cancelled. It is refused once
+the return has been credited: by a credit note not void, or, for a supplier's, once its follow-up
+is cleared, the only record RL One has of the supplier's credit. It is also refused when the goods
+have moved on: a customer's restocked goods used or shipped, a reopened line shipped again, or a
+supplier's replacement received.
+
+Why: a return locks its BOL or receipt on purpose, so one wrong keystroke locked them for good.
+
+## Complaints are a record of their own
+
+**The old system** has no complaint. What a customer was unhappy with is known only from the
+return, the redo order and the credit note, which don't name each other.
+
+**RL One** keeps a complaint (`/complaints`): the customer, the order or BOL, a reason from a list
+staff keep on Setup → Code tables, notes, open or closed, and what was done about it. The return, the
+redo order or job and the credit note are linked to it. It is only a record: linking changes
+nothing on what it links, and closing one checks nothing. It shows on the order, BOL, return and
+customer.
+
+Why: the three answers to one complaint sat on three screens with nothing to say they belonged
+together (`ComplaintRepo`).
 
 ## Dies and plates are a register of their own
 
@@ -3006,9 +3036,11 @@ pallets). The invoice date is set when it
 is issued (`issueInvoices`). Once issued and until posted, it is amended ("Amend",
 `amendIssuedInvoice`, the `invoices.amend` permission) with the same values as `PCKs025` and
 each line's quantity, which the old system only shows, and a reason is required: every changed
-value is kept with the old and new value, who and when (`invoice_amendments`). A posted invoice is corrected by a credit note, a credit note is
-voided and raised again, and a credited line keeps its quantity, price, per and tax
+value is kept with the old and new value, who and when (`invoice_amendments`). A posted invoice is corrected by a credit note, and a credited line keeps its quantity, price, per and tax
 code. An amended quantity changes what is billed only: the BOL, the order and stock keep theirs.
+An issued credit note is amended or voided under the same rule, a reason kept and nothing after
+posting: its quantities and price credits stay within what the invoice has left to credit, and a
+line that put goods back into stock keeps its quantity.
 
 Why: in RL One the pending state is the one the old system's "printed, not updated" stands for,
 and an issued invoice has reached the customer ("Invoices are issued, not printed"). Amending it

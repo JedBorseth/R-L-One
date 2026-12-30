@@ -16,6 +16,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import {
+  type CreditableLine,
+  creditableLines,
+  lotBilledAgain,
+  priceCredit,
+  quantityCredit,
+} from "../invoicing/creditValues.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { typedLinePrice } from "../sales/priceUnits.ts";
 import { actorId } from "../shared/Actor.ts";
@@ -42,11 +49,19 @@ const LineRow = Schema.Struct({
   isCharge: Schema.Boolean,
   partId: Schema.NullOr(Schema.Int),
   partNo: Schema.NullOr(Schema.String),
+  /** On a credit note: the invoice line it credits, at a price of its own or the invoiced one. */
+  creditedLineId: Schema.NullOr(Schema.Int),
+  priceCredit: Schema.Boolean,
+  /** On a credit note: its goods came back into stock with it. */
+  restocked: Schema.Boolean,
 });
 const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(HeaderRow));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
 const decodeAmendments = Schema.decodeUnknownEffect(Schema.Array(InvoiceAmendment));
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const decodeCredited = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int, invoiceNo: Schema.Int })),
+);
 
 interface Change {
   readonly lineId: number | null;
@@ -71,8 +86,37 @@ const MONEY_FIELDS: ReadonlySet<InvoiceAmendmentField> = new Set([
 ]);
 
 /**
- * PCKs025 Maintain Printed/Updated Invoices: amend an issued (not yet posted) invoice in
- * place, recording each changed value with who changed it and why. A changed quantity changes
+ * Why a credit note line's `field` stays as it is, or null when it may change. What a credit
+ * takes off is worked out from the invoice line, so its unit and tax are that line's; its price
+ * too, unless it is a price credit. A quantity other records rest on is not amended either.
+ */
+const creditRefusal = (
+  line: typeof LineRow.Type,
+  credited: CreditableLine,
+  field: InvoiceAmendmentField,
+): string | null => {
+  if (!MONEY_FIELDS.has(field)) return null;
+  const again = "void this credit note and raise another";
+  if (field === "taxCode" || field === "priceUnit") {
+    return `Line ${line.lineNo} is credited in the unit and tax code it was invoiced in`;
+  }
+  if (field === "price") {
+    return line.priceCredit
+      ? null
+      : `Line ${line.lineNo} credits a quantity at the invoiced price: to credit an overcharge instead, ${again}`;
+  }
+  if (line.restocked) {
+    return `Line ${line.lineNo} put its goods back into stock, so its quantity stays: ${again}`;
+  }
+  if (credited.billsAhead && !line.priceCredit) {
+    return `Line ${line.lineNo} gave back a quantity billed ahead of shipping, so its quantity stays: ${again}`;
+  }
+  return null;
+};
+
+/**
+ * PCKs025 Maintain Printed/Updated Invoices: amend an issued (not yet posted) invoice or credit
+ * note in place, recording each changed value with who changed it and why. A changed quantity changes
  * what is billed only: the BOL, the order and stock keep theirs. docs/finance.md.
  */
 export class InvoiceAmendments extends Context.Service<
@@ -105,7 +149,16 @@ export class InvoiceAmendments extends Context.Service<
       const asSaved = Effect.fn("InvoiceAmendments.asSaved")(function* (
         line: typeof LineRow.Type,
         change: IssuedInvoiceLineChange,
+        credited: CreditableLine | undefined,
       ) {
+        if (credited !== undefined) {
+          // To 3 decimals as when it was raised; the price as billed stays, decimals and all.
+          return change.price === undefined ||
+            change.price === line.price ||
+            change.price === credited.price
+            ? change
+            : { ...change, price: roundLinePrice(change.price) };
+        }
         const unit = change.priceUnitCode ?? line.priceUnitCode;
         // A charge has no other unit: the caller refuses one.
         if (line.isCharge || unit === line.priceUnitCode) {
@@ -137,22 +190,25 @@ export class InvoiceAmendments extends Context.Service<
           );
           yield* sql.withTransaction(
             Effect.gen(function* () {
+              // A credit note's invoice is locked with it, and first, as a batch being issued or
+              // posted locks them: nothing else can credit the same lines meanwhile.
+              const [credits] = yield* sql`
+                SELECT ci.id, ci.invoice_no AS "invoiceNo"
+                FROM invoices i JOIN invoices ci ON ci.id = i.credited_invoice_id
+                WHERE i.invoice_no = ${input.invoiceNo}
+              `.pipe(Effect.flatMap(decodeCredited), Effect.orDie);
+              if (credits) yield* store.lock(credits.invoiceNo);
               const invoice = yield* store.lock(input.invoiceNo);
               const key = String(invoice.invoiceNo);
-              if (invoice.type === "credit_note") {
-                return yield* new InvalidState({
-                  entity: "Invoice",
-                  key,
-                  message: "A credit note is not amended: raise another against the invoice",
-                });
-              }
+              const document = invoice.type === "credit_note" ? "Credit note" : "Invoice";
               if (invoice.status !== "issued") {
+                const credit = invoice.type === "credit_note";
                 const message =
                   invoice.status === "pending"
-                    ? `Invoice ${key} is not issued yet: edit it instead`
+                    ? `${document} ${key} is not issued yet: ${credit ? "void it and raise another" : "edit it"} instead`
                     : invoice.status === "posted"
-                      ? `Invoice ${key} is posted to accounting: correct it with a credit note`
-                      : `Invoice ${key} is void`;
+                      ? `${document} ${key} is posted to accounting: ${credit ? "bill the amount back on a manual invoice" : "correct it with a credit note"}`
+                      : `${document} ${key} is void`;
                 return yield* new InvalidState({ entity: "Invoice", key, message });
               }
               const [header] = yield* sql`
@@ -170,11 +226,20 @@ export class InvoiceAmendments extends Context.Service<
                                JOIN invoices cn ON cn.id = cl.invoice_id
                                WHERE cl.credited_line_id = l.id AND cn.status <> 'void')
                          AS credited,
-                       l.bills_ahead AS "billsAhead", l.part_id AS "partId", p.part_no AS "partNo"
+                       l.bills_ahead AS "billsAhead", l.part_id AS "partId", p.part_no AS "partNo",
+                       l.credited_line_id AS "creditedLineId", l.price_credit AS "priceCredit",
+                       EXISTS (SELECT 1 FROM invoice_line_pallets ilp
+                               WHERE ilp.invoice_line_id = l.id) AS restocked
                 FROM invoice_lines l LEFT JOIN parts p ON p.id = l.part_id
                 WHERE l.invoice_id = ${invoice.id}
               `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
               const byId = new Map(lines.map((line) => [line.id, line]));
+              /** What each line of the invoice a credit note credits has left, without this one. */
+              const creditable = credits
+                ? yield* creditableLines(sql, credits.id, invoice.id)
+                : new Map<number, CreditableLine>();
+              const creditedOf = (line: typeof LineRow.Type) =>
+                line.creditedLineId === null ? undefined : creditable.get(line.creditedLineId);
 
               const changes: Array<Change> = [];
               const header_ = header!;
@@ -198,7 +263,7 @@ export class InvoiceAmendments extends Context.Service<
                 const line = byId.get(given.invoiceLineId);
                 if (!line) {
                   return yield* new ValidationFailed({
-                    message: `Invoice line ${given.invoiceLineId} is not on invoice ${key}`,
+                    message: `Invoice line ${given.invoiceLineId} is not on ${document.toLowerCase()} ${key}`,
                   });
                 }
                 if (seen.has(line.id)) {
@@ -207,7 +272,8 @@ export class InvoiceAmendments extends Context.Service<
                   });
                 }
                 seen.add(line.id);
-                const change = yield* asSaved(line, given);
+                const credited = creditedOf(line);
+                const change = yield* asSaved(line, given, credited);
                 saved.push(change);
                 const candidates: ReadonlyArray<
                   readonly [
@@ -226,6 +292,10 @@ export class InvoiceAmendments extends Context.Service<
                 ];
                 for (const [field, before, after] of candidates) {
                   if (after === undefined || after === before) continue;
+                  const refusal = credited ? creditRefusal(line, credited, field) : null;
+                  if (refusal !== null) {
+                    return yield* new InvalidState({ entity: "Invoice", key, message: refusal });
+                  }
                   if (line.isCharge && field === "priceUnit") {
                     return yield* new ValidationFailed({
                       message: `Line ${line.lineNo} is a charge: its quantity times its price, so it has no other unit`,
@@ -257,6 +327,16 @@ export class InvoiceAmendments extends Context.Service<
               if (changes.length === 0) {
                 return yield* new ValidationFailed({ message: "Nothing was changed" });
               }
+              if (credits && changes.some((c) => c.field === "quantity")) {
+                const rebilled = yield* lotBilledAgain(sql, invoice.id);
+                if (rebilled) {
+                  return yield* new InvalidState({
+                    entity: "Invoice",
+                    key,
+                    message: `Order line ${rebilled.orderNo}/${rebilled.lineNo} has a lot price, billed again on invoice ${rebilled.invoiceNo} since this credit, so its quantities stay as credited`,
+                  });
+                }
+              }
 
               for (const change of saved) {
                 const changed = new Set(
@@ -270,6 +350,18 @@ export class InvoiceAmendments extends Context.Service<
                 const regoods =
                   changed.has("quantity") || changed.has("price") || changed.has("priceUnit");
                 const retax = regoods || changed.has("taxCode");
+                const line = byId.get(change.invoiceLineId)!;
+                const credited = creditedOf(line);
+                // A credit takes its share of the invoice line, never more than is left of it.
+                const quantity = billedQuantity(change.quantity) ?? line.quantity;
+                const credit =
+                  credited === undefined || !regoods
+                    ? null
+                    : quantity === 0
+                      ? { goodsValue: 0, taxValue: 0 }
+                      : line.priceCredit
+                        ? yield* priceCredit(sql, credited, quantity, change.price ?? line.price)
+                        : yield* quantityCredit(credited, quantity);
                 const rate =
                   change.taxCode === undefined || !changed.has("taxCode")
                     ? null
@@ -280,11 +372,13 @@ export class InvoiceAmendments extends Context.Service<
                       tax_code = v.tax_code, tax_rate_pct = v.rate, cost_price = v.cost, customer_po = v.customer_po,
                       income_account = v.income_account,
                       goods_value = v.goods,
-                      tax_value = CASE WHEN ${retax} THEN round(v.goods * v.rate / 100, 2)
+                      tax_value = CASE WHEN ${credit !== null} THEN ${credit?.taxValue ?? null}::numeric
+                                       WHEN ${retax} THEN round(v.goods * v.rate / 100, 2)
                                        ELSE l.tax_value END
                   FROM (
                     SELECT x.*,
                            CASE WHEN NOT ${regoods} THEN x.goods_value
+                                WHEN ${credit !== null} THEN ${credit?.goodsValue ?? null}::numeric
                                 WHEN x.is_charge THEN round(x.quantity * x.price, 2)
                                 -- None of a lot is nothing; priced_value gives a lot's price
                                 -- whatever the quantity.
@@ -325,6 +419,17 @@ export class InvoiceAmendments extends Context.Service<
                 yield* assignPeriods(sql, [invoice.id]);
               }
               yield* store.refreshTotals(invoice.id);
+              if (credits) {
+                const [left] = yield* sql`
+                  SELECT id FROM invoice_lines WHERE invoice_id = ${invoice.id} AND quantity > 0
+                  LIMIT 1
+                `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+                if (!left) {
+                  return yield* new ValidationFailed({
+                    message: "That leaves nothing credited: void the credit note instead",
+                  });
+                }
+              }
               const amendedBy = yield* actorId;
               for (const change of changes) {
                 yield* sql`

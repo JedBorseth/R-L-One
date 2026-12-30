@@ -17,6 +17,8 @@ export type InboundType =
   | "stocktake"
   /** Goods a customer sent back against a despatch, restocked (`recordCustomerReturn`). */
   | "customer_return"
+  /** Goods back on their pallets: the return to the supplier was cancelled. */
+  | "supplier_return"
   /** Sheets moved into trim stock at $0 (`moveToTrim`). */
   | "trim"
   /** Empty pallets put back when the booking that used them is reversed. */
@@ -35,6 +37,8 @@ export type OutboundType =
   | "adjustment"
   | "transfer_out"
   | "supplier_return"
+  /** Restocked goods taken off again: the customer's return was cancelled. */
+  | "customer_return"
   | "stocktake"
   /** A job receipt reversed: its stock taken back off the pallets it made. */
   | "production_receipt"

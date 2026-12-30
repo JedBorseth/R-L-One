@@ -486,6 +486,17 @@ function Timeline({ invoice }: { readonly invoice: InvoiceDetail }) {
     state: "done" | "current" | "todo";
   }> = [
     { key: "raised", label: "Raised", icon: FilePlus2Icon, at: invoice.createdAt, state: "done" },
+    ...(voided && invoice.issuedAt
+      ? [
+          {
+            key: "issued",
+            label: "Issued",
+            icon: SendIcon,
+            at: invoice.issuedAt,
+            state: "done" as const,
+          },
+        ]
+      : []),
     voided
       ? { key: "void", label: "Voided", icon: CircleSlashIcon, at: null, state: "done" }
       : {

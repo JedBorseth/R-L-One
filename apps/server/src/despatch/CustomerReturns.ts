@@ -65,6 +65,8 @@ const ReturnRow = Schema.Struct({
   reason: CustomerReturnReason,
   creditNoteNo: Schema.NullOr(Schema.Int),
   creditNoteStatus: Schema.NullOr(Schema.String),
+  cancelled: Schema.Boolean,
+  reopenLines: Schema.Boolean,
 });
 const decodeReturnRows = Schema.decodeUnknownEffect(Schema.Array(ReturnRow));
 
@@ -86,6 +88,21 @@ const CreditLineRow = Schema.Struct({
 const decodeCreditLines = Schema.decodeUnknownEffect(Schema.Array(CreditLineRow));
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
+/** A line of a return being cancelled, with its order line as it stands now. */
+const CancelLineRow = Schema.Struct({
+  salesOrderLineId: Schema.Int,
+  orderNo: Schema.Int,
+  lineNo: Schema.Int,
+  partNo: Schema.String,
+  quantity: Schema.Number,
+  palletId: Schema.NullOr(Schema.Int),
+  ordered: Schema.Number,
+  despatchedQty: Schema.Number,
+  /** The last live BOL that shipped the order line after the return was recorded. */
+  shippedAgainOn: Schema.NullOr(Schema.Int),
+});
+const decodeCancelLines = Schema.decodeUnknownEffect(Schema.Array(CancelLineRow));
+
 /** A quantity to 2 decimals, as stored. */
 const qty = (value: number) => Math.round(value * 100) / 100;
 
@@ -94,7 +111,8 @@ const qty = (value: number) => Math.round(value * 100) / 100;
  * transaction the return is recorded, each line goes back into stock on a new pallet at what it
  * cost when despatched or is scrapped, and with `reopenLines` the order lines' despatched
  * quantity drops so it can ship again. A credit note is raised from the return
- * (`creditCustomerReturn`) or an existing one linked to it.
+ * (`creditCustomerReturn`) or an existing one linked to it. One recorded by mistake is cancelled,
+ * which reverses all of that, until it is credited.
  */
 export class CustomerReturns extends Context.Service<
   CustomerReturns,
@@ -117,6 +135,10 @@ export class CustomerReturns extends Context.Service<
       returnNo: number,
       creditNoteNo: number | null,
     ) => Effect.Effect<CustomerReturn, NotFound | InvalidState | ValidationFailed>;
+    readonly cancel: (
+      returnNo: number,
+      reason: string,
+    ) => Effect.Effect<CustomerReturn, NotFound | InvalidState | ValidationFailed, CurrentUser>;
   }
 >()("rl-one/despatch/CustomerReturns") {
   static readonly layer = Layer.effect(
@@ -133,7 +155,9 @@ export class CustomerReturns extends Context.Service<
                c.name AS "customerName", r.returned_on::text AS "returnedOn", r.reason, r.notes,
                r.location_code AS "locationCode", r.reopen_lines AS "reopenLines",
                cn.invoice_no AS "creditNoteNo", cn.status AS "creditNoteStatus",
-               r.created_at AS "createdAt",
+               r.cancelled_at AS "cancelledAt",
+               (SELECT u.name FROM auth_user u WHERE u.id = r.cancelled_by) AS "cancelledByName",
+               r.cancel_reason AS "cancelReason", r.created_at AS "createdAt",
                (SELECT u.name FROM auth_user u WHERE u.id = r.created_by) AS "createdByName"
         FROM customer_returns r
         JOIN customers c ON c.code = r.customer_code
@@ -189,10 +213,11 @@ export class CustomerReturns extends Context.Service<
               ]
             : []),
           ...(input.creditNoteNo ? [sql`cn.invoice_no = ${input.creditNoteNo}`] : []),
+          // "Not credited" is work left to do: a cancelled return needs no credit.
           ...(input.credited === true
             ? [sql`cn.id IS NOT NULL AND cn.status <> 'void'`]
             : input.credited === false
-              ? [sql`(cn.id IS NULL OR cn.status = 'void')`]
+              ? [sql`(cn.id IS NULL OR cn.status = 'void') AND r.cancelled_at IS NULL`]
               : []),
           ...(input.returnedFrom ? [sql`r.returned_on >= ${input.returnedFrom}::date`] : []),
           ...(input.returnedTo ? [sql`r.returned_on <= ${input.returnedTo}::date`] : []),
@@ -265,7 +290,9 @@ export class CustomerReturns extends Context.Service<
                    sol.order_no AS "orderNo", sol.line_no AS "lineNo", dl.part_id AS "partId",
                    dl.quantity::float8 AS quantity,
                    (SELECT coalesce(sum(rl.quantity), 0) FROM customer_return_lines rl
-                    WHERE rl.despatch_line_id = dl.id)::float8 AS returned,
+                    JOIN customer_returns r ON r.id = rl.return_id
+                    WHERE rl.despatch_line_id = dl.id AND r.cancelled_at IS NULL)::float8
+                     AS returned,
                    coalesce(
                      (SELECT sum(dp.quantity * p.unit_cost) / nullif(sum(dp.quantity), 0)
                       FROM despatch_pallets dp JOIN pallets p ON p.id = dp.pallet_id
@@ -386,7 +413,8 @@ export class CustomerReturns extends Context.Service<
         Effect.gen(function* () {
           const [row] = yield* sql`
             SELECT r.id, r.despatch_no AS "despatchNo", r.customer_code AS "customerCode",
-                   r.reason, cn.invoice_no AS "creditNoteNo", cn.status AS "creditNoteStatus"
+                   r.reason, cn.invoice_no AS "creditNoteNo", cn.status AS "creditNoteStatus",
+                   r.cancelled_at IS NOT NULL AS cancelled, r.reopen_lines AS "reopenLines"
             FROM customer_returns r
             LEFT JOIN invoices cn ON cn.id = r.credit_note_id
             WHERE r.id = ${returnNo}
@@ -402,6 +430,7 @@ export class CustomerReturns extends Context.Service<
           const refuse = (message: string) =>
             Effect.fail(new InvalidState({ entity: "CustomerReturn", key, message }));
           const ret = yield* lockReturn(input.returnNo);
+          if (ret.cancelled) return yield* refuse(`Return ${ret.id} is cancelled`);
           if (ret.creditNoteNo !== null && ret.creditNoteStatus !== "void") {
             return yield* refuse(
               `Return ${ret.id} is already credited by credit note ${ret.creditNoteNo}`,
@@ -467,6 +496,13 @@ export class CustomerReturns extends Context.Service<
       const linkCredit = Effect.fn("CustomerReturns.linkCredit")(
         function* (returnNo: number, creditNoteNo: number | null) {
           const ret = yield* lockReturn(returnNo);
+          if (ret.cancelled && creditNoteNo !== null) {
+            return yield* new InvalidState({
+              entity: "CustomerReturn",
+              key: String(returnNo),
+              message: `Return ${returnNo} is cancelled`,
+            });
+          }
           let creditId: number | null = null;
           if (creditNoteNo !== null) {
             const [note] = yield* sql`
@@ -501,7 +537,119 @@ export class CustomerReturns extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return CustomerReturns.of({ record, list, get, credit, linkCredit });
+      const cancel = Effect.fn("CustomerReturns.cancel")(
+        function* (returnNo: number, reason: string) {
+          const key = String(returnNo);
+          const refuse = (message: string) =>
+            Effect.fail(new InvalidState({ entity: "CustomerReturn", key, message }));
+          const why = reason.trim();
+          if (why === "") {
+            return yield* new ValidationFailed({ message: "Say why the return is cancelled" });
+          }
+          // The BOL first, as recording a return on it locks it.
+          yield* sql`
+            SELECT despatch_no FROM despatch_notes
+            WHERE despatch_no = (SELECT despatch_no FROM customer_returns WHERE id = ${returnNo})
+            FOR UPDATE
+          `.pipe(Effect.orDie);
+          const ret = yield* lockReturn(returnNo);
+          if (ret.cancelled) return yield* refuse(`Return ${returnNo} is already cancelled`);
+          if (ret.creditNoteNo !== null && ret.creditNoteStatus !== "void") {
+            return yield* refuse(
+              ret.creditNoteStatus === "posted"
+                ? `Return ${returnNo} is credited by credit note ${ret.creditNoteNo}, which is posted to accounting, so it can no longer be cancelled`
+                : `Return ${returnNo} is credited by credit note ${ret.creditNoteNo}: void that credit note first`,
+            );
+          }
+          yield* sql`
+            SELECT id FROM sales_order_lines WHERE id IN (
+              SELECT sales_order_line_id FROM customer_return_lines WHERE return_id = ${returnNo})
+            ORDER BY id FOR UPDATE
+          `.pipe(Effect.orDie);
+          const lines = yield* sql`
+            SELECT rl.sales_order_line_id AS "salesOrderLineId", sol.order_no AS "orderNo",
+                   sol.line_no AS "lineNo", p.part_no AS "partNo",
+                   rl.quantity::float8 AS quantity, rl.pallet_id AS "palletId",
+                   sol.quantity::float8 AS ordered,
+                   sol.despatched_qty::float8 AS "despatchedQty",
+                   (SELECT max(d.despatch_no) FROM despatch_lines dl
+                    JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
+                    WHERE dl.sales_order_line_id = sol.id AND d.status <> 'cancelled'
+                      AND d.created_at > r.created_at) AS "shippedAgainOn"
+            FROM customer_return_lines rl
+            JOIN customer_returns r ON r.id = rl.return_id
+            JOIN sales_order_lines sol ON sol.id = rl.sales_order_line_id
+            JOIN parts p ON p.id = rl.part_id
+            WHERE rl.return_id = ${returnNo}
+            ORDER BY rl.id
+          `.pipe(Effect.flatMap(decodeCancelLines), Effect.orDie);
+
+          if (ret.reopenLines) {
+            // The goods count as shipped again. Once the line has shipped in their place they
+            // did come back, or it would now have gone out twice.
+            const back = new Map<number, number>();
+            for (const line of lines) {
+              const quantity = qty((back.get(line.salesOrderLineId) ?? 0) + line.quantity);
+              back.set(line.salesOrderLineId, quantity);
+              if (
+                line.shippedAgainOn !== null &&
+                qty(line.despatchedQty + quantity) > line.ordered
+              ) {
+                return yield* refuse(
+                  `Order ${line.orderNo}/${line.lineNo} has shipped again on BOL ${line.shippedAgainOn} since this return reopened it: cancel that shipment first`,
+                );
+              }
+            }
+            for (const [salesOrderLineId, quantity] of back) {
+              yield* sql`
+                UPDATE sales_order_lines
+                SET despatched_qty = despatched_qty + ${quantity}::numeric,
+                    status = CASE WHEN status = 'open'
+                                       AND despatched_qty + ${quantity}::numeric >= quantity
+                                  THEN 'complete' ELSE status END
+                WHERE id = ${salesOrderLineId}
+              `.pipe(Effect.orDie);
+            }
+            yield* sql`
+              UPDATE sales_orders so SET status = 'complete', updated_at = now()
+              WHERE so.order_no IN ${sql.in([...new Set(lines.map((l) => l.orderNo))])}
+                AND so.status = 'open'
+                AND NOT EXISTS (SELECT 1 FROM sales_order_lines sol
+                                WHERE sol.order_no = so.order_no AND sol.status = 'open')
+            `.pipe(Effect.orDie);
+          }
+
+          for (const line of lines) {
+            if (line.palletId === null) continue;
+            yield* ledger
+              .take({
+                type: "customer_return",
+                palletId: line.palletId,
+                quantity: line.quantity,
+                reference: `Return ${returnNo} cancelled / BOL ${ret.despatchNo}`,
+                reasonText: why,
+              })
+              .pipe(
+                Effect.catchTag("NotFound", Effect.die),
+                Effect.catchTag("InsufficientStock", ({ available }) =>
+                  refuse(
+                    `Only ${qty(available)} of the ${line.quantity} ${line.partNo} put back on pallet ${line.palletId} is still there: the rest has been used, moved or shipped, so the return can't be cancelled`,
+                  ),
+                ),
+              );
+          }
+          yield* sql`
+            UPDATE customer_returns
+            SET cancelled_at = now(), cancelled_by = ${yield* actorId}, cancel_reason = ${why}
+            WHERE id = ${returnNo}
+          `.pipe(Effect.orDie);
+          return yield* get(returnNo).pipe(Effect.orDie);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      return CustomerReturns.of({ record, list, get, credit, linkCredit, cancel });
     }),
   );
 }

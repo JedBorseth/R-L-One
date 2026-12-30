@@ -18,7 +18,7 @@ export const statusMeta: Record<InvoiceStatus, { label: string; tone: Tone; hint
   },
   issued: { label: "Issued", tone: "info", hint: "Issued, waiting to be posted to QuickBooks" },
   posted: { label: "Posted", tone: "success", hint: "Posted to QuickBooks" },
-  void: { label: "Void", tone: "neutral", hint: "Cancelled before it was issued" },
+  void: { label: "Void", tone: "neutral", hint: "Cancelled: it counts for nothing" },
 };
 
 export const typeMeta: Record<

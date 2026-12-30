@@ -19,6 +19,7 @@ export const HISTORY_KINDS = [
   "purchaseOrder",
   "despatch",
   "invoice",
+  "complaint",
 ] as const;
 export const HistoryKind = Schema.Literals(HISTORY_KINDS);
 export type HistoryKind = typeof HistoryKind.Type;
@@ -34,6 +35,7 @@ export const HISTORY_KIND_PERMISSIONS: { readonly [Kind in HistoryKind]: Permiss
   purchaseOrder: "purchasing.view",
   despatch: "despatch.view",
   invoice: "invoicing.view",
+  complaint: "orders.view",
 };
 
 /** The table each kind's records live in: where their own rows' history is filed. */
@@ -47,6 +49,7 @@ export const HISTORY_ROOT_TABLES: { readonly [Kind in HistoryKind]: string } = {
   purchaseOrder: "purchase_orders",
   despatch: "despatch_notes",
   invoice: "invoices",
+  complaint: "complaints",
 };
 
 export const ChangeAction = Schema.Literals(["insert", "update", "delete"]);
@@ -94,7 +97,7 @@ export const ListRecordHistoryInput = Schema.Struct({
   kind: HistoryKind,
   /**
    * The record as its page names it: a customer or supplier code, a spec's item number, or
-   * a quote, order, job, purchase order, despatch or invoice number.
+   * a quote, order, job, purchase order, despatch, invoice or complaint number.
    */
   key: Schema.NonEmptyString,
   /** An entry id from `nextBefore`: entries older than it. */
@@ -163,6 +166,8 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   invoices: "Invoice",
   invoice_lines: "Line",
   order_line_price_changes: "Price change for line",
+  complaints: "Complaint",
+  complaint_links: "Link",
 };
 
 export const historyTableLabel = (table: string): string =>
@@ -201,6 +206,8 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   overs_pct: "Overs %",
   total_cost_per_1000: "Cost per 1000",
   pallet_price: "Price per pallet",
+  credit_note_no: "Credit note",
+  return_no: "Return",
 };
 
 const sentence = (words: string): string => {

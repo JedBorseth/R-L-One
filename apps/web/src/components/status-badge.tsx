@@ -1,4 +1,8 @@
-import { DELIVERY_OUTCOME_LABELS, TRIP_STATUS_LABELS } from "@rl-one/domain";
+import {
+  COMPLAINT_STATUS_LABELS,
+  DELIVERY_OUTCOME_LABELS,
+  TRIP_STATUS_LABELS,
+} from "@rl-one/domain";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
 import { accountTypeMeta, creditStatusMeta } from "@/components/customers/customer-meta";
 import {
@@ -51,6 +55,7 @@ const kinds = {
     refused: "critical",
     not_delivered: "warning",
   }),
+  complaint: fromLabels(COMPLAINT_STATUS_LABELS, { open: "warning", closed: "success" }),
   trip: fromLabels(TRIP_STATUS_LABELS, { planned: "warning", dispatched: "info", done: "success" }),
 } satisfies Record<string, Record<string, Meta>>;
 
@@ -73,6 +78,7 @@ const generic: Record<string, Tone> = {
   in_progress: "info",
   counting: "info",
   issued: "info",
+  recorded: "info",
   printed: "info",
   part_received: "brand",
   prospect: "brand",

@@ -12,7 +12,7 @@ customer POs, letters, photos and PDFs.
 
 ## Where
 
-The **Documents** tab on a customer, item, quote, sales order, job, purchase order, supplier or BOL, under
+The **Documents** tab on a customer, item, quote, sales order, job, purchase order, supplier, BOL or complaint, under
 the record's header. It is tinted and shows how many documents there are, so you know without
 opening it ([A record's tabs](record-tabs.md)). A die or printing plate keeps its files behind
 the paperclip in the **Files** column of the Dies or Printing plates list

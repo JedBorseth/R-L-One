@@ -531,6 +531,7 @@ export const RPC_PERMISSIONS = {
   cancelGoodsReceipt: "purchasing.edit",
   // Supplier returns (PCKt001err, report PCKp062): values are blanked without `costs.view`.
   returnToSupplier: "purchasing.edit",
+  cancelSupplierReturn: "purchasing.edit",
   listSupplierReturns: "purchasing.view",
   // Supplier invoice matching (PCKt017, report PCKp066): every value is a cost, so the
   // handlers also need `costs.view`. Accounting marks an invoice posted once it is keyed, as
@@ -686,11 +687,20 @@ export const RPC_PERMISSIONS = {
   setDespatchDelivery: "despatch.edit",
   // Customer returns: despatch records what came back; crediting it is a credit note.
   recordCustomerReturn: "despatch.edit",
+  cancelCustomerReturn: "despatch.edit",
   listCustomerReturns: "despatch.view",
   pageCustomerReturns: "despatch.view",
   getCustomerReturn: "despatch.view",
   creditCustomerReturn: "invoices.credit",
   linkCustomerReturnCredit: "invoices.credit",
+  // Complaints: the office answers them with the orders. Linking changes nothing on the return,
+  // job or credit note itself.
+  createComplaint: "orders.edit",
+  updateComplaint: "orders.edit",
+  pageComplaints: "orders.view",
+  getComplaint: "orders.view",
+  linkComplaint: "orders.edit",
+  unlinkComplaint: "orders.edit",
   // Freight (docs/transport.md): the shipper sees and changes the freight line before the
   // invoice is issued; amounts are blanked without `prices.view`.
   setDespatchFreight: "despatch.edit",

@@ -42,6 +42,7 @@ export const SAVES_ONCE = [
   "countInk",
   "createAccountingYear",
   "createCollectionTrip",
+  "createComplaint",
   "createContact",
   "createCreditNote",
   "createCreditOverride",

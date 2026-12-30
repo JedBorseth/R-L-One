@@ -33,7 +33,8 @@ A BOL's page → **Cancel BOL**. Needs `despatch.edit`.
 
 - Once the invoice is **Issued** or **Posted**, the shipment stands. The dialog says so and
   points you to raise a [credit note](raise-a-credit-note.md) on the invoice.
-- A BOL with a customer return recorded against it can't be cancelled.
+- A BOL with a customer return recorded against it can't be cancelled, unless the return was a
+  mistake and is [cancelled](record-a-customer-return.md#recorded-by-mistake) first.
 
 ## Coming from the old system
 

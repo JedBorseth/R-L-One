@@ -26,7 +26,11 @@ import {
   PartLink,
 } from "@/components/links";
 import { OneLine } from "@/components/one-line";
-import { ErrorNote } from "@/components/purchasing/supplier-returns";
+import {
+  CancelReturnDialog,
+  cancelledText,
+  ErrorNote,
+} from "@/components/purchasing/supplier-returns";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -53,6 +57,7 @@ import { describeExit } from "@/lib/errors";
 import { date, money, qty, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
+  cancelCustomerReturnAtom,
   creditCustomerReturnAtom,
   customerReturnsKey,
   linkCustomerReturnCreditAtom,
@@ -73,7 +78,7 @@ export const returnHandling = (r: CustomerReturn) =>
 const returnable = (d: DespatchDetail, returns: ReadonlyArray<CustomerReturn>) => {
   const back = new Map<number, number>();
   for (const r of returns)
-    for (const l of r.lines)
+    for (const l of r.cancelledAt === null ? r.lines : [])
       back.set(l.despatchLineId, (back.get(l.despatchLineId) ?? 0) + l.quantity);
   return d.lines.map((line) => ({
     line,
@@ -499,6 +504,39 @@ export function CreditReturnDialog({
   );
 }
 
+/** Cancel a customer return recorded by mistake. The BOL can then be returned or cancelled. */
+export function CancelCustomerReturnDialog({
+  ret,
+  open,
+  onOpenChange,
+}: {
+  readonly ret: CustomerReturn;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const cancel = useAtomSet(cancelCustomerReturnAtom, { mode: "promiseExit" });
+  const restocked = ret.lines.some((l) => l.palletId !== null);
+  return (
+    <CancelReturnDialog
+      returnNo={ret.returnNo}
+      open={open}
+      onOpenChange={onOpenChange}
+      onCancel={async (reason) => {
+        const exit = await cancel({
+          payload: { returnNo: ret.returnNo, reason },
+          reactivityKeys: [customerReturnsKey, despatchKey, stockKey, salesOrdersKey],
+        });
+        return Exit.isSuccess(exit) ? null : describeExit(exit);
+      }}
+    >
+      For a return recorded by mistake.{" "}
+      {restocked && "The goods it put back into stock are taken out again. "}
+      {ret.reopenLines && "Its order lines count as shipped again. "}
+      BOL {ret.despatchNo} is as it was before the return. The return is kept, marked cancelled.
+    </CancelReturnDialog>
+  );
+}
+
 /** The credit note a return has, with its status, or "None". */
 export function ReturnCredit({ ret }: { readonly ret: CustomerReturn }) {
   if (ret.creditNoteNo === null) return <span className="text-muted-foreground">None</span>;
@@ -607,7 +645,16 @@ export function CustomerReturnList({
       cell: (r) => qty(r.totalQuantity),
       numeric: true,
     },
-    { header: "Goods", sort: returnHandling, cell: returnHandling },
+    {
+      header: "Goods",
+      sort: returnHandling,
+      cell: (r) =>
+        r.cancelledAt === null ? (
+          returnHandling(r)
+        ) : (
+          <span title={cancelledText(r) ?? undefined}>Return cancelled</span>
+        ),
+    },
     ...(showCosts
       ? ([
           {
@@ -636,7 +683,9 @@ export function CustomerReturnList({
       sort: (r) => r.creditNoteNo,
       cell: (r) =>
         r.creditNoteNo === null ? (
-          <span className="text-muted-foreground">None</span>
+          <span className="text-muted-foreground">
+            {r.cancelledAt === null ? "None" : "Not needed"}
+          </span>
         ) : (
           <InvoiceLink invoiceNo={r.creditNoteNo} />
         ),

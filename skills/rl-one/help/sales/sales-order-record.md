@@ -83,6 +83,8 @@ Then the panels:
 - **Kit on line n**: each kit's components and their progress (kits only).
 - **Outwork**: items, or steps of their jobs, that suppliers do for this order.
 - **Call-off schedules**: lines delivered in instalments ([Schedule call-offs](call-offs.md)).
+- **Complaints**: what the customer [complained about](complaints.md), on this order or with it as
+  the redo. **Raise complaint** starts one.
 - **Shipments**, **Returns** and **Invoices** raised for the order (for staff who may see them).
   Each BOL shows its number, day, pieces, how many lines, the carrier, the delivery trip it went
   on (**RT-105**, which opens that day's trip board on the trip), its invoice and the total with

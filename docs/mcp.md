@@ -217,6 +217,7 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `getTripBoard`, `listTrips` / `getTrip`, `listCollectionTrips` | `despatch.view` | a day's trips; trips across days; trips to fetch goods |
 | `listDespatches` / `getDespatch`, `listDespatchHistory` | `despatch.view` | BOLs, including those with no proof of delivery; what shipped early, on time or late |
 | `listCustomerReturns` | `despatch.view` | goods sent back, and whether credited |
+| `listComplaints` | `orders.view` | complaints by customer, order, reason or date, with the return, redo and credit linked to each |
 | `listTrucks`, `listDrivers` | signed in | trucks; drivers |
 | **Setup** (`setup.ts`) | | |
 | `listReferenceCodes` | signed in | one code table (tax codes, reps, units, reasons, task types, …) |

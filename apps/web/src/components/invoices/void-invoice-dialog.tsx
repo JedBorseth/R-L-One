@@ -18,11 +18,13 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/format";
+import { customerReturnsKey } from "@/rpc/customer-returns";
+import { amendmentsKey } from "@/rpc/finance";
 import { invoiceKey, invoicesKey, voidInvoiceMutation } from "@/rpc/invoices";
 import { typeMeta } from "./invoice-meta";
 
 /**
- * Asks before voiding a pending manual invoice or credit note, and takes the reason,
+ * Asks before voiding a pending manual invoice, or a credit note not posted yet, and takes the reason,
  * which is kept on the document. A void document keeps its number and counts for nothing.
  */
 export function VoidInvoiceDialog({
@@ -57,7 +59,12 @@ export function VoidInvoiceDialog({
     setError(null);
     const exit = await voidInvoice({
       payload: { invoiceNo: invoice.invoiceNo, reason: trimmed },
-      reactivityKeys: [invoicesKey, invoiceKey(invoice.invoiceNo)],
+      reactivityKeys: [
+        invoicesKey,
+        invoiceKey(invoice.invoiceNo),
+        amendmentsKey(invoice.invoiceNo),
+        customerReturnsKey,
+      ],
     });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
@@ -78,7 +85,10 @@ export function VoidInvoiceDialog({
           </DialogTitle>
           <DialogDescription>
             It keeps its number but no longer counts towards sales or what the customer owes, and it
-            never goes to accounting. Voiding cannot be undone.
+            never goes to accounting.
+            {invoice.status === "issued" &&
+              " The customer already has the issued copy, so tell them it no longer stands. Goods it put back into stock come out again."}{" "}
+            Voiding cannot be undone.
           </DialogDescription>
         </DialogHeader>
 
