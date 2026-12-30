@@ -190,7 +190,10 @@ function CustomerStats() {
 
 const columnHelper = createDataTableColumns<CustomerSummary>();
 
-/** The list's columns; the rep filter offers the reps in the code table. */
+/**
+ * The list's columns; the rep filter offers the reps in the code table. On a narrow screen Type is
+ * left out first and Address never is (`priority`).
+ */
 const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
   columnHelper.columns([
     columnHelper.accessor("code", {
@@ -234,7 +237,7 @@ const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
       header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
       cell: (info) => <AccountTypeBadge type={info.getValue()} />,
       filterFn: "oneOf",
-      meta: { label: "Type", facet: { options: accountTypeOptions } },
+      meta: { priority: 3, label: "Type", facet: { options: accountTypeOptions } },
     }),
     columnHelper.accessor((row) => row.pipelineStage ?? "", {
       id: "stage",
@@ -264,13 +267,13 @@ const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
       id: "lastContact",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Last contact" />,
       cell: (info) => <DateOrDash on={info.getValue()} />,
-      meta: { label: "Last contact" },
+      meta: { priority: 2, label: "Last contact" },
     }),
     columnHelper.accessor((row) => row.nextFollowUpOn ?? "", {
       id: "nextFollowUp",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Next follow-up" />,
       cell: (info) => <DateOrDash on={info.getValue()} due />,
-      meta: { label: "Next follow-up" },
+      meta: { priority: 1, label: "Next follow-up" },
     }),
     // Never shown: it gives the toolbar its Credit filter. An account on stop says so by its name.
     columnHelper.accessor("creditStatus", {
@@ -285,7 +288,7 @@ const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
         <span className="text-muted-foreground tabular">{info.getValue() || "—"}</span>
       ),
       enableSorting: false,
-      meta: { label: "Phone" },
+      meta: { priority: 2, label: "Phone" },
     }),
     // Sorts by city: what says where a customer is.
     columnHelper.accessor("city", {

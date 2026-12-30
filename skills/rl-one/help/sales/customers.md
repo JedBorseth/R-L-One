@@ -41,6 +41,9 @@ for the rest ("First 100 accounts" means there are more).
 | Phone | From the account's details. |
 | Address | The billing address on one line: street, city, province and postcode. A long street is cut short; hold the pointer over it to read it all. Sorts by city. |
 
+On a narrow screen the list leaves out **Type** first, then **Phone**, **Last contact** and
+**Next follow-up**. **View** says how many are hidden; tick one there to bring it back.
+
 The newest accounts come first until you sort.
 
 ## Finding an account

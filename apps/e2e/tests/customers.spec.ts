@@ -102,6 +102,8 @@ test("lists where a customer is, finds it by street or city, and says it is on s
   await expect(page.getByRole("columnheader", { name: "Credit" })).toHaveCount(0);
   const address = `7 ${tag} Road, Unit 3, ZZ Alphaville, AB T0Z 1A1`;
   const nearRow = rows.filter({ hasText: near });
+  // The dates to follow up by fit beside the address: Type makes room for them.
+  await expect(page.getByRole("columnheader", { name: "Next follow-up" })).toBeVisible();
   // The whole address is there on hover when the column cuts it off.
   await expect(nearRow.getByTitle(address)).toHaveText(address);
   await expect(rows.filter({ hasText: far })).toContainText(
