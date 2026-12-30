@@ -166,7 +166,7 @@ export function RecordReturnDialog({
           disposition: draft.disposition,
         })),
       },
-      reactivityKeys: [customerReturnsKey, despatchKey, stockKey, salesOrdersKey],
+      reactivityKeys: [customerReturnsKey, despatchKey, stockKey, salesOrdersKey, invoicesKey],
     });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
@@ -524,7 +524,7 @@ export function CancelCustomerReturnDialog({
       onCancel={async (reason) => {
         const exit = await cancel({
           payload: { returnNo: ret.returnNo, reason },
-          reactivityKeys: [customerReturnsKey, despatchKey, stockKey, salesOrdersKey],
+          reactivityKeys: [customerReturnsKey, despatchKey, stockKey, salesOrdersKey, invoicesKey],
         });
         return Exit.isSuccess(exit) ? null : describeExit(exit);
       }}

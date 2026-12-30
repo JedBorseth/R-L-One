@@ -33,6 +33,7 @@ import {
 } from "@/rpc/finance";
 import { invoicesKey, issueInvoicesMutation, markInvoicesPostedMutation } from "@/rpc/invoices";
 import { isHeld } from "./invoice-checks";
+import { BatchDeliveryWarning } from "./invoice-delivery-warning";
 import { formatBatchValue } from "./invoice-table";
 import { BatchTaxWarning } from "./invoice-tax-warning";
 
@@ -315,6 +316,7 @@ export function ConfirmBatchDialog({
             </p>
           </div>
         )}
+        <BatchDeliveryWarning rows={rows} />
 
         {!post && (
           <div className="grid gap-2">

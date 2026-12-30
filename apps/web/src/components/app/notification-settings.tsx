@@ -60,8 +60,8 @@ const KINDS: { readonly [Kind in NotificationKind]: { label: string; hint: strin
   assigned: { label: "Follow-ups given to you", hint: "Someone else gives you a CRM task." },
   due: { label: "Follow-ups due", hint: "A reminder each working morning." },
   problem: {
-    label: "Problems on the shop floor",
-    hint: "A tablet reports a problem of a kind you are set to hear about.",
+    label: "Problems",
+    hint: "A tablet reports a problem of a kind you are set to hear about, or a delivery to a customer of yours, or of an order you entered, goes wrong.",
   },
   approval: {
     label: "Quote approvals",

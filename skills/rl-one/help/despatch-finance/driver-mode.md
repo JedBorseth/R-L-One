@@ -43,6 +43,7 @@ Manager and Admin but not Purchasing / Stores.
 1. Open RL One on the phone. Today's stops load.
 2. Tap **Navigate** to drive to the first stop. Call ahead if the stop says so and tick it.
 3. At the door, tap **Deliver** and [record the delivery](record-a-delivery.md).
+   Say how many arrived if it's short, and count any empty pallets you take back.
    If you can't drop it, tap **Not delivered** and say why.
 4. Tap **Next stop: …** and carry on. "All of today's stops are done." at the end.
 

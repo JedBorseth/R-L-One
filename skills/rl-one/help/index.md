@@ -286,7 +286,9 @@ README: what the area is for, its screens and its words.
 - [Cover for a driver in driver mode](despatch-finance/cover-for-a-driver.md): Shipping staff open any driver's day in driver mode and record deliveries for them, for a driver whose phone is flat.
 - [Create a manual invoice](despatch-finance/raise-a-manual-invoice.md): Invoice something no shipment bills, such as tooling or a one-off charge, from free-text lines, charge items or a customer's parts.
 - [Credit a customer return](despatch-finance/credit-a-return.md): Raise a credit note from a return at the invoiced price, or link one already raised by hand.
+- [Customer pickups](despatch-finance/customer-pickup.md): Mark a pickup BOL ready, tell the customer with a message to copy, and have them sign on screen when they collect.
 - [Customer returns](despatch-finance/customer-returns.md): The list of goods customers sent back against a BOL, restocked or scrapped, and whether they are credited yet.
+- [Deliveries with a problem](despatch-finance/deliveries-with-a-problem.md): Find deliveries that were short, damaged or refused, and deal with each: a return, a credit note, or a reason why neither is needed.
 - [Delivery board](despatch-finance/delivery-board.md): Plan deliveries by dragging cards between Unscheduled, Hold, Customer pick-up / courier and a lane per weekday with its trips; add trips and courier trips to a day; drag cards up and down to put a lane or trip in order; show only what is ready to deliver; see the week by trip on the Trips tab; tag cards, set appointment times, print BOLs and keep coloured notes anywhere among the cards, trips included; send a trip to Google Maps; add quick pick-ups, drop-offs and PO pickups as stops.
 - [Delivery requirements](despatch-finance/delivery-requirements.md): Open order lines due to ship between two dates, stock or not; reschedule them, note the order, and print or export the list.
 - [Delivery schedule](despatch-finance/delivery-schedule.md): Open order lines due for delivery between two dates, with stock, where the job is, flags and the trip each is planned on.
@@ -317,6 +319,7 @@ README: what the area is for, its screens and its words.
 - [Raise a credit note](despatch-finance/raise-a-credit-note.md): Credit some or all of an issued or posted invoice, by quantity or as a price credit, never more than was invoiced.
 - [Record a customer return](despatch-finance/record-a-customer-return.md): Take goods back against the BOL they went out on, restock or scrap each line, and reopen the order if they ship again.
 - [Record a delivery (proof of delivery)](despatch-finance/record-a-delivery.md): At the customer's door, record who received the load, whether it was all good, a signature and an optional photo.
+- [Record a delivery from the office](despatch-finance/record-delivery-from-the-office.md): Record how a carrier's delivery or a customer pickup went, on the BOL: who received it, any problem, a signature or the signed BOL.
 - [Send a blind BOL](despatch-finance/blind-bol.md): Ship on a customer's behalf with a packing slip that shows no RL Packaging name, logo or address.
 - [Set up a driver for driver mode](despatch-finance/set-up-a-driver.md): Add a driver with their work email and give their account the Driver role, so their phone shows their own trips.
 - [Ship a back-to-back line direct from the supplier](despatch-finance/ship-direct-from-supplier.md): Ship a line bought on a back-to-back PO that the supplier delivers straight to the customer, taking no stock.

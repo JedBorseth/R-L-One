@@ -308,6 +308,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       created_by blind gross_weight net_weight volume delivery_method delivery_window
       freight_terms call_ahead call_ahead_note pallet_count pallet_groups freight_method
       freight_description freight_invoice_line_id pro_number freight_class declared_value
+      ready_for_pickup_at ready_for_pickup_by
     `),
     price: fields("freight_amount"),
     contact: fields("freight_bill_to"),

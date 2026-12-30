@@ -43,6 +43,15 @@ export const TRIP_STATUS_LABELS: Record<TripStatus, string> = {
   done: "Done",
 };
 
+/** A BOL line as the driver sees it: what it is and how many were shipped. */
+export const StopLine = Schema.Struct({
+  despatchLineId: RowId,
+  partNo: Schema.String,
+  description: Schema.String,
+  quantity: Schema.Number,
+});
+export type StopLine = typeof StopLine.Type;
+
 /**
  * A despatch as a stop, on a trip or waiting for one. Staff without `contacts.view` get the
  * address with its name only, no location, and the notes without phone numbers or emails.
@@ -89,6 +98,11 @@ export const TripStop = Schema.Struct({
   restrictions: Schema.Array(DeliveryRestriction),
   /** A planned trip one of its order lines was planned onto; null when none was. */
   plannedTripNo: Schema.NullOr(Schema.Int),
+  /**
+   * What is on the BOL, to say at the door which line came up short. Missing on a day a phone
+   * kept from an older version.
+   */
+  lines: Schema.optionalKey(Schema.Array(StopLine)),
 });
 export type TripStop = typeof TripStop.Type;
 

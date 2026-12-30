@@ -22,7 +22,9 @@ the customer's **Complaints** tab.
 
 1. Click **Raise complaint** on the BOL, the return, the order's **Complaints** panel or the
    customer's **Complaints** tab, or on the Complaints list for any customer. From a record, the
-   customer and its number are filled in, and a return is linked.
+   customer and its number are filled in, and a return is linked. From a
+   [delivery with a problem](../despatch-finance/deliveries-with-a-problem.md), the notes start with
+   what went wrong.
 2. Pick the **Reason**.
 3. Check **Raised on**, and the **Order** and **BOL** it is about. Both are optional.
 4. Type what the customer said in **Notes**.

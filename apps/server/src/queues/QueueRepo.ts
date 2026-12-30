@@ -25,6 +25,7 @@ import {
   TOOLING_POS_NOT_SENT_WHERE,
   TOOLS_TO_REPAIR_COUNT,
 } from "../tooling/toolingSql.ts";
+import { OPEN_PROBLEM } from "../transport/deliveryProblems.ts";
 import { BOARD_JOBS_FROM, BOARD_PO_NOS, BOARD_TO_ISSUE, boardState } from "./boardSql.ts";
 
 /**
@@ -57,6 +58,7 @@ const decodeCounts = Schema.decodeUnknownEffect(
       jobsToBookToStock: Schema.Int,
       linesReadyToShip: Schema.Int,
       despatchesMissingProof: Schema.Int,
+      deliveriesWithProblem: Schema.Int,
       myCrmTasksDue: Schema.Int,
       quotesAwaitingReply: Schema.Int,
       samplesPending: Schema.Int,
@@ -230,6 +232,9 @@ export class QueueRepo extends Context.Service<
                AND NOT EXISTS (SELECT 1 FROM despatch_proofs pr
                                WHERE pr.despatch_no = d.despatch_no))
               AS "despatchesMissingProof",
+            (SELECT count(*)::int FROM despatch_notes d
+             WHERE d.status = 'confirmed' AND ${sql.literal(OPEN_PROBLEM)})
+              AS "deliveriesWithProblem",
             (SELECT count(*)::int FROM crm_tasks t
              WHERE t.completed_at IS NULL AND t.assigned_to = ${email.toLowerCase()}
                AND t.due_on <= ${asOf}::date)

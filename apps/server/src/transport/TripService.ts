@@ -48,6 +48,7 @@ import { nextDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.ts";
+import { jsonRows } from "../shared/JsonRows.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { CollectionTripService, type TripPickupRow } from "./CollectionTripService.ts";
@@ -122,6 +123,16 @@ const TRIP_SELECT = `
   JOIN trucks t ON t.code = r.truck_code
   LEFT JOIN drivers dr ON dr.code = r.driver_code`;
 
+/** What is on BOL `d`, for the driver to say which line came up short (`TripStop.lines`). */
+const STOP_LINES = `
+  SELECT bl.id AS "despatchLineId", bp.part_no AS "partNo",
+         coalesce(nullif(bs.description, ''), bp.description) AS description,
+         bl.quantity::float8 AS quantity
+  FROM despatch_lines bl
+  JOIN sales_order_lines bs ON bs.id = bl.sales_order_line_id
+  JOIN parts bp ON bp.id = bl.part_id
+  WHERE bl.despatch_no = d.despatch_no`;
+
 /**
  * What BOL `d` should weigh, from its lines and its pallets (`p`, else the count recorded). The
  * empty pallets count when its items all go on one pallet type.
@@ -180,6 +191,7 @@ const stopSelect = (stops: "every" | "open") => `
           JOIN trips ptr ON ptr.trip_no = tol.trip_no AND ptr.status = 'planned'
           WHERE pdl.despatch_no = d.despatch_no) AS "plannedTripNo",
          ${CAME_BACK_JSON} AS "cameBack",
+         ${jsonRows(STOP_LINES, 'x."despatchLineId"')} AS lines,
          ${DELIVERY_COLUMNS}
   FROM despatch_notes d
   JOIN customers c ON c.code = d.customer_code
@@ -217,6 +229,7 @@ const toStop = (row: StopRow): TripStop => ({
   cameBack: row.cameBack,
   restrictions: row.restrictions,
   plannedTripNo: row.plannedTripNo,
+  ...(row.lines === undefined ? {} : { lines: row.lines }),
 });
 
 /** What order line `sol` still owes. */

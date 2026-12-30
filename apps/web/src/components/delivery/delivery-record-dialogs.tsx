@@ -6,6 +6,7 @@ import {
   RECEIPT_NOTE_MAX,
   RECEIVER_NAME_MAX,
   type StopDelivery,
+  type StopLine,
   tripLabel,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
@@ -31,12 +32,21 @@ import {
   recordNotDeliveredMutation,
 } from "@/rpc/trips";
 
+import {
+  countLines,
+  EmptyPalletFields,
+  type PalletSizeChoice,
+  readCounts,
+  ShortLineFields,
+  useDeliveryCounts,
+} from "./delivery-counts";
+
 /**
  * What became of a BOL, recorded or put right (docs/transport.md, "Not delivered" and "Changing
  * a delivery"): on the driver's phone, on a trip and on the BOL. Sized for a phone first.
  */
 
-const ErrorText = ({ children }: { readonly children: string }) => (
+export const ErrorText = ({ children }: { readonly children: string }) => (
   <p role="alert" className="text-destructive text-sm">
     {children}
   </p>
@@ -178,12 +188,17 @@ const OUTCOMES = DeliveryOutcome.literals;
 export function ChangeDeliveryDialog({
   despatchNo,
   delivery,
+  lines,
+  sizes,
   emailed = false,
   open,
   onOpenChange,
 }: {
   readonly despatchNo: number;
   readonly delivery: StopDelivery;
+  /** The BOL's lines and the pallet sizes to count; without them the counts stay as they are. */
+  readonly lines: ReadonlyArray<StopLine> | undefined;
+  readonly sizes: ReadonlyArray<PalletSizeChoice> | undefined;
   /** The customer has been emailed this delivery. */
   readonly emailed?: boolean;
   readonly open: boolean;
@@ -195,6 +210,8 @@ export function ChangeDeliveryDialog({
         <ChangeDeliveryForm
           despatchNo={despatchNo}
           delivery={delivery}
+          lines={lines ?? []}
+          sizes={sizes ?? []}
           emailed={emailed}
           onDone={() => onOpenChange(false)}
         />
@@ -206,11 +223,15 @@ export function ChangeDeliveryDialog({
 function ChangeDeliveryForm({
   despatchNo,
   delivery,
+  lines,
+  sizes,
   emailed,
   onDone,
 }: {
   readonly despatchNo: number;
   readonly delivery: StopDelivery;
+  readonly lines: ReadonlyArray<StopLine>;
+  readonly sizes: ReadonlyArray<PalletSizeChoice>;
   readonly emailed: boolean;
   readonly onDone: () => void;
 }) {
@@ -221,9 +242,20 @@ function ChangeDeliveryForm({
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const changed =
-    outcome !== delivery.outcome || receiver !== delivery.receiverName || note !== delivery.note;
   const signed = outcome !== "not_delivered";
+  const counting = useDeliveryCounts(delivery);
+  const counts = readCounts(counting, lines, outcome === "short");
+  const before = {
+    shortLines: delivery.shortLines ?? [],
+    emptyPallets: delivery.emptyPallets ?? [],
+  };
+  const changed =
+    outcome !== delivery.outcome ||
+    receiver !== delivery.receiverName ||
+    note !== delivery.note ||
+    typeof counts === "string" ||
+    // Counts as text: the same ones read the same.
+    countLines(counts, lines, sizes).join() !== countLines(before, lines, sizes).join();
 
   const save = async () => {
     if (signed && receiver.trim() === "") return setError("Enter who received the load.");
@@ -231,6 +263,7 @@ function ChangeDeliveryForm({
       return setError(
         signed ? "Say what was wrong with the load." : "Say why it was not delivered.",
       );
+    if (signed && typeof counts === "string") return setError(counts);
     setBusy(true);
     setError(null);
     const exit = await change({
@@ -239,6 +272,13 @@ function ChangeDeliveryForm({
         outcome,
         receiverName: signed ? receiver : "",
         note,
+        // Without the BOL's lines (a day kept on a phone), its short lines stay as they were.
+        ...(signed && typeof counts !== "string"
+          ? {
+              emptyPallets: counts.emptyPallets,
+              ...(lines.length === 0 ? {} : { shortLines: counts.shortLines }),
+            }
+          : {}),
         ...(reason.trim() === "" ? {} : { reason }),
       },
       reactivityKeys: deliveryRecordKeys,
@@ -292,8 +332,9 @@ function ChangeDeliveryForm({
       ) : (
         delivery.outcome !== "not_delivered" && (
           <p className="text-muted-foreground text-sm">
-            The BOL will wait for another trip. A receipt signed in driver mode is kept with the old
-            record, and is no longer its proof of delivery.
+            The BOL will wait for another trip, and empty pallets counted come back off stock. A
+            receipt signed in driver mode is kept with the old record, and is no longer its proof of
+            delivery.
           </p>
         )
       )}
@@ -314,6 +355,8 @@ function ChangeDeliveryForm({
           onChange={(e) => setNote(e.currentTarget.value)}
         />
       </div>
+      {outcome === "short" && <ShortLineFields lines={lines} state={counting} />}
+      {signed && <EmptyPalletFields sizes={sizes} state={counting} />}
       <div className="grid gap-2">
         <Label htmlFor="change-reason">Why change it? (optional)</Label>
         <Input

@@ -4182,6 +4182,10 @@ counted.
   when it is transferred to the site or when the customer reports using it (and then how use is
   recorded) is for the owner; until then a customer location's stock is invoiced only through a
   despatch that picks its pallets by hand.
+- **Telling the customer a pickup is ready.** Ready for pickup on a BOL tells RL's own staff and
+  gives a message to copy. The owner has approved emailing customers their quotes and our trucks'
+  proof of delivery, and nothing else; whether RL One should email the contact that a pickup is
+  ready, and from which address, is theirs to decide.
 
 ## Orders are followed, not looked up
 
@@ -4713,3 +4717,21 @@ Why: the owner's page rule for supplier and customer documents (2026-12-29): "re
 smart". A board order printed at half size is hard to read on the mill's floor; full size over
 two or three pages is not. Code: `apps/web/src/components/purchasing/pdf/` and
 `apps/web/src/components/quotes/increases/pdf/`.
+
+## A delivery that went wrong stays open until it is dealt with
+
+**The old system** moves a trip as a whole from Drops Made to Drops Confirmed in the office. It has
+no place to say that one drop was short, damaged or refused, and the invoice goes out as raised.
+
+**RL One** keeps a delivery that was short, damaged, refused or not taken open until there is a
+customer return, a credit note, or someone says why nothing more is needed. Until then it is
+counted under "Deliveries with a problem", the customer's rep and whoever entered the order are
+told, and its invoice warns when it is looked at, issued or posted. The warning never stops the
+invoice: accounts may have good reason to send it. Carrier and pickup deliveries are recorded on
+the BOL by the office, with the customer signing on screen for a pickup. The empty pallets
+collected at a delivery go straight into stock at $0.
+
+Why: a full invoice for goods that never arrived costs a dispute and a credit later, and nobody in
+the office hears of it from the driver's phone alone. Migration
+`20270210072112_delivery_problems_and_pickup.sql`; [transport.md](transport.md) ("Deliveries with a
+problem").

@@ -27,7 +27,10 @@ Delivery and invoicing → **Invoices**. Needs `invoices.issue` (Accounts, Manag
 6. If an invoice has no PO and its customer wants one on every order (**No PO** in the register),
    the dialog asks **Why issue without the customer's PO?** Add the PO with **Edit** instead if
    you have it. The reason, who gave it and when stay on the invoice.
-7. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
+7. If a **delivery warning** names invoices whose goods were short, damaged, refused or not
+   delivered, open them and [deal with the delivery](deliveries-with-a-problem.md) first, or issue
+   them all the same. **Mark posted** warns too.
+8. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
 
 Each goes into an accounting period: the open period its date falls in, or the current one
 if that period is closed. From now on a change needs an [amendment](amend-an-issued-invoice.md)

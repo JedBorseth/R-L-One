@@ -7,9 +7,10 @@ import {
   type DriverDay,
   Forbidden,
   type GetDriverDayPayload,
-  type InvalidState,
+  InvalidState,
   NotFound,
   type RecordDeliveryPayload,
+  type RecordDeliveryWithoutTripPayload,
   type RecordNotDeliveredPayload,
   type Trip,
   tripLabel,
@@ -47,6 +48,23 @@ const decodeProofNames = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ fileName: Schema.String })),
 );
 
+const decodeBols = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      status: Schema.String,
+      deliveryMethod: Schema.String,
+      tripNo: Schema.NullOr(Schema.Int),
+      delivered: Schema.Boolean,
+    }),
+  ),
+);
+const decodeSizes = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ code: Schema.String, description: Schema.String })),
+);
+
+/** How far ahead of RL One's clock an office computer's may run, in ms. */
+const CLOCK_SLACK = 5 * 60_000;
+
 const isJpeg = (data: Uint8Array) => data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
 
 /**
@@ -66,6 +84,10 @@ export class DriverService extends Context.Service<
     readonly recordNotDelivered: (
       input: RecordNotDeliveredPayload,
     ) => Effect.Effect<Trip, NotFound | InvalidState | ValidationFailed | Forbidden, CurrentUser>;
+    /** What became of a BOL that went on none of our trips, entered by despatch staff. */
+    readonly recordWithoutTrip: (
+      input: RecordDeliveryWithoutTripPayload,
+    ) => Effect.Effect<void, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     /** Despatch staff correct any delivery; a driver their own, soon after (`DeliveryRecords`). */
     readonly changeDelivery: (
       input: ChangeDeliveryPayload,
@@ -143,9 +165,18 @@ export class DriverService extends Context.Service<
           to: date,
           driverCode: driver.code,
         });
+        const palletSizes = yield* sql`
+          SELECT c.code, c.description
+          FROM empty_pallet_sizes e
+          JOIN parts p ON p.id = e.part_id AND p.active
+          JOIN reference_codes c ON c.kind = 'pallet_type' AND c.code = e.pallet_type_code
+          WHERE c.active
+          ORDER BY c.sort_order, c.code
+        `.pipe(Effect.flatMap(decodeSizes), Effect.orDie);
         return {
           date,
           driver,
+          palletSizes,
           trips: board.trips.filter((t) => t.driverCode === driver.code),
           collectionTrips,
         };
@@ -205,6 +236,33 @@ export class DriverService extends Context.Service<
         `.pipe(Effect.orDie);
       });
 
+      /**
+       * The receipt becomes the proof of delivery, unless one was uploaded by hand (a signed BOL
+       * scan beats a drawn receipt).
+       */
+      const keepProof = Effect.fn("DriverService.keepProof")(function* (
+        despatchNo: number,
+        receipt: Uint8Array,
+        by: string,
+      ) {
+        const [proof] = yield* sql`
+          SELECT file_name AS "fileName" FROM despatch_proofs WHERE despatch_no = ${despatchNo}
+        `.pipe(Effect.flatMap(decodeProofNames), Effect.orDie);
+        if (proof && proof.fileName !== receiptName(despatchNo)) return;
+        const kept = yield* keepBytes("proofs", receipt);
+        yield* sql`
+          INSERT INTO despatch_proofs (despatch_no, file_name, content_type, size_bytes,
+                                       content, storage_key, uploaded_by)
+          VALUES (${despatchNo}, ${receiptName(despatchNo)}, 'image/jpeg', ${receipt.length},
+                  ${kept.content}, ${kept.storage_key}, ${by})
+          ON CONFLICT (despatch_no) DO UPDATE SET
+            file_name = excluded.file_name, content_type = excluded.content_type,
+            size_bytes = excluded.size_bytes, content = excluded.content,
+            storage_key = excluded.storage_key,
+            uploaded_by = excluded.uploaded_by, uploaded_at = now()
+        `.pipe(Effect.orDie, forgetOnError(kept));
+      });
+
       const record = Effect.fn("DriverService.record")(function* (input: RecordDeliveryPayload) {
         const user = yield* CurrentUser;
         const receiverName = input.receiverName.trim();
@@ -240,33 +298,15 @@ export class DriverService extends Context.Service<
                 outcome: input.outcome,
                 receiverName,
                 note,
+                shortLines: input.shortLines,
+                emptyPallets: input.emptyPallets,
                 location: input.location,
                 capturedAt: input.capturedAt,
                 recordedBy: user.id,
                 idempotencyKey: input.idempotencyKey,
               });
 
-              // The receipt becomes the proof of delivery, unless one was uploaded by hand
-              // (a signed BOL scan beats the phone's picture).
-              const [proof] = yield* sql`
-                SELECT file_name AS "fileName" FROM despatch_proofs
-                WHERE despatch_no = ${input.despatchNo}
-              `.pipe(Effect.flatMap(decodeProofNames), Effect.orDie);
-              if (!proof || proof.fileName === receiptName(input.despatchNo)) {
-                const kept = yield* keepBytes("proofs", input.receipt);
-                yield* sql`
-                  INSERT INTO despatch_proofs (despatch_no, file_name, content_type, size_bytes,
-                                               content, storage_key, uploaded_by)
-                  VALUES (${input.despatchNo}, ${receiptName(input.despatchNo)}, 'image/jpeg',
-                          ${input.receipt.length}, ${kept.content}, ${kept.storage_key},
-                          ${user.id})
-                  ON CONFLICT (despatch_no) DO UPDATE SET
-                    file_name = excluded.file_name, content_type = excluded.content_type,
-                    size_bytes = excluded.size_bytes, content = excluded.content,
-                    storage_key = excluded.storage_key,
-                    uploaded_by = excluded.uploaded_by, uploaded_at = now()
-                `.pipe(Effect.orDie, forgetOnError(kept));
-              }
+              yield* keepProof(input.despatchNo, input.receipt, user.id);
 
               // The customer's copy (signature, no photo) is what the customer may be emailed. A
               // delivery recorded again without one (from an older phone) leaves none, so an old
@@ -341,6 +381,80 @@ export class DriverService extends Context.Service<
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
         return yield* trips.get(input.tripNo).pipe(Effect.orDie);
       });
+
+      const recordWithoutTrip = Effect.fn("DriverService.recordWithoutTrip")(
+        function* (input: RecordDeliveryWithoutTripPayload) {
+          const user = yield* CurrentUser;
+          const { despatchNo, outcome, receipt, capturedAt } = input;
+          const receiverName = input.receiverName.trim();
+          const note = input.note.trim();
+          const refuse = (message: string) =>
+            new InvalidState({ entity: "Despatch", key: String(despatchNo), message });
+          const [bol] = yield* sql`
+            SELECT d.status, d.delivery_method AS "deliveryMethod",
+                   (SELECT ts.trip_no FROM trip_stops ts
+                    WHERE ts.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL)
+                     AS "tripNo",
+                   EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = d.despatch_no)
+                     AS delivered
+            FROM despatch_notes d WHERE d.despatch_no = ${despatchNo}
+            FOR UPDATE
+          `.pipe(Effect.flatMap(decodeBols), Effect.orDie);
+          if (!bol) return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+          if (yield* records.seen(input.idempotencyKey)) return;
+          if (bol.status !== "confirmed") return yield* refuse("The shipment is cancelled");
+          if (bol.delivered)
+            return yield* refuse(
+              `A delivery is recorded for BOL ${despatchNo} already: change it instead`,
+            );
+          if (bol.tripNo !== null)
+            return yield* refuse(
+              `BOL ${despatchNo} is on ${tripLabel(bol.tripNo)}: record its delivery there`,
+            );
+          if (bol.deliveryMethod === "own_truck")
+            return yield* refuse(
+              `BOL ${despatchNo} goes on our own truck: put it on a trip, or change how it goes`,
+            );
+          if (capturedAt.getTime() > Date.now() + CLOCK_SLACK)
+            return yield* new ValidationFailed({ message: "The delivery can't be in the future" });
+          if (outcome === "not_delivered") {
+            if (note === "")
+              return yield* new ValidationFailed({ message: "Say why it was not delivered" });
+            yield* records.fail({
+              despatchNo,
+              tripNo: null,
+              reason: note,
+              location: null,
+              capturedAt,
+              recordedBy: user.id,
+              idempotencyKey: input.idempotencyKey,
+            });
+            return;
+          }
+          if (receiverName === "")
+            return yield* new ValidationFailed({ message: "Enter who received the load" });
+          if (outcome !== "delivered" && note === "")
+            return yield* new ValidationFailed({ message: "Say what was wrong with the load" });
+          if (receipt !== undefined && !isJpeg(receipt))
+            return yield* new ValidationFailed({ message: "The receipt is not a JPEG image" });
+          yield* records.sign({
+            despatchNo,
+            tripNo: null,
+            outcome,
+            receiverName,
+            note,
+            shortLines: input.shortLines,
+            emptyPallets: input.emptyPallets,
+            location: null,
+            capturedAt,
+            recordedBy: user.id,
+            idempotencyKey: input.idempotencyKey,
+          });
+          if (receipt !== undefined) yield* keepProof(despatchNo, receipt, user.id);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", (e) => Effect.die(e)),
+      );
 
       const changeDelivery = (input: ChangeDeliveryPayload) =>
         records.change(input, (tripNo) =>
@@ -427,6 +541,7 @@ export class DriverService extends Context.Service<
         day,
         record,
         recordNotDelivered,
+        recordWithoutTrip,
         changeDelivery,
         markCalled,
         confirmCollection,

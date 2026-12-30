@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { INVOICE_PROBLEM_JSON } from "../transport/deliveryProblems.ts";
 import { dueDate } from "./dueDate.ts";
 import { type TaxCodeInfo, taxBreakdown } from "./taxBreakdown.ts";
 
@@ -219,7 +220,8 @@ export const SUMMARY_COLUMNS = `
       AND (ho.order_no = i.sales_order_no
            OR ho.order_no IN (SELECT hl.sales_order_no FROM invoice_lines hl
                               WHERE hl.invoice_id = i.id))
-  ) ELSE '[]'::json END AS "heldOrderNos"`;
+  ) ELSE '[]'::json END AS "heldOrderNos",
+  ${INVOICE_PROBLEM_JSON} AS "deliveryProblem"`;
 
 export const SUMMARY_FROM = `
   invoices i

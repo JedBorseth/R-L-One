@@ -51,6 +51,12 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     maxWeightLb: 5000,
     usualDriverCode: driverCode,
   });
+  const palletSize = `${testCode()} x 48`;
+  await rpc(request, "upsertPalletSize", {
+    code: palletSize,
+    description: palletSize,
+    stocked: true,
+  });
   const date = testDate();
   const first = await delivery(
     request,
@@ -124,6 +130,14 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     await form.getByRole("button", { name: "Confirm delivery" }).click();
     await expect(form.getByRole("alert")).toContainText("Add a short note");
     await form.getByLabel("What happened? (required)").fill("ZZ one pallet short");
+    // What arrived of the line, no more than was shipped, and the empties handed back.
+    const arrived = form.getByRole("spinbutton", { name: / delivered$/ });
+    await arrived.fill("300");
+    await form.getByRole("button", { name: "Confirm delivery" }).click();
+    await expect(form.getByRole("alert")).toContainText("Only 250 of");
+    await arrived.fill("200");
+    await form.getByRole("button", { name: "Count empty pallets collected" }).click();
+    await form.getByLabel(`Empty pallets ${palletSize}`).fill("4");
     await form.getByRole("button", { name: "Confirm delivery" }).click();
     await expect(form.getByRole("alert")).toContainText("Get a signature first");
     await sign(page, form.getByLabel(/^Signature: sign/));
@@ -199,6 +213,14 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     await expect(record).toContainText("Short");
     await expect(record).toContainText("Received by ZZ Receiver");
     await expect(record).toContainText("ZZ one pallet short");
+    await expect(record).toContainText("200 of 250 arrived");
+    await expect(record).toContainText(`Empty pallets collected: 4 × ${palletSize}`);
+    const sizes = await rpc<ReadonlyArray<{ code: string; onHand: number }>>(
+      request,
+      "listPalletSizes",
+      {},
+    );
+    expect(sizes.find((s) => s.code === palletSize)?.onHand).toBe(4);
     await expect(office.getByText(`delivery-${first.despatchNo}.jpg`)).toBeVisible();
   } finally {
     await page.context().close();

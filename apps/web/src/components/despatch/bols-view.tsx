@@ -1,4 +1,9 @@
-import { DespatchStatus, type DespatchSummary, type IsoDate } from "@rl-one/domain";
+import {
+  DELIVERY_OUTCOME_LABELS,
+  DespatchStatus,
+  type DespatchSummary,
+  type IsoDate,
+} from "@rl-one/domain";
 import { ClientOnly } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon } from "lucide-react";
@@ -116,6 +121,29 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
 /** Without `prices.view` the server sends no invoice totals. */
 const columnsWithoutPrices = columns.filter((c) => c.header !== "Invoice total");
 
+/** What went wrong, in the list of deliveries with a problem. */
+const problemColumn: Column<DespatchSummary> = {
+  header: "Problem",
+  className: "w-1/4",
+  sort: (d) => d.deliveryProblem?.outcome,
+  cell: (d) =>
+    d.deliveryProblem === null ? (
+      "—"
+    ) : (
+      <OneLine fill>
+        <span className="text-warning-ink font-medium">
+          {DELIVERY_OUTCOME_LABELS[d.deliveryProblem.outcome]}
+        </span>{" "}
+        {d.deliveryProblem.note}
+      </OneLine>
+    ),
+};
+const withProblem = (all: ReadonlyArray<Column<DespatchSummary>>) => [
+  ...all.slice(0, 4),
+  problemColumn,
+  ...all.slice(4),
+];
+
 /** Every BOL, newest first, a row each. */
 export function BolsView({ search, setSearch }: BolsViewProps) {
   return (
@@ -149,6 +177,12 @@ export function BolsView({ search, setSearch }: BolsViewProps) {
           options={[["missing", "Missing"]]}
           onChange={(proof) => setSearch({ proof })}
         />
+        <SelectFilter
+          label="Delivery problem"
+          value={search.problem}
+          options={[["open", "To deal with"]]}
+          onChange={(problem) => setSearch({ problem })}
+        />
       </FilterBar>
       <ClientOnly fallback={<LoadingRows />}>
         <Bols search={search} />
@@ -159,7 +193,7 @@ export function BolsView({ search, setSearch }: BolsViewProps) {
 
 function Bols({ search }: Pick<BolsViewProps, "search">) {
   const prices = useAccess().can("prices.view");
-  const { q, customer, status, order, from, to, proof } = search;
+  const { q, customer, status, order, from, to, proof, problem } = search;
   const payload = useMemo(
     (): PagedPayload<"pageDespatches"> => ({
       ...(q ? { search: q } : {}),
@@ -169,9 +203,11 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
       ...(from ? { from: from as IsoDate } : {}),
       ...(to ? { to: to as IsoDate } : {}),
       ...(proof === "missing" ? { missingProof: true } : {}),
+      ...(problem === "open" ? { openProblem: true } : {}),
     }),
-    [q, customer, status, order, from, to, proof],
+    [q, customer, status, order, from, to, proof, problem],
   );
+  const seen = prices ? columns : columnsWithoutPrices;
   const list = useInfiniteList("pageDespatches", payload, despatchHistoryPaging);
   return AsyncResult.builder(list.result)
     .onInitial(() => <LoadingRows />)
@@ -187,7 +223,7 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
         <MoreRowsToCome value={list.hasMore}>
           <DataTable
             rows={rows}
-            columns={prices ? columns : columnsWithoutPrices}
+            columns={problem === "open" ? withProblem(seen) : seen}
             rowKey={(d) => d.despatchNo}
             linkRows
             empty="No BOLs match."

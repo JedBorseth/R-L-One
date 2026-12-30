@@ -51,12 +51,16 @@ clears it. A queue listed on your dashboard but not held by your role isn't show
 | Lines ready to ship | open order lines with stock | Shipping | Overview, Production, Purchasing | Purchasing |
 | Trips today | planned or on the road | Trips, today | Purchasing | Purchasing |
 | Proofs of delivery missing | shipped, not signed for | BOLs, proof missing | Overview, Purchasing | Purchasing |
+| Deliveries with a problem | short, damaged or refused, not dealt with | BOLs, delivery problem to deal with | Overview, Sales, Purchasing, Accounts | Sales, Purchasing, Accounts |
 | Invoices to issue | pending, not sent to the customer | Invoices, to issue | Accounts | Accounts |
 | Invoices to post | issued, not in QuickBooks yet | Invoices, to post | Accounts | Accounts |
 | Supplier invoices to post | entered, not posted yet | Supplier invoices, entered | Accounts | Accounts |
 
 ## Good to know
 
+- **Deliveries with a problem** counts a BOL until it has a customer return, a credit note or a reason
+  why neither is needed
+  ([Deliveries with a problem](../despatch-finance/deliveries-with-a-problem.md)).
 - You only see a queue if you can do the work that clears it. A production planner sees
   **Board decisions** only if they also hold Purchasing / Stores. Read-only users act on
   nothing, so they don't get the panel; admins and managers see every queue on Overview.

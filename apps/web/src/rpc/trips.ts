@@ -16,6 +16,7 @@ export const driverKey = "driver";
 /** What became of a BOL shows on its trip, its page and the driver's phone. */
 export const deliveryRecordKeys = [driverKey, tripsKey, despatchKey];
 export const recordNotDeliveredMutation = RlOneClient.mutation("recordNotDelivered");
+export const recordDeliveryWithoutTripMutation = RlOneClient.mutation("recordDeliveryWithoutTrip");
 export const changeDeliveryMutation = RlOneClient.mutation("changeDelivery");
 
 export const tripBoardAtom = (date: string) =>

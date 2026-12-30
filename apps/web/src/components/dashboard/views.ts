@@ -86,6 +86,7 @@ const HAND_OFFS: ReadonlyArray<keyof WorkQueues> = [
   "jobsToBookToStock",
   "linesReadyToShip",
   "despatchesMissingProof",
+  "deliveriesWithProblem",
 ];
 
 export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
@@ -123,6 +124,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "specsToApprove",
       "ordersToAcknowledge",
       "boardDecisionsReturned",
+      "deliveriesWithProblem",
     ],
     panels: [
       "queues",
@@ -209,6 +211,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "linesReadyToShip",
       "tripsToday",
       "despatchesMissingProof",
+      "deliveriesWithProblem",
     ],
     panels: [
       "queues",
@@ -224,7 +227,12 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
   accounts: {
     label: "Accounts",
     description: "Invoices to issue and post, the period you're in and who's on stop.",
-    queues: ["invoicesToIssue", "invoicesToPost", "supplierInvoicesToPost"],
+    queues: [
+      "invoicesToIssue",
+      "deliveriesWithProblem",
+      "invoicesToPost",
+      "supplierInvoicesToPost",
+    ],
     panels: ["queues", "headline", "accountingPeriod", "onStop", "netSales", "topCustomers"],
   },
 };

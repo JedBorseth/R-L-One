@@ -19,7 +19,16 @@ import { DeliveryBoardHandlers } from "../src/transport/deliveryBoardHandlers.ts
 import { DriverHandlers } from "../src/transport/driverHandlers.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
 import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import { as, asRoles, fixtures, rolledBack, testLayer, testUser, zz } from "./support.ts";
+import {
+  as,
+  asRoles,
+  fixtures,
+  orderEntry,
+  rolledBack,
+  testLayer,
+  testUser,
+  zz,
+} from "./support.ts";
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
@@ -73,8 +82,8 @@ const despatch = (
     const pallets = options.pallets ?? 1;
     const orderNo = yield* (yield* Sequences).next("sales_order");
     yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (${orderNo}, ${c.customerCode}, 'PO-ZZ1')
+      INSERT INTO sales_orders (order_no, customer_code, customer_po, created_by)
+      VALUES (${orderNo}, ${c.customerCode}, 'PO-ZZ1', ${yield* orderEntry})
     `;
     const [line] = yield* sql`
       INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,

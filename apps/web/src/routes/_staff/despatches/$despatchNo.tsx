@@ -12,8 +12,10 @@ import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { OrderInstructionsText } from "@/components/delivery/order-instructions";
 import { CancelDespatchDialog } from "@/components/despatch/cancel-despatch-dialog";
 import { CustomerReturnList, RecordReturnDialog } from "@/components/despatch/customer-returns";
+import { DeliveryProblemPanel } from "@/components/despatch/delivery-problem";
 import { DespatchDeliveryDialog } from "@/components/despatch/despatch-delivery-dialog";
 import { ProofOfDeliveryPanel } from "@/components/despatch/proof-of-delivery";
+import { ReadyForPickup } from "@/components/despatch/ready-for-pickup";
 import { DetailList } from "@/components/detail-list";
 import { DespatchFreightDialog } from "@/components/freight/despatch-freight";
 import { ItemFlags } from "@/components/item-flags";
@@ -172,13 +174,16 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                         Record return
                       </Button>
                     )}
-                    <RaiseComplaintButton
-                      about={{
-                        customerCode: d.customerCode,
-                        customerName: d.customerName,
-                        despatchNo: d.despatchNo,
-                      }}
-                    />
+                    {/* While a delivery problem is open, its panel below raises it. */}
+                    {(d.deliveryProblem === null || d.deliveryProblem.handled !== null) && (
+                      <RaiseComplaintButton
+                        about={{
+                          customerCode: d.customerCode,
+                          customerName: d.customerName,
+                          despatchNo: d.despatchNo,
+                        }}
+                      />
+                    )}
                     {freightEditable && (
                       <Button variant="outline" onClick={() => setChangingFreight(true)}>
                         <ReceiptIcon />
@@ -236,6 +241,8 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
             {mayCancel && (
               <CancelDespatchDialog despatch={d} open={cancelling} onOpenChange={setCancelling} />
             )}
+            <DeliveryProblemPanel despatch={d} />
+            <ReadyForPickup despatch={d} />
             <RecordTabs
               kind="despatch"
               recordKey={d.despatchNo}

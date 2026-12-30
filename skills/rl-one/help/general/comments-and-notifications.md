@@ -71,7 +71,7 @@ it, or **Stop** to stop watching it.
 1. Click the bell, then the gear (**Notification settings**).
 2. Each row is one kind of news: **Mentions**, **Replies**, **Comments on records you watch**,
    **Changes to records you watch**, **Follow-ups given to you**, **Follow-ups due**,
-   **Problems on the shop floor** and **Quote approvals**. Switch
+   **Problems** (on the shop floor, and with deliveries) and **Quote approvals**. Switch
    **Bell** and **Push** on or off; each click saves. Push is your phone and computer, and needs
    Bell on.
 3. Under **Watch records automatically when I…**, choose to watch every quote, sales order and
@@ -131,6 +131,10 @@ Edge show an install button in the address bar.
   submitted to them, and each working morning of those still waiting; its author hears when it is
   approved, sent back or rejected. See
   [Submit a quote for approval](../estimating/approve-a-quote.md).
+- **Problems with deliveries** reach the customer's rep and whoever entered the order when a load
+  was short, damaged or refused, and anyone watching the BOL or the order. With none of those,
+  everyone in Sales / CSR is told. See
+  [Deliveries with a problem](../despatch-finance/deliveries-with-a-problem.md).
 - Notifications show up in an open RL One tab within a second or two, as a pop-up at the bottom
   right as well as on the bell.
 - Turned off notifications in the browser's settings? Switch them back on there, then use the

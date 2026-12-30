@@ -23,6 +23,7 @@ import {
   MessageSquareWarningIcon,
   PackageCheckIcon,
   PackageOpenIcon,
+  PackageXIcon,
   PrinterIcon,
   ReceiptTextIcon,
   RouteOffIcon,
@@ -235,6 +236,13 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     detail: "shipped, not signed for",
     icon: ClipboardCheckIcon,
     link: { to: "/despatches", search: { proof: "missing" } },
+  },
+  {
+    key: "deliveriesWithProblem",
+    label: "Deliveries with a problem",
+    detail: "short, damaged or refused, not dealt with",
+    icon: PackageXIcon,
+    link: { to: "/despatches", search: { problem: "open" } },
   },
   {
     key: "myCrmTasksDue",
