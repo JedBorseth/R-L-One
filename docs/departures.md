@@ -5094,7 +5094,8 @@ board) still needs the supplier's own price or one typed. Migration
 
 **RL One** proposes the order date plus the sales lead time, so with 0 the line is due on the
 order date (or the next day the plant is open, see "Lead times"), and the proposal follows the
-order date until staff type a due date of their own.
+order date until staff type a due date of their own. **Required by**, at the top of a new order,
+sets the due date of every line that has none of its own, and the order date stays today.
 Lines added to a saved order start from today. Order entry can also make a new
 (Pending) item for the customer without leaving the order; it still goes on an order only once
 approved (see "Only approved and live specs are ordered").
