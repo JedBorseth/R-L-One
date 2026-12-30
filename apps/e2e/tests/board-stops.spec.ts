@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday, shownDate } from "./dates.ts";
+import { nextMonday, shownDate } from "./dates.ts";
 import { drop } from "./drag.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 
@@ -11,15 +11,6 @@ test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1100 } })
  * "Board stops"): a quick pick-up added in Hold and dragged onto a trip, and a PO's lines put
  * on the trip for pickup. ZZ data only.
  */
-
-/** The next weekday after today: always on the board, which shows this week and next. */
-const nextWeekday = () => {
-  for (let days = 1; ; days++) {
-    const day = businessDaysFromToday(days);
-    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
-    if (weekday !== 0 && weekday !== 6) return day;
-  }
-};
 
 /** "Tue 12/22/26", as the board heads a day. */
 const dayText = (iso: string) =>
@@ -52,7 +43,9 @@ test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for 
   request,
 }) => {
   test.setTimeout(180_000);
-  const day = nextWeekday();
+  // On the board of its own week, a Monday is the first day after the holding lanes, on screen
+  // with them whatever today is. A day past the edge makes the board scroll under the pointer.
+  const day = nextMonday();
   const truckCode = testCode().slice(0, 8);
   await rpc(request, "saveTruck", {
     code: truckCode,
