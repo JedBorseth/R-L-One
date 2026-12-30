@@ -43,6 +43,9 @@ rule on 2026-12-24 and again on 2026-12-30; this page keeps it that way.
   the screen can't be clicked: the test times out with no step named. Playwright centres what it
   scrolls to, which leaves a popup the least room. Fix the popup, not the test: cap its height
   and let it scroll (`planned-date-picker.tsx`).
+- Click once, then wait for what it opens. A click tried again after a second can't land once a
+  slow dialog has opened over the button, so the retry is what fails. After following a link,
+  wait for the new page's heading first: the page being left can have a button of the same name.
 - `pnpm e2e` runs against a production build of the website ([ci.md](ci.md)), so waits sized for a
   cold dev server are not needed.
 
@@ -54,6 +57,11 @@ run the lists grew until tests that read one passed their five seconds.
 
 - Compare a count over the whole database before and after a change with `inSnapshot`
   (`support.ts`), which sees no other file's records come and go.
+- Alerts to a role (a floor problem to managers, a return to accounts) reach every user who holds
+  it, other files' test users included. Give a test's watcher a role nothing is sent to, or read
+  only the notices about the test's own record.
+- Two pallet types with the same description are one size, and an import's test retires one of
+  them: `fixtures.referenceCode` gives each its own description.
 - A search for a number also finds longer numbers that contain it (30510401 for 10401).
 - Price a quote's board by hand (`msfOverride`) before comparing its workings: a board no book
   lists is explained by naming every price book on file.

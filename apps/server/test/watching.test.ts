@@ -19,8 +19,12 @@ import { afterCommit, runAfterCommit } from "../src/shared/afterCommit.ts";
 import { ChangeNotices } from "../src/watching/ChangeNotices.ts";
 import { as, fixtures, testLayer, testUser, zz } from "./support.ts";
 
-/** A member of staff with `roles` and a sign-in row. */
-const staff = (name: string, roles: ReadonlyArray<Role> = ["manager"]) =>
+/**
+ * A member of staff with `roles` and a sign-in row. Purchasing opens every record watched here, and
+ * nothing is ever sent to everyone who holds it: test files running at the same time tell all
+ * managers of a stopped machine or returned goods, on the bell and as a push.
+ */
+const staff = (name: string, roles: ReadonlyArray<Role> = ["purchasing"]) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const id = `zz-${zz("W").toLowerCase()}`;
@@ -37,18 +41,12 @@ const staff = (name: string, roles: ReadonlyArray<Role> = ["manager"]) =>
 const makeClient = RpcTest.makeClient(RlOneRpcs);
 type Client = Effect.Success<typeof makeClient>;
 
-/**
- * What someone's bell shows, oldest first: "kind label: excerpt". Problems are left out: a return
- * recorded by another test file running at the same time tells everyone who invoices.
- */
+/** What someone's bell shows, oldest first: "kind label: excerpt". */
 const bell = (client: Client, user: StaffUser) =>
   client.listNotifications({}).pipe(
     as(user),
     Effect.map((page) =>
-      page.notifications
-        .filter((n) => n.kind !== "problem")
-        .map((n) => `${n.kind} ${n.recordLabel}: ${n.excerpt}`)
-        .reverse(),
+      page.notifications.map((n) => `${n.kind} ${n.recordLabel}: ${n.excerpt}`).reverse(),
     ),
   );
 
@@ -268,7 +266,8 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
 
       const second = yield* makeOrder(client, code);
       yield* watch(client, watcher, "salesOrder", second.orderNo);
-      yield* client.cancelOrderLine({ lineId: second.lineId }).pipe(as(watcher));
+      const byWatcher = as(staffUserWithRoles(watcher, ["manager"]));
+      yield* client.cancelOrderLine({ lineId: second.lineId }).pipe(byWatcher);
       expect(yield* bell(client, watcher)).toHaveLength(3);
     }),
   );
@@ -279,7 +278,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
       const client = yield* makeClient;
       const changes = yield* ChangeNotices.pipe(Effect.provide(ChangeNotices.layer));
       const code = (yield* fixtures.customer(zz("WE"), { name: "ZZ Quote Co" })) as CustomerCode;
-      const watcher = yield* staff("ZZ Watcher");
+      const watcher = yield* staff("ZZ Watcher", ["manager"]);
       const quote = yield* client.createQuote({ quoteType: "custom", customerCode: code });
       yield* watch(client, watcher, "quote", quote.quoteNo);
       yield* watch(client, watcher, "customer", code);
@@ -308,7 +307,9 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
       yield* call(sql`UPDATE customers SET credit_status = 'refer' WHERE code = ${code}`);
       yield* call(sql`UPDATE customers SET credit_status = 'clear' WHERE code = ${code}`);
       const title = `change Quote ${quote.quoteNo} · ZZ Quote Co`;
-      expect(yield* bell(client, watcher)).toEqual([
+      // Quotes take a role that other test files' problems and requests are sent to: changes only.
+      const told = (yield* bell(client, watcher)).filter((line) => line.startsWith("change "));
+      expect(told).toEqual([
         `${title}: Submitted for approval`,
         `${title}: Sent back for changes`,
         `${title}: Approved`,
@@ -451,7 +452,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
     Effect.gen(function* () {
       const client = yield* makeClient;
       const code = (yield* fixtures.customer(zz("WJ"))) as CustomerCode;
-      const person = yield* staff("ZZ Person");
+      const person = yield* staff("ZZ Person", ["manager"]);
       const watched = client.listWatchedRecords().pipe(
         as(person),
         Effect.map((list) => list.records.map((r) => `${r.kind} ${r.key}`).sort()),
