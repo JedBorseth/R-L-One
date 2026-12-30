@@ -259,8 +259,9 @@ editor.
   **Disposable pallets** and **V on flats** (a job line). All three print at the top of the job
   sheet, the first two on the acknowledgement, and disposable pallets on the BOL. The
   acknowledgement doesn't offer over/under on an exact quantity line.
-- **Due dates.** A new line is due on the order date plus the sales lead time, and follows the
-  order date until staff type a date (lines added to a saved order start from today).
+- **Due dates.** **Required by**, at the top, is the due date of every line until staff type one on
+  the line. It starts at the order date plus the sales lead time and follows the order date until
+  staff pick a date (lines added to a saved order start from today).
 - **New item.** "New item" in the lines makes a pending spec for the customer without leaving
   the order; it is ordered once approved.
 - **Lines.** Search covers the customer's approved and live specs that are not archived (Q5). A

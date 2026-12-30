@@ -32,11 +32,12 @@ const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(
  * The lines and charges being entered, for a new order and for adding to one: their drafts,
  * the price the server gave each line, and what still stops them being saved.
  *
- * A new line is due on `orderDate` (today when there is none, as on lines added to a saved
- * order) plus the sales lead time, on a day the plant works, and keeps following the order date until someone types a
- * due date of its own.
+ * A new line is due on `requiredBy`, the date typed for the whole order. Until there is one it is
+ * `orderDate` (today when there is none, as on lines added to a saved order) plus the sales lead
+ * time, on a day the plant works. A line keeps following both until someone types a due date of
+ * its own.
  */
-export function useEntryLines(orderDate?: string) {
+export function useEntryLines(orderDate?: string, requiredBy?: string) {
   const nextKey = useRef(1);
   const [lines, setLines] = useState<ReadonlyArray<LineDraft>>([]);
   const [charges, setCharges] = useState<ReadonlyArray<ChargeDraft>>([]);
@@ -53,8 +54,9 @@ export function useEntryLines(orderDate?: string) {
   const boardDecision = useSendForBoardDecision();
   const base = orderDate !== undefined && isDate(orderDate) ? orderDate : todayIso();
   // The sales lead time (PCKs014) from the order date; the order date itself until it is known.
-  const proposedDue = useProposedDueDate(base) ?? base;
-  /** Lines whose due date is still the proposed one, so it follows the order date. */
+  const leadDue = useProposedDueDate(base) ?? base;
+  const proposedDue = requiredBy !== undefined && isDate(requiredBy) ? requiredBy : leadDue;
+  /** Lines whose due date is still the proposed one, so it follows the order's dates. */
   const proposed = useRef(new Set<number>());
 
   useEffect(() => {
@@ -205,6 +207,8 @@ export function useEntryLines(orderDate?: string) {
   return {
     lines,
     charges,
+    /** The due date a new line starts with. */
+    proposedDue,
     checked,
     error,
     pricing,
