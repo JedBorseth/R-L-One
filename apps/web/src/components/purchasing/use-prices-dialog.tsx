@@ -3,6 +3,7 @@ import type { BoardSpec, Quote, SupplierRequest } from "@rl-one/domain";
 import {
   boardSpecOf,
   ONE_TIME_LABEL_MAX,
+  partitionRates,
   type QuotingContext,
   ratesOfQuote,
 } from "@rl-one/domain/quoting";
@@ -35,10 +36,16 @@ import {
   guessPriceUse,
   type PriceUse,
   perMsf,
+  perMsfExact,
   pricedBySheet,
+  pricedByWeight,
+  type QuoteRoll,
+  quoteRoll,
+  rollTrimOf,
   type SupplierCost,
   supplierCost,
   withBoardAt,
+  withRollPrice,
   withSupplierCost,
 } from "@/lib/supplier-price";
 import { queryIf } from "@/rpc/allowed";
@@ -47,6 +54,7 @@ import { supplierAtom } from "@/rpc/suppliers";
 
 const USES: ReadonlyArray<{ readonly value: PriceUse; readonly label: string }> = [
   { value: "board", label: "Board" },
+  { value: "roll", label: "Roll stock (chipboard, liner)" },
   { value: "outside", label: "Outside work" },
   { value: "bought_in", label: "A bought-in part" },
   { value: "one_time", label: "A die, plates or tooling" },
@@ -67,6 +75,10 @@ interface Line {
   readonly length: number | null;
   /** Which of the quote's boards it prices. */
   readonly place: number;
+  /** What the stock weighs, lb per MSF, once typed; the quote's own until then. */
+  readonly lbPerMsf: number | null | undefined;
+  /** The roll it comes on, inches: blank leaves the trim out. */
+  readonly rollWidth: number | null;
 }
 
 type Money = "CAD" | "USD";
@@ -89,6 +101,8 @@ const linesOf = (request: SupplierRequest): ReadonlyArray<Line> => {
         width: null,
         length: null,
         place: use === "board" ? boards++ : 0,
+        lbPerMsf: undefined,
+        rollWidth: null,
       },
     ];
   });
@@ -103,16 +117,42 @@ const breakOf = (request: SupplierRequest, line: Line) => {
   };
 };
 
-/** A board line's price per MSF, in the supplier's currency; null until it can be worked out. */
-const msfOf = (request: SupplierRequest, line: Line) =>
-  perMsf(
-    breakOf(request, line),
-    line.width !== null && line.length !== null ? { width: line.width, length: line.length } : null,
-  );
+/** The sheet typed on a line; null until both sizes are. */
+const sheetOf = (line: Line) =>
+  line.width !== null && line.length !== null && line.width > 0 && line.length > 0
+    ? { width: line.width, length: line.length }
+    : null;
+
+/** What the line's stock weighs: as typed, else as the quote has it. */
+const weightOf = (line: Line, roll: QuoteRoll | null) =>
+  line.lbPerMsf === undefined ? (roll?.lbPerMsf ?? null) : line.lbPerMsf;
+
+/** How the job comes off the line's roll; null without a width or a sheet, or when it can't. */
+const fitOf = (line: Line, roll: QuoteRoll | null) => {
+  const sheet = sheetOf(line) ?? roll?.sheet ?? null;
+  return line.rollWidth !== null && line.rollWidth > 0 && sheet !== null
+    ? rollTrimOf(sheet, line.rollWidth)
+    : null;
+};
+
+/**
+ * A board or roll line's price per MSF, in the supplier's currency, with the trim off the roll
+ * in it; null until it can be worked out.
+ */
+const msfOf = (
+  request: SupplierRequest,
+  line: Line,
+  roll: QuoteRoll | null,
+  toThe: typeof perMsf = perMsf,
+) =>
+  toThe(breakOf(request, line), sheetOf(line), {
+    lbPerMsf: weightOf(line, roll),
+    trim: fitOf(line, roll)?.wastePct ?? 0,
+  });
 
 /** Any other line's cost in CAD. */
 const costOf = (request: SupplierRequest, line: Line, cadPer: number): SupplierCost | null =>
-  line.use === "board" || line.use === "skip"
+  line.use === "board" || line.use === "roll" || line.use === "skip"
     ? null
     : supplierCost(breakOf(request, line), line.use, cadPer);
 
@@ -160,6 +200,7 @@ export function UsePricesDialog({
     ? (quoteResult.value ?? undefined)
     : undefined;
   const places = quote ? boardPlaces(quote.inputs) : [];
+  const roll = quote ? quoteRoll(quote, partitionRates(ctx).chipRoll.lbPerMSF) : null;
   const currency: Money =
     AsyncResult.isSuccess(supplier) && supplier.value.currencyCode === "USD" ? "USD" : "CAD";
   // A quote's costs are in CAD: a US$ supplier's price comes in at the quote's buying rate.
@@ -185,13 +226,21 @@ export function UsePricesDialog({
       : `Quote ${quote.reference} is ${quote.status}: requote it first, then use the price on the new draft.`;
   };
 
-  /** Why a board line can't be used yet; null when it can. */
-  const boardProblem = (line: Line) =>
-    (msfOf(request, line) ?? 0) > 0
-      ? null
-      : pricedBySheet(breakOf(request, line).unitCode)
-        ? "Type the size of the sheet it is a price for."
+  /** Why a board or roll line can't be used yet; null when it can. */
+  const boardProblem = (line: Line) => {
+    const { unitCode } = breakOf(request, line);
+    if (line.rollWidth !== null && line.rollWidth > 0 && fitOf(line, roll) === null) {
+      return (sheetOf(line) ?? roll?.sheet)
+        ? "The sheet doesn't fit across that roll. Check the roll width."
+        : "The quote has no sheet size yet, so the trim off the roll isn't known. Leave the roll width blank.";
+    }
+    if ((msfOf(request, line, roll) ?? 0) > 0) return null;
+    return pricedBySheet(unitCode)
+      ? "Type the size of the sheet it is a price for."
+      : pricedByWeight(unitCode)
+        ? "Type what 1,000 sq ft of it weighs."
         : "That price can't be turned into a price per MSF.";
+  };
 
   const named = (line: Line, text: string) => (many ? `${line.item}: ${text}` : text);
 
@@ -241,6 +290,31 @@ export function UsePricesDialog({
         }
         continue;
       }
+      const name = line.name.trim();
+      if (line.use === "roll") {
+        const wrong = boardProblem(line);
+        if (wrong !== null) return setProblem(named(line, wrong));
+        const weight = weightOf(line, roll);
+        if (weight === null || !(weight > 0)) {
+          return setProblem(named(line, "Type what 1,000 sq ft of it weighs."));
+        }
+        if (name === "") return setProblem(named(line, "Say what it is."));
+        const cad = (msfOf(request, line, roll, perMsfExact) ?? 0) * cadPer;
+        const priced = withRollPrice({ quoteType: quote.quoteType, inputs }, name, cad, weight);
+        if (priced === null) {
+          return setProblem(
+            named(
+              line,
+              `Quote ${quote.reference} isn't made from roll stock: pick Board, or what else it is for.`,
+            ),
+          );
+        }
+        if (used.some((other) => other !== line && other.use === "roll")) {
+          return setProblem(named(line, "A quote is made from one roll stock. Leave one out."));
+        }
+        inputs = priced;
+        continue;
+      }
       const cost = costOf(request, line, cadPer);
       if (cost === null || line.use === "skip" || !(cost.amount > 0)) {
         return setProblem(
@@ -250,7 +324,6 @@ export function UsePricesDialog({
           ),
         );
       }
-      const name = line.name.trim();
       if (name === "") return setProblem(named(line, "Say what it is."));
       inputs = withSupplierCost(
         { quoteType: quote.quoteType, inputs },
@@ -285,7 +358,7 @@ export function UsePricesDialog({
     const board: BoardSpec = {
       ...(at?.board ?? boardSpecOf({ ect: 32, wall: "SW", flute: "C", liner: "kraft" })),
       custom: {
-        perMSF: msfOf(request, checking) ?? 0,
+        perMSF: msfOf(request, checking, roll) ?? 0,
         ...(currency === "USD" ? { currency } : {}),
         supplierCode: request.supplierCode as NonNullable<BoardSpec["custom"]>["supplierCode"] &
           string,
@@ -363,6 +436,7 @@ export function UsePricesDialog({
                 mayQuote={mayQuote}
                 quote={quote}
                 places={places}
+                roll={roll}
                 ctx={ctx}
                 currency={currency}
                 cadPer={cadPer}
@@ -404,6 +478,7 @@ function LineFields({
   mayQuote,
   quote,
   places,
+  roll,
   ctx,
   currency,
   cadPer,
@@ -415,6 +490,7 @@ function LineFields({
   readonly mayQuote: boolean;
   readonly quote: Quote | undefined;
   readonly places: ReadonlyArray<BoardPlace>;
+  readonly roll: QuoteRoll | null;
   readonly ctx: QuotingContext;
   readonly currency: Money;
   /** The CAD one unit of the supplier's currency costs; undefined until the quote loads. */
@@ -423,7 +499,11 @@ function LineFields({
 }) {
   const priced = request.breaks.filter((b) => b.itemSeq === line.itemSeq && b.price !== null);
   const forBoard = line.use === "board";
-  const msfPrice = forBoard ? msfOf(request, line) : null;
+  const forRoll = line.use === "roll";
+  const { unitCode } = breakOf(request, line);
+  const byWeight = (forBoard || forRoll) && pricedByWeight(unitCode);
+  const msfPrice = forBoard || forRoll ? msfOf(request, line, roll) : null;
+  const fit = byWeight || forRoll ? fitOf(line, roll) : null;
   const cost = cadPer === undefined ? null : costOf(request, line, cadPer);
   const toConfirm = line.use === "one_time" && quote ? fieldsToConfirm(quote.results) : [];
   return (
@@ -447,7 +527,35 @@ function LineFields({
           }))}
         />
       )}
-      {forBoard && pricedBySheet(breakOf(request, line).unitCode) && (
+      {(byWeight || forRoll) && (
+        <div className="grid grid-cols-2 gap-3">
+          <NumberInput
+            label="Weight"
+            suffix="lb/MSF"
+            inputClassName="pr-16"
+            hint="What 1,000 sq ft weighs"
+            value={weightOf(line, roll)}
+            onChange={(lbPerMsf) => onChange({ lbPerMsf })}
+            allowBlank
+            min={0}
+          />
+          <NumberInput
+            label="Roll width"
+            suffix="in"
+            hint={
+              fit
+                ? `${formatNumber(fit.across)} across, ${(fit.wastePct * 100).toFixed(1)}% trim`
+                : "Adds the trim; blank leaves it out"
+            }
+            value={line.rollWidth}
+            onChange={(rollWidth) => onChange({ rollWidth })}
+            allowBlank
+            min={0}
+          />
+        </div>
+      )}
+      {(((forBoard || forRoll) && pricedBySheet(unitCode)) ||
+        (forBoard && byWeight && line.rollWidth !== null)) && (
         <div className="grid grid-cols-2 gap-3">
           <NumberInput
             label="Sheet width"
@@ -487,12 +595,14 @@ function LineFields({
             value={line.name}
             onChange={(name) => onChange({ name: name.slice(0, ONE_TIME_LABEL_MAX) })}
             hint={
-              line.use === "one_time"
-                ? "Prints on the customer's copy. A charge with this name on the quote is replaced."
-                : "Staff see it on the quote. A line with this name on the quote is replaced."
+              forRoll
+                ? "The quote names its stock this."
+                : line.use === "one_time"
+                  ? "Prints on the customer's copy. A charge with this name on the quote is replaced."
+                  : "Staff see it on the quote. A line with this name on the quote is replaced."
             }
           />
-          {line.use !== "one_time" && (
+          {line.use !== "one_time" && !forRoll && (
             <CheckChip checked={line.markup} onChange={(markup) => onChange({ markup })}>
               Price it at the quote's margin
             </CheckChip>

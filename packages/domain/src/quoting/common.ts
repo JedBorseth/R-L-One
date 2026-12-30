@@ -66,6 +66,45 @@ export const otherUnitPrice = (
   const add = other.addByQty[String(quantity)];
   return add === undefined ? null : roundUnitPrice(unitPrice + add);
 };
+/** The stored result's second price for each break, if it has one; reads any JSON. */
+export const storedOtherPrice = (results: unknown): OtherPrice | null => {
+  const other = isRecord(results) ? results.otherPrice : undefined;
+  return isRecord(other) &&
+    typeof other.label === "string" &&
+    typeof other.ownLabel === "string" &&
+    isRecord(other.addByQty)
+    ? (other as unknown as OtherPrice)
+    : null;
+};
+/** The second price seen from its own side: what was the quote's own is now the other one. */
+export const swapOtherPrice = (other: OtherPrice): OtherPrice => ({
+  label: other.ownLabel,
+  ownLabel: other.label,
+  addByQty: Object.fromEntries(Object.entries(other.addByQty).map(([qty, add]) => [qty, 0 - add])),
+});
+/** A break as it is at the quote's second price; null when the quote gives none for its quantity. */
+export const otherWayBreak = <
+  B extends {
+    readonly quantity: number;
+    readonly unitPrice: number | null;
+    readonly total: number | null;
+    readonly deliveredUnitPrice?: number | null;
+  },
+>(
+  other: OtherPrice,
+  b: B,
+): B | null => {
+  const at = (price: number | null | undefined) =>
+    price == null ? null : otherUnitPrice(other, b.quantity, price);
+  if (other.addByQty[String(b.quantity)] === undefined) return null;
+  const unitPrice = at(b.unitPrice);
+  return {
+    ...b,
+    unitPrice,
+    total: unitPrice === null ? null : r2(unitPrice * b.quantity),
+    ...(b.deliveredUnitPrice === undefined ? {} : { deliveredUnitPrice: at(b.deliveredUnitPrice) }),
+  };
+};
 /** A price or cost each as a quote shows it, always to 3 decimals: "$1.379", "$13.120". */
 export const unitPriceText = (v: number) =>
   `${v < 0 ? "-" : ""}$${unitPriceFormat.format(Math.abs(v))}`;

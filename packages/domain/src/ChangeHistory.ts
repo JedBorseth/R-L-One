@@ -171,7 +171,10 @@ export const HISTORY_AREA_TABLES: {
   // How long unused tooling is kept is a system parameter, set on the Die types screen.
   dieTypes: { permission: "setup.view", tables: ["die_types", "system_parameters"] },
   transport: { permission: "setup.view", tables: ["trucks", "drivers", "transport_settings"] },
-  freight: { permission: "setup.view", tables: ["freight_settings", "delivery_post_codes"] },
+  freight: {
+    permission: "setup.view",
+    tables: ["freight_settings", "delivery_post_codes", "freight_zones", "freight_zone_rates"],
+  },
   calendar: {
     permission: "setup.view",
     tables: ["calendar_days", "working_week_days", "planning_settings"],
@@ -422,6 +425,8 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   transport_settings: "Transport settings",
   freight_settings: "Freight settings",
   delivery_post_codes: "Postal code",
+  freight_zones: "Freight zone",
+  freight_zone_rates: "Freight zone rate",
   calendar_days: "Calendar day",
   working_week_days: "Working day",
   planning_settings: "Planning settings",

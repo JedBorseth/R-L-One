@@ -391,6 +391,20 @@ someone changed. A machine row can name an RL One machine (`machineCode`) so a w
 lands on real machines. Every rate table picks it from Setup's active machines
 (`MachineCodeField`); a code saved before that is not one of them stays, marked, until changed.
 
+**Machine rates** (`quoting/machine-rates.ts`). Setup › Machines is the one table of what a machine
+costs. A row that names a machine with an hourly rate there takes these from it, and the rates
+editor shows them greyed:
+
+- $ an hour, or crew, wages and machine rate where the row keeps them apart; work priced by the
+  person (kitting, laminating, partition assembly) takes the hourly rate ÷ crew;
+- set-up and run speed, where the machine has them. A speed is read as sheets an hour on a row
+  counted in sheets, and a double-wall speed is never faster than it.
+
+A machine whose rates are all 0 changes nothing, so a rate entered there is what reprices quotes. A
+row with no machine, or an outside one, keeps its own figures. Glue, ink, dies, small-run factors
+and prices per piece are always the row's. A sent quote keeps its price; a draft reprices when it is
+saved. Rates with a date to come (below) are the row's own, so they apply where no machine does.
+
 **Rates copied onto a quote** (`quoting/copied-rates.ts`). Most rates are read from Setup each time
 a quote is priced. Some are copied onto a new quote so an estimator can change them for the job: a
 partition's chipboard prices, a sheeter quote's roll price, weight, convert, transport and
@@ -1431,6 +1445,21 @@ that will also determine the collapsed thickness of an assembled partition."
   pallet charge and the quote's facts work as on a box quote, and Convert gives the item its
   pallet and bundle quantities.
 
+### Freight from the rate card
+
+Every quote type can take its delivery freight from the zone rate card
+([transport.md](transport.md), "The zone rate card"), under **Pallets and freight**
+(`zoneFreight`, `quoting/zone-freight.ts`). For each break of Q pieces:
+
+    pallets = Q ÷ pieces per pallet, rounded up
+    freight = the zone's rate for that many pallets (at least its minimum) + fuel
+    delivered price = unit price + freight ÷ Q
+
+The unit price never changes; the copy prints the delivered price when **Show delivered price** is
+ticked. The quote offers the zone its ship-to is in. It keeps the rates it was given, and offers
+today's when they differ. Freight typed on the quote (a box quote's truck, a custom quote's freight)
+is used instead, with a warning. Converting bills no freight by itself: work it out on the order.
+
 ### The pallet charge
 
 Sales feedback (December 2026): each pallet is normally charged to the customer on its own, and
@@ -1580,7 +1609,10 @@ empty, so an older quote reads back as it was saved.
 **From a supplier's reply.** "Use these prices" on a supplier quote request puts everything the
 supplier priced on a draft quote in one save (`lib/supplier-price.ts`): board on the quote's board,
 outside work and bought-in parts here (or over the line of that name in an older quote's own list), and a
-die, plates or tooling as a one-time charge. A price for the lot goes on per order, a US$ one at the
+die, plates or tooling as a one-time charge. **Roll stock** priced by weight (per ton, tonne, pound
+or kilogram) becomes $/MSF from the stock's weight, `$/ton × lb/MSF ÷ 2,000`, ÷ (1 − trim) when a
+roll width is typed. It goes on a sheeter quote as $/ton and weight, and on a chipboard partition as
+the chipboard price at every bracket. A board priced by weight goes on the quote's board the same way. A price for the lot goes on per order, a US$ one at the
 quote's buying rate, and a row of the same name is replaced, so using a price twice does not count
 it twice (docs/departures.md, "A supplier's whole reply goes on the quote").
 
@@ -1630,8 +1662,10 @@ margin.
   it. At the ends they add two short pieces, at the sides two long ones, and the product's cells
   share what is left of the box. The width starts at the Partitions rates' `airCell` (0.5").
 - **Both prices** (`bothWays`): the same partition priced assembled and unassembled
-  (`CalcResult.otherPrice`), both printed on the copy. The item is made the way the quote says;
-  to sell it the other way, change **Assembly** and requote.
+  (`CalcResult.otherPrice`). **Prices on the copy** (`copy.prices`) prints both, or only the
+  quote's own or only the other, and the send record keeps what was given. Converting asks which
+  one the customer took (`otherPrice`), starting on the copy's: the other way sells at its price and
+  cost, with its own steps (`otherWayRun`, `soldTheOtherWay`).
 
 ### Die cutting a laminated quote
 

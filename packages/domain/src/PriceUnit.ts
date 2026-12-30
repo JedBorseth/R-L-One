@@ -76,6 +76,9 @@ const POUNDS: ReadonlyMap<string, number> = new Map([
   ["TNE", 2204.62262],
 ]);
 
+/** Pounds in one of a weight unit; null for a unit that is no weight. */
+export const poundsIn = (unitCode: string): number | null => POUNDS.get(unitCode) ?? null;
+
 const NOT_PIECES: ReadonlySet<string> = new Set(["measure", "weight", "volume", "pallet", "pcent"]);
 
 /** Whether a unit counts pieces: each, per hundred, per 1,000, a lot. */

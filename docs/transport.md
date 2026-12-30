@@ -664,7 +664,7 @@ Code: `apps/server/src/despatch/ProofEmails.ts`, `DriverService.record`,
 ## Freight
 
 The old system can add a delivery charge (freight) to a despatch's invoice for accounts that
-tick **Apply Delivery Charge**. RL One has the same mechanism, switched off until the owner
+tick **Apply Delivery Charge**. RL One has the same mechanism on shipments, switched off until the owner
 decides how RL Packaging charges freight (go-live questionnaire A14, D3;
 [quote-to-invoice-gaps.md](quote-to-invoice-gaps.md) 6.5 and decision 2).
 
@@ -677,6 +677,10 @@ setting, **How freight is worked out**:
 | Delivery code price | The price of the delivery code on the delivery address, else the account's (Setup > Codes, PCKm017). |
 | Zone of the delivery post code | The price of the zone the delivery post code is in (the post codes below), else the address's own zone. A post code with its own price uses that (PCKm020, PCKm027). |
 | Default delivery cost per pallet | The despatch's pallets times the default pallet cost: the double wall cost when any item is double or triple wall, else the single wall cost (PCKm019). |
+| Zone rate card | The rate card's standard rate for the zone and the despatch's pallets (below). |
+
+An order that already bills freight as a charge (one whose description starts "Freight") gets none
+from any method.
 
 A delivery code, zone or post code price is per the unit it is priced in: per pallet uses the
 despatch's pallets, per weight its gross weight, per volume its volume, per quantity what
@@ -710,6 +714,33 @@ with Apply Delivery Charge get automatic freight; staff can type freight for any
 Code: `packages/domain/src/Freight.ts`, `apps/server/src/freight/FreightService.ts`,
 `apps/web/src/components/freight/`, migration `20270101090000_freight.sql`.
 
+### The zone rate card
+
+Setup > Freight's **Freight rate card** (`freight_zones`, `freight_zone_rates`) says what a delivery
+to a zone costs, in Canadian dollars. A zone (Setup > Codes) has rates per pallet or per trip, from a
+number of pallets up, for standard, heavy and rush deliveries, and a minimum. **Fuel on the rate
+card** is a % on top of all of them. The amount is `zoneFreight` in
+`packages/domain/src/FreightRates.ts`:
+
+    the rate of the row the pallets fall in, × pallets when it is per pallet
+    at least the zone's minimum
+    + fuel %
+
+An address is in the zone of its post code (the delivery post codes), else the zone its **city** is
+listed in, else the zone on the address or account. A city is in one zone, matched without case,
+spaces or punctuation. A service left blank is not offered, and the screen says so.
+
+Freight is proposed from the card, never added by itself:
+
+- **On a quote**: a delivered price ([quoting.md](quoting.md), "Freight from the rate card").
+- **On an order**: **Work out freight**, on order entry's charges and on Edit charges, takes the
+  pallets of the lines (from the items' pallet quantity) and the service, and adds a charge staff
+  can change. A US$ order's is converted at the order's rate (`proposeFreight`).
+- **On a shipment**: only with the method above set to Zone rate card.
+
+The card is all prices, so staff without `prices.view` get none of it and can't change it.
+Migration `*_quoting_follow_ups.sql`.
+
 ### The owner's choice
 
 RL One adds no freight until someone picks a method. The owner needs to say:
@@ -717,8 +748,8 @@ RL One adds no freight until someone picks a method. The owner needs to say:
 1. **Does RL Packaging charge freight on the invoice at all,** or is it in the box price, or
    billed some other way? If not on the invoice, leave the method at *No automatic freight*.
 2. **If it does, how is it worked out:** a flat price per delivery area (*delivery code*),
-   a price for the zone a post code falls in (*zone*), or a cost per pallet (*default
-   delivery cost*)? Then fill in those prices (Setup > Codes for delivery codes and zones,
+   a price for the zone a post code falls in (*zone*), a rate by zone and pallets (*zone rate
+   card*), or a cost per pallet (*default delivery cost*)? Then fill in those prices (Setup > Codes for delivery codes and zones,
    Setup > Freight for post codes and pallet costs) and tick Apply Delivery Charge on the
    accounts that pay it.
 3. **Who pays for which deliveries:** should customer pickups or collect freight terms ever

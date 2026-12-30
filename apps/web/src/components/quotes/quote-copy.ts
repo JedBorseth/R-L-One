@@ -1,14 +1,17 @@
-import type { Customer, DeliveryAddress, Quote, QuoteBreak } from "@rl-one/domain";
+import { type Customer, type DeliveryAddress, Quote, QuoteBreak } from "@rl-one/domain";
 import {
   coloursText,
   type OneTimeCharge,
   type OtherPrice,
+  otherWayBreak,
+  otherWayRun,
   perPalletOfResult,
   type QuoteDescription,
   type QuotingContext,
   quoteEngine,
   ratesOfQuote,
   runQuote,
+  storedOtherPrice,
   withQuoteRates,
 } from "@rl-one/domain/quoting";
 import { date } from "@/lib/format";
@@ -53,17 +56,6 @@ const storedOneTime = (results: unknown): ReadonlyArray<OneTimeCharge> | null =>
   );
 };
 
-/** The stored result's second price for each break (a partition assembled or not), if it has one. */
-export const storedOtherPrice = (results: unknown): OtherPrice | null => {
-  const other = isRecord(results) ? results.otherPrice : undefined;
-  return isRecord(other) &&
-    typeof other.label === "string" &&
-    typeof other.ownLabel === "string" &&
-    isRecord(other.addByQty)
-    ? (other as unknown as OtherPrice)
-    : null;
-};
-
 /** A quote with what its engine says about it, as the copy prints it. */
 export interface DocItem {
   readonly quote: Quote;
@@ -75,8 +67,33 @@ export interface DocItem {
   readonly perPallet: number | null;
 }
 
-/** What the engine says about `quote` for its copy, priced at the quote's own exchange rates. */
+/**
+ * What the engine says about `quote` for its copy, priced at the quote's own exchange rates. A
+ * quote whose copy gives only one of its two prices reads as that one all through.
+ */
 export const describeQuote = (quote: Quote, setupCtx: QuotingContext): DocItem => {
+  const item = describeSaved(quote, setupCtx);
+  const other = item.otherPrice ?? null;
+  if (other === null || quote.copy.prices === "both") return item;
+  if (quote.copy.prices === "own") return { ...item, otherPrice: null };
+  const ctx = withQuoteRates(setupCtx, ratesOfQuote(quote, setupCtx.settings));
+  const way = otherWayRun(quote.quoteType, quote.inputs, ctx);
+  return {
+    ...item,
+    quote: new Quote({
+      ...quote,
+      breaks: quote.breaks.flatMap((b) => {
+        const at = otherWayBreak(other, b);
+        return at === null ? [] : [new QuoteBreak({ ...at })];
+      }),
+    }),
+    description: way?.run.description ?? item.description,
+    perPallet: way ? perPalletOfResult(way.run.result) : item.perPallet,
+    otherPrice: null,
+  };
+};
+
+const describeSaved = (quote: Quote, setupCtx: QuotingContext): DocItem => {
   const ctx = withQuoteRates(setupCtx, ratesOfQuote(quote, setupCtx.settings));
   const savedOneTime = storedOneTime(quote.results);
   const perPallet = perPalletOfResult(quote.results);

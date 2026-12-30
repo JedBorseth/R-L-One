@@ -315,6 +315,114 @@ layer(
     ),
   );
 
+  it.effect("works a delivery out from the zone rate card", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const { freight, despatch } = yield* clients;
+        const zone = yield* fixtures.referenceCode("zone", zz("Z"));
+        const far = yield* fixtures.referenceCode("zone", zz("Z"));
+        const prefix = `Z${zz("").slice(2, 5)}`;
+        yield* freight.saveDeliveryPostCode({ postcode: prefix, allCodes: true, zoneCode: far });
+        const band = { heavy: null, rush: null };
+        yield* freight.saveFreightZone({
+          zoneCode: zone,
+          ratePer: "pallet",
+          minimum: 70,
+          cities: ["Test-Ville", "ZZ St. Town"],
+          rates: [
+            { fromPallets: 1, standard: 40, heavy: null, rush: 60 },
+            { fromPallets: 4, standard: 30, ...band },
+          ],
+        });
+        const farZone = {
+          zoneCode: far,
+          ratePer: "trip" as const,
+          minimum: 0,
+          cities: ["ZZ Far"],
+          rates: [{ fromPallets: 1, standard: 500, ...band }],
+        };
+        yield* freight.saveFreightZone(farZone);
+        // A city is in one zone, and a zone's rates start at different pallets.
+        expect(
+          yield* Effect.flip(freight.saveFreightZone({ ...farZone, cities: ["testville"] })),
+        ).toMatchObject({
+          _tag: "ValidationFailed",
+          message: `Test-Ville is already in zone ${zone}`,
+        });
+        expect(
+          yield* Effect.flip(
+            freight.saveFreightZone({ ...farZone, rates: [farZone.rates[0]!, farZone.rates[0]!] }),
+          ),
+        ).toMatchObject({ _tag: "ValidationFailed" });
+
+        // By city; the post code comes first; the account's zone comes last.
+        const s = yield* shipment({ address: { postcode: "" } });
+        const to = { customerCode: s.customerCode, deliveryAddressId: s.addressId };
+        expect(yield* freight.proposeFreight({ ...to, pallets: 3 })).toMatchObject({
+          zoneCode: zone,
+          amount: 120,
+          reason: "",
+        });
+        expect(yield* freight.proposeFreight({ ...to, pallets: 1 })).toMatchObject({ amount: 70 });
+        expect(yield* freight.proposeFreight({ ...to, pallets: 2, service: "rush" })).toMatchObject(
+          { amount: 120 },
+        );
+        const coded = yield* shipment({ address: { postcode: `${prefix} 1A1` } });
+        expect(
+          yield* freight.proposeFreight({
+            customerCode: coded.customerCode,
+            deliveryAddressId: coded.addressId,
+          }),
+        ).toMatchObject({ zoneCode: far, amount: 500 });
+        const account = yield* shipment({ zoneCode: far });
+        expect(yield* freight.proposeFreight({ customerCode: account.customerCode })).toMatchObject(
+          { zoneCode: far, amount: 500 },
+        );
+        const nowhere = yield* freight.proposeFreight({
+          customerCode: (yield* shipment()).customerCode,
+        });
+        expect(nowhere).toMatchObject({ zoneCode: null, amount: null });
+
+        // As the freight method, with fuel, on a shipment; the bracket is the shipment's.
+        yield* useMethod("rate_card", { fuelPct: 10 });
+        const note = yield* despatch.createDespatch({
+          customerCode: s.customerCode,
+          lines: [{ salesOrderLineId: s.lineId, quantity: 400, palletCount: 4 }],
+        });
+        expect(note.freight).toMatchObject({ method: "rate_card", amount: 132 });
+
+        // An order that already bills freight as a charge is not charged twice.
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
+          INSERT INTO sales_order_charges (order_no, description, value)
+          SELECT order_no, 'Freight: ZZ', 50 FROM sales_order_lines WHERE id = ${s.lineId}
+        `;
+        const again = yield* freight.proposeDespatchFreight({
+          customerCode: s.customerCode,
+          deliveryAddressId: s.addressId,
+          lines: [{ salesOrderLineId: s.lineId, quantity: 100, palletCount: 1 }],
+        });
+        expect(again.proposal).toBeNull();
+        expect(again.reason).toContain("already bills freight");
+
+        // The rates are prices: hidden from, and not changed by, someone who can't see them.
+        yield* asRoles(["shipper"])(
+          Effect.gen(function* () {
+            expect((yield* freight.getFreightRateCard()).zones).toEqual([]);
+            expect(yield* freight.proposeFreight({ ...to, pallets: 3 })).toMatchObject({
+              amount: null,
+              basis: "",
+            });
+          }),
+        );
+        yield* freight.deleteFreightZone({ zoneCode: far });
+        expect((yield* freight.getFreightRateCard()).zones.map((z) => z.zoneCode)).not.toContain(
+          far,
+        );
+      }),
+    ),
+  );
+
   it.effect("prices a load by weight and volume in the unit of the price", () =>
     rolledBack(
       Effect.gen(function* () {

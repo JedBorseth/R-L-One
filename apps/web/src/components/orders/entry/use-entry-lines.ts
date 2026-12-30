@@ -123,7 +123,7 @@ export function useEntryLines(orderDate?: string, requiredBy?: string) {
     });
   }, []);
 
-  const addCharge = () =>
+  const addCharge = (charge: Partial<Pick<ChargeDraft, "description" | "value">> = {}) =>
     setCharges((prev) => [
       ...prev,
       {
@@ -133,6 +133,7 @@ export function useEntryLines(orderDate?: string, requiredBy?: string) {
         description: "",
         value: "",
         recurring: false,
+        ...charge,
       },
     ]);
   const updateCharge = (key: number, patch: Partial<ChargeDraft>) =>

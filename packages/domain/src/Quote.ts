@@ -988,6 +988,14 @@ export const pricesStayApproved = (
 export const QuotePriceUnit = Schema.Literals(["each", "per_m", "per_set"]);
 export type QuotePriceUnit = typeof QuotePriceUnit.Type;
 
+/**
+ * Which of a quote's two prices the customer's copy gives, on a quote with a second one (a
+ * partition assembled or not): both, the quote's own, or only the other. Converting starts from
+ * the same one.
+ */
+export const QuoteCopyPrices = Schema.Literals(["both", "own", "other"]);
+export type QuoteCopyPrices = typeof QuoteCopyPrices.Type;
+
 /** The joins a quote offers; the field takes any text, and a quote keeps the one it has. */
 export const QUOTE_JOINS = ["Glued", "Stitched", "Unglued"] as const;
 
@@ -1022,6 +1030,8 @@ export class QuoteCopy extends Schema.Class<QuoteCopy>("QuoteCopy")({
   hiddenQuantities: Schema.Array(NonNegative),
   /** Print the delivered price beside the price (when the quote prices freight). */
   showDelivered: Schema.Boolean,
+  /** Which prices it gives, on a quote with a second one. */
+  prices: QuoteCopyPrices,
   /** A note to the customer, at the top of the copy. */
   note: Schema.String,
   /** Attention; blank = the quote's contact. Empty for staff without `contacts.view`. */
@@ -1054,6 +1064,7 @@ export const QuoteCopyPatch = Schema.Struct({
   shipToAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   hiddenQuantities: Schema.optionalKey(Schema.Array(NonNegative)),
   showDelivered: Schema.optionalKey(Schema.Boolean),
+  prices: Schema.optionalKey(QuoteCopyPrices),
   note: Schema.optionalKey(Schema.String),
   attention: Schema.optionalKey(Schema.String),
   specialInstructions: Schema.optionalKey(Schema.String),
@@ -1553,6 +1564,11 @@ export const ConvertQuoteInput = Schema.Struct({
    */
   supplierMaterialId: Schema.optionalKey(RowId),
   stockBoardPartId: Schema.optionalKey(RowId),
+  /**
+   * Sell the quote's second price (a partition shipped the other way): the item, its price breaks
+   * and the order are that one. Omit for what the customer's copy gives (`QuoteCopy.prices`).
+   */
+  otherPrice: Schema.optionalKey(Schema.Boolean),
   /**
    * The RL One style; omit for the quote's own (`previewQuoteConversion`'s `suggestedStyle`,
    * added to Styles when RL One does not have it in the quote's flute), null for none.
@@ -2551,7 +2567,11 @@ export class QuoteRpcs extends RpcGroup.make(
    * the convert dialog has to ask for.
    */
   Rpc.make("previewQuoteConversion", {
-    payload: { quoteNo: QuoteNo },
+    payload: {
+      quoteNo: QuoteNo,
+      /** At the quote's second price, as `convertQuote` takes it. */
+      otherPrice: Schema.optionalKey(Schema.Boolean),
+    },
     success: QuoteConversionPreview,
     error: NotFound,
   }),

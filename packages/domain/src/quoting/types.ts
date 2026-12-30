@@ -6,6 +6,7 @@ import type { BoardPricer } from "./board.ts";
 import type { SetupFigures } from "./copied-rates.ts";
 import type { PalletFacts } from "./pallet.ts";
 import type { PrintInk } from "./types/boxes/print.ts";
+import type { QuoteZoneFreight } from "./zone-freight.ts";
 
 /**
  * The quoting engine's interfaces (docs/quoting.md). Every quote type is a pure
@@ -504,6 +505,11 @@ export interface BaseInputs {
    * is worked out from the gross profit.
    */
   readonly targetHourly?: number;
+  /**
+   * The freight zone picked from the rate card, with its rates (`zone-freight.ts`): what the
+   * delivered price is worked out from. Left out when none is picked.
+   */
+  readonly zoneFreight?: QuoteZoneFreight;
 }
 
 /** A cost from outside in a quote's unit price: work a supplier does, or a part bought in. */
@@ -565,6 +571,11 @@ export interface QuoteEngine<I extends BaseInputs = BaseInputs> {
    * somebody typed (`copied-rates.ts`). Only on types that copy any.
    */
   atTodaysRates?(inputs: I, ctx: QuotingContext): I;
+  /**
+   * The same job at the quote's second price (`CalcResult.otherPrice`): a partition shipped the
+   * other way. Only on types that give one.
+   */
+  otherWay?(inputs: I): I;
   calc(inputs: I, ctx: QuotingContext): CalcResult;
   describe(inputs: I, ctx: QuotingContext): QuoteDescription;
   toSpec(inputs: I, column: CalcColumn, ctx: QuotingContext): SpecDraft;

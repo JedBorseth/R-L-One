@@ -751,6 +751,8 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `getFreightSettings`, `updateFreightSettings` | How freight is worked out (none, the default; delivery code; zone of the delivery post code; default delivery cost per pallet) and the default delivery costs (PCKm019: pallet cost and stack quantity for single and double wall, standard pallet size). A setting left out of an update is kept. |
 | `listDeliveryPostCodes`, `saveDeliveryPostCode`, `deleteDeliveryPostCode` | Post codes mapped to zones (PCKm020), one code or every code starting with it, with an optional price of their own and a schedule colour. `create` is refused for one already listed; a field left out of a change is kept. |
 | `proposeDespatchFreight` | The freight the settings give for a despatch about to be made (needs `despatch.edit`), with how it was reached, or why there is none. |
+| `getFreightRateCard`, `saveFreightZone`, `deleteFreightZone` | The zone rate card: each zone's rates per pallet or trip by number of pallets and service, its minimum and its cities, and the fuel %. Anyone signed in reads it, with no zones without `prices.view`; saving one replaces its rates and cities and needs `prices.view` too. |
+| `proposeFreight` | What the rate card gives for a delivery to one of a customer's addresses (needs `sales.view`): the zone, the amount in Canadian dollars and how it was reached, or why there is none. |
 
 **Item flags** (`ItemFlagRpcs`; Setup > Item flags, Trello card 70). Coloured markers for the
 kind of product an item is. Anyone signed in reads them (every list shows them); the flags and

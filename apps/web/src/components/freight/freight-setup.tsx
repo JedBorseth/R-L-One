@@ -48,6 +48,8 @@ const METHOD_HINTS: Record<FreightMethod, string> = {
   zone: "The price of the zone the delivery post code is in (below), else the address's own zone. A post code with its own price uses that.",
   default_cost:
     "The pallets on the shipment times the default delivery cost below: double wall when any item is double or triple wall.",
+  rate_card:
+    "The rate card below: the zone of the delivery post code, else its city, else the address's own zone, at the standard rate for the pallets on the shipment.",
 };
 
 function ErrorLine({ message }: { readonly message: string | null }) {
@@ -66,6 +68,7 @@ interface SettingsValues {
   doubleWallQty: number | undefined;
   palletLengthIn: number | undefined;
   palletWidthIn: number | undefined;
+  fuelPct: number | undefined;
 }
 
 const settingsValues = (settings: FreightSettings): SettingsValues => ({
@@ -76,6 +79,7 @@ const settingsValues = (settings: FreightSettings): SettingsValues => ({
   doubleWallQty: settings.doubleWallQty,
   palletLengthIn: settings.palletLengthIn,
   palletWidthIn: settings.palletWidthIn,
+  fuelPct: settings.fuelPct,
 });
 
 /** Without `prices` the costs are hidden, and never sent. */
@@ -91,6 +95,7 @@ const settingsFields = (value: SettingsValues, prices: boolean) => ({
   doubleWallQty: Math.max(0, Math.round(value.doubleWallQty ?? 0)),
   palletLengthIn: Math.max(0, value.palletLengthIn ?? 0),
   palletWidthIn: Math.max(0, value.palletWidthIn ?? 0),
+  fuelPct: Math.min(100, Math.max(0, value.fuelPct ?? 0)),
 });
 
 /**
@@ -153,6 +158,18 @@ export function FreightSettingsForm({
           Freight is only added for accounts that tick Apply Delivery Charge. The shipper sees it on
           the shipment and can change or remove it until the invoice is issued.
         </p>
+        <form.AppField name="fuelPct">
+          {(f) => (
+            <f.NumberField
+              label="Fuel on the rate card (%)"
+              className="max-w-xs"
+              min={0}
+              max={100}
+              step="0.1"
+              description="Added to every zone rate below, wherever freight is worked out from it."
+            />
+          )}
+        </form.AppField>
         <fieldset className="grid gap-4 rounded-lg border px-4 py-3">
           <legend className="text-muted-foreground px-1 text-xs">Default delivery costs</legend>
           <div className="grid gap-4 sm:grid-cols-2">

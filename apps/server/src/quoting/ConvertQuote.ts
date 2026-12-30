@@ -95,6 +95,7 @@ import { chooseStyle, ensureStyle, readStyles } from "./conversionStyle.ts";
 import { type EngineRun, QuoteEngines } from "./QuoteEngines.ts";
 import { QuoteRepo, refusedQuantities } from "./QuoteRepo.ts";
 import { quoteChargeItems } from "./quoteChargeItems.ts";
+import { soldTheOtherWay } from "./secondPrice.ts";
 
 /** A spec holds at most this many quantity breaks. */
 const MAX_SPEC_BREAKS = 10;
@@ -458,6 +459,8 @@ export class ConvertQuote extends Context.Service<
   {
     readonly preview: (
       quoteNo: number,
+      /** At the quote's second price; omit for what its copy gives. */
+      otherPrice?: boolean,
     ) => Effect.Effect<QuoteConversionPreview, NotFound, CurrentUser>;
     readonly convert: (
       input: ConvertQuoteInput,
@@ -628,10 +631,19 @@ export class ConvertQuote extends Context.Service<
         return chooseStyle(styles, flutes, draft.style, draft.board?.flute ?? null);
       });
 
-      const preview = Effect.fn("ConvertQuote.preview")(function* (quoteNo: number) {
-        const quote = yield* quotes.get(quoteNo);
-        const ctx = yield* quotes.context(quote);
-        const quoteType = quote.quoteType as QuoteTypeId;
+      const preview = Effect.fn("ConvertQuote.preview")(function* (
+        quoteNo: number,
+        otherPrice?: boolean,
+      ) {
+        const saved = yield* quotes.get(quoteNo);
+        const ctx = yield* quotes.context(saved);
+        const quoteType = saved.quoteType as QuoteTypeId;
+        const other =
+          (otherPrice ?? saved.copy.prices === "other")
+            ? soldTheOtherWay({ ...saved, quoteType, breaks: [] }, ctx)
+            : null;
+        const quote =
+          other === null ? saved : { ...saved, inputs: other.inputs, results: other.results };
         const first = quote.breaks.find((b) => b.quantity > 0) ?? quote.breaks[0];
         const a = yield* analyse(
           quoteType,
@@ -773,7 +785,32 @@ export class ConvertQuote extends Context.Service<
               "job",
             );
           }
-          const locked = yield* quotes.lock(input.quoteNo);
+          const saved = yield* quotes.lock(input.quoteNo);
+          const wantsOther = input.otherPrice ?? saved.row.copyPrices === "other";
+          const other = wantsOther
+            ? soldTheOtherWay(
+                {
+                  quoteType: saved.row.quoteType as QuoteTypeId,
+                  inputs: saved.row.inputs,
+                  results: saved.row.results,
+                  breaks: saved.breaks,
+                },
+                yield* quotes.context(saved.row),
+              )
+            : null;
+          if (other === null && input.otherPrice === true) {
+            return yield* new ValidationFailed({
+              message: "The quote has no second price to sell",
+            });
+          }
+          const locked =
+            other === null
+              ? saved
+              : {
+                  ...saved,
+                  row: { ...saved.row, inputs: other.inputs, results: other.results },
+                  breaks: other.breaks,
+                };
           const { row } = locked;
           const key = row.reference;
           const refuse = (message: string) =>

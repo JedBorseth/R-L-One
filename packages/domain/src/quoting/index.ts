@@ -50,6 +50,7 @@ import type {
   QuoteEngine,
   QuotingContext,
 } from "./types.ts";
+import { withZoneFreight } from "./zone-freight.ts";
 
 export * from "./board.ts";
 export * from "./board-breaks.ts";
@@ -88,13 +89,15 @@ export * from "./types/lamination-gluing.ts";
 export * from "./types/partition.ts";
 export * from "./types/sheeter.ts";
 export type * from "./types.ts";
+export * from "./zone-freight.ts";
 
 /**
- * What every quote type takes beside its own fields: plates, dies and tooling billed once, and
- * the extras in the unit price (handholes, count & band, outside work, bought-in parts).
+ * What every quote type takes beside its own fields: plates, dies and tooling billed once, the
+ * extras in the unit price (handholes, count & band, outside work, bought-in parts), and delivery
+ * freight from the rate card.
  */
 const priced = <I extends BaseInputs>(engine: QuoteEngine<I>) =>
-  withOneTimeCharges(withPriceExtras(engine));
+  withZoneFreight(withOneTimeCharges(withPriceExtras(engine)));
 
 const boxHourly = (engine: QuoteEngine<BoxesInputs>) =>
   withHourlyRate(engine, (col) => num(col.values.material) + num(col.values.insertCharge));
@@ -371,4 +374,23 @@ export const runQuote = (id: QuoteTypeId, rawInputs: unknown, ctx: QuotingContex
     description = { title: engine.title, dims: null, dimsAre: null, lines: [], boardLabel: null };
   }
   return { inputs, result, description };
+};
+
+/**
+ * The job at the quote's second price (`CalcResult.otherPrice`), as sold and as made: its inputs,
+ * its run, and what it adds to a piece's cost at each quantity. Null on a type with no second
+ * price.
+ */
+export const otherWayRun = (
+  id: QuoteTypeId,
+  rawInputs: unknown,
+  ctx: QuotingContext,
+): { readonly run: QuoteRun; readonly addsToCost: (quantity: number) => number } | null => {
+  const engine = quoteEngine(id);
+  if (!engine.otherWay) return null;
+  const own = runQuote(id, rawInputs, ctx);
+  const run = runQuote(id, engine.otherWay(own.inputs), ctx);
+  const costAt = (r: QuoteRun, quantity: number) =>
+    r.result.columns.find((c) => c.qty === quantity)?.costPerPc ?? 0;
+  return { run, addsToCost: (quantity) => costAt(run, quantity) - costAt(own, quantity) };
 };
