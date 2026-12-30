@@ -4,15 +4,14 @@ import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, PrinterIcon, SendIcon } from "lucide-react";
-import { Fragment, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { AcknowledgementDocument } from "@/components/orders/acknowledgement-document";
 import {
-  DocumentSkeleton,
-  PrintButton,
-  PrintNotice,
-  PrintShell,
-} from "@/components/print/print-page";
+  acknowledgementsTitle,
+  makeAcknowledgementPdf,
+} from "@/components/orders/pdf/make-acknowledgement-pdf";
+import { PdfView, usePdf } from "@/components/pdf/document-view";
+import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -27,8 +26,8 @@ import {
 
 /**
  * Order acknowledgements in one print run (OrderlineBOX's Order Acknowledgements, `PCKp033`):
- * the orders in a number range and an order date range (`?fromNo=&toNo=&from=&to=`), one a
- * page, lowest number first; `awaiting=1` keeps those never sent or changed since. "Mark all
+ * the orders in a number range and an order date range (`?fromNo=&toNo=&from=&to=`) as one
+ * PDF, each from a new page, lowest number first; `awaiting=1` keeps those never sent or changed since. "Mark all
  * sent" records that they went to the customers. Emailing stays outside RL One.
  */
 interface AcknowledgementsSearch {
@@ -144,33 +143,38 @@ function BatchPrint({ search }: { readonly search: AcknowledgementsSearch }) {
       </PrintShell>
     );
   }
+  return <BatchPdf acks={acks} form={form} back={back} />;
+}
+
+function BatchPdf({
+  acks,
+  form,
+  back,
+}: {
+  readonly acks: ReadonlyArray<OrderAcknowledgement>;
+  readonly form: ReactNode;
+  readonly back: ReactNode;
+}) {
+  const pdf = usePdf(acks, makeAcknowledgementPdf);
   const unsent = acks.filter((a) => a.ackSentAt === null || a.changedSinceSent).length;
   const missingPo = acks.filter((a) => !a.customerPo).length;
   return (
-    <PrintShell
+    <PdfView
+      pdf={pdf}
+      fileName={acknowledgementsTitle(acks)}
+      frameTitle="Order acknowledgements PDF"
       title={`${acks.length} ${acks.length === 1 ? "acknowledgement" : "acknowledgements"} to print`}
       back={back}
-      actions={
-        <>
-          <PrintButton />
-          <MarkAllSentButton acks={acks} />
-        </>
-      }
+      actions={<MarkAllSentButton acks={acks} />}
     >
       {form}
-      <p className="text-muted-foreground text-sm print:hidden" aria-live="polite">
+      <p className="text-muted-foreground text-sm" aria-live="polite">
         {unsent === 0
           ? "All of these have been marked sent."
           : `${unsent} not sent yet, or changed since they were.`}
         {missingPo > 0 && ` ${missingPo} ask the customer for their PO.`}
       </p>
-      {acks.map((ack, i) => (
-        <Fragment key={ack.orderNo}>
-          <AcknowledgementDocument ack={ack} />
-          {i < acks.length - 1 && <div className="print-page-break" />}
-        </Fragment>
-      ))}
-    </PrintShell>
+    </PdfView>
   );
 }
 
@@ -217,7 +221,7 @@ function RangeForm({ search }: { readonly search: AcknowledgementsSearch }) {
   const empty = fromNo === "" && toNo === "" && from === "" && to === "";
   return (
     <form
-      className="bg-card grid gap-4 rounded-xl border p-4 sm:grid-cols-4 print:hidden"
+      className="bg-card grid gap-4 rounded-xl border p-4 sm:grid-cols-4"
       onSubmit={(e) => {
         e.preventDefault();
         const a = positive(fromNo);

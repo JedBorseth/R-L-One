@@ -33,47 +33,77 @@ const letters = (name: string) => {
   });
 };
 
+/** Each fit renders the document several times: seconds, not milliseconds. */
+const SLOW = 30_000;
+
 const wellFilled = (fills: ReadonlyArray<number>) =>
   fills.slice(0, -1).every((f) => f >= 2 / 3 && f <= 1);
 
 describe("the purchase order's page rule", () => {
-  it("keeps a short order on one page, shrunk if it must be", async () => {
-    const file = await po("09-short-10-lines-very-long-notes");
-    expect(file?.pageCount).toBe(1);
-    expect(file?.fits[0]?.scale).toBeLessThan(1);
-  });
+  it(
+    "keeps a short order on one page, shrunk if it must be",
+    async () => {
+      const file = await po("09-short-10-lines-very-long-notes");
+      expect(file?.pageCount).toBe(1);
+      expect(file?.fits[0]?.scale).toBeLessThan(1);
+    },
+    SLOW,
+  );
 
-  it("runs a long board order over well-filled pages at full size", async () => {
-    const file = await po("06-board-17-lines");
-    const fit = file?.fits[0];
-    expect(fit?.paged).toBe(true);
-    expect(fit?.scale).toBe(1);
-    expect(fit?.fills.length).toBeGreaterThan(1);
-    expect(wellFilled(fit?.fills ?? [])).toBe(true);
-    expect(PO_MIN_SCALE).toBeGreaterThanOrEqual(0.7);
-  });
+  it(
+    "runs a long board order over well-filled pages at full size",
+    async () => {
+      const file = await po("06-board-17-lines");
+      const fit = file?.fits[0];
+      expect(fit?.paged).toBe(true);
+      expect(fit?.scale).toBe(1);
+      expect(fit?.fills.length).toBeGreaterThan(1);
+      expect(wellFilled(fit?.fills ?? [])).toBe(true);
+      expect(PO_MIN_SCALE).toBeGreaterThanOrEqual(0.7);
+    },
+    SLOW,
+  );
 
-  it("starts each order of a batch on a new page", async () => {
-    const file = await po("10-batch-of-three");
-    expect(file?.fits).toHaveLength(3);
-    expect(file?.pageCount).toBe(file?.fits.reduce((n, f) => n + f.fills.length, 0));
-  });
+  it(
+    "starts each order of a batch on a new page",
+    async () => {
+      const file = await po("10-batch-of-three");
+      expect(file?.fits).toHaveLength(3);
+      expect(file?.pageCount).toBe(file?.fits.reduce((n, f) => n + f.fills.length, 0));
+    },
+    SLOW,
+  );
 });
 
 describe("the price increase letter's page rule", () => {
-  it("shrinks a letter a little too long for one page onto one, readably", async () => {
-    const file = await letters("medium-cad");
-    expect(file?.pageCount).toBe(1);
-    expect(file?.fits[0]?.scale).toBeLessThanOrEqual(1);
-    expect(file?.fits[0]?.scale).toBeGreaterThanOrEqual(LETTER_MIN_SCALE);
-  });
+  it(
+    "shrinks a letter a little too long for one page onto one, readably",
+    async () => {
+      const file = await letters("medium-cad");
+      expect(file?.pageCount).toBe(1);
+      expect(file?.fits[0]?.scale).toBeLessThanOrEqual(1);
+      expect(file?.fits[0]?.scale).toBeGreaterThanOrEqual(LETTER_MIN_SCALE);
+    },
+    SLOW,
+  );
 
-  it("runs a long letter over well-filled pages, each letter of a run on its own", async () => {
-    const long = await letters("long-usd");
-    expect(long?.pageCount).toBeGreaterThan(1);
-    expect(wellFilled(long?.fits[0]?.fills ?? [])).toBe(true);
-    const run = await letters("run-of-five");
-    expect(run?.fits).toHaveLength(5);
-    expect(run?.pageCount).toBe(run?.fits.reduce((n, f) => n + f.fills.length, 0));
-  });
+  it(
+    "runs a long letter over well-filled pages",
+    async () => {
+      const long = await letters("long-usd");
+      expect(long?.pageCount).toBeGreaterThan(1);
+      expect(wellFilled(long?.fits[0]?.fills ?? [])).toBe(true);
+    },
+    SLOW,
+  );
+
+  it(
+    "starts each letter of a run on a new page",
+    async () => {
+      const run = await letters("run-of-five");
+      expect(run?.fits).toHaveLength(5);
+      expect(run?.pageCount).toBe(run?.fits.reduce((n, f) => n + f.fills.length, 0));
+    },
+    SLOW,
+  );
 });

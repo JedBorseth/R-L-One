@@ -153,12 +153,10 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
   await expect(pallets).toContainText("4 pallets × $30.00", { timeout: 30_000 });
   await expect(pallets).toContainText("$120.00");
   await page.goto(`/orders/${won.salesOrderNo}/acknowledgement`);
-  const ack = page.getByRole("article", { name: `Order acknowledgement ${won.salesOrderNo}` });
-  const row = ack.getByRole("row").filter({ hasText: "Pallets for line 1 (estimate)" });
-  await expect(row).toContainText("the final pallet count is billed on the invoice", {
-    timeout: 30_000,
-  });
-  await expect(row).toContainText("120.00");
+  const ack = (await downloadPdf(page)).text;
+  const row = between(ack, "Pallets for line 1 (estimate)", "Total ");
+  expect(row).toContain("the final pallet count is billed on the invoice");
+  expect(row).toContain("120.00");
 
   // What shipped went on two pallets, so two are billed; staff can recount before it is issued.
   const order = await rpc<{ lines: ReadonlyArray<{ id: number; partId: number }> }>(

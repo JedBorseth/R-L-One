@@ -1,6 +1,6 @@
 ---
 title: Send an order acknowledgement
-summary: Print or copy an order's acknowledgement into an email, mark it sent, and print a batch of them for a range of orders.
+summary: Print or download an order's acknowledgement PDF, or copy it into an email, mark it sent, and print a batch of them for a range of orders.
 screens: ["/orders/$orderNo/acknowledgement", "/orders/acknowledgements", "/orders"]
 roles: [sales, manager, admin]
 ---
@@ -21,9 +21,10 @@ Staff without `prices.view` see it without prices.
 
 ## One order
 
-1. Open the acknowledgement. A line above it says whether it has been sent, and by whom.
-2. Send it: **Print** it (or print to PDF and attach it), or **Copy text** and paste it into your
-   email to the customer.
+1. Open the acknowledgement. The page shows it as a PDF, made in your browser. A line above it
+   says whether it has been sent, and by whom.
+2. Send it: **Print** it, **Download PDF** and attach the file to your email, or **Copy text**
+   and paste it into your email to the customer.
 3. If **Send with this acknowledgement** lists item documents (drawings, specifications marked to
    go with the acknowledgement), attach them too. The acknowledgement lists them as enclosed.
 4. Press **Mark sent**. "Acknowledgement for order … marked sent" confirms it, and **Back to
@@ -38,12 +39,16 @@ press **Mark sent again**.
 2. Fill in any of **From order no.**, **To order no.**, **Ordered from** and **Ordered to** (not
    all blank).
 3. Tick **Only those not sent yet, or changed since** to leave out the ones already sent.
-4. Press **Show acknowledgements**. They show one a page, lowest number first, with how many are
-   not sent and how many ask for a PO.
-5. **Print**, send them, then **Mark all sent**.
+4. Press **Show acknowledgements**. They come as one PDF, each starting a new page, lowest number
+   first, with how many are not sent and how many ask for a PO.
+5. **Print** (or **Download PDF**), send them, then **Mark all sent**.
 
 ## Good to know
 
+- Each acknowledgement fits one page when it can: the spacing tightens first, then it shrinks a
+  little, never below readable type. One with more than ten lines that still doesn't fit runs
+  over several pages: the column headings repeat, a line never splits, the last lines go over
+  with the total, and each page says "Order acknowledgement … · Page 2 of 3".
 - With no customer PO on the order, the acknowledgement asks them for it ("Please send your PO
   number").
 - Each line prints "Your ref …" with what the customer calls the item (BOX32), from the item's

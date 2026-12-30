@@ -2094,9 +2094,10 @@
       "e2e": [
         "apps/e2e/tests/invoice-print.spec.ts",
         "apps/e2e/tests/invoicing-parity.spec.ts",
-        "apps/e2e/tests/despatch-corrections.spec.ts"
+        "apps/e2e/tests/despatch-corrections.spec.ts",
+        "apps/e2e/tests/invoice-reprint-by-customer.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of the old system and the Excel dockets. Printing does not issue: accounting issues invoices as their own step (docs/departures.md)."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of the old system and the Excel dockets. Printing does not issue: accounting issues invoices as their own step (docs/departures.md). The invoices print as one PDF made in the browser, each from a new page, fitted by the customer-document page rule (docs/departures.md, \"Customer documents are PDFs that fit their pages\")."
     },
     "PCKm012": {
       "area": "finance",
@@ -2727,7 +2728,7 @@
         "apps/web/src/routes/_staff/orders/acknowledgements.tsx"
       ],
       "gaps": [
-        "The acknowledgement is not emailed from RL One (PCKz002, never used at RL); staff print it or copy its text into an email and mark it sent."
+        "The acknowledgement is not emailed from RL One (PCKz002, never used at RL); staff print or download its PDF, or copy its text into an email, and mark it sent."
       ],
       "notes": "Built as rl-erp's order acknowledgement (CONTRACT-10 round 22, the owner's request): bill-to and ship-to, customer PO or a request for it, our quote, ship date, terms F.O.B. our plant, lines and one-time charges with prices, total with taxes extra, the over/under %, and Mark sent. The batch run (Orders › Print acknowledgements, /orders/acknowledgements) prints up to 100 orders by order number or order date range, optionally only those not sent or changed since, and marks them all sent.",
       "e2e": [
