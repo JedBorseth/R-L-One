@@ -29,6 +29,10 @@ route) in the same list.
    listed among them by mistake would show here as "System" and tell no watcher, so
    `apps/server/test/lookups-save-nothing.test.ts` calls every one and checks that it saves
    nothing.
+   **Through an AI** ([mcp.md](mcp.md)), the same statement sets `rlone.via_ai`, kept in the
+   `via_ai` column, and History reads "ZZ Name via AI MCP", whichever AI it is. The MCP endpoint
+   says so in `x-rl-one-via`, which the `/rpc` proxy drops from browsers. Changes made before the
+   column existed don't say.
 3. **Scripts name themselves.** The old system importer connects as `orderline-import`, the
    RL ERP rates import as `rl-erp-import` and the seed as `dev-seed`, set as connection startup
    settings (`historySession` in `apps/server/src/history/session.ts`). Their new and removed
@@ -51,6 +55,7 @@ A write with nobody named (a customer's order-status link, SQL run by hand) show
 | --- | --- |
 | `at` | the transaction's time, so everything one save changed shares it |
 | `actor` | an `auth_user` id, `orderline-import`, `rl-erp-import`, `dev-seed`, or null |
+| `via_ai` | whether the person made it through an AI rather than on screen |
 | `table_name`, `record_id` | the row; a key of several columns is joined with `/` |
 | `action` | `insert`, `update` or `delete` |
 | `root_table`, `root_id` | the record whose History shows it (a sales order for one of its lines) |

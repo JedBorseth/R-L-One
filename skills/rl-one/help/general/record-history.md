@@ -27,7 +27,8 @@ Elsewhere:
 
 1. Open the record and click **History**: who changed what, newest first.
 2. Each entry says what happened ("Changed order", "Added line 3", "Removed contact"), who did it
-   and when, and lists each field changed with its old and new value.
+   and when, and lists each field changed with its old and new value. "via AI MCP" after a name
+   means that person had an AI such as Claude make the change ([Connect Claude](connect-claude.md)).
 3. Click **Show older changes** at the bottom for more.
 
 ## Good to know
@@ -37,6 +38,7 @@ Elsewhere:
   breaks and route.
 - Changes made by the old-system data import show as made by the importer; they record that a
   row was added, without every field.
+- Changes made through an AI before RL One began marking them show only the person's name.
 - "System (no one signed in)" means the change came from outside a staff session, such as a
   customer using their order-status link.
 - Without the right to see prices, costs or contact details, History shows that the field

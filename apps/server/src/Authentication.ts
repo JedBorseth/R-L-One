@@ -29,8 +29,9 @@ const decodeStaffUser = Schema.decodeUnknownOption(Schema.fromJsonString(StaffUs
 /**
  * Runs a call that saves (`isSave`) as `user` for the record of changes
  * (docs/change-history.md): in one transaction that names them in `rlone.user_id`, which the
- * `change_history` triggers read. The setting is transaction-local, so it never leaks to the
- * next call on a pooled connection, and a handler's own transactions nest inside as savepoints.
+ * `change_history` triggers read, and says in `rlone.via_ai` whether an AI made the call for
+ * them. The settings are transaction-local, so they never leak to the next call on a pooled
+ * connection, and a handler's own transactions nest inside as savepoints.
  *
  * Reads run as they are: a transaction would make their parallel queries wait on one
  * connection, and add four statements to each. So do the lookups only those who may save can
@@ -41,10 +42,17 @@ const decodeStaffUser = Schema.decodeUnknownOption(Schema.fromJsonString(StaffUs
  * docs/notifications.md); once it has saved, the pushes go out.
  */
 export const asActor =
-  (sql: SqlClient.SqlClient, changes: ChangeNotices["Service"], user: StaffUser, name: RpcName) =>
+  (
+    sql: SqlClient.SqlClient,
+    changes: ChangeNotices["Service"],
+    user: StaffUser,
+    name: RpcName,
+    via: "screen" | "claude" = "screen",
+  ) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
     isSave(name)
-      ? sql`SELECT set_config('rlone.user_id', ${user.id}, true)`.pipe(
+      ? sql`SELECT set_config('rlone.user_id', ${user.id}, true),
+                     set_config('rlone.via_ai', ${via === "claude" ? "on" : ""}, true)`.pipe(
           Effect.andThen(effect),
           Effect.tap(changes.send(user)),
           sql.withTransaction,
@@ -111,7 +119,7 @@ export const AuthenticationLive = Layer.effect(
           return Effect.provideService(effect, CurrentUser, user).pipe(
             Effect.tap(() => recordUse(user, name, via)),
             isSave(name) ? savedOnce(sql, user, rpc, headers) : identity,
-            asActor(sql, changes, user, name),
+            asActor(sql, changes, user, name, via),
           );
         },
       });

@@ -158,8 +158,10 @@ const summary = (entry: ChangeHistoryEntry, rootTable: string) => {
   return own ? `${verb} ${thing}` : `${verb} ${thing}${entry.label ? ` ${entry.label}` : ""}`;
 };
 
-const actorOf = (entry: ChangeHistoryEntry) =>
-  entry.actorName ?? entry.actorId ?? "System (no one signed in)";
+const actorOf = (entry: ChangeHistoryEntry) => {
+  const who = entry.actorName ?? entry.actorId ?? "System (no one signed in)";
+  return entry.viaAi ? `${who} via AI MCP` : who;
+};
 
 function HistoryEntry({
   entry,

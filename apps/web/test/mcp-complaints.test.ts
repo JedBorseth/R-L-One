@@ -40,6 +40,11 @@ describe("a complaint that came by email", () => {
     const comments = await toolJson(sales, "listComments", record);
     expect(comments).toEqual([expect.objectContaining({ body: "ZZ calling them" })]);
 
+    const history = await toolJson(sales, "listRecordHistory", record);
+    expect(history.entries).toEqual([
+      expect.objectContaining({ action: "insert", actorName: "ZZ MCP", viaAi: true }),
+    ]);
+
     const { rows } = await toolJson(sales, "listComplaints", { customerCode: code });
     expect(rows).toEqual([expect.objectContaining({ complaintNo: complaint.complaintNo })]);
   });

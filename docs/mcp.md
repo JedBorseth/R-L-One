@@ -137,8 +137,8 @@ sessions in memory, which Worker isolates don't share. Revisit when Claude speak
   `idempotentHint` set honestly, so Claude asks before calling them.
 - **Changes go through the same RPCs as the screens.** The backend checks the person's
   permission (`sales.edit` for a CRM task, `production.edit` for the plan) and
-  runs the call in its write transaction, so History records the change under their name.
-  It doesn't yet record that it came through Claude.
+  runs the call in its write transaction, so History records the change under their name,
+  "via AI MCP" ([change-history.md](change-history.md#how-it-works)).
 - **Confirm first.** Every write tool's description, and the server instructions, tell Claude
   to say what it will change and get the person's go-ahead; bulk changes have a preview tool
   (`previewSupplierPriceChange`, `previewOrderLineAmendment`, `planWhatIf`). Nothing is deleted

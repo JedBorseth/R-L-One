@@ -109,6 +109,8 @@ export class ChangeHistoryEntry extends Schema.Class<ChangeHistoryEntry>("Change
   /** An `auth_user` id, `orderline-import`, the seed's user, or null when nobody was named. */
   actorId: Schema.NullOr(Schema.String),
   actorName: Schema.NullOr(Schema.String),
+  /** The person made it through an AI connected to RL One (docs/mcp.md), not on screen. */
+  viaAi: Schema.Boolean,
   /** Changed fields; on an insert or delete, the row's filled-in fields. Empty for an import. */
   fields: Schema.Array(FieldChange),
 }) {}

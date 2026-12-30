@@ -38,6 +38,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
         recordId: c,
         actorId: testUser.id,
         actorName: testUser.name,
+        viaAi: false,
       });
       expect(updated!.fields.map((f) => [f.field, f.before, f.after])).toEqual([
         ["credit_limit", "0", "2500"],
