@@ -279,7 +279,7 @@ export function PalletLabelPdf({
       style={{
         width: frame(LABEL.width),
         ...(probe ? { minHeight: frame(LABEL.height) } : { height: frame(LABEL.height) }),
-        overflow: probe ? "visible" : "hidden",
+        ...(probe ? {} : { overflow: "hidden" as const }),
         fontFamily: SANS,
         fontSize: s(11),
         lineHeight: 1.25,

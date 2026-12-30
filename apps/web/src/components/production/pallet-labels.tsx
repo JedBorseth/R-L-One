@@ -33,6 +33,18 @@ import { formatInteger } from "@/lib/format";
 import { companySettingsAtom } from "@/rpc/invoices";
 import { jobSheetQuery } from "@/rpc/production";
 
+/** A whole number from 1 to `max` typed in a box; null for anything else. */
+const wholeOrNull = (text: string, max: number) => {
+  const n = Number(text.trim());
+  return Number.isInteger(n) && n >= 1 && n <= max ? n : null;
+};
+
+/** The most boxes one pallet label counts. */
+const MAX_ON_PALLET = 10_000_000;
+
+const wholeNumber = (text: string, min: number, max: number) =>
+  Math.min(max, Math.max(min, Math.trunc(Number(text)) || min));
+
 /**
  * The pallet label page for one job: label the pallets it booked to stock (those with stock
  * on them, by default all of them, or the ones a booking made), or print labels ahead of

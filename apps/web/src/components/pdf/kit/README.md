@@ -22,6 +22,7 @@ built on it. Port the others the same way.
 | `extrabold.ts` | `PDF_EXTRABOLD_FILE`, `registerExtraBold(src)`, `measureExtraBold` | Inter at 800 for labels and tags read from a forklift: registered on its own (react-pdf adds it to the Inter family) with its advance widths. |
 | `extrabold-browser.ts` | `registerBrowserExtraBold()` | The browser's `src` for the 800 weight. |
 | `viewer.tsx` | `usePdf`, `usePdfFrame`, `printPdfFrame`, `PdfFrame`, `DownloadPdf`, `PdfMade`, `PdfState` | A print page that shows a PDF: makes it again (debounced) when its inputs change, shows it in a frame, and prints the frame (or opens the PDF when the browser has no viewer). |
+| `one-page.ts` | `fitAlwaysOnePage`, `OnePageFit`, `LAST_RESORT_SCALE` | The page rule for floor paperwork: one page always. Full size, else tightened, else shrunk as far as it takes; says whether the smallest text is still readable. The trip sheets (`components/trips/pdf/`) use it. |
 
 ## The page rule for customer documents
 
@@ -40,8 +41,9 @@ built on it. Port the others the same way.
 `fitOnePage(pagesAt, { floor, short })` covers steps 1–4. The document itself chooses how to
 break over pages (step 5), because only it knows its blocks. For an example, see
 `components/quotes/pdf/quote-pdf-fit.tsx`: it moves the closing over, splits an item between
-its price rows, and falls back to letting rows flow. Floor paperwork such as dockets and job
-sheets is always one page (step 3 without step 5).
+its price rows, and falls back to letting rows flow. Floor paperwork such as dockets, job
+sheets and trip sheets is always one page: `fitAlwaysOnePage` (one-page.ts) tightens, then
+shrinks past the floor rather than run onto a second page.
 
 ## Writing a document
 

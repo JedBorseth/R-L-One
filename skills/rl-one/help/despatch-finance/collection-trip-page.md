@@ -23,10 +23,11 @@ Collection trips → click the trip. Needs `despatch.view`; changes need `despat
 ## Steps
 
 1. Order the lines and set quantities ("collect 600 of the 1,000") while the trip is Planned.
-2. **Collection sheet** prints the driver's sheet: suppliers in calling order, what to collect,
-   pallets and a column for who handed it over. When the truck calls at more than one
-   supplier, **Sheet for** on the print page picks one supplier's own sheet: only what the
-   truck collects from them. **Whole trip** goes back.
+2. **Collection sheet** opens the driver's sheet as a one-page PDF: suppliers in calling order,
+   what to collect, pallets and a column for who handed it over. **Print** prints it;
+   **Download PDF** saves it. When the truck calls at more than one supplier, **Sheet for** on
+   the print page picks one supplier's own sheet: only what the truck collects from them.
+   **Whole trip** goes back. A long sheet prints smaller to stay on one page.
 3. **Truck has left** when it goes (the trip is locked). **Back to planned** to change it.
 4. **Back with the goods** marks it Done: every line records what it collected and becomes
    Collected if nothing is left. **Not back yet** reopens it.
