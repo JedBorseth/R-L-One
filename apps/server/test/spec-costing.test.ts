@@ -353,7 +353,7 @@ layer(testLayer(Layer.mergeAll(EstimatingHandlers, SpecHandlers, SpecCostingHand
           .pipe(Effect.flip);
         expect(unpriced._tag).toBe("ValidationFailed");
         expect(String((unpriced as { message?: string }).message)).toContain(
-          "The board has no price",
+          "The material has no price",
         );
 
         // The board priced by hand at a made-up $100/MSF.

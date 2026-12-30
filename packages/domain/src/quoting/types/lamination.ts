@@ -14,6 +14,7 @@ import {
   num,
   numOr,
 } from "../common.ts";
+import { refreshFigures, type SetupFigures, setupFiguresPart } from "../copied-rates.ts";
 import { oneTimeCharge } from "../one-time.ts";
 import type {
   CalcColumn,
@@ -141,6 +142,11 @@ export interface LaminationInputs extends LaminationDieCutInputs {
   readonly blankL: number;
   readonly outer: LaminationPiece;
   readonly inner: LaminationPiece;
+  /**
+   * Hand holes, cut in both pieces so they go through the laminated wall. Left out without, and
+   * when quoted by the blank, which is not a box with sides to lift.
+   */
+  readonly handHoles?: true;
   readonly lam: LaminationLam;
   /** Margin, % of the selling price. */
   readonly marginPct: number;
@@ -253,6 +259,7 @@ const defaults = (ctx: QuotingContext): LaminationInputs => {
     outer: newLaminationPiece("outer"),
     inner: newLaminationPiece("inner"),
     lam: laminationLamOf(R),
+    setupFigures: { ...laminationLamOf(R) },
     marginPct: R.marginPct,
   };
 };
@@ -335,6 +342,33 @@ export const laminationLamOf = (R: LaminationRateTable): LaminationLam => ({
   spoilPct: R.spoilPct,
 });
 
+/** The laminator's figures brought up to the rate table's (`copied-rates.ts`). */
+export const laminationAtTodaysRates = <
+  I extends { readonly lam: LaminationLam; readonly setupFigures?: SetupFigures },
+>(
+  I: I,
+  ctx: QuotingContext,
+): I => {
+  const R = laminationRates(ctx);
+  const figure = (key: keyof LaminationLam, perJob = true) => ({
+    onQuote: I.lam[key],
+    today: R[key],
+    perJob,
+  });
+  const { values, setupFigures } = refreshFigures(
+    {
+      setupMin: figure("setupMin"),
+      crew: figure("crew"),
+      ratePerPerson: figure("ratePerPerson", false),
+      speed: figure("speed"),
+      adhesivePerMSF: figure("adhesivePerMSF", false),
+      spoilPct: figure("spoilPct"),
+    },
+    I.setupFigures,
+  );
+  return { ...I, lam: values, setupFigures };
+};
+
 const normalize = (raw: unknown, ctx: QuotingContext): LaminationInputs => {
   const d = defaults(ctx);
   if (!isRecord(raw)) return d;
@@ -349,9 +383,11 @@ const normalize = (raw: unknown, ctx: QuotingContext): LaminationInputs => {
     blankL: Math.max(0, numOr(raw.blankL, d.blankL)),
     outer: normalizePiece(raw.outer, "outer"),
     inner: { ...normalizePiece(raw.inner, "inner"), flaps: "SLEEVE" },
+    ...(raw.handHoles === true && raw.sizeBy !== "blank" ? { handHoles: true as const } : {}),
     lam: normalizeLaminationLam(raw.lam, d.lam),
     marginPct: numOr(raw.marginPct, d.marginPct),
     ...gpByColIfAny(raw),
+    ...setupFiguresPart(raw),
   };
 };
 
@@ -438,7 +474,12 @@ const innerSleevePiece = (I: LaminationInputs): LaminationPiece => ({
   glueTab: laminationInnerTyped(I) ? I.inner.glueTab : I.outer.glueTab,
 });
 
-const slottedPiece = (p: LaminationPiece, which: LaminationPieceKey, dims: LaminationDims) =>
+const slottedPiece = (
+  p: LaminationPiece,
+  which: LaminationPieceKey,
+  dims: LaminationDims,
+  handHoles = false,
+) =>
   ({
     flaps: p.flaps,
     board: p.board,
@@ -450,6 +491,7 @@ const slottedPiece = (p: LaminationPiece, which: LaminationPieceKey, dims: Lamin
     print: p.print,
     msfOverride: p.msfOverride,
     stockSheet: p.stockSheet,
+    handHoles,
   }) satisfies SlottedPiece;
 
 /**
@@ -504,9 +546,13 @@ const pricePieces = (I: LaminationInputs, made: ReadonlyArray<number>, ctx: Quot
     const inner = priceFlatPiece(flatPiece(I, I.inner, "inner"), made, ctx);
     return { dims, outer, inner } as const;
   }
-  const outer = priceSlottedPiece(slottedPiece(I.outer, "outer", dims.outer), made, ctx);
+  const outer = priceSlottedPiece(
+    slottedPiece(I.outer, "outer", dims.outer, I.handHoles),
+    made,
+    ctx,
+  );
   const inner = priceSlottedPiece(
-    slottedPiece(innerSleevePiece(I), "inner", dims.inner),
+    slottedPiece(innerSleevePiece(I), "inner", dims.inner, I.handHoles),
     made,
     ctx,
   );
@@ -556,6 +602,8 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
         ? "Enter the blank width and length to price both pieces."
         : "Enter the box size to work out both blanks.",
     );
+  } else if (!byBlank && !(num(I.L) > 0 && num(I.W) > 0 && num(I.D) > 0)) {
+    warnings.push("Enter the box's length, width and depth: it is described without one.");
   }
   const crewRate = num(L.crew) * num(L.ratePerPerson);
 
@@ -765,6 +813,7 @@ const describe = (I: LaminationInputs, ctx: QuotingContext): QuoteDescription =>
             ? `Inner: ${flapLabel(I.inner.flaps)} ${[innerDims.L, innerDims.W, innerDims.D].map(inchesText).join(" × ")} in ID, ${innerLabel}`
             : `Inner: ${flapLabel(I.inner.flaps)}, ${innerLabel}`,
           "Laminated together",
+          ...(I.handHoles ? ["With hand holes"] : []),
         ],
     boardLabel: `Outer ${outerLabel} / inner ${innerLabel}`,
     colours: printed ? colours : 0,
@@ -1098,6 +1147,8 @@ const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): S
     ...(outerDraft?.palletQty ? { palletQty: outerDraft.palletQty } : {}),
     ...(outerDraft?.bundleQty ? { bundleQty: outerDraft.bundleQty } : {}),
     ...(outerDraft?.dieRef ? { dieRef: outerDraft.dieRef } : {}),
+    // The same as a box quote's extra: hand holes cut right out.
+    ...(I.handHoles ? { handHoles: "full_cut" as const } : {}),
     ...(printed ? { printMethod: "flexo" as const } : {}),
   };
 };
@@ -1114,6 +1165,7 @@ export const laminationEngine: QuoteEngine<LaminationInputs> = {
   unit: "pieces",
   defaults,
   normalize,
+  atTodaysRates: laminationAtTodaysRates,
   calc,
   describe,
   toSpec,

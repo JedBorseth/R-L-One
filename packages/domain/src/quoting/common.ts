@@ -509,7 +509,7 @@ export const unpricedBoardMessage = (
   }
   if (hit.length === 0) return null;
   const why = [...new Set(hit.map((h) => h.why))].join("; ");
-  return `The board has no price at ${hit.map((h) => intText(h.qty)).join(", ")} (${why}): the cost leaves the board out. Type a $/MSF for the board, or pick one a price book sells.`;
+  return `The material has no price at ${hit.map((h) => intText(h.qty)).join(", ")} (${why}): the cost leaves it out. Type its price, or pick a board a price book sells.`;
 };
 
 /**

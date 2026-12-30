@@ -412,6 +412,7 @@ export function Segmented<T extends string>({
 /** A native select (fast, phone-friendly) styled like the inputs. */
 export function SelectInput<T extends string>({
   label,
+  "aria-label": ariaLabel,
   value,
   options,
   onChange,
@@ -419,7 +420,9 @@ export function SelectInput<T extends string>({
   disabled,
   className,
 }: {
-  readonly label: ReactNode;
+  readonly label?: ReactNode;
+  /** The name for a screen reader where no label is shown, as in a table. */
+  readonly "aria-label"?: string | undefined;
   readonly value: T;
   readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>;
   readonly onChange: (value: T) => void;
@@ -432,6 +435,7 @@ export function SelectInput<T extends string>({
     <QField label={label} hint={hint} htmlFor={id} className={className}>
       <select
         id={id}
+        aria-label={ariaLabel}
         disabled={disabled}
         value={value}
         onChange={(e) => onChange(e.target.value as T)}

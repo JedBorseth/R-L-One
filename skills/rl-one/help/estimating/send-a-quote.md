@@ -89,8 +89,11 @@ whose **Stage** is Lead or Qualified (or a prospect with no stage) moves to **Qu
   it again, or **Record send** records a resend you sent yourself. The follow-ups move with it
   (no new ones).
 - A quote with **No board price** at a quantity ticked to send can't be sent or marked won: type
-  **Your $/MSF** for the board first ([Quote editor](quote-editor.md)).
-- A box with no length, width or depth can't be sent: the editor says which size is missing.
+  **Your $/MSF** for the board first ([Quote editor](quote-editor.md)), the chipboard's price on a
+  partition, or the roll's **Cost per ton** and **Weight per MSF** on a sheeter quote.
+- A quote with a size missing can't be sent or marked won, on any type but Kitted: a box's length,
+  width or depth, a partition's, a sheet's, a laminated quote's blank. The editor says which. A
+  Custom quote needs its inside size only when its style is RSC, HSC, FOL or Tray.
 - When the validity runs out the quote shows "Expired" and counts as expired on the list. Sending
   it then warns that the old date goes out, and offers **Re-date to today** (a draft: its prices
   are worked out again, so check them) or **Requote from today** (a sent quote: a new version at

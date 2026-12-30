@@ -1,6 +1,5 @@
-import type { BoardSpec, QuoteTypeId } from "@rl-one/domain";
+import type { BoardSpec } from "@rl-one/domain";
 import {
-  type BaseInputs,
   type BoardBreak,
   type BoardLadderBook,
   type BoardOrder,
@@ -17,8 +16,8 @@ import {
   columnBoardOrder,
   DEFAULT_BOARD_GRADE,
   intText,
-  isHexBoard,
   normalizeBoardSpec,
+  type QuoteBoard,
   type QuotingContext,
   withoutCustomBoard,
 } from "@rl-one/domain/quoting";
@@ -40,48 +39,24 @@ import { PriceBookLink } from "../price-book-link";
 
 /**
  * Board prices by supplier (docs/quoting.md; the owner's request, December 2026): every
- * supplier's whole price list for the quote's board, with the tier each quantity lands in, and
+ * supplier's whole price list for a board of the quote, with the tier each quantity lands in, and
  * per quantity the supplier price breaks a few more sheets would reach, and what every liner,
  * upgrade and extra adds at each supplier. The maths is `boardLadder`, `boardOrderBreaks` and
  * `boardUpgradeTable` in @rl-one/domain/quoting; this only lays it out.
  *
- * For the quote types that price one corrugated board from the price books: the box types and
- * corrugated partitions. Supplier prices are costs: the editor shows it only to staff with
+ * One panel for each corrugated board the quote prices from the books (`quoteBoards`). Supplier prices are costs: the editor shows it only to staff with
  * `prices.view` and `costs.view`.
  */
 
-/** Box types and partitions keep one `board: BoardSpec` priced through `ctx.board`. */
-const ONE_BOARD_TYPES: ReadonlySet<QuoteTypeId> = new Set([
-  "slotted",
-  "pad",
-  "tray",
-  "wrap",
-  "specialty",
-  "diecut",
-  "partition",
-]);
-
-/** The board a quote prices from the books, or null when it has none (chipboard, hex, other types). */
-export const quoteBoard = (quoteType: QuoteTypeId, inputs: BaseInputs): BoardSpec | null => {
-  if (!ONE_BOARD_TYPES.has(quoteType)) return null;
-  const i = inputs as BaseInputs & { readonly board?: BoardSpec; readonly material?: string };
-  if (!i.board || isHexBoard(i.board)) return null;
-  if (quoteType === "partition" && i.material !== "board") return null;
-  return i.board;
-};
-
 export function BoardPrices({
-  quoteType,
-  inputs,
+  quoteBoard,
   result,
   ctx,
   unit,
   readOnly,
   onBoardChange,
 }: {
-  readonly quoteType: QuoteTypeId;
-  /** The quote's inputs as the engine read them. */
-  readonly inputs: BaseInputs;
+  readonly quoteBoard: QuoteBoard;
   readonly result: CalcResult;
   readonly ctx: QuotingContext;
   /** "boxes", "partitions", ... */
@@ -90,13 +65,11 @@ export function BoardPrices({
   /** The board with its supplier set to a price book's code ("Use"). */
   readonly onBoardChange: (next: BoardSpec) => void;
 }) {
-  const raw = quoteBoard(quoteType, inputs);
-  const shortFirst = quoteType === "partition";
+  const { board: raw, columnOf, ownPrice, shortSideFirst: shortFirst } = quoteBoard;
   const data = useMemo(() => {
-    if (!raw) return null;
     const n = normalizeBoardSpec(raw);
     const spec: BoardSpec = n.grade ? n : { ...n, grade: DEFAULT_BOARD_GRADE[n.wall] };
-    const cols = result.columns.filter((c) => c.qty > 0);
+    const cols = result.columns.filter((c) => c.qty > 0).map(columnOf);
     const orders = cols.map(columnBoardOrder);
     const ladder = boardLadder(
       ctx.board,
@@ -115,21 +88,21 @@ export function BoardPrices({
     );
     const upgrades = boardUpgradeTable(ctx.board, spec, orders[0]?.msf ?? 0);
     return { spec, cols, orders, ladder, breaks, upgrades };
-  }, [raw, result, ctx, shortFirst]);
+  }, [raw, columnOf, result, ctx, shortFirst]);
 
-  if (!data || !ctx.board.books.some((b) => b.active)) return null;
+  if (!ctx.board.books.some((b) => b.active)) return null;
   const { spec, cols, orders, ladder, breaks, upgrades } = data;
   const canMake = ladder.books.filter((b) => b.ok);
   const cannot = ladder.books.filter((b) => !b.ok);
   const custom = spec.custom;
-  const typedPrice =
-    !custom && Number((inputs as { readonly msfOverride?: unknown }).msfOverride) > 0;
+  const typedPrice = !custom && ownPrice;
+  const title = quoteBoard.label === null ? "Board prices" : `Board prices: ${quoteBoard.label}`;
   const pct = Number(ctx.settings.nearBreakPct) || 15;
 
   return (
-    <section aria-label="Board prices" className="min-w-0">
+    <section aria-label={title} className="min-w-0">
       <Panel
-        title="Board prices"
+        title={title}
         description="Every supplier's price list for this board, in CAD. For buying the board; never on the quote."
         contentClassName="space-y-5"
       >
@@ -187,9 +160,7 @@ export function BoardPrices({
                 cheapest={ladder.cheapest}
                 inUse={spec.supplier === b.bookCode}
                 readOnly={readOnly}
-                onUse={() =>
-                  onBoardChange({ ...withoutCustomBoard(raw ?? spec), supplier: b.bookCode })
-                }
+                onUse={() => onBoardChange({ ...withoutCustomBoard(raw), supplier: b.bookCode })}
               />
             ))}
           </section>

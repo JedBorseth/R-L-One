@@ -190,3 +190,21 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
     page.getByRole("row", { name: /^Pallets \(780 per pallet\)/ }).getByRole("cell"),
   ).toHaveText(["2"]);
 });
+
+test("records what a partition is printed in", async ({ page, request }) => {
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    title: "ZZ printed partition",
+  });
+  await openQuote(page, quote);
+  const print = page.getByRole("region", { name: "Print", exact: true });
+  await print.getByRole("combobox", { name: "Printed" }).selectOption({ label: "2 colours" });
+  await print.getByRole("textbox", { name: "Colour 1" }).fill("Black");
+  await print.getByRole("textbox", { name: "Colour 2" }).fill("ZZ red");
+  await page.getByRole("button", { name: /^Save\b/ }).click();
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+  await page.reload();
+  await expect(print.getByRole("textbox", { name: "Colour 2" })).toHaveValue("ZZ red");
+});

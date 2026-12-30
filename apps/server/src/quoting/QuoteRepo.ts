@@ -40,7 +40,7 @@ import {
   blankOverrideChange,
   type CalcResult,
   clamp,
-  missingBoxSize,
+  missingQuoteSize,
   type PricedBreak,
   priceBreaks,
   type QuoteDescription,
@@ -1831,16 +1831,16 @@ export class QuoteRepo extends Context.Service<
             );
       };
 
-      /** Refuses to send a box with no length, width or depth: "0 × 9 × 13" is no box. */
+      /** Refuses to send a quote with no size: "0 × 9 × 13" is no box. */
       const refuseUnsized = (row: QuoteRow) => {
-        const missing = missingBoxSize(row.inputs);
+        const missing = missingQuoteSize(row.quoteType as QuoteTypeId, row.inputs);
         return missing === null
           ? Effect.void
           : Effect.fail(
               new InvalidState({
                 entity: "Quote",
                 key: quoteKey(row),
-                message: `The box has no ${missing}. Enter it and save the quote before it is sent.`,
+                message: `${missing}. Enter it and save the quote before it is sent.`,
               }),
             );
       };
@@ -2238,7 +2238,7 @@ export class QuoteRepo extends Context.Service<
             yield* price(
               created.id,
               source.quoteType as QuoteTypeId,
-              source.inputs,
+              engines.atTodaysRates(source.quoteType as QuoteTypeId, source.inputs, ctx),
               {},
               ctx,
               keepRates ? ratesOfQuote(source, ctx.settings) : setupRates(ctx.settings),
@@ -2539,7 +2539,7 @@ export class QuoteRepo extends Context.Service<
             yield* price(
               created.id,
               source.quoteType as QuoteTypeId,
-              source.inputs,
+              engines.atTodaysRates(source.quoteType as QuoteTypeId, source.inputs, ctx),
               overrides,
               ctx,
               input.keepRates === true

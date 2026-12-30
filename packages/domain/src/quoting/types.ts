@@ -2,6 +2,7 @@ import type { SpecPartition } from "../PartitionPieces.ts";
 import type { BoardSpec, QuoteTypeId, QuotingSettingsValue } from "../Quote.ts";
 import type { SpecHandHoles } from "../Spec.ts";
 import type { BoardPricer } from "./board.ts";
+import type { SetupFigures } from "./copied-rates.ts";
 import type { PalletFacts } from "./pallet.ts";
 import type { PrintInk } from "./types/boxes/print.ts";
 
@@ -153,8 +154,10 @@ export interface CalcResult {
   readonly nearBreaks: ReadonlyArray<NearBreak>;
   readonly oneTime: ReadonlyArray<OneTimeCharge>;
   readonly alternatives: ReadonlyArray<Alternative>;
-  /** How the job ships: pallet pattern, quantity per pallet, truck (box quotes). */
+  /** How the job ships: pallet pattern, quantity per pallet, truck (box and partition quotes). */
   readonly pallet?: PalletFacts;
+  /** Pieces per pallet somebody typed, on the types that lay out no pallet (`perPalletOfResult`). */
+  readonly piecesPerPallet?: number;
 }
 
 /** What the quote is, in words: the list, the customer's copy and the spec use it. */
@@ -328,7 +331,11 @@ export interface SpecDraft {
    * Work a supplier does and parts bought in that the price includes (`price-extras.ts`): the
    * floor has to see to them and the route cannot show them, so they go in the job notes.
    */
-  readonly outsideWork?: ReadonlyArray<Pick<PriceExtra, "kind" | "label">>;
+  readonly outsideWork?: ReadonlyArray<{
+    /** "extra": a Custom or Kitted quote's, which do not say whether it is work or a part. */
+    readonly kind: PriceExtra["kind"] | "extra";
+    readonly label: string;
+  }>;
   /**
    * Pieces of the blank one unit takes, when the quote says (a partition's long pieces);
    * left out for one. The item's own count, not its style's.
@@ -428,8 +435,16 @@ export interface BaseInputs {
    * (`pallet-quantity.ts`). Left out when none is typed.
    */
   readonly piecesPerPallet?: number;
+  /** The colours a partition or sheet is printed in (`job-print.ts`); left out when plain. */
+  readonly jobPrint?: JobPrint;
   /** Outside work and bought-in parts in the unit price (`price-extras.ts`); left out when none. */
   readonly priceExtras?: ReadonlyArray<PriceExtra>;
+  /**
+   * What Setup said when these inputs copied their rates from it (`copied-rates.ts`), so a
+   * figure somebody typed can be told from one that was copied. Left out on types that copy none
+   * and on quotes saved before it was kept.
+   */
+  readonly setupFigures?: SetupFigures;
 }
 
 /** A cost from outside in a quote's unit price: work a supplier does, or a part bought in. */
@@ -442,6 +457,12 @@ export interface PriceExtra {
   readonly per: "piece" | "order";
   /** True: priced at the break's gross profit like the rest; false: passed on at cost. */
   readonly markup: boolean;
+}
+
+/** What a job with no print prices of its own is printed in (`job-print.ts`). */
+export interface JobPrint {
+  /** A row per colour, "" for one not named yet. Never empty: a plain job has no print. */
+  readonly inks: ReadonlyArray<PrintInk>;
 }
 
 /** A plate, die or tooling charge typed on a quote. */
@@ -471,6 +492,11 @@ export interface QuoteEngine<I extends BaseInputs = BaseInputs> {
   defaults(ctx: QuotingContext): I;
   /** Tolerant read of stored or typed inputs: anything missing or invalid takes its default. */
   normalize(raw: unknown, ctx: QuotingContext): I;
+  /**
+   * The inputs with the figures they copied from Setup brought up to today's, but for those
+   * somebody typed (`copied-rates.ts`). Only on types that copy any.
+   */
+  atTodaysRates?(inputs: I, ctx: QuotingContext): I;
   calc(inputs: I, ctx: QuotingContext): CalcResult;
   describe(inputs: I, ctx: QuotingContext): QuoteDescription;
   toSpec(inputs: I, column: CalcColumn, ctx: QuotingContext): SpecDraft;

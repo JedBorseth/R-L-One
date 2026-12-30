@@ -7,6 +7,7 @@ import {
   overrideKey,
   type QuoteRates,
   type QuotingContext,
+  quoteBoards,
   quoteEngine,
   runQuote,
   setupRates,
@@ -87,7 +88,6 @@ import { BoardCompareOff } from "./board-picker";
 import { ConvertQuoteDialog } from "./convert-dialog";
 import { CustomerCopyFields } from "./copy-fields";
 import { ApprovalBadge, isExpired, QuoteStatusBadge } from "./editor/badges";
-import { quoteBoard } from "./editor/board-prices";
 import {
   type Breaks,
   hiddenQuantitiesOf,
@@ -501,7 +501,7 @@ export function QuoteEditor({
       : undefined;
   // Supplier prices are costs: the Board prices panel needs both, and replaces the board
   // picker's own "Compare suppliers" table where there is one.
-  const boardPrices = seePrices && seeCosts && quoteBoard(saved.quoteType, run.inputs) !== null;
+  const boardPrices = seePrices && seeCosts && quoteBoards(saved.quoteType, run.inputs).length > 0;
 
   const priced = run.result.columns.filter((c) => c.qty > 0);
   const sending = priced.filter((c) => !draft.unsent.includes(c.key)).length;
@@ -1084,7 +1084,11 @@ export function QuoteEditor({
                     <RollNeedsPanel source={{ quoteNo: saved.quoteNo }} />
                   )
                 }
-                onBoardChange={(board) => setInputs({ ...draft.inputs, board } as BaseInputs)}
+                onBoardChange={(key, board) => {
+                  const mine = quoteBoards(saved.quoteType, draft.inputs);
+                  const next = mine.find((b) => b.key === key)?.withBoard(board);
+                  if (next) setInputs(next);
+                }}
               />
             ),
           },

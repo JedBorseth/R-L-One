@@ -1,5 +1,5 @@
 import { type PalletPriceOption, palletsFor, palletTotal } from "@rl-one/domain";
-import { type CalcResult, intText } from "@rl-one/domain/quoting";
+import { type CalcResult, intText, perPalletOfResult } from "@rl-one/domain/quoting";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { formatMoney } from "@/lib/format";
@@ -120,7 +120,7 @@ export function PalletChargeText({
   readonly price: number;
 }) {
   if (price === 0) return <>Free</>;
-  const perPallet = result.pallet?.perPallet ?? null;
+  const perPallet = perPalletOfResult(result);
   const rows = result.columns.flatMap((c) => {
     const pallets = palletsFor(c.qty, perPallet);
     return pallets === null ? [] : [{ key: c.key, qty: c.qty, pallets }];

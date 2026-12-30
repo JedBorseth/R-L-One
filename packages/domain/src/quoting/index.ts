@@ -1,8 +1,10 @@
 import type { QuoteTypeId } from "../Quote.ts";
 import { applyMinimumPerBreak, emptyResult } from "./common.ts";
+import { withJobPrint } from "./job-print.ts";
 import { withOneTimeCharges } from "./one-time.ts";
 import { withPiecesPerPallet } from "./pallet-quantity.ts";
 import { withPriceExtras } from "./price-extras.ts";
+import { withBoardNearBreaks } from "./quote-boards.ts";
 import {
   diecutEngine,
   padEngine,
@@ -15,7 +17,7 @@ import { customEngine } from "./types/custom.ts";
 import { customLaminationEngine } from "./types/custom-lamination.ts";
 import { kittingEngine } from "./types/kitting.ts";
 import { laminationEngine } from "./types/lamination.ts";
-import { withLaminationDieCut } from "./types/lamination-die-cut.ts";
+import { type LaminationDieCutInputs, withLaminationDieCut } from "./types/lamination-die-cut.ts";
 import { partitionEngine } from "./types/partition.ts";
 import { sheeterEngine } from "./types/sheeter.ts";
 import type {
@@ -30,6 +32,8 @@ export * from "./board.ts";
 export * from "./board-breaks.ts";
 export * from "./board-list.ts";
 export * from "./common.ts";
+export * from "./copied-rates.ts";
+export * from "./job-print.ts";
 export * from "./join.ts";
 export * from "./new-tooling.ts";
 export * from "./one-time.ts";
@@ -37,6 +41,8 @@ export * from "./pallet.ts";
 export * from "./pallet-quantity.ts";
 export * from "./pallet-type.ts";
 export * from "./price-extras.ts";
+export * from "./quote-boards.ts";
+export * from "./quote-size.ts";
 export * from "./spec-costing.ts";
 export * from "./stock-sheet-prices.ts";
 export * from "./stock-sheets.ts";
@@ -58,6 +64,10 @@ export type * from "./types.ts";
 const priced = <I extends BaseInputs>(engine: QuoteEngine<I>) =>
   withOneTimeCharges(withPriceExtras(engine));
 
+/** A laminated type: die cut after laminating, and near-break tips at what that makes the price. */
+const laminated = <I extends LaminationDieCutInputs>(engine: QuoteEngine<I>) =>
+  withPiecesPerPallet(priced(withBoardNearBreaks(withLaminationDieCut(engine))));
+
 /**
  * The quoting engine (docs/quoting.md): one `QuoteEngine` per quote type, pure TypeScript,
  * run by the web app for the live price table and by the server on save.
@@ -70,12 +80,12 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
   wrap: priced(wrapEngine),
   specialty: priced(specialtyEngine),
   diecut: priced(diecutEngine),
-  partition: priced(partitionEngine),
-  sheeter: withPiecesPerPallet(priced(sheeterEngine)),
-  lamination: withPiecesPerPallet(priced(withLaminationDieCut(laminationEngine))),
-  custom_lamination: withPiecesPerPallet(priced(withLaminationDieCut(customLaminationEngine))),
+  partition: priced(withJobPrint(partitionEngine)),
+  sheeter: withPiecesPerPallet(priced(withJobPrint(sheeterEngine))),
+  lamination: laminated(laminationEngine),
+  custom_lamination: laminated(customLaminationEngine),
   kitting: withPiecesPerPallet(withOneTimeCharges(kittingEngine)),
-  custom: withPiecesPerPallet(withOneTimeCharges(customEngine)),
+  custom: withPiecesPerPallet(withOneTimeCharges(withBoardNearBreaks(customEngine))),
 };
 
 export const quoteEngine = (id: QuoteTypeId): QuoteEngine<BaseInputs> => QUOTE_ENGINES[id];

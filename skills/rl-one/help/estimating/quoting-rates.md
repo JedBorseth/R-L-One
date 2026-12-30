@@ -113,7 +113,11 @@ A box marked red holds something it can't take (0 days, a minus, letters): put i
 saving. Leaving the page with changes not saved asks first.
 
 On the Custom table, a work centre of kind **Outside** also takes the **Outside process**: a won
-custom quote's step on it then goes on the item's route as outwork.
+custom quote's step on it then goes on the item's route as outwork. It needs both the process and an
+**RL One machine**: with either missing the table says so, and so does a quote that uses it.
+
+**RL One machine**, on every table, is picked from the active machines on Setup › Machines. One
+saved before that isn't there any more says "is not an active machine in Setup": pick another.
 
 The box table holds:
 
@@ -129,7 +133,10 @@ The box table holds:
   on a quote, spread over the run like other set-up. 0 charges nothing.
 - **Die cut**: gap between blanks (0 = common-line), sheet edge, the stripping machine.
 - **Flute allowances**: per flute, the inches added to each inside Length, Width and Depth per
-  panel, and the caliper.
+  panel, and the caliper. To add a flute that isn't there, type it in **Another flute** and click
+  **Add flute**; it starts with C's figures (BC's for double wall), so change them to its own, then
+  **Save**. **Remove** takes off one you added. Until a flute is here, a quote on it uses C's (or
+  BC's) allowances and warns.
 
 The Partitions card holds its machines, rates, chipboard prices, cell types and **Partition
 pallets**:

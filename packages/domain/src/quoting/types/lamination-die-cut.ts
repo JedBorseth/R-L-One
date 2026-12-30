@@ -16,11 +16,11 @@ import { boxesRatesOf } from "./boxes.ts";
 
 /**
  * Die cutting a laminated product after it is laminated (docs/quoting.md, "Die cutting a
- * laminated quote"): one laminated piece to a stroke, on the Boxes rates' die cutters. The
+ * laminated quote"): one laminated piece to a stroke, or as many as the die cuts out, on the Boxes rates' die cutters. The
  * laminated board is at least two walls thick, so a cutter runs at its double-wall speed. For Q
  * good pieces (f = made ÷ Q):
  *
- *   die cutting = (set-up ÷ Q + $/hr ÷ pieces/hr × f + stripping (flatbed) × f) ÷ (1 − margin)
+ *   die cutting = (set-up ÷ Q + $/hr ÷ strokes/hr ÷ number out × f + stripping (flatbed) × f) ÷ (1 − margin)
  *
  * The die is a one-time charge, as on a die-cut quote.
  */
@@ -29,6 +29,8 @@ export interface LaminationDieCut {
   readonly machine: DieCutter;
   /** Flatbed hand stripping difficulty 0-4. */
   readonly stripDiff: number;
+  /** Laminated pieces the die cuts to a stroke; left out for one, as on every older quote. */
+  readonly numberOut?: number;
   /** One-time die cost (or still to be confirmed), or the die they already have (no charge). */
   readonly die: { readonly cost: number; readonly existingId: string; readonly toConfirm?: true };
 }
@@ -53,13 +55,19 @@ export const newLaminationDieCut = (): LaminationDieCut => ({
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** Laminated pieces cut to a stroke. */
+export const laminationNumberOut = (dc: Pick<LaminationDieCut, "numberOut">): number =>
+  Math.max(1, Math.round(num(dc.numberOut)) || 1);
+
 const readDieCut = (raw: unknown): LaminationDieCut | null => {
   if (!isRecord(raw)) return null;
   const d = newLaminationDieCut();
   const die = isRecord(raw.die) ? raw.die : {};
+  const out = laminationNumberOut({ numberOut: numOr(raw.numberOut, 1) });
   return {
     machine: DIE_CUTTERS.find((m) => m === raw.machine) ?? d.machine,
     stripDiff: clamp(Math.round(numOr(raw.stripDiff, d.stripDiff)), 0, 4),
+    ...(out > 1 ? { numberOut: out } : {}),
     die: {
       cost: Math.max(0, numOr(die.cost, 0)),
       existingId: typeof die.existingId === "string" ? die.existingId.trim() : "",
@@ -74,8 +82,12 @@ const cutterOf = (dc: LaminationDieCut, ctx: QuotingContext) => {
   const row = R.machines.find((m) => m.key === dc.machine);
   if (!row) return null;
   const speed = num(row.pcsPerHrDW) > 0 ? num(row.pcsPerHrDW) : num(row.pcsPerHr);
+  // Its speed is strokes: each cuts the number out.
   return {
-    ...machineCalc({ ...row, basis: "sheet", pcsPerHr: speed }, ctx.settings),
+    ...machineCalc(
+      { ...row, basis: "sheet", pcsPerHr: speed * laminationNumberOut(dc) },
+      ctx.settings,
+    ),
     stripPerPc: dc.machine === "flatbed" ? num(R.stripPerPc) * dc.stripDiff : 0,
     stripMachineCode: R.stripMachineCode ?? null,
   };
@@ -168,7 +180,9 @@ export const withLaminationDieCut = <I extends LaminationDieCutInputs>(
         ...result.summary,
         {
           label: "Die cutting",
-          value: `${label}, after laminating · ${intText(cutter.pcsPerHr)} pcs/hr`,
+          value: `${label}, after laminating · ${intText(cutter.pcsPerHr)} pcs/hr${
+            laminationNumberOut(dc) > 1 ? ` (${laminationNumberOut(dc)} out)` : ""
+          }`,
         },
         { label: "Cutting die", value: dieText(dc.die) },
       ],
@@ -234,7 +248,11 @@ export const withLaminationDieCut = <I extends LaminationDieCutInputs>(
       route: [...draft.route, ...steps],
       jobNotes: [
         ...draft.jobNotes,
-        `${label}: ${dc.die.existingId ? `die ${dc.die.existingId}` : "new die"}, one laminated piece to a stroke`,
+        `${label}: ${dc.die.existingId ? `die ${dc.die.existingId}` : "new die"}, ${
+          laminationNumberOut(dc) > 1
+            ? `${laminationNumberOut(dc)} laminated pieces to a stroke`
+            : "one laminated piece to a stroke"
+        }`,
       ],
       ...(draft.kit
         ? { kit: { ...draft.kit, dieCut: true as const, route: [...draft.kit.route, ...steps] } }

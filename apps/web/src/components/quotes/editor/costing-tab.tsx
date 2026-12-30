@@ -1,6 +1,11 @@
 import type { BoardSpec, Quote } from "@rl-one/domain";
-import type { BaseInputs, QuoteRun, QuotingContext } from "@rl-one/domain/quoting";
-import type { ReactNode } from "react";
+import {
+  type BaseInputs,
+  type QuoteRun,
+  type QuotingContext,
+  quoteBoards,
+} from "@rl-one/domain/quoting";
+import { type ReactNode, useMemo } from "react";
 import { Panel } from "@/components/app/page";
 import { PriceTable } from "../price-table";
 import { BoardPrices } from "./board-prices";
@@ -42,9 +47,14 @@ export function CostingTab({
   readonly stockSheets: ReactNode;
   /** The rolls to order for a won chipboard partition. */
   readonly rollNeeds: ReactNode;
-  readonly onBoardChange: (board: BoardSpec) => void;
+  /** One of the quote's boards changed, by its key in `quoteBoards`. */
+  readonly onBoardChange: (key: string, board: BoardSpec) => void;
 }) {
   const { result } = run;
+  const boards = useMemo(
+    () => quoteBoards(quote.quoteType, run.inputs as BaseInputs),
+    [quote.quoteType, run.inputs],
+  );
   const sheets = result.columns.some((c) => c.orderSheets.length > 0);
   return (
     <>
@@ -79,17 +89,18 @@ export function CostingTab({
         </Panel>
       )}
       {stockSheets}
-      {showBoardPrices && (
-        <BoardPrices
-          quoteType={quote.quoteType}
-          inputs={run.inputs as BaseInputs}
-          result={result}
-          ctx={ctx}
-          unit={unit}
-          readOnly={readOnly}
-          onBoardChange={onBoardChange}
-        />
-      )}
+      {showBoardPrices &&
+        boards.map((b) => (
+          <BoardPrices
+            key={b.key}
+            quoteBoard={b}
+            result={result}
+            ctx={ctx}
+            unit={unit}
+            readOnly={readOnly}
+            onBoardChange={(board) => onBoardChange(b.key, board)}
+          />
+        ))}
     </>
   );
 }

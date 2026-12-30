@@ -2,6 +2,7 @@ import type { Customer, DeliveryAddress, Quote, QuoteBreak } from "@rl-one/domai
 import {
   coloursText,
   type OneTimeCharge,
+  perPalletOfResult,
   type QuoteDescription,
   type QuotingContext,
   quoteEngine,
@@ -51,12 +52,6 @@ const storedOneTime = (results: unknown): ReadonlyArray<OneTimeCharge> | null =>
   );
 };
 
-/** Pieces per pallet as the stored result has it; null when the quote type works none out. */
-const storedPerPallet = (results: unknown): number | null => {
-  const pallet = isRecord(results) && isRecord(results.pallet) ? results.pallet.perPallet : null;
-  return typeof pallet === "number" && pallet > 0 ? pallet : null;
-};
-
 /** A quote with what its engine says about it, as the copy prints it. */
 export interface DocItem {
   readonly quote: Quote;
@@ -70,7 +65,7 @@ export interface DocItem {
 export const describeQuote = (quote: Quote, setupCtx: QuotingContext): DocItem => {
   const ctx = withQuoteRates(setupCtx, ratesOfQuote(quote, setupCtx.settings));
   const savedOneTime = storedOneTime(quote.results);
-  const perPallet = storedPerPallet(quote.results);
+  const perPallet = perPalletOfResult(quote.results);
   try {
     if (savedOneTime !== null) {
       // Stored results already hold one-time charges; skip re-running full costing on print.
@@ -88,7 +83,7 @@ export const describeQuote = (quote: Quote, setupCtx: QuotingContext): DocItem =
       quote,
       description: run.description,
       oneTime: run.result.oneTime,
-      perPallet: storedPerPallet(run.result),
+      perPallet: perPalletOfResult(run.result),
     };
   } catch {
     return { quote, description: null, oneTime: savedOneTime ?? [], perPallet };

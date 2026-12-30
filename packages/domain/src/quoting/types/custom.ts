@@ -22,12 +22,15 @@ import {
   r4,
   roundUnitPrice,
 } from "../common.ts";
+import { readJobPrint } from "../job-print.ts";
 import { oneTimeCharge, oneTimeKind, toConfirmIf } from "../one-time.ts";
+import { outsideWorkPart } from "../price-extras.ts";
 import type {
   BaseInputs,
   CalcColumn,
   CalcResult,
   CalcRow,
+  JobPrint,
   OneTimeCharge,
   OrderSheet,
   QuoteDescription,
@@ -37,13 +40,7 @@ import type {
   SpecPieceDraft,
   SpecRouteDraft,
 } from "../types.ts";
-import {
-  coloursLabel,
-  coloursText,
-  INK_NAME_MAX,
-  MAX_PRINT_COLOURS,
-  type PrintInk,
-} from "./boxes/print.ts";
+import { coloursLabel, coloursText } from "./boxes/print.ts";
 
 /**
  * Custom (free-form) quote: rl-erp's round-1 costing engine (`legacy/js/calc.js`) and the custom
@@ -137,10 +134,7 @@ export interface CustomTooling {
  * What the job prints. It says so on the customer's copy and on the item; the cost of printing
  * stays in the operations, extras (ink) and tooling (plates), as before.
  */
-export interface CustomPrint {
-  /** A row per colour, "" for one not named yet. Never empty: a plain job has no print. */
-  readonly inks: ReadonlyArray<PrintInk>;
-}
+export type CustomPrint = JobPrint;
 
 export interface CustomInputs extends BaseInputs {
   /** RSC, HSC, FOL, Tray, Die-cut, Pad, Partition, Display, Insert, Custom. */
@@ -153,6 +147,8 @@ export interface CustomInputs extends BaseInputs {
   readonly print?: CustomPrint;
   /** The number of the existing cutting die it runs on; left out when none is given. */
   readonly dieRef?: string;
+  /** Hand holes, recorded for the item; cutting them is one of the operations. */
+  readonly handHoles?: true;
   readonly board: ReadonlyArray<CustomBoardLine>;
   readonly ops: ReadonlyArray<CustomOp>;
   readonly extras: ReadonlyArray<CustomExtra>;
@@ -392,6 +388,9 @@ export const CUSTOM_FLUTE_ALLOW: Readonly<Record<string, number>> = {
   BC: 0.3125,
   CB: 0.3125,
 };
+/** Whether a blank suggestion has the flute's own allowance (else it takes C's). */
+export const customFluteListed = (flute: string): boolean =>
+  CUSTOM_FLUTE_ALLOW[flute.toUpperCase()] !== undefined;
 export const CUSTOM_GLUE_FLAP = 1.375;
 export const CUSTOM_BLANK_STYLES: ReadonlyArray<string> = ["RSC", "HSC", "FOL", "Tray"];
 
@@ -517,19 +516,6 @@ const normalizeExtra = (v: unknown): CustomExtra => {
     per: o.per === "job" ? "job" : "unit",
     markup: o.markup !== false,
   };
-};
-
-const normalizePrint = (v: unknown): CustomPrint | undefined => {
-  const inks = arr(isRecord(v) ? v.inks : undefined)
-    .filter(isRecord)
-    .slice(0, MAX_PRINT_COLOURS)
-    .map(
-      (k): PrintInk => ({
-        name: str(k.name).slice(0, INK_NAME_MAX),
-        kind: k.kind === "custom" ? "custom" : "stock",
-      }),
-    );
-  return inks.length > 0 ? { inks } : undefined;
 };
 
 const normalizeTooling = (v: unknown): CustomTooling => {
@@ -1024,6 +1010,16 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
     else if (!R.workcenters.some((w) => w.key === op.workcenterId)) {
       warnings.push(`${name}: work centre "${op.workcenterId}" is not in the rate table.`);
     }
+    const w = R.workcenters.find((x) => x.key === op.workcenterId);
+    if (w?.kind === "outside" && !w.outsideProcessCode) {
+      warnings.push(
+        `${name}: ${w.name} is outside work with no outside process, so a won quote's step is made here. Set its process on Quoting rates.`,
+      );
+    } else if (w?.kind === "outside" && !w.machineCode) {
+      warnings.push(
+        `${name}: ${w.name} has an outside process but no RL One machine, so a won quote's route leaves the step off. Set its machine on Quoting rates.`,
+      );
+    }
     if (op.basis === "sheets" && !I.board.length) {
       warnings.push(`${name}: counted per sheet, but the quote has no board lines.`);
     }
@@ -1136,6 +1132,7 @@ const describe = (I: CustomInputs, ctx: QuotingContext): QuoteDescription => {
       [words, dims ? `${dimText.replace(/ ID$/, "")} in (inside)` : ""].filter(Boolean).join(" · "),
       ...(material.length ? [`Material: ${material.join("; ")}`] : []),
       ...(I.print ? [`Printed ${coloursText(I.print.inks.length, I.print.inks)}`] : []),
+      ...(I.handHoles ? ["With hand holes"] : []),
       ...(I.dieRef ? ["Uses your existing cutting die"] : []),
     ].filter(Boolean),
     boardLabel: labels.length ? labels.join("; ") : null,
@@ -1272,6 +1269,7 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
     ...(share ? { layout: share.layout } : {}),
     dieCut,
     ...(I.dieRef ? { dieRef: I.dieRef } : {}),
+    ...(I.handHoles ? { handHoles: "full_cut" as const } : {}),
     printed: I.print !== undefined,
     colours: I.print?.inks.length ?? 0,
     ...(I.print ? { inks: I.print.inks, printMethod: "flexo" as const } : {}),
@@ -1281,6 +1279,7 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
     route,
     sheets: orderSheets,
     jobNotes: notes,
+    ...outsideWorkPart(I.extras),
     ...(kit
       ? { kit: { pieces, route: route.filter((_, k) => I.ops[k]?.basis !== "sheets") } }
       : {}),
@@ -1322,7 +1321,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomInputs => {
       : null;
   const freight = isRecord(raw.freight) ? raw.freight : {};
   const columns = normalizeColumns(raw.columns, d.columns);
-  const print = normalizePrint(raw.print);
+  const print = readJobPrint(raw.print);
   const dieRef = str(raw.dieRef).trim();
   return {
     columns: { mode: "qty", values: columns.values },
@@ -1335,6 +1334,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomInputs => {
     blank,
     ...(print ? { print } : {}),
     ...(dieRef ? { dieRef } : {}),
+    ...(raw.handHoles === true ? { handHoles: true as const } : {}),
     board: Array.isArray(raw.board) ? raw.board.map(normalizeLine) : d.board,
     ops: arr(raw.ops).map(normalizeOp),
     extras: arr(raw.extras).map(normalizeExtra),

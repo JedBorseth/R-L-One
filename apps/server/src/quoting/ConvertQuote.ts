@@ -39,6 +39,7 @@ import {
   itemColours,
   jobPrintText,
   MAX_PRINT_COLOURS,
+  missingQuoteSize,
   palletTypeOfSize,
   parseStockGrade,
   type QuotingContext,
@@ -412,15 +413,16 @@ const DRAWING_FILE = `(a.drawing IS NOT NULL OR a.content_type LIKE 'image/%'
 
 /** What a supplier does and what is bought in, for the job notes: the route can't show either. */
 const outsideNotes = (work: NonNullable<SpecDraft["outsideWork"]>): ReadonlyArray<string> => {
-  const named = (kind: "outside" | "bought_in") =>
+  const named = (kind: (typeof work)[number]["kind"]) =>
     work
       .filter((w) => w.kind === kind)
       .map((w) => w.label)
       .join(", ");
-  const [outside, parts] = [named("outside"), named("bought_in")];
+  const [outside, parts, extras] = [named("outside"), named("bought_in"), named("extra")];
   return [
     ...(outside === "" ? [] : [`Outside work: ${outside}`]),
     ...(parts === "" ? [] : [`Bought-in parts: ${parts}`]),
+    ...(extras === "" ? [] : [`Extras: ${extras}`]),
   ];
 };
 
@@ -523,7 +525,10 @@ export class ConvertQuote extends Context.Service<
         const run = engines.run(quoteType, inputs, ctx);
         const draft: SpecDraft | null =
           column === undefined ? null : engines.toSpec(quoteType, run.inputs, column, ctx);
-        const routeDrafts = draft?.route ?? [];
+        // Setup's machine codes are upper case; one typed on Quoting rates may not be.
+        const routeDrafts = (draft?.route ?? []).map((r) =>
+          r.machineCode ? { ...r, machineCode: r.machineCode.trim().toUpperCase() } : r,
+        );
         const codes = [
           ...new Set(routeDrafts.flatMap((r) => (r.machineCode ? [r.machineCode] : []))),
         ];
@@ -964,6 +969,12 @@ export class ConvertQuote extends Context.Service<
           ]);
           if (unpriced !== null) {
             return yield* refuse(`${unpriced} The quote cannot be converted until then.`);
+          }
+          const unsized = missingQuoteSize(quoteType, row.inputs);
+          if (unsized !== null) {
+            return yield* refuse(
+              `${unsized}. Enter it (requote it, if it was sent) before it is converted.`,
+            );
           }
 
           // What the engine says the job is, for the ordered (or first chosen) break.

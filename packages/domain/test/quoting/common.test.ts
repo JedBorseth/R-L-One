@@ -243,7 +243,7 @@ describe("unpricedBoardMessage", () => {
       col({ key: "q1000", qty: 1000 }),
     );
     expect(unpricedBoardMessage(res)).toBe(
-      "The board has no price at 500 (No ZZ book sells it): the cost leaves the board out. Type a $/MSF for the board, or pick one a price book sells.",
+      "The material has no price at 500 (No ZZ book sells it): the cost leaves it out. Type its price, or pick a board a price book sells.",
     );
     expect(unpricedBoardMessage(res, [1000])).toBeNull();
     expect(unpricedBoardMessage(resultOf(col({})))).toBeNull();

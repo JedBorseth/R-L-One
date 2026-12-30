@@ -2,7 +2,7 @@ import type { BoardSpec } from "../../Quote.ts";
 import { num, numOr } from "../common.ts";
 import type { CalcColumn, CalcResult, QuoteEngine, QuotingContext, SpecDraft } from "../types.ts";
 import { type BoxGeometry, calcBoxes } from "./boxes/calc.ts";
-import { allowanceOf, FLAP_STYLES } from "./boxes/geometry.ts";
+import { allowanceOf, FLAP_STYLES, fluteNotListed } from "./boxes/geometry.ts";
 import {
   type BoxesInputs,
   type BoxOrderLine,
@@ -175,6 +175,8 @@ export interface SlottedPiece {
   readonly msfOverride?: number | null | undefined;
   /** The stock sheet it is cut from; null = ordered as its blank, one up. */
   readonly stockSheet?: PieceStockSheet | null | undefined;
+  /** Hand holes are cut in it (the boxes rates' extra, on the Jumbo). */
+  readonly handHoles?: boolean | undefined;
 }
 
 /** Board layers under the depth per flap style (RSC 4, HSC 2, FOL 6, sleeve 0). */
@@ -189,6 +191,13 @@ export const FLAP_LAYERS: Readonly<Record<FlapStyle, number>> = {
 export const boxCaliper = (board: BoardSpec, ctx: QuotingContext): number => {
   return num(allowanceOf({ board }, boxesRatesOf(ctx)).cal);
 };
+
+/** `fluteNotListed` for a board on its own, from the boxes' allowance table. */
+export const boardFluteNotListed = (
+  board: BoardSpec,
+  what: string,
+  ctx: QuotingContext,
+): string | null => fluteNotListed({ board }, boxesRatesOf(ctx), what);
 
 /** The stock sheet one piece of a laminated product is cut from, inches. */
 export interface PieceStockSheet {
@@ -235,7 +244,7 @@ export const slottedPieceInputs = (
       gpPct: 0,
       gpByCol: {},
       columns: { mode: "qty", values: [...qtys] },
-      extras: {},
+      extras: piece.handHoles ? { handholes: true } : {},
       scoreNote: "",
       actualW: null,
       actualL: null,

@@ -184,7 +184,7 @@ function RequoteForm({
           checked={prices === "today"}
           onSelect={() => setPrices("today")}
           title="Today's costs"
-          hint="Reprices with today's board and labour costs and rates."
+          hint="Reprices with today's board and labour costs and rates. Figures typed on the quote, its margins and its waste stay."
         />
       </fieldset>
       {rates !== null && (

@@ -90,6 +90,19 @@ const reprice = (note: string, prices: ReadonlyArray<number>): string => {
   });
 };
 
+/**
+ * The extras and other costs somebody described on a Custom or Kitted quote, for the job notes:
+ * those types do not ask whether each is outside work or a bought-in part.
+ */
+export const outsideWorkPart = (
+  extras: ReadonlyArray<{ readonly desc: string }>,
+): Pick<SpecDraft, "outsideWork"> => {
+  const named = extras.map((x) => x.desc.trim()).filter((label) => label !== "");
+  return named.length === 0
+    ? {}
+    : { outsideWork: named.map((label) => ({ kind: "extra" as const, label })) };
+};
+
 /** `engine` with the list of extras most quote types take. */
 export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): QuoteEngine<I> => ({
   ...engine,

@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { openMore, priceOf } from "./quotes-helpers.ts";
+import { openMore, priceOf, pricePanel } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -126,6 +126,10 @@ test("a laminated quote is die cut, with outside work and parts in its price", a
   await cutting.getByRole("checkbox", { name: "Die cut after laminating" }).check();
   await cutting.getByRole("textbox", { name: "New die (one-time)" }).fill("350");
   await expect.poll(each).toBeGreaterThan(uncut);
+  // Two out on the die takes half the strokes.
+  const oneOut = await each();
+  await cutting.getByRole("textbox", { name: "Number out on the die" }).fill("2");
+  await expect.poll(each).toBeLessThan(oneOut);
   const cut = await each();
 
   // A part passed on at cost adds what it costs, to the cent.
@@ -142,9 +146,37 @@ test("a laminated quote is die cut, with outside work and parts in its price", a
   await save(page);
   await page.reload();
   await expect(cutting.getByRole("textbox", { name: "New die (one-time)" })).toHaveValue("350");
+  await expect(cutting.getByRole("textbox", { name: "Number out on the die" })).toHaveValue("2");
   await expect(
     (await openMore(page, "Extras")).getByRole("textbox", { name: "Extra 1" }),
   ).toHaveValue("ZZ handle");
+});
+
+test("a laminated quote has hand holes, and its pallets counted for a price each", async ({
+  page,
+}) => {
+  await page.goto("/quotes/new");
+  await page.getByRole("button", { name: /^Laminated/ }).click();
+  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+  const handHoles = page.getByRole("checkbox", { name: "Hand holes" });
+  await handHoles.check();
+
+  const pallets = await openMore(page, "Pallets and freight");
+  await pallets.getByRole("textbox", { name: "Pieces per pallet" }).fill("300");
+  const panel = pricePanel(page);
+  await panel.getByRole("combobox", { name: "Price per pallet" }).selectOption({
+    label: "Custom pallet",
+  });
+  await panel.getByRole("textbox", { name: "Custom pallet price" }).fill("10");
+  await expect(panel).toContainText("1,000: 4 pallets $40.00");
+
+  await save(page);
+  await page.reload();
+  await expect(handHoles).toBeChecked();
+
+  // Quoted by the blank there is no box to put them in.
+  await page.getByRole("checkbox", { name: "Quote by the blank size" }).check();
+  await expect(handHoles).toHaveCount(0);
 });
 
 test("a custom laminated quote takes as many layers as the job needs", async ({ page }) => {

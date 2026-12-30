@@ -1,4 +1,10 @@
-import { type CalcResult, inchesText, intText, type OrderSheet } from "@rl-one/domain/quoting";
+import {
+  type CalcResult,
+  inchesText,
+  intText,
+  type OrderSheet,
+  perPalletOfResult,
+} from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
 import { addDays, formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { PalletChargeText } from "./pallet-price";
@@ -67,6 +73,7 @@ export function QuoteFacts({
   const sheets = first?.orderSheets ?? [];
   const board = showPrices && showCosts ? line(result, /MSF$/) : null;
   const pallet = result.pallet;
+  const typedPerPallet = pallet ? null : perPalletOfResult(result);
   // One-time charges are prices: staff without `prices.view` don't see them.
   const once = showPrices ? result.oneTime : [];
   const freight = first?.values.freightPc;
@@ -100,6 +107,11 @@ export function QuoteFacts({
           {showPrices && typeof freight === "number" && freight > 0
             ? `, freight ${formatMoney(freight)} each`
             : ""}
+        </Fact>
+      )}
+      {typedPerPallet !== null && (
+        <Fact label="Pallet" action="Edit pieces per pallet" onAction={onEditShipping}>
+          {intText(typedPerPallet)} per pallet
         </Fact>
       )}
       {showPrices && palletPrice !== null && (

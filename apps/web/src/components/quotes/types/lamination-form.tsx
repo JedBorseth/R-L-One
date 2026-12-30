@@ -34,13 +34,13 @@ import {
   QuoteHint,
   QuoteSection,
   Segmented,
-  TextInput,
 } from "../fields.tsx";
 import { BoardAndPrice } from "./board-and-price.tsx";
 import { InkFields } from "./boxes/print-fields.tsx";
 import { LiveLine, summary } from "./boxes/shared.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { LaminationDieCutSection } from "./lamination-die-cut-section.tsx";
+import { MachineCodeField } from "./machine-code-field.tsx";
 import { PieceStockSheetField } from "./piece-stock-sheet.tsx";
 import { GpField } from "./pricing.tsx";
 
@@ -360,6 +360,18 @@ export function LaminationForm(props: Props) {
             <InchInput label="Inside width" value={inputs.W} onChange={(v) => set({ W: v })} />
             <InchInput label="Inside depth" value={inputs.D} onChange={(v) => set({ D: v })} />
           </FieldGrid>
+          {!byBlank && (
+            <CheckChip
+              checked={inputs.handHoles === true}
+              title="Cut in both pieces on the Jumbo, at the Boxes rates' price for handholes"
+              onChange={(on) => {
+                const { handHoles: _, ...rest } = inputs;
+                onChange(on ? { ...rest, handHoles: true } : rest);
+              }}
+            >
+              Hand holes
+            </CheckChip>
+          )}
         </div>
       </QuoteSection>
 
@@ -528,12 +540,10 @@ export function LaminationRates({ value, onChange }: RatesEditorProps) {
             aria-label="Default quantities"
           />
         </QField>
-        <TextInput
-          label="RL One machine"
-          value={R.machineCode ?? ""}
-          placeholder="none"
+        <MachineCodeField
+          value={R.machineCode}
           hint="Where a won quote's laminating step lands"
-          onChange={(code) => set({ machineCode: code.trim() ? code.trim().toUpperCase() : null })}
+          onChange={(machineCode) => set({ machineCode })}
         />
       </FieldGrid>
       <QuoteHint>Board, blanks, the AOpack and the Jumbo come from the Boxes rates.</QuoteHint>

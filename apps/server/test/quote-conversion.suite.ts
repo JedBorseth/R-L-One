@@ -270,7 +270,8 @@ export const quoteConversionSuite = () =>
           const glue = yield* machine;
           const print = yield* machine;
 
-          yield* withQuoting({ gluing: glue, jumboprint: print })(
+          // A code typed in small letters is still Setup's machine.
+          yield* withQuoting({ gluing: glue.toLowerCase(), jumboprint: print })(
             Effect.gen(function* () {
               const { quote, customerCode } = yield* quoteFor(
                 "slotted",
@@ -1308,7 +1309,7 @@ export const quoteConversionSuite = () =>
           ]) {
             expect(refused._tag).toBe("InvalidState");
             expect(String((refused as { message?: string }).message)).toContain(
-              "The board has no price at 1,000, 2,500",
+              "The material has no price at 1,000, 2,500",
             );
           }
 
@@ -1589,6 +1590,7 @@ export const quoteConversionSuite = () =>
           const { quote } = yield* quoteFor("custom", (d) => ({
             ...(d as object),
             style: "Box with insert",
+            extras: [{ desc: "ZZ tape", cost: 0.05, basis: "unit" }],
             blank: { w: 30, l: 50 },
             board: [
               {
@@ -1646,6 +1648,8 @@ export const quoteConversionSuite = () =>
             [boxNo, 1],
             [insertNo, 2],
           ]);
+          const product = yield* specs.getSpec({ specNo: result.specNo });
+          expect(product.jobNotes).toContain("Extras: ZZ tape");
         }).pipe(withQuoting({})),
       60_000,
     );
@@ -1667,7 +1671,21 @@ export const quoteConversionSuite = () =>
             ...(d as object),
             blankW: 40,
             blankL: 48,
-            layers: [layer, layer, layer],
+            layers: [
+              {
+                ...layer,
+                machine: "jumboprint",
+                print: {
+                  coverage: 20,
+                  inks: [
+                    { name: "Black", kind: "stock" },
+                    { name: "ZZ red", kind: "custom" },
+                  ],
+                },
+              },
+              layer,
+              layer,
+            ],
           }));
           const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
           expect(preview.pieces.map((p) => [p.label, p.perUnit])).toEqual([
@@ -1681,6 +1699,8 @@ export const quoteConversionSuite = () =>
             const item = yield* specs.getSpec({ specNo });
             expect(item.supplierMaterialId).toBe(board.supplierMaterialIds[0]);
             expect([item.blankWidth16ths, item.blankLength16ths]).toEqual([640, 768]);
+            // Only the outside layer is printed.
+            expect(item.colours).toHaveLength(specNo === result.pieceSpecNos[0] ? 2 : 0);
           }
           const kit = yield* kits.getSpecKit({ specNo: result.specNo });
           expect(kit.components.map((c) => [c.specNo, c.qtyPerKit])).toEqual(
@@ -1865,6 +1885,71 @@ export const quoteConversionSuite = () =>
           const spec = yield* specs.getSpec({ specNo: two.specNo });
           expect(spec.jobNotes).toContain("Outside work: ZZ coating");
         }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a quote with no size, or no price for its roll stock, is not sent",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const refusals: ReadonlyArray<[QuoteTypeId, object, string]> = [
+            ["partition", { metric: false, W: 0 }, "The partition has no width"],
+            ["sheeter", { sheetL: 0 }, "The sheet has no length"],
+            ["custom_lamination", { blankW: 0 }, "The blank has no width"],
+            ["sheeter", { costPerTon: 0 }, "The material has no price"],
+          ];
+          for (const [type, patch, message] of refusals) {
+            const { quote } = yield* quoteFor(type, (d) => ({
+              ...(withBoard(d, { ...quoteBoard("ECT32", "auto") }) as object),
+              ...patch,
+            }));
+            const refused = yield* quotes
+              .sendQuote({ quoteNo: quote.quoteNo, recipients: [] })
+              .pipe(Effect.flip);
+            expect(refused, type).toMatchObject({
+              _tag: "InvalidState",
+              message: expect.stringContaining(message),
+            });
+          }
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a requote at today's costs and a copy take Setup's rates as they are now, but not over a typed one",
+      () =>
+        rolledBack(
+          Effect.gen(function* () {
+            const sql = yield* SqlClient.SqlClient;
+            const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+            const setChip = (prices: ReadonlyArray<number>) => {
+              const value = JSON.stringify({ chip: { label: "ZZ chip", prices } });
+              return sql`
+                INSERT INTO quoting_rates (rates_key, value) VALUES ('partition', ${value}::jsonb)
+                ON CONFLICT (rates_key) DO UPDATE SET value = excluded.value
+              `;
+            };
+            yield* setChip([100, 90, 80, 70, 60]);
+            const { quote } = yield* quoteFor("partition", (d) => {
+              const i = d as { chipPrices: ReadonlyArray<number> };
+              // The last bracket is this customer's own price.
+              return { ...i, chipPrices: [...i.chipPrices.slice(0, 4), 41] };
+            });
+            yield* quotes.sendQuote({ quoteNo: quote.quoteNo, recipients: ["zz@example.com"] });
+            yield* setChip([200, 190, 180, 170, 160]);
+            const today = { chipPrices: [200, 190, 180, 170, 41] };
+            const again = yield* quotes.requoteQuote({
+              quoteNo: quote.quoteNo,
+              reason: "pricing",
+              prices: "today",
+            });
+            expect(again.inputs).toMatchObject(today);
+            expect(again.breaks[0]!.unitPrice).toBeGreaterThan(quote.breaks[0]!.unitPrice!);
+            const copy = yield* quotes.duplicateQuote({ quoteNo: quote.quoteNo });
+            expect(copy.inputs).toMatchObject(today);
+          }).pipe(withQuoting({})),
+        ),
       60_000,
     );
 

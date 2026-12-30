@@ -96,7 +96,7 @@ export interface BoxesRates {
    */
   readonly bundleQtyFolded: number;
   readonly bundleQtyFlat: number;
-  /** Per-flute allowances (E, F, B, C, EB, BC). */
+  /** Per-flute allowances: E, F, B, C, EB, BC, and any added on Quoting rates. */
   readonly allow: Readonly<Record<string, FluteAllowance>>;
   readonly printSetupMinPerColour: number;
   /** $ of ink per 1,000 sq ft printed, per colour, at 100% coverage. */

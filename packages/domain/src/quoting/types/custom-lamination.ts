@@ -11,6 +11,7 @@ import {
   num,
   numOr,
 } from "../common.ts";
+import { setupFiguresPart } from "../copied-rates.ts";
 import { oneTimeCharge } from "../one-time.ts";
 import type {
   CalcColumn,
@@ -37,6 +38,7 @@ import {
   LAMINATION_DEFAULT_RATES,
   type LaminationLam,
   type LaminationRateTable,
+  laminationAtTodaysRates,
   laminationLamOf,
   laminationRates,
   newLaminationBoard,
@@ -131,6 +133,7 @@ const defaults = (ctx: QuotingContext): CustomLaminationInputs => {
     blankL: 48,
     layers: [newCustomLaminationLayer(), newCustomLaminationLayer(), newCustomLaminationLayer()],
     lam: laminationLamOf(R),
+    setupFigures: { ...laminationLamOf(R) },
     marginPct: R.marginPct,
   };
 };
@@ -166,6 +169,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomLaminationInputs =>
     lam: normalizeLaminationLam(raw.lam, d.lam),
     marginPct: numOr(raw.marginPct, d.marginPct),
     ...gpByColIfAny(raw),
+    ...setupFiguresPart(raw),
   };
 };
 
@@ -452,6 +456,15 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
           ? { orderedSheet: { widthIn: W, lengthIn: L, custom: true } }
           : {}),
       dieCut: false,
+      // Only the outside face is printed.
+      ...(i === 0 && printedOf(I)
+        ? {
+            print: {
+              colours: printColours(layer.print),
+              ...(layer.print.inks ? { inks: layer.print.inks } : {}),
+            },
+          }
+        : {}),
       board: layer.board,
       boardLabel: boardLabel || null,
       route: steps,
@@ -512,6 +525,7 @@ export const customLaminationEngine: QuoteEngine<CustomLaminationInputs> = {
   unit: "pieces",
   defaults,
   normalize,
+  atTodaysRates: laminationAtTodaysRates,
   calc,
   describe,
   toSpec,

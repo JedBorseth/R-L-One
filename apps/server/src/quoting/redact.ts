@@ -63,6 +63,9 @@ const redactResults = (results: unknown, sight: Sight): unknown => {
     return {
       oneTime: results.oneTime ?? [],
       ...(results.pallet === undefined ? {} : { pallet: results.pallet }),
+      ...(results.piecesPerPallet === undefined
+        ? {}
+        : { piecesPerPallet: results.piecesPerPallet }),
     };
   }
   return null;

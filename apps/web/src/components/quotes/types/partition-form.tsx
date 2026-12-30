@@ -53,6 +53,8 @@ import { StockSheetDialog, StockSheetsCard } from "../stock-sheets-card.tsx";
 import { ToConfirm } from "../to-confirm.tsx";
 import { BoardAndPrice } from "./board-and-price.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
+import { JobPrintSection } from "./job-print-section.tsx";
+import { MachineCodeField } from "./machine-code-field.tsx";
 import { GpField, PricingField } from "./pricing.tsx";
 
 /**
@@ -738,6 +740,8 @@ export function PartitionForm({
         </Live>
       </QuoteSection>
 
+      <JobPrintSection inputs={I} onChange={onChange} />
+
       <QuoteSection
         title="Making it"
         hint="tick what the job runs on"
@@ -1272,13 +1276,10 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
                   allowBlank
                   onChange={(perPc) => setMachine(k, { perPc })}
                 />
-                <TextInput
-                  label="RL One machine"
+                <MachineCodeField
                   hint="for the job route"
-                  value={mc.machineCode ?? ""}
-                  onChange={(v) =>
-                    setMachine(k, { machineCode: v.trim() === "" ? null : v.trim() })
-                  }
+                  value={mc.machineCode}
+                  onChange={(machineCode) => setMachine(k, { machineCode })}
                 />
               </FieldGrid>
             </div>
@@ -1378,17 +1379,15 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
               onChange={(rollWidths) => set({ rollWidths })}
             />
           </QField>
-          <TextInput
-            label="Assembly machine"
-            hint="RL One machine"
-            value={R.manualMachineCode ?? ""}
-            onChange={(v) => set({ manualMachineCode: v.trim() || null })}
+          <MachineCodeField
+            label="Assembly: RL One machine"
+            value={R.manualMachineCode}
+            onChange={(manualMachineCode) => set({ manualMachineCode })}
           />
-          <TextInput
-            label="Stripping machine"
-            hint="RL One machine"
-            value={R.stripMachineCode ?? ""}
-            onChange={(v) => set({ stripMachineCode: v.trim() || null })}
+          <MachineCodeField
+            label="Stripping: RL One machine"
+            value={R.stripMachineCode}
+            onChange={(stripMachineCode) => set({ stripMachineCode })}
           />
         </FieldGrid>
       </QuoteSection>

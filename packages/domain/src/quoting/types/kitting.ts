@@ -12,6 +12,7 @@ import {
   r2,
   roundUnitPrice,
 } from "../common.ts";
+import { outsideWorkPart } from "../price-extras.ts";
 import type {
   BaseInputs,
   CalcColumn,
@@ -47,6 +48,8 @@ export interface KittingLine {
   readonly people: number;
   /** CAD per hour, each person. */
   readonly rate: number;
+  /** The rate table's $/hr when the line was added: a `rate` that differs was typed. */
+  readonly setupRate?: number;
   readonly basis: KittingBasis;
   /** Kits per hour, the whole crew (basis perHr). */
   readonly speed: number;
@@ -116,6 +119,7 @@ export const newKittingLine = (
   task: "Assemble kits",
   people: 2,
   rate: rates.ratePerPerson,
+  setupRate: rates.ratePerPerson,
   basis: "perHr",
   speed: 60,
   minPer: 2,
@@ -309,6 +313,7 @@ const toSpec = (I: KittingInputs, column: CalcColumn, ctx: QuotingContext): Spec
       ...I.lines.map((l) => `· ${l.task || "Labour"}, ${num(l.people)} people`),
       ...I.costs.filter((c) => c.desc).map((c) => `· ${c.desc}`),
     ],
+    ...outsideWorkPart(I.costs),
   };
 };
 
@@ -326,6 +331,19 @@ const defaults = (ctx: QuotingContext): KittingInputs => {
   };
 };
 
+/** Every line's $/hr brought up to the rate table's, but for those typed (`copied-rates.ts`). */
+const atTodaysRates = (I: KittingInputs, ctx: QuotingContext): KittingInputs => {
+  const today = kittingRates(ctx).ratePerPerson;
+  return {
+    ...I,
+    lines: I.lines.map((l) => ({
+      ...l,
+      rate: l.setupRate !== undefined && l.rate !== l.setupRate ? l.rate : today,
+      setupRate: today,
+    })),
+  };
+};
+
 const normalize = (raw: unknown, ctx: QuotingContext): KittingInputs => {
   const d = defaults(ctx);
   if (!isRecord(raw)) return d;
@@ -339,6 +357,9 @@ const normalize = (raw: unknown, ctx: QuotingContext): KittingInputs => {
       task: str(o.task),
       people: num(o.people),
       rate: numOr(o.rate, R.ratePerPerson),
+      ...(typeof o.setupRate === "number" && Number.isFinite(o.setupRate)
+        ? { setupRate: o.setupRate }
+        : {}),
       basis: o.basis === "minPer" || o.basis === "hours" ? o.basis : "perHr",
       speed: num(o.speed),
       minPer: num(o.minPer),
@@ -380,6 +401,7 @@ export const kittingEngine: QuoteEngine<KittingInputs> = {
   unit: "kits",
   defaults,
   normalize,
+  atTodaysRates,
   calc,
   describe,
   toSpec,

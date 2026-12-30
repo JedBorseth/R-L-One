@@ -270,7 +270,7 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
     types: ["two-piece", "dw-fol-rsc", "manual"],
     allowance: false,
     print: false,
-    extras: false,
+    extras: true,
     padSheet: false,
     dieCut: false,
     machineKeys: null,
@@ -296,11 +296,31 @@ export const DIE_CUTTERS = ["rotary", "jumbo", "flatbed"] as const;
 export const isDw = (inp: Pick<BoxesInputs, "board">) =>
   String(inp.board.wall).toUpperCase() === "DW";
 
-/** The allowance row for the board's flute (else C, or BC on double wall). */
-export const fluteKey = (inp: Pick<BoxesInputs, "board">, R: BoxesRates): string => {
+/** The table's row for a flute, written either way round on double wall (CB is BC); else null. */
+const allowanceRow = (inp: Pick<BoxesInputs, "board">, R: BoxesRates): string | null => {
   const f = String(inp.board.flute ?? "").toUpperCase();
-  if (R.allow[f]) return f;
-  return isDw(inp) ? "BC" : "C";
+  const turned = [...f].reverse().join("");
+  return R.allow[f] ? f : R.allow[turned] ? turned : null;
+};
+
+/** The allowance row for the board's flute (else C, or BC on double wall: `fluteNotListed`). */
+export const fluteKey = (inp: Pick<BoxesInputs, "board">, R: BoxesRates): string =>
+  allowanceRow(inp, R) ?? (isDw(inp) ? "BC" : "C");
+
+/**
+ * What to say when the board's flute has no row in the allowance table, so another flute's
+ * figures are used; null when it has one, or the board has no flute to look up (hex).
+ */
+export const fluteNotListed = (
+  inp: Pick<BoxesInputs, "board">,
+  R: BoxesRates,
+  what: string,
+): string | null => {
+  const flute = String(inp.board.flute ?? "")
+    .trim()
+    .toUpperCase();
+  if (flute === "" || hexThickness(inp.board.grade) !== null || allowanceRow(inp, R)) return null;
+  return `${flute} flute isn't in the flute allowances: ${what} uses ${fluteKey(inp, R)}'s. Add it on Quoting rates, under Boxes, or check the size.`;
 };
 
 /** Hex has no flute: it is as thick as its grade says, with no allowance. */

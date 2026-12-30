@@ -157,6 +157,23 @@ describe("die cutting a laminated quote", () => {
     }
   });
 
+  it("cuts as many to a stroke as the die has out; the set-up and stripping stay", () => {
+    for (const type of ["lamination", "custom_lamination"] as const) {
+      const inputs = quoteEngine(type).defaults(ctx) as LaminationInputs;
+      const costOf = (numberOut?: number) =>
+        runQuote(
+          type,
+          {
+            ...inputs,
+            dieCut: { ...dieCut("flatbed", {}), ...(numberOut ? { numberOut } : {}) },
+          },
+          ctx,
+        ).result.columns[1]!.costPerPc;
+      // The $75/hr cutter at 400 strokes/hr, for 1,050 made: 2 out takes half the strokes.
+      expect(costOf() - costOf(2), type).toBeCloseTo((75 / 400) * 1.05 * 0.5, 8);
+    }
+  });
+
   it("puts the cutting after the laminator on the job, with the die it already has", () => {
     for (const type of ["lamination", "custom_lamination"] as const) {
       const engine = quoteEngine(type);

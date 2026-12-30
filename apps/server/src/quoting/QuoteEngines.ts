@@ -1,6 +1,7 @@
 import type { QuoteTypeId } from "@rl-one/domain";
 import {
   applyMinimumPerBreak,
+  atTodaysRates,
   type BaseInputs,
   type CalcColumn,
   type CalcResult,
@@ -44,6 +45,8 @@ export class QuoteEngines extends Context.Service<
     readonly ratesKeys: () => ReadonlySet<string>;
     /** Normalizes, prices and describes; never throws (as `runQuote`). */
     readonly run: (id: QuoteTypeId, raw: unknown, ctx: QuotingContext) => EngineRun;
+    /** Stored inputs with the rates they copied from Setup at today's (`copied-rates.ts`). */
+    readonly atTodaysRates: (id: QuoteTypeId, raw: unknown, ctx: QuotingContext) => unknown;
     /** The spec a won quote becomes, for one column; null when the engine fails. */
     readonly toSpec: (
       id: QuoteTypeId,
@@ -94,7 +97,13 @@ export class QuoteEngines extends Context.Service<
       }
     };
     const keys = new Set(Object.values(registry).map((e) => e.ratesKey));
-    return QuoteEngines.of({ engine, ratesKeys: () => keys, run, toSpec });
+    return QuoteEngines.of({
+      engine,
+      ratesKeys: () => keys,
+      run,
+      atTodaysRates: (id, raw, ctx) => atTodaysRates(engine(id), raw, ctx),
+      toSpec,
+    });
   };
 
   static readonly layerFrom = (registry: EngineRegistry) =>

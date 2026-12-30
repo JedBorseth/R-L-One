@@ -32,6 +32,7 @@ import {
   cutFromStock,
   type Dims,
   dimsOf,
+  fluteNotListed,
   isDw,
   missingBoxSize,
   padLayout,
@@ -413,6 +414,13 @@ export const calcBoxes = (
   } else if (!(g.sqftBlank > 0)) {
     warnings.push("Enter the length and width to work out the blank.");
   }
+  // Styles laid out by formula only stack by the board's thickness.
+  const flute = usesAllow(inp)
+    ? fluteNotListed(inp, R, "the blank")
+    : opts.pallet === false
+      ? null
+      : fluteNotListed(inp, R, "the stack height");
+  if (flute !== null) warnings.push(flute);
   const scoresOff = scoreOverrideMismatch(g.scores);
   if (scoresOff) warnings.push(scoresOff);
   const oline = g.orderLine;

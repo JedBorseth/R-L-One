@@ -18,6 +18,7 @@ import {
   sheetOrder,
   unitPriceText,
 } from "../common.ts";
+import { refreshFigures, setupFiguresPart } from "../copied-rates.ts";
 import { oneTimeCharge } from "../one-time.ts";
 import type {
   Alternative,
@@ -37,6 +38,7 @@ import type {
   SpecRouteDraft,
 } from "../types.ts";
 import { boxesRates } from "./boxes/rates.ts";
+import { boardFluteNotListed } from "./boxes.ts";
 import { type PartitionDieInput, partitionPieceDie, partitionSetDie } from "./partition/dies.ts";
 import {
   type PartitionPieceLayout,
@@ -808,6 +810,9 @@ const prepare = (I: PartitionInputs, ctx: QuotingContext): Ctx => {
   };
 };
 
+/** Why a chipboard partition has no price (`CalcColumn.unpriced`). */
+const CHIP_UNPRICED = "no chipboard price per MSF";
+
 const chipPrice = (I: PartitionInputs, R: PartitionRates, idx: number) => {
   const p = I.chipPrices.length ? I.chipPrices : R.chip.prices;
   const v = p[idx];
@@ -926,6 +931,7 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
         boardWarnings.push(...r.warnings);
       } else {
         perMSF = chipPrice(I, R, c.bracket ? c.bIdx : partitionChipBracketIdx(pricedSqft));
+        if (!(perMSF > 0)) unpriced ??= CHIP_UNPRICED;
       }
       if (i === 0) shown = perMSF;
       total += (u.sqft / 1000) * perMSF;
@@ -953,6 +959,7 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
         boardWarnings.push(...r.warnings);
       } else {
         perMSF = chipPrice(I, R, partitionChipBracketIdx(orderMsf * 1000));
+        if (!(perMSF > 0)) unpriced ??= CHIP_UNPRICED;
       }
       if (i === 0) shown = perMSF;
       // rl-erp: sheets × sq ft per sheet ÷ 1000 × $/MSF (same order, so the floats match).
@@ -983,6 +990,7 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
           );
     } else {
       msfPrice = chipPrice(I, R, c.bIdx);
+      if (!(msfPrice > 0)) unpriced ??= CHIP_UNPRICED;
     }
     material = (msfPrice * g.sqft) / 1000;
   }
@@ -1137,8 +1145,16 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
   const { R, g, lines, on } = C;
   const warnings: Array<string> = [];
   if (!(g.sqft > 0)) warnings.push("Enter the partition dimensions to price this.");
+  else if (!g.cell.pad && !(g.L > 0 && g.W > 0 && g.H > 0)) {
+    warnings.push("Enter the partition's length, width and height: it is priced without one.");
+  }
   const specs = columnSpecs(I, g);
   if (!specs.length) warnings.push("Add at least one price column.");
+  const flute =
+    I.material === "board" && !g.cell.pad
+      ? boardFluteNotListed(I.board, "the cell size", ctx)
+      : null;
+  if (flute !== null) warnings.push(flute);
   const typedSets = Math.max(0, Math.round(num(I.sheet.sets)));
   if (g.set !== null && !(g.set.sets > 0)) {
     const where =
@@ -1176,6 +1192,9 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
     }
   }
   const priced = specs.map((s) => priceColumn(C, s));
+  if (I.material !== "board" && priced.some((p) => p.column.unpriced !== undefined)) {
+    warnings.push("Enter the chipboard's $/MSF: a quantity is priced without it.");
+  }
   const boardWarn = new Set<string>();
   for (const p of priced) for (const w of p.boardWarnings) boardWarn.add(w);
   warnings.push(...boardWarn);
@@ -1524,6 +1543,31 @@ const normalizeBoard = (raw: unknown, d: BoardSpec): BoardSpec => {
   };
 };
 
+const chipKey = (i: number) => `chip${i}`;
+const chipFigures = (prices: ReadonlyArray<number>) =>
+  Object.fromEntries(prices.map((p, i) => [chipKey(i), num(p)]));
+
+/**
+ * The chipboard's $/MSF at today's Setup prices (`copied-rates.ts`). A quote with no record of
+ * them, on a stock of another name, keeps its own: the prices are that stock's.
+ */
+const partitionAtTodaysRates = (I: PartitionInputs, ctx: QuotingContext): PartitionInputs => {
+  const { chip } = partitionRates(ctx);
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  if (!I.setupFigures && !same(chipGradeOf(I, partitionRates(ctx)), chip.label)) return I;
+  const { values, setupFigures } = refreshFigures(
+    Object.fromEntries(
+      I.chipPrices.map((onQuote, i) => [chipKey(i), { onQuote, today: chip.prices[i] }]),
+    ),
+    I.setupFigures,
+  );
+  return {
+    ...I,
+    chipPrices: I.chipPrices.map((was, i) => values[chipKey(i)] ?? was),
+    setupFigures,
+  };
+};
+
 const partitionDefaults = (ctx: QuotingContext): PartitionInputs => {
   const R = partitionRates(ctx);
   return {
@@ -1544,6 +1588,7 @@ const partitionDefaults = (ctx: QuotingContext): PartitionInputs => {
     material: "chip",
     chipLabel: R.chip.label,
     chipPrices: [...R.chip.prices],
+    setupFigures: chipFigures(R.chip.prices),
     board: defaultBoardSpec("SW"),
     msfOverride: null,
     // Chipboard: sheeted off the roll, die cut and guillotined.
@@ -1710,6 +1755,7 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
     wastePct: Math.max(0, numIn(raw.wastePct, d.wastePct)),
     gpPct: numIn(raw.gpPct, d.gpPct),
     ...gpByColIfAny(raw),
+    ...setupFiguresPart(raw),
     discountPct: numIn(raw.discountPct, d.discountPct),
     costFromSheets: bool(raw.costFromSheets, d.costFromSheets),
     orderSheets,
@@ -2105,6 +2151,7 @@ export const partitionEngine: QuoteEngine<PartitionInputs> = {
   unit: "partitions",
   defaults: partitionDefaults,
   normalize: partitionNormalize,
+  atTodaysRates: partitionAtTodaysRates,
   calc: (inputs, ctx) => calcFull(inputs, ctx, false).result,
   describe: partitionDescribe,
   toSpec: partitionToSpec,

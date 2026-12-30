@@ -53,6 +53,9 @@ opens its items with the prices before and after.
 
 - Changing a stock sheet price or a machine's rates on Setup › Machines costs no item by itself:
   items cost from the price books and the quoting rates' machine rows.
+- Chipboard, roll, laminating and kitting labour rates the item's quote copied from Setup are
+  brought up to today's too. A figure somebody typed for the item stays, and so do its margin and
+  waste %.
 - An item whose board no price book prices any more is skipped, with the reason: its cost would
   leave the board out.
 

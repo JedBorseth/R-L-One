@@ -7,7 +7,8 @@ import {
   inchesText,
   unitPriceText,
 } from "@rl-one/domain/quoting";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -20,6 +21,7 @@ import {
   TextInput,
 } from "../../fields.tsx";
 import type { RatesEditorProps } from "../form-types.ts";
+import { MachineCodeField } from "../machine-code-field.tsx";
 
 /**
  * The boxes rate table on the Quoting rates screen (rl-erp's "B&P Hourly" and box & pad rules).
@@ -48,6 +50,52 @@ const MACHINE_FIELDS: ReadonlyArray<{ readonly key: MachineNumber; readonly labe
   { key: "pcsPerHr", label: "Pcs / hr" },
   { key: "smallSetupX", label: "Small set-up ×" },
 ];
+
+const NO_ALLOWANCE = { l: 0, w: 0, d: 0, cal: 0 };
+
+/** A flute the table doesn't have, started from C's figures (BC's when it is two letters). */
+function AddFlute({
+  listed,
+  onAdd,
+}: {
+  readonly listed: ReadonlyArray<string>;
+  readonly onAdd: (flute: string, like: string) => void;
+}) {
+  const [code, setCode] = useState("");
+  const flute = code.trim().toUpperCase();
+  // Double wall reads either way round: CB is BC's row.
+  const turned = [...flute].reverse().join("");
+  const taken = listed.find((f) => f === flute || f === turned);
+  const like = flute.length > 1 ? "BC" : "C";
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <TextInput
+        label="Another flute"
+        value={code}
+        placeholder="e.g. A"
+        onChange={setCode}
+        className="w-36"
+      />
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={!/^[A-Z]{1,3}$/.test(flute) || taken !== undefined}
+        onClick={() => {
+          onAdd(flute, like);
+          setCode("");
+        }}
+      >
+        Add flute
+      </Button>
+      <span className="text-muted-foreground pb-2 text-xs">
+        {taken !== undefined
+          ? `${taken} is in the table`
+          : `Starts with ${like}'s figures: change them to its own`}
+      </span>
+    </div>
+  );
+}
 
 function Placeholder({ on, children }: { readonly on: boolean; readonly children?: ReactNode }) {
   if (!on) return children ?? null;
@@ -125,7 +173,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                 ))}
                 <th className="px-1 py-1 text-right font-medium">DW pcs / hr</th>
                 <th className="px-1 py-1 font-medium">No benefits</th>
-                <th className="px-1 py-1 font-medium">RL One machine</th>
+                <th className="min-w-36 px-1 py-1 font-medium">RL One machine</th>
                 <th className="px-1 py-1 text-right font-medium">Total $/h</th>
                 <th className="px-1 py-1 text-right font-medium">$/pc</th>
                 <th className="py-1 pl-1 text-right font-medium">Set-up $</th>
@@ -174,13 +222,11 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                       />
                     </td>
                     <td className="w-28 px-1 py-1.5">
-                      <TextInput
-                        aria-label={`${m.label} RL One machine code`}
-                        value={m.machineCode ?? ""}
-                        placeholder="none"
-                        onChange={(v) =>
-                          setMachine(i, { machineCode: v.trim() ? v.trim().toUpperCase() : null })
-                        }
+                      <MachineCodeField
+                        label={undefined}
+                        aria-label={`${m.label} RL One machine`}
+                        value={m.machineCode}
+                        onChange={(machineCode) => setMachine(i, { machineCode })}
                       />
                     </td>
                     <td className="px-1 py-1.5 pt-3 text-right tabular-nums">
@@ -316,11 +362,10 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
             onChange={(dcMargin) => set({ dcMargin })}
           />
           {rule("stripPerPc", "Hand stripping $/pc", { prefix: "$", hint: "per difficulty level" })}
-          <TextInput
+          <MachineCodeField
             label="Stripping: RL One machine"
-            value={R.stripMachineCode ?? ""}
-            placeholder="none"
-            onChange={(v) => set({ stripMachineCode: v.trim() ? v.trim().toUpperCase() : null })}
+            value={R.stripMachineCode}
+            onChange={(stripMachineCode) => set({ stripMachineCode })}
           />
         </FieldGrid>
       </QuoteSection>
@@ -338,6 +383,9 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                 <th className="px-1 py-1 font-medium">Width</th>
                 <th className="px-1 py-1 font-medium">Depth</th>
                 <th className="px-1 py-1 font-medium">Caliper</th>
+                <th className="py-1 pl-1">
+                  <span className="sr-only">Remove</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -353,11 +401,38 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                       />
                     </td>
                   ))}
+                  <td className="py-1.5 pl-1">
+                    {/* The six it ships with come back when they are left out. */}
+                    {!(f in DEFAULTS.allow) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Remove ${f} flute`}
+                        onClick={() => {
+                          const { [f]: _, ...allow } = R.allow;
+                          set({ allow });
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <AddFlute
+          listed={Object.keys(R.allow)}
+          onAdd={(flute, like) =>
+            set({ allow: { ...R.allow, [flute]: { ...(R.allow[like] ?? NO_ALLOWANCE) } } })
+          }
+        />
+        <QuoteHint>
+          A quote on a flute that isn't here takes C's allowances, or BC's on double wall, and
+          warns.
+        </QuoteHint>
         <QuoteHint>
           The common sheet-plant chart; check it against a measured box off the AOpack and the
           Jumbo. E.g. C flute adds {inchesText(R.allow.C?.l ?? 0)} to length and width and{" "}

@@ -1,6 +1,7 @@
 import {
   LAMINATION_DIE_CUTTERS,
   type LaminationDieCut,
+  laminationNumberOut,
   newLaminationDieCut,
 } from "@rl-one/domain/quoting";
 import {
@@ -37,9 +38,10 @@ export function LaminationDieCutSection({
       hint="after it is laminated"
       help={
         <p>
-          The laminated piece goes through a die cutter, one to a stroke, at the machine's
-          double-wall speed from the Boxes rates. A new die is billed as its own line; with the
-          customer's existing die there is no die charge.
+          The laminated piece goes through a die cutter at the machine's double-wall speed from the
+          Boxes rates, as many to a stroke as the die has out. The sheet sizes stay each piece's
+          own: the number out only sets how many strokes the job takes. A new die is billed as its
+          own line; with the customer's existing die there is no die charge.
         </p>
       }
     >
@@ -70,6 +72,17 @@ export function LaminationDieCutSection({
                 />
               </QField>
             )}
+            <NumberInput
+              label="Number out on the die"
+              className="w-40"
+              min={1}
+              value={value.numberOut ?? 1}
+              onChange={(v) => {
+                const { numberOut: _, ...rest } = value;
+                const out = laminationNumberOut({ numberOut: v ?? 1 });
+                onChange(out > 1 ? { ...rest, numberOut: out } : rest);
+              }}
+            />
           </div>
           <FieldGrid cols={3}>
             <TextInput

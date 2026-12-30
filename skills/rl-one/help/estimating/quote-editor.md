@@ -142,11 +142,17 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
 - **Choose from stock…** (custom quotes, on a board line priced from **Price books**): the same
   list; **Use** fills in the sheet size. Check **Outs / sheet** after: it is worked out only for
   the first line, once the quote has a blank (**Suggest blank**).
-- **Print** (custom quotes): pick how many colours in **Printed** and name each. They print on the
-  customer's copy and go on the item, but add nothing to the price: cost the printing as an
-  operation, the ink as an extra and the plates as tooling. **Existing die**, under **Tooling &
+- **Print** (custom, partition and sheeter quotes): pick how many colours in **Printed** and name each. They print on the
+  customer's copy and go on the item, but add nothing to the price. On a custom quote, cost the
+  printing as an operation, the ink as an extra and the plates as tooling; on a partition or
+  sheeter quote, add the printing under **More** › **Extras** and the plates under **Tooling**.
+  **Existing die**, under **Tooling &
   freight**, is the number of a die RL already has; a die cut partition has it as **Existing die
   number**.
+- **Hand holes**: under **Making it** on slotted boxes, trays, wraps and specialty boxes (cut on
+  the Jumbo, so tick one of its machines), and under **Box** on Laminated (cut in both pieces) and
+  Custom quotes (cost cutting them as an operation). They go on the item. A die-cut job has them in
+  its die.
 - **Print colours** (when **Jumbo printing** is ticked, a die cut is **Printed on the** rotary or
   Jumbo, or a laminated box's outer is on Jumbo printing): a row per colour.
   - Type its name (`Black`, `PMS 186 red`). Your stock inks are suggested as you type; they are
@@ -230,8 +236,9 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     plate charge the quote bills. Below them (not on a custom quote, which has its own tooling
     list): charges billed once that the quote has no field for. Add **Cutting die**,
     **Printing plates** or **Tooling**, type its amount, or tick **To be confirmed**.
-  - **Pallets and freight** (laminated, sheeter, kitted and custom quotes): **Pieces per pallet**, which goes on
-    the item for pallet tickets and Pallets to order. It doesn't change the price.
+  - **Pallets and freight** (laminated, sheeter, kitted and custom quotes): **Pieces per pallet**. It says how many
+    pallets each quantity takes and what a price per pallet comes to, and goes on
+    the item for pallet tickets and Pallets to order. It doesn't change the price each.
   - **Customer's copy**: Quote date, Valid for, Price per, Show delivered price, Our
     ref, Join, Printed, Attention and notes
     ([Customer's copy](quote-customers-copy.md)).
@@ -267,20 +274,23 @@ On the right, always in view. One row per quantity:
   - A bigger pallet: pick **Custom pallet** and type its size (e.g. 48 × 48) and price.
   - It is charged on its own: never in the price each, the margin or the total. **Pallet charge**
     below names the pallet and says how many pallets each quantity takes and what they come to
-    (box types; other types show the price). The price goes to the item when the quote is
+    (on laminated, sheeter, kitted and custom quotes, once **Pieces per pallet** is typed under
+    More › **Pallets and freight**). The price goes to the item when the quote is
     converted. A quote made before the standard keeps the pallet charge it had. Needs
     `prices.view`.
 - **US$ buying rate** and **US$ selling divisor**: the quote's own exchange rates (see
   [Exchange rates](#exchange-rates)). Need `prices.view`.
 - **No board price** under a quantity: no price book prices the board there, so its cost leaves the
   board out. It can't be sent, marked won or converted until you type **Your $/MSF** (or pick a
-  board a book sells).
+  board a book sells). A chipboard partition with no chipboard price, and a sheeter quote with no
+  cost per ton or weight, are the same: type the price.
 
 Below them: warnings; **Items of this size exist** when any customer has an item with the same
 length, width and depth, this customer's first (open one, or **See same size items** for them all:
 it may only need ordering again); the blank, the sheet to order, the board's price (**Compare** opens every
 supplier's), the pallet, what is billed once (plates, dies) and the terms, with **Edit** where they
-can change; a quantity worth adding when one sits just under a cheaper board tier; and **Another
+can change; a quantity worth adding when one sits just under a cheaper board tier (on laminated
+and custom quotes it names the piece, layer or line that reaches it); and **Another
 way to make it** when it is cheaper (**Use** switches to it).
 
 ## Exchange rates
@@ -307,7 +317,8 @@ kept their rates follows the quoting settings until you type one.
 - **Sheets to order**: what the board order would be. Never on the customer's copy.
 - **Stock sheets** (box types, corrugated partitions): full stock sheets of matching board with free
   stock, each with its number up, trim and **% board used**; **Use** cuts the job from one.
-- **Board prices** (box types and corrugated partitions; needs `prices.view` and `costs.view`):
+- **Board prices** (every type that buys corrugated board: one panel for a box or a corrugated
+  partition, one for each piece, layer or board line of a laminated or custom quote; needs `prices.view` and `costs.view`):
   every supplier's price for this board by tier, which tier each quantity lands in, breaks worth
   ordering a few more sheets for, and an upgrades table by supplier. **Use** switches supplier;
   **Add** puts an upgrade on the board.

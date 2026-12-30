@@ -271,6 +271,40 @@ test("a sent quote shows the prices without Use, and staff without costs see no 
   }
 });
 
+test("a laminated quote has a panel for each piece, and Use changes that piece's supplier only", async ({
+  page,
+  request,
+}) => {
+  const quote = await newQuote(request, {
+    quoteType: "lamination",
+    title: `ZZ laminated board prices ${testCode()}`,
+  });
+  const only = await book(
+    request,
+    76,
+    "CAD",
+    [{ key: "t1", label: "Every order", minMsf: 0 }],
+    [180],
+  );
+  const inputs = await quoteInputs(request, quote.quoteNo);
+  const piece = (key: "outer" | "inner") => ({ ...(inputs[key] as object), board: board(76) });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: { ...inputs, outer: piece("outer"), inner: piece("inner") },
+  });
+
+  await openQuote(page, quote);
+  await openQuoteTab(page, "Board and costing");
+  const of = (name: string) => page.getByRole("region", { name, exact: true });
+  const [outer, inner] = [of("Board prices: Outer piece"), of("Board prices: Inner piece")];
+  await expect(outer.getByRole("region", { name: only.name, exact: true })).toContainText(
+    "$180.00",
+  );
+  await inner.getByRole("button", { name: `Use ${only.name}` }).click();
+  await expect(inner.getByRole("region", { name: only.name, exact: true })).toContainText("In use");
+  await expect(outer.getByRole("button", { name: `Use ${only.name}` })).toBeVisible();
+});
+
 test("lists every supplier's upgrade options, and Add puts one on the quote", async ({
   page,
   request,

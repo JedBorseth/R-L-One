@@ -197,6 +197,25 @@ describe("blank sizes from inside sizes and the flute allowances", () => {
   });
 });
 
+describe("a flute the allowance table doesn't have", () => {
+  const A_FLUTE = { ...C_SW, flute: "A" };
+  const warned = (board: BoardSpec, c = ctx) =>
+    slottedEngine
+      .calc(slottedEngine.normalize({ ...slottedEngine.defaults(c), board }, c), c)
+      .warnings.filter((w) => w.includes("isn't in the flute allowances"));
+  it("warns that another's is used, until it is added on Quoting rates", () => {
+    expect(warned(A_FLUTE)).toEqual([expect.stringMatching(/^A flute .* uses C's/)]);
+    expect(warned(C_SW)).toEqual([]);
+    const added = makeCtx({
+      rates: { ...RATES, allow: { A: { l: 0.25, w: 0.25, d: 0.5, cal: 0.19 } } },
+    });
+    expect(warned(A_FLUTE, added)).toEqual([]);
+  });
+  it("reads a double wall flute either way round", () => {
+    expect(warned({ ...C_SW, wall: "DW", flute: "CB" })).toEqual([]);
+  });
+});
+
 describe("corrugator scores and slotter panels (order only)", () => {
   it("RSC: flap – depth – flap rounded on the running total; glue tab | W | L | W | L", () => {
     const g = geometry(slotted());
