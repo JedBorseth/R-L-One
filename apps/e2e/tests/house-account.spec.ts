@@ -126,7 +126,7 @@ test("sells the house account's stock items to any customer, with their stock as
 
   // The item's order history says who ordered each line, and what each paid.
   await page.setViewportSize({ width: 1920, height: 900 });
-  await page.goto(`/specs/${specNo}`);
+  await page.goto(`/specs/${specNo}?tab=orders`);
   const history = page
     .locator("section", { has: page.getByRole("heading", { name: "Order history" }) })
     .last();

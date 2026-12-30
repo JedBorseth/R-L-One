@@ -424,6 +424,8 @@ const SpecVersionFields = {
   latestVersion: PositiveInt,
   customerCode: AccountCode,
   customerName: Schema.String,
+  /** What the customer is billed in. The item's own prices and costs are in CAD whatever it is. */
+  currencyCode: Code,
   archived: Schema.Boolean,
   status: SpecStatus,
   lostReasonCode: Schema.NullOr(Code),
@@ -481,6 +483,28 @@ export const SpecRevisions = Schema.Struct({
 });
 export type SpecRevisions = typeof SpecRevisions.Type;
 
+/**
+ * What a US dollar order of exactly each break's quantity is priced at today, worked out as
+ * order entry does (docs/sales.md, "Orders in US dollars").
+ */
+export const SpecUsdPrices = Schema.Struct({
+  /** The US$ selling divisor a new order takes: Canadian dollars per US dollar. */
+  rate: Schema.Number,
+  breaks: Schema.Array(
+    Schema.Struct({
+      /** The break's (`SpecQtyBreak`). */
+      seq: PositiveInt,
+      /** US dollars per piece, as `priceEach` is Canadian ones; null when nothing prices it. */
+      priceEach: Schema.NullOr(NonNegative),
+      /** The break's price / `rate`, or the customer's price list, which can come before it. */
+      from: Schema.Literals(["break", "priceList"]),
+      /** An approved increase has raised the price on file but is not in effect yet. */
+      beforeIncrease: Schema.Boolean,
+    }),
+  ),
+});
+export type SpecUsdPrices = typeof SpecUsdPrices.Type;
+
 /** One spec version with its breaks, route, charges and the list of all versions. */
 export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   ...SpecVersionFields,
@@ -502,6 +526,8 @@ export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
    */
   gradeBoardCombination: Schema.NullOr(BoardCombination),
   qtyBreaks: Schema.Array(SpecQtyBreak),
+  /** Null unless the customer is billed in US dollars, and for callers without `prices.view`. */
+  usdPrices: Schema.NullOr(SpecUsdPrices),
   route: Schema.Array(SpecRouteOp),
   charges: Schema.Array(SpecCharge),
   /** What each part holds now, to send back as `seen` when saving it. */

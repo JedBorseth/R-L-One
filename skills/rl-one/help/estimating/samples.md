@@ -57,8 +57,8 @@ all of it.
   nobody has started; a sample can be **Made** and still **Pending**, waiting for the customer.
 - A pending request from before **Make sample** existed shows as **To make** until it is answered,
   even if it was made without a job.
-- Each item's page has the same list for that item in its **Samples** panel, and each customer's
-  page for all of their items on its **Samples** tab, both with **New sample**.
+- Each item's page has the same list for that item on its **Samples** tab, and each customer's
+  page for all of their items on its own, both with **New sample**.
 - A reply is recorded once: approved or rejected, by whom, when, and notes.
 
 ## Coming from the old system

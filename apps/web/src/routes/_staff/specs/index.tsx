@@ -548,7 +548,7 @@ function SpecQuickLook({
           <Separator />
           <section>
             <SectionTitle>{showPrices ? "Price breaks" : "Quantity breaks"}</SectionTitle>
-            <QtyBreaks breaks={spec.qtyBreaks} priceUnitCode={spec.priceUnitCode} />
+            <QtyBreaks spec={spec} />
           </section>
           <section>
             <SectionTitle>Route</SectionTitle>

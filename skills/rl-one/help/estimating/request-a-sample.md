@@ -12,8 +12,8 @@ for, the job that makes it, when it was sent, and what the customer said.
 
 ## Where
 
-Sales → Samples → **New sample request**, or **New sample** in the item page's
-**Samples** panel or on the customer page's **Samples** tab. Needs `estimating.edit`.
+Sales → Samples → **New sample request**, or **New sample** on the
+**Samples** tab of the item's or the customer's page. Needs `estimating.edit`.
 
 ## Request a sample
 

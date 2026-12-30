@@ -43,8 +43,8 @@ import { SpecEditDialog } from "@/components/specs/spec-edit-dialog";
 import { SpecFlags } from "@/components/specs/spec-flags";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
-import { SpecJobs } from "@/components/specs/spec-jobs";
 import { SpecLamination } from "@/components/specs/spec-lamination";
+import { useSpecListTabs } from "@/components/specs/spec-lists";
 import { SpecOrdering } from "@/components/specs/spec-ordering";
 import {
   QtyBreaksDialog,
@@ -58,7 +58,6 @@ import {
   SpecReadinessPanel,
   specReadiness,
 } from "@/components/specs/spec-readiness";
-import { SpecSamples } from "@/components/specs/spec-samples";
 import { SpecOrderButton, SpecStatusActions } from "@/components/specs/spec-status-actions";
 import { SpecStock } from "@/components/specs/spec-stock";
 import { SpecTooling } from "@/components/specs/spec-tooling";
@@ -192,6 +191,10 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   const summary = AsyncResult.isSuccess(summaryResult)
     ? summaryResult.value.find((s) => s.specNo === spec.specNo)
     : undefined;
+  const lists = useSpecListTabs(
+    spec,
+    <OrderHistory specNo={spec.specNo} customerCode={spec.customerCode} />,
+  );
   const notes: ReadonlyArray<[string, string]> = (
     [
       ["Job notes", spec.jobNotes],
@@ -314,7 +317,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               </div>
             }
           >
-            <QtyBreaks breaks={spec.qtyBreaks} priceUnitCode={spec.priceUnitCode} />
+            <QtyBreaks spec={spec} />
             {spec.lastOrder && (
               <LastOrderNote lastOrder={spec.lastOrder} link className="mt-4 border-t pt-3" />
             )}
@@ -331,17 +334,6 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           {spec.altRef.startsWith("Quote ") && canCall("rollNeeds") && (
             <RollNeedsPanel source={{ specNo: spec.specNo }} />
           )}
-          {canCall("pageOrderLines") && (
-            <OrderHistory specNo={spec.specNo} customerCode={spec.customerCode} />
-          )}
-          <SpecJobs specNo={spec.specNo} />
-          {/* In the wide column: a table with buttons in it needs the room. */}
-          <SpecSamples
-            specNo={spec.specNo}
-            versionNo={spec.versionNo}
-            versions={spec.versions}
-            archived={spec.archived}
-          />
         </div>
         <div className="min-w-0 space-y-6">
           {editable && <SpecReadinessPanel checks={checks} />}
@@ -404,7 +396,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
       <RecordTabs
         kind="spec"
         recordKey={spec.specNo}
-        tabs={[{ value: "details", label: "Details", content: details }]}
+        tabs={[{ value: "details", label: "Details", content: details }, ...lists]}
         documents={
           <>
             <OriginalQuoteFiles
@@ -560,9 +552,6 @@ function LinePrice({ line }: { readonly line: SalesOrderLine }) {
   return <>{line.price === null ? "—" : unitPrice(line.price, line.priceUnitCode)}</>;
 }
 
-/** Order lines shown at a time: the rest of the page is under them. */
-const HISTORY_ROWS = 10;
-
 /** Needs `orders.view`; values and prices show with `prices.view`, costs with `costs.view`. */
 function OrderHistory({
   specNo,
@@ -587,7 +576,6 @@ function OrderHistory({
   const table = useDataTable({
     data: rows,
     columns: otherCustomers ? historyColumns : historyColumnsOneCustomer,
-    pageSize: HISTORY_ROWS,
     getRowId: (l) => String(l.id),
     initialState: {
       columnVisibility: {
@@ -637,14 +625,7 @@ function OrderHistory({
                 />
               }
             />
-            {(rows?.length ?? 0) > HISTORY_ROWS && (
-              <DataTableScrollRows
-                table={table}
-                noun="order lines"
-                step={HISTORY_ROWS}
-                auto={false}
-              />
-            )}
+            {(rows?.length ?? 0) > 0 && <DataTableScrollRows table={table} noun="order lines" />}
           </>
         ))
         .render()}

@@ -21,7 +21,7 @@ const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true, sort: (s) => s.sampleNo },
   { header: "Version", priority: 3, cell: (s) => `v${s.versionNo}`, sort: (s) => s.versionNo },
   sampleStatusColumn,
-  // The panel shares the page with others: what is left out here is on the samples list.
+  // First to go when the table doesn't fit: it is on the samples list too.
   ...sampleMakingColumns(1),
   { header: "Qty", cell: (s) => qty(s.quantity), numeric: true, sort: (s) => s.quantity },
   { header: "Due", priority: 1, cell: (s) => date(s.dueOn), sort: (s) => s.dueOn },

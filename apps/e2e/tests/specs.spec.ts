@@ -78,6 +78,7 @@ test("lists an item with its size in inches and opens the quick look", async ({
   await sheet.getByRole("link", { name: "Open full item" }).click();
   await expect(page).toHaveURL(new RegExp(`/specs/${specNo}$`));
   await expect(page.getByRole("heading", { level: 1 })).toContainText(String(specNo));
+  await page.getByRole("tab", { name: "Order history" }).click();
   await expect(page.getByText("Never ordered")).toBeVisible();
 });
 

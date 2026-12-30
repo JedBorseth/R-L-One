@@ -193,6 +193,9 @@ US$) on Setup > Quoting rates. Staff set it by hand; it never follows the Bank o
   minimum order value of a break are in Canadian dollars, and converted at the order's rate to
   the cent (`amountIn`); the line keeps an accepted minimum in US dollars. The first
   order of an item starts the customer's price list in the order's currency.
+- **The item page shows both prices.** For a US dollar customer each price break has its Canadian
+  price and the US$ one, which `OrderPricing.price` works out for that quantity
+  (`apps/server/src/specs/usdPrices.ts`), so it is what an order gets; the screen never converts.
 - **Invoices follow the order.** A despatch's invoice carries the order's prices, currency and
   rate, with no re-conversion; lines of a US$ order and a C$ order cannot go on one shipment. A
   credit note keeps the invoice's currency and rate. A manual invoice naming an order is in the

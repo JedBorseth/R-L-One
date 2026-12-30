@@ -20,6 +20,7 @@ opens on **Quote** and has tabs of its own, **Board and costing** and **Customer
 | Tab | What it holds | On |
 | --- | --- | --- |
 | **Details** | The record itself. Customers and suppliers open on their orders instead, with more tabs for contacts, addresses and prices; a customer's **Details** is the second. | all |
+| **Order history**, **Jobs**, **Samples** | The item's order lines, the jobs that made it, and its [samples](../estimating/samples.md), over every version | items |
 | **Documents** | [Files](files-on-records.md), and an item's linked documents | all but invoices |
 | **Comments** | The [conversation about the record](comments-and-notifications.md) | all |
 | **History** | [Who changed what, and when](record-history.md) | all |
@@ -40,7 +41,8 @@ opens on **Quote** and has tabs of its own, **Board and costing** and **Customer
 - Every tab is always in view: on a narrow screen the tabs wrap onto a second line. On a phone,
   and in compact view, they stay on one row: swipe or scroll it sideways. With the keyboard, use the left and right arrows.
 - You don't see a tab you may not open: without the right to see contact details, customers, orders,
-  BOLs, customer returns and trips have no Documents tab.
+  BOLs, customer returns and trips have no Documents tab; an item has no Order history tab without
+  `orders.view`, and no Jobs tab without `production.view`.
 - Printing a record prints the same document whichever tab is open.
 
 ## Coming from the old system

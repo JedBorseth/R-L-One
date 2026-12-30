@@ -35,8 +35,8 @@ of the item's own.
 | **New order** | Approved or live, needs `orders.edit` | Opens a new sales order for this item. |
 | **Copy**, **Move**, **Archive** / **Restore** | | [Copy, move, archive or delete](copy-move-archive-items.md). |
 
-Under the header are the item's tabs, **Details**, **Documents**, **Comments**, **History** and
-**Notes**. A tab with something in it is tinted and shows how many; see
+Under the header are the item's tabs: **Details**, **Order history**, **Jobs**, **Samples**,
+**Documents**, **Comments**, **History** and **Notes**. A tab with something in it is tinted and shows how many; see
 [A record's tabs](../general/record-tabs.md).
 
 ## Details
@@ -49,6 +49,8 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   orders take it; orders already entered keep theirs. New versions and copies keep it.
 - **Price breaks** (Quantity breaks without `prices.view`): quantity, cost / 1,000 and markup
   (cost with `costs.view`; Sales / CSR see the markup without it), price, minimum order. A pin marks a fixed price a recost keeps.
+  For a customer billed in US dollars the price shows twice, in CAD and in USD
+  ([below](#price-breaks-for-a-us-dollar-customer)).
   **Edit** and **Minimums**, at any status ([Set prices](set-item-prices.md)). Under it, the last order and any
   price increases since.
 - **Price history** (only when the item has one): the prices the item was given at on each
@@ -69,20 +71,6 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   line opens the switch dialog; **Switch all that can** switches every line whose job hasn't
   started, each keeping its price. A lock says why a line stays. See
   [Change an order line's item or version](../sales/change-a-line-item.md).
-- **Order history**: every order line for the item, however many, newest order first (needs
-  `orders.view`). It shows ten at a time; **Load more** shows the next ten. Each line has its
-  order, the date it was ordered, the version, the quantity, how much has shipped, and its
-  status; click a line to open the order. With `prices.view`, **Value** is the line's value
-  and **Price** what it sold at ("$1.50 ea", "$1,500.00 / 1,000"); with `costs.view`, **Cost** is
-  the line's cost and **Cost each** the cost of one. Use **Price** and **Cost each** to compare
-  what was charged per box from one order to the next. On a stock item, which any customer can
-  order, a **Customer** column says who ordered each line; click the code to open the customer.
-  The heading counts the lines and totals what was ordered and what it cost, leaving out
-  cancelled lines from the totals, and gives the date of the last order.
-- **Jobs**: the item's latest 20 jobs, sample jobs included, each with its order (or Sample or
-  Stock job), the version it was made to, quantity, due date and status (needs `production.view`).
-- **Samples**: sample requests and the customer's replies, with **New sample**
-  ([Request a sample](request-a-sample.md)); an archived item takes no new ones.
 - **Before approval**: the readiness checklist, while the item can still change.
 - **Potential value**: estimated value of the item's business a year (`prices.view` to see,
   `sales.edit` or `prices.edit` to set: Sales / CSR, Order desk, Quoting, Accounts, Manager,
@@ -111,8 +99,40 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
 - **Versions**: every version, with what it has in stock; click one to view it.
 - **Additional charges**: plates, dies, set-up, charged **Per order** or **Each**, with **Edit**.
 
+### Price breaks for a US dollar customer
+
+When the customer's **Currency** is USD, each price break has two prices, and every heading names
+its currency:
+
+- **Price each (CAD)** (or **Price / 1,000 (CAD)**): the item's own price. Items are priced in
+  Canadian dollars whoever they are for. **Cost / 1,000 (CAD)** and **Min. order (CAD)** are
+  Canadian too.
+- **Price each (USD)**: what an order for exactly that quantity is priced at today. It is the CAD
+  price ÷ the **US$ selling divisor**, to 3 decimals; the line under the table gives the divisor.
+- **Price list** under a USD price means it comes from the customer's own US dollar price list,
+  which orders use before the break, so it is not the CAD price converted.
+- **Before increase** means a price increase is on file but not in effect yet: the CAD price is
+  the new one, the USD price is what an order pays today.
+
+**Edit** and **Minimums** take Canadian dollars and say so. A Canadian customer's item shows one
+price, as before. More in [Orders in US dollars](../sales/orders-in-us-dollars.md).
+
 ## The other tabs
 
+- **Order history**: every order line for the item, however many, newest order first (needs
+  `orders.view`); more load as you scroll. Each line has its
+  order, the date it was ordered, the version, the quantity, how much has shipped, and its
+  status; click a line to open the order. With `prices.view`, **Value** is the line's value
+  and **Price** what it sold at ("$1.50 ea", "$1,500.00 / 1,000"); with `costs.view`, **Cost** is
+  the line's cost and **Cost each** the cost of one. Use **Price** and **Cost each** to compare
+  what was charged per box from one order to the next. On a stock item, which any customer can
+  order, a **Customer** column says who ordered each line; click the code to open the customer.
+  The heading counts the lines and totals what was ordered and what it cost, leaving out
+  cancelled lines from the totals, and gives the date of the last order.
+- **Jobs**: the item's latest 100 jobs, sample jobs included, each with its order (or Sample or
+  Stock job), the version it was made to, quantity, due date and status (needs `production.view`).
+- **Samples**: sample requests and the customer's replies, with **New sample**
+  ([Request a sample](request-a-sample.md)); an archived item takes no new ones.
 - **Documents**: links to artwork, drawings and instructions kept elsewhere (a web address or a
   `\\server\share` path), each with notes and **Remind on job sheet** / **Remind on
   acknowledgement** (**Add document**); and under them the item's uploaded

@@ -31,6 +31,9 @@ rate, which is only for buying US$ board.
   It is rounded as a quote's US$ price is (3 decimals) and then fixed on the
   line. While entering, the line says "In USD: Canadian prices converted at C$… = US$1", and
   the price box reads "(USD)".
+- **To see both prices before ordering**, open the item: its price breaks show **Price (CAD)** and
+  **Price (USD)** side by side, the USD one being what an order for that quantity gets today
+  ([Item page](../estimating/item-page.md#price-breaks-for-a-us-dollar-customer)).
 - **Typed prices, charges and freight** on a USD order are US dollars.
 - **What the item keeps in Canadian dollars** is turned into US dollars at the order's rate: its
   pallet price, the one-time charges of its quote that order entry fills in, and the minimum

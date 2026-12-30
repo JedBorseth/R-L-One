@@ -144,7 +144,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `pageSpecsBySize` | `searchSpecsBySize` a page at a time with no cap ([paging](#paged-lists)). |
 | `searchQuotesBySize` | Quotes not yet made into items within a tolerance of L x W x D, any customer, closest first; a requoted quote shows as its newest version. No prices. |
 | `pageQuotesBySize` | `searchQuotesBySize` a page at a time with no cap ([paging](#paged-lists)). |
-| `getSpec` | One version (`CPP1000.1` names the second) with quantity breaks, route, charges, and the list of versions. |
+| `getSpec` | One version (`CPP1000.1` names the second) with quantity breaks, route, charges, and the list of versions. Break prices are Canadian dollars; `currencyCode` is the customer's currency, and for a US dollar customer `usdPrices` has what an order for each break's quantity is priced at today, with the selling divisor (null without `prices.view`). |
 | `createSpec` | The customer's next item number, version 1, status pending; route copied from the style (rows whose conditions the design meets) unless given; glue flap from the flute and blank and scores from the quote engine when the style lays them out. |
 | `updateSpecVersion` | Patch design fields of a version. Design, prices, route and charges change only on the latest version while it is pending or unapproved and has no orders; an approved or ordered version is frozen. |
 | `raiseSpecVersion` | Copy the latest version to a new one with a reason (existing orders keep theirs). |
@@ -1045,7 +1045,7 @@ person sends each one; none goes by itself. Each send answers with the email's r
 
 | RPC | What |
 | --- | --- |
-| `countRecordTabs` | How many documents (files, and an item's linked documents) and comments one record has, for the tabs on its page. Each is null for staff who may not see it, and documents for a kind that keeps no files. |
+| `countRecordTabs` | How many documents (files, and an item's linked documents) and comments one record has, for the tabs on its page. Each is null for staff who may not see it, and documents for a kind that keeps no files. For an item, `item` has how many order lines, jobs and samples it has over its versions, each null for staff who may not see them. |
 
 ### Who else is editing: `PageEditingRpcs`
 

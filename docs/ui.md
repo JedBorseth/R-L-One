@@ -361,7 +361,8 @@ invoice, customer return, collection trip) is its header, any warnings
 and status banners, then `RecordTabs` (`components/app/record-tabs.tsx`): the record's own tabs, the
 first being its main content ("Details"), then Documents, Comments, History and, where the record
 has notes of its own, Notes. Keep it to a handful: a new panel goes on Details, not on a tab of its
-own. A quote's first tab is its own two-column layout, and Customer requirements sits after
+own, unless it is a list that keeps growing, as an item's Order history, Jobs and Samples do
+(`useSpecListTabs`). A quote's first tab is its own two-column layout, and Customer requirements sits after
 Documents (`afterDocuments`) ([quoting.md](quoting.md#web-the-quote-page)).
 
 - A tab with something in it is tinted (`bg-brand-soft`, `text-brand-ink`) and shows how many; an
@@ -370,7 +371,8 @@ Documents (`afterDocuments`) ([quoting.md](quoting.md#web-the-quote-page)).
 - **Watch** sits at the end of the row, whichever tab is open (`WatchButton`,
   [notifications.md](notifications.md#watching)). A page without `RecordTabs` gets it from
   `CommentThread`, above the comments.
-- The Documents and Comments counts come from one call, `countRecordTabs`. Only the open tab's
+- The Documents and Comments counts come from one call, `countRecordTabs`, which counts an item's
+  own lists too. Only the open tab's
   content is mounted, so each loads when it is opened. State a tab must not lose (a dialog a header
   button opens) belongs to the page, outside the tabs.
 - The open tab is `?tab=` in the address, left out for the first: the route needs

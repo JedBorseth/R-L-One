@@ -104,7 +104,7 @@ It also gets:
   ([Cost an item](cost-an-item.md)).
 - **How it is ordered**: the quote's **Minimum order**, **Lead time** and **How often they order**,
   shown when the item is put on an order.
-- **The quote's samples**: those asked for from the quote are on the item's **Samples**, and a job
+- **The quote's samples**: those asked for from the quote are on the item's **Samples** tab, and a job
   can be raised for them.
 - **The quote's files**: artwork, CAD and pictures under **Files**, for the job too. Other documents
   (the customer's PO, letters, emails) are under **Quote documents**, hidden from the shop floor
