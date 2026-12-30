@@ -242,6 +242,12 @@ export class JobSheetRepo extends Context.Service<
                  coalesce(v.mill_scores_16ths, '{}') AS "millScores16ths",
                  coalesce(v.cross_scores_16ths, '{}') AS "crossScores16ths",
                  coalesce(v.die_cut, false) AS "dieCut", coalesce(v.die_ref, '') AS "dieRef",
+                 CASE WHEN v.die_cut AND v.die_width_16ths > 0 AND v.die_length_16ths > 0 THEN
+                   json_build_object('width16ths', v.die_width_16ths,
+                                     'length16ths', v.die_length_16ths,
+                                     'numberOutDeckle', greatest(1, v.number_out_deckle),
+                                     'numberOutChop', greatest(1, v.number_out_chop))
+                 END AS die,
                  (SELECT nullif(t.location, '') FROM tooling t
                   WHERE t.kind = 'die' AND t.condition <> 'retired'
                     AND upper(t.number) = upper(btrim(v.die_ref))) AS "dieLocation",

@@ -832,6 +832,21 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   crossScores16ths: Schema.Array(Sixteenths),
   dieCut: Schema.Boolean,
   dieRef: Schema.String,
+  /**
+   * The die's finished size on the item (every piece it cuts, edge to edge, without the trim)
+   * and the number out it cuts, width × length; null when the item has no die size. The job may
+   * run another number out when its board was moved to a stock sheet.
+   */
+  die: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({
+        width16ths: Sixteenths,
+        length16ths: Sixteenths,
+        numberOutDeckle: PositiveInt,
+        numberOutChop: PositiveInt,
+      }),
+    ),
+  ),
   /** Where the die is kept, from the tool locations; null if not recorded. */
   dieLocation: Schema.NullOr(Schema.String),
   printed: Schema.Boolean,

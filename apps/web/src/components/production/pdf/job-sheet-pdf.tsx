@@ -17,6 +17,7 @@ import type { ReactNode } from "react";
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import { PdfDocument } from "@/components/pdf/kit/page";
 import type { PdfStyle as Style } from "@/components/pdf/kit/theme";
+import { dieSheetFacts } from "@/components/production/die-on-sheet";
 import {
   boardLiner,
   componentSource,
@@ -940,9 +941,11 @@ function ToolingBands({ s, sheet }: { readonly s: Scale; readonly sheet: JobShee
           <BandFact s={s} label="Kept at" missing={sheet.dieLocation === null}>
             {sheet.dieLocation ?? "Location not recorded"}
           </BandFact>
-          <BandFact s={s} label="Blank">
-            0.5″ perimeter all round
-          </BandFact>
+          {dieSheetFacts(sheet).map((fact) => (
+            <BandFact key={fact.label} s={s} label={fact.label} missing={fact.value === null}>
+              {fact.value ?? fact.missing ?? ""}
+            </BandFact>
+          ))}
         </Band>
       )}
       {sheet.printed && (

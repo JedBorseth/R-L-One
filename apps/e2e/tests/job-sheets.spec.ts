@@ -287,6 +287,38 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
   await pdfSaying(page, "DIE CUT · BOX DOCKET");
 });
 
+test("a die cut several out prints its finished and sheet size, not a perimeter in each piece", async ({
+  page,
+  request,
+}) => {
+  const dieRef = `D-${code6()}`;
+  const { woNo } = await newJob(request, {
+    dieCut: true,
+    dieRef,
+    blankWidth16ths: 192,
+    blankLength16ths: 320,
+    numberOutDeckle: 2,
+    numberOutChop: 2,
+    dieWidth16ths: 384,
+    dieLength16ths: 640,
+    trimDeckle16ths: 16,
+    trimChop16ths: 16,
+    sheetDeckle16ths: 400,
+    sheetChop16ths: 656,
+    supplierMaterialId: await millBoard(request),
+  });
+  await page.goto(`/production/${woNo}/print`);
+  const pdf = await downloadPdf(page);
+  expect(pdf.pages).toHaveLength(1);
+  const sheet = squashed(pdf.text);
+  expect(sheet).toContain(squashed("24″ × 40″"));
+  expect(sheet).toContain(squashed("25″ × 41″ (1″ trim)"));
+  expect(sheet).toContain(squashed("One of 4"));
+  expect(sheet).toContain(squashed("Finished 40″"));
+  expect(sheet).toContain(squashed("Sheet 41″"));
+  expect(sheet).not.toContain("perimeter");
+});
+
 test("a long job sheet still prints on one page", async ({ page, request }) => {
   const { woNo, machineCode } = await newJob(request, {
     dieCut: true,

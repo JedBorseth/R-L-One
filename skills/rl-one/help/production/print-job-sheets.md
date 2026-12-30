@@ -57,7 +57,12 @@ straight to the tablet's default printer.
 - The item's [item flags](../estimating/item-flags.md), by name with their colour dots (flags
   can share a colour, and the sheet may print in black and white).
 - A to-scale drawing of the finished product and its flat blank, with scores, in inches.
-- A **DIE CUT** band with the die number and where it is kept, and a **PRINTED** band with the
+- A **DIE CUT** band with the die number, where it is kept, the **Finished size** (the die, every
+  piece it cuts) and the **Sheet size** with its trim. The last drawing shows the die on its sheet:
+  the pieces, the trim shaded round them, and both sizes. The piece beside it says how many the die
+  cuts ("One of 4"). A one-out die cut with no finished size on the item shows a 0.5″ perimeter
+  all round its blank instead.
+- A **PRINTED** band with the
   plate, where it is kept and the inks, and "See the CAD for the print". A printed box has
   PRINTED across its flat blank.
 - The board: grade, sheet size (width × length), number up, sheets needed. When the board is
@@ -108,7 +113,7 @@ straight to the tablet's default printer.
   tablet) shows the warning "Job sheet not printed: book anyway?". It still books.
 - Cancelled jobs are left out of a batch.
 - The tablet can open a job by scanning the barcode on its sheet.
-- If a band says "Die ref not on the item" or "Location not recorded", fix it on the item or in
+- If a band says "Die ref not on the item", "Finished size: Not on the item" or "Location not recorded", fix it on the item or in
   [Dies and plates](dies-and-plates.md).
 - The sheet prints the version of the item the order line is for. A new version of the item
   does not change it: [change the line's item](../sales/change-a-line-item.md) to the new

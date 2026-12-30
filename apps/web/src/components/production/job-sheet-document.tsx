@@ -14,6 +14,7 @@ import type { BoardLiner } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
 import { ItemFlags } from "@/components/item-flags";
 import { Barcode, PrintSheet, SectionHeading } from "@/components/print/print-page";
+import { dieSheetFacts } from "@/components/production/die-on-sheet";
 import { DocketDrawings, InnerSleeveDrawings } from "@/components/production/docket-drawings";
 import {
   boardLiner,
@@ -51,7 +52,8 @@ import { sampleText } from "./job-sample";
  * A die-cut or printed job cannot be missed: the title says die cut, and a bold band under
  * the heading names the die or plate and where it is kept. A printed job is told to take the
  * print from the CAD and to check the scores against it, or the print will not line up. A
- * die-cut blank's 0.5″ perimeter all round is in its band and drawn on the blank. Every docket
+ * die cut with a finished size, or several out, has its finished and sheet size in its band and
+ * the die drawn on its sheet; one without has its 0.5″ perimeter all round instead. Every docket
  * says whether the board is kraft or white, beside the product and on the board.
  *
  * The page is filled top to bottom: the drawings grow into room to spare, and the write-in
@@ -625,7 +627,11 @@ function ToolingBands({ sheet }: { readonly sheet: JobSheet }) {
           <BandFact label="Kept at">
             {sheet.dieLocation ?? <Missing>Location not recorded</Missing>}
           </BandFact>
-          <BandFact label="Blank">0.5″ perimeter all round</BandFact>
+          {dieSheetFacts(sheet).map((fact) => (
+            <BandFact key={fact.label} label={fact.label}>
+              {fact.value ?? <Missing>{fact.missing}</Missing>}
+            </BandFact>
+          ))}
         </Band>
       )}
       {sheet.printed && (

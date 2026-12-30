@@ -71,6 +71,14 @@ const fixtures: ReadonlyArray<{
   { name: "docket-printed", expected: 1, make: () => dockets([docketInput(fx.printedBox)]) },
   { name: "docket-laminated", expected: 2, make: () => dockets([docketInput(fx.laminatedBox)]) },
   { name: "docket-die-cut", expected: 1, make: () => dockets([docketInput(fx.dieCutMailer)]) },
+  { name: "docket-die-cut-4", expected: 1, make: () => dockets([docketInput(fx.dieCutFourOut)]) },
+  { name: "docket-die-cut-1", expected: 1, make: () => dockets([docketInput(fx.dieCutOneOut)]) },
+  { name: "docket-die-cut-pad", expected: 1, make: () => dockets([docketInput(fx.dieCutPad)]) },
+  {
+    name: "docket-laminated-die-cut",
+    expected: 2,
+    make: () => dockets([docketInput(fx.laminatedDieCut)]),
+  },
   {
     name: "docket-see-cad",
     expected: 1,

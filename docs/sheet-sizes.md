@@ -47,7 +47,8 @@ blank (times the number out).
   received, held and issued as order sheets.
 - **Job sheet** (`JobSheetRepo`): the press sheet and press sheets, plus `board.orderSheet` (size,
   across, along, order sheets) when the order sheet is not the press sheet. MSF is the order
-  sheets'.
+  sheets'. A die cut with a die size, or several out, is drawn on its press sheet with both
+  sizes marked (`die-on-sheet.ts`; `JobSheet.die`).
 - **Planning and machine limits** keep using the press sheet (`SHEET_WIDTH` / `SHEET_LENGTH`).
 - An item cut from stock board runs on the stock sheet: its layout is ignored.
 
@@ -62,5 +63,4 @@ already sent keeps the sheet it was sent with. RPCs: `getSheetSizeSetup` (signed
 ## Left out
 
 - A cut-down step added to the job's route when the order sheet holds more than one press sheet.
-- The job sheet's drawing still shows a die cut's trim as a perimeter, not the die on its sheet.
 - Stock sheets are not yet checked against the press sheet with these rules.
