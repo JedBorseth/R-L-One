@@ -121,8 +121,14 @@ layer(TestLive)("Record tabs", (it) => {
         })}`;
       expect(yield* item(specNo.toLowerCase())).toEqual({ orderLines: 2, jobs: 2, samples: 1 });
       expect(yield* item(other.specNo)).toEqual({ orderLines: 0, jobs: 0, samples: 0 });
-      // An outside designer works on items without seeing orders or jobs.
-      expect(yield* item(specNo).pipe(asRoles(["designer"]))).toMatchObject({ orderLines: null });
+      // Staff who may not open the lists get no counts, and an outside designer nothing at all.
+      expect(yield* item(specNo).pipe(asRoles(["driver"]))).toEqual({
+        orderLines: null,
+        jobs: null,
+        samples: null,
+      });
+      const refused = yield* item(specNo).pipe(asRoles(["designer"]), Effect.flip);
+      expect(refused).toMatchObject({ _tag: "Forbidden" });
     }).pipe(rolledBack),
   );
 
