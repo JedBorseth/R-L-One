@@ -133,7 +133,7 @@ function Lines({
   );
 }
 
-/** "ZZ Buyer, Purchasing / Stores (role)"; "Managers (nobody set)". */
+/** "ZZ Buyer, Purchasing (role)"; "Managers (nobody set)". */
 const whoText = (r: FloorProblemRecipients) => {
   const names = [
     ...r.people.map((p) => p.name),

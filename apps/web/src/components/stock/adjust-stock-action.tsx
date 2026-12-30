@@ -5,7 +5,7 @@ import { CreateDialog } from "@/components/app/create-dialogs";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 
-/** "Purchasing / Stores, Manager or Admin": the roles that hold `permission`. */
+/** "Purchasing, Warehouse / Shipping, Manager or Admin": the roles that hold `permission`. */
 export const whoCan = (permission: Permission): string => {
   const labels = roleLabelsWith(permission);
   return labels.length <= 1
