@@ -108,8 +108,8 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await expect(compareRow.getByRole("button", { name: `Use ${name}` })).toBeVisible();
 
   // History keeps each replaced version; restoring the 100.00 one brings it back.
-  await page.getByRole("tab", { name: "History" }).click();
-  const versions = page.getByRole("tabpanel", { name: "History" }).locator("tbody tr");
+  await page.getByRole("tab", { name: "History", exact: true }).click();
+  const versions = page.getByRole("tabpanel", { name: "History", exact: true }).locator("tbody tr");
   await expect(versions).toHaveCount(2);
   await expect(versions.first()).toContainText("Pasted new prices: 1 price changed");
   await expect(versions.nth(1)).toContainText("ZZ first prices");

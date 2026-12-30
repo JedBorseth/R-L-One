@@ -59,7 +59,7 @@ test("renumbers an item after its customer's letters change", async ({ page, req
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
   await expect(header).toContainText(`${after}1000`);
   await expect(header).toContainText(`Was ${specNo}`);
-  await page.getByRole("tab", { name: "History" }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
   const history = page.getByRole("list", { name: "Item history" });
   await expect(history).toContainText(`Renumbered from ${specNo} to ${after}1000`);
   await expect(history).toContainText("ZZ letters changed");

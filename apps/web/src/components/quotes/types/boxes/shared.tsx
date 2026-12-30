@@ -458,7 +458,13 @@ export function MachinesSection({
       !exclude.includes(m.key) &&
       (st.machineKeys === null || st.machineKeys.includes(m.key) || inputs.machines[m.key]),
   );
-  const tick = (key: string, on: boolean) => set({ machines: { ...inputs.machines, [key]: on } });
+  const [showAll, setShowAll] = useState(false);
+  const lessUsed = (key: string) => st.lessUsedMachineKeys?.includes(key) ?? false;
+  const tick = (key: string, on: boolean) => {
+    // One just unticked stays where it was, to be ticked again.
+    if (!on && lessUsed(key)) setShowAll(true);
+    set({ machines: { ...inputs.machines, [key]: on } });
+  };
   const costs = offered.map((m) => {
     const c = boxMachineCost(m, ctx.settings);
     return {
@@ -469,6 +475,7 @@ export function MachinesSection({
           : null,
     };
   });
+  const shown = costs.filter(({ m }) => showAll || !lessUsed(m.key) || inputs.machines[m.key]);
   const difficulty = inputs.machines.gluing && (
     <div className="flex items-center gap-2">
       <span className="text-muted-foreground text-xs font-medium">Gluing difficulty</span>
@@ -494,12 +501,24 @@ export function MachinesSection({
           <li>Gluing difficulty multiplies the gluing cost.</li>
         </ul>
       }
+      side={
+        showAll || shown.length < costs.length ? (
+          <button
+            type="button"
+            aria-expanded={showAll}
+            className="text-muted-foreground hover:text-foreground text-left text-xs leading-4 underline underline-offset-2"
+            onClick={() => setShowAll(!showAll)}
+          >
+            {showAll ? "Fewer machines" : "More machines"}
+          </button>
+        ) : undefined
+      }
     >
       {costs.length === 0 ? (
         difficulty
       ) : (
         <InlineField label="Machines">
-          {costs.map(({ m, rate }) => (
+          {shown.map(({ m, rate }) => (
             <CheckChip
               key={m.key}
               checked={!!inputs.machines[m.key]}

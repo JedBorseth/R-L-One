@@ -160,6 +160,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
 
   it.effect("adds a repeat line priced from the customer's price bands", () =>
     Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
       const client = yield* RpcTest.makeClient(SalesOrderRpcs);
       const { customerCode, m1, specNo } = yield* setup();
       const first = yield* client.createOrderFromSpec({
@@ -199,8 +200,11 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       expect(later.line).toMatchObject({ partId, quantity: 600, dueOn: "2033-03-15", lineNo: 3 });
       expect(later.line.worksOrderNo).toBeGreaterThan(repeat.line.worksOrderNo!);
 
-      // A part without customer prices needs a typed price; another customer's part is refused.
+      // A part with no price at any quantity needs a typed one; another customer's part is refused.
       const unpriced = yield* fixtures.spec(customerCode);
+      yield* sql`
+        UPDATE spec_qty_breaks SET price_each = 0 WHERE spec_version_id = ${unpriced.specVersionId}
+      `;
       const unpricedPart = yield* fixtures.finishedPart(unpriced.specVersionId, customerCode);
       const noPrice = yield* client
         .addOrderLine({
@@ -656,10 +660,9 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       const sql = yield* SqlClient.SqlClient;
       const client = yield* RpcTest.makeClient(SalesOrderRpcs);
       const { customerCode, specNo, specVersionId } = yield* setup();
-      // The 1,000 break was left at $0 (a kit piece, or a price nobody filled in).
+      // Every break was left at $0 (a kit piece, or prices nobody filled in).
       yield* sql`
-        UPDATE spec_qty_breaks SET price_each = 0
-        WHERE spec_version_id = ${specVersionId} AND quantity = 1000
+        UPDATE spec_qty_breaks SET price_each = 0 WHERE spec_version_id = ${specVersionId}
       `;
       const refused = yield* client
         .createOrderFromSpec({ specNo, quantity: 1000, dueOn: day("2033-03-04") })

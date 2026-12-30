@@ -105,8 +105,8 @@ test("switches a job to the latest version from its notice and voids the printed
   await expect(voided).toContainText(`is void: item changed to ${latest}`);
   await expect(page.getByTestId("outdated-version-notice")).toHaveCount(0);
 
-  await page.getByRole("tab", { name: "History" }).click();
-  const history = page.getByRole("tabpanel", { name: "History" });
+  await page.getByRole("tab", { name: "History", exact: true }).click();
+  const history = page.getByRole("tabpanel", { name: "History", exact: true });
   await expect(history.getByTestId("history-entry").first()).toBeVisible();
   await expect(history).toContainText(`Switched from ${specNo} to ${latest}`);
 });

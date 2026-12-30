@@ -203,6 +203,8 @@ export interface BoxStyle {
   readonly dieCut: boolean;
   /** Machines the form offers; null = every machine in the rate table. */
   readonly machineKeys: ReadonlyArray<string> | null;
+  /** Those of them most jobs don't run on: the form keeps these behind "More machines". */
+  readonly lessUsedMachineKeys?: ReadonlyArray<string>;
   /** The quote type's title, for the job ticket. */
   readonly title: string;
   /** Singular and plural unit words: "box" / "boxes". */
@@ -222,6 +224,7 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
     padSheet: false,
     dieCut: false,
     machineKeys: ["slitter", "guillotine", "aopack", "jumbo", "jumboprint", "stapling", "gluing"],
+    lessUsedMachineKeys: ["slitter", "guillotine", "stapling"],
     one: "box",
   },
   pad: {
@@ -235,6 +238,7 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
     padSheet: true,
     dieCut: false,
     machineKeys: ["guillotine", "slitter", "aopack", "sheeter", "jumbo", "jumboprint"],
+    lessUsedMachineKeys: ["slitter", "jumbo"],
     one: "pad",
   },
   tray: {
@@ -248,6 +252,7 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
     padSheet: false,
     dieCut: false,
     machineKeys: ["slitter", "guillotine", "aopack", "jumbo", "jumboprint", "stapling", "gluing"],
+    lessUsedMachineKeys: ["slitter", "guillotine", "stapling", "gluing"],
     one: "tray",
   },
   wrap: {
@@ -261,6 +266,7 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
     padSheet: false,
     dieCut: false,
     machineKeys: ["slitter", "guillotine", "aopack", "jumbo", "jumboprint", "stapling", "gluing"],
+    lessUsedMachineKeys: ["slitter", "guillotine", "stapling", "gluing"],
     one: "wrap",
   },
   specialty: {

@@ -49,6 +49,8 @@ export const usdPricesOf = Effect.fn("usdPricesOf")(function* (
           asOf: null,
           priceUnitCode: spec.priceUnitCode,
           currency,
+          // A break with no price of its own shows none, not its neighbour's.
+          quotedOnly: true,
         })
         .pipe(
           Effect.map((priced) => ({

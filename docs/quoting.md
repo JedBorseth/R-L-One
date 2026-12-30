@@ -521,7 +521,9 @@ only its set-up is counted. No figure is ever made up for it. A won quote's step
 machine its work centre names.
 
 The box types list the machines each can run on (`BOX_STYLES[…].machineKeys`), trays and wraps the
-guillotine, slitter, stapler and gluer included. A ticked machine with no rate or speed is
+guillotine, slitter, stapler and gluer included. The ones most jobs don't run on
+(`lessUsedMachineKeys`) are behind **More machines** until ticked, so a box quote still fits a
+1440 × 900 screen. A ticked machine with no rate or speed is
 warned about the same way. The list only decides which chips the form offers and which of an item's
 route steps its costing ticks: a machine ticked on a saved quote is priced whether it is listed or not.
 

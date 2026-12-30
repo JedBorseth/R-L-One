@@ -81,7 +81,11 @@ test("a tray moves to Trays from its page, and says what it leaves behind", asyn
 
   // The tray's own form, with the same prices.
   await expect(page.getByRole("combobox", { name: "Work centre" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Guillotine" })).toBeVisible();
+  // Machines most trays don't run on are a press away.
+  const guillotine = page.getByRole("checkbox", { name: /^Guillotine/ });
+  await expect(guillotine).toHaveCount(0);
+  await page.getByRole("button", { name: "More machines" }).click();
+  await expect(guillotine).toBeVisible();
   await expect(priceOf(page, "500")).toHaveValue(/^\$?3\.217$/);
   await expect(priceOf(page, "1,000")).toHaveValue(/^\$?2\.850?$/);
   await openQuoteTab(page, "History");

@@ -80,8 +80,8 @@ test("keeps a photo of damaged goods, a comment and history on the receipt", asy
   await thread.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(thread.getByTestId("comment")).toHaveCount(1);
 
-  await page.getByRole("tab", { name: "History" }).click();
-  const history = page.getByRole("tabpanel", { name: "History" });
+  await page.getByRole("tab", { name: "History", exact: true }).click();
+  const history = page.getByRole("tabpanel", { name: "History", exact: true });
   await expect(history).toContainText("ZZ crushed corner");
   await expect(history).toContainText("Added file zz-damage.png");
   await expect(history).toContainText("Added comment");
