@@ -93,7 +93,11 @@ describe("a record's history and comments", () => {
       kind: "customer",
       key: code,
     });
-    expect(history.entries[0].fields).toContainEqual(
+    const [comment, change] = history.entries;
+    expect(comment.fields).toContainEqual(
+      expect.objectContaining({ field: "body", after: "ZZ likes a call first" }),
+    );
+    expect(change.fields).toContainEqual(
       expect.objectContaining({ field: "phone", after: "604-555-0199" }),
     );
     const comments = await toolJson(as("sales"), "listComments", { kind: "customer", key: code });
