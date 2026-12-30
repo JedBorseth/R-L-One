@@ -43,6 +43,18 @@ panel (its author, whoever last changed its prices and whoever submitted it can)
 again. If the approver asks for changes, the panel shows their comment: update the quote, save it,
 and click **Submit again**.
 
+### Submit a quote that needs no approval
+
+An approver's own quote, or one under **Auto-approve under**, can be submitted too: when Claude
+wrote it for you and you want to look it over first, or you want another approver's opinion.
+Open the draft and choose **⋯** → **Submit for approval**. It goes on **Needs my approval** and
+can't be printed for the customer, sent or converted until you or another approver approves it,
+or you withdraw it.
+
+Claude can do this as well: ask it to submit each quote it makes for approval. It makes quotes
+under your name, so an approver's need no approval unless they are submitted. Claude can't
+approve one; that is done on the screen.
+
 ## Decide (the approver)
 
 1. Click the notification, or open the dashboard's **Quotes to approve** card or Quotes →

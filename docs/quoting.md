@@ -491,6 +491,12 @@ settings warn beside each named approver who can't approve (`StaffDirectoryEntry
   takes such quotes back to `none` (event `withdrawn`, "It no longer needs approval") and tells
   their people (`releaseUnneeded`); so does an approver's edit that brings one under the
   auto-approve limit. A quote waiting for an approver who is replaced waits for the new one.
+- **A quote that needs no approval can be submitted all the same** (`quotes.approval_asked`): an
+  approver's own, or one under the auto-approve limit, from **⋯ → Submit for approval** or by
+  their Claude with `submitQuote`. It then waits, blocks and is answered like any other, and any
+  approver may approve it, its author included. It is held until it is approved or withdrawn, or
+  approval is turned off; sent back or rejected, it is still held. This is for quotes an AI
+  writes under an approver's own sign-in, which nobody has looked at yet.
 - **Who is told, and when** (bell and push): the approvers as it is submitted and each working
   morning while it waits, the author at each answer
   ([notifications.md](notifications.md#quote-approvals)). The submit dialog names who it goes to.

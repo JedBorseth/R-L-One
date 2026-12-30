@@ -849,7 +849,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `rateQuote` | Set or clear the win chance of a draft or sent quote (copied to its follow-up task). |
 | `summarizeQuotes` | For a quote filter: the weighted pipeline of open quotes, lost quotes by reason, and how many wait for the caller's approval or for a check of an AI conversion. |
 | `listMyQuoteFollowUps` | The signed-in user's open quote follow-ups (first and second) that have fallen due, most recently sent first. |
-| `submitQuote`, `withdrawQuote`, `decideQuote` | Approval: submit with a note; whoever wrote, priced or submitted it, or an approver, withdraws a submitted quote; approve, send back or reject. Each step tells the approvers or the author. |
+| `submitQuote`, `withdrawQuote`, `decideQuote` | Approval: submit with a note, which puts the quote on Needs my approval and holds it until it is approved (one with `needsApproval` false, as an approver's own, can be submitted too); whoever wrote, priced or submitted it, or an approver, withdraws a submitted quote; approve, send back or reject. Each step tells the approvers or the author. |
 | `markQuoteAiReviewed` | Mark a quote converted by AI as checked against its file; until then it is not submitted, approved, sent, won or converted. |
 | `previewQuoteConversion` | What converting a quote will carry to the spec (board or roll grade, style, packing, route steps without a machine) and what the convert dialog must ask for. |
 | `convertQuote` | A won quote becomes a spec with its board, style, packing, route and price breaks, raised by the customer's price increases since when asked, and optionally a sales order. |

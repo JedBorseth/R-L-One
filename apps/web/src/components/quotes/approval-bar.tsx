@@ -178,11 +178,13 @@ export function ApprovalBar({
   }
 
   const isOpen = quote.status === "draft" || quote.status === "sent";
+  // An approver decides rather than submits, except their own quote that a colleague sent back.
+  const sentBack = status === "changes" || status === "rejected";
   const canSubmit =
     access.canCall("submitQuote") &&
     !held &&
     isOpen &&
-    !quote.canApprove &&
+    (!quote.canApprove || (sentBack && viewerMayWithdraw === true)) &&
     status !== "submitted" &&
     status !== "approved";
   const canWithdraw =
@@ -214,7 +216,7 @@ export function ApprovalBar({
         {canSubmit && (
           <SubmitButton
             quote={quote}
-            again={status === "changes" || status === "rejected"}
+            again={sentBack}
             onChanged={onChanged}
             beforeSubmit={beforeSubmit}
           />
@@ -299,26 +301,52 @@ function SubmitButton({
         <SendIcon />
         {saving ? "Saving…" : again ? "Submit again" : "Submit for approval"}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Submit quote {quote.reference} for approval</DialogTitle>
-            <DialogDescription>
-              An approver checks the prices and margins, then approves it or sends it back with
-              comments. You're notified of the answer.
-            </DialogDescription>
-          </DialogHeader>
-          {open && (
-            <SubmitForm
-              quote={quote}
-              onClose={() => setOpen(false)}
-              onChanged={onChanged}
-              beforeSubmit={beforeSubmit}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <SubmitDialog
+        quote={quote}
+        open={open}
+        onOpenChange={setOpen}
+        onChanged={onChanged}
+        beforeSubmit={beforeSubmit}
+      />
     </>
+  );
+}
+
+/** Submits a quote for approval with a note; the caller has saved it. */
+export function SubmitDialog({
+  quote,
+  open,
+  onOpenChange,
+  onChanged,
+  beforeSubmit,
+}: {
+  readonly quote: Quote;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onChanged: (quote: Quote) => void;
+  readonly beforeSubmit?: (() => Promise<Quote | null>) | undefined;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Submit quote {quote.reference} for approval</DialogTitle>
+          <DialogDescription>
+            {quote.needsApproval
+              ? "An approver checks the prices and margins, then approves it or sends it back with comments. You're notified of the answer."
+              : "This quote needs no approval. Submitted, it waits on Needs my approval and can't go to the customer until you or another approver approves it, or you withdraw it."}
+          </DialogDescription>
+        </DialogHeader>
+        {open && (
+          <SubmitForm
+            quote={quote}
+            onClose={() => onOpenChange(false)}
+            onChanged={onChanged}
+            beforeSubmit={beforeSubmit}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

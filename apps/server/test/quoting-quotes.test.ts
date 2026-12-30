@@ -2027,9 +2027,6 @@ layer(TestLayer)("quote RPCs", (it) => {
           .createQuote({ quoteType: "custom", customerCode })
           .pipe(as(approver));
         expect(own).toMatchObject({ needsApproval: false, canApprove: false });
-        expect((yield* rpc.submitQuote({ quoteNo: own.quoteNo }).pipe(Effect.flip))._tag).toBe(
-          "InvalidState",
-        );
         yield* rpc.setQuoteStatus({ quoteNo: own.quoteNo, status: "sent" });
 
         const big = yield* rpc.createQuote({ quoteType: "custom", customerCode }).pipe(as(rep));
@@ -2051,6 +2048,16 @@ layer(TestLayer)("quote RPCs", (it) => {
           approval: { ...approvalBy([approver.email]).approval, required: "off" },
         })(rpc.getQuote({ quoteNo: big.quoteNo }));
         expect(off.needsApproval).toBe(false);
+        // Off, or with nobody named, there is no one to submit it to.
+        for (const approval of [
+          approvalBy([]).approval,
+          { ...approvalBy([approver.email]).approval, required: "off" as const },
+        ]) {
+          const refused = yield* withSettings({ approval })(
+            rpc.submitQuote({ quoteNo: big.quoteNo }).pipe(as(rep), Effect.flip),
+          );
+          expect(refused._tag).toBe("InvalidState");
+        }
         const sentWhenOff = yield* withSettings(approvalBy([]))(
           rpc.setQuoteStatus({ quoteNo: big.quoteNo, status: "sent" }).pipe(as(rep)),
         );
