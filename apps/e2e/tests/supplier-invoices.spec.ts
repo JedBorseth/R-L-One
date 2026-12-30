@@ -508,7 +508,10 @@ test("asks for the credit note when goods already billed go back", async ({ page
   await expect(credit.getByLabel("Credit value, 1")).toHaveValue("10.00", { timeout: 30_000 });
   await page.keyboard.press("Escape");
   await expect(credit).toBeHidden();
-  const returned = page.getByRole("row").filter({ hasText: "ZZ crushed" });
+  // The return's own row, not that of the follow-up asking for the credit.
+  const returned = page
+    .getByRole("row")
+    .filter({ hasText: "ZZ crushed", hasNotText: "Ask supplier for credit" });
   await expect(returned).toContainText(invoiceNo);
   await expect(returned).toContainText("credit due");
 
