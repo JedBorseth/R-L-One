@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type {
   IsoDate,
+  ItemProblem,
   LastOrder,
   LinePriceOption,
   OrderLinePreview,
@@ -8,7 +9,8 @@ import type {
   SalesOrderEntryType,
 } from "@rl-one/domain";
 import { palletEstimate } from "@rl-one/domain";
-import { itemNumber } from "@rl-one/domain/literals";
+import { itemNumber, LINE_INSTRUCTION_LABELS } from "@rl-one/domain/literals";
+import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ChevronDownIcon, Trash2Icon, Undo2Icon } from "lucide-react";
@@ -77,6 +79,67 @@ const priceUnit = (units: PriceUnits, code: string) => {
   const per = units.perValue(code);
   return per === 0 ? "for the lot" : per === 1 ? "each" : `per ${formatInteger(per)}`;
 };
+
+const PROBLEM_LABELS = { complaint: "Complaint", return: "Return", redo: "Redo job" } as const;
+
+/** A past problem's page, in a new tab so the order being typed stays. */
+function ProblemLink({ problem }: { readonly problem: ItemProblem }) {
+  const no = String(problem.no);
+  const label = `${PROBLEM_LABELS[problem.kind]} ${no}`;
+  const props = {
+    target: "_blank",
+    className: "font-medium underline underline-offset-2",
+    children: label,
+  } as const;
+  switch (problem.kind) {
+    case "complaint":
+      return <Link to="/complaints/$complaintNo" params={{ complaintNo: no }} {...props} />;
+    case "return":
+      return <Link to="/returns/$returnNo" params={{ returnNo: no }} {...props} />;
+    case "redo":
+      return <Link to="/production/$woNo" params={{ woNo: no }} {...props} />;
+  }
+}
+
+/** What went wrong with the item before, and what its last job was told, to put right this time. */
+function ItemHistoryNote({ history }: { readonly history: OrderLinePreview["itemHistory"] }) {
+  const { problems, problemCount, lastJobNote } = history;
+  return (
+    <>
+      {problems.length > 0 && (
+        <p
+          role="note"
+          aria-label="Past problems"
+          className="text-warning-ink flex flex-wrap gap-x-3 gap-y-0.5 text-xs"
+        >
+          <span className="font-medium">Past problems:</span>
+          {problems.map((p) => (
+            <span key={`${p.kind}-${p.no}`}>
+              <ProblemLink problem={p} /> {formatDate(p.on)}, {p.reason}
+            </span>
+          ))}
+          {problemCount > problems.length && (
+            <span>and {formatInteger(problemCount - problems.length)} more</span>
+          )}
+        </p>
+      )}
+      {lastJobNote && (
+        <p role="note" aria-label="Last job's notes" className="text-muted-foreground text-xs">
+          Notes on job{" "}
+          <Link
+            to="/production/$woNo"
+            params={{ woNo: String(lastJobNote.woNo) }}
+            target="_blank"
+            className="underline underline-offset-2"
+          >
+            {lastJobNote.woNo}
+          </Link>
+          : <span className="whitespace-pre-line">{lastJobNote.note}</span>
+        </p>
+      )}
+    </>
+  );
+}
 
 /** One order line being entered: what, how many, when, and the price with its source. */
 export function LineCard({
@@ -336,6 +399,7 @@ export function LineCard({
             {itemNumber(item.specNo, item.versionNo)}.
           </p>
         )}
+        {shown && <ItemHistoryNote history={shown.itemHistory} />}
         {showMore && shown && (
           <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             <PriceSourceNote
@@ -736,15 +800,30 @@ function LineOptions({
           />
         </Labelled>
       </div>
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id={`${id}-rush`}
-          checked={line.rush}
-          onCheckedChange={(checked) => onChange({ rush: checked === true })}
-        />
-        <Label htmlFor={`${id}-rush`} className="font-normal">
-          Rush
-        </Label>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        {(
+          [
+            "rush",
+            "exactQty",
+            "disposablePallets",
+            ...(makes ? ["vOnFlats" as const] : []),
+          ] as const
+        ).map((flag) => (
+          <div key={flag} className="flex items-center gap-2">
+            <Checkbox
+              id={`${id}-${flag}`}
+              checked={line[flag]}
+              onCheckedChange={(checked) => onChange({ [flag]: checked === true })}
+            />
+            <Label
+              htmlFor={`${id}-${flag}`}
+              className="font-normal"
+              title={flag === "exactQty" ? "Ship no more than ordered" : undefined}
+            >
+              {flag === "rush" ? "Rush" : LINE_INSTRUCTION_LABELS[flag]}
+            </Label>
+          </div>
+        ))}
       </div>
       {item.kit && makes && (
         <div className="flex items-center gap-2">

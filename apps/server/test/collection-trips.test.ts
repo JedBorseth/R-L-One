@@ -18,7 +18,7 @@ import { CollectionTripHandlers } from "../src/transport/collectionTripHandlers.
 import { DriverHandlers } from "../src/transport/driverHandlers.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
 import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, takeNumbers, testLayer, zz } from "./support.ts";
 
 /**
  * Collection trips (OrderlineBOX PCKm031) and the collection schedule's status and trip
@@ -563,6 +563,7 @@ layer(
   it.effect("leaves a truck out collecting that day out of Plan the day", () =>
     rolledBack(
       Effect.gen(function* () {
+        yield* takeNumbers;
         const rpc = yield* RpcTest.makeClient(CollectionTripRpcs);
         const delivery = yield* RpcTest.makeClient(TripRpcs);
         const setup = yield* RpcTest.makeClient(TransportSetupRpcs);

@@ -74,6 +74,7 @@ import { customerIncreasesSince } from "../sales/lastOrder.ts";
 import { toUnitPrice } from "../sales/OrderPricing.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
 import { actorId } from "../shared/Actor.ts";
+import { holdNumbers } from "../shared/Sequences.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { rollGradeNamed, supplierMaterialOf } from "../stock/rollGrades.ts";
 import { type EngineRun, QuoteEngines } from "./QuoteEngines.ts";
@@ -801,6 +802,13 @@ export class ConvertQuote extends Context.Service<
 
       const convert = Effect.fn("ConvertQuote.convert")(function* (input: ConvertQuoteInput) {
         const result = yield* Effect.gen(function* () {
+          if (input.order !== undefined) {
+            yield* holdNumbers(
+              sql,
+              ...(input.order.addToOrderNo === undefined ? (["sales_order"] as const) : []),
+              "job",
+            );
+          }
           const locked = yield* quotes.lock(input.quoteNo);
           const { row } = locked;
           const key = row.reference;

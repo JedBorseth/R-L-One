@@ -51,6 +51,7 @@ To cancel every line at once, see [Cancel an order](cancel-an-order.md).
 ## Good to know
 
 - Cancelling can't be undone. Enter the item again if the customer changes their mind.
+- Production is told to take the job's sheet off the floor.
 - A started job keeps what was booked and issued on it, so its costs stay; it shows
   **Complete** with the reason "Order line cancelled". Board held for it and not used is freed.
   Boxes written off are listed as the job's leftovers.

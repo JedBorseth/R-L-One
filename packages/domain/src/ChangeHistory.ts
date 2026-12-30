@@ -465,6 +465,8 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   pallet_price: "Price per pallet",
   credit_note_no: "Credit note",
   return_no: "Return",
+  customer_return_line_id: "Return line",
+  is_remittance: "Remittances",
   stop_order: "Order of stops",
   quote_id: "Quote",
   sent_method: "Sent by",

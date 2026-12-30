@@ -158,7 +158,12 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "BelowMinimumOrderValue means the line is too small for its price break: send " +
       "acceptBelowMinimum true only if the person accepts that. The quantity can't go below what " +
       "is shipped or scheduled in call-offs, and one equal to the shipped quantity closes " +
-      "the line. A line with call-offs is delivered on their dates: use setCallOffs to move them. " +
+      "the line: ask whether to close its job too (closeJob true), which cancels a job nothing was " +
+      "done on and completes a started one as it stands. Then madeStock (waste or stock) says where " +
+      "what it made and didn't ship goes (jobMadeQty in the preview), and BoardOnOrder means board " +
+      "is on order for it: send boardPo cancel (needs purchasing rights) or keep, as they choose. " +
+      "Changing the job voids its printed job sheet and tells Production: say it needs reprinting. " +
+      "A line with call-offs is delivered on their dates: use setCallOffs to move them. " +
       "A line planned on a delivery trip (the preview's plannedTrip) stays on it when dueOn " +
       "changes: tell the person, and send removeFromTrip true only if they want it off the trip, " +
       "which works while the trip's status is planned. " +
@@ -171,15 +176,18 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
     idempotent: true,
   }),
   writeTool("updateSalesOrder", {
-    title: "Change an order's PO, delivery or instructions",
+    title: "Change an order's PO, date, delivery or instructions",
     description:
-      "Changes an order's customer PO, delivery address, special instructions or who ordered it " +
+      "Changes an order's customer PO, order date, delivery address, special instructions or who ordered it " +
       "(contactId, one of that customer's contacts from listContacts; null for nobody); what you leave " +
       'out stays. customerPo also replaces the PO on every open line, even one with its own; "" ' +
       "clears it. When the order has pendingInvoiceNos (getSalesOrder), updatePendingInvoices true " +
       "puts the PO on those invoices too, where they have none or the old one: ask first. " +
       "deliveryAddressId is one of that customer's (listDeliveryAddresses), or null for " +
       "the account address; prices don't change with it. specialInstructions replaces the whole text. " +
+      "orderDate corrects the date it was placed, until any of it ships; the prices stay unless " +
+      "repriceLines true puts the open lines on the prices on file at that date (not those typed, " +
+      "rolled back or awaiting approval): ask first. " +
       "Not on a cancelled order. If the acknowledgement was sent it may need sending again." +
       CONFIRM,
     destructive: true,
@@ -227,7 +235,8 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "give the customerCode, quantity and deliveryAddressId, and otherQuantity when other lines of the " +
       "same order take the same item (one per ship-to, say): they share its price break. Returns the price proposed and " +
       "where it comes from, the other prices on file, the minimum order value and the customer's " +
-      "last order of it. Use it for every line before enterSalesOrder, and compare the price with " +
+      "last order of it, and itemHistory: past complaints, returns and redo jobs of the item and " +
+      "its last job's notes, which the person should hear about. Use it for every line before enterSalesOrder, and compare the price with " +
       "the one on the customer's PO.",
     destructive: false,
     idempotent: true,

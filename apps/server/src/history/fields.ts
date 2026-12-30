@@ -103,7 +103,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     contact: fields("address_lines postcode phone city region country latitude longitude"),
   },
   supplier_contacts: {
-    open: fields("id supplier_code is_main"),
+    open: fields("id supplier_code is_main is_remittance"),
     contact: fields(`
       surname forename salutation job_title phone mobile email notes fax contact_code
     `),
@@ -264,7 +264,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       job_sheet_printed_at completed_at created_by kit_wo_no completion_reason auto_completed
       board_required_on board_no_overage board_overage_pct spec_sample_id
       board_issue_completed_at job_sheet_void_note roll_waste_ft held_at held_by hold_reason rush
-      split_from_wo_no merged_into_wo_no
+      split_from_wo_no merged_into_wo_no customer_return_line_id
     `),
     cost: fields("unit_cost"),
   },

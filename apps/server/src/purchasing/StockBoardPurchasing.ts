@@ -36,6 +36,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
+import { holdNumbers } from "../shared/Sequences.ts";
 import { partFigures } from "../stock/figures.ts";
 import { boardSupplierRules } from "./BoardSupplierRules.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
@@ -427,6 +428,7 @@ export class StockBoardPurchasing extends Context.Service<
 
       const raise = Effect.fn("StockBoardPurchasing.raise")(
         function* (input: RaiseStockBoardInput) {
+          yield* holdNumbers(sql, "purchase");
           const partIds = input.lines.map((l) => l.partId);
           if (new Set(partIds).size !== partIds.length) {
             return yield* new ValidationFailed({ message: "A sheet size appears on two lines" });

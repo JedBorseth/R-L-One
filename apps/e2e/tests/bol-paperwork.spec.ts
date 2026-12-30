@@ -176,7 +176,7 @@ test("says who ordered, on the order and its acknowledgement", async ({ page }) 
     dueOn: businessDaysFromToday(5),
   });
   await page.goto(`/orders/${order.orderNo}`);
-  await page.getByRole("button", { name: "Edit delivery and instructions" }).click();
+  await page.getByRole("button", { name: "Edit order date, delivery and instructions" }).click();
   await page.getByRole("combobox", { name: "Ordered by" }).click();
   await page.getByRole("option", { name: /ZZ Bea Buyerson/ }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();

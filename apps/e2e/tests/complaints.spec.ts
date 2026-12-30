@@ -79,6 +79,29 @@ test("raises a complaint from a BOL, links the return and redo job, and closes i
     String(r.woNo),
   );
 
+  // Order entry says so when the item is ordered again, linked to the complaint.
+  const order = await rpc<{ lines: ReadonlyArray<{ specNo: string }> }>(request, "getSalesOrder", {
+    orderNo: r.orderNo,
+  });
+  const entry = await page.context().newPage();
+  await entry.goto(`/specs/${order.lines[0]!.specNo}`);
+  await entry.getByRole("link", { name: "New order" }).click({ timeout: 30_000 });
+  const entryLine = entry.getByRole("region", { name: "Line 1", exact: true });
+  await entryLine.getByLabel("Quantity", { exact: true }).fill("500");
+  const problems = entryLine.getByRole("note", { name: "Past problems" });
+  await expect(problems).toContainText("Print fault");
+  await expect(problems.getByRole("link", { name: `Complaint ${complaintNo}` })).toBeVisible();
+  await entry.close();
+
+  // The linked job is a redo, so it is in the redo cost report.
+  await page.goto(`/reports/redo-cost?customer=${r.code}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Redo cost" })).toBeVisible();
+  const redo = page.getByRole("row").filter({
+    has: page.getByRole("link", { name: String(r.woNo), exact: true }),
+  });
+  await expect(redo).toContainText(`Complaint ${complaintNo}`);
+  await expect(redo).toContainText("Print fault");
+
   // On the order that shipped it, and on the open list.
   await page.goto(`/orders/${r.orderNo}`);
   await expect(page.getByRole("link", { name: complaintNo, exact: true })).toBeVisible({

@@ -3,6 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { AccountCode, FollowFilters, IsoDate, ValidationFailed } from "./Common.ts";
+import { WorksOrderStatus } from "./Production.ts";
 
 /**
  * The production reports: what was booked on the shop floor over a date range, worked out
@@ -17,6 +18,7 @@ import { AccountCode, FollowFilters, IsoDate, ValidationFailed } from "./Common.
  *   overhead value of what was made, per machine and job.
  * - `jobProfit` (Gross Profit Analysis, PCKp035): what each job completed in the range sold
  *   for, what it was quoted to cost and what it cost.
+ * - `redoCosts`: the material issued to jobs that make goods again, by week. OrderlineBOX has none.
  * - `productionDowntime`, `productionWaste` and `productionOee`: the down hours booked, by
  *   reason and machine; the scrap booked, by waste reason and machine; and each machine's
  *   OEE (availability x performance x quality). OrderlineBOX has none of these; they follow
@@ -304,6 +306,46 @@ export const JobProfitLine = Schema.Struct({
 });
 export type JobProfitLine = typeof JobProfitLine.Type;
 
+/** Why a job is a redo: a return whose goods were scrapped, or a complaint that links it. */
+export const RedoSource = Schema.Literals(["return", "complaint"]);
+export type RedoSource = typeof RedoSource.Type;
+
+export const RedoCostsInput = Schema.Struct({
+  from: IsoDate,
+  /** On or after `from`, at most `PRODUCTION_REPORT_MAX_DAYS` days after it. */
+  to: IsoDate,
+  customerCode: Schema.optionalKey(AccountCode),
+});
+export type RedoCostsInput = typeof RedoCostsInput.Type;
+
+/**
+ * What a redo job's material cost in one week, in Canadian dollars. A job counts in the weeks
+ * its board and other material was issued in, less what came back; one raised in the range with
+ * none issued in it shows once, at 0, in the week it was raised.
+ */
+export const RedoCostLine = Schema.Struct({
+  /** The week's Monday. */
+  weekOf: IsoDate,
+  woNo: Schema.Int,
+  status: WorksOrderStatus,
+  raisedOn: IsoDate,
+  source: RedoSource,
+  /** The return or complaint. */
+  sourceNo: Schema.Int,
+  /** The return's or complaint's reason, in words. */
+  reason: Schema.String,
+  customerCode: AccountCode,
+  customerName: Schema.String,
+  /** The order and job it makes again; null when nothing says which. */
+  originalOrderNo: Schema.NullOr(Schema.Int),
+  originalWoNo: Schema.NullOr(Schema.Int),
+  partNo: Schema.String,
+  description: Schema.String,
+  quantity: Schema.Number,
+  material: Schema.Number,
+});
+export type RedoCostLine = typeof RedoCostLine.Type;
+
 export class ProductionReportRpcs extends RpcGroup.make(
   Rpc.make("productionReport", {
     payload: ProductionReportInput,
@@ -323,6 +365,12 @@ export class ProductionReportRpcs extends RpcGroup.make(
   Rpc.make("jobProfit", {
     payload: JobProfitInput,
     success: Schema.Array(JobProfitLine),
+    error: ValidationFailed,
+  }),
+  /** The material cost of jobs that make goods again, by week. */
+  Rpc.make("redoCosts", {
+    payload: RedoCostsInput,
+    success: Schema.Array(RedoCostLine),
     error: ValidationFailed,
   }),
   Rpc.make("productionDowntime", {

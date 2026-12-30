@@ -31,7 +31,7 @@ import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 
 import { orderInstructionsSql } from "../shared/orderInstructions.ts";
 
-import { Sequences } from "../shared/Sequences.ts";
+import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import {
   BLIND_NEEDS_ADDRESS,
   cents,
@@ -291,6 +291,7 @@ export class DraftDespatches extends Context.Service<
         function* (input: CreateDraftDespatchPayload) {
           const draftNo = yield* sql.withTransaction(
             Effect.gen(function* () {
+              yield* holdNumbers(sql, "draft_despatch");
               const [customer] = yield* sql`
                 SELECT code, credit_status AS "creditStatus" FROM customers
                 WHERE code = ${input.customerCode}
@@ -552,6 +553,7 @@ export class DraftDespatches extends Context.Service<
               : `draft:${input.draftNo}:${input.idempotencyKey}`;
           return yield* sql.withTransaction(
             Effect.gen(function* () {
+              yield* holdNumbers(sql, "bol", "invoice");
               const [state] = yield* sql`
                 SELECT dd.status, dd.despatch_no AS "despatchNo",
                        dn.idempotency_key AS "idempotencyKey"

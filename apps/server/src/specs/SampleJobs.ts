@@ -15,7 +15,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { JobFactory } from "../production/JobFactory.ts";
 import { SHEET_LENGTH, SHEET_WIDTH } from "../production/rows.ts";
 import { aiUnreviewedSql } from "../shared/AiConversions.ts";
-import { Sequences } from "../shared/Sequences.ts";
+import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { type SampleChange, SpecRepo } from "./SpecRepo.ts";
 
 /** What making a sample reads of its item version. */
@@ -96,6 +96,7 @@ export class SampleJobs extends Context.Service<
         yield* specs.getSample(id);
         return yield* transaction(
           Effect.gen(function* () {
+            yield* holdNumbers(sql, "job");
             // The item and its version first, as deleting or ordering the item locks them, then
             // the request: a second press waits here, then finds the first one's job.
             yield* sql`

@@ -220,6 +220,13 @@ line priced in the same unit, **Use $x** puts that price on the line (a typed pr
 list is not changed). It is a reference, not the proposed price, which still comes from the
 breaks and bands ("How a line is priced").
 
+Order entry also says what went wrong with the item before (`itemHistoryOf`, on
+`previewOrderLine`'s `itemHistory`), whatever the version, for the customer ordering: complaints
+about an order or BOL with it, goods sent back damaged, wrong or faulty, and jobs that made it
+again, newest first, five shown and all counted. A return linked to a complaint is told by the
+complaint. Beside it are the notes on the item's last job that had any, where a correction for the
+next run is written.
+
 Only orders the spec's customer placed count, of any version, cancelled lines excepted.
 Increases from before RL One are entered as **record-only** customer increases (docs/quoting.md,
 "Price increases"): they change no price, since the prices already include them, but count
@@ -240,11 +247,18 @@ editor.
 - **Delivery address.** The account's own or one of its delivery addresses. It decides which
   deliver-to prices apply. Changing the address of a saved order does not re-price its lines.
 - **Ordered by.** Which of the customer's contacts placed it (`sales_orders.contact_id`),
-  optional, on order entry and in "Edit delivery and instructions". A converted quote's order
+  optional, on order entry and in "Edit order date, delivery and instructions". A converted quote's order
   takes the quote's contact. It prints on the acknowledgement, and is the order's contact for the
   proof of delivery email ([transport.md](transport.md)). Needs `contacts.view`.
 - **Quotes.** The order's Details link the quotes behind it: the one that raised it, and the one
   each line's item version was last quoted on (the quotes its acknowledgement names).
+- **The customer's PO as a file.** "Attach the customer's PO" keeps files on the form until the
+  order is saved, then uploads them to its Files ([attachments.md](attachments.md)). The order
+  stands when an upload fails: the next page says which file, and takes it again.
+- **Instructions.** Each line can be marked **Exact quantity** (no over/under allowance),
+  **Disposable pallets** and **V on flats** (a job line). All three print at the top of the job
+  sheet, the first two on the acknowledgement, and disposable pallets on the BOL. The
+  acknowledgement doesn't offer over/under on an exact quantity line.
 - **Due dates.** A new line is due on the order date plus the sales lead time, and follows the
   order date until staff type a date (lines added to a saved order start from today).
 - **New item.** "New item" in the lines makes a pending spec for the customer without leaving
@@ -302,7 +316,7 @@ BOL goes to one place, so lines for different places are refused on one BOL.
 ### Repeating an order
 
 "Repeat order" on an order opens order entry (`/orders/new?repeat=…&lines=1,3`) with the ticked
-lines' items, quantities, order types, descriptions and ship-tos. Nothing is saved until the order
+lines' items, quantities, order types, descriptions, ship-tos and instructions. Nothing is saved until the order
 is entered, and it goes through `enterSalesOrder` like any other, so prices, minimums, versions and
 credit are checked as they are today. The old price, PO, instructions, charges and call-offs are not
 copied. A line whose item has no approved or live version is left out and named.
@@ -358,6 +372,36 @@ one that had a number keeps it. Changing the setting leaves customers as they ar
   shipping release, not accounting: QuickBooks holds the money.
 - **Orders waiting for payment** is counted under Waiting on you for those who can record it, and is
   a **Price check** filter in the order book.
+
+## Changes that reach a job
+
+Amending a line's quantity or due date, its instructions or its item voids the job sheet already
+printed for its job and tells Production
+([notifications.md](notifications.md#jobs-the-office-changes)). The amend dialog says when a
+reprint will be needed.
+
+**Cut to what has shipped.** A quantity brought down to what has shipped closes the line. The amend
+dialog then offers to close its job, ticked (`closeJob`), by the rules of cancelling a line
+(`closeLineJob`): cancelled when nothing was done on it, else completed as it stands, with the same
+questions about stock it made and board on order. Left unticked, the job stays open.
+
+### Goods made again
+
+A customer return whose goods were scrapped and are to ship again (**Ship them again**) needs
+making again. The return dialog offers the job with it, and the return's page after
+(`makeReturnReplacements`): one job for each scrapped line, for what the order line still has to
+ship at most, split from the line's own job so it ships on that line. It is linked to the return
+(`works_orders.customer_return_line_id`), which can't be cancelled while the job stands. A kit or a
+bought-in item gets none: its order line is open, and is bought or raised as before.
+
+## The order date
+
+The order date decides which prices on file an order is entered at; a price increase still applies by
+ship date ([Increases on open orders](#increases-on-open-orders)). It can be corrected on the order until
+any of it ships (`updateSalesOrder`'s `orderDate`), and is kept in History. The prices stay unless
+**Re-price the lines** is ticked: then open lines take the prices on file at the new date, each
+kept as an amendment. A price typed, rolled back or awaiting approval stays, and so does a lot
+price. An order already billed can't be re-priced.
 
 ## Changing an order as a whole
 

@@ -6,9 +6,10 @@ import * as Schema from "effect/Schema";
  * (render-acknowledgement.tsx). Never real data: the repository is public. Between them they
  * show every part the document can print: a PO or the request for one, quotes, a delivery
  * address or none, lines priced each, per 1,000 and as a lot, a line made without invoicing,
- * lines with a PO, reference or ship date of their own, a line called off in deliveries, one-time
+ * lines with a PO, reference or ship date of their own, a line for the exact quantity on
+ * disposable pallets, a line called off in deliveries, one-time
  * and recurring charges, pallets with and without an estimate, special instructions, enclosed
- * documents, US dollars, prices hidden, a cancelled order with no lines, orders long enough to
+ * documents, US dollars, prices hidden, a cancelled order, orders long enough to
  * run onto more pages, and words too long for their column.
  */
 
@@ -49,6 +50,8 @@ const line = (
     palletPrice?: number | null;
     palletQty?: number | null;
     orderType?: string;
+    exactQty?: boolean;
+    disposablePallets?: boolean;
     callOffs?: ReadonlyArray<{ seq: number; dueOn: string; quantity: number; reference: string }>;
   },
 ) => {
@@ -79,6 +82,8 @@ const line = (
     deliveryRef: fields.deliveryRef ?? "",
     shipTo: fields.shipTo ?? null,
     callOffs: fields.callOffs ?? [],
+    exactQty: fields.exactQty ?? false,
+    disposablePallets: fields.disposablePallets ?? false,
   };
 };
 
@@ -137,6 +142,8 @@ export const fullAck = decode({
       quoteDescription: "RSC 16 x 12 x 10 C 32ECT Kraft (quoted)",
       palletPrice: 12,
       palletQty: 750,
+      exactQty: true,
+      disposablePallets: true,
     }),
     line(2, {
       partNo: "ZZFRESH-014",
@@ -277,7 +284,7 @@ export const pricesHiddenAck = decode({
   total: null,
 });
 
-/** Cancelled, no lines left, no ship date. */
+/** Cancelled: its lines as they were, nothing to pay, no ship date. */
 export const cancelledAck = decode({
   ...common,
   status: "cancelled",
@@ -298,7 +305,26 @@ export const cancelledAck = decode({
   shipBy: null,
   paymentTerms: "Net 30 days",
   currencyCode: "CAD",
-  lines: [],
+  lines: [
+    line(1, {
+      partNo: "ZZGONE-1",
+      description: "RSC 10 × 10 × 10 32ECT C kraft",
+      quantity: 2000,
+      price: 0.95,
+      palletPrice: 12,
+      palletQty: 500,
+    }),
+  ],
+  charges: [
+    {
+      chargeType: null,
+      id: 906,
+      description: "ZZ cutting die",
+      value: 400,
+      recurring: false,
+      invoiced: false,
+    },
+  ],
   total: 0,
 });
 

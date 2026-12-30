@@ -11,7 +11,7 @@ import {
 } from "../notifications/NotificationRepo.ts";
 import { canOpen, type StaffRow, staffWhere } from "../notifications/recipients.ts";
 import { findRecords, RECORD_PAGES, type RecordRef } from "../shared/recordNames.ts";
-import { newJobNotices } from "./newJobs.ts";
+import { changedJobNotices, newJobNotices } from "./newJobs.ts";
 import { WatchRepo } from "./WatchRepo.ts";
 
 /**
@@ -128,7 +128,11 @@ interface Change {
 
 const decodeNoted = Schema.decodeUnknownEffect(
   Schema.Array(
-    Schema.Struct({ noted: Schema.NullOr(Schema.String), jobs: Schema.NullOr(Schema.String) }),
+    Schema.Struct({
+      noted: Schema.NullOr(Schema.String),
+      jobs: Schema.NullOr(Schema.String),
+      changedJobs: Schema.NullOr(Schema.String),
+    }),
   ),
 );
 /** The record, what changed, and for an order in the plant, the job or BOL it is about. */
@@ -212,7 +216,8 @@ export class ChangeNotices extends Context.Service<
   {
     /**
      * Tells the watchers, other than `user`, of what this transaction changed, and Production
-     * staff of the jobs it raised (`JobFactory.create` notes them). Never fails: a
+     * staff of the jobs it raised (`JobFactory.create` notes them) or the office changed
+     * (`noteJobChange`). Never fails: a
      * problem is logged, and the change is saved without telling anyone.
      */
     readonly send: (user: StaffUser) => Effect.Effect<void>;
@@ -339,9 +344,20 @@ export class ChangeNotices extends Context.Service<
       const send = Effect.fn("ChangeNotices.send")(function* (user: StaffUser) {
         const [row] = yield* sql`
           SELECT current_setting('rlone.record_changes', true) AS noted,
-                 current_setting('rlone.new_jobs', true) AS jobs
+                 current_setting('rlone.new_jobs', true) AS jobs,
+                 current_setting('rlone.changed_jobs', true) AS "changedJobs"
         `.pipe(Effect.flatMap(decodeNoted), Effect.orDie);
-        // Each in a savepoint, so a problem here leaves the save itself standing.
+        // Each in a savepoint, so a problem here leaves the save itself standing. Changed jobs
+        // go first: they say more than a watcher's "Cancelled", which `tell` then leaves out.
+        if (row?.changedJobs) {
+          yield* changedJobNotices(sql, user, row.changedJobs).pipe(
+            Effect.flatMap(notifications.notify),
+            sql.withTransaction,
+            Effect.catchCause((cause) =>
+              Effect.logError("Production not told of a changed job", cause),
+            ),
+          );
+        }
         if (row?.noted) {
           yield* tell(user, row.noted).pipe(
             sql.withTransaction,

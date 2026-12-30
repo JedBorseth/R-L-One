@@ -22,7 +22,7 @@ import { CollectionTripHandlers } from "../src/transport/collectionTripHandlers.
 import { DriverHandlers } from "../src/transport/driverHandlers.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
 import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, takeNumbers, testLayer, zz } from "./support.ts";
 
 /**
  * Collection stops on delivery trips (docs/transport.md, "Collection stops"): a pick-up from a
@@ -147,6 +147,7 @@ layer(
   it.effect("places a pick-up among the drops, with its time, load and schedule entry", () =>
     rolledBack(
       Effect.gen(function* () {
+        yield* takeNumbers;
         const rpc = yield* RpcTest.makeClient(TripRpcs);
         const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
         const suppliers = yield* RpcTest.makeClient(SupplierRpcs);
@@ -406,6 +407,7 @@ layer(
   it.effect("plan the day keeps a trip with a collection stop and its truck in the fleet", () =>
     rolledBack(
       Effect.gen(function* () {
+        yield* takeNumbers;
         const rpc = yield* RpcTest.makeClient(TripRpcs);
         const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
         const settings = yield* setup.getTransportSettings();

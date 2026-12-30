@@ -143,7 +143,8 @@ export class AcknowledgementRepo extends Context.Service<
                              'quantity', co.quantity::float8, 'reference', co.reference)
                              ORDER BY co.seq)
                            FROM sales_order_call_offs co
-                           WHERE co.sales_order_line_id = l.id), '[]'::json) AS "callOffs"
+                           WHERE co.sales_order_line_id = l.id), '[]'::json) AS "callOffs",
+                 l.exact_qty AS "exactQty", l.disposable_pallets AS "disposablePallets"
           FROM sales_order_lines l
           JOIN sales_orders so ON so.order_no = l.order_no
           JOIN parts p ON p.id = l.part_id
@@ -155,7 +156,8 @@ export class AcknowledgementRepo extends Context.Service<
             SELECT coalesce((SELECT (r.attributes ->> 'perValue')::numeric FROM reference_codes r
                              WHERE r.kind = 'unit' AND r.code = l.price_unit_code), 1) AS per
           ) un
-          WHERE l.order_no = ${orderNo} AND l.status <> 'cancelled'
+          -- A cancelled order's says what was cancelled.
+          WHERE l.order_no = ${orderNo} AND (l.status <> 'cancelled' OR so.status = 'cancelled')
           ORDER BY l.line_no
         `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
 
@@ -198,8 +200,9 @@ export class AcknowledgementRepo extends Context.Service<
         if (!header) return yield* new NotFound({ entity: "SalesOrder", key: String(orderNo) });
         const overUnderPct = quotingSettings(settingsRow?.value ?? {}).overUnderPct;
 
-        const shipBy = lines.map((l) => l.dueOn).sort()[0] ?? null;
-        const total = cents(
+        const cancelled = header.status === "cancelled";
+        const shipBy = cancelled ? null : (lines.map((l) => l.dueOn).sort()[0] ?? null);
+        const owed = cents(
           // Goods made without invoicing are never billed, so they are no part of the total.
           lines
             .filter((l) => l.orderType !== "works_only")
@@ -215,7 +218,7 @@ export class AcknowledgementRepo extends Context.Service<
           lines,
           documents,
           charges,
-          total,
+          total: cancelled ? 0 : owed,
           overUnderPct,
         });
       });

@@ -39,7 +39,7 @@ import { isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { IS_LOT_UNIT, KEPT_QTY, LINE_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { References } from "../shared/References.ts";
-import { Sequences } from "../shared/Sequences.ts";
+import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { specCostEach } from "../shared/specCost.ts";
 import {
@@ -766,6 +766,8 @@ export class InvoiceService extends Context.Service<
               incomeAccount,
             );
             const n = index + 1;
+            const slip =
+              line.deliveryRef === undefined ? {} : { deliveryRef: line.deliveryRef.trim() };
             if (line.salesOrderLineId !== undefined && line.salesOrderChargeId !== undefined) {
               return yield* new ValidationFailed({
                 message: `Line ${n} bills an order line or an order charge, not both`,
@@ -796,6 +798,7 @@ export class InvoiceService extends Context.Service<
               const taxCode = lineTaxCode ?? defaultTaxCode;
               lines.push({
                 description: description === "" ? charge.description : description,
+                ...slip,
                 partId: null,
                 salesOrderChargeId: charge.id,
                 salesOrderNo: charge.orderNo,
@@ -850,6 +853,7 @@ export class InvoiceService extends Context.Service<
               ahead.push({ index, line: orderLine, quantity: line.quantity });
               lines.push({
                 description: description === "" ? orderLine.description : description,
+                ...slip,
                 partId: orderLine.partId,
                 salesOrderLineId: orderLine.id,
                 salesOrderNo: orderLine.orderNo,
@@ -933,6 +937,7 @@ export class InvoiceService extends Context.Service<
             const taxCode = lineTaxCode ?? defaultTaxCode;
             lines.push({
               description,
+              ...slip,
               partId: line.partId ?? null,
               ...(incomeAccount !== undefined ? { incomeAccount } : {}),
               quantity: line.quantity,
@@ -949,6 +954,7 @@ export class InvoiceService extends Context.Service<
 
           const invoiceNo = yield* sql.withTransaction(
             Effect.gen(function* () {
+              yield* holdNumbers(sql, "manual_invoice");
               if (ahead.length > 0) {
                 // Lock the order lines (in id order, as a despatch does), then read what each
                 // has left in a fresh statement, so it sees a despatch committed meanwhile.
@@ -1071,6 +1077,7 @@ export class InvoiceService extends Context.Service<
           yield* references.check("returnLocationCode", "location", input.returnLocationCode);
           const creditNoteNo = yield* sql.withTransaction(
             Effect.gen(function* () {
+              yield* holdNumbers(sql, "credit_note");
               const invoice = yield* store.lock(input.invoiceNo);
               if (invoice.type === "credit_note") {
                 return yield* new InvalidState({

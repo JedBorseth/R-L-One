@@ -1,4 +1,5 @@
 import type { OrderAcknowledgement, SalesOrderCharge } from "@rl-one/domain";
+import { LINE_INSTRUCTION_LABELS } from "@rl-one/domain/literals";
 import { amount, date, linePrice as formatLinePrice, formatNumber, qty } from "@/lib/format";
 import { palletLines } from "@/lib/pallet-charge";
 
@@ -18,7 +19,7 @@ export const chargeNote = (c: SalesOrderCharge) =>
  * ships. With no quantity per pallet on the item only the price is known.
  */
 export const palletRows = (ack: OrderAcknowledgement) =>
-  palletLines(ack.lines).map(({ line, estimate }) => ({
+  palletLines(isCancelled(ack) ? [] : ack.lines).map(({ line, estimate }) => ({
     lineNo: line.lineNo,
     title: `Pallets for line ${line.lineNo}${estimate.total === null ? "" : " (estimate)"}`,
     note:
@@ -38,21 +39,55 @@ export const notInTotal = (recurring: boolean, pallets: boolean): string | null 
         ? "Pallets are not in the total."
         : null;
 
-/** A line's price and amount. One made without invoicing is not billed, nor in the total. */
-export const linePrice = (l: OrderAcknowledgement["lines"][number]) =>
+/** On a cancelled order's, which confirms what was cancelled. */
+export const CANCELLED_TEXT = "Cancelled: this order will not be made or shipped.";
+export const isCancelled = (ack: OrderAcknowledgement) => ack.status === "cancelled";
+
+/** The charges it prints: none once the order is cancelled. */
+export const chargeRows = (ack: OrderAcknowledgement) => (isCancelled(ack) ? [] : ack.charges);
+
+/**
+ * A line's price and amount. One made without invoicing is not billed, nor in the total, and
+ * neither is a cancelled one.
+ */
+export const linePrice = (ack: OrderAcknowledgement, l: OrderAcknowledgement["lines"][number]) =>
   l.orderType === "works_only"
     ? { price: "—", unit: "", amount: "Not billed" }
     : {
         price: formatLinePrice(l.price, l.priceUnitText === "each" ? 1 : 0),
         unit: l.priceUnitText,
-        amount: amount(l.lineValue),
+        amount: isCancelled(ack) ? "Cancelled" : amount(l.lineValue),
       };
 
-export const overUnderText = (ack: OrderAcknowledgement) =>
-  `Quantities may run ${formatNumber(ack.overUnderPct)}% over or under and are invoiced as shipped.`;
+/** "Line 2", "Lines 2 and 3", "Lines 1, 2 and 4". */
+const linesText = (nos: ReadonlyArray<number>) =>
+  nos.length === 1
+    ? `Line ${nos[0]}`
+    : `Lines ${nos.slice(0, -1).join(", ")} and ${nos[nos.length - 1]}`;
+
+/** What may ship against what was ordered: the tolerance, but not for an exact quantity. */
+export const overUnderText = (ack: OrderAcknowledgement) => {
+  const tolerance = `${formatNumber(ack.overUnderPct)}% over or under and are invoiced as shipped`;
+  const exact = ack.lines.filter((l) => l.exactQty);
+  if (exact.length === 0) return `Quantities may run ${tolerance}.`;
+  const noMore = "for the exact quantity: we ship no more than ordered";
+  return exact.length === ack.lines.length
+    ? `This order is ${noMore}.`
+    : `${linesText(exact.map((l) => l.lineNo))} ${exact.length === 1 ? "is" : "are"} ${noMore}. Other quantities may run ${tolerance}.`;
+};
+
+/** The closing sentences: the tolerance, and what to do when something is wrong. */
+export const closingText = (ack: OrderAcknowledgement) =>
+  isCancelled(ack)
+    ? `This confirms that order ${ack.orderNo} is cancelled. Please tell us within one business day if that is not right.`
+    : `${overUnderText(ack)} Please check the details above and tell us within one business day if anything needs to change. Thank you for your order.`;
 
 export const termsText = (ack: OrderAcknowledgement) =>
   [ack.paymentTerms.trim(), "F.O.B. our plant"].filter(Boolean).join(" · ");
+
+/** The order's ship date, its earliest line's. */
+export const shipDateText = (ack: OrderAcknowledgement) =>
+  isCancelled(ack) ? "Not shipping" : ack.shipBy ? date(ack.shipBy) : "To be confirmed";
 
 /** An enclosed spec document as printed: its reference and the lines it is for. */
 export const enclosedText = (d: OrderAcknowledgement["documents"][number]) =>
@@ -70,7 +105,8 @@ const shipToText = (a: NonNullable<OrderAcknowledgement["lines"][number]["shipTo
 
 /**
  * Sub-lines under a line's description: part, their ref, the quote, a PO, delivery reference,
- * ship-to or date of its own, and its delivery schedule when it is called off.
+ * ship-to or date of its own, an exact quantity, disposable pallets, and its delivery schedule
+ * when it is called off.
  */
 export const lineDetails = (
   ack: OrderAcknowledgement,
@@ -83,53 +119,91 @@ export const lineDetails = (
     line.customerPo && `Your PO ${line.customerPo}`,
     line.deliveryRef && `Your delivery ref ${line.deliveryRef}`,
     line.shipTo && shipToText(line.shipTo),
+    line.exactQty && `${LINE_INSTRUCTION_LABELS.exactQty}: no more than ordered`,
+    line.disposablePallets && LINE_INSTRUCTION_LABELS.disposablePallets,
     // A schedule gives the dates itself.
-    line.callOffs.length === 0 && line.dueOn !== ack.shipBy && `Ships ${date(line.dueOn)}`,
-    ...line.callOffs.map(callOffText),
+    !isCancelled(ack) &&
+      line.callOffs.length === 0 &&
+      line.dueOn !== ack.shipBy &&
+      `Ships ${date(line.dueOn)}`,
+    ...(isCancelled(ack) ? [] : line.callOffs.map(callOffText)),
   ].filter((s): s is string => typeof s === "string" && s !== "");
 
 const pad = (s: string, n: number, right = false) =>
   right ? s.slice(0, n).padStart(n) : s.slice(0, n).padEnd(n);
 
-/** The acknowledgement as plain text, to paste into an email. */
+/** `s` broken between words into lines of `n` characters or fewer; a longer word stands alone. */
+const wrap = (s: string, n: number): ReadonlyArray<string> => {
+  const lines: Array<string> = [];
+  for (const word of s.split(/\s+/).filter(Boolean)) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && `${last} ${word}`.length <= n)
+      lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  return lines.length === 0 ? [""] : lines;
+};
+
+/** A row of the text's table; what doesn't fit beside the figures goes on lines of its own. */
+const textRow = (title: string, quantity: string, price: string, value: string) => {
+  const [first = "", ...rest] = wrap(title, 38);
+  // A word too long for the column would be cut, so it gets a line to itself.
+  const lead = first.length > 38 ? [first] : [];
+  return [
+    ...lead,
+    pad(lead.length > 0 ? "" : first, 38) +
+      pad(quantity, 10, true) +
+      pad(price, 14, true) +
+      pad(value, 12, true),
+    ...rest,
+  ];
+};
+
+/** The acknowledgement as plain text, to paste into an email: all that the PDF says. */
 export function acknowledgementText(ack: OrderAcknowledgement): string {
   const shipTo = ack.deliveryAddress ?? ack.invoiceAddress;
   const place = [shipTo.city, shipTo.region].filter(Boolean).join(" ");
   const rule = "-".repeat(74);
   const pallets = palletRows(ack);
   const rows = [
-    ...ack.lines.flatMap((l) => [
-      pad(l.description || l.partNo, 38) +
-        pad(qty(l.quantity), 10, true) +
-        pad(`${linePrice(l).price} ${linePrice(l).unit}`.trim(), 14, true) +
-        pad(linePrice(l).amount, 12, true),
-      ...(l.deliveryRef ? [`  Your delivery ref ${l.deliveryRef}`] : []),
-      ...(l.shipTo ? [`  ${shipToText(l.shipTo)}`] : []),
-      ...l.callOffs.map((c) => `  ${callOffText(c)}`),
-    ]),
-    ...ack.charges.map(
-      (c) =>
-        pad(`${c.description} (${c.recurring ? "each shipment" : "one-time"})`, 38) +
-        pad("1", 10, true) +
-        pad(amount(c.value), 14, true) +
-        pad(amount(c.value), 12, true),
+    ...ack.lines.flatMap((l) => {
+      const p = linePrice(ack, l);
+      return [
+        ...textRow(
+          l.description || l.partNo,
+          qty(l.quantity),
+          `${p.price} ${p.unit}`.trim(),
+          p.amount,
+        ),
+        ...lineDetails(ack, l).map((detail) => `  ${detail}`),
+      ];
+    }),
+    ...chargeRows(ack).flatMap((c) =>
+      textRow(
+        `${c.description} (${c.recurring ? "each shipment" : "one-time"})`,
+        "1",
+        amount(c.value),
+        amount(c.value),
+      ),
     ),
-    ...pallets.map(
-      (p) =>
-        pad(p.title, 38) +
-        pad(p.pallets === null ? "" : qty(p.pallets), 10, true) +
-        pad(`${amount(p.price)} a pallet`, 14, true) +
-        pad(p.total === null ? "" : amount(p.total), 12, true),
+    ...pallets.flatMap((p) =>
+      textRow(
+        p.title,
+        p.pallets === null ? "" : qty(p.pallets),
+        `${amount(p.price)} a pallet`,
+        p.total === null ? "" : amount(p.total),
+      ),
     ),
   ];
   return [
     "RL Packaging",
     `ORDER ACKNOWLEDGEMENT ${ack.orderNo}`,
+    ...(isCancelled(ack) ? [CANCELLED_TEXT] : []),
     `Order date: ${date(ack.orderDate)}`,
     `Your PO: ${ack.customerPo || `(${NO_PO_TEXT.toLowerCase()})`}` +
       (ack.quoteNos.length > 0 ? `   Our quote: ${ack.quoteNos.join(", ")}` : ""),
     ...(ack.orderedBy ? [`Ordered by: ${ack.orderedBy}`] : []),
-    `Ship date: ${ack.shipBy ? date(ack.shipBy) : "to be confirmed"}   Terms: ${termsText(ack)}`,
+    `Ship date: ${shipDateText(ack).toLowerCase()}   Terms: ${termsText(ack)}`,
     "",
     "Ship to:",
     ...[shipTo.name, ...shipTo.lines, [place, shipTo.postcode].filter(Boolean).join("  ")]
@@ -143,14 +217,18 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
     rule,
     ...rows,
     rule,
-    pad(`TOTAL ${ack.currencyCode} (taxes extra)`, 62) + pad(amount(ack.total), 12, true),
+    pad(`TOTAL ${ack.currencyCode}${isCancelled(ack) ? "" : " (taxes extra)"}`, 62) +
+      pad(amount(ack.total), 12, true),
     ...(pallets.length > 0
       ? ["Pallets are not in the total: the final pallet count is billed on the invoice."]
       : []),
     ...(ack.documents.length > 0
       ? ["", `Enclosed: ${ack.documents.map(enclosedText).join("; ")}`]
       : []),
+    ...(ack.specialInstructions
+      ? ["", "Special instructions:", ...ack.specialInstructions.split("\n").map((x) => `  ${x}`)]
+      : []),
     "",
-    `${overUnderText(ack)} Please tell us within one business day if anything needs to change.`,
+    closingText(ack),
   ].join("\n");
 }

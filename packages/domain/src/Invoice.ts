@@ -394,6 +394,11 @@ export const ManualInvoiceLineInput = Schema.Struct({
   salesOrderChargeId: Schema.optionalKey(RowId),
   /** Defaults to the part's description when a part is given. */
   description: Schema.String,
+  /**
+   * The slip or release number the line's goods went on, printed on it and kept as its
+   * `deliveryRef`. Defaults to the order line's.
+   */
+  deliveryRef: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
   quantity: Positive,
   /**
    * Omit with a part to take the price `manualInvoiceLineDefaults` gives (the spec's

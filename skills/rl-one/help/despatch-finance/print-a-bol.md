@@ -18,7 +18,7 @@ A BOL's page → **Print BOL**. Needs `despatch.view`.
 1. Open the BOL (from BOLs, an invoice or an order).
 2. Click **Print BOL**. The print page makes the BOL as a PDF and shows it.
 3. Click **Print** and print it, as many copies as the truck needs, or **Download PDF** to save
-   or email the same file.
+   or email the same file. It is named by the customer's PO, the BOL number and the date.
 
 ## Several at once
 

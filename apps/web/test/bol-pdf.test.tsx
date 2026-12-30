@@ -1,7 +1,7 @@
 import type { DespatchDetail } from "@rl-one/domain";
 import { extractText, getDocumentProxy, getMeta } from "unpdf";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { bolsFileName } from "@/components/despatch/bol-copy";
+import { bolsFileName, bolsTitle } from "@/components/despatch/bol-copy";
 import { bolPdfFile, draftBolPdfFile } from "@/components/despatch/pdf/bol-pdf-file";
 import { customsGaps } from "@/lib/customs";
 import * as fx from "../scripts/pdf/bol-fixtures.ts";
@@ -61,7 +61,11 @@ describe("a blind BOL", () => {
   });
 
   it("is saved under a name that says nothing of R&L Packaging", () => {
-    expect(bolsFileName([fx.blindBol])).toBe(`Packing slip ${fx.blindBol.despatchNo}`);
+    const { despatchNo, customerPos, despatchDate } = fx.blindBol;
+    expect(bolsTitle([fx.blindBol])).toBe(`Packing slip ${despatchNo}`);
+    expect(bolsFileName([fx.blindBol])).toBe(
+      `${customerPos.join(", ")} - Packing slip ${despatchNo} - ${despatchDate}`,
+    );
     expect(bolsFileName([fx.blindBol])).not.toMatch(OURS);
   });
 

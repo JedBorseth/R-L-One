@@ -25,6 +25,7 @@ import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
+import { holdNumbers } from "../shared/Sequences.ts";
 
 const decodeSends = Schema.decodeUnknownEffect(Schema.Array(OutworkSend));
 const SendRow = Schema.Struct({
@@ -225,6 +226,7 @@ export class OutworkRepo extends Context.Service<
 
       const raiseStep = Effect.fn("OutworkRepo.raiseStep")(
         function* (input: RaiseOutworkOrderInput) {
+          yield* holdNumbers(sql, "purchase");
           // Locked first, then read: read in the locking statement, a PO raised for the step
           // while this waited would be missed and two requests could both raise one.
           yield* sql`
@@ -335,6 +337,7 @@ export class OutworkRepo extends Context.Service<
 
       const raiseLine = Effect.fn("OutworkRepo.raiseLine")(
         function* (input: RaiseLineOrderInput) {
+          yield* holdNumbers(sql, "purchase");
           const lineState = (message: string) =>
             new InvalidState({
               entity: "SalesOrderLine",

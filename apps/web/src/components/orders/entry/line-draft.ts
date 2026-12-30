@@ -40,6 +40,11 @@ export interface LineDraft {
   readonly useComponentStock: boolean;
   /** Wanted before others: shown on its job, the plan, the tablets and the delivery board. */
   readonly rush: boolean;
+  /** Ships no more than ordered. */
+  readonly exactQty: boolean;
+  readonly disposablePallets: boolean;
+  /** The print is V on flats; only for a line that makes a job. */
+  readonly vOnFlats: boolean;
   readonly callOffs: ReadonlyArray<CallOffRow>;
   /** When the job's board is wanted; empty: its first planned step, else its due date. */
   readonly boardRequiredOn: string;
@@ -69,6 +74,9 @@ export const newLine = (key: number, item: OrderItem, sendForBoardDecision = fal
   description: item.description,
   useComponentStock: true,
   rush: false,
+  exactQty: false,
+  disposablePallets: false,
+  vOnFlats: false,
   callOffs: [],
   boardRequiredOn: "",
   orderBoard: false,
@@ -219,6 +227,9 @@ export const lineInput = (line: LineDraft, preview: OrderLinePreview): NewOrderL
   ...(line.deliveryAddressId === undefined ? {} : { deliveryAddressId: line.deliveryAddressId }),
   description: line.description.trim() || line.item.description,
   ...(line.rush ? { rush: true } : {}),
+  ...(line.exactQty ? { exactQty: true } : {}),
+  ...(line.disposablePallets ? { disposablePallets: true } : {}),
+  ...(makesJob(line) && line.vOnFlats ? { vOnFlats: true } : {}),
   ...(line.item.kit ? { useComponentStock: line.useComponentStock } : {}),
   ...(line.callOffs.length > 0 ? { callOffs: line.callOffs.map(callOffInput) } : {}),
   ...(makesJob(line) && line.boardRequiredOn

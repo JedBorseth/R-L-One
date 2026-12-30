@@ -17,6 +17,7 @@ const tiles = [
   /^Quotes won, this week/,
   /^Efficiency, last 7 days/,
   /^Revenue per labour hour, month to date/,
+  /^Redo material, this week/,
 ];
 
 test("the dashboard shows the morning numbers, and fits a phone and a laptop", async ({ page }) => {

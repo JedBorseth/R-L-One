@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { ProductionCalendar } from "./Calendar.ts";
+import { voidSheetFor } from "./jobChanges.ts";
 import { liveSplits } from "./jobSplitSql.ts";
 import { DEFAULT_OUTSIDE_PROCESS } from "./operationFlags.ts";
 import { OUTWORK_PO_NOS } from "./outworkSql.ts";
@@ -79,6 +80,10 @@ export interface NewWorksOrder {
   readonly salesOrderLineId: number | null;
   /** The sample request the job makes. */
   readonly specSampleId?: number | undefined;
+  /** The order line's own job, when this one makes more for the line beside it (`JobSplits`). */
+  readonly splitFrom?: number | undefined;
+  /** The customer return's line whose scrapped goods the job makes again. */
+  readonly customerReturnLineId?: number | undefined;
   readonly partId: number;
   readonly quantity: number;
   readonly dueOn: IsoDate;
@@ -113,13 +118,15 @@ export class JobFactory extends Context.Service<
     readonly progressOfSample: (sampleId: number) => Effect.Effect<JobProgress | undefined>;
     /**
      * Moves a job with its sales order line: a new quantity (each operation's planned quantity
-     * scales with it) and a new due date. The caller checks `JobProgress` first.
+     * scales with it) and a new due date. A copy of its job sheet already printed is void once
+     * the quantity changes, and once the due date does on a job not started yet; answers whether
+     * the job's own was. The caller checks `JobProgress` first.
      */
     readonly follow: (input: {
       readonly woNo: number;
       readonly quantity?: number | undefined;
       readonly dueOn?: IsoDate | undefined;
-    }) => Effect.Effect<void>;
+    }) => Effect.Effect<boolean>;
     /**
      * Puts a job nothing has been done on onto another part, with its sales order line: its
      * job sheet prints the new item and is to be printed again, and notes copied from the old
@@ -196,6 +203,8 @@ export class JobFactory extends Context.Service<
               wo_no: input.woNo,
               sales_order_line_id: input.salesOrderLineId,
               spec_sample_id: input.specSampleId ?? null,
+              split_from_wo_no: input.splitFrom ?? null,
+              customer_return_line_id: input.customerReturnLineId ?? null,
               part_id: input.partId,
               quantity: input.quantity,
               due_on: input.dueOn,
@@ -287,6 +296,27 @@ export class JobFactory extends Context.Service<
         readonly quantity?: number | undefined;
         readonly dueOn?: IsoDate | undefined;
       }) {
+        const jobs = yield* sql<{
+          woNo: number;
+          status: string;
+          quantity: number;
+          dueOn: string;
+        }>`
+            SELECT w.wo_no AS "woNo", w.status, w.quantity::float8 AS quantity,
+                   w.due_on::text AS "dueOn"
+            FROM works_orders j
+            -- Jobs split from it move with it, unless they were given a due date of their own.
+            JOIN works_orders w
+              ON w.wo_no = j.wo_no
+                 OR (w.split_from_wo_no = j.wo_no AND w.due_on = j.due_on
+                     AND w.status IN ('open', 'in_progress'))
+            WHERE j.wo_no = ${input.woNo}
+            ORDER BY w.wo_no <> j.wo_no, w.wo_no
+          `;
+        const [own, ...splits] = jobs;
+        if (own === undefined) return false;
+        const sheetVoided = yield* voidSheetFor(sql, own, input);
+        for (const split of splits) yield* voidSheetFor(sql, split, { dueOn: input.dueOn });
         if (input.quantity !== undefined) {
           // Operations keep their share of the job: a manually changed planned quantity scales.
           yield* sql`
@@ -300,16 +330,15 @@ export class JobFactory extends Context.Service<
           yield* sql`UPDATE works_orders SET quantity = ${input.quantity} WHERE wo_no = ${input.woNo}`;
         }
         if (input.dueOn !== undefined) {
-          // Jobs split from it move with it, unless they were given a due date of their own.
           yield* sql`
-              UPDATE works_orders w SET due_on = ${input.dueOn}
-              FROM works_orders j
-              WHERE j.wo_no = ${input.woNo}
-                AND (w.wo_no = j.wo_no
-                     OR (w.split_from_wo_no = j.wo_no AND w.due_on = j.due_on
-                         AND w.status IN ('open', 'in_progress')))
+              UPDATE works_orders SET due_on = ${input.dueOn}
+              WHERE ${sql.in(
+                "wo_no",
+                jobs.map((job) => job.woNo),
+              )}
             `;
         }
+        return sheetVoided;
       }, Effect.orDie);
 
       const moveToPart = Effect.fn("JobFactory.moveToPart")(function* (input: {

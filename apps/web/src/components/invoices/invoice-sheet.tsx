@@ -397,6 +397,7 @@ function LineDescription({ line }: { readonly line: InvoiceLine }) {
     line.isCharge && line.partNo ? "Charge" : null,
     lineAdjustments(line),
     linePallets(line),
+    line.deliveryRef ? `delivery ref ${line.deliveryRef}` : null,
   ].filter((note) => note !== null);
   const description = line.description || "—";
   return (

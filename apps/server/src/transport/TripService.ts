@@ -51,7 +51,7 @@ import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.ts";
 
 import type { PageBounds } from "../shared/Paging.ts";
-import { Sequences } from "../shared/Sequences.ts";
+import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { CollectionTripService, type TripPickupRow } from "./CollectionTripService.ts";
 import {
   estimatedPallets,
@@ -1086,10 +1086,12 @@ export class TripService extends Context.Service<
         return yield* input.apply === true
           ? sql
               .withTransaction(
-                tripRows(
-                  sql`r.trip_date = ${input.date}::date AND r.status = 'planned'`,
-                  true,
-                ).pipe(Effect.andThen(planDay(input))),
+                holdNumbers(sql, "trip").pipe(
+                  Effect.andThen(
+                    tripRows(sql`r.trip_date = ${input.date}::date AND r.status = 'planned'`, true),
+                  ),
+                  Effect.andThen(planDay(input)),
+                ),
               )
               .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)))
           : planDay(input);

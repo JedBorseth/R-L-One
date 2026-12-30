@@ -54,6 +54,7 @@ import {
   ReceiptIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
+  RotateCcwIcon,
   RouteIcon,
   RulerIcon,
   ScaleIcon,
@@ -1012,6 +1013,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "costs.view",
         icon: TrendingUpIcon,
         keywords: ["margin", "gp", "job profit", "quoted against actual", "pckp035"],
+      },
+      {
+        title: "Redo cost",
+        group: productionReports,
+        to: "/reports/redo-cost",
+        requires: "costs.view",
+        icon: RotateCcwIcon,
+        keywords: ["rework", "remake", "redos", "scrapped", "complaints", "material cost"],
       },
       {
         title: "Material stock list",

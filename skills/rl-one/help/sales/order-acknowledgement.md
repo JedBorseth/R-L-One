@@ -24,7 +24,7 @@ Admin). Staff without `prices.view` see it without prices.
 1. Open the acknowledgement. The page shows it as a PDF, made in your browser. A line above it
    says whether it has been sent, and by whom.
 2. Send it: **Print** it, **Download PDF** and attach the file to your email, or **Copy text**
-   and paste it into your email to the customer.
+   and paste it into your email to the customer. The text says everything the PDF does.
 3. If **Send with this acknowledgement** lists item documents (drawings, specifications marked to
    go with the acknowledgement), attach them too. The acknowledgement lists them as enclosed.
 4. Press **Mark sent**. "Acknowledgement for order … marked sent" confirms it, and **Back to
@@ -61,6 +61,10 @@ press **Mark sent again**.
   quantity should take and what they come to. It says the final count is billed on the invoice, and
   it is not in the total.
 - A **Make only** line prints **Not billed** instead of a price, and is not in the total.
+- A line marked **Exact quantity** says so, and the over/under allowance isn't offered on it.
+  **Disposable pallets** prints under its line too.
+- A cancelled order's acknowledgement lists the lines it had, marked **Cancelled**, with nothing to
+  pay, so the customer can see what won't be made.
 - It shows bill-to and ship-to, our quote, terms, the one-time charges billed on the first
   invoice, the total with taxes extra, and the over/under allowance.
 - Printing records nothing: only **Mark sent** does.

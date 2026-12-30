@@ -78,7 +78,7 @@ import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
-import { Sequences } from "../shared/Sequences.ts";
+import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { type ReceiveInput, StockLedger } from "../shared/StockLedger.ts";
 import {
   attachNeeds,
@@ -1822,6 +1822,7 @@ export class PurchasingRepo extends Context.Service<
 
       const createPurchaseOrder = Effect.fn("PurchasingRepo.createPurchaseOrder")(
         function* (input: CreatePurchaseOrderInput) {
+          yield* holdNumbers(sql, "purchase");
           const [supplier] = yield* sql`
             SELECT code, currency_code AS "currencyCode", inactive
             FROM suppliers WHERE code = ${input.supplierCode}
@@ -2421,6 +2422,7 @@ export class PurchasingRepo extends Context.Service<
       const receiveInTransaction = Effect.fn("PurchasingRepo.receiveInTransaction")(function* (
         input: ReceiveGoodsInput,
       ) {
+        yield* holdNumbers(sql, "grn");
         const earlier = yield* replay(input.idempotencyKey, input.poNo);
         if (earlier) return earlier;
         yield* lockHeader(input.poNo);

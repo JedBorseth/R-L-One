@@ -200,8 +200,25 @@ export class MorningNumbersRepo extends Context.Service<
           Effect.orDie,
         );
         // Independent reads: side by side rather than one round trip after the other.
-        const [row, downtimeLines] = yield* Effect.all(
-          [numbers, reports.downtime({ from: week, to: asOf }).pipe(Effect.orDie)],
+        const redosFrom = (from: IsoDate) =>
+          reports.redoCosts({ from, to: asOf }).pipe(
+            Effect.map((lines) => ({
+              from,
+              jobs: new Set(lines.map((l) => l.woNo)).size,
+              material: round(
+                lines.reduce((sum, l) => sum + l.material, 0),
+                2,
+              ),
+            })),
+            Effect.orDie,
+          );
+        const [row, downtimeLines, redosWeek, redosMonth] = yield* Effect.all(
+          [
+            numbers,
+            reports.downtime({ from: week, to: asOf }).pipe(Effect.orDie),
+            redosFrom(week),
+            redosFrom(month),
+          ],
           { concurrency: "unbounded" },
         );
 
@@ -233,6 +250,7 @@ export class MorningNumbersRepo extends Context.Service<
             value: row.labourHours > 0 ? round(row.revenue / row.labourHours, 2) : null,
             target: row.target,
           },
+          redos: { week: redosWeek, month: redosMonth },
         };
       });
 

@@ -332,3 +332,18 @@ export const itemNumber = (itemNo: string, versionNo: number | null = 1): string
  * sixteenths. Wide enough that 8 × 6 × 3 finds 8 × 6.75 × 3, and little more.
  */
 export const SPEC_SIZE_TOLERANCE_16THS = 16;
+
+/** What each line instruction is called on every screen and document. */
+export const LINE_INSTRUCTION_LABELS = {
+  exactQty: "Exact quantity",
+  disposablePallets: "Disposable pallets",
+  vOnFlats: "V on flats",
+} as const;
+
+/** The instructions set on a line, in words: "Exact quantity", "V on flats". */
+export const lineInstructions = (
+  line: Partial<Readonly<Record<keyof typeof LINE_INSTRUCTION_LABELS, boolean>>>,
+): ReadonlyArray<string> =>
+  (["exactQty", "disposablePallets", "vOnFlats"] as const)
+    .filter((flag) => line[flag])
+    .map((flag) => LINE_INSTRUCTION_LABELS[flag]);

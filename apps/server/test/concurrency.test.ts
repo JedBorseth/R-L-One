@@ -1,11 +1,14 @@
 import { expect, layer } from "@effect/vitest";
 import {
+  DespatchRpcs,
   type IsoDate,
   KitRpcs,
+  OrderEntryRpcs,
   OutworkRpcs,
   ProductionRpcs,
   SalesOrderRpcs,
   SpecRpcs,
+  TripRpcs,
 } from "@rl-one/domain";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -14,13 +17,15 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { KitHandlers } from "../src/kits/handlers.ts";
 import { OutworkHandlers } from "../src/outwork/handlers.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { StockLedger } from "../src/shared/index.ts";
+import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
+import { type SequenceName, StockLedger } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
+import { TripHandlers } from "../src/transport/tripHandlers.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
 
 /**
@@ -164,11 +169,14 @@ const approvedKit = Effect.gen(function* () {
 const TestLive = testLayer(
   Layer.mergeAll(
     SalesOrderHandlers,
+    DespatchHandlers,
     KitHandlers,
+    OrderEntryHandlers,
     OutworkHandlers,
     ProductionHandlers,
     PurchasingHandlers,
     SpecHandlers,
+    TripHandlers,
   ),
 );
 
@@ -410,6 +418,88 @@ layer(TestLive)("two members of staff at once", (it) => {
         }),
       );
       expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "InvalidState" } });
+    }).pipe(Effect.orDie),
+  );
+
+  // Two saves that take a document number and lock an item, an order line or a job in opposite
+  // orders stop each other, and Postgres fails one. So whatever waits for a number has locked
+  // and written nothing yet: it has no transaction number of its own.
+  const waitsHoldingNothing = <A, E, R>(first: SequenceName, call: Effect.Effect<A, E, R>) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const name = zz("wait");
+      const holding = yield* Deferred.make<void>();
+      const commit = yield* Deferred.make<void>();
+      const holder = yield* sql`
+        SELECT 1 FROM number_sequences WHERE name = ${first} FOR UPDATE
+      `.pipe(
+        Effect.andThen(Deferred.succeed(holding, undefined)),
+        Effect.andThen(Deferred.await(commit)),
+        sql.withTransaction,
+        Effect.orDie,
+        Effect.forkChild,
+      );
+      yield* Deferred.await(holding);
+      const saving = yield* sql`SELECT set_config('application_name', ${name}, true)`.pipe(
+        Effect.andThen(call),
+        sql.withTransaction,
+        Effect.result,
+        Effect.forkChild,
+      );
+      let waiting: { readonly holds: boolean } | undefined;
+      for (let attempt = 0; attempt < 500 && waiting === undefined; attempt++) {
+        [waiting] = yield* sql<{ holds: boolean }>`
+          SELECT a.backend_xid IS NOT NULL AS holds
+          FROM pg_sleep(0.02), pg_stat_activity a
+          WHERE a.application_name = ${name} AND a.wait_event_type = 'Lock'
+            AND a.query LIKE '%number%'
+        `;
+      }
+      yield* Deferred.succeed(commit, undefined);
+      yield* Fiber.join(holder);
+      const saved = yield* Fiber.join(saving);
+      expect(saved._tag).toBe("Success");
+      expect(waiting).toEqual({ holds: false });
+    });
+
+  it.effect("holds nothing while a save waits for its document number", () =>
+    Effect.gen(function* () {
+      const { orders, customerCode, spec, line, woNo } = yield* orderedJob;
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const despatches = yield* RpcTest.makeClient(DespatchRpcs);
+      const entry = yield* RpcTest.makeClient(OrderEntryRpcs);
+      const newLine = { specNo: spec.specNo, quantity: 500, dueOn: day("2033-03-04") };
+      yield* waitsHoldingNothing("sales_order", orders.createOrderFromSpec(newLine));
+      yield* waitsHoldingNothing(
+        "sales_order",
+        entry.enterSalesOrder({ customerCode, lines: [newLine, newLine] }),
+      );
+      yield* waitsHoldingNothing(
+        "job",
+        entry.addSalesOrderLines({ orderNo: line.orderNo, lines: [newLine] }),
+      );
+      yield* waitsHoldingNothing("job", orders.amendOrderLine({ lineId: line.id, quantity: 600 }));
+      yield* waitsHoldingNothing("job", production.splitWorksOrder({ woNo, quantity: 100 }));
+      yield* (yield* StockLedger).receive({
+        type: "adjustment",
+        partId: line.partId,
+        quantity: 200,
+        unitCost: 1,
+        reference: "ZZ test stock",
+      });
+      yield* waitsHoldingNothing(
+        "bol",
+        despatches.createDespatch({
+          customerCode,
+          lines: [{ salesOrderLineId: line.id, quantity: 100 }],
+        }),
+      );
+      // Nothing to plan that day, which it says once it has the number.
+      const trips = yield* RpcTest.makeClient(TripRpcs);
+      yield* waitsHoldingNothing(
+        "trip",
+        trips.planTrips({ date: day("2098-11-03"), apply: true }).pipe(Effect.ignore),
+      );
     }).pipe(Effect.orDie),
   );
 });

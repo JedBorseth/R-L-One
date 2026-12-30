@@ -13,7 +13,8 @@ import type { LineDraft } from "./line-draft";
 
 /**
  * "Repeat order" (docs/sales.md): starts a new order from the lines of an earlier one. Each line
- * comes with its item, quantity, order type, description and ship-to; the price is today's, the
+ * comes with its item, quantity, order type, description, ship-to and instructions (exact
+ * quantity, disposable pallets, V on flats); the price is today's, the
  * due date is proposed afresh, and the PO is the new order's own, so neither is copied.
  */
 
@@ -38,6 +39,9 @@ export const repeatedDraft = (
       ? {}
       : { orderType: line.orderType }),
     ...(line.description ? { description: line.description } : {}),
+    ...(line.exactQty ? { exactQty: true } : {}),
+    ...(line.disposablePallets ? { disposablePallets: true } : {}),
+    ...(line.vOnFlats ? { vOnFlats: true } : {}),
     ...(shipTo !== undefined && (shipTo === null || activeAddressIds.has(shipTo))
       ? { deliveryAddressId: shipTo }
       : {}),

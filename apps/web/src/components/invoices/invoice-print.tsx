@@ -13,7 +13,7 @@ import { useAccess } from "@/lib/access";
 import { queryIf } from "@/rpc/allowed";
 import { customerProofsAtom } from "@/rpc/despatch";
 import { companySettingsAtom, invoiceAtom } from "@/rpc/invoices";
-import { documentTitle, invoicesTitle } from "./invoice-wording";
+import { documentTitle, invoicesFileName } from "./invoice-wording";
 import { type InvoicePrintInput, makeInvoicePdf } from "./pdf/make-invoice-pdf";
 
 /**
@@ -211,7 +211,7 @@ export function InvoicesPrint({
   return (
     <PdfView
       pdf={pdf}
-      fileName={notice || input === null ? title : invoicesTitle(loaded)}
+      fileName={notice || input === null ? title : invoicesFileName(loaded)}
       frameTitle={single !== null ? `${title} PDF` : "Invoices PDF"}
       title={title}
       back={back}

@@ -1,6 +1,7 @@
 import { businessDate, type Role } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { addDays } from "../src/lib/format.ts";
+import { trimBrief } from "../src/server/mcp/tools/overview.ts";
 import { callRpc, callTool, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
 
 // The overview tools over the real handlers. What belongs in each section of the brief is
@@ -57,6 +58,37 @@ describe("the brief", () => {
     const { overdue } = (await toolJson(as("admin"), "operationsBrief")).tasks;
     expect(overdue.rows).toHaveLength(15);
     expect(overdue.count).toBeGreaterThanOrEqual(16);
+  });
+
+  it("gives as many rows as fit on a busy day, and names what it left out", () => {
+    const list = (count: number) => ({
+      count,
+      rows: Array.from({ length: Math.min(count, 50) }, (_, id) => ({
+        id,
+        notes: "Z".repeat(300),
+      })),
+    });
+    const busy = {
+      asOf: today,
+      tasks: { overdue: list(400), dueToday: list(3) },
+      overdueJobs: list(50),
+      planFlags: null,
+    };
+    const fits = trimBrief(busy);
+    expect(fits).toMatchObject({ overdueJobs: { count: 50 }, planFlags: null });
+    expect(fits).toMatchObject({ notShown: [{ list: "tasks.overdue", shown: 50, count: 400 }] });
+
+    const cut = trimBrief(busy, 10_000) as typeof busy & { notShown: ReadonlyArray<object> };
+    expect(JSON.stringify(cut).length).toBeLessThanOrEqual(10_000);
+    const shown = cut.overdueJobs.rows.length;
+    expect(shown).toBeGreaterThan(5);
+    // The most urgent rows of every list, and a short list whole.
+    expect(cut.overdueJobs.rows[0]).toMatchObject({ id: 0 });
+    expect(cut.tasks.dueToday.rows).toHaveLength(3);
+    expect(cut.notShown).toEqual([
+      { list: "tasks.overdue", shown, count: 400 },
+      { list: "overdueJobs", shown, count: 50 },
+    ]);
   });
 });
 

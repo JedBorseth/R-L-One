@@ -66,7 +66,10 @@ test("prints an invoice with GST and PST apart, and leaves it pending", async ({
   await expect(page).toHaveURL(new RegExp(`/invoices/${no}/print$`));
 
   const pdf = await downloadPdf(page);
-  expect(pdf.fileName).toBe(`Invoice ${no}.pdf`);
+  // Named as the office files it: the customer's PO, the invoice and its date.
+  expect(pdf.fileName).toMatch(
+    new RegExp(`^PO-${code} - Invoice ${no} - \\d{4}-\\d{2}-\\d{2}\\.pdf$`),
+  );
   const doc = pdf.text;
   expect(doc).toContain(`ZZ Invoice ${code}`);
   expect(doc).toContain("1 ZZ Mill Road");

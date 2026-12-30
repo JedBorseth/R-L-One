@@ -1,5 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { SalesOrderLine } from "@rl-one/domain";
+import { LINE_INSTRUCTION_LABELS } from "@rl-one/domain/literals";
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -201,20 +202,20 @@ function DetailsForm({
         />
         <FlagField
           id={`${id}-exact`}
-          label="Exact quantity"
+          label={LINE_INSTRUCTION_LABELS.exactQty}
           hint="Ship no more than ordered: no over/under allowance."
           checked={exactQty}
           onChange={setExactQty}
         />
         <FlagField
           id={`${id}-disposable`}
-          label="Disposable pallets"
+          label={LINE_INSTRUCTION_LABELS.disposablePallets}
           checked={disposablePallets}
           onChange={setDisposablePallets}
         />
         <FlagField
           id={`${id}-flats`}
-          label="V on flats"
+          label={LINE_INSTRUCTION_LABELS.vOnFlats}
           checked={vOnFlats}
           onChange={setVOnFlats}
         />
