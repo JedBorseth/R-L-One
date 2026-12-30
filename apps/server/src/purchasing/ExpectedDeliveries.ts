@@ -187,7 +187,8 @@ export class ExpectedDeliveries extends Context.Service<
               ORDER BY o.seq LIMIT 1
             ) jm ON true
             LEFT JOIN LATERAL (
-              SELECT c.note, c.changed_at, coalesce(nullif(au.name, ''), au.email) AS by_name,
+              SELECT c.note, c.changed_at,
+                     said_by(coalesce(nullif(au.name, ''), au.email), c.via_ai) AS by_name,
                      count(*) OVER () AS n
               FROM po_line_eta_changes c
               LEFT JOIN auth_user au ON au.id = c.changed_by
@@ -345,7 +346,7 @@ export class ExpectedDeliveries extends Context.Service<
           SELECT c.id, c.from_on::text AS "fromOn", c.from_part AS "fromPart",
                  c.to_on::text AS "toOn", c.to_part AS "toPart", c.confirmed, c.note,
                  c.changed_at AS "changedAt",
-                 coalesce(nullif(au.name, ''), au.email) AS "changedByName"
+                 said_by(coalesce(nullif(au.name, ''), au.email), c.via_ai) AS "changedByName"
           FROM po_line_eta_changes c
           LEFT JOIN auth_user au ON au.id = c.changed_by
           WHERE c.po_line_id = ${poLineId}

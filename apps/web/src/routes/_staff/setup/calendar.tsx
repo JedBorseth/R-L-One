@@ -110,6 +110,7 @@ function CalendarPage() {
   return (
     <Page
       title="Production calendar"
+      history="calendar"
       description="The working week, and the days that differ from it: holidays, closed days and overtime, for the plant or one machine."
       actions={
         <>

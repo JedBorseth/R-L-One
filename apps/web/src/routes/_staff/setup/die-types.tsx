@@ -148,6 +148,7 @@ function DieTypesPage() {
   return (
     <Page
       title="Die types"
+      history="dieTypes"
       description="The types a cutting die can be, in the order the die form lists them. A retired type stays on the dies that have it but can't be picked for a die again."
       actions={
         canEdit && (

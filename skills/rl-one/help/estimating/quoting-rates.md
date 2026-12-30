@@ -153,6 +153,8 @@ pallets**:
 - Machine rates on Setup › Machines are for planning and stock valuation; quotes and items cost
   from the machine rows here.
 - Route steps on a quote whose rate row names no RL One machine are listed when converting.
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Related
 

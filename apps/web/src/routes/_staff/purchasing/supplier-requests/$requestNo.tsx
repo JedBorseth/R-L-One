@@ -22,6 +22,7 @@ import {
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { HistoryButton } from "@/components/history/history-sheet";
 import {
   AddressBlock,
   DocumentSkeleton,
@@ -186,43 +187,46 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
       title={title}
       back={back}
       actions={
-        request.status !== "cancelled" && (
-          <>
-            {request.status === "draft" && canCall("updateSupplierRequest") && (
-              <Button variant="outline" onClick={() => setDialog("edit")}>
-                <PencilIcon />
-                Edit
+        <>
+          <HistoryButton kind="supplierRequest" recordKey={requestNo} title={title} />
+          {request.status !== "cancelled" && (
+            <>
+              {request.status === "draft" && canCall("updateSupplierRequest") && (
+                <Button variant="outline" onClick={() => setDialog("edit")}>
+                  <PencilIcon />
+                  Edit
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(requestText(request, company));
+                    toast.success("Request copied: paste it into an email");
+                  } catch {
+                    toast.error("Couldn't copy: your browser blocked the clipboard");
+                  }
+                }}
+              >
+                <ClipboardCopyIcon />
+                Copy text
               </Button>
-            )}
-            <Button
-              variant="outline"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(requestText(request, company));
-                  toast.success("Request copied: paste it into an email");
-                } catch {
-                  toast.error("Couldn't copy: your browser blocked the clipboard");
-                }
-              }}
-            >
-              <ClipboardCopyIcon />
-              Copy text
-            </Button>
-            {open && canCall("recordSupplierRequestSent") && (
-              <Button variant="outline" onClick={() => setDialog("sent")}>
-                <MailCheckIcon />
-                {request.sentAt ? "Mark as sent again" : "Mark as sent"}
-              </Button>
-            )}
-            {canUse && (
-              <Button onClick={() => setDialog("use")}>
-                <CalculatorIcon />
-                Use these prices
-              </Button>
-            )}
-            <PrintButton printOnOpen={false} />
-          </>
-        )
+              {open && canCall("recordSupplierRequestSent") && (
+                <Button variant="outline" onClick={() => setDialog("sent")}>
+                  <MailCheckIcon />
+                  {request.sentAt ? "Mark as sent again" : "Mark as sent"}
+                </Button>
+              )}
+              {canUse && (
+                <Button onClick={() => setDialog("use")}>
+                  <CalculatorIcon />
+                  Use these prices
+                </Button>
+              )}
+              <PrintButton printOnOpen={false} />
+            </>
+          )}
+        </>
       }
     >
       <RequestStatus request={request} onCancel={() => setDialog("cancel")} />

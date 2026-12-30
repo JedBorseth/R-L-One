@@ -7,10 +7,13 @@ import {
   canViewAttachments,
   canViewOriginalQuotes,
   FieldChange,
+  HISTORY_AREA_TABLES,
   HISTORY_ROOT_TABLES,
   type HistoryKind,
   inchesText,
+  type ListAreaHistoryInput,
   type ListRecordHistoryInput,
+  type ReferenceCodeKind,
   type StaffUser,
   shownPriceEach,
 } from "@rl-one/domain";
@@ -19,8 +22,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
+import { hiddenAttributes } from "../reference/redact.ts";
 import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
-import { mayRead } from "./fields.ts";
+import { mayRead, mayReadLabel } from "./fields.ts";
 
 /** Kinds whose pages name them by a number (their own, or their row's id). */
 const NUMBERED: ReadonlySet<HistoryKind> = new Set([
@@ -40,6 +45,8 @@ const NUMBERED: ReadonlySet<HistoryKind> = new Set([
   "part",
   "tooling",
   "quoteRequest",
+  "supplierRequest",
+  "priceIncrease",
 ]);
 
 const Row = Schema.Struct({
@@ -60,6 +67,35 @@ const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row));
 const isOmitted = (value: unknown): boolean =>
   typeof value === "object" && value !== null && !Array.isArray(value) && "omitted" in value;
 
+/** Settings kept as one JSON value, written out for a reader rather than as JSON. */
+const SETTINGS_FIELDS: ReadonlySet<string> = new Set([
+  "attributes",
+  "value",
+  "body",
+  "sheet",
+  "dashboards",
+  "notifications",
+]);
+
+/** `{ priceEach: 2, sizes: { b: 1 } }` → "price each: 2; sizes: (b: 1)". */
+const settingsText = (value: object): string =>
+  Object.entries(value)
+    .map(([key, v]) => {
+      const text =
+        typeof v !== "object" || v === null
+          ? formatHistoryValue("", v)
+          : Array.isArray(v)
+            ? v.map((e) => settingText(e)).join(", ")
+            : settingText(v);
+      const name = key.replace(/([a-z])([A-Z])/g, "$1 $2").replaceAll("_", " ");
+      return `${/^[A-Z]/.test(key) ? name : name.toLowerCase()}: ${text || "none"}`;
+    })
+    .join("; ");
+const settingText = (value: unknown): string =>
+  typeof value === "object" && value !== null
+    ? `(${settingsText(value)})`
+    : (formatHistoryValue("", value) ?? "none");
+
 /** A recorded value written out: inches for sixteenths, Yes/No, lists joined. */
 export const formatHistoryValue = (field: string, value: unknown): string | null => {
   if (value === null || value === undefined) return null;
@@ -74,6 +110,7 @@ export const formatHistoryValue = (field: string, value: unknown): string | null
     const items = value.map((v) => formatHistoryValue(field, v)).filter((v) => v !== null);
     return items.length === 0 ? null : items.join(", ");
   }
+  if (SETTINGS_FIELDS.has(field)) return settingsText(value) || null;
   return JSON.stringify(value);
 };
 
@@ -85,8 +122,23 @@ const maskContacts = (value: unknown): unknown => {
   return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, maskContacts(v)]));
 };
 
-/** Columns holding a part's id: History shows its part number. */
-const PART_FIELD = /(^|_)part_id$/;
+/** Entries on a page when the caller doesn't say. */
+const PAGE = 50;
+
+/** Columns holding a row's id: History shows the number or name staff know it by. */
+const NAMED_IDS = [
+  { field: /(^|_)part_id$/, table: "parts", name: "part_no" },
+  { field: /(^|_)spec_id$/, table: "specs", name: "item_no" },
+  { field: /^(material_id|grade_ids)$/, table: "materials", name: "grade" },
+] as const;
+const namedIds = (field: string) => NAMED_IDS.find((n) => n.field.test(field));
+
+/** A code's attributes without the ones `user` may not see on its Setup screen. */
+const seenAttributes = (user: StaffUser, recordId: string, value: unknown): unknown => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+  const hidden = hiddenAttributes(user, recordId.split("/")[0] as ReferenceCodeKind);
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !hidden.includes(key)));
+};
 
 /** A record and its child rows' history, from `change_history` (written by triggers). */
 export class ChangeHistoryRepo extends Context.Service<
@@ -95,6 +147,10 @@ export class ChangeHistoryRepo extends Context.Service<
     readonly list: (
       user: StaffUser,
       input: ListRecordHistoryInput,
+    ) => Effect.Effect<ChangeHistoryPage>;
+    readonly listArea: (
+      user: StaffUser,
+      input: ListAreaHistoryInput,
     ) => Effect.Effect<ChangeHistoryPage>;
   }
 >()("rl-one/ChangeHistoryRepo") {
@@ -141,13 +197,13 @@ export class ChangeHistoryRepo extends Context.Service<
           ELSE false END`;
       };
 
-      const list = Effect.fn("ChangeHistoryRepo.list")(function* (
+      /** A page of the entries `where` finds, as `user` may read them. */
+      const read = Effect.fn("ChangeHistoryRepo.read")(function* (
         user: StaffUser,
-        input: ListRecordHistoryInput,
+        where: Statement.Fragment,
+        input: { readonly before?: number; readonly limit?: number },
       ) {
-        const limit = input.limit ?? 50;
-        const root = rootId(input.kind, input.key);
-        if (root === null) return new ChangeHistoryPage({ entries: [], nextBefore: null });
+        const limit = input.limit ?? PAGE;
         const rows = yield* sql`
           SELECT h.id::float8 AS id, h.at, h.action, h.table_name AS "table",
                  h.record_id AS "recordId", h.label, h.actor AS "actorId",
@@ -155,34 +211,38 @@ export class ChangeHistoryRepo extends Context.Service<
           FROM change_history h
           LEFT JOIN change_history_tables t ON t.table_name = h.table_name
           LEFT JOIN auth_user u ON u.id = h.actor
-          WHERE h.root_table = ${HISTORY_ROOT_TABLES[input.kind]} AND h.root_id = ${root}
-            ${seenFiles(user, input.kind)}
+          WHERE ${where}
             ${input.before === undefined ? sql`` : sql`AND h.id < ${input.before}`}
           ORDER BY h.id DESC
           LIMIT ${limit + 1}
         `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
         const page = rows.slice(0, limit);
-        // Items are kept by part id: show their numbers, so a switch reads "ZZ100 → ZZ100.1".
-        const partIds = new Set<number>();
-        for (const row of page) {
-          for (const [field, values] of Object.entries(row.changes)) {
-            if (!PART_FIELD.test(field)) continue;
-            for (const value of values) if (typeof value === "number") partIds.add(value);
+        // Items are kept by id: show their numbers, so a switch reads "ZZ100 → ZZ100.1".
+        const names = new Map<string, string>();
+        for (const { field: pattern, table, name } of NAMED_IDS) {
+          const ids = new Set<number>();
+          for (const row of page) {
+            for (const [field, values] of Object.entries(row.changes)) {
+              if (!pattern.test(field)) continue;
+              for (const value of values.flat()) if (typeof value === "number") ids.add(value);
+            }
           }
-        }
-        const partNos = new Map<number, string>();
-        if (partIds.size > 0) {
-          const parts = yield* sql<{ id: number; partNo: string }>`
-            SELECT id, part_no AS "partNo" FROM parts WHERE ${sql.in("id", [...partIds])}
+          if (ids.size === 0) continue;
+          const found = yield* sql<{ id: number; name: string | null }>`
+            SELECT id, ${sql(name)} AS name FROM ${sql(table)} WHERE ${sql.in("id", [...ids])}
           `.pipe(Effect.orDie);
-          for (const part of parts) partNos.set(part.id, part.partNo);
+          for (const row of found) if (row.name) names.set(`${table}/${row.id}`, row.name);
         }
+        const named = (field: string, raw: unknown): unknown => {
+          const ids = namedIds(field);
+          if (ids === undefined) return raw;
+          if (Array.isArray(raw)) return raw.map((v) => named(field, v));
+          return names.get(`${ids.table}/${raw}`) ?? raw;
+        };
         // Notes and other text lose phone numbers and emails without `contacts.view`.
         const contacts = seesContacts(user);
         const value = (field: string, raw: unknown) =>
-          PART_FIELD.test(field) && typeof raw === "number"
-            ? (partNos.get(raw) ?? String(raw))
-            : formatHistoryValue(field, contacts ? raw : maskContacts(raw));
+          formatHistoryValue(field, named(field, contacts ? raw : maskContacts(raw)));
         return new ChangeHistoryPage({
           entries: page.map(
             (row) =>
@@ -192,21 +252,26 @@ export class ChangeHistoryRepo extends Context.Service<
                 action: row.action,
                 table: row.table,
                 recordId: row.recordId,
-                label:
-                  row.labelColumn !== null && mayRead(user, row.table, row.labelColumn)
-                    ? formatHistoryValue(
-                        row.labelColumn,
-                        contacts ? row.label : maskContacts(row.label),
-                      )
-                    : null,
+                label: mayReadLabel(user, row.table, row.labelColumn)
+                  ? formatHistoryValue(
+                      row.labelColumn ?? "",
+                      contacts ? row.label : maskContacts(row.label),
+                    )
+                  : null,
                 actorId: row.actorId,
                 actorName: row.actorName,
                 viaAi: row.viaAi,
                 fields: Object.keys(row.changes)
                   .sort()
                   .map((field) => {
-                    const [before, after] = row.changes[field]!;
-                    const hidden = !mayRead(user, row.table, field);
+                    let [before, after] = row.changes[field]!;
+                    let hidden = !mayRead(user, row.table, field);
+                    if (row.table === "reference_codes" && field === "attributes") {
+                      before = seenAttributes(user, row.recordId, before);
+                      after = seenAttributes(user, row.recordId, after);
+                      // Only what they may not see changed: say that something did.
+                      hidden ||= JSON.stringify(before) === JSON.stringify(after);
+                    }
                     return new FieldChange({
                       field,
                       before: hidden ? null : value(field, before),
@@ -220,7 +285,40 @@ export class ChangeHistoryRepo extends Context.Service<
         });
       });
 
-      return { list };
+      const list = Effect.fn("ChangeHistoryRepo.list")(function* (
+        user: StaffUser,
+        input: ListRecordHistoryInput,
+      ) {
+        const root = rootId(input.kind, input.key);
+        if (root === null) return new ChangeHistoryPage({ entries: [], nextBefore: null });
+        return yield* read(
+          user,
+          sql`h.root_table = ${HISTORY_ROOT_TABLES[input.kind]} AND h.root_id = ${root}
+              ${seenFiles(user, input.kind)}`,
+          input,
+        );
+      });
+
+      const listArea = Effect.fn("ChangeHistoryRepo.listArea")(function* (
+        user: StaffUser,
+        input: ListAreaHistoryInput,
+      ) {
+        const { tables } = HISTORY_AREA_TABLES[input.area];
+        // Each table's newest by its own index: "any of these tables" would read back through
+        // every other change to find a screen that is seldom changed.
+        const newest = sql`h.id IN (
+          SELECT c.id FROM unnest(${tables}::text[]) AS t (name)
+          CROSS JOIN LATERAL (
+            SELECT id FROM change_history
+            WHERE table_name = t.name
+              ${input.before === undefined ? sql`` : sql`AND id < ${input.before}`}
+            ORDER BY id DESC LIMIT ${(input.limit ?? PAGE) + 1}
+          ) c
+        )`;
+        return yield* read(user, newest, input);
+      });
+
+      return { list, listArea };
     }),
   );
 }

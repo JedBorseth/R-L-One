@@ -7,6 +7,7 @@ import { LayersIcon, PlusIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { AreaHistoryButton } from "@/components/history/history-sheet";
 import {
   BookEditor,
   type EditorTab,
@@ -44,12 +45,15 @@ function BoardPricesPage() {
         title="Board prices"
         description="Each supplier's list is kept as its base grid plus adders. Quotes build every grade, liner and upgrade combination from these."
         actions={
-          canEdit && (
-            <Button type="button" onClick={() => setCreating(true)}>
-              <PlusIcon />
-              New book
-            </Button>
-          )
+          <>
+            <AreaHistoryButton area="boardPrices" title="Board prices" label="All changes" />
+            {canEdit && (
+              <Button type="button" onClick={() => setCreating(true)}>
+                <PlusIcon />
+                New book
+              </Button>
+            )}
+          </>
         }
       />
       <ClientOnly fallback={<Loading />}>

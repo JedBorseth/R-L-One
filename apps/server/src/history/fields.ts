@@ -440,7 +440,199 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       location condition condition_note retired_on
     `),
   },
+  plate_inks: { open: fields("part_id") },
+  tooling_repairs: { open: fields("note flagged_at repaired_at repaired_note po_line_id") },
+  ink_parts: {
+    open: fields("ink_type colour customer_code supplier_code job_qty order_qty pail_size"),
+  },
+  empty_pallet_sizes: { open: fields("pallet_type_code supplier_code order_qty") },
+  spec_flags: {},
+  item_run_notes: { open: fields("machine_code note wo_no operator_code") },
+  job_rolls: { open: fields("pallet_id lin_ft used_at used_lin_ft") },
+  job_rack_trim: { open: fields("po_ref note") },
+  roll_supplier_rules: { open: fields("min_rolls max_rolls max_lbs") },
+  board_supplier_rules: {
+    open: fields("min_width_16ths max_width_16ths min_length_16ths max_length_16ths notes"),
+  },
+  supplier_sheet_limits: {
+    open: fields("min_width_16ths min_length_16ths max_width_16ths max_length_16ths"),
+  },
+  supplier_price_changes: {
+    open: fields("grade_filter flute_code reason effective_date applied_at problem"),
+    cost: fields("method value rounding"),
+  },
+  supplier_requests: {
+    open: fields(`
+      supplier_code spec_id description notes reply_by sent_at sent_method replied_on reply_note
+      cancelled_at quote_id
+    `),
+    contact: fields("sent_to"),
+  },
+  supplier_request_items: { open: fields("spec_id description") },
+  supplier_request_breaks: {
+    open: fields("quantity unit_code item_seq"),
+    cost: fields("price"),
+  },
+  delivery_board_places: { open: fields("call_off_seq lane plan_date courier_trip_id") },
+  delivery_board_appointments: { open: fields("call_off_seq starts_at ends_at note") },
+  delivery_board_card_tags: { open: fields("call_off_seq") },
+  delivery_problem_resolutions: { open: fields("note") },
+  trip_stops: { open: fields("spots called_at not_delivered_id") },
+  trip_order_lines: {},
+  trip_collections: { open: fields("pallets quantity collected_qty") },
+  trip_collection_pallets: { open: fields("pallet_type_code pallets") },
+  trip_pickups: {
+    open: fields(`
+      trip_no supplier_code supplier_address_id notes kind lane plan_date description pallets
+      done_at
+    `),
+    contact: fields("address contact phone"),
+  },
+  trip_pickup_lines: {},
+  price_increases: {
+    price: fields(`
+      kind name status effective_date default_pct book_code record_only include_setup notes
+      applied_at grade_ids rounding style_no product_type spec_status stocked_only raised_before
+      include_prospects book_pending exclude_items exclude_grades
+    `),
+  },
+  price_increase_customers: { price: fields("pct reason") },
+  // From here, what Setup screens and shared boards show (`HISTORY_AREA_TABLES`).
+  machines: {
+    open: fields(`
+      code description operation_code cost_centre_code operators run_speed setup_minutes
+      hours_per_day min_order_qty board_waste_pct capabilities planning_resource_code
+      is_planning_resource planning_seq active min_sheet_width_16ths max_sheet_width_16ths
+      min_sheet_length_16ths max_sheet_length_16ths min_panel_16ths max_panel_16ths
+      min_chop_16ths max_chop_16ths deckle_trim_16ths chop_trim_16ths extra_operators
+      extra_operators_width_16ths extra_operators_length_16ths day_start max_tools max_knives
+      max_reverse_tools min_board_ft2 max_order_qty
+    `),
+    cost: fields("labour_rate variable_rate fixed_rate min_order_penalty"),
+  },
+  machine_alternates: {
+    open: fields("machine_code position alternate_code min_width_16ths max_width_16ths"),
+  },
+  floor_problem_machines: {},
+  floor_problem_recipients: {},
+  sheet_request_machines: {},
+  materials: {
+    open: fields(`
+      id grade flute_code description lbs_per_msf active board_type ect burst_lbs
+      board_combination
+    `),
+  },
+  flutes: {
+    open: fields(`
+      code description glue_flap_16ths thickness_16ths stack_height active board_flutes take_up
+      cell_diff_from_16ths cell_diff_to_16ths
+    `),
+  },
+  styles: {
+    open: fields(`
+      id style_no flute_code description flap_required two_dimensional manual_dimensions
+      non_corrugated live dims_mode blank_layout flat_pct print_scores multi_depth divisions
+      buffers pads slits reverse_slits stack_factor_pct
+    `),
+    price: fields("min_job_value"),
+  },
+  style_components: { open: fields("style_id component_no description quantity") },
+  style_route_ops: {
+    open: fields(`
+      style_id seq machine_code operation_code setup_minutes run_speed operators
+      outside_process_code cost_centre_code join_condition print_colours hand_holes
+      component_no stock_board die_cut case_maker
+    `),
+  },
+  company_settings: {
+    open: fields(`
+      id name address_lines city region postcode country phone email tax_registrations
+      payment_instructions stock_board_overage_pct yield_tolerance_pct trim_min_sheets
+      trim_min_width_16ths trim_min_length_16ths ink_count_days
+    `),
+    price: fields("revenue_per_labour_hour_target"),
+  },
+  system_parameters: {
+    open: fields("id sales_lead_days purchase_lead_days send_for_board_decision"),
+  },
+  // `attributes` go through `hiddenAttributes` as well: some kinds have a price in them.
+  reference_codes: { open: fields("kind code description attributes sort_order active") },
+  outside_process_contracts: {
+    open: fields("process_code supplier_code unit_code preferred blanket_po"),
+    cost: fields("cost"),
+  },
+  operator_accounts: { open: fields("email") },
+  item_flags: { open: fields("name colour") },
+  item_type_flags: {},
+  roll_grades: {
+    open: fields("code description lb_per_msf caliper_pt directional supplier_code active"),
+  },
+  roll_grade_widths: { open: fields("min_rolls roll_lbs") },
+  sheet_size_settings: {
+    open: fields("target_width_16ths target_length_16ths die_trim_16ths"),
+  },
+  quoting_rates: { open: fields("rates_key"), cost: fields("value") },
+  quoting_settings: { open: fields("id"), costing: fields("value") },
+  die_types: { open: fields("name retired_at") },
+  trucks: {
+    open: fields(`
+      code name floor_spots max_weight_lb usual_driver_code notes active registration
+      vehicle_type height_ft gross_weight_lb tail_lift rear_loading short_vehicle
+      pallet_length_in pallet_width_in pallet_height_in stack_high
+    `),
+  },
+  drivers: { open: fields("code name active"), contact: fields("mobile email") },
+  transport_settings: {
+    open: fields(`
+      id plant_lat plant_lng depart_at average_kmh road_factor stop_minutes reload_minutes
+    `),
+  },
+  freight_settings: {
+    open: fields("id method single_wall_qty double_wall_qty pallet_length_in pallet_width_in"),
+    price: fields("single_wall_cost double_wall_cost"),
+  },
+  delivery_post_codes: {
+    open: fields("postcode all_codes zone_code colour"),
+    price: fields("price price_unit"),
+  },
+  calendar_days: { open: fields("id machine_code day hours note catch_up day_class") },
+  working_week_days: { open: fields("id machine_code weekday hours catch_up") },
+  planning_settings: { open: fields("id buffer_days board_lead_days") },
+  board_price_books: {
+    open: fields("code name supplier_code currency effective_date active starts_on"),
+    cost: fields("body"),
+  },
+  board_price_book_scheduled: {
+    open: fields("effective_date currency reason"),
+    cost: fields("body"),
+  },
+  staff_preferences: {
+    open: fields(`
+      default_location_code sales_coordinator_code print_immediately access_from access_until
+      list_page_size dashboards compact_view notifications rep_code
+    `),
+  },
+  crew_assignments: { open: fields("week_of") },
+  daily_task_sheets: { open: fields("sheet") },
+  delivery_board_tags: { open: fields("name colour blind") },
+  delivery_board_notes: {
+    open: fields("lane note_date body colour trip_no courier_trip_id"),
+  },
+  delivery_courier_trips: { open: fields("trip_date carrier") },
+  accounting_years: {
+    open: fields("year_no structure begins_on ends_on week1_year week1_no created_by"),
+  },
+  accounting_periods: { open: fields("year_no period_no starts_on ends_on weeks") },
 };
+
+/**
+ * What a save writes to the record itself (`note_change`), since no recorded column has it: a
+ * trip's new order (`transport/tripOrder.ts`) and a document number raised by hand.
+ */
+const NOTED_FIELDS: ReadonlySet<string> = new Set([
+  "trips.stop_order",
+  "number_sequences.next_value",
+]);
 
 const visibilityOf: ReadonlyMap<string, Visibility> = new Map(
   Object.entries(HISTORY_FIELDS).flatMap(([table, groups]) =>
@@ -450,8 +642,19 @@ const visibilityOf: ReadonlyMap<string, Visibility> = new Map(
   ),
 );
 
+/**
+ * Whether `user` may see what an entry of `table` is called. A name that isn't a column's
+ * value says what the row points at, and a column that names its rows without being recorded
+ * itself (`skipped_columns`) was chosen to; otherwise it is seen as the column is.
+ */
+export const mayReadLabel = (user: StaffUser, table: string, labelColumn: string | null) =>
+  labelColumn === null ||
+  !visibilityOf.has(`${table}.${labelColumn}`) ||
+  mayRead(user, table, labelColumn);
+
 /** Whether `user` may see the values of `field` of `table` in History. */
 export const mayRead = (user: StaffUser, table: string, field: string): boolean => {
+  if (NOTED_FIELDS.has(`${table}.${field}`)) return true;
   switch (visibilityOf.get(`${table}.${field}`)) {
     case "open":
       return true;

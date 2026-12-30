@@ -199,8 +199,13 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("records with shared panels",
                 WHERE conrelid = 'record_watches'::regclass AND contype = 'c') AS watches,
                (SELECT pg_get_constraintdef(oid) FROM pg_constraint
                 WHERE conname = 'attachments_one_record') AS files`;
-      // Dies, plates and stock parts keep history only; an invoice's files are its order's.
-      const historyOnly = new Set<HistoryKind>(["part", "tooling"]);
+      // These keep history only; an invoice's files are its order's.
+      const historyOnly = new Set<HistoryKind>([
+        "part",
+        "tooling",
+        "supplierRequest",
+        "priceIncrease",
+      ]);
       for (const kind of HISTORY_KINDS.filter((k) => !historyOnly.has(k))) {
         expect(checks!.comments).toContain(`'${kind}'`);
         expect(checks!.watches).toContain(`'${kind}'`);

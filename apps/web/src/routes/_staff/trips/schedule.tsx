@@ -14,6 +14,7 @@ import { useCommentCounts } from "@/components/comments/comments-button";
 import { ListHead } from "@/components/data-table/frozen";
 import { ShipProvider } from "@/components/despatch/ship-line-dialog";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { AreaHistoryButton } from "@/components/history/history-sheet";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { ReportActions, ReportTable } from "@/components/report/report";
@@ -149,6 +150,7 @@ function BoardPage({ view }: { readonly view: "board" | "trips" }) {
       actions={
         <>
           <TripsNav current="schedule" />
+          <AreaHistoryButton area="deliveryBoard" title="Delivery schedule" />
           <ViewToggle view={view} />
         </>
       }

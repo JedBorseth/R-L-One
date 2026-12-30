@@ -91,6 +91,7 @@ function SequencesPage() {
   return (
     <Page
       title="Document numbers"
+      history="sequences"
       description="The number each document series hands out next. A series can be raised to continue from another system, but never lowered, so numbers are never reused."
     >
       <RaiseDialog sequence={raising} onClose={() => setRaising(null)} />

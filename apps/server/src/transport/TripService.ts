@@ -69,7 +69,7 @@ import {
   STOP_DONE,
 } from "./stopDeliveries.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
-import { arrange, readOrder, writeOrder } from "./tripOrder.ts";
+import { arrange, notingTripOrder, readOrder, writeOrder } from "./tripOrder.ts";
 
 const TripRow = Schema.Struct({
   tripNo: Schema.Int,
@@ -684,18 +684,20 @@ export class TripService extends Context.Service<
               message: "Place every collection stop of the trip, each once",
             });
         }
-        yield* sql`DELETE FROM trip_stops WHERE trip_no = ${tripNo}`.pipe(Effect.orDie);
-        let seq = 0;
-        for (const stop of stops) {
-          const before = byNo.get(stop.despatchNo)!;
-          const spots =
-            stop.spots === undefined ? (before.spotsSet ? before.spots : null) : stop.spots;
-          yield* sql`
-            INSERT INTO trip_stops (trip_no, seq, despatch_no, spots, called_at)
-            VALUES (${tripNo}, ${++seq}, ${stop.despatchNo}, ${spots}, ${before.calledAt})
-          `.pipe(Effect.orDie);
-        }
-        if (pickupIds.length > 0) yield* writeOrder(sql, tripNo, arrange(current, nos, placed));
+        yield* Effect.gen(function* () {
+          yield* sql`DELETE FROM trip_stops WHERE trip_no = ${tripNo}`.pipe(Effect.orDie);
+          let seq = 0;
+          for (const stop of stops) {
+            const before = byNo.get(stop.despatchNo)!;
+            const spots =
+              stop.spots === undefined ? (before.spotsSet ? before.spots : null) : stop.spots;
+            yield* sql`
+              INSERT INTO trip_stops (trip_no, seq, despatch_no, spots, called_at)
+              VALUES (${tripNo}, ${++seq}, ${stop.despatchNo}, ${spots}, ${before.calledAt})
+            `.pipe(Effect.orDie);
+          }
+          if (pickupIds.length > 0) yield* writeOrder(sql, tripNo, arrange(current, nos, placed));
+        }).pipe(notingTripOrder(sql, tripNo));
       });
 
       const touch = (tripNo: number) =>

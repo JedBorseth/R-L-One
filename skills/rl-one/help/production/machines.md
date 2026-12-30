@@ -66,6 +66,8 @@ and the job's page warn about the same machines and link here.
 - **Problems from the shop floor** under that turns on a machine's **Problem** button, one
   machine at a time, and sets who each kind of problem alerts (`setup.edit`). See
   [Report a problem from the shop floor](floor-problems.md).
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Coming from the old system
 

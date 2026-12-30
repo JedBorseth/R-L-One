@@ -58,6 +58,8 @@ One card per role with its description and every permission it grants, in plain 
 - **Add someone** refuses an email already on the "Not signed in yet" list: edit their roles there.
 - Some staff are admins by configuration on each copy of RL One: if they lose the role, they get
   it back the next time they sign in (the Activity tab shows "Configuration (ADMIN_EMAILS)").
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](record-history.md)).
 
 ## Coming from the old system
 

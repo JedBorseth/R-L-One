@@ -1055,7 +1055,8 @@ export class QuoteRepo extends Context.Service<
                  ${sql.literal(
                    jsonRows(
                      `SELECT e.id, e.action, e.note, e.created_at AS "createdAt",
-                             e.created_by AS "createdBy", u.name AS "createdByName"
+                             e.created_by AS "createdBy",
+                             said_by(u.name, e.via_ai) AS "createdByName"
                       FROM quote_events e LEFT JOIN auth_user u ON u.id = e.created_by
                       WHERE e.quote_id = q.id`,
                      "x.id",

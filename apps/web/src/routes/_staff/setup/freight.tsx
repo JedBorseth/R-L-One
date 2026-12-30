@@ -127,6 +127,7 @@ function FreightSetupPage() {
   return (
     <Page
       title="Freight"
+      history="freight"
       description="How freight is added to a shipment and its invoice, the default delivery costs and which zone each post code is in. Delivery code and zone prices are on Setup › Codes."
     >
       <PostCodeDialog

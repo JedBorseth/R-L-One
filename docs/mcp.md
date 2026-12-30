@@ -171,7 +171,7 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `ordersByStage` | `orders.view` | open orders waiting for materials or production, running, ready to ship, part shipped |
 | `morningNumbers` | `production.view` | on-time shipping, downtime, quotes won, efficiency, revenue per labour hour |
 | `globalSearch` | signed in | any record by number, code or name |
-| `listRecordHistory` | what opens the record | who changed a record, when, and each field before and after |
+| `listRecordHistory` | what opens the record | who changed a record, when, and each field before and after (a Setup screen's or shared board's: `listAreaHistory`, through `findActions`) |
 | `listComments` | what opens the record | what staff said on a record |
 | `listStaffDirectory` | signed in | colleagues' names and work emails |
 | **Any record** (`records.ts`, `files.ts`) | | |

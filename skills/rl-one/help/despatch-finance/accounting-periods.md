@@ -46,6 +46,8 @@ day after it ends. Do it before closing the last period of a year.
 - Before there is a calendar, invoices are issued without a period.
 - An invoice's period: the open period its date falls in, or the current period when its date
   is in a closed one.
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Coming from the old system
 

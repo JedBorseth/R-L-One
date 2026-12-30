@@ -74,6 +74,8 @@ Production → **Daily tasks**, or the **Daily tasks** button on Planning. Looki
 - Without `production.edit` the sheet can be read and printed, not changed.
 - It never changes the plan or the crew: putting a job on a line does not plan it on a machine
   or day. Use the planning board for that.
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Coming from the old system
 

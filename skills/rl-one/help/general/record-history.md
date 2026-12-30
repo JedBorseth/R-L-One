@@ -1,6 +1,6 @@
 ---
 title: A record's History
-summary: See who changed a customer, item, quote, order, job, PO, BOL, invoice, goods receipt, supplier invoice, return, trip, CRM task, complaint, stock part, die or plate, when, and each field before and after.
+summary: See who changed a customer, item, quote, order, job, PO, BOL, invoice, goods receipt, supplier invoice, return, trip, CRM task, complaint, stock part, die, plate, supplier quote request, price increase or Setup screen, when, and each field before and after.
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly]
 ---
@@ -22,6 +22,14 @@ Elsewhere:
   and history**).
 - **A stock part**: **History** at the top of its page.
 - **A die or printing plate**: **History** in its Files window.
+- **A supplier quote request or a price increase**: **History** at the top of its page.
+- **A Setup screen** (code tables, company, document numbers, flutes, styles, item flags, board and
+  roll grades, sheet limits, quoting rates, machines, die types, transport, freight, calendar,
+  users): **History** at the top lists every change made there, with what was removed. On **Board
+  prices** the button is **All changes**.
+- **The delivery schedule, daily tasks, price increases and accounting periods**: **History** at
+  the top of the screen. **Planning** has **Crew history**, for who was put on or taken off a
+  machine each week.
 
 ## Steps
 
@@ -42,17 +50,22 @@ Elsewhere:
   comments deleted before RL One began recording them don't show.
 - Changes made by the old-system data import show as made by the importer; they record that a
   row was added, without every field.
-- Changes made through an AI before RL One began marking them show only the person's name.
+- Changes made through an AI before RL One began marking them show only the person's name. Lists
+  with a log of their own, such as stock movements and an order line's amendments, say "via AI MCP"
+  after the name in the same way.
 - "System (no one signed in)" means the change came from outside a staff session, such as a
   customer using their order-status link.
 - Without the right to see prices, costs or contact details, History shows that the field
   changed but not its values. Supplier and purchase order prices are costs. Phone numbers
   and emails inside notes read "[contact hidden]" without the right to see contact details.
 - You see History only on records you can open.
-- A trip's history has its date, truck, driver, times and status. Its stops are not in it: a
-  stop's BOL has its own history.
+- A trip's history shows each stop, order line and collection put on or taken off it. Putting the
+  stops in another order shows once, with the order before and after.
+- A user's preferences show on **Users and roles** to staff who manage users. Changes to
+  someone's roles are on [the activity log](access-activity-log.md).
 - Goods receipts, supplier invoices, returns, trips and CRM tasks began keeping history later than
-  the rest, so an older one shows only what changed since.
+  the rest, so an older one shows only what changed since. So did supplier quote requests, price
+  increases, item flags, what is on a trip, the delivery board, crews and daily tasks.
 - Things with their own log aren't repeated here: stock movements are on Inventory audit, user
   access changes on [the activity log](access-activity-log.md).
 - "No changes recorded" on an old record means nothing has changed since RL One started keeping

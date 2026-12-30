@@ -132,6 +132,7 @@ function RollGradesPage() {
   return (
     <Page
       title="Roll grades"
+      history="rollGrades"
       description="Masonite and chipboard rolls: each grade's basis weight and caliper, the widths stocked with their minimums, and how each supplier's truck is ordered."
       actions={
         canEdit && (

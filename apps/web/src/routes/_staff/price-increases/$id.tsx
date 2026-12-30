@@ -15,6 +15,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { HistoryButton } from "@/components/history/history-sheet";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import {
   type IncreaseAction,
@@ -196,27 +197,30 @@ function SupplierIncrease({ increase }: { readonly increase: PriceIncrease }) {
         title={increase.name}
         description={<AppliedNote increase={increase} />}
         actions={
-          !canChange ? undefined : draft ? (
-            <>
-              <Button variant="ghost" onClick={() => setAction("delete")}>
-                <Trash2Icon />
-                Delete
+          <>
+            <HistoryButton kind="priceIncrease" recordKey={increase.id} title={increase.name} />
+            {!canChange ? undefined : draft ? (
+              <>
+                <Button variant="ghost" onClick={() => setAction("delete")}>
+                  <Trash2Icon />
+                  Delete
+                </Button>
+                <Button variant="outline" onClick={() => setEditing(true)}>
+                  <PencilIcon />
+                  Edit
+                </Button>
+                <Button onClick={() => setAction("apply")}>
+                  <PlayIcon />
+                  {applyLabel(increase)}
+                </Button>
+              </>
+            ) : (
+              <Button variant="outline" onClick={() => setAction("undo")}>
+                <Undo2Icon />
+                Undo
               </Button>
-              <Button variant="outline" onClick={() => setEditing(true)}>
-                <PencilIcon />
-                Edit
-              </Button>
-              <Button onClick={() => setAction("apply")}>
-                <PlayIcon />
-                {applyLabel(increase)}
-              </Button>
-            </>
-          ) : (
-            <Button variant="outline" onClick={() => setAction("undo")}>
-              <Undo2Icon />
-              Undo
-            </Button>
-          )
+            )}
+          </>
         }
       />
       <Panel title="Supplier increase">
@@ -366,48 +370,51 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
           )
         }
         actions={
-          !canChange ? (
-            <LettersButton increase={increase} />
-          ) : applied ? (
-            <>
+          <>
+            <HistoryButton kind="priceIncrease" recordKey={increase.id} title={increase.name} />
+            {!canChange ? (
               <LettersButton increase={increase} />
-              <Button variant="outline" onClick={() => setAction("undo")}>
-                <Undo2Icon />
-                Undo
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="ghost" onClick={() => setAction("delete")} disabled={saving}>
-                <Trash2Icon />
-                Delete
-              </Button>
-              <LettersButton increase={increase} disabled={dirty} />
-              {dirty && (
-                <Button variant="outline" onClick={() => follow(increase)} disabled={saving}>
-                  Discard
+            ) : applied ? (
+              <>
+                <LettersButton increase={increase} />
+                <Button variant="outline" onClick={() => setAction("undo")}>
+                  <Undo2Icon />
+                  Undo
                 </Button>
-              )}
-              <Button variant="outline" onClick={onSave} disabled={!canSave || saving}>
-                <SaveIcon />
-                {saving ? "Saving…" : "Save draft"}
-              </Button>
-              <Button
-                onClick={() => setAction("apply")}
-                disabled={dirty || missing > 0 || increase.customers.length === 0}
-                title={
-                  dirty
-                    ? "Save the draft first"
-                    : increase.customers.length === 0
-                      ? "Add the customers it covers"
-                      : undefined
-                }
-              >
-                <PlayIcon />
-                {applyLabel(increase)}
-              </Button>
-            </>
-          )
+              </>
+            ) : (
+              <>
+                <Button variant="ghost" onClick={() => setAction("delete")} disabled={saving}>
+                  <Trash2Icon />
+                  Delete
+                </Button>
+                <LettersButton increase={increase} disabled={dirty} />
+                {dirty && (
+                  <Button variant="outline" onClick={() => follow(increase)} disabled={saving}>
+                    Discard
+                  </Button>
+                )}
+                <Button variant="outline" onClick={onSave} disabled={!canSave || saving}>
+                  <SaveIcon />
+                  {saving ? "Saving…" : "Save draft"}
+                </Button>
+                <Button
+                  onClick={() => setAction("apply")}
+                  disabled={dirty || missing > 0 || increase.customers.length === 0}
+                  title={
+                    dirty
+                      ? "Save the draft first"
+                      : increase.customers.length === 0
+                        ? "Add the customers it covers"
+                        : undefined
+                  }
+                >
+                  <PlayIcon />
+                  {applyLabel(increase)}
+                </Button>
+              </>
+            )}
+          </>
         }
       />
       <LeaveGuard

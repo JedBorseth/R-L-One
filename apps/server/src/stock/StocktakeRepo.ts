@@ -235,7 +235,7 @@ export class StocktakeRepo extends Context.Service<
       const countsJoin = sql`
         LEFT JOIN LATERAL (
           SELECT sum(sc.quantity) AS counted, count(*) AS n, max(sc.counted_at) AS last_at,
-                 (SELECT u.name FROM stocktake_counts s2
+                 (SELECT said_by(u.name, s2.via_ai) FROM stocktake_counts s2
                   LEFT JOIN auth_user u ON u.id = s2.counted_by
                   WHERE s2.line_id = l.id ORDER BY s2.counted_at DESC, s2.id DESC LIMIT 1)
                    AS last_by
@@ -268,7 +268,7 @@ export class StocktakeRepo extends Context.Service<
         SELECT sc.id, l.stocktake_id AS "stocktakeId", sc.line_id AS "lineId",
                p.part_no AS "partNo", l.location_code AS "locationCode",
                sc.quantity::float8 AS quantity, sc.scanned_code AS "scannedCode",
-               u.name AS "countedBy", coalesce(sc.counted_by = ${me}, false) AS mine,
+               said_by(u.name, sc.via_ai) AS "countedBy", coalesce(sc.counted_by = ${me}, false) AS mine,
                sc.counted_at AS "countedAt"
         FROM stocktake_counts sc
         JOIN stocktake_lines l ON l.id = sc.line_id

@@ -2,6 +2,7 @@ import { PgClient } from "@effect/sql-pg";
 import { expect, layer } from "@effect/vitest";
 import {
   type CustomerCode,
+  HISTORY_AREA_TABLES,
   HISTORY_ROOT_TABLES,
   isSave,
   isWrite,
@@ -380,8 +381,10 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
         FROM change_history_tables h
         JOIN pg_attribute a ON a.attrelid = h.table_name::regclass
         WHERE a.attnum > 0 AND NOT a.attisdropped
-          AND coalesce(h.root_table, h.table_name) IN
-            ${sql.in([...Object.values(HISTORY_ROOT_TABLES), "*"])}`;
+          AND (coalesce(h.root_table, h.table_name) IN
+                 ${sql.in([...Object.values(HISTORY_ROOT_TABLES), "*"])}
+               OR h.table_name IN
+                 ${sql.in(Object.values(HISTORY_AREA_TABLES).flatMap((a) => a.tables))})`;
       const listed = Object.entries(HISTORY_FIELDS).flatMap(([table, groups]) =>
         Object.values(groups).flatMap((names) => names.map((name) => `${table}.${name}`)),
       );

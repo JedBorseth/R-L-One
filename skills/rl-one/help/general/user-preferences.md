@@ -37,6 +37,8 @@ Setup → Company and access → **Users and roles** → Users tab → **Prefere
 - Without a default stock location, the default cost centre's location is used.
 - Staff can't change these themselves; they see what they do on
   [Your preferences](your-preferences.md).
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](record-history.md)).
 
 ## Coming from the old system
 

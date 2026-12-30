@@ -455,7 +455,7 @@ export class InvoiceAmendments extends Context.Service<
         return yield* sql`
           SELECT a.id, a.invoice_line_id AS "invoiceLineId", l.line_no AS "lineNo", a.field,
                  a.old_value AS "oldValue", a.new_value AS "newValue", a.reason,
-                 coalesce(u.name, '') AS "amendedBy", a.amended_at AS "amendedAt"
+                 coalesce(said_by(u.name, a.via_ai), '') AS "amendedBy", a.amended_at AS "amendedAt"
           FROM invoice_amendments a
           LEFT JOIN invoice_lines l ON l.id = a.invoice_line_id
           LEFT JOIN auth_user u ON u.id = a.amended_by

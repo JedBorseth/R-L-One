@@ -86,6 +86,8 @@ over. Adding and changing need `setup.edit`.
 - To move many supplier prices by a % at once, use [Supplier price changes](supplier-price-changes.md);
   each replacement of a price's bands is kept with who, when and why.
 - An item's board is "A mill" (a grade and supplier from here) or "Stock sheets" (a stock board part).
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Coming from the old system
 

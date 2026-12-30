@@ -201,6 +201,7 @@ function CodesPage() {
   return (
     <Page
       title="Code tables"
+      history="codes"
       description="The small code lists other records refer to. Codes are never deleted: retire them instead."
     >
       <FilterBar>

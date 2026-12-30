@@ -85,6 +85,7 @@ function CalendarPage() {
   return (
     <Page
       title="Accounting periods"
+      history="accounting"
       description="The account years and their periods. Invoices are issued into the current period; period end closes it and moves on to the next."
     >
       <QueryView atom={accountingCalendarAtom}>

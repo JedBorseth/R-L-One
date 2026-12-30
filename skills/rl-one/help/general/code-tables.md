@@ -86,6 +86,8 @@ view setup can look; only Admin and Manager can add, change, retire or restore, 
 - Two people can change the same code: each save changes only the fields that person changed.
 - A retired code stays on every record that already uses it; it just isn't offered for new ones.
 - Changes are kept in History like any record.
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](record-history.md)).
 
 ## Coming from the old system
 

@@ -5,10 +5,14 @@ after. Customers, suppliers, specs, quotes, sales orders, jobs, purchase orders,
 goods receipts, supplier invoices, customer returns, collection trips, complaints and quote requests show it under **History**
 (a tab of the page). A delivery trip, a CRM task and a return to a supplier have no page: a
 paperclip on their card or row opens their files and history (`RecordSheetButton`). A stock part
-has a **History** button at the top, and a die or plate has one in its Files window. It lists the
+has a **History** button at the top, as do a supplier quote request and a price increase, and a
+die or plate has one in its Files window. It lists the
 newest first, with their lines and
 other child rows (a sales order's lines, a customer's contacts, a spec's versions, breaks and
 route) in the same list, and the [files and comments](#files-and-comments) on it.
+
+What Setup screens and shared boards set belongs to no one record: their **History** button lists
+every change made there ([Setup screens](#setup-screens-and-shared-boards)).
 
 ## How it works
 
@@ -51,6 +55,8 @@ route) in the same list, and the [files and comments](#files-and-comments) on it
    `to_part_id`, `stock_board_part_id`…) is shown by its item number, and a line or job moved
    to another item reads "Switched line 1 from ZZ100 to ZZ100.1".
 
+   `listAreaHistory({ area, before?, limit? })` is the same for a Setup screen or a shared board.
+
 A write with nobody named (a customer's order-status link, SQL run by hand) shows as "System".
 
 ## What a row holds
@@ -68,10 +74,12 @@ A write with nobody named (a customer's order-status link, SQL run by hand) show
 
 An update keeps only the columns that changed; one that changes nothing recorded writes no row.
 An insert or delete keeps the row's filled-in columns (blank strings, empty lists and `false`
-are left out). Timestamps (`created_at`, `updated_at`, `updated_by`), generated columns and
+are left out). A row that a save deletes and inserts again, as many do with a list, is one update
+with what differs, or no entry when nothing does. Timestamps (`created_at`, `updated_at`, `updated_by`), generated columns and
 idempotency keys are never recorded. `bytea` columns and any value over 2 KB (a quote's
 results, a proof-of-delivery image) are kept as `{"omitted": <md5>}`, so History shows the
-change without the bytes.
+change without the bytes. A JSON column in `whole_columns` (a price book, a daily tasks sheet) is
+kept in full, but an update keeps only the parts of it that differ (`jsonb_changed`).
 
 When a record's key changes (a customer renamed to a new code), its history follows it. A child
 row deleted along with its record keeps the record it was filed under.
@@ -120,11 +128,35 @@ They are the two tables whose rows belong to any of several kinds of record. The
 Both began in `20270211050109_history_files_and_comments.sql`: what was deleted or reworded
 before then is lost.
 
+## Setup screens and shared boards
+
+`HISTORY_AREA_TABLES` (`packages/domain/src/ChangeHistory.ts`) lists the areas, each with its
+tables and the permission its screen needs: every Setup screen, board price books, staff
+preferences, the week crew, the daily tasks sheet, the delivery board, price increases and the
+accounting periods. An area lists the changes to its tables, whatever record they belong to, so a
+row since removed is still there: a cancelled price book, a deleted note. A screen shows it with
+`<Page history="…">` or `<AreaHistoryButton>`. Values follow `HISTORY_FIELDS` as on records, and a
+code's attributes follow `hiddenAttributes` as on Setup › Codes.
+
+Document numbers aren't recorded as they are taken, since every document takes one. Raising one
+by hand on Setup is: the save writes that entry itself, with `note_change`.
+
+## Trips
+
+A trip's stops, planned order lines, collections and collection stops show in its History as they
+are put on, changed and taken off. Their place (`seq`) isn't recorded: moving one stop numbers
+them all again. Instead `notingTripOrder` (`apps/server/src/transport/tripOrder.ts`) compares the
+order before and after a save, and when what stayed on the trip is in another order it writes one
+entry on the trip, "Order of stops", with both. A collection stop moved to another trip shows on
+both. Places on the delivery board (`sort_order`) and the order of tags and die types are left out
+for the same reason.
+
 ## Which tables
 
 `change_history_tables` lists every recorded table and the record its rows belong to, with any
-columns of its own to leave out (`skipped_columns`) or to keep in full past 2 KB
-(`whole_columns`). It covers
+columns of its own to leave out (`skipped_columns`), to keep in full past 2 KB
+(`whole_columns`) or to be known by instead of its primary key (`identity_columns`: a trip's stop
+by its BOL, not its place). It covers
 customers (contacts, delivery addresses, customer prices and their bands, credit overrides),
 suppliers (contacts, addresses, materials and price bands, part prices), specs (versions,
 quantity breaks, route, components, charges, samples, documents), quotes and breaks, sales
@@ -132,14 +164,26 @@ orders (lines, charges, notes, call-offs), jobs (operations, bookings, receipts,
 issues, kit components), purchase orders and lines, despatches (lines, pallets, proofs),
 invoices and lines, goods receipts and lines, supplier invoices and lines, customer returns and
 lines, returns to suppliers, trips, CRM tasks, pallets, parts, tooling, and the setup and code
-tables. Goods receipts, supplier invoices, returns, trips and CRM tasks were added later
+tables. `20270211060835_history_of_every_save.sql` added supplier quote requests, price increases,
+item flags, run notes, a job's rolls, inks, tool repairs, roll and board supplier rules, sheet
+limits, what is on a trip, the delivery board, crews, daily tasks, staff preferences and the rest
+of the Setup lists: what was changed or deleted there before it is lost. Goods receipts, supplier invoices, returns, trips and CRM tasks were added later
 (`20270210135808_files_comments_history_on_more_records.sql`): their history starts there.
 
-Left out on purpose: the live change feed, who is editing which page (`page_editors`), search text, sign-in sessions, number sequences
-(every document number moves them), a trip's stops and lines (putting one in another place
-renumbers them all, and a stop's BOL has its own history), and tables that are already a log of their own
+Left out on purpose: the live change feed, who is editing which page (`page_editors`), search text, sign-in sessions, the
+numbers documents take, the order of things on a trip or a list, and tables that are already a log of their own
 (`stock_movements`, `spec_events`, `quote_events`, the price history tables,
 `staff_access_audit`, stocktake counts, production timers).
+
+### Tables with their own log
+
+Those logs say "via AI MCP" too: each that shows who made a change (stock movements, stocktake and
+ink counts, order line amendments and date moves, quote, item and board decision events, invoice
+amendments, expected delivery changes, supplier price history, recosts, item deletions, staff
+access) has a `via_ai` column whose default reads the save's transaction, so no insert names it,
+and its query shows the name through `said_by(name, via_ai)`
+(`20270211072125_logs_say_via_ai.sql`). Give a new log both. Rows from before don't say. Customer
+price history, price book versions and floor timers show no name, so there is nothing to mark.
 
 ## Adding a table
 
@@ -153,10 +197,13 @@ SELECT record_history('my_thing_lines', 'my_things', 'thing_id', 'line_no');  --
 The arguments are the table, the record it belongs to, the column naming that record (or an
 expression over `$1`, the row as `jsonb`, for a grandchild:
 `'(SELECT spec_id FROM spec_versions WHERE id = ($1->>''spec_version_id'')::int)'`), and the
-column that names a row in History. List its columns in `HISTORY_FIELDS`, as
+column that names a row in History (or an expression over `$1`, to name it by what it points at).
+List its columns in `HISTORY_FIELDS`, as
 for any column added to a recorded table. `record_history` adds the table to `change_history_tables`
 and (re)creates its trigger; `SELECT track_change_history();` recreates every one, after a table
-gains a column that should be left out or hashed. A test fails if a listed table has no trigger.
+gains a column that should be left out or hashed. A test fails if a listed table has no trigger,
+and `change-history-coverage.test.ts` fails for one no screen shows: a table that is no part of a
+record goes in an area of `HISTORY_AREA_TABLES`.
 A new kind of record page shows History by adding its kind to `HISTORY_KINDS`
 (`HISTORY_ROOT_TABLES`, `HISTORY_KIND_PERMISSIONS`) and `<RecordTabs>` to the page ([ui.md](ui.md#record-pages)).
 `apps/web/test/record-registry.test.ts` fails for a record page without them.
@@ -167,8 +214,9 @@ from a change to a table that is, in the same transaction.
 ## Size and retention
 
 Nothing is deleted. History is the point of the table, and its rows are small: an edit keeps
-only the fields it changed, large values are hashed, and imports are recorded briefly. Two
-B-tree indexes serve reading (`root_table, root_id, id DESC` for a record's page,
-`table_name, record_id, id DESC` for renames and deleted children) and a BRIN index on `at`
+only the fields it changed, large values are hashed, and imports are recorded briefly. Three
+B-tree indexes serve reading (`root_table, root_id, id DESC` for a record's page, `table_name, id
+DESC` for a Setup screen's, `table_name, record_id, id DESC` for renames, rows put back and deleted
+children) and a BRIN index on `at`
 makes clearing old rows cheap should that ever be wanted (`DELETE FROM change_history WHERE at <
 ...`).

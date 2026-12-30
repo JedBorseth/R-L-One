@@ -59,6 +59,8 @@ another.
 - Drive times are estimates from straight-line distance; Google Maps gives the driver the real
   route. RL One calls no map service.
 - Customers and delivery addresses are put on the map on the customer's record the same way.
+- **History** at the top lists every change made here, by whom, with the old values
+  ([A record's History](../general/record-history.md)).
 
 ## Coming from the old system
 

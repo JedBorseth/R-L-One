@@ -282,7 +282,7 @@ export class SpecRecostRepo extends Context.Service<
       const get = Effect.fn("SpecRecostRepo.get")(function* (id: number) {
         const [run] = yield* decodeRuns(sql`
           SELECT r.id, r.scope_label AS "scopeLabel", r.reason, r.created_at AS "createdAt",
-                 u.name AS "createdBy",
+                 said_by(u.name, r.via_ai) AS "createdBy",
                  (SELECT count(DISTINCT l.item_no)::int FROM spec_recost_lines l
                   WHERE l.recost_id = r.id) AS "specCount"
           FROM spec_recosts r LEFT JOIN auth_user u ON u.id = r.created_by
@@ -416,7 +416,7 @@ export class SpecRecostRepo extends Context.Service<
       const list = Effect.fn("SpecRecostRepo.list")(function* () {
         const runs = yield* decodeRuns(sql`
           SELECT r.id, r.scope_label AS "scopeLabel", r.reason, r.created_at AS "createdAt",
-                 u.name AS "createdBy",
+                 said_by(u.name, r.via_ai) AS "createdBy",
                  (SELECT count(DISTINCT l.item_no)::int FROM spec_recost_lines l
                   WHERE l.recost_id = r.id) AS "specCount"
           FROM spec_recosts r LEFT JOIN auth_user u ON u.id = r.created_by

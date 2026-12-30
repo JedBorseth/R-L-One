@@ -271,7 +271,7 @@ export class BoardDecisions extends Context.Service<
         if (rows.length === 0) return [];
         const events = yield* sql`
           SELECT e.decision_id AS "decisionId", e.action, e.summary, e.note,
-                 u.name AS "byName", e.created_at AS at
+                 said_by(u.name, e.via_ai) AS "byName", e.created_at AS at
           FROM board_decision_events e LEFT JOIN auth_user u ON u.id = e.created_by
           WHERE e.decision_id IN ${sql.in(rows.map((r) => r.id))}
           ORDER BY e.id

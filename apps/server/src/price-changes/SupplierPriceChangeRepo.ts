@@ -419,7 +419,7 @@ export class SupplierPriceChangeRepo extends Context.Service<
           SELECT h.id, h.supplier_material_id AS "supplierMaterialId",
                  h.supplier_code AS "supplierCode", h.grade, h.change_id AS "changeId",
                  h.old_bands AS "oldBands", h.new_bands AS "newBands", h.reason,
-                 h.changed_at AS "changedAt", u.name AS "changedBy"
+                 h.changed_at AS "changedAt", said_by(u.name, h.via_ai) AS "changedBy"
           FROM supplier_material_price_history h
           LEFT JOIN auth_user u ON u.id = h.changed_by
           WHERE ${sql.and([

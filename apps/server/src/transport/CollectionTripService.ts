@@ -35,7 +35,7 @@ import { toCollectSql } from "./collectionSql.ts";
 import { estimatedWeight } from "./planningSql.ts";
 import { STOP_DONE } from "./stopDeliveries.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
-import { arrange, readOrder, writeOrder } from "./tripOrder.ts";
+import { arrange, notingTripOrder, readOrder, writeOrder } from "./tripOrder.ts";
 
 /**
  * Collection trips (docs/transport.md, "Collection trips"; OrderlineBOX PCKm031): trips of
@@ -744,7 +744,9 @@ export class CollectionTripService extends Context.Service<
           .withTransaction(
             Effect.gen(function* () {
               yield* lockPlanned(input.tripNo, "change its collections");
-              yield* writeCollections(input.tripNo, input.collections);
+              yield* writeCollections(input.tripNo, input.collections).pipe(
+                notingTripOrder(sql, input.tripNo),
+              );
               yield* touch(input.tripNo);
             }),
           )

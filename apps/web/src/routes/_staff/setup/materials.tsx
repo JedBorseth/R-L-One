@@ -274,6 +274,7 @@ function MaterialsPage() {
   return (
     <Page
       title="Board grades"
+      history="boardGrades"
       description="Board grades with their ECT or burst test, and what each supplier charges for them."
       actions={
         <>

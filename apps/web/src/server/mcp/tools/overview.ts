@@ -81,12 +81,15 @@ export const OVERVIEW_TOOLS: ReadonlyArray<McpTool> = [
       "and comments, what a deleted comment said included. kind is " +
       'customer, supplier, spec, quote, quoteRequest, salesOrder, job, purchaseOrder, "despatch" ' +
       "(a BOL), invoice, complaint, goodsReceipt, customerReturn, supplierReturn, trip, " +
+      "supplierRequest (prices asked of a supplier), priceIncrease, " +
       "supplierInvoice, crmTask, part or tooling (a die or plate); key is the record as its page " +
       "names it: a code, an item number or a document number (for a quote, quoteNo), and for the " +
-      "last four its id. A hidden field is one the person may not see the value of, " +
+      "last four and a priceIncrease its id. A hidden field is one the person may not see the value of, " +
       "not an empty one; actorName null means the change wasn't made by a person; viaAi true, that " +
       "they made it through an AI like you, not on screen. For older " +
-      "changes pass nextBefore as before. Needs the permission that opens the record.",
+      "changes pass nextBefore as before. Needs the permission that opens the record. What " +
+      "Setup screens, the delivery board, week crews and daily tasks set is no one record's: read " +
+      "its changes with listAreaHistory (findActions).",
     defaults: { limit: PAGE },
   }),
   readTool("listComments", {

@@ -1061,7 +1061,7 @@ export class StockRepo extends Context.Service<
                  sm.type, sm.quantity_delta::float8 AS "quantityDelta",
                  sm.unit_cost::float8 AS "unitCost", sm.reference, sm.reason_code AS "reasonCode",
                  sm.reason_text AS "reasonText", sm.stock_after::float8 AS "stockAfter",
-                 sm.occurred_at AS "occurredAt", u.name AS "createdByName"
+                 sm.occurred_at AS "occurredAt", said_by(u.name, sm.via_ai) AS "createdByName"
           FROM stock_movements sm JOIN parts p ON p.id = sm.part_id
           LEFT JOIN auth_user u ON u.id = sm.created_by
           WHERE ${sql.and(where)}
