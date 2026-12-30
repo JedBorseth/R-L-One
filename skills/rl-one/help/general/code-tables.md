@@ -64,13 +64,14 @@ view setup can look; only Admin and Manager can add, change, retire or restore, 
   system.
 - **CRM task types**: the **Initial default task** raised to follow up a quote when it's sent.
 - **Income accounts**: which is the **Default income account** (exactly one), and below the
-  list, **What goes to each account**: the account each style, bought-in goods, pallets, order charges
-  and freight go to.
+  list, **What goes to each account**: the income, stock and cost accounts of each style and of bought-in
+  goods, pallets, order charges, freight, board, rolls and supplies; then the items with their own.
 - **Charge items**: an **Income account**, **Usual price** and **Per**, and **Tax code**, which
-  fill a manual invoice line ([income accounts and charge items](../despatch-finance/income-accounts-and-charge-items.md)).
+  fill a manual invoice line or a [charge on an order](../sales/order-charges.md) ([income accounts and charge items](../despatch-finance/income-accounts-and-charge-items.md)).
 - **Supplier charges**: what suppliers bill besides goods (freight, a tariff, a setup), each with its
   **Expense account**. Picking one on a
-  [supplier invoice](../purchasing-stock/match-a-supplier-invoice.md) fills the charge in.
+  [supplier invoice](../purchasing-stock/match-a-supplier-invoice.md) or on a
+  [purchase order](../purchasing-stock/purchase-order-page.md) fills the charge in.
 - **Stock inks**: the description is the ink's name as it should read on a quote (`Black`). They
   are suggested when a quote's colours are named. The list starts empty.
 - **Delivery codes** and **Zones**: a delivery price and what it's per.

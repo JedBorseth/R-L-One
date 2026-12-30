@@ -65,11 +65,29 @@ export interface StockImportLine {
   readonly detail: string;
 }
 
+/** What was done with the accounts on the list. */
+export interface StockImportAccounts {
+  /** Items whose own accounts were kept. */
+  readonly kept: number;
+  /** Revenue accounts on the list that are no income account in RL One: not kept. */
+  readonly unknownIncome: ReadonlyArray<string>;
+  /** Entries on the same part with other accounts than the first of them, whose are kept. */
+  readonly clashes: ReadonlyArray<string>;
+  /** Items with an account that is not the one their style (or kind of stock) has in Setup. */
+  readonly differs: ReadonlyArray<{
+    readonly no: string;
+    readonly partNo: string;
+    readonly detail: string;
+  }>;
+}
+
 export interface StockImportReport {
   readonly dryRun: boolean;
   readonly lines: ReadonlyArray<StockImportLine>;
   /** Board grades added because RL One had none of that name. They have no price. */
   readonly newGrades: ReadonlyArray<string>;
+  /** Null when the list has no accounts. */
+  readonly accounts: StockImportAccounts | null;
 }
 
 /** Rolls the load back once it has been worked out in full. */
@@ -105,6 +123,16 @@ type Lot = typeof LotRow.Type;
 const GradeRow = Schema.Struct({ id: Schema.Int, grade: Schema.String });
 const RollGradeRow = Schema.Struct({ code: Schema.String, lbPerMsf: Schema.Number });
 const CodeRow = Schema.Struct({ kind: Schema.String, code: Schema.String });
+const AccountsRow = Schema.Struct({
+  partId: Schema.Int,
+  specId: Schema.NullOr(Schema.Int),
+  ownIncome: Schema.NullOr(Schema.String),
+  ownAsset: Schema.String,
+  ownCost: Schema.String,
+  ruleIncome: Schema.NullOr(Schema.String),
+  ruleAsset: Schema.String,
+  ruleCost: Schema.String,
+});
 const MadeRow = Schema.Struct({ id: Schema.Int, partNo: Schema.String });
 const decode =
   <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) =>
@@ -476,6 +504,84 @@ export class StockImport extends Context.Service<
         return new Set(changes.filter((c) => c.takes.length > 0 || c.added > 0).map((c) => c.plan));
       });
 
+      /**
+       * Keeps the list's accounts as each item's own, over its style's, so the item list's
+       * exceptions survive the change of system. An account the list leaves blank is not touched.
+       */
+      const keepAccounts = Effect.fn("StockImport.keepAccounts")(function* (
+        entries: ReadonlyArray<{ readonly item: StockListItem; readonly partId: number }>,
+      ) {
+        const listed = entries.flatMap(({ item, partId }) => {
+          const asset = item.accounts?.asset?.trim() ?? "";
+          const revenue = item.accounts?.revenue?.trim() ?? "";
+          const cost = item.accounts?.cost?.trim() ?? "";
+          return asset || revenue || cost ? [{ no: item.no, partId, asset, revenue, cost }] : [];
+        });
+        if (listed.length === 0) return null;
+        const first = new Map<number, (typeof listed)[number]>();
+        const clashes: Array<string> = [];
+        for (const entry of listed) {
+          const other = first.get(entry.partId);
+          if (!other) first.set(entry.partId, entry);
+          else if (
+            other.asset !== entry.asset ||
+            other.revenue !== entry.revenue ||
+            other.cost !== entry.cost
+          ) {
+            clashes.push(`${entry.no} (kept ${other.no}'s)`);
+          }
+        }
+        const incomeCodes = new Set(
+          (yield* sql`
+            SELECT kind, code FROM reference_codes WHERE kind = 'income_account'
+          `.pipe(Effect.flatMap(decode(CodeRow)))).map((row) => row.code),
+        );
+        const partIds = [...first.keys()];
+        const current = sql`
+          SELECT pa.part_id AS "partId", v.spec_id AS "specId", pa.own_income AS "ownIncome",
+                 pa.own_asset AS "ownAsset", pa.own_cost AS "ownCost",
+                 pa.rule_income AS "ruleIncome", pa.rule_asset AS "ruleAsset",
+                 pa.rule_cost AS "ruleCost"
+          FROM part_accounts pa JOIN parts p ON p.id = pa.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          WHERE pa.part_id IN ${sql.in(partIds)}
+        `.pipe(Effect.flatMap(decode(AccountsRow)));
+        const unknown = new Set<string>();
+        let kept = 0;
+        for (const row of yield* current) {
+          const entry = first.get(row.partId)!;
+          if (entry.revenue && !incomeCodes.has(entry.revenue)) unknown.add(entry.revenue);
+          const income = incomeCodes.has(entry.revenue) ? entry.revenue : row.ownIncome;
+          const asset = entry.asset || row.ownAsset;
+          const cost = entry.cost || row.ownCost;
+          if (income === null && asset === "" && cost === "") continue;
+          const column = sql.literal(row.specId === null ? "part_id" : "spec_id");
+          yield* sql`
+            INSERT INTO item_accounts (${column}, income_account, asset_account, cost_account,
+                                       updated_by)
+            VALUES (${row.specId ?? row.partId}, ${income}, ${asset}, ${cost},
+                    ${STOCK_IMPORT_USER.id})
+            ON CONFLICT (${column}) DO UPDATE
+            SET income_account = excluded.income_account, asset_account = excluded.asset_account,
+                cost_account = excluded.cost_account, updated_by = excluded.updated_by,
+                updated_at = now()
+          `;
+          kept += 1;
+        }
+        const differs = (yield* current).flatMap((row) => {
+          const unlike = (what: string, own: string | null, rule: string | null) =>
+            own && rule && own !== rule ? [`${what} ${own}, style ${rule}`] : [];
+          const detail = [
+            ...unlike("asset", row.ownAsset, row.ruleAsset),
+            ...unlike("revenue", row.ownIncome, row.ruleIncome),
+            ...unlike("cost", row.ownCost, row.ruleCost),
+          ];
+          const no = first.get(row.partId)!.no;
+          return detail.length > 0 ? [{ no, partId: row.partId, detail: detail.join("; ") }] : [];
+        });
+        return { kept, unknownIncome: [...unknown].sort(), clashes, differs };
+      });
+
       const load = Effect.fn("StockImport.load")(function* (options: StockImportOptions) {
         const { list } = options;
         const source = list.source;
@@ -662,7 +768,23 @@ export class StockImport extends Context.Service<
           }
         }
         const newGrades = [...catalogue.newGrades.values()].map((g) => g.grade);
-        const report: StockImportReport = { dryRun: options.dryRun, lines, newGrades };
+        const accounts = yield* keepAccounts(
+          all.flatMap((plan) => plan.entries.map(({ item }) => ({ item, partId: plan.part.id! }))),
+        );
+        const partNos = new Map(all.map((plan) => [plan.part.id, plan.part.partNo]));
+        const report: StockImportReport = {
+          dryRun: options.dryRun,
+          lines,
+          newGrades,
+          accounts: accounts && {
+            ...accounts,
+            differs: accounts.differs.map(({ no, partId, detail }) => ({
+              no,
+              partNo: partNos.get(partId) ?? "",
+              detail,
+            })),
+          },
+        };
         return report;
       });
 

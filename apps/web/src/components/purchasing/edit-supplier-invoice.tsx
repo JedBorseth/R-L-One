@@ -5,6 +5,12 @@ import { Loader2Icon, PencilIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import {
+  TaxFields,
+  type TaxRow,
+  taxesToSave,
+  useTaxCodes,
+} from "@/components/purchasing/supplier-invoice-parts";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,7 +41,10 @@ export function EditSupplierInvoiceAction({ invoice }: { readonly invoice: Purch
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Edit supplier invoice {invoice.invoiceNo}</DialogTitle>
+            <DialogTitle>
+              Edit supplier {invoice.type === "credit_note" ? "credit note" : "invoice"}{" "}
+              {invoice.invoiceNo}
+            </DialogTitle>
             <DialogDescription>
               Correct what was keyed. To change the receipts or a charge's value, clear the line and
               allocate it again.
@@ -68,6 +77,26 @@ function EditForm({
   const [nominals, setNominals] = useState<ReadonlyMap<number, string>>(
     new Map(invoice.lines.map((l) => [l.id, l.nominal])),
   );
+  const taxCodes = useTaxCodes();
+  // A credit note's tax is keyed above 0, as the supplier printed it.
+  const [taxes, setTaxes] = useState<ReadonlyArray<TaxRow>>(
+    invoice.taxes.map((t, key) => ({
+      key,
+      code: t.taxCode,
+      value: Math.abs(t.value).toFixed(2),
+    })),
+  );
+  const net = Math.abs(invoice.total);
+  const taxesNow = taxesToSave(taxes, net, taxCodes);
+  const taxesChanged =
+    typeof taxesNow === "string" ||
+    taxesNow.length !== invoice.taxes.length ||
+    taxesNow.some(
+      (t) =>
+        !invoice.taxes.some(
+          (was) => was.taxCode === t.taxCode && Math.abs(Math.abs(was.value) - t.value) < 0.005,
+        ),
+    );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -84,8 +113,9 @@ function EditForm({
       : {}),
     ...(notes.trim() !== invoice.notes ? { notes: notes.trim() } : {}),
     ...(lines.length > 0 ? { lines } : {}),
+    ...(taxesChanged && typeof taxesNow !== "string" ? { taxes: taxesNow } : {}),
   };
-  const changed = Object.keys(changes).length > 0;
+  const changed = taxesChanged || Object.keys(changes).length > 0;
   useDirtyDialog(changed);
 
   const save = async () => {
@@ -94,6 +124,7 @@ function EditForm({
     if (dueDate && dueDate < invoiceDate) {
       return setError("The due date is before the invoice date: check them both.");
     }
+    if (typeof taxesNow === "string") return setError(taxesNow);
     if (!changed) return onDone();
     setBusy(true);
     setError(null);
@@ -165,11 +196,20 @@ function EditForm({
         />
       </Field>
       <div className="grid gap-2">
+        <p className="text-sm font-medium">Tax</p>
+        <TaxFields rows={taxes} onChange={setTaxes} base={net} />
+      </div>
+      <div className="grid gap-2">
         <p className="text-sm font-medium">Expense accounts</p>
         {invoice.lines.map((l, i) => (
           <div key={l.id} className="flex items-center gap-3 text-sm">
             <span className="min-w-0 flex-1 truncate" title={l.description}>
-              {l.grnNo === null ? "Charge" : `GRN ${l.grnNo}`} · {l.description}
+              {l.grnNo === null
+                ? invoice.type === "credit_note"
+                  ? "Credit"
+                  : "Charge"
+                : `GRN ${l.grnNo}`}{" "}
+              · {l.description}
             </span>
             <span className="tabular">{formatMoneyIn(l.value, invoice.currencyCode)}</span>
             <Input

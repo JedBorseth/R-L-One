@@ -2,21 +2,31 @@ import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, PurchaseInvoiceSummary } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { FilePlus2Icon } from "lucide-react";
+import { CalculatorIcon, FilePlus2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
+import { PostingTotalsView } from "@/components/finance/posting-totals";
 import { ExportSupplierInvoicesButton } from "@/components/finance/supplier-invoice-export";
 import { PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { SupplierCell } from "@/components/purchasing/cells";
+import { RecordSupplierCreditAction } from "@/components/purchasing/supplier-credit";
 import { SupplierInvoiceBatchBar } from "@/components/purchasing/supplier-invoice-batch";
 import { SupplierPicker } from "@/components/purchasing/supplier-picker";
+import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { date, formatInteger, formatMoneyIn } from "@/lib/format";
@@ -25,10 +35,12 @@ import {
   type PurchaseInvoicesFilter,
   purchaseInvoicesList,
   purchaseInvoiceTotalsAtom,
+  supplierPostingTotalsAtom,
 } from "@/rpc/supplier-invoices";
 
 const invoicesSearch = searchParams({
   supplier: string,
+  type: literal(["invoice", "credit_note"] as const),
   status: literal(["entered", "posted"] as const),
   q: string,
   from: string,
@@ -51,6 +63,9 @@ const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
         className="font-medium hover:underline"
       >
         {i.invoiceNo}
+        {i.type === "credit_note" && (
+          <span className="text-muted-foreground font-normal"> · credit note</span>
+        )}
       </Link>
     ),
     sort: (i) => i.invoiceNo,
@@ -89,10 +104,24 @@ const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
     sort: (i) => i.lineCount,
   },
   {
-    header: "Total",
+    header: "Before tax",
+    priority: 2,
     cell: (i) => formatMoneyIn(i.total, i.currencyCode),
     numeric: true,
     sort: (i) => i.total,
+  },
+  {
+    header: "Tax",
+    priority: 2,
+    cell: (i) => formatMoneyIn(i.tax, i.currencyCode),
+    numeric: true,
+    sort: (i) => i.tax,
+  },
+  {
+    header: "Total",
+    cell: (i) => formatMoneyIn(i.payable, i.currencyCode),
+    numeric: true,
+    sort: (i) => i.payable,
   },
   {
     header: "Variance",
@@ -116,6 +145,7 @@ function SupplierInvoicesPage() {
   const { canCall } = useAccess();
   const canAllocate = canCall("allocatePurchaseInvoice");
   const canPost = canCall("markPurchaseInvoicesPosted");
+  const canCredit = canCall("recordSupplierCredit");
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const toggle = (ids: ReadonlyArray<number>, on: boolean) =>
     setSelected((prev) => {
@@ -129,6 +159,7 @@ function SupplierInvoicesPage() {
 
   const filter = {
     supplierCode: search.supplier,
+    type: search.type,
     status: search.status,
     search: search.q,
     invoicedFrom: search.from as IsoDate | undefined,
@@ -143,7 +174,9 @@ function SupplierInvoicesPage() {
       description="Suppliers' invoices matched to the goods received they bill. What is received and not yet matched is on the Unallocated purchase receipts report."
       actions={
         <>
+          <ControlTotalsButton filter={filter} />
           <ExportSupplierInvoicesButton filter={filter} />
+          {canCredit && <RecordSupplierCreditAction supplierCode={search.supplier} />}
           {canAllocate && (
             <Button asChild>
               <Link
@@ -175,6 +208,15 @@ function SupplierInvoicesPage() {
               className="grid w-40 gap-1.5"
               value={search.q ?? ""}
               onChange={(v) => setSearch({ q: v.trim() || undefined })}
+            />
+            <SelectFilter
+              label="Type"
+              value={search.type}
+              options={[
+                ["invoice", "Invoices"],
+                ["credit_note", "Credit notes"],
+              ]}
+              onChange={(type) => setSearch({ type })}
             />
             <SelectFilter
               label="Status"
@@ -254,6 +296,47 @@ function SupplierInvoicesPage() {
         </div>
       </Section>
     </Page>
+  );
+}
+
+/** Counts and totals of the filtered invoices to check against QuickBooks once keyed. */
+function ControlTotalsButton({ filter }: { readonly filter: PurchaseInvoicesFilter }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <CalculatorIcon />
+        Control totals
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Control totals</DialogTitle>
+            <DialogDescription>
+              The supplier invoices the filters match, as Export CSV gives them. Check these against
+              QuickBooks after keying them.
+            </DialogDescription>
+          </DialogHeader>
+          <QueryView atom={supplierPostingTotalsAtom(filter)}>
+            {(totals) => (
+              <PostingTotalsView
+                totals={totals}
+                accountHeading="Expense account"
+                documentLink={(e) => (
+                  <Link
+                    to="/supplier-invoices/$id"
+                    params={{ id: String(e.id) }}
+                    className="underline"
+                  >
+                    {e.documentNo}
+                  </Link>
+                )}
+              />
+            )}
+          </QueryView>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

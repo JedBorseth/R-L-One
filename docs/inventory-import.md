@@ -49,6 +49,19 @@ from a later list is emptied.
 Entries that are the same part (one sheet with two numbers) are added together, at the cost
 between them.
 
+An item may also carry the accounts the accounting system has it on, each optional:
+
+```json
+"accounts": { "asset": "ZZ1520", "revenue": "ZZ4010", "cost": "ZZ5010" }
+```
+
+They are kept as the item's own accounts (`item_accounts`, Setup > Codes > Income accounts), before its
+style's. `revenue` is kept only when it is an income account code in RL One, so add those first. The
+report lists the revenue accounts it did not know, two entries of one part that disagree (the first
+is kept), and **every item whose account is not its style's**, for accounting to say which is right. A
+list with no `accounts` changes none. The program that makes the list has to put them in: it is kept
+outside this repository.
+
 ## What a load does
 
 Everything runs in one transaction, through the stock ledger, as a user with no sign-in

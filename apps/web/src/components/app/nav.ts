@@ -62,6 +62,7 @@ import {
   SendIcon,
   ShapesIcon,
   ShieldCheckIcon,
+  ShipIcon,
   ShoppingBasketIcon,
   ShoppingCartIcon,
   SmartphoneIcon,
@@ -925,6 +926,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "costs.view",
         icon: ScaleIcon,
         keywords: ["variance", "invoice variance", "overcharged", "surcharge", "delivery charges"],
+      },
+      {
+        title: "Landed costs",
+        group: purchaseReports,
+        to: "/reports/landed-costs",
+        requires: "costs.view",
+        icon: ShipIcon,
+        keywords: ["duty", "freight", "broker", "customs", "tariff", "import costs"],
       },
       {
         title: "Supplier returns",

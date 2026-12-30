@@ -10,6 +10,7 @@ import { CreditOverrides } from "./CreditOverrides.ts";
 import { IncomeAccountRules } from "./IncomeAccountRules.ts";
 import { InvoiceAmendments } from "./InvoiceAmendments.ts";
 import { InvoiceExportRepo } from "./InvoiceExportRepo.ts";
+import { ItemAccountsRepo } from "./ItemAccountsRepo.ts";
 import { SalesTaxRepo } from "./SalesTaxRepo.ts";
 
 const PRICE_FIELDS: ReadonlySet<InvoiceAmendment["field"]> = new Set(["price"]);
@@ -22,6 +23,7 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
     const overrides = yield* CreditOverrides;
     const salesTax = yield* SalesTaxRepo;
     const accountRules = yield* IncomeAccountRules;
+    const itemAccounts = yield* ItemAccountsRepo;
     return {
       getAccountingCalendar: () => calendar.get,
       createAccountingYear: (input) => calendar.create(input),
@@ -48,9 +50,17 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
             costPrice: costs ? row.costPrice : null,
           }));
         }),
-      getSalesTaxSummary: (input) => salesTax.summary(input),
+      getPostingTotals: (input) => exports.totals(input),
+      getSalesTaxSummary: (input) =>
+        Effect.gen(function* () {
+          const summary = yield* salesTax.summary(input);
+          const user = yield* CurrentUser;
+          return user.can("costs.view") ? summary : { ...summary, paid: null };
+        }),
       listIncomeAccountRules: () => accountRules.list,
       setIncomeAccountRule: (input) => accountRules.set(input),
+      listItemAccounts: () => itemAccounts.list,
+      setItemAccounts: (input) => itemAccounts.set(input),
       amendIssuedInvoice: (input) =>
         Effect.gen(function* () {
           const invoice = yield* amendments.amend(input);
@@ -81,6 +91,7 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
       CreditOverrides.layer,
       SalesTaxRepo.layer,
       IncomeAccountRules.layer.pipe(Layer.provide(References.layer)),
+      ItemAccountsRepo.layer.pipe(Layer.provide(References.layer)),
       InvoiceAmendments.layer.pipe(Layer.provide(InvoiceStore.layer)),
     ),
   ),

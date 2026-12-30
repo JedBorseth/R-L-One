@@ -50,6 +50,7 @@ import {
   sendMethodLabels,
   UnlockPoDialog,
 } from "@/components/purchasing/po-actions";
+import { PoChargesPanel } from "@/components/purchasing/po-charges";
 import { deliverToLabel, EditPoHeaderDialog } from "@/components/purchasing/po-header-dialog";
 import {
   AddPoLineDialog,
@@ -396,6 +397,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
       </Panel>
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+          <PoChargesPanel order={order} />
           <ToolingFiles order={order} />
           <Panel
             title="Goods received"
@@ -493,7 +495,10 @@ function ValueSummary({
     0,
   );
   const outstandingValue = live.reduce((s, l) => s + lineValue(l, l.outstandingQty), 0);
-  const progress = totalValue > 0 ? receivedValue / totalValue : 0;
+  // Charges beside the lines are not goods, so nothing receives them.
+  const charges = order.charges.reduce((s, c) => s + (c.value ?? 0), 0);
+  const goodsValue = totalValue - charges;
+  const progress = goodsValue > 0 ? receivedValue / goodsValue : 0;
   const money = (v: number) => formatAmount(v, order.currencyCode);
 
   return (
@@ -508,7 +513,7 @@ function ValueSummary({
         <div className="space-y-2">
           <ReceiptBar
             received={receivedValue}
-            ordered={totalValue}
+            ordered={goodsValue}
             cancelled={order.status === "cancelled"}
             className="h-2"
           />
@@ -520,6 +525,7 @@ function ValueSummary({
         <dl className="divide-border/70 divide-y text-sm">
           <Row label="Received">{money(receivedValue)}</Row>
           <Row label="Outstanding">{money(outstandingValue)}</Row>
+          {order.charges.length > 0 && <Row label="Charges">{money(charges)}</Row>}
           <Row label="Currency">
             <Code>{order.currencyCode}</Code>
           </Row>

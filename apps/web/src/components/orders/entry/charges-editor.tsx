@@ -1,6 +1,7 @@
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useId } from "react";
 import { Panel } from "@/components/app/page";
+import { ChargeTypeSelect } from "@/components/orders/charge-type-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -36,6 +37,11 @@ export function ChargesEditor({ entry }: { readonly entry: EntryLines }) {
             return (
               <li key={charge.key} className="grid gap-1">
                 <div className="flex flex-wrap items-center gap-3">
+                  <ChargeTypeSelect
+                    charge={charge}
+                    label={`Charge ${n} type`}
+                    onChange={(change) => entry.updateCharge(charge.key, change)}
+                  />
                   <Input
                     aria-label={`Charge ${n} description`}
                     className="max-w-sm min-w-48 flex-1"

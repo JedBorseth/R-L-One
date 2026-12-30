@@ -542,7 +542,7 @@ const purchaseOrderHeaderFields = {
   /** Who raised the order; null for orders imported or raised before this was kept. */
   createdByName: Schema.NullOr(Schema.String),
   updatedAt: Schema.Date,
-  /** Sum of the values of lines that are not cancelled; `null` without `costs.view`. */
+  /** The lines that are not cancelled and the PO's charges, added up; `null` without `costs.view`. */
   totalValue: Schema.NullOr(Schema.Number),
   /** Supplier follow-ups on its lines not yet cleared. */
   openFollowUps: Schema.Int,
@@ -666,8 +666,40 @@ export class PurchaseOrderSend extends Schema.Class<PurchaseOrderSend>("Purchase
   files: Schema.Array(PurchaseOrderSentFile),
 }) {}
 
+/**
+ * What the supplier charges on a PO beside its lines (a tariff, freight, ink, a setup, pallets),
+ * in the PO's currency. It prints on the PO, is in its total, and is billed once, when a
+ * supplier invoice is matched.
+ */
+export const PurchaseOrderCharge = Schema.Struct({
+  id: RowId,
+  /** The `supplier_charge` code it was picked as; null when typed. */
+  chargeType: Schema.NullOr(Schema.String),
+  description: Schema.String,
+  /** Null without `costs.view`. */
+  value: Schema.NullOr(Schema.Number),
+  /** The expense account its invoice line starts with. */
+  nominal: Schema.String,
+  /** The supplier invoice that bills it; null until one does. */
+  invoiceId: Schema.NullOr(RowId),
+  invoiceNo: Schema.NullOr(Schema.String),
+});
+export type PurchaseOrderCharge = typeof PurchaseOrderCharge.Type;
+
+export const PurchaseOrderChargeInput = Schema.Struct({
+  /** A charge the PO has already; left out for a new one. */
+  id: Schema.optionalKey(RowId),
+  chargeType: Schema.optionalKey(Code),
+  description: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  value: NonNegative,
+  /** Default: the charge type's account, else the supplier's default nominal. */
+  nominal: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(40))),
+});
+export type PurchaseOrderChargeInput = typeof PurchaseOrderChargeInput.Type;
+
 export class PurchaseOrder extends Schema.Class<PurchaseOrder>("PurchaseOrder")({
   ...purchaseOrderHeaderFields,
+  charges: Schema.Array(PurchaseOrderCharge),
   /**
    * Where the supplier delivers when `deliverTo` is `customer`: the address the PO names
    * (`customerDeliveryAddressId`), else where its sales order goes now (the order's delivery
@@ -1478,6 +1510,16 @@ export class PurchasingRpcs extends RpcGroup.make(
     },
     success: PurchaseOrder,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Every charge the PO is to have: ones it has and are left out come off, ones with no `id` are
+   * added. Refused (`InvalidState`) while the order is printed or once it is cancelled, and for
+   * changing or taking off a charge a supplier invoice bills.
+   */
+  Rpc.make("setPurchaseOrderCharges", {
+    payload: { poNo: PositiveInt, charges: Schema.Array(PurchaseOrderChargeInput) },
+    success: PurchaseOrder,
+    error: Schema.Union([NotFound, InvalidState, UnknownReference]),
   }),
   /** Refused (`InvalidState`) while the order is printed: unlock it first. */
   Rpc.make("addPurchaseOrderLine", {

@@ -200,7 +200,7 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | `previewOrderLineItemChange` | What `changeOrderLineItem` would do, worked out and rolled back: the refusal if any, whether the job follows, what to check, and the line's price, price per pallet and cost beside the new item's. |
 | `listOutdatedOrderLines` | Open lines (of an order, a job's line or an item) on an older version than the item's latest approved or live one, with why any must stay on it. |
 | `decideOrderLinePriceChange` | Approve (the line takes the new item's price and price per pallet, recorded as an amendment) or reject a price awaiting approval after an item change; needs `prices.edit`. |
-| `setOrderCharges` | Extra charges (tooling, pallets, carriage), one-off or recurring. |
+| `setOrderCharges` | Extra charges (tooling, pallets, carriage), one-off or recurring, each optionally a charge item (`chargeType`) whose income account its invoice line goes to. |
 | `rollBackOrderLinePrices` | Put open lines back to their price before the customer increase they carry, with a reason (an exception after the increase took effect). |
 | `getOrderAcknowledgement` | What the order acknowledgement prints (`Prt Ackn`, `PCKp033`): bill-to and ship-to, customer PO, our quote, ship date, terms, lines (with their delivery reference and call-off schedule) and charges with prices, total, the over/under %. |
 | `markOrderAcknowledgementSent` | Record when (and by whom) the acknowledgement went to the customer. |
@@ -329,6 +329,7 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `getPurchaseOrder` | Header (with who raised it, and the customer's delivery address when the supplier delivers there), lines with values and received quantities, receipts, and each time it was sent. |
 | `createPurchaseOrder` | Sundry, board (job or stock; sheets per MSF, chipboard rolls in pounds per ton; board only of a grade the supplier supplies), stocked-product and back-to-back POs, all numbered from one series; delivered to our works, the customer, or blank (no address). |
 | `updatePurchaseOrder` | Notes, delivery, supplier address, exchange rate (foreign POs). A back-to-back PO set to deliver to the customer goes wherever its sales order goes. Refused while the PO is printed (locked). |
+| `setPurchaseOrderCharges` | What the supplier charges beside the lines (tariff, freight, ink, setup, pallets), in the PO's currency: in the PO's value and print, waiting to be billed. Replaces the list; one a supplier invoice bills stays as it is. Not once the PO is printed or cancelled. Needs `costs.view` too. |
 | `addPurchaseOrderLine`, `updatePurchaseOrderLine`, `completePurchaseOrderLine`, `cancelPurchaseOrderLine` | Line maintenance with the open / part received / complete states; expense coding on sundry lines, pack size and supplier ref on bought-in lines, local price on foreign POs. |
 | `cancelPurchaseOrder` | Cancels every line of a PO; refused once anything has been received on it. |
 | `recordPurchaseOrderSent` | Records that a PO went to the supplier: how (email, phone, post, other), to whom, a note, who and when. Each send is kept. The first send locks the PO. |
@@ -393,10 +394,11 @@ processes it ([departures](departures.md#board-sourcing-is-decided-then-processe
 Old programs: `PCKt001err` (Return), `PCKp062`, `PCKt017` (with `PCKt017d`, `PCKt017s`),
 `PCKt008a`, `PCKp066`.
 
-Supplier invoices are matched in RL One as the old system does; nothing is sent to an accounting
-system. Whether matching finally happens here or in QuickBooks Online is open (go-live
-questionnaire A5); `markPurchaseInvoicesPosted` records the hand-off, as `markInvoicesPosted`
-does for sales invoices. Every invoice RPC needs `costs.view` too.
+Supplier invoices are matched in RL One, by Purchasing or Accounts (`purchasing.edit` or
+`invoicing.edit`; [departures.md](departures.md), "Supplier invoices are matched in RL One"); nothing
+is sent to an accounting system. `markPurchaseInvoicesPosted` records the hand-off, as
+`markInvoicesPosted` does for sales invoices. Every invoice RPC needs `costs.view` too. One dated in a
+closed accounting period is refused.
 
 | RPC | What |
 | --- | --- |
@@ -404,11 +406,15 @@ does for sales invoices. Every invoice RPC needs `costs.view` too.
 | `cancelSupplierReturn` | Undo a return recorded by mistake, with a reason, in one transaction: the goods go back on the pallets they came off and onto the PO line, and its open credit follow-up is cleared. It stays listed, cancelled. Refused once the follow-up has been cleared (the credit was dealt with) or the replacement has been received. |
 | `listSupplierReturns` | Returns by supplier, receipt, PO, date and cancelled or not (`PCKp062`), with their value at the PO price (blanked without `costs.view`). |
 | `listUnallocatedReceipts` | Receipt lines with a quantity no supplier invoice covers (received less returned out of stock, less matched), with its value at the PO price in the PO's and the home currency and the expense account its invoice line starts with, optionally as at a day (`PCKp066`, the goods-received-not-invoiced accrual). |
-| `listPurchaseVariances` | Invoice lines billed off the PO price and charges with no receipt, by supplier and invoice date, with the PO, the job it was bought for and the difference in the invoice's and the home currency. |
-| `allocatePurchaseInvoice` | Match a supplier's invoice (number, internal ref, dates) to receipt lines of that supplier and currency: all that is unmatched or part of it (a split), at the PO price or the invoiced value, which needs `acceptVariance` when it differs; charges with no receipt (delivery). A line's expense account is the one given, else the PO line's, else the supplier's default nominal; a charge has only the one given. A new invoice with no `dueDate` takes it from the supplier's payment terms. The same invoice number again adds to the entered invoice. |
-| `updatePurchaseInvoice` | Correct an entered invoice's number, internal ref, dates, notes and its lines' expense accounts; History keeps what they were. Needs `purchasing.edit` or `invoicing.edit`. Refused once posted, and for a number the supplier's other invoice has. |
+| `listPurchaseVariances` | Invoice lines billed off the PO price, charges with no receipt and credits, by supplier and invoice date, with the PO, the job it was bought for and the difference in the invoice's and the home currency. |
+| `allocatePurchaseInvoice` | Match a supplier's invoice (number, internal ref, dates) to receipt lines of that supplier and currency: all that is unmatched or part of it (a split), at the PO price or the invoiced value, which needs `acceptVariance` when it differs; charges with no receipt (delivery). A line's expense account is the one given, else the PO line's, else the supplier's default nominal; a charge has only the one given. A new invoice with no `dueDate` takes it from the supplier's payment terms. `taxes` is the tax as the supplier printed it, by tax code. A charge may bill a charge on a PO (`poChargeId`) or name the PO or job it is for (`poNo`, `worksOrderNo`), whose cost it goes on. The same invoice number again adds to the entered invoice. |
+| `recordSupplierCredit` | A supplier's credit note: what is credited and its tax, keyed above 0 and counted below zero, optionally against an invoice (`creditedInvoiceId`) and settling the follow-ups that asked for it. Moves no stock. |
+| `listUnbilledPurchaseCharges` | Charges on purchase orders no supplier invoice bills, by supplier and optionally as at a day, and whether any of the PO has come in. |
+| `listLandedCosts` | Purchase orders with charges, by supplier, PO and order date: goods received, charges expected and billed, and what the goods landed at, in C$. |
+| `getSupplierPostingTotals` | The same filters as `listPurchaseInvoices`: counts and totals by currency, day, expense account and tax code, and the documents to look at before keying them. |
+| `updatePurchaseInvoice` | Correct an entered invoice's number, internal ref, dates, notes, tax and its lines' expense accounts; History keeps what they were. Needs `purchasing.edit` or `invoicing.edit`. Refused once posted, and for a number the supplier's other invoice has. |
 | `removePurchaseInvoiceLine` | Clear a receipt or charge from an entered invoice; the last line takes the invoice with it. |
-| `listPurchaseInvoices`, `getPurchaseInvoice` | Invoices by supplier, status, date, due by a day (then soonest due first), number and the PO or PO line they bill (`PCKt008a`); one with its lines and each line's variance from the PO price. |
+| `listPurchaseInvoices`, `getPurchaseInvoice` | Invoices and credit notes by supplier, type, status, date, due by a day (then soonest due first), number and the PO or PO line they bill (`PCKt008a`); one with its lines and each line's variance from the PO price. |
 | `pagePurchaseInvoices` | `listPurchaseInvoices` a page at a time with no cap ([paging](#paged-lists)). |
 | `purchaseInvoiceTotals` | The same filters: how many invoices match and what they come to, by currency, and with `dueBy` how many of the rest have no due date. |
 | `exportPurchaseInvoiceLines` | The same filters, or named invoices (`ids`, a batch just posted), line by line with each invoice's values (GRN, PO, expense account, PO and invoiced value), oldest first: accounting's CSV file (`PCKt017`). At most 50,000 lines. |
@@ -504,7 +510,7 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `allocatePallet` | Reserve a pallet for a job, or free it. |
 | `listStockMovements` | The stock audit, with who made each movement. |
 | `pageStockMovements` | `listStockMovements` a page at a time with no cap ([paging](#paged-lists)). |
-| `stockValuation` | Quantity and value per part as at a date. |
+| `stockValuation` | Quantity, average cost, value and asset account per part as at a date, with the raw material, work in progress and finished goods figures and stock by asset account. |
 | `minimumStockList` | Parts against their minimum and re-order level: all with one, or physical, free + on order, or free + on order − open requirements below the minimum or at or below the re-order level, flagged to re-order; by part range and style (`PCKp042`). |
 | `listStockBoard` | Board stock (`PCKm007`): each stock sheet size (and job board, if asked) with grade, ECT, width × length, on hand, allocated, on order for stock, required, available, minimum and re-order level, usage a week over 4, 13 and 52 weeks, weeks of cover, the quantity and levels suggested from usage, the last price paid, whether it is below its minimum or due a re-order, the sheets that bring it back up, and the suppliers that sell its grade priced for them. Costs and prices are blank without `costs.view`. |
 | `raiseStockBoardPurchaseOrders` | The stock sheet sizes a buyer ticked, as one board PO per supplier to general stock, at the supplier's band price unless one is typed (for a supplier whose breaks count the whole order, the band of the PO's total area). |
@@ -679,8 +685,10 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `createNextAccountingYear` | The next year, shaped like the last and starting the day after it. |
 | `closeAccountingPeriod` | Period end: close the current period (named) and move to the next; needs the next year's calendar to close a year's last period. Recorded with who closed it and how many sales invoices were pending or unposted and supplier invoices unposted. |
 | `exportInvoiceLines` | Issued and posted invoices and credit notes, one row per line with the header's values, by invoice or posting date or by number (a posting batch); credit notes negative. The web app saves it as a CSV file. |
-| `getSalesTaxSummary` | The GST, PST and other tax charged on invoices dated in a filing period, in C$: issued and posted invoices less credit notes, each counted once however many lines it has, by tax name and code. Also how many pending documents the period has, and foreign ones with no exchange rate, which are left out. Needs `prices.view`. |
-| `listIncomeAccountRules`, `setIncomeAccountRule` | Which income account a new invoice line gets by its item's style, or for items with no style, pallets, an order's charges and freight; null is the default account. Setting one needs `setup.edit` or `invoicing.edit`. |
+| `getSalesTaxSummary` | The GST, PST and other tax charged on invoices dated in a filing period, in C$: issued and posted invoices less credit notes, each counted once however many lines it has, by tax name and code. Also how many pending documents the period has, and foreign ones with no exchange rate, which are left out, and with `costs.view` the tax on the supplier invoices of the same dates. Needs `prices.view`. |
+| `getPostingTotals` | What `exportInvoiceLines` gives for the same dates comes to: counts and totals by currency, day, income account and tax code, and the documents to look at before keying them. Needs `prices.view`. |
+| `listIncomeAccountRules`, `setIncomeAccountRule` | Which income account a new invoice line gets by its item's style, or for items with no style, pallets, an order's charges and freight; null is the default account. Also each style's stock (asset) and cost of sales accounts, and those of board, rolls and other supplies. Setting one needs `setup.edit` or `invoicing.edit`. |
+| `listItemAccounts`, `setItemAccounts` | The items and stock parts with accounts of their own, before their style's, and which differ from it; all three empty takes an item off. Same permissions. |
 | `amendIssuedInvoice`, `listInvoiceAmendments` | Amend an issued, not yet posted invoice or credit note (customer PO, notes, date, each line's price, price unit, tax code, cost and PO) with a reason; each changed value is kept with who changed it, and the history read back. Prices are kept to 3 decimals; one per area, weight or pallet is saved per 1,000 pieces. |
 | `listCreditOverrides`, `createCreditOverride`, `cancelCreditOverride` | Credit-check overrides: one lets one order (with the lines later added to it) or one despatch through for an account on stop, with the reason, who gave it and what it let through; an unused one can be cancelled. |
 | `pageCreditOverrides` | `listCreditOverrides` a page at a time with no cap ([paging](#paged-lists)). |

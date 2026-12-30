@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  Code,
   InvalidState,
   IsoDate,
   ListPage,
@@ -14,8 +15,10 @@ import {
   Positive,
   PositiveInt,
   RowId,
+  UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { PostingTotals } from "./PostingTotals.ts";
 
 /**
  * Supplier invoice matching (OrderlineBOX `PCKt017` Allocate PO Invoice with `PCKt017d`
@@ -23,9 +26,11 @@ import {
  * Receipts). A supplier's invoice is matched to the goods receipts it bills; what is
  * received and not yet matched is the goods-received-not-invoiced accrual.
  *
- * Nothing is sent to an accounting system: whether supplier invoices are finally matched here
- * or in QuickBooks Online is open (go-live questionnaire A5). `markPurchaseInvoicesPosted`
- * records that accounting has keyed an invoice, as `markInvoicesPosted` does for sales.
+ * Supplier invoices are matched here, by purchasing or accounts, with the tax the supplier
+ * charged; the supplier's credit notes are recorded here too (`recordSupplierCredit`), as
+ * invoices whose lines and tax are below zero. Nothing is sent to an accounting system:
+ * `markPurchaseInvoicesPosted` records that accounting has keyed an invoice, as
+ * `markInvoicesPosted` does for sales.
  *
  * Every value here is a cost: the RPCs need `costs.view`.
  */
@@ -33,6 +38,10 @@ import {
 /** `entered` until accounting has keyed it; a `posted` invoice no longer changes. */
 export const PurchaseInvoiceStatus = Schema.Literals(["entered", "posted"]);
 export type PurchaseInvoiceStatus = typeof PurchaseInvoiceStatus.Type;
+
+/** A credit note is kept as an invoice whose lines and tax are below zero. */
+export const PurchaseInvoiceType = Schema.Literals(["invoice", "credit_note"]);
+export type PurchaseInvoiceType = typeof PurchaseInvoiceType.Type;
 
 /** How far the invoiced value may differ from the received value without a confirmation. */
 export const PURCHASE_INVOICE_TOLERANCE = 0.005;
@@ -78,12 +87,17 @@ export class UnallocatedReceipt extends Schema.Class<UnallocatedReceipt>("Unallo
 /** One line of a supplier invoice: part or all of a receipt line, or a charge. */
 export class PurchaseInvoiceLine extends Schema.Class<PurchaseInvoiceLine>("PurchaseInvoiceLine")({
   id: RowId,
-  /** `null` for a charge with no receipt (a delivery charge). */
+  /** `null` for a charge with no receipt (a delivery charge), and on a credit note. */
   grnLineId: Schema.NullOr(RowId),
   grnNo: Schema.NullOr(PositiveInt),
   receivedOn: Schema.NullOr(IsoDate),
   supplierAdviceNo: Schema.NullOr(Schema.String),
+  /** The PO received on; for a charge, the PO it is for, if it names one. */
   poNo: Schema.NullOr(PositiveInt),
+  /** The job a charge is for, when it names a job and no PO. */
+  worksOrderNo: Schema.NullOr(PositiveInt),
+  /** The PO's own charge this line bills (`setPurchaseOrderCharges`). */
+  poChargeId: Schema.NullOr(RowId),
   poLineId: Schema.NullOr(RowId),
   lineNo: Schema.NullOr(PositiveInt),
   partId: Schema.NullOr(RowId),
@@ -100,8 +114,20 @@ export class PurchaseInvoiceLine extends Schema.Class<PurchaseInvoiceLine>("Purc
   nominal: Schema.String,
 }) {}
 
+/**
+ * The tax a supplier charged under one tax code: "GP" for GST and PST together. Below zero on a
+ * credit note.
+ */
+export const PurchaseInvoiceTax = Schema.Struct({
+  taxCode: Schema.String,
+  taxCodeName: Schema.String,
+  value: Schema.Number,
+});
+export type PurchaseInvoiceTax = typeof PurchaseInvoiceTax.Type;
+
 const invoiceFields = {
   id: RowId,
+  type: PurchaseInvoiceType,
   supplierCode: Schema.String,
   supplierName: Schema.String,
   /** The supplier's invoice number. */
@@ -117,14 +143,18 @@ const invoiceFields = {
   postingRef: Schema.String,
   createdAt: Schema.Date,
   createdByName: Schema.NullOr(Schema.String),
-  /** Every line's invoiced value. */
+  /** Every line's invoiced value, before tax. */
   total: Schema.Number,
+  /** The tax on it. */
+  tax: Schema.Number,
+  /** `total + tax`: what is owed on it, or below zero, credited. */
+  payable: Schema.Number,
   /** Receipt lines' invoiced value less their value at the PO price. */
   variance: Schema.Number,
   /** Delivery and other charges. */
   charges: Schema.Number,
   lineCount: Schema.Int,
-  /** The POs it bills, lowest first. */
+  /** The POs it bills or its charges are for, lowest first. */
   poNos: Schema.Array(PositiveInt),
 };
 
@@ -134,13 +164,18 @@ export class PurchaseInvoiceSummary extends Schema.Class<PurchaseInvoiceSummary>
 
 export class PurchaseInvoice extends Schema.Class<PurchaseInvoice>("PurchaseInvoice")({
   ...invoiceFields,
+  /** The invoice a credit note corrects, if it names one. */
+  creditedInvoiceId: Schema.NullOr(RowId),
+  creditedInvoiceNo: Schema.NullOr(Schema.String),
+  taxes: Schema.Array(PurchaseInvoiceTax),
   lines: Schema.Array(PurchaseInvoiceLine),
 }) {}
 
 /**
- * What a supplier billed off the PO price: a receipt line invoiced at another value, or a charge
- * with no receipt behind it (delivery). Neither changes what stock or a job cost
- * (docs/departures.md, "Supplier price differences are a report").
+ * What a supplier billed off the PO price: a receipt line invoiced at another value, a charge
+ * with no receipt behind it (delivery), or a credit. None changes what stock cost
+ * (docs/departures.md, "Supplier price differences are a report"); a charge that names a PO or a
+ * job counts on the job (`LandedCost`).
  */
 export class PurchaseVariance extends Schema.Class<PurchaseVariance>("PurchaseVariance")({
   /** The invoice line. */
@@ -150,36 +185,37 @@ export class PurchaseVariance extends Schema.Class<PurchaseVariance>("PurchaseVa
   invoiceDate: IsoDate,
   supplierCode: Schema.String,
   supplierName: Schema.String,
-  kind: Schema.Literals(["price", "charge"]),
-  /** Null for a charge: a supplier can bill one for several POs. */
+  kind: Schema.Literals(["price", "charge", "credit"]),
+  /** Null for a charge that names no PO: a supplier can bill one for several. */
   poNo: Schema.NullOr(PositiveInt),
   lineNo: Schema.NullOr(PositiveInt),
-  /** The job the PO line was bought for, when it was bought for one. */
+  /** The job the PO line was bought for, or a charge names. */
   worksOrderNo: Schema.NullOr(PositiveInt),
   partNo: Schema.NullOr(Schema.String),
   description: Schema.String,
   quantity: Schema.Number,
   unitCode: Schema.NullOr(Schema.String),
-  /** The quantity at the PO price; 0 for a charge. */
+  /** The quantity at the PO price; for a charge, what the PO said it would be, else 0. */
   poValue: Schema.Number,
   invoicedValue: Schema.Number,
   /** `invoicedValue - poValue`: above 0, the supplier billed more. In the invoice's currency. */
   difference: Schema.Number,
   currencyCode: Schema.String,
   /**
-   * The difference in home currency, at the PO's exchange rate (a charge at that of a PO on the
-   * same invoice); null when there is no rate.
+   * The difference in home currency, at the PO's exchange rate (a charge at the invoice's:
+   * that of a PO on it, else the Bank of Canada's for its date); null when there is no rate.
    */
   homeDifference: Schema.NullOr(Schema.Number),
 }) {}
 
 /**
  * One line of a supplier invoice with its invoice's values, for the accounting file: accounting
- * keys or imports it (what QuickBooks receives from here is still open, go-live questionnaire A5).
+ * keys or imports it. A credit note's money is below zero, so the file adds up.
  */
 export const PurchaseInvoiceExportRow = Schema.Struct({
   invoiceId: RowId,
   invoiceNo: Schema.String,
+  type: PurchaseInvoiceType,
   status: PurchaseInvoiceStatus,
   supplierCode: Schema.String,
   supplierName: Schema.String,
@@ -201,6 +237,8 @@ export const PurchaseInvoiceExportRow = Schema.Struct({
   supplierAdviceNo: Schema.String,
   poNo: Schema.NullOr(PositiveInt),
   poLineNo: Schema.NullOr(PositiveInt),
+  /** The job a charge names. */
+  jobNo: Schema.NullOr(PositiveInt),
   partNo: Schema.String,
   description: Schema.String,
   quantity: Schema.Number,
@@ -213,6 +251,10 @@ export const PurchaseInvoiceExportRow = Schema.Struct({
   value: Schema.Number,
   /** Every line's `value`: the same on each line of the invoice. */
   invoiceTotal: Schema.Number,
+  /** The invoice's tax codes ("G, P"), its tax and its total with tax, also on each line. */
+  taxCodes: Schema.String,
+  invoiceTax: Schema.Number,
+  invoicePayable: Schema.Number,
   notes: Schema.String,
 });
 export type PurchaseInvoiceExportRow = typeof PurchaseInvoiceExportRow.Type;
@@ -231,6 +273,12 @@ export const PurchaseInvoiceReceiptInput = Schema.Struct({
   nominal: Schema.optionalKey(Nominal),
 });
 
+/** What a charge or a credit is for: a PO, or one job, not both. Its job takes the cost. */
+const chargeFor = {
+  poNo: Schema.optionalKey(PositiveInt),
+  worksOrderNo: Schema.optionalKey(PositiveInt),
+};
+
 /** A charge on the invoice with no receipt behind it (OrderlineBOX `PCKt017d`). */
 export const PurchaseInvoiceChargeInput = Schema.Struct({
   /** e.g. the supplier advice note and what the charge is for. */
@@ -238,11 +286,86 @@ export const PurchaseInvoiceChargeInput = Schema.Struct({
   value: Schema.Number,
   /** The expense account; none unless given (a `supplier_charge` code names one). */
   nominal: Schema.optionalKey(Nominal),
+  ...chargeFor,
+  /** Bills this charge of a PO of the supplier's; the charge is then for that PO. */
+  poChargeId: Schema.optionalKey(RowId),
 });
+
+/**
+ * The tax on the document as the supplier printed it, one amount for each tax code. Replaces
+ * what was recorded. On a credit note, the tax credited, above 0.
+ */
+const PurchaseInvoiceTaxInput = Schema.Struct({ taxCode: Code, value: NonNegative });
+const Taxes = Schema.optionalKey(Schema.Array(PurchaseInvoiceTaxInput));
+
+/** One thing a supplier credits: goods sent back or damaged, or money off. */
+export const SupplierCreditLineInput = Schema.Struct({
+  description: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  /** What is credited, before tax: above 0. */
+  value: Positive,
+  nominal: Schema.optionalKey(Nominal),
+  ...chargeFor,
+  /**
+   * The follow-up asking the supplier for this credit (a return, damaged or over-delivered
+   * goods): recording it clears the follow-up.
+   */
+  followUpId: Schema.optionalKey(RowId),
+});
+
+/** A charge on a PO that no supplier invoice bills yet. */
+export const UnbilledPurchaseCharge = Schema.Struct({
+  id: RowId,
+  poNo: PositiveInt,
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  description: Schema.String,
+  value: Schema.Number,
+  nominal: Schema.String,
+  currencyCode: Schema.String,
+  /** In home currency, at the PO's exchange rate. */
+  homeValue: Schema.Number,
+  /** Some of the PO has come in, so the charge is owed; false while nothing has. */
+  received: Schema.Boolean,
+});
+export type UnbilledPurchaseCharge = typeof UnbilledPurchaseCharge.Type;
+
+/**
+ * What a PO's goods cost to land, in home currency: the goods received, and the charges on the PO
+ * and on any supplier's invoices that name it (freight, duty, a broker's fee).
+ */
+export const LandedCost = Schema.Struct({
+  poNo: PositiveInt,
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  orderDate: IsoDate,
+  /** The jobs its lines buy for, which share the charges by value. */
+  jobNos: Schema.Array(PositiveInt),
+  /** Goods received at the PO price. */
+  goods: Schema.Number,
+  /** Charges on the PO no supplier invoice bills yet. */
+  expected: Schema.Number,
+  /** Charges billed, less credits, before tax. */
+  billed: Schema.Number,
+  /** Who billed what: "ZZBROKER 1001: Duty". */
+  charges: Schema.Array(
+    Schema.Struct({
+      description: Schema.String,
+      /** Null for one still expected. */
+      invoiceId: Schema.NullOr(RowId),
+      invoiceNo: Schema.NullOr(Schema.String),
+      supplierCode: Schema.String,
+      /** Null when its invoice has no exchange rate: it is in no figure. */
+      value: Schema.NullOr(Schema.Number),
+    }),
+  ),
+  landed: Schema.Number,
+});
+export type LandedCost = typeof LandedCost.Type;
 
 /** What the lists, their totals and the accounting file filter by. */
 const listPurchaseInvoicesFilters = {
   supplierCode: Schema.optionalKey(AccountCode),
+  type: Schema.optionalKey(PurchaseInvoiceType),
   status: Schema.optionalKey(PurchaseInvoiceStatus),
   invoicedFrom: Schema.optionalKey(IsoDate),
   invoicedTo: Schema.optionalKey(IsoDate),
@@ -255,7 +378,7 @@ const listPurchaseInvoicesFilters = {
   search: Schema.optionalKey(Schema.String),
 };
 
-/** What supplier invoices come to, by currency: never added across them. */
+/** What supplier invoices come to with tax, less credit notes, by currency: never added across. */
 export const PurchaseInvoiceTotals = Schema.Struct({
   totals: Schema.Array(
     Schema.Struct({ currencyCode: Schema.String, count: Schema.Int, total: Schema.Number }),
@@ -275,6 +398,7 @@ export const UpdatePurchaseInvoicePayload = Schema.Struct({
   notes: Schema.optionalKey(Schema.String),
   /** The expense account of these lines. */
   lines: Schema.optionalKey(Schema.Array(Schema.Struct({ id: RowId, nominal: Nominal }))),
+  taxes: Taxes,
 });
 export type UpdatePurchaseInvoicePayload = typeof UpdatePurchaseInvoicePayload.Type;
 
@@ -312,6 +436,7 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
       notes: Schema.optionalKey(Schema.String),
       receipts: Schema.Array(PurchaseInvoiceReceiptInput),
       charges: Schema.optionalKey(Schema.Array(PurchaseInvoiceChargeInput)),
+      taxes: Taxes,
       /**
        * Book lines whose invoiced value differs from their value at the PO price (OrderlineBOX
        * "PO Inv Match Tolerance", 0 at RL). Without it such an invoice is refused.
@@ -324,24 +449,71 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
      */
     success: PurchaseInvoice,
     /**
-     * InvalidState: the invoice is posted, a receipt is cancelled or has less unmatched than
-     * asked. ValidationFailed: nothing to allocate, a receipt of another supplier or currency,
-     * a receipt twice, or a value variance not accepted.
+     * InvalidState: the invoice is posted or is a credit note, its date is in a closed period,
+     * a receipt is cancelled or has less unmatched than asked, or a PO charge is billed already.
+     * ValidationFailed: nothing to allocate, a receipt or PO charge of another supplier or
+     * currency, a receipt twice, a charge naming a PO and a job, or a value variance not
+     * accepted.
      */
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
   /**
-   * Correct an entered invoice's number, dates, reference, notes or expense accounts; its
+   * Record a supplier's credit note (OrderlineBOX has none): what it credits, line by line, and
+   * its tax. It is kept as an invoice below zero, so every total takes it off.
+   */
+  Rpc.make("recordSupplierCredit", {
+    payload: {
+      supplierCode: AccountCode,
+      creditNo: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
+      creditDate: IsoDate,
+      internalRef: Schema.optionalKey(Schema.String),
+      notes: Schema.optionalKey(Schema.String),
+      /** The supplier's invoice it corrects. */
+      creditedInvoiceId: Schema.optionalKey(RowId),
+      lines: Schema.Array(SupplierCreditLineInput).check(Schema.isMinLength(1)),
+      taxes: Taxes,
+    },
+    success: PurchaseInvoice,
+    /**
+     * InvalidState: the date is in a closed period, or a follow-up is cleared already.
+     * ValidationFailed: a number the supplier has used, an invoice or follow-up of another
+     * supplier, or a follow-up that asks for no credit.
+     */
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+  }),
+  /** Charges on purchase orders that no supplier invoice bills yet, by supplier and PO. */
+  Rpc.make("listUnbilledPurchaseCharges", {
+    payload: {
+      supplierCode: Schema.optionalKey(AccountCode),
+      poNo: Schema.optionalKey(PositiveInt),
+      /** As at this day: received by it and not billed on an invoice dated by it. */
+      asOf: Schema.optionalKey(IsoDate),
+    },
+    success: Schema.Array(UnbilledPurchaseCharge),
+  }),
+  /** Purchase orders with a charge on them, newest first, and what their goods cost to land. */
+  Rpc.make("listLandedCosts", {
+    payload: {
+      supplierCode: Schema.optionalKey(AccountCode),
+      poNo: Schema.optionalKey(PositiveInt),
+      orderedFrom: Schema.optionalKey(IsoDate),
+      orderedTo: Schema.optionalKey(IsoDate),
+    },
+    success: Schema.Array(LandedCost),
+  }),
+  /**
+   * Correct an entered invoice's number, dates, reference, notes, tax or expense accounts; its
    * History keeps what each was.
    */
   Rpc.make("updatePurchaseInvoice", {
     payload: UpdatePurchaseInvoicePayload,
     success: PurchaseInvoice,
     /**
-     * InvalidState: it is posted. ValidationFailed: a blank number, one the supplier's other
-     * invoice has, a due date before the invoice date, or a line of another invoice.
+     * InvalidState: it is posted, or its new date is in a closed period. ValidationFailed: a
+     * blank number, one the supplier's other invoice has, a due date before the invoice date, or
+     * a line of another invoice.
      */
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
   Rpc.make("removePurchaseInvoiceLine", {
     payload: { id: RowId },
@@ -375,6 +547,11 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
     success: Schema.Array(PurchaseInvoiceExportRow),
     /** More lines than one file takes: narrow the dates. */
     error: ValidationFailed,
+  }),
+  /** Control totals for the invoices `exportPurchaseInvoiceLines` would give. */
+  Rpc.make("getSupplierPostingTotals", {
+    payload: listPurchaseInvoicesFilters,
+    success: PostingTotals,
   }),
   Rpc.make("getPurchaseInvoice", {
     payload: { id: RowId },

@@ -2,6 +2,7 @@ import {
   type IsoDate,
   type MinimumStockLine,
   StockPartKind,
+  type StockValuation,
   type StockValuationLine,
 } from "@rl-one/domain";
 import { stockPartKinds } from "@rl-one/domain/literals";
@@ -15,7 +16,7 @@ import { QueryView } from "@/components/query-view";
 import { isBelowMinimum } from "@/components/stock/below-minimum";
 import { PartNo } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
-import { date, label, money, qty, todayIso } from "@/lib/format";
+import { date, formatInteger, label, money, price, qty, todayIso } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
@@ -52,7 +53,20 @@ const partColumns: ReadonlyArray<Column<StockValuationLine | MinimumStockLine>> 
 const valuationColumns: ReadonlyArray<Column<StockValuationLine>> = [
   ...partColumns,
   { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true, sort: (l) => l.quantity },
+  {
+    header: "Average cost",
+    cell: (l) => price(l.averageCost),
+    numeric: true,
+    sort: (l) => l.averageCost,
+    priority: 1,
+  },
   { header: "Value", cell: (l) => money(l.value), numeric: true, sort: (l) => l.value },
+  {
+    header: "Asset account",
+    cell: (l) => l.assetAccount || "—",
+    sort: (l) => l.assetAccount,
+    priority: 2,
+  },
 ];
 
 const minimumColumns: ReadonlyArray<Column<MinimumStockLine>> = [
@@ -70,6 +84,59 @@ const minimumColumns: ReadonlyArray<Column<MinimumStockLine>> = [
   { header: "On order", cell: (l) => qty(l.onOrder), numeric: true, sort: (l) => l.onOrder },
   { header: "Shortfall", cell: (l) => qty(l.shortfall), numeric: true, sort: (l) => l.shortfall },
 ];
+
+/** Raw, work in progress and finished, as a bank asks for them, and stock by asset account. */
+function InventoryFigures({ valuation }: { readonly valuation: StockValuation }) {
+  const { rawValue, workInProgress, finishedValue, accounts } = valuation;
+  const accountsSet = accounts.some((a) => a.assetAccount !== "");
+  return (
+    <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className="grid gap-2">
+        <dl
+          className="grid max-w-md grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm"
+          data-testid="inventory-figures"
+        >
+          <dt className="text-muted-foreground">Raw material and supplies</dt>
+          <dd className="text-right tabular-nums">{money(rawValue)}</dd>
+          <dt className="text-muted-foreground">Finished goods</dt>
+          <dd className="text-right tabular-nums">{money(finishedValue)}</dd>
+          {workInProgress && (
+            <>
+              <dt className="text-muted-foreground">
+                Work in progress, {formatInteger(workInProgress.jobs)}{" "}
+                {workInProgress.jobs === 1 ? "job" : "jobs"}
+              </dt>
+              <dd className="text-right tabular-nums">{money(workInProgress.value)}</dd>
+              <dt className="border-t pt-1 font-medium">Inventory with work in progress</dt>
+              <dd className="border-t pt-1 text-right font-medium tabular-nums">
+                {money(rawValue + finishedValue + workInProgress.value)}
+              </dd>
+            </>
+          )}
+        </dl>
+        <p className="text-muted-foreground max-w-md text-xs">
+          {workInProgress
+            ? "Work in progress is the material issued to open jobs, less the share of each job already made. Labour and overheads aren't in it."
+            : "Show every kind for work in progress."}
+        </p>
+      </div>
+      {accountsSet && (
+        <div data-testid="stock-by-account">
+          <DataTable
+            rows={accounts}
+            rowKey={(a) => a.assetAccount}
+            exportAs="stock-by-asset-account"
+            columns={[
+              { header: "Asset account", cell: (a) => a.assetAccount || "None set" },
+              { header: "Parts", cell: (a) => formatInteger(a.parts), numeric: true },
+              { header: "Value", cell: (a) => money(a.value), numeric: true },
+            ]}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
 
 function ValuationPage() {
   // The valuation needs `costs.view`; everyone with the screen sees the minimums.
@@ -118,6 +185,7 @@ function ValuationPage() {
                     across {valuation.lines.length} parts
                   </span>
                 </p>
+                <InventoryFigures valuation={valuation} />
                 <DataTable
                   rows={valuation.lines}
                   exportAs="stock-valuation"

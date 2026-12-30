@@ -8,7 +8,7 @@ roles: [accounts]
 # Day one: Accounts
 
 With **Accounts** you create manual invoices, issue and post invoices, raise credit notes and
-voids, amend issued invoices (with a reason), keep the accounting calendar and close periods,
+voids, match suppliers' invoices to goods received, amend issued invoices (with a reason), keep the accounting calendar and close periods,
 and give credit overrides for accounts on stop. You see prices and costs and view every other
 area.
 
@@ -29,13 +29,13 @@ The **Accounts** dashboard: "Invoices to issue and post, the period you're in an
 3. **Export invoice details** for accounting ([Invoice export](../despatch-finance/invoice-export.md)).
 4. **Credit notes and voids**, including for customer returns
    ([Credit a return](../despatch-finance/credit-a-return.md)).
-5. **Check supplier invoices and mark them posted**: see what is due, correct a number, date or
-   expense account, export the lines, then mark one or several posted
-   ([Supplier invoices](../purchasing-stock/match-a-supplier-invoice.md)). Matching them to goods
-   received is done by Purchasing / Stores, a Manager or an Admin: the Accounts role can't.
+5. **Match supplier invoices to the goods received**, with their tax, and record suppliers' credit
+   notes. Then see what is due, check the **Control totals**, export the lines and mark one or several
+   posted ([Supplier invoices](../purchasing-stock/match-a-supplier-invoice.md)). Purchasing / Stores
+   can match them too.
 6. **Credit overrides** for customers on stop
    ([Credit overrides](../despatch-finance/credit-overrides.md)).
-7. **GST and PST for the return** ([Sales tax](../despatch-finance/sales-tax.md)).
+7. **GST and PST for the return**, charged and paid ([Sales tax](../despatch-finance/sales-tax.md)).
 8. **Close the period** ([Close a period](../despatch-finance/close-a-period.md)).
 
 ## Good to know

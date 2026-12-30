@@ -58,6 +58,7 @@ export * from "./PaymentTerms.ts";
 export * from "./Permissions.ts";
 export * from "./PoItemCode.ts";
 export * from "./PortalRequest.ts";
+export * from "./PostingTotals.ts";
 export * from "./PriceChange.ts";
 export * from "./PriceHold.ts";
 export * from "./PriceUnit.ts";

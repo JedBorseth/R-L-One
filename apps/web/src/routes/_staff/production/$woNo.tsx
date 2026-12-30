@@ -1058,15 +1058,19 @@ function CostsPanel({
   readonly quantity: number;
   readonly toStock: boolean;
 }) {
-  const total = costs.material + costs.labour + costs.outwork;
+  const total = costs.material + costs.labour + costs.outwork + costs.landed;
   return (
-    <Panel title="Cost so far" description="Material issued, labour booked and outwork received">
+    <Panel
+      title="Cost so far"
+      description="Material issued, labour booked, outwork received and supplier charges on what was bought for it"
+    >
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm" data-testid="job-costs">
         {(
           [
             ["Material", costs.material],
             ["Labour", costs.labour],
             ["Outwork", costs.outwork],
+            ["Freight, duty and charges", costs.landed],
           ] as const
         ).map(([label, value]) => (
           <div key={label} className="contents">

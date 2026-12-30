@@ -4,7 +4,7 @@ RL Packaging's books are in QuickBooks Online. RL One connects to the company th
 Intuit developer app ("RL One", Accounting scope only). This is the first step: connecting,
 keeping the connection alive and checking it. What RL One sends over it (invoices, credit
 notes, customers) and reads back (balances, payments) waits on the owner (go-live
-questionnaire A3, A4, A19, A5); until then invoices are keyed in by hand and **Mark posted**
+questionnaire A3, A4, A19); until then invoices are keyed in by hand and **Mark posted**
 records the hand-off ([finance.md](finance.md)).
 
 ## Keys

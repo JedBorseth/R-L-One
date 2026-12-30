@@ -34,6 +34,22 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   await page.getByRole("option", { name: /^The default/ }).click();
   await expect(pallets).toContainText("The default");
 
+  // What supplies in stock are held in: typed, and saved on leaving the box.
+  const supplies = page.getByLabel("Stock account for Other supplies in stock");
+  await supplies.fill(accountCode);
+  await supplies.press("Enter");
+  // Saved, the box starts again from what the server has.
+  await expect
+    .poll(async () => {
+      const rules = await rpc<ReadonlyArray<{ appliesTo: string; assetAccount: string }>>(
+        page.request,
+        "listIncomeAccountRules",
+        null,
+      );
+      return rules.find((r) => r.appliesTo === "supplies")?.assetAccount;
+    })
+    .toBe(accountCode);
+
   await page.goto("/setup/codes?kind=charge_type");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.getByLabel("Code", { exact: true }).fill(chargeCode);

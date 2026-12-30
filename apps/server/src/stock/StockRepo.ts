@@ -200,7 +200,11 @@ const decodePartNoRows = Schema.decodeUnknownEffect(
 const decodeWorksOrders = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ woNo: Schema.Int, status: Schema.String })),
 );
-const decodeAsAt = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ asAt: Schema.String })));
+const decodeAsAt = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({ asAt: Schema.String, wipValue: Schema.Number, wipJobs: Schema.Int }),
+  ),
+);
 
 /** Sixteenths as decimal inches for a part number: 768 → "48", 628 → "39.25". */
 const partNoInches = (sixteenths: number) => inchesText(sixteenths / 16);
@@ -1080,20 +1084,65 @@ export class StockRepo extends Context.Service<
           WITH d AS (SELECT coalesce(${input.asAt ?? null}::date, current_date) AS as_at)
           SELECT d.as_at::text AS "asAt",
                  coalesce((SELECT json_agg(x ORDER BY x."partNo") FROM (
-                   SELECT p.id AS "partId", p.part_no AS "partNo", p.kind, p.description,
-                          sum(sm.quantity_delta)::float8 AS quantity,
-                          round(sum(sm.quantity_delta * sm.unit_cost), 2)::float8 AS value
-                   FROM stock_movements sm JOIN parts p ON p.id = sm.part_id
-                   WHERE ${sql.and(where)}
-                   GROUP BY p.id
-                   HAVING sum(sm.quantity_delta) <> 0
-                 ) x), '[]'::json) AS lines
+                   SELECT g.*, coalesce(nullif(pa.own_asset, ''), pa.rule_asset) AS "assetAccount"
+                   FROM (
+                     SELECT p.id AS "partId", p.part_no AS "partNo", p.kind, p.description,
+                            sum(sm.quantity_delta)::float8 AS quantity,
+                            round(sum(sm.quantity_delta * sm.unit_cost)
+                                  / sum(sm.quantity_delta), 6)::float8 AS "averageCost",
+                            round(sum(sm.quantity_delta * sm.unit_cost), 2)::float8 AS value
+                     FROM stock_movements sm JOIN parts p ON p.id = sm.part_id
+                     WHERE ${sql.and(where)}
+                     GROUP BY p.id
+                     HAVING sum(sm.quantity_delta) <> 0
+                   ) g
+                   JOIN part_accounts pa ON pa.part_id = g."partId"
+                 ) x), '[]'::json) AS lines,
+                 wip.value::float8 AS "wipValue", wip.jobs AS "wipJobs"
           FROM d
+          -- Material on open jobs, less the share of the job made: what is made is finished stock.
+          CROSS JOIN LATERAL (
+            SELECT coalesce(sum(j.value), 0) AS value,
+                   count(*) FILTER (WHERE j.value <> 0)::int AS jobs
+            FROM (
+              SELECT round(i.cost * greatest(0, 1 - coalesce((
+                       SELECT sum(jr.quantity) FROM job_receipts jr
+                       WHERE jr.wo_no = w.wo_no AND jr.received_at < d.as_at + 1), 0)
+                       / w.quantity), 2) AS value
+              FROM works_orders w
+              CROSS JOIN LATERAL (
+                SELECT sum(mi.quantity * mi.unit_cost) AS cost FROM material_issues mi
+                WHERE mi.wo_no = w.wo_no AND mi.issued_at < d.as_at + 1
+              ) i
+              WHERE w.status <> 'cancelled' AND i.cost IS NOT NULL
+                AND (w.completed_at IS NULL OR w.completed_at >= d.as_at + 1)
+            ) j
+          ) wip
         `.pipe(Effect.orDie);
         const [day] = yield* decodeAsAt([row]).pipe(Effect.orDie);
         const lines = yield* decodeJsonValuationLines(row!.lines);
-        const totalValue = Math.round(lines.reduce((sum, line) => sum + line.value, 0) * 100) / 100;
-        return new StockValuation({ asAt: day!.asAt as IsoDate, lines, totalValue });
+        const worthOf = (some: typeof lines) =>
+          Math.round(some.reduce((sum, line) => sum + line.value, 0) * 100) / 100;
+        const accounts = new Map<string, Array<(typeof lines)[number]>>();
+        for (const line of lines) {
+          accounts.set(line.assetAccount, [...(accounts.get(line.assetAccount) ?? []), line]);
+        }
+        const whole = input.kind === undefined && input.partId === undefined;
+        return new StockValuation({
+          asAt: day!.asAt as IsoDate,
+          lines,
+          totalValue: worthOf(lines),
+          rawValue: worthOf(lines.filter((line) => line.kind !== "finished")),
+          finishedValue: worthOf(lines.filter((line) => line.kind === "finished")),
+          workInProgress: whole ? { value: day!.wipValue, jobs: day!.wipJobs } : null,
+          accounts: [...accounts]
+            .sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }))
+            .map(([assetAccount, held]) => ({
+              assetAccount,
+              parts: held.length,
+              value: worthOf(held),
+            })),
+        });
       });
 
       const minimumStockList = Effect.fn("StockRepo.minimumStockList")(function* (

@@ -1,6 +1,6 @@
 ---
 title: Valuation and minimums
-summary: Stock value as at any date, by part, and the parts below their minimum.
+summary: Stock value as at any date, with raw material, work in progress and finished goods figures and totals by asset account, and the parts below their minimum.
 screens: ["/stock/valuation"]
 roles: [purchasing, accounts, manager, admin, production, estimating, sales, shopfloor, readonly]
 ---
@@ -18,10 +18,19 @@ Inventory → **Inventory**, then the **Valuation and minimums** button. Needs `
 
 1. Pick **As at** (today by default) and, optionally, the **Kind**.
 2. **Stock valuation as at …** lists each **Part**, **Kind**, **Description**,
-   **Quantity** and **Value**.
+   **Quantity**, **Average cost**, **Value** and **Asset account**.
+3. Above the list are the figures a bank asks for: **Raw material and supplies**, **Finished goods**,
+   **Work in progress** and **Inventory with work in progress**.
+4. Beside them, the value by **Asset account**, once any is set on
+   [Income accounts](../despatch-finance/income-accounts-and-charge-items.md). **None set** is stock
+   whose style has no stock account yet.
 
 The value is rebuilt from the [stock audit](stock-audit.md) as at the end of that day, at each
 pallet's own unit cost (what it was received, booked or adjusted at).
+
+**Work in progress** is the material issued to jobs still open at the end of that day, less the share of
+each job already made. Labour and overheads aren't in it. It shows only with every **Kind** picked, and
+isn't in the list's total: that is what is on pallets.
 
 ## Below minimum
 

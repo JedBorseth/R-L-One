@@ -1617,7 +1617,8 @@ owner asked for it, by job.
 - **Quoted cost** is the line's cost price, which order entry and quote conversion take from the
   item's costing at the quantity ordered, for the same quantity.
 - **Actual cost** is the job's **Cost so far**: material issued at its pallets' cost, labour booked
-  at each machine's rate, and outwork received. No overhead is added, though the quote's cost may
+  at each machine's rate, outwork received, and its share of the freight, duty and other charges on
+  what was bought for it ("Landed cost"). No overhead is added, though the quote's cost may
   hold one, so the two margins differ by it even on a job that ran as quoted.
 - A cost nobody recorded is shown as unknown, never as nothing: a job with no board issued and no
   time booked would otherwise read as all profit.
@@ -2266,6 +2267,13 @@ Why: the month-end valuation method is still open (go-live questionnaire A17); u
 decided the reports use the cost the system already holds. The six stock reports people use
 (R1) are screens under `/reports`, next to the production reports, that print and export
 CSV, not a report runner.
+
+Inventory value also gives the three figures a bank asks for: raw material (board, rolls and
+supplies), finished goods, and **work in progress**, which the old system has no figure for. Work in
+progress is the material issued to jobs open at the end of the day, at cost, less the share of each
+job made by then. It has no labour, outwork or overhead in it: the finished goods it becomes are
+valued from the item's costing, and adding them would settle A17 by the back door. Stock is also
+totalled by the account it is held in ("Income accounts on invoice lines, and charge items").
 
 A pallet added on Adjust stock therefore needs a cost. Adjust Pallet Stock (`PCKt010`) fills
 "Cost/PO Price / Unit" with the spec cost for a finished part. RL One leaves **Cost per unit**
@@ -3468,9 +3476,64 @@ until it is posted, by whoever matches invoices or by Accounts; History keeps wh
 
 Why: most of what is bought is board, which had no account to key it to; bills are paid by due date;
 and correcting a mistyped number meant clearing the invoice and matching it again. Accounts stay
-free text for the reason given in "Supplier buyers, nominal codes and order addresses". This settles
-nothing about where matching belongs ("Where supplier invoices are matched", below).
+free text for the reason given in "Supplier buyers, nominal codes and order addresses".
 `PurchaseInvoices.update`, migration `20270211050722_supplier_bills_and_accounts.sql`.
+
+## Supplier invoices are matched in RL One
+
+Decided 2026-12-30 (owner delegated the choice): supplier invoices are matched to receipts in RL One,
+not in QuickBooks (go-live questionnaire A5), and accounting may do it.
+
+**The old system** matches them on Allocate PO Invoice (`PCKt017`), with no tax and no credit notes:
+those were keyed only in the accounting system.
+
+**RL One** keeps the matching, and adds what the bill itself says:
+
+- **Who.** Purchasing or Accounts allocates an invoice, clears a line and corrects one
+  (`purchasing.edit` or `invoicing.edit`, and `costs.view`). Marking one posted stays with Accounts.
+- **Tax** is recorded on the invoice as the supplier printed it, an amount for each tax code. It
+  starts at the supplier's own code and that code's rate, and can be typed over: a supplier's
+  rounding is not ours. The Sales tax screen shows the tax paid beside the tax charged.
+- **A supplier's credit note** is a document of its own, whose lines and tax count below zero in every
+  total and file. It may name the invoice it corrects and settle the follow-ups asking for that
+  credit. It moves no stock: goods go back from their receipt.
+- **A closed period is closed.** An invoice or credit note dated before the open period starts is
+  refused, as is moving one there. One entered before the period closed can still be corrected and
+  posted. A sales invoice with such a date
+  goes into the open period instead, because its period is stamped on it; a supplier's date is the
+  only thing that says which period its bill is in.
+- **Control totals** (docs/finance.md) say what a batch comes to by day, account and tax code.
+
+Why: the people who key the bills are the bookkeepers, who could not match them, and some suppliers'
+goods come in on a slip with the bill later, which only the receipts in RL One can tie together.
+QuickBooks still gets a file, not a posting: sending invoices to it needs the company's own Intuit
+connection. `PurchaseInvoices`, `finance/periods.ts`, migration
+`20270211061026_supplier_tax_credits_and_charges.sql`.
+
+## Landed cost
+
+**The old system** has a purchase order's lines and nothing else: a tariff, freight, ink or setup a
+board supplier adds is not on the PO, and duty or a customs broker's bill is in no job's cost.
+
+**RL One** records both, and charges them to the jobs:
+
+- **Charges on a purchase order** (`purchase_order_charges`) sit beside its lines, picked from the
+  Supplier charges code table. They are in the PO's value, print on it, and wait to be billed: the
+  supplier's invoice offers them, bills each once, and shows a difference as a variance.
+- **A charge on any supplier's invoice** may name a PO (duty and brokerage, whoever bills them) or one
+  job.
+- **A job's cost** includes a charge that names it, and its share by value of the charges on the POs
+  that buy for it: the billed ones, and those expected once some of the PO has come in
+  (`job_landed_costs`). Cost so far, Margin and Gross profit by job all show it on its own line.
+- **Reports › Landed costs** lists the POs with charges and what their goods landed at.
+- Stock keeps the PO price, for the reason in "Supplier price differences are a report". A PO for
+  stock has no job, so its charges are on the report only.
+- A foreign invoice's charge counts at the rate of the PO it names, else the Bank of Canada's for its
+  date. With neither it is in no job's cost, and the control totals list it.
+
+Why: imported and tariffed board cost more than its PO price said, so its jobs looked better than they
+were. By value rather than by weight or area, since every line has a value and freight and duty are
+mostly charged on it.
 
 ## Supplier price differences are a report
 
@@ -3478,13 +3541,13 @@ nothing about where matching belongs ("Where supplier invoices are matched", bel
 does nothing more with a difference.
 
 **RL One** lists them on Reports › Supplier price differences: each invoice line billed off the PO
-price, and each charge with no receipt behind it (delivery), grouped by supplier, PO or job, with
-the total in CAD. Stock and job costs stay at the PO price.
+price, each charge with no receipt behind it (delivery) and each credit, grouped by supplier, PO or
+job, with the total in CAD. Stock stays at the PO price. A charge for a PO or a job is in the job's
+cost ("Landed cost"); a price difference is not.
 
 Why: an invoice usually arrives after the board has been issued, so putting the difference into
 stock would load it on whatever is left, not on the jobs that used it, and a charge often covers
-several POs. Where matching belongs is still open ("Where supplier invoices are matched", below),
-and this report changes nothing about it. `PurchaseInvoices.variances`.
+several POs. `PurchaseInvoices.variances`.
 
 ## Bulk price changes and recosts
 
@@ -3805,6 +3868,17 @@ style's items, bought-in items, pallets, order charges and freight go to, and th
 default. Why: with one account for every shipped line, accounting re-coded each one by hand to
 split sales by product. It goes by style number, not by style and flute, as accounts are split by
 what is sold. `income_account_rules`, migration `20270211050722_supplier_bills_and_accounts.sql`.
+
+An **order's charge** can be one of the charge items too: picking one fills its description and price,
+and its invoice line goes to that item's account. The description stays free text, and a charge that is
+no charge item goes to the account set for Charges on an order. The one-time charges a quote puts on
+an order name none.
+
+**An item can have its own accounts**, before its style's: income, stock (asset) and cost of sales
+(`item_accounts`). The same screen gives each style a stock and a cost account, and so board, rolls and
+other supplies. Why: the accounting system keeps three accounts on every item and a few differ from the
+rest of their style. Loading stock from its item list keeps them, and both the load and the screen say
+which differ, rather than choosing one (docs/inventory-import.md).
 
 ## Lists have no pages
 
@@ -4315,10 +4389,6 @@ counted.
   sundry PO raised by hand for an order (one given the category Outwork included) should add
   to a job's cost, are the owner's to decide. An outwork PO raised from a job's step already
   does (see "Outwork").
-- **Where supplier invoices are matched** (go-live questionnaire A5). RL One matches them to
-  receipts as the old system does and records when accounting has keyed one
-  (`markPurchaseInvoicesPosted`); it sends nothing to QuickBooks Online, and records no tax or
-  supplier credit notes on them, until the owner decides where matching belongs.
 - **Pallets at goods in.** A stocked line received on a PO is one pallet unless the receiver
   splits it. Whether to fill the breakdown in from the item's pallet quantity, whether every
   stocked line must have one, whether to ask for a stock location or pallet type at goods in,

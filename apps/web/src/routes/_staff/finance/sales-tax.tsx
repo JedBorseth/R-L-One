@@ -112,6 +112,47 @@ function SalesTaxPage() {
   );
 }
 
+/** The tax on suppliers' invoices of the same dates, for staff who see costs. */
+function TaxPaid({ paid }: { readonly paid: NonNullable<SalesTaxSummary["paid"]> }) {
+  const { invoiceCount, withoutTax, withoutRate } = paid;
+  return (
+    <Section
+      title="Tax paid to suppliers"
+      description={`${formatInteger(invoiceCount)} supplier invoices and credit notes matched in RL One, by invoice date. Bills keyed only in the accounting system aren't here, and which tax can be claimed back is accounting's to say.`}
+    >
+      <div className="grid gap-3">
+        {withoutTax + withoutRate > 0 && (
+          <p
+            role="status"
+            className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2.5 text-sm"
+          >
+            {withoutTax > 0 &&
+              `${formatInteger(withoutTax)} ${withoutTax === 1 ? "has" : "have"} no tax recorded. `}
+            {withoutRate > 0 &&
+              `${formatInteger(withoutRate)} in a foreign currency ${withoutRate === 1 ? "has" : "have"} no exchange rate and ${withoutRate === 1 ? "isn't" : "aren't"} counted. `}
+            <Link to="/supplier-invoices" className="underline">
+              See supplier invoices
+            </Link>
+          </p>
+        )}
+        <DataTable
+          rows={paid.taxes}
+          rowKey={(t) => t.name}
+          empty="No tax recorded on supplier invoices in those dates."
+          columns={[
+            { header: "Tax", cell: (t) => t.name },
+            {
+              header: "Tax paid, less credits",
+              cell: (t) => <span className="font-medium">{formatMoney(t.tax)}</span>,
+              numeric: true,
+            },
+          ]}
+        />
+      </div>
+    </Section>
+  );
+}
+
 function Summary({ summary }: { readonly summary: SalesTaxSummary }) {
   const { pendingCount, withoutRate } = summary;
   return (
@@ -153,7 +194,7 @@ function Summary({ summary }: { readonly summary: SalesTaxSummary }) {
       )}
       <Section
         title="Tax to report"
-        description={`${formatInteger(summary.invoiceCount)} invoices and ${formatInteger(summary.creditNoteCount)} credit notes. Tax paid to suppliers isn't recorded in RL One, so take input tax credits from the accounting system.`}
+        description={`${formatInteger(summary.invoiceCount)} invoices and ${formatInteger(summary.creditNoteCount)} credit notes.`}
       >
         <DataTable
           rows={[
@@ -177,6 +218,7 @@ function Summary({ summary }: { readonly summary: SalesTaxSummary }) {
           rowKey={(t) => t.name}
         />
       </Section>
+      {summary.paid && <TaxPaid paid={summary.paid} />}
       <Section
         title="By tax code"
         description="A code of two taxes has a row for each, over the same sales."

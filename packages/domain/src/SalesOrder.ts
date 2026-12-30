@@ -321,6 +321,11 @@ export class SalesOrderCharge extends Schema.Class<SalesOrderCharge>("SalesOrder
   description: Schema.String,
   /** Null for staff without `prices.view`. */
   value: Schema.NullOr(Schema.Number),
+  /**
+   * The charge item it is (a `charge_type` code), whose income account its invoice line goes to;
+   * null when it was only typed.
+   */
+  chargeType: Schema.NullOr(Schema.String),
   /** Invoiced with every despatch (pallets) rather than once (tooling). */
   recurring: Schema.Boolean,
   invoiced: Schema.Boolean,
@@ -1117,7 +1122,10 @@ export const AmendOrderLineInput = Schema.Struct({
 export type AmendOrderLineInput = typeof AmendOrderLineInput.Type;
 
 export const SalesOrderChargeInput = Schema.Struct({
+  /** What the customer reads; free text, whatever charge item it is. */
   description: Schema.NonEmptyString,
+  /** An active `charge_type` code: its income account is what the charge is invoiced to. */
+  chargeType: Schema.optionalKey(Code),
   value: Schema.Number,
   recurring: Schema.optionalKey(Schema.Boolean),
 });
@@ -1344,7 +1352,7 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("setOrderCharges", {
     payload: SetOrderChargesInput,
     success: Schema.Array(SalesOrderCharge),
-    error: Schema.Union([NotFound, InvalidState]),
+    error: Schema.Union([NotFound, InvalidState, UnknownReference]),
   }),
   Rpc.make("getOrderAcknowledgement", {
     payload: { orderNo: PositiveInt },

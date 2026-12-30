@@ -36,7 +36,12 @@ export const blankSummary = (summary: PurchaseOrderSummary) =>
   new PurchaseOrderSummary({ ...summary, totalValue: null });
 
 export const blankOrder = (order: PurchaseOrder) =>
-  new PurchaseOrder({ ...order, totalValue: null, lines: order.lines.map(blankLine) });
+  new PurchaseOrder({
+    ...order,
+    totalValue: null,
+    charges: order.charges.map((charge) => ({ ...charge, value: null })),
+    lines: order.lines.map(blankLine),
+  });
 
 /**
  * A purchase order as its reader may see it: costs blanked without `costs.view`, and the

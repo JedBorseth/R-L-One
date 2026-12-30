@@ -76,7 +76,7 @@ import { settleJobBoard } from "./jobBoard.ts";
 import { JOB_BOARD_COSTING_JSON } from "./jobBoardCosting.ts";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
 import { completeJob, reopenJob } from "./jobCompletion.ts";
-import { JOB_MARGIN_JSON, MATERIAL_COST } from "./jobProfitSql.ts";
+import { JOB_MARGIN_JSON, LANDED_COST, MATERIAL_COST } from "./jobProfitSql.ts";
 import { liveSplits } from "./jobSplitSql.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
 import { operationFlags, outsideProcessOf } from "./operationFlags.ts";
@@ -242,6 +242,7 @@ const DETAIL_LISTS = `
     'material', round(${MATERIAL_COST}, 2)::float8,
     'labour', round(${LABOUR_COST}, 2)::float8,
     'outwork', round(${OUTWORK_COST}, 2)::float8,
+    'landed', round(${LANDED_COST}, 2)::float8,
     'board', ${JOB_BOARD_COSTING_JSON}) AS costs,
   ${JOB_MARGIN_JSON} AS margin`;
 const decodeSchedule = Schema.decodeUnknownEffect(MachineSchedule);

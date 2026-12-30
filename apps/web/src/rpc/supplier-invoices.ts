@@ -1,4 +1,4 @@
-import type { IsoDate, PurchaseInvoiceStatus } from "@rl-one/domain";
+import type { IsoDate, PurchaseInvoiceStatus, PurchaseInvoiceType } from "@rl-one/domain";
 import { pagedQuery } from "@/lib/paged-list";
 import { keys, RlOneClient } from "@/rpc-client";
 import { purchasingKey } from "./purchasing";
@@ -59,6 +59,7 @@ export const purchaseVariancesAtom = (filter: {
 
 export interface PurchaseInvoicesFilter {
   readonly supplierCode?: string | undefined;
+  readonly type?: PurchaseInvoiceType | undefined;
   readonly status?: PurchaseInvoiceStatus | undefined;
   readonly search?: string | undefined;
   readonly invoicedFrom?: IsoDate | undefined;
@@ -68,6 +69,7 @@ export interface PurchaseInvoicesFilter {
 }
 export const purchaseInvoicesPayload = (filter: PurchaseInvoicesFilter) => ({
   ...(filter.supplierCode ? { supplierCode: filter.supplierCode } : {}),
+  ...(filter.type ? { type: filter.type } : {}),
   ...(filter.status ? { status: filter.status } : {}),
   ...(filter.search?.trim() ? { search: filter.search.trim() } : {}),
   ...(filter.invoicedFrom ? { invoicedFrom: filter.invoicedFrom } : {}),
@@ -94,6 +96,44 @@ export const purchaseInvoiceTotalsAtom = (filter: PurchaseInvoicesFilter) =>
     reactivityKeys: [purchasingKey],
   });
 
+/** What the invoices that match come to by day, account and tax code, and what to look at. */
+export const supplierPostingTotalsAtom = (filter: PurchaseInvoicesFilter) =>
+  RlOneClient.query("getSupplierPostingTotals", purchaseInvoicesPayload(filter), {
+    reactivityKeys: [purchasingKey],
+  });
+
+/** Charges on purchase orders no supplier invoice bills yet. */
+export const unbilledPurchaseChargesAtom = (filter: {
+  readonly supplierCode?: string | undefined;
+  readonly asOf?: IsoDate | undefined;
+}) =>
+  RlOneClient.query(
+    "listUnbilledPurchaseCharges",
+    {
+      ...(filter.supplierCode ? { supplierCode: filter.supplierCode } : {}),
+      ...(filter.asOf ? { asOf: filter.asOf } : {}),
+    },
+    { reactivityKeys: [purchasingKey] },
+  );
+
+/** Purchase orders with charges on them, and what their goods cost to land. */
+export const landedCostsAtom = (filter: {
+  readonly supplierCode?: string | undefined;
+  readonly poNo?: number | undefined;
+  readonly orderedFrom?: IsoDate | undefined;
+  readonly orderedTo?: IsoDate | undefined;
+}) =>
+  RlOneClient.query(
+    "listLandedCosts",
+    {
+      ...(filter.supplierCode ? { supplierCode: filter.supplierCode } : {}),
+      ...(filter.poNo ? { poNo: filter.poNo } : {}),
+      ...(filter.orderedFrom ? { orderedFrom: filter.orderedFrom } : {}),
+      ...(filter.orderedTo ? { orderedTo: filter.orderedTo } : {}),
+    },
+    { reactivityKeys: [purchasingKey] },
+  );
+
 /** Read on demand (a download), so it leaves the cached screens fresh. */
 export const exportPurchaseInvoiceLinesLookup = RlOneClient.lookup("exportPurchaseInvoiceLines");
 
@@ -108,6 +148,7 @@ export const supplierChargesAtom = RlOneClient.query(
 );
 
 export const allocatePurchaseInvoiceAtom = RlOneClient.mutation("allocatePurchaseInvoice");
+export const recordSupplierCreditAtom = RlOneClient.mutation("recordSupplierCredit");
 export const updatePurchaseInvoiceAtom = RlOneClient.mutation("updatePurchaseInvoice");
 export const removePurchaseInvoiceLineAtom = RlOneClient.mutation("removePurchaseInvoiceLine");
 export const markPurchaseInvoicesPostedAtom = RlOneClient.mutation("markPurchaseInvoicesPosted");

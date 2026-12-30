@@ -383,6 +383,37 @@ function OrderPage({
         {/* The last lines go over with the totals, notes and closing line, which stay together. */}
         <View wrap={setting.loose}>
           {rows.slice(rows.length - carry).map(lineRow)}
+          {order.charges.map((charge) => (
+            <View
+              key={`charge-${charge.id}`}
+              wrap={false}
+              style={{
+                flexDirection: "row",
+                borderBottomWidth: r(px(1)),
+                borderBottomColor: COLORS.foreground20,
+                ...TNUM,
+              }}
+            >
+              <Text
+                style={{
+                  flexGrow: 1,
+                  flexBasis: 0,
+                  textAlign: "right",
+                  paddingRight: r(PAD),
+                  paddingVertical: g(px(6)),
+                }}
+              >
+                {charge.description}
+              </Text>
+              {columns.slice(4).map((c, i) => (
+                <Text key={c.key} style={{ ...cellStyle(c, i + 4), paddingVertical: g(px(6)) }}>
+                  {c.key === "value" && charge.value !== null
+                    ? formatAmount(charge.value, order.currencyCode)
+                    : ""}
+                </Text>
+              ))}
+            </View>
+          ))}
           {showMsf || showPrices ? (
             <View
               wrap={false}

@@ -90,6 +90,22 @@ const reportText = (report: StockImportReport, host: string, file: string) => {
   if (report.newGrades.length > 0) {
     out.push(`  Board grades added, with no price: ${report.newGrades.join(", ")}`);
   }
+  const { accounts } = report;
+  if (accounts) {
+    out.push(`  Items whose own accounts were kept: ${accounts.kept}`);
+    const some = (label: string, rows: ReadonlyArray<string>) => {
+      if (rows.length === 0) return;
+      out.push(`  ${label}: ${rows.length}`);
+      for (const row of rows.slice(0, SHOWN)) out.push(`    - ${row}`);
+      if (rows.length > SHOWN) out.push(`    … and ${rows.length - SHOWN} more`);
+    };
+    some("Revenue accounts that are no income account in Setup, not kept", accounts.unknownIncome);
+    some("Entries on a part with other accounts, not kept", accounts.clashes);
+    some(
+      "Items whose account is not their style's (all are in Setup > Income accounts)",
+      accounts.differs.map((d) => `${d.no}  ${d.partNo}  ${d.detail}`),
+    );
+  }
   out.push(`\nEvery line: ${file}`);
   return out.join("\n");
 };

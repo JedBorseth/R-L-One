@@ -517,6 +517,7 @@ export const RPC_PERMISSIONS = {
   getPurchaseOrder: "purchasing.view",
   createPurchaseOrder: "purchasing.edit",
   updatePurchaseOrder: "purchasing.edit",
+  setPurchaseOrderCharges: "purchasing.edit",
   addPurchaseOrderLine: "purchasing.edit",
   updatePurchaseOrderLine: "purchasing.edit",
   completePurchaseOrderLine: "purchasing.edit",
@@ -566,18 +567,22 @@ export const RPC_PERMISSIONS = {
   cancelSupplierReturn: "purchasing.edit",
   listSupplierReturns: "purchasing.view",
   // Supplier invoice matching (PCKt017, report PCKp066): every value is a cost, so the
-  // handlers also need `costs.view`. Accounting marks an invoice posted once it is keyed, as
-  // for sales invoices.
+  // handlers also need `costs.view`. Purchasing and accounts both match them, record their tax
+  // and credit notes and correct them; accounting marks one posted once it is keyed, as for
+  // sales invoices.
   listUnallocatedReceipts: "purchasing.view",
   listPurchaseVariances: "purchasing.view",
-  allocatePurchaseInvoice: "purchasing.edit",
-  // Accounting corrects what it keys: a wrong number, date or account (not what is matched).
+  listUnbilledPurchaseCharges: "purchasing.view",
+  listLandedCosts: "purchasing.view",
+  allocatePurchaseInvoice: ["purchasing.edit", "invoicing.edit"],
+  recordSupplierCredit: ["purchasing.edit", "invoicing.edit"],
   updatePurchaseInvoice: ["purchasing.edit", "invoicing.edit"],
-  removePurchaseInvoiceLine: "purchasing.edit",
+  removePurchaseInvoiceLine: ["purchasing.edit", "invoicing.edit"],
   listPurchaseInvoices: "purchasing.view",
   pagePurchaseInvoices: "purchasing.view",
   purchaseInvoiceTotals: "purchasing.view",
   exportPurchaseInvoiceLines: "purchasing.view",
+  getSupplierPostingTotals: "purchasing.view",
   getPurchaseInvoice: "purchasing.view",
   markPurchaseInvoicesPosted: "invoices.issue",
   // Roll needs carry the quoted $ per ton, a cost.
@@ -883,10 +888,13 @@ export const RPC_PERMISSIONS = {
   closeAccountingPeriod: "periods.close",
   // The accounting feed: prices and costs are blanked as everywhere else.
   exportInvoiceLines: "invoicing.view",
-  // Selling values through and through.
+  // Selling values through and through (the tax paid to suppliers also needs `costs.view`).
+  getPostingTotals: "prices.view",
   getSalesTaxSummary: "prices.view",
   listIncomeAccountRules: "invoicing.view",
   setIncomeAccountRule: ["setup.edit", "invoicing.edit"],
+  listItemAccounts: "invoicing.view",
+  setItemAccounts: ["setup.edit", "invoicing.edit"],
   amendIssuedInvoice: "invoices.amend",
   listInvoiceAmendments: "invoicing.view",
   // Who let which account on stop through is a credit-control matter.

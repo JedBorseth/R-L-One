@@ -39,8 +39,9 @@ Manager, Admin).
   and is posted later.
 - The close is recorded with who closed it, and how many sales invoices were pending or not posted
   and supplier invoices not posted.
-- A supplier invoice has no period of its own: its date says which it is in. One can still be entered
-  with a date in a closed period.
+- A supplier invoice has no period of its own: its date says which it is in. Once a period is closed,
+  no supplier invoice or credit note can be entered with a date in it, so enter them first. One already
+  there can still be corrected and marked posted.
 - An invoice issued later with a date in the closed period goes into the current period.
 
 ## Coming from the old system

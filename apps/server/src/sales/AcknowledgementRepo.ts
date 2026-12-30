@@ -175,7 +175,8 @@ export class AcknowledgementRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeDocuments), Effect.orDie);
 
         const chargesQuery = sql`
-          SELECT id, description, value::float8 AS value, recurring, invoiced
+          SELECT id, description, value::float8 AS value, charge_type AS "chargeType", recurring,
+                 invoiced
           FROM sales_order_charges WHERE order_no = ${orderNo} ORDER BY id
         `.pipe(Effect.flatMap(decodeCharges), Effect.orDie);
 

@@ -94,6 +94,13 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       getPurchaseOrder: ({ poNo }) => repo.getPurchaseOrder(poNo).pipe(visibleOrder),
       createPurchaseOrder: (input) => repo.createPurchaseOrder(input).pipe(visibleOrder),
       updatePurchaseOrder: (input) => repo.updatePurchaseOrder(input).pipe(visibleOrder),
+      // A charge is a cost: only staff who can see costs may enter one.
+      setPurchaseOrderCharges: ({ poNo, charges }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          if (!user.can("costs.view")) return yield* new Forbidden({ permission: "costs.view" });
+          return orderFor(user, yield* repo.setPurchaseOrderCharges(poNo, charges));
+        }),
       addPurchaseOrderLine: ({ poNo, line }) =>
         repo.addPurchaseOrderLine(poNo, line).pipe(withCosts(blankLine)),
       updatePurchaseOrderLine: (input) =>

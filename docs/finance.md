@@ -37,8 +37,10 @@ its date. So the dialog warns first when there are any. The Current period box l
 before closing, each with a link: pending invoices, issued ones not posted, supplier invoices not
 posted, and goods received and not invoiced at the period's last day (the accrual).
 
-A supplier invoice keeps no period of its own: its date says which it is in. Closing a period
-does not stop one being entered with a date in it.
+A supplier invoice keeps no period of its own: its date says which it is in. So once a period is
+closed, no supplier invoice or credit note can be entered with a date in it or moved into it
+(`requireOpenPeriod`): the message gives the first date allowed. One entered before the period closed
+can still be corrected and marked posted.
 
 Not built: the old system's 'Re-number Retained Items' and 'Clearing Periods' options. What they
 did is not documented, and RL One has no retained-items ledger for them to act on.
@@ -58,8 +60,8 @@ invoice from another period, naming it, and posts nothing.
 ## Invoice export (PCKs013)
 
 **Purchasing > Supplier invoices > Export CSV** downloads the lines of the supplier invoices the
-filters match (`exportPurchaseInvoiceLines`), for accounting to key or import. It carries no tax,
-because RL One records none on a supplier invoice, and marks nothing posted.
+filters match (`exportPurchaseInvoiceLines`), for accounting to key or import, with the job or PO a
+charge is for, and the invoice's tax and total. Credit notes count below zero. It marks nothing posted.
 
 **Finance > Invoice export** downloads a CSV file of issued and posted invoices and credit
 notes, one row per invoice line with the invoice's values, by invoice date or posting date
@@ -80,6 +82,21 @@ It is a plain file. RL One now connects to QuickBooks Online (Setup > QuickBooks
 [quickbooks.md](quickbooks.md)), but what it should send over that link is still open
 (go-live questionnaire A3, A4).
 
+## Control totals
+
+What a file comes to, to check against QuickBooks once it is keyed: **Control totals** on Finance >
+Invoice export (`getPostingTotals`, the same dates; needs `prices.view`) and on Supplier invoices
+(`getSupplierPostingTotals`, the same filters). Both add up the very lines the file has
+(`finance/postingTotals.ts`), so the two can't disagree.
+
+- For each currency: how many invoices and credit notes, before tax, tax and total. Money is never
+  added across currencies.
+- The same by day, by account and by tax code. A document counts once in each, however many lines it
+  has there. A supplier invoice's tax is on the invoice, not its lines, so by account shows none.
+- **Look at these before keying**: documents with a line on no account, a line or a supplier invoice
+  with no tax code, no exchange rate, a total its lines don't add up to, or an amendment since it was
+  issued (a file made before then has its old values; RL One keeps no record of files made).
+
 ## Sales tax
 
 **Finance > Sales tax** (`getSalesTaxSummary`, needs `prices.view`) gives the figures for the GST and
@@ -91,8 +108,10 @@ tax columns up counts an invoice of three lines three times; this counts each in
 - A foreign-currency invoice counts at its own exchange rate, rounded to the cent for each tax code
   on it. One with no rate is named and left out.
 - Pending invoices dated in the period are counted in a warning, not in the figures.
-- Tax paid to suppliers is not recorded in RL One (go-live questionnaire A5), so input tax credits
-  come from the accounting system.
+- **Tax paid to suppliers** is below it for staff with `costs.view`: the tax on the supplier invoices
+  dated in the period, less their credit notes, split the same way, at the rate of the PO an invoice
+  bills or the Bank of Canada's. It says how many have no tax recorded. Which of it can be claimed back
+  is accounting's to say, and bills keyed only in the accounting system are not in it.
 
 ## Income accounts and charge items
 
@@ -113,7 +132,9 @@ never prints on the customer's invoice.
 - Staff with `invoicing.edit` (Accounts) may add, change and retire both tables, as well as
   staff with `setup.edit`; the other code tables stay with setup.
 - Which account a line gets: on a manual invoice, the one chosen on the line (the charge
-  item's to start with). Any other line takes the account set for what it bills under **What goes
+  item's to start with). Any other line takes the item's own account (**Items with their own
+  accounts**, `item_accounts`), or the charge item's when it bills an order's charge that is one. Then
+  the account set for what it bills under **What goes
   to each account** (Setup > Codes > Income accounts, `income_account_rules`): the item's style,
   whatever its flute; items with no style (bought-in goods); pallets; an order's charges; freight.
   Where none is set, or the one set has been retired, it takes the default. A credit note line takes the account of the line it credits.
@@ -121,8 +142,13 @@ never prints on the customer's invoice.
 - The account can be changed while the invoice is pending (**Edit**) and, until it is posted,
   by **Amend**, which records the change like any other amendment.
 
-Not built: order charges (plates, dies, freight on a sales order) are typed text, not charge
-items, so they all bill to one account; giving them a charge item would let each carry its own.
+The same two tables give each style, and board, rolls and other supplies, a **stock account** and a
+**cost of sales account**, free text as expense accounts are. Inventory value totals stock by the first;
+the second is for accounting to read. An item whose own account is not its style's is marked.
+
+An order's charges (plates, dies, freight on a sales order) can each be a charge item, which fills
+its description and price; the description stays free text. The one-time charges a quote puts on an
+order name no charge item, so they go to the account set for an order's charges.
 
 ## Supplier invoices
 
@@ -140,7 +166,15 @@ items, so they all bill to one account; giving them a charge item would let each
   matched. A posted invoice does not change.
 - **Mark posted** takes several at once from the list, with one reference and a file of their lines.
 
-Tax, supplier credit notes and where matching belongs wait on the owner (go-live questionnaire A5).
+- **Accounts and Purchasing both match** them ([departures.md](departures.md), "Supplier invoices are
+  matched in RL One").
+- **Tax** is recorded on the invoice, an amount for each tax code, as the supplier printed it. It starts
+  at the supplier's tax code. The list shows before tax, tax and total.
+- **Record credit note** keys a supplier's credit note: on its own, or against an invoice, clearing the
+  follow-ups that asked for it. It counts below zero everywhere.
+- **Charges**: those on the supplier's purchase orders wait to be billed and are added with one press.
+  Any other can name a PO (duty, a broker's fee) or a job, whose cost it goes on
+  ([departures.md](departures.md), "Landed cost").
 
 ## Amending issued invoices (PCKs025, SOPe002)
 

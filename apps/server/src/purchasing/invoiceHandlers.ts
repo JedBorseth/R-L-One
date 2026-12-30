@@ -8,6 +8,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { offsetPage } from "../shared/Paging.ts";
+import { References } from "../shared/References.ts";
 import { eachOf, withCosts } from "../stock/redact.ts";
 import { PurchaseInvoices } from "./PurchaseInvoices.ts";
 import { SupplierReturns } from "./SupplierReturns.ts";
@@ -40,6 +41,10 @@ export const PurchaseInvoiceHandlers = PurchaseInvoiceRpcs.toLayer(
     return {
       listUnallocatedReceipts: (input) => withCostAccess(invoices.unallocated(input)),
       listPurchaseVariances: (input) => withCostAccess(invoices.variances(input)),
+      listUnbilledPurchaseCharges: (input) => withCostAccess(invoices.unbilledCharges(input)),
+      listLandedCosts: (input) => withCostAccess(invoices.landedCosts(input)),
+      recordSupplierCredit: (input) => withCostAccess(invoices.recordCredit(input)),
+      getSupplierPostingTotals: (input) => withCostAccess(invoices.postingTotals(input)),
       allocatePurchaseInvoice: (input) => withCostAccess(invoices.allocate(input)),
       updatePurchaseInvoice: (input) => withCostAccess(invoices.update(input)),
       removePurchaseInvoiceLine: ({ id }) => withCostAccess(invoices.removeLine(id)),
@@ -52,4 +57,4 @@ export const PurchaseInvoiceHandlers = PurchaseInvoiceRpcs.toLayer(
         withCostAccess(invoices.markPosted(ids, postingRef)),
     };
   }),
-).pipe(Layer.provide(PurchaseInvoices.layer));
+).pipe(Layer.provide(PurchaseInvoices.layer.pipe(Layer.provide(References.layer))));

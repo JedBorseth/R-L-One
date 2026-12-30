@@ -328,6 +328,8 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   complaint_links: "Link",
   purchase_invoices: "Supplier invoice",
   purchase_invoice_lines: "Line",
+  purchase_invoice_taxes: "Tax",
+  purchase_order_charges: "Charge",
   goods_receipts: "Goods receipt",
   goods_receipt_lines: "Line",
   supplier_returns: "Return to supplier",

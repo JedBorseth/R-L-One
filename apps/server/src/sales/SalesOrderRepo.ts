@@ -655,7 +655,7 @@ export class SalesOrderRepo extends Context.Service<
     ) => Effect.Effect<SalesOrderLine, NotFound | InvalidState, CurrentUser>;
     readonly setCharges: (
       input: SetOrderChargesInput,
-    ) => Effect.Effect<ReadonlyArray<SalesOrderCharge>, NotFound | InvalidState>;
+    ) => Effect.Effect<ReadonlyArray<SalesOrderCharge>, NotFound | InvalidState | UnknownReference>;
     readonly rollBackPrices: (
       input: RollBackOrderLinePricesInput,
     ) => Effect.Effect<
@@ -687,7 +687,8 @@ export class SalesOrderRepo extends Context.Service<
         );
 
       const CHARGE_SELECT = `
-        SELECT ch.id, ch.description, ch.value::float8 AS value, ch.recurring, ch.invoiced
+        SELECT ch.id, ch.description, ch.value::float8 AS value, ch.charge_type AS "chargeType",
+               ch.recurring, ch.invoiced
         FROM sales_order_charges ch`;
 
       /** The order with its lines and charges, in one statement. */
@@ -2608,7 +2609,8 @@ export class SalesOrderRepo extends Context.Service<
             new InvalidState({ entity: "SalesOrder", key: String(order.orderNo), message });
           // The charges a despatch has not billed yet; the order lock keeps despatches out.
           const unbilled = yield* sql`
-            SELECT id, description, value::float8 AS value, recurring, invoiced
+            SELECT id, description, value::float8 AS value, charge_type AS "chargeType",
+                   recurring, invoiced
             FROM sales_order_charges WHERE order_no = ${order.orderNo} AND NOT invoiced
             ORDER BY id FOR UPDATE
           `.pipe(Effect.flatMap(decodeCharges), Effect.orDie);
@@ -2618,6 +2620,12 @@ export class SalesOrderRepo extends Context.Service<
               return yield* refuse(
                 "the order's charges changed since you opened them (one may have been invoiced); reopen them and check",
               );
+            }
+          }
+          for (const charge of input.charges) {
+            // One the order has already may be a charge item retired since.
+            if (!unbilled.some((c) => c.chargeType === (charge.chargeType ?? null))) {
+              yield* references.check("chargeType", "charge_type", charge.chargeType);
             }
           }
           // Charges bill with the order's despatches, and only a line that is still open and
@@ -2637,6 +2645,7 @@ export class SalesOrderRepo extends Context.Service<
                   c.description === charge.description &&
                   c.value !== null &&
                   cents(c.value) === cents(charge.value) &&
+                  c.chargeType === (charge.chargeType ?? null) &&
                   c.recurring === (charge.recurring ?? false),
               );
               if (i < 0) {
@@ -2654,6 +2663,7 @@ export class SalesOrderRepo extends Context.Service<
                 order_no: order.orderNo,
                 description: charge.description,
                 value: charge.value,
+                charge_type: charge.chargeType ?? null,
                 recurring: charge.recurring ?? false,
               })}
             `;

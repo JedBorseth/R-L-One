@@ -22,7 +22,7 @@ roles; nobody can make up new ones.
 | **Production / Planning** | Edit jobs and planning, book production, edit stock parts, transfers and allocations | No |
 | **Shop floor** | View jobs, items, sales orders, stock and shipping; book production | No; no customer contact details either |
 | **Purchasing / Stores** | Edit suppliers, purchase orders and goods in; edit and adjust stock; decide where a job's board comes from; ship | Costs, no selling prices |
-| **Accounts** | Invoices, credit notes and voids, issue and post, amend issued invoices, accounting calendar and period end, credit overrides for accounts on stop | Prices and costs |
+| **Accounts** | Match supplier invoices, with their tax and credit notes; invoices, credit notes and voids, issue and post, amend issued invoices, accounting calendar and period end, credit overrides for accounts on stop | Prices and costs |
 | **Read-only** | Look at every area, change nothing | No |
 | **Driver** | Driver mode on a phone only: their own trips, with addresses and phone numbers, and recording deliveries | No |
 

@@ -234,7 +234,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     open: fields("id sales_order_line_id seq due_on promised_on quantity reference created_by"),
   },
   sales_order_charges: {
-    open: fields("id order_no description recurring invoiced"),
+    open: fields("id order_no description charge_type recurring invoiced"),
     price: fields("value"),
   },
   sales_order_lines: {
@@ -379,13 +379,24 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   },
   purchase_invoices: {
     open: fields(`
-      id supplier_code invoice_no internal_ref invoice_date due_date currency_code notes status
-      posted_at posted_by posting_ref created_by
+      id type supplier_code invoice_no internal_ref invoice_date due_date currency_code notes
+      status posted_at posted_by posting_ref created_by credited_invoice_id
     `),
   },
   purchase_invoice_lines: {
-    open: fields("id invoice_id grn_line_id quantity description nominal"),
+    open: fields(`
+      id invoice_id grn_line_id quantity description nominal po_charge_id charge_po_no
+      charge_wo_no follow_up_id
+    `),
     cost: fields("value receipt_value"),
+  },
+  purchase_invoice_taxes: {
+    open: fields("id invoice_id tax_code"),
+    cost: fields("tax_value"),
+  },
+  purchase_order_charges: {
+    open: fields("id po_no charge_type description nominal created_by"),
+    cost: fields("value"),
   },
   goods_receipts: {
     open: fields(`

@@ -1,13 +1,13 @@
 ---
 title: Sales tax for a filing period
-summary: The GST, PST and other tax charged on invoices between two dates, less credit notes, each invoice counted once, for the tax returns.
+summary: The GST, PST and other tax charged on invoices between two dates, less credit notes, and the tax paid to suppliers, for the tax returns.
 screens: ["/finance/sales-tax"]
 roles: [accounts, manager, admin, sales]
 ---
 
 # Sales tax for a filing period
 
-What to put on the GST and PST returns for the tax you charged.
+What to put on the GST and PST returns for the tax you charged, and the tax you paid suppliers.
 
 ## Where
 
@@ -22,6 +22,8 @@ Finance → **Sales tax**. Needs `prices.view`.
 3. **Tax to report** has a row for each tax (GST, PST…): **Sales it applies to** and **Tax
    charged**, after credit notes. The last row is all sales, taxed or not.
 4. **By tax code** breaks it down, with invoiced and credited amounts apart. **Export CSV** saves it.
+5. **Tax paid to suppliers** (needs `costs.view`) has the tax on the supplier invoices dated in the
+   period, less their credit notes. It says how many have no tax recorded: open those and **Edit** them.
 
 ## Good to know
 
@@ -32,7 +34,8 @@ Finance → **Sales tax**. Needs `prices.view`.
   [invoice export](invoice-export.md): they repeat the invoice's tax on every one of its lines.
 - A tax code of two taxes (GST + PST) has a row for each, over the same sales, so don't add the
   sales of those rows together.
-- Tax you paid suppliers isn't recorded in RL One. Take input tax credits from QuickBooks.
+- Tax paid counts only bills [matched in RL One](../purchasing-stock/match-a-supplier-invoice.md). One
+  keyed only in QuickBooks isn't in it. Which of it you can claim back is for accounting to say.
 
 ## Coming from the old system
 

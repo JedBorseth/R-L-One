@@ -2,6 +2,8 @@ import {
   BUSINESS_TIME_ZONE,
   type InvoiceExportPayload,
   InvoiceExportRow,
+  PostingException,
+  type PostingTotals,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -10,6 +12,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { type TaxCodeInfo, taxBreakdown } from "../invoicing/taxBreakdown.ts";
+import { HOME_CURRENCY } from "../sales/currency.ts";
+import { postingTotals } from "./postingTotals.ts";
 import { loadTaxCodes } from "./taxCodes.ts";
 
 const { invoiceTaxes: _invoiceTaxes, ...rowFields } = InvoiceExportRow.fields;
@@ -23,6 +27,7 @@ const QueriedRow = Schema.Struct({
   invoiceTax: Schema.Number,
   invoiceTotal: Schema.Number,
 });
+const decodeExceptions = Schema.decodeUnknownEffect(Schema.Array(PostingException));
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(QueriedRow));
 const StoredTax = Schema.Struct({ name: Schema.String, taxValue: Schema.Number });
 const StoredRow = Schema.Struct({ ...QueriedRow.fields, invoiceTaxes: Schema.Array(StoredTax) });
@@ -83,6 +88,10 @@ export class InvoiceExportRepo extends Context.Service<
     readonly rows: (
       input: InvoiceExportPayload,
     ) => Effect.Effect<ReadonlyArray<StoredRow>, ValidationFailed>;
+    /** What those rows come to, and the documents among them to look at first. */
+    readonly totals: (
+      input: InvoiceExportPayload,
+    ) => Effect.Effect<PostingTotals, ValidationFailed>;
   }
 >()("rl-one/finance/InvoiceExportRepo") {
   static readonly layer = Layer.effect(
@@ -128,6 +137,10 @@ export class InvoiceExportRepo extends Context.Service<
                  coalesce(l.tax_code, '') AS "taxCode", l.tax_rate_pct::float8 AS "taxRatePct",
                  (s.sign * l.tax_value)::float8 AS "taxValue",
                  l.cost_price::float8 AS "costPrice",
+                 -- What the goods are charged to: a charge has none.
+                 (CASE WHEN l.is_charge THEN ''
+                       ELSE coalesce(nullif(pa.own_cost, ''), pa.rule_cost, '') END)
+                   AS "costAccount",
                  (s.sign * i.goods_total)::float8 AS "invoiceGoods",
                  (s.sign * i.tax_total)::float8 AS "invoiceTax",
                  (s.sign * i.total)::float8 AS "invoiceTotal"
@@ -139,6 +152,7 @@ export class InvoiceExportRepo extends Context.Service<
           JOIN customers c ON c.code = i.customer_code
           LEFT JOIN invoices ci ON ci.id = i.credited_invoice_id
           LEFT JOIN parts p ON p.id = l.part_id
+          LEFT JOIN part_accounts pa ON pa.part_id = l.part_id
           LEFT JOIN reference_codes ia
             ON ia.kind = l.income_account_k AND ia.code = l.income_account
           WHERE i.status IN ('issued', 'posted') AND ${sql.and(filters)}
@@ -155,7 +169,70 @@ export class InvoiceExportRepo extends Context.Service<
         return found.map((row) => ({ ...row, invoiceTaxes: taxes.get(row.invoiceNo) ?? [] }));
       });
 
-      return InvoiceExportRepo.of({ rows });
+      const totals = Effect.fn("InvoiceExportRepo.totals")(function* (input: InvoiceExportPayload) {
+        const found = yield* rows(input);
+        const numbers = [...new Set(found.map((row) => row.invoiceNo))];
+        // RL One does not know when a file was made, so every one amended is named.
+        const amended =
+          numbers.length === 0
+            ? []
+            : yield* sql`
+                SELECT i.invoice_no AS id, i.invoice_no::text AS "documentNo", c.name,
+                       i.invoice_date::text AS date, 'amended' AS problem,
+                       to_char(max(a.amended_at) AT TIME ZONE ${BUSINESS_TIME_ZONE}, 'YYYY-MM-DD')
+                         AS detail
+                FROM invoice_amendments a
+                JOIN invoices i ON i.id = a.invoice_id
+                JOIN customers c ON c.code = i.customer_code
+                WHERE i.invoice_no IN ${sql.in(numbers)}
+                GROUP BY i.id, c.name
+              `.pipe(Effect.flatMap(decodeExceptions), Effect.orDie);
+        const cents = (value: number) => Math.round(value * 100);
+        const sums = new Map<number, { row: StoredRow; goods: number; tax: number }>();
+        for (const row of found) {
+          const sum = sums.get(row.invoiceNo) ?? { row, goods: 0, tax: 0 };
+          sum.goods += cents(row.goodsValue);
+          sum.tax += cents(row.taxValue);
+          sums.set(row.invoiceNo, sum);
+        }
+        const unbalanced = [...sums.values()].flatMap(({ row, goods, tax }) =>
+          goods === cents(row.invoiceGoods) &&
+          tax === cents(row.invoiceTax) &&
+          goods + tax === cents(row.invoiceTotal)
+            ? []
+            : [
+                {
+                  id: row.invoiceNo,
+                  documentNo: String(row.invoiceNo),
+                  name: row.customerName,
+                  date: row.invoiceDate,
+                  problem: "out_of_balance" as const,
+                  detail: `${((goods + tax) / 100).toFixed(2)} / ${row.invoiceTotal.toFixed(2)}`,
+                },
+              ],
+        );
+        return postingTotals(
+          found.map((row) => ({
+            id: row.invoiceNo,
+            documentNo: String(row.invoiceNo),
+            isCredit: row.type === "credit_note",
+            name: row.customerName,
+            date: row.invoiceDate,
+            currencyCode: row.currencyCode,
+            hasRate: row.currencyCode === HOME_CURRENCY || row.exchangeRate !== null,
+            account: row.incomeAccount,
+            accountName: row.incomeAccountName,
+            lineName: `${row.lineNo}: ${row.partNo || row.description}`,
+            net: row.goodsValue,
+            taxCode: row.taxCode,
+            tax: row.taxValue,
+          })),
+          { taxOf: (line) => ({ taxCode: line.taxCode, taxCodeName: "", tax: line.tax }) },
+          [...amended, ...unbalanced],
+        );
+      });
+
+      return InvoiceExportRepo.of({ rows, totals });
     }),
   );
 }
