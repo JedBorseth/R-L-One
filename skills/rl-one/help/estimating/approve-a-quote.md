@@ -1,6 +1,6 @@
 ---
 title: Submit a quote for approval, and approve one
-summary: When a quote needs approval, how the author submits it, and how an approver approves, sends back or rejects it.
+summary: When a quote needs approval, how the author submits it, and how an approver approves it (all of it or price by price), sends it back, rejects it, or takes an approval back.
 screens: ["/quotes/$quoteNo", "/quotes"]
 roles: [sales, estimating, manager, admin]
 ---
@@ -19,7 +19,9 @@ unless:
 
 - its author is one of the approvers, and nobody who isn't an approver has changed its customer,
   inputs or prices since, or
-- its largest quantity's total is under **Auto-approve under**.
+- its largest quantity's total is under **Auto-approve under**, and no quantity's margin is under the
+  **Minimum margin**. A quote under the minimum margin needs approval however small it is; the
+  Approval panel names the quantities (to staff who see margins).
 
 With nobody named, nothing needs approval. An approver must be named there **and** hold
 `quotes.approve` (Quoting, Manager, Admin). If nobody named there holds it, anyone who does can
@@ -62,18 +64,31 @@ approve one; that is done on the screen.
 2. Open the quote. The Approval panel shows the author's note and, per quantity, cost,
    price, totals and margin (margins under the **Minimum margin** are flagged).
 3. You can edit the quote first if a price needs a nudge.
-4. Click **Approve**, **Send back with comments** or **Reject**. A comment is needed to send back
+4. To answer price by price, open **Answer each price**: untick **Approve** at a quantity you don't approve, and type a
+   **Minimum / pc** where the price may come down, but no lower than that. Leave it all alone to
+   approve every price as it is.
+5. Click **Approve**, **Send back with comments** or **Reject**. A comment is needed to send back
    or reject.
 
 On **Needs my approval**, clicking a row opens the quote in a quick look beside the list with the
 same Approval panel, so you can decide there and use the arrows at the top to go to the next one
 waiting. To edit a quote first, click **Open full quote**.
 
+A quantity you didn't approve can't go to the customer: its **Send** tick comes off. With a minimum,
+the author can change a typed price down to it without asking you again.
+
+## Take an approval back
+
+On an approved draft or sent quote, an approver clicks **Take back approval** in the panel, says why
+if it helps, and confirms. The quote waits for approval again and its author is told. The customer
+still has any prices already sent.
+
 ## Good to know
 
 - Approving saves the quote first, so what you approve is what is on screen.
-- If someone who is not an approver changes an approved quote's prices or inputs, it goes back
-  to needing approval (the screen warns before saving). Notes and requirements don't count.
+- If someone who is not an approver changes an approved quote's prices, pallet price or inputs, it goes back
+  to needing approval (the screen warns before saving), unless the typed price stays at or above the
+  minimum the approver gave it. Notes and requirements don't count.
 - The same goes for a quote an approver made: once someone who is not an approver changes its
   prices or inputs, it needs approval, and the Approval panel shows after they save. They can
   submit it, or withdraw it.

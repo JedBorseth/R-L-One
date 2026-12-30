@@ -44,6 +44,8 @@ export type WorkQueuesInput = typeof WorkQueuesInput.Type;
 export const WorkQueues = Schema.Struct({
   /** Quotes waiting for the signed-in user's approval (`quotes.approve`). */
   quotesToApprove: Schema.NullOr(Schema.Int),
+  /** Quotes won and not made into items yet (`estimating.edit`). */
+  quotesToConvert: Schema.NullOr(Schema.Int),
   /** Current specs whose latest version is pending or unapproved (`estimating.edit`). */
   specsToApprove: Schema.NullOr(Schema.Int),
   /** Open orders never acknowledged, or changed since (`orders.edit`). */
@@ -100,6 +102,10 @@ export const WorkQueues = Schema.Struct({
   ordersToPrepay: Schema.NullOr(Schema.Int),
   /** Customers' quote and order requests waiting for an answer (`estimating.edit`). */
   customerRequests: Schema.NullOr(Schema.Int),
+  /** Quote requests with no quote sent yet: to be priced (`estimating.edit`). */
+  quoteRequestsToPrice: Schema.NullOr(Schema.Int),
+  /** Those of them due before `asOf` (`estimating.edit`). */
+  quoteRequestsLate: Schema.NullOr(Schema.Int),
   /** Open CRM tasks assigned to the signed-in user, due on or before `asOf` (`sales.edit`). */
   myCrmTasksDue: Schema.NullOr(Schema.Int),
   /** Quotes sent and not yet won or lost: the customer's answer to chase (`estimating.edit`). */
@@ -162,6 +168,7 @@ export type WorkQueues = typeof WorkQueues.Type;
  */
 export const QUEUE_PERMISSIONS = {
   quotesToApprove: "quotes.approve",
+  quotesToConvert: "estimating.edit",
   specsToApprove: "estimating.edit",
   ordersToAcknowledge: "orders.edit",
   jobsNeedingBoard: "purchasing.edit",
@@ -186,6 +193,8 @@ export const QUEUE_PERMISSIONS = {
   palletsToCredit: "invoices.credit",
   ordersToPrepay: "credit.override",
   customerRequests: "estimating.edit",
+  quoteRequestsToPrice: "estimating.edit",
+  quoteRequestsLate: "estimating.edit",
   myCrmTasksDue: "sales.edit",
   quotesAwaitingReply: "estimating.edit",
   samplesPending: "estimating.edit",

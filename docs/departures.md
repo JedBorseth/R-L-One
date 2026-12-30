@@ -687,6 +687,10 @@ that reads the books that day (`DuePrices`), so a missed job never prices a quot
 list. Putting them in twice changes nothing. A change that no longer fits on its day (a supplier
 price change that would take a price below zero) is left out, and says why.
 
+Quoting's rate tables (machines and labour, chipboard and rolls, the laminator, margins) take a
+date the same way, on **Setup → Quoting rates**. Only the figures changed wait, so another change
+to the same table meanwhile is not lost.
+
 Unlike a customer increase, which order entry reads by date, a book is swapped: a quote costs from
 the book as a whole, and a saved quote keeps the costs it was saved with.
 
@@ -694,7 +698,7 @@ the book as a whole, and a saved quote keeps the costs it was saved with.
 board leaves short. `priceBookImpact` costs every current item and open quote with the book before
 and after, all else the same, and lists those whose margin falls under a target at the price they
 sell at now. Items never costed on the quote engine say nothing about their board, so they are
-counted, not guessed at.
+counted, not guessed at. **What it affects** on a rate table answers the same of its rates.
 
 ## Quote requests are records
 
@@ -706,6 +710,10 @@ file yet, who asked, what is wanted, files, the day the price is due and the est
 assigned to, who is told. **Start quote** makes the quote from it, with its customer, contact,
 title, details (in the internal notes) and files. Where a request stands follows from its quotes
 (new, quoting, quoted), so nobody has to move it along; only closing one is done by hand.
+
+One nobody is given is news to everyone who quotes, and one that is due or late is a reminder and a
+count on the dashboard, because a request that waits unseen is what the Trello board was bad at.
+Whoever logged it is told when it is quoted or closed.
 
 Requests that customers send themselves from their order-status page stay on **Customer requests**:
 those are answered to the customer there, and some are not for a price at all.
@@ -4737,6 +4745,122 @@ after last run (months)**, 24 to start with, `system_parameters.tooling_keep_mon
 still pick another time for one look. `ToolingSettingsRepo`,
 `apps/web/src/components/tooling/tooling-page.tsx`.
 
+## A quote under the minimum margin needs approval
+
+**The old system** has no approval of quotations.
+
+**RL One** asks an approver to approve a quote when approvals are on, and lets a small one approve
+itself (**Auto-approve under**). A quote with any priced quantity under the **Minimum margin** needs
+approval whatever it is worth, so a small order can't go out under target unseen. Both numbers are
+on Setup → Quoting rates, Approval; a minimum of 0 asks for none. As before, a quote priced by an
+approver needs no approval, and one already approved stays approved.
+
+Decided 2026-12-30 (owner delegated the choice): the margin rule applies at every size, because the
+profit improvement plan asks for approval of anything below target. Before, approvers were only
+warned of a low margin on the quotes that reached them. To go back to that, set the minimum to 0.
+`apps/server/src/quoting/approval.ts`.
+
+## A supplier's whole reply goes on the quote
+
+**The old system** keeps a supplier's answer to a request (`PCKp023`) apart from the quotation:
+someone types it across.
+
+**RL One** puts every line the supplier priced on the quote at once with **Use these prices**: board,
+outside work, a bought-in part, or a die, plates or tooling. Staff say what each is for and can leave
+one out; board is checked on the board form first, because its grade decides more than its price.
+
+Decided 2026-12-30 (owner delegated the choice): all priced lines carry over, not only board, so
+nothing a supplier charges is left to be typed again, or forgotten.
+
+## A quote can be won before it is converted
+
+**The old system** has no quote status: the quotation is the spec, and Create Order raises the
+order.
+
+**RL One** lets a rep mark a quote **Won** and leave the item and the order to somebody else. It
+waits on the Quotes list's **To convert** tab and in the dashboard's **Waiting on you**; converting
+it takes it off, and **Not won yet** undoes it. A sample can be asked for from a quote with no item
+yet, and goes on the item when the quote is converted.
+
+Decided 2026-12-30 (owner delegated the choice): the status sits between Sent and Won's item, and
+samples need no item, because reps' quotes stayed drafts after the customer said yes, and reps hand
+over samples before there is an order. A won quote is counted as won from the day it is marked.
+
+## An approver answers each price
+
+**The old system** has no approval of quotations.
+
+**RL One** lets an approver approve some of a quote's quantities and not others, and give each a
+lowest price. The rep may then change a typed price down to that without asking again. An approver
+can also take an approval back.
+
+Decided 2026-12-30 (owner delegated the choice): approvals are given a price at a time with a floor
+today, and a whole-quote yes or no sent the quote back over one quantity. Approving with nothing
+typed still approves the whole quote.
+
+## Several quotes can be one multi-part quote
+
+**The old system** prices one item a quotation; items sold together are separate ones.
+
+**RL One** joins a customer's quotes as parts A, B, C, priced a part or a set, with a part's price
+included in another's. A part is still a quote, with its own number, approval and item.
+
+Decided 2026-12-30 (owner delegated the choice): parts are whole quotes, not lines, so each keeps
+its quote type and costing. The parts go out together or not at all, and a set price missing a
+part's price is not sent rather than guessed.
+
+## A sent quote keeps its terms
+
+**The old system** prints one set of terms on every quotation, as they are on the day.
+
+**RL One** lets staff change the terms on one quote, keeps every wording Setup has had, and
+reprints a sent quote with the terms it was sent with.
+
+Decided 2026-12-30 (owner delegated the choice): what the customer was sent is what a reprint must
+show. Quotes sent before this kept no terms, so they go on printing Setup's.
+
+## Quotes start at the preferred board supplier
+
+**The old system** leaves the board supplier on a quotation to whoever prices it.
+
+**RL One** starts a quote's board at the supplier Setup › Board grades prefers, by grade, sheet
+size, the order's MSF or customer: the same list purchasing buys from. Without a rule it takes the
+cheapest, as before.
+
+Decided 2026-12-30 (owner delegated the choice): one list for both, so a quote is priced on the
+board that will be bought. The quote says when another supplier is cheaper, and staff can pick it.
+
+## Items keep a minimum, a lead time and how often they are ordered
+
+**The old system** keeps none of these on a spec.
+
+**RL One** keeps them on the quote and the item, prints the minimum and the lead time on the
+customer's copy, and shows all three in order entry. An order under the minimum warns and is taken.
+
+Decided 2026-12-30 (owner delegated the choice): a warning, not a refusal, because staff agree
+short runs with customers.
+
+## Quote requests ask for the details of the job
+
+**The old system** has no quote requests.
+
+**RL One** has a box on a request for each thing an estimator otherwise goes back to ask: size,
+board, first and later quantity, print, use and weight, delivery limits, budget, the price now paid,
+and one-time or repeat. The quote started from the request takes them.
+
+Decided 2026-12-30 (owner delegated the choice): all of them are optional, so a request can be
+recorded during the call.
+
+## A quote's margin can start by customer type
+
+**The old system** has no starting margin.
+
+**RL One** starts a new quote at the margin Setup › Quoting rates gives the customer's
+classification, for one quote type or all of them, in place of the rate table's.
+
+Decided 2026-12-30 (owner delegated the choice): the margins are a setting, empty to begin with, so
+nothing changes until somebody types them; the figures are the owner's to set.
+
 ## Waiting on a decision
 
 - **Partitions outside the four layouts** (Trello card 121). RL One quotes partitions slotted or
@@ -4751,10 +4875,6 @@ still pick another time for one look. `ToolingSettingsRepo`,
   should also be priced, and whether Board to order should add it to stock sheets bought for a
   job (it orders exactly), is the owner's to confirm.
 
-- **A quote won but not converted yet.** A quote is won by converting it to an item, usually with
-  the order. Whether a rep should be able to mark one won and leave the conversion for somebody
-  else (a status between Sent and Won) is open; until then completing its follow-up as Won opens
-  the convert dialog.
 - **Credit status codes.** RL One keeps the old system's keyed credit statuses (clear, refer,
   on stop). Working credit out from the balance and limit needs customer balances from
   accounting (left for later in [api-phase-1.md](api-phase-1.md)).

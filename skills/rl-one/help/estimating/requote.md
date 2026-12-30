@@ -46,7 +46,8 @@ edit it) or on a quote already replaced by a requote (open the newest version).
 - A won or lost quote is requoted the same way; it is never reopened.
 - **Requote with the increase** on the "Price increase since this quote" banner opens this dialog
   with the increase already picked.
-- A requote keeps the win chance and the customer's copy settings.
+- A requote keeps the win chance, the customer's copy settings and the files on the **Documents**
+  tab (artwork, drawings, the customer's emails).
 - A requote won on an item already made becomes that item's next version.
 
 ## Related

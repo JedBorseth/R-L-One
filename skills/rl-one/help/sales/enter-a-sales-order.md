@@ -147,6 +147,8 @@ price choice to make. It shows:
   of it shows on the line ("… in stock"); use **Sell from stock** to sell that stock.
 - Only approved and live items can be ordered. "This customer has no approved or live item"
   means an item must be approved first ([Approve an item](../estimating/approve-an-item.md)).
+- A line shows its item's minimum order, lead time and how often it is ordered, when the
+  [item](../estimating/item-page.md) has them. Under the minimum order it warns, and takes the line.
 - A line below its minimum order value needs **Take the line below the minimum** ticked.
 - Each line raises its own job (works order), which production plans from the due date.
 - If one line is refused, nothing is saved and the line at fault says why.

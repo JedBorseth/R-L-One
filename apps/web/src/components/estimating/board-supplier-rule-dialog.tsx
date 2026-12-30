@@ -6,6 +6,7 @@ import { Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton, useDirtyDialog } from "@/components/confirm";
+import { CustomerPicker } from "@/components/quotes/quote-header";
 import { parseSixteenths, sixteenthsText } from "@/components/specs/spec-format";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
@@ -92,12 +93,18 @@ function RuleForm({
     maxWidth: sixteenthsText(rule?.maxWidth16ths ?? 0),
     minLength: sixteenthsText(rule?.minLength16ths ?? 0),
     maxLength: sixteenthsText(rule?.maxLength16ths ?? 0),
+    minMsf: rule?.minMsf == null ? "" : String(rule.minMsf),
+    maxMsf: rule?.maxMsf == null ? "" : String(rule.maxMsf),
     notes: rule?.notes ?? "",
   };
+  const [customerCode, setCustomerCode] = useState<string | null>(rule?.customerCode ?? null);
   const [form, setForm] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  useDirtyDialog(JSON.stringify(form) !== JSON.stringify(initial));
+  useDirtyDialog(
+    JSON.stringify(form) !== JSON.stringify(initial) ||
+      customerCode !== (rule?.customerCode ?? null),
+  );
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
 
   const materials = AsyncResult.getOrElse(useAtomValue(materialsAtom({})), () => []);
@@ -132,6 +139,13 @@ function RuleForm({
     const [minWidth16ths, maxWidth16ths, minLength16ths, maxLength16ths] = sizes.map(
       (s) => s || null,
     ) as [number | null, number | null, number | null, number | null];
+    const [minMsf, maxMsf] = [form.minMsf, form.maxMsf].map((raw) => {
+      const typed = raw.trim().replaceAll(",", "");
+      return typed === "" ? null : Number(typed);
+    }) as [number | null, number | null];
+    if ([minMsf, maxMsf].some((v) => v !== null && !(v > 0))) {
+      return setError("Type each MSF as a number, like 5 or 12.5, or leave it blank");
+    }
     setPending(true);
     setError(null);
     const exit = await save({
@@ -143,6 +157,9 @@ function RuleForm({
         maxWidth16ths,
         minLength16ths,
         maxLength16ths,
+        minMsf,
+        maxMsf,
+        customerCode: customerCode as BoardSupplierRule["customerCode"],
         notes: form.notes.trim(),
       },
       reactivityKeys: [estimatingKey],
@@ -170,8 +187,10 @@ function RuleForm({
           {rule ? `Preferred supplier for ${rule.grade}` : "Add a preferred supplier"}
         </DialogTitle>
         <DialogDescription>
-          Leave the sizes blank for every sheet. A rule with sizes goes before the grade's rule for
-          every sheet. Width and length are the order sheet's and never swap.
+          Quotes and board orders both start at this supplier. Leave the customer, sizes and MSF
+          blank for every order. A rule for a customer goes first, then one with sizes, then one
+          with MSF, then the grade's rule for every order. Width and length are the order sheet's
+          and never swap.
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-2">
@@ -228,6 +247,37 @@ function RuleForm({
             />
           </div>
         ))}
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        {(
+          [
+            ["minMsf", "MSF from"],
+            ["maxMsf", "MSF up to"],
+          ] as const
+        ).map(([key, label]) => (
+          <div key={key} className="grid gap-2">
+            <Label htmlFor={`${ids}-${key}`}>{label}</Label>
+            <Input
+              id={`${ids}-${key}`}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="Any"
+              value={form[key]}
+              onChange={(e) => set({ [key]: e.target.value })}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor={`${ids}-customer`}>Only for customer</Label>
+        <CustomerPicker
+          id={`${ids}-customer`}
+          value={customerCode}
+          fallbackName={rule?.customerName ?? undefined}
+          onChange={setCustomerCode}
+          placeholder="Every customer"
+          noneLabel="Every customer"
+        />
       </div>
       <div className="grid gap-2">
         <Label htmlFor={`${ids}-notes`}>Notes</Label>

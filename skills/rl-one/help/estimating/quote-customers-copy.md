@@ -56,6 +56,7 @@ view on the Quote tab; the rest is under **More** → **Customer's copy**:
 | Approved by | Only when the quoting settings print an approval line: the name on it; blank leaves a line to sign. |
 | Send (beside each quantity) | Untick a quantity to leave it off the copy. |
 | Show delivered price | Offered when the quote prices freight: adds the price delivered. |
+| Minimum order, Lead time | Print under the item: "Minimum order 500", "Lead time 10 working days". Blank prints nothing. The item keeps them when the quote is converted, with **How often they order**, which never prints. |
 | Note to the customer (top of the copy) | A line at the top. |
 | Special instructions | Printed with the terms. |
 
@@ -102,6 +103,7 @@ The PDF lays itself out; there are no margins or scale to set in the print dialo
 - The copy won't print while a quote needs approval, was converted by AI and not checked, has no
   customer, or (several quotes) is for different customers. The screen says which. One document
   holds up to 20 quotes.
+- A [multi-part quote](multi-part-quotes.md) prints all its parts on one copy, lettered A, B, C.
 - An expired quote still prints, with its old date. A note above the copy offers **Re-date to
   today** (a draft) or **Requote from today** (a sent quote).
 - Once sent, the copy stays as sent: a reprint matches what the customer got. Requote to change it.
@@ -116,6 +118,16 @@ After the items the copy prints the **closing** (a line inviting questions and t
 line of thanks stays last. Both come from Setup → Machines and rates → **Quoting rates** → **Quote terms**, and print exactly as typed there: each line on a
 line of its own, in one column, never split; a blank line starts a new paragraph. Long terms move to a page of
 their own, with the closing.
+
+### Terms for one quote
+
+On the quote, under **More** → **Customer's copy**, click **Change the terms for this quote**. The box
+starts as Setup's terms; type what this customer should get and **Save**. **Use Setup's terms** goes
+back.
+
+A sent quote reprints with the terms it was sent with, whatever Setup says by then. The quote says
+which version of Setup's terms that was, and its date. Quotes sent before RL One kept terms print
+today's.
 
 Staff who may change the quoting settings (`setup.edit`: Manager, Admin) see **Edit terms and
 closing** above the copy, which opens the editor. See

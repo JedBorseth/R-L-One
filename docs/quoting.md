@@ -512,14 +512,16 @@ every customer (CONTRACT-10 round 22) is gone.
   and `quote_no`.
 
 **Approval.** With `approval.required = "all"` and at least one approver named, a quote needs
-approval unless whoever priced it is an approver or its largest break total is under
-`autoApproveUnder`. Whoever priced it is its author, until someone who isn't an approver
+approval unless whoever priced it is an approver, or its largest break total is under
+`autoApproveUnder` and every priced break's margin is at least `minMarginPct`: a quote under the
+minimum margin needs approval at any size (docs/departures.md, "A quote under the minimum margin
+needs approval"; a minimum of 0 asks for none). Whoever priced it is its author, until someone who isn't an approver
 changes its customer, inputs or prices (`quotes.priced_by`; blank for the author, as on every
 quote made before the column). A change by someone named as an approver at the time leaves it
 as it was: an approver who edits a rep's quote still approves it. Until it is approved it
 cannot be marked sent or won, printed for the customer, or converted. The author submits it
 (with a note); an approver approves, sends it back with comments, or rejects it. Whoever wrote,
-priced or submitted it can withdraw it. While submitted, only an approver can edit it. Editing an approved quote's inputs or prices as a
+priced or submitted it can withdraw it. While submitted, only an approver can edit it. Editing an approved quote's inputs, prices or pallet price as a
 non-approver puts it back to `none` (event `edited_after_approval`). Approvers see each break's
 margin and a warning under `minMarginPct`. With no approvers named, nothing needs approval. An
 approver is someone named in the settings **who also holds `quotes.approve`** (docs/auth.md): a
@@ -534,7 +536,8 @@ settings warn beside each named approver who can't approve (`StaffDirectoryEntry
 - **A submitted quote that stops needing approval leaves it.** Saving the approval settings
   takes such quotes back to `none` (event `withdrawn`, "It no longer needs approval") and tells
   their people (`releaseUnneeded`); so does an approver's edit that brings one under the
-  auto-approve limit. A quote waiting for an approver who is replaced waits for the new one.
+  auto-approve limit, or its margins up to the minimum. A quote waiting for an approver who is
+  replaced waits for the new one.
 - **A quote that needs no approval can be submitted all the same** (`quotes.approval_asked`): an
   approver's own, or one under the auto-approve limit, from **⋯ → Submit for approval** or by
   their Claude with `submitQuote`. It then waits, blocks and is answered like any other, and any
@@ -561,7 +564,10 @@ Microsoft has taken it, records the send in the same call (`emailQuote`, [email.
 it is the only address RL One sends from, staging emails only @rlpackaging.ca addresses, and an
 email that did not go out records nothing on the quote. **I sent it myself**: staff email the
 quote from their own mailbox (the downloaded PDF, or "Copy quote text"), hand it over or read it
-out, and record the send: how it went (`QuoteSendMethod`), who to and a note. Only email needs an
+out, and record the send: how it went (`QuoteSendMethod`), who to and a note. The text of both is
+built from the same rows as the PDF (`quoteText` over `itemRows`, `components/quotes/quote-text.ts`),
+so it carries whatever the customer's copy does: the one-time charges, "to be confirmed" ones too,
+the pallets, each or per M as the quote is priced, and US$ for an account that buys in it. Only email needs an
 address; the others take a name, or nobody. "Log another send" records a resend of a sent quote.
 
 Printing or downloading the customer's copy of a draft that may be sent then asks, once a visit,
@@ -583,7 +589,8 @@ notes and the requirements page still change. To change the offer, **Requote** i
 (`requoteQuote`, with a reason and optional detail): a new draft under the next number, linked to
 the original (`quotes.requote_of_id`, one `family_id` for every version), priced either at the
 prices sent (as manual prices, to adjust from) or at today's costs (which picks up price
-increases). The original records "Requoted as …" and shows "Replaced by …"; every version lists
+increases). It takes the original's files with it, as a duplicate for the same customer does
+([attachments.md](attachments.md#a-quotes-files-on-its-next-version)). The original records "Requoted as …" and shows "Replaced by …"; every version lists
 the family with each version's reason and prices, and the quotes list shows "Version n of m".
 A won or lost quote is requoted the same way instead of being reopened (`setQuoteStatus` still
 accepts `draft` for the API).
@@ -700,18 +707,27 @@ chance and potential value").
   working days on (default 10; 0 raises none; must come after the first).
   `crm_tasks.quote_follow_up` says which (1 or 2). Open follow-ups stay with the family: a
   resend or a sent requote moves them to that version and raises no more. Won (on any version,
-  including by Convert) completes the family's follow-ups; lost completes the quote's, noting
-  the reason. The quote shows its next open follow-up (`Quote.followUp`); the CRM screen links
+  including by Convert) completes the family's follow-ups; lost completes the quote's and those of the versions it
+  replaced, noting the reason (a newer version's stay). The quote shows its next open follow-up (`Quote.followUp`); the CRM screen links
   the tasks to it. Changing an account's rep offers to give the new rep the account's open quote
   follow-ups and the other open tasks on it the old rep holds (`updateCustomer` with
   `moveFollowUps`). `listMyQuoteFollowUps` lists the signed-in user's that have fallen due, for
   the dashboard's Quote follow-ups panel.
 - *What came of it.* Completing a quote's follow-up asks: still open (only the task is done), lost
-  with a reason (`completeCrmTask` with `quoteStatus: "lost"`, one transaction), requoted, or won.
-  Requoted and Won complete the task and open the quote at its Requote or Convert dialog, because
-  both need more than the task has. RL One has no "won, not converted yet"
-  (docs/departures.md, "Waiting on a decision").
-- *The quotes list.* `pageQuotes` searches, filters, sorts and pages in SQL. A row reads as one
+  with a reason (`completeCrmTask` with `quoteStatus: "lost"`, one transaction), requoted, or won
+  (left to be converted, or converted now). The last three complete the task and open the quote at
+  its Requote, Won or Convert dialog, because each needs more than the task has.
+- *Won, waiting to be converted.* Marking a quote won (`setQuoteStatus`) without converting it
+  leaves it waiting: `awaitsConversion` is a won quote with no item that no requote replaced. The
+  quotes list's To convert tab and the dashboard's Waiting on you count them
+  (`QuoteFilter.awaitingConversion`); converting takes it off, and until then it can go back to
+  sent, or draft if it never went out.
+- *Samples before an item.* `createSpecSample` takes a `quoteNo` in place of an item
+  (`spec_samples.quote_id`). A requote's samples show on every version of the quote. Converting
+  gives them the new item and its version; a job for one can be raised from then on.
+- *The quotes list.* `pageQuotes` searches, filters, sorts and pages in SQL. The search reads the
+  number, customer, title and references, the die a quote names, its notes, and, for staff with
+  `contacts.view`, who it is for. A row reads as one
   price, the one at the quote's smallest quantity (`breaksByQuantity`); the rest open under it,
   and a margin under `minMarginPct` at any quantity is flagged on the closed row. The index
   `quote_breaks_quantity_idx` keeps the sorts by that price fast over every quote. The tab counts
@@ -739,6 +755,56 @@ chance and potential value").
 - *Potential value.* A spec's estimated value a year, CAD (`specs.potential_value`,
   `setSpecPotentialValue`), shown on the spec screen, the spec list, the customer's specs and
   summed on the customer record (`Customer.sales.potentialValue`), and on spec CRM tasks.
+
+**Multi-part quotes.** Items quoted together (`quote_sets`, `quote_set_parts`, domain
+`QuoteSet.ts`). Each part is an ordinary quote with its own type, prices, approval and item; the
+set holds the order (part A first), how many of each go in one set, and which part's price
+includes another's.
+
+- The customer is quoted a price for each part or one for the set. A set of *n* is priced where
+  every part has a price at *n* times its number in a set; an included part's price is shared over
+  the pieces it goes with. A price that is missing is named, never guessed (`setPriceProblem`), and
+  the set can't be sent until it is there.
+- `sendQuote` and `emailQuote` on any part send every open part, all or none, with one copy and
+  one email text. Printing one part prints them all.
+- Parts change only while they are all drafts; after that only the set's name does. A lost part
+  drops out of the prices and the copy, and what was included in it has its own price again. A
+  requote takes its original's place. A part's customer can't change.
+- Converting makes an item of each part; a kit's components start from the items the other parts
+  became.
+
+**Terms.** Setup's terms are kept by number (`quoting_terms_versions`): saving a new wording adds
+a version, saving anything else does not. A draft prints Setup's terms unless it has its own
+(`quotes.own_terms`). Sending freezes what it went with (`quotes.sent_terms`: the wording, whether
+the valid-until line prints, the closing, the version, and whether it was changed for this quote),
+and every reprint uses that. Quotes sent before this kept no terms, so they print Setup's. Only the
+terms can be changed on a quote: the closing is Setup's.
+
+**Approval by price.** An approver can answer each quantity (`quote_price_approvals`): approved or
+not, with the lowest price it may be sold at. A quantity not approved comes off
+the customer's quote and can't be sent. A typed price
+can then change without asking again while it stays at or above its minimum; anything else a
+non-approver changes sends the quote back for approval, as before. `takeBackQuoteApproval` puts an
+approved quote back to waiting.
+
+**Preferred board suppliers.** Board on Auto starts at the supplier Setup › Board grades prefers
+(`board_supplier_rules`, the list board orders use): the customer's rule first, then one for the
+sheet's size, then one for the order's MSF, then the grade's. When that supplier's price book can't
+make the board, or there is no rule, Auto takes the cheapest as before. The board card says when
+another supplier is cheaper, and staff can pick any.
+
+**Starting margins.** `startingMargins` in the quoting settings: a margin for a customer
+classification, for one quote type or every type. A new quote for such a customer starts at it in
+place of the rate table's; none are set to begin with, and quotes already made keep theirs.
+
+**How the item is ordered.** A quote and an item each keep a minimum quantity, a lead time and how
+often the customer orders (domain `ItemOrdering`). The first two print on the customer's copy.
+Converting copies them to the item, and order entry shows them and warns under the minimum; it does
+not refuse, since staff agree short runs.
+
+**Quote request intake.** A request can hold what the call gave (`quote_requests.intake`, domain
+`QuoteIntake`), every field optional. A quote started from it takes the size, the quantities where
+its type's form has them, and the print on the customer's copy; all of it goes in its internal notes.
 
 **Minimum order value.** `minBreakValue` in the quoting settings ("Minimum order value", 0 for
 none) is the least any quantity break is billed: a break whose total, at its rounded unit price,
@@ -1431,6 +1497,13 @@ item's job notes, with their costs in the internal notes; a Custom quote's extra
 one's other costs are named there too ("Extras: …"). Nothing is bought for them. Left out when
 empty, so an older quote reads back as it was saved.
 
+**From a supplier's reply.** "Use these prices" on a supplier quote request puts everything the
+supplier priced on a draft quote in one save (`lib/supplier-price.ts`): board on the quote's board,
+outside work and bought-in parts here (a Custom quote's extras, a Kitted one's other costs), and a
+die, plates or tooling as a one-time charge. A price for the lot goes on per order, a US$ one at the
+quote's buying rate, and a row of the same name is replaced, so using a price twice does not count
+it twice (docs/departures.md, "A supplier's whole reply goes on the quote").
+
 ### The customer supplies the board
 
 A box type, a partition, or a piece or layer of a laminated quote can be made from the customer's own board
@@ -1577,6 +1650,11 @@ puts in what is due, oldest date first: from a cron at 01:10 or 00:10 Vancouver 
 `QuotingSetupRepo` reads the setup, so the first quote of the day never waits for the cron. Each is
 put in inside one transaction under a lock, so a second run finds nothing to do.
 
+A rate table (machines, labour, chipboard and rolls, laminator, margins) waits the same way:
+`setQuotingRates` with an `effectiveDate` after today keeps only the figures that differ from
+today's in `quoting_rates_scheduled` (`RatesSchedule`), so a change saved meanwhile to another
+figure stands. `quoting_rates.previous` keeps the table as it was before its last change.
+
 ### What a price change does to margins
 
 `priceBookImpact` compares two versions of a book: waiting prices, a supplier increase, or the last
@@ -1585,6 +1663,13 @@ sent quote is costed with each, everything else the same (its own exchange rates
 margin is worked out at the price it sells at now. Those that fall, and end under the target
 (the approval margin in Quoting rates unless given), are listed worst first, each at its worst
 quantity.
+
+`quotingRatesImpact` does the same for a rate table: figures typed on Setup › Quoting rates and not
+saved yet, waiting ones, or the last change against the table before it. Only the quote types that
+use the table are costed. A few rates are copied onto a quote when it is started (a partition's
+chipboard prices, a sheeter quote's roll, the laminator's figures, a kitted quote's labour rate):
+those move with the table unless the quoter typed another figure (`atTodaysRates`). The quotes
+themselves are not changed.
 
 ### Price increases
 

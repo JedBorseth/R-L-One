@@ -40,10 +40,11 @@ Buttons, each only when it applies and your role allows it:
 | **Save** (⌘S / Ctrl+S) | Saves. Reads "Saved" when nothing has changed. **Discard** drops unsaved changes. |
 | **Send 4 prices** | Records the send ([Send a quote](send-a-quote.md)). It counts the quantities ticked to send. Drafts only. |
 | **Convert to order** | Makes the item, and optionally the order ([Convert](convert-a-quote.md)). |
+| **Won** | The customer said yes: leaves it for somebody else to convert ([Mark a quote won](mark-a-quote-won.md)). |
 | **Lost** | Marks it lost with a reason ([Mark a quote lost](mark-a-quote-lost.md)). |
 | **Requote** | New version of a sent, won or lost quote ([Requote](requote.md)). |
 | **Print** | The [customer's copy](quote-customers-copy.md). Needs `prices.view`. |
-| **⋯** More actions | **Duplicate** (a copy as a new quote and number, at the quoting settings' exchange rates; **Duplicate at this quote's exchange rates** keeps the quote's own, offered when they differ), **Log another send** (sent quotes), **Submit for approval** (a draft that needs no approval, such as an approver's own: [holds it until it is approved](approve-a-quote.md#submit-a-quote-that-needs-no-approval)), **Ask a supplier for prices** ([Supplier quote requests](../purchasing-stock/supplier-quote-requests.md)), **Delete draft** (a draft never sent or converted; can't be undone). |
+| **⋯** More actions | **Duplicate** (a copy as a new quote and number, at the quoting settings' exchange rates; **Duplicate at this quote's exchange rates** keeps the quote's own, offered when they differ; the files come with it; **Duplicate for quote request 12**, on a quote that answers a [quote request](../sales/quote-requests.md), makes the copy another answer to it), **Log another send** (sent quotes), **Submit for approval** (a draft that needs no approval, such as an approver's own: [holds it until it is approved](approve-a-quote.md#submit-a-quote-that-needs-no-approval)), **Ask a supplier for prices** ([Supplier quote requests](../purchasing-stock/supplier-quote-requests.md)), **Delete draft** (a draft never sent or converted; can't be undone). |
 
 Send, Convert to order and Print are greyed with a tooltip while the quote needs approval
 ("Needs approval first") or was converted by AI and not checked.
@@ -54,8 +55,8 @@ you last had it, with its tab, search, filters and sort
 
 ## The tabs
 
-Under the header and any banners: **Quote**, **Board and costing**, **Documents**, **Customer
-requirements**, **Comments** and **History**. A tab with something in it is tinted and shows how
+Under the header and any banners: **Quote**, **Board and costing**, **Parts**, **Documents**,
+**Samples**, **Customer requirements**, **Comments** and **History**. A tab with something in it is tinted and shows how
 much. Moving between tabs keeps your unsaved changes; **Save** works on any of them.
 
 ## Quote tab: the inputs
@@ -186,7 +187,7 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   - The names print on the customer's copy ("2 colours: Black, PMS 186 red") and go to the item
     and its job sheet. The customer never sees which inks are custom. An older quote shows as many
     unnamed colours as it was priced with; its prices don't change.
-- **Board**: Flute, Grade, Liner, Supplier (**Auto — cheapest** picks the cheapest price
+- **Board**: Flute, Grade, Liner, Supplier (**Auto — preferred, or cheapest** starts at the grade's [preferred supplier](board-grades.md#preferred-suppliers) for this customer, sheet and MSF, and says when another is cheaper; with none it picks the cheapest price
   book that makes it) and Upgrades. **+ Add a board that isn't listed** takes one the
   price books don't have ([how](use-a-board-that-isnt-listed.md)). There is no single wall /
   double wall switch: every flute the price books list is a button in one row, single-wall
@@ -267,7 +268,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   - **Pallets and freight** (laminated, sheeter, kitted and custom quotes): **Pieces per pallet**. It says how many
     pallets each quantity takes and what a price per pallet comes to, and goes on
     the item for pallet tickets and Pallets to order. It doesn't change the price each.
-  - **Customer's copy**: Quote date, Valid for, Price per, Show delivered price, Our
+  - **Customer's copy**: Quote date, Valid for, Price per, Show delivered price, **Minimum order**,
+    **Lead time**, **How often they order**, the terms for this quote, Our
     ref, Join, Printed, Attention and notes
     ([Customer's copy](quote-customers-copy.md)).
   - **Notes**: for the customer (on the quote), and internal (never shown to the customer).
@@ -362,6 +364,9 @@ kept their rates follows the quoting settings until you type one.
 
 ## The other tabs
 
+- **Parts**: quote this item together with others ([Multi-part quotes](multi-part-quotes.md)).
+- **Samples**: samples asked for from the quote, before or after it has an item
+  ([Request a sample](request-a-sample.md#from-a-quote-with-no-item-yet)).
 - **Documents**: drawings, artwork, the customer's email. Drop files on it or **Upload files**.
   An old quote read by an AI also has **Original quote** here
   ([Check an AI-converted quote](check-an-ai-conversion.md)).
@@ -382,6 +387,9 @@ kept their rates follows the quoting settings until you type one.
 - "Price increase since this quote: +x%" with **Requote with the increase**. An old quote read in
   from its letter shows it as a draft too, without the button: re-date or convert it with the
   increase instead.
+- "Won …, waiting to be converted to an item and order", with **Not won yet**
+  ([Mark a quote won](mark-a-quote-won.md)).
+- On a part of a multi-part quote, which part it is and the others.
 - "Replaced by quote …" on an older version; "Converted to item … with order …" once converted.
 - "Someone else saved this quote while you were editing": your changes stay; **Load their
   version** to take theirs instead.

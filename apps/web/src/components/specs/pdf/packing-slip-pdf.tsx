@@ -1,6 +1,5 @@
 import { Text, View } from "@react-pdf/renderer";
-import type { CompanySettings, SamplePackingSlip } from "@rl-one/domain";
-import { itemNumber } from "@rl-one/domain/literals";
+import { type CompanySettings, type SamplePackingSlip, sampleSubject } from "@rl-one/domain";
 import {
   type Fact,
   FactList,
@@ -38,7 +37,7 @@ export function PackingSlipPdf({
     .filter(Boolean);
   const facts: ReadonlyArray<Fact> = [
     ["Sent", formatDate(sample.sentOn)],
-    ["Customer", sample.customerCode],
+    ["Customer", sample.customerCode ?? ""],
     ...(sample.sentVia ? [["Sent by", sample.sentVia] as const] : []),
     ...(sample.sentReference ? [["Tracking", sample.sentReference, { mono: true }] as const] : []),
   ];
@@ -92,7 +91,7 @@ export function PackingSlipPdf({
             }}
           >
             <Text>
-              Sample {sample.sampleNo} of item {itemNumber(sample.specNo, sample.versionNo)}
+              Sample {sample.sampleNo} of {sampleSubject(sample)}
             </Text>
             <Text style={TNUM}>{sample.quantity > 0 ? `Qty ${qty(sample.quantity)}` : ""}</Text>
           </View>
@@ -116,8 +115,8 @@ export function PackingSlipPdf({
         </View>
 
         <Text style={{ marginTop: z(24) }}>
-          Please check the sample and let us know whether you approve it, quoting item{" "}
-          {itemNumber(sample.specNo, sample.versionNo)}.
+          Please check the sample and let us know whether you approve it, quoting{" "}
+          {sampleSubject(sample)}.
         </Text>
       </PdfPage>
     </PdfDocument>

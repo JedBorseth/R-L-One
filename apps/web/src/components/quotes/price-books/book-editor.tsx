@@ -17,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { useReportEditing } from "@/lib/editing";
 import { formatDate } from "@/lib/format";
-import { priceBookKeys, upsertPriceBookAtom } from "@/rpc/price-books";
+import { priceBookImpactAtom, priceBookKeys, upsertPriceBookAtom } from "@/rpc/price-books";
 import { suppliersAtom } from "@/rpc/suppliers";
 import { AddersTable } from "./adders-table";
 import { AddGradeDialog, SaveDialog } from "./dialogs";
@@ -477,10 +477,13 @@ export function BookEditor({
         {canSeeMargins && (
           <TabsContent value="margins">
             <MarginImpact
-              input={{
-                code: book.code,
-                ...(waiting === null ? {} : { scheduledId: waiting.id }),
-              }}
+              query={(target) =>
+                priceBookImpactAtom({
+                  code: book.code,
+                  ...(waiting === null ? {} : { scheduledId: waiting.id }),
+                  ...target,
+                })
+              }
               description={
                 waiting === null
                   ? "Items and open quotes whose margin fell when this book's prices last changed, at the prices they sell at now."

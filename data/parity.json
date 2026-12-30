@@ -75,7 +75,7 @@
         "apps/e2e/tests/price-changes.spec.ts",
         "apps/e2e/tests/board-combination.spec.ts"
       ],
-      "notes": "Every replacement of a supplier material's price bands, by hand or by a supplier price change (PCKs010), keeps its old and new bands with who and when, and a supplier price change also its reason, which the by-hand dialog does not ask for (Setup › Supplier price changes, Price history). Each grade keeps its ECT and Mullen burst test, shown wherever a grade is picked; Add standard grades adds rl-erp's price-book grades (20 to 62 ECT and 125# to 275# single wall, 42 to 82 ECT and 200# to 400# double wall) in a flute, named as the old system's names them. Preferred suppliers says who each grade is bought from first, for every sheet or a size range, and board is proposed from them. Each grade also keeps its board make-up (the old system's PCKm001a: liners, mediums and flutes, each ply's weight and paper, plus free text) as its linerboard combination; an item can carry its own for a special board, and every board PO, the job sheet and the item page print it (docs/departures.md, Linerboard combination)."
+      "notes": "Every replacement of a supplier material's price bands, by hand or by a supplier price change (PCKs010), keeps its old and new bands with who and when, and a supplier price change also its reason, which the by-hand dialog does not ask for (Setup › Supplier price changes, Price history). Each grade keeps its ECT and Mullen burst test, shown wherever a grade is picked; Add standard grades adds rl-erp's price-book grades (20 to 62 ECT and 125# to 275# single wall, 42 to 82 ECT and 200# to 400# double wall) in a flute, named as the old system's names them. Preferred suppliers says who each grade is bought from first, for every order, a sheet size range, an order's MSF or one customer; board is proposed from them, and quotes price it from them. Each grade also keeps its board make-up (the old system's PCKm001a: liners, mediums and flutes, each ply's weight and paper, plus free text) as its linerboard combination; an item can carry its own for a special board, and every board PO, the job sheet and the item page print it (docs/departures.md, Linerboard combination)."
     },
     "PCKm011": {
       "area": "estimating",
@@ -843,6 +843,7 @@
         "setSpecCharges",
         "setSpecPotentialValue",
         "setSpecCustoms",
+        "setSpecOrdering",
         "setSpecStatus",
         "archiveSpec",
         "listSpecEvents",
@@ -1050,7 +1051,7 @@
         "apps/web/src/routes/_staff/samples.tsx",
         "apps/web/src/routes/_staff/samples_.$id.packing-slip.tsx"
       ],
-      "notes": "Staff request a sample and record the customer's reply from the samples list and from the Samples panel on a spec's page (the spec's samples sub-screen, PCKt001x). From the list, the item picker offers items not approved yet until staff tick Include approved items; a spec's page takes a sample at any status. Make sample raises the job that makes it, for an item at any status, and the list shows how far that job has got (docs/departures.md, \"Samples are made on a job of their own\"). Owner, 2026-12-18: issuing a sample's board looks like Board decisions' stock choice, as a sample is nearly always cut from a sheet in the building: the sheet it needs on top, then the same stock board picker on the same list (listStockBoardSheets), with Send for board decision for board not in stock. Whoever asked for a sample is told when it is made; Mark sent records when it went, how, the tracking number and where to, and prints a packing slip; a customer's page lists its samples on a Samples tab.",
+      "notes": "Staff request a sample and record the customer's reply from the samples list and from the Samples panel on a spec's page (the spec's samples sub-screen, PCKt001x). From the list, the item picker offers items not approved yet until staff tick Include approved items; a spec's page takes a sample at any status. Make sample raises the job that makes it, for an item at any status, and the list shows how far that job has got (docs/departures.md, \"Samples are made on a job of their own\"). Owner, 2026-12-18: issuing a sample's board looks like Board decisions' stock choice, as a sample is nearly always cut from a sheet in the building: the sheet it needs on top, then the same stock board picker on the same list (listStockBoardSheets), with Send for board decision for board not in stock. Whoever asked for a sample is told when it is made; Mark sent records when it went, how, the tracking number and where to, and prints a packing slip; a customer's page lists its samples on a Samples tab. A sample can be asked for from a quote with no item yet; converting the quote puts it on the item.",
       "e2e": [
         "apps/e2e/tests/samples.spec.ts",
         "apps/e2e/tests/sample-board.spec.ts"
@@ -2746,6 +2747,9 @@
         "getQuotingSetup",
         "updateQuotingSettings",
         "setQuotingRates",
+        "listScheduledQuotingRates",
+        "cancelScheduledQuotingRates",
+        "quotingRatesImpact",
         "listQuotes",
         "pageQuotes",
         "listQuoteFilterOptions",
@@ -2763,6 +2767,9 @@
         "submitQuote",
         "withdrawQuote",
         "decideQuote",
+        "takeBackQuoteApproval",
+        "saveQuoteSet",
+        "deleteQuoteSet",
         "previewQuoteConversion",
         "convertQuote",
         "listStockSheets",
@@ -2817,7 +2824,8 @@
         "apps/e2e/tests/quote-customer-copy.spec.ts",
         "apps/e2e/tests/quote-history.spec.ts",
         "apps/e2e/tests/quote-email.spec.ts",
-        "apps/e2e/tests/quote-requests.spec.ts"
+        "apps/e2e/tests/quote-requests.spec.ts",
+        "apps/e2e/tests/quote-decisions.spec.ts"
       ],
       "gaps": [
         "A quotation can be printed only from a quote: an item with approved prices but no quote of its own (brought over from the old system, entered on the Items screen, or a house stock item) cannot be printed as a quotation, as PCKp004 does for any of a customer's specs; staff key it again as a new quote."
@@ -2950,7 +2958,7 @@
       "gaps": [
         "An item's page does not list the supplier quote requests that ask for it; they are found with the Item no. filter on the request list."
       ],
-      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is emailed from orders@ by a person, printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply. The request list filters by item number: it finds the open requests that ask for the item, wherever it is on a kit list (replied and cancelled ones with the tick). The Quoting role can ask too, for one of its quotes, and \"Use these prices\" puts a board price from the reply on the quote or the board list."
+      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is emailed from orders@ by a person with its files, printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply. The request list filters by item number: it finds the open requests that ask for the item, wherever it is on a kit list (replied and cancelled ones with the tick). The Quoting role can ask too, for one of its quotes, its drawings go on the request (uploaded, or added from the quote), and \"Use these prices\" puts everything the supplier priced on the quote: board, outside work, bought-in parts, and dies, plates or tooling as one-time charges. A board price can go on the board list instead. Whoever asked, and the author of the quote it is for, are told when the reply is due and when it comes in."
     },
     "PCKp007": {
       "area": "production",
@@ -3803,6 +3811,9 @@
         "getQuotingSetup",
         "updateQuotingSettings",
         "setQuotingRates",
+        "listScheduledQuotingRates",
+        "cancelScheduledQuotingRates",
+        "quotingRatesImpact",
         "getCompanySettings",
         "updateCompanySettings",
         "getFreightSettings",

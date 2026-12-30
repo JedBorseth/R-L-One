@@ -50,7 +50,8 @@ function QuotePrintPage() {
           <LoadQuotes key={no} nos={[no]} fallback={loading}>
             {(quotes) => {
               const blockers = printBlockers(quotes);
-              const reference = quotes[0]?.reference ?? String(no);
+              const quote = quotes.find((q) => q.quoteNo === no);
+              const reference = quote?.reference ?? String(no);
               const title = `Quote ${reference} · customer copy`;
               const back = <BackToQuote quoteNo={no} reference={reference} />;
               return blockers.length > 0 ? (
@@ -65,8 +66,10 @@ function QuotePrintPage() {
                 </PrintShell>
               ) : (
                 <QuoteCustomerCopy quotes={quotes} ctx={ctx} title={title} back={back}>
-                  {quotes[0] && <ExpiredNotice quote={quotes[0]} />}
-                  {quotes[0] && <AddMoreQuotes quote={quotes[0]} />}
+                  {quotes.map((q) => (
+                    <ExpiredNotice key={q.quoteNo} quote={q} />
+                  ))}
+                  {quote && <AddMoreQuotes quote={quote} />}
                 </QuoteCustomerCopy>
               );
             }}

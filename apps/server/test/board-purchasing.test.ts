@@ -355,8 +355,21 @@ layer(TestLive)("job board proposals", (it) => {
         maxWidth16ths: null,
         minLength16ths: null,
         maxLength16ths: null,
+        minMsf: null,
+        maxMsf: null,
+        customerCode: null,
       };
-      const save = (supplierCode: string, sizes: Partial<Record<keyof typeof anySize, number>>) =>
+      const save = (
+        supplierCode: string,
+        sizes: {
+          readonly minWidth16ths?: number;
+          readonly maxWidth16ths?: number;
+          readonly minLength16ths?: number;
+          readonly minMsf?: number;
+          readonly maxMsf?: number;
+          readonly customerCode?: never;
+        },
+      ) =>
         rules.saveBoardSupplierRule({
           materialId,
           supplierCode: supplierCode as never,
@@ -370,6 +383,25 @@ layer(TestLive)("job board proposals", (it) => {
       const forWide = yield* save(wide, { minWidth16ths: 602 });
       expect((yield* proposed).supplier).toBe(wide);
       yield* rules.saveBoardSupplierRule({ ...forWide, minWidth16ths: 603 });
+      expect((yield* proposed).supplier).toBe(usual);
+
+      // One for the order's MSF goes before the one for every size, and one for the job's
+      // customer before them all; a rule for another customer does not apply.
+      const forMsf = yield* save(wide, { maxMsf: 100_000 });
+      expect((yield* proposed).supplier).toBe(wide);
+      const [job1] = yield* sql<{ customerCode: string }>`
+        SELECT p.customer_code AS "customerCode" FROM works_orders w
+        JOIN parts p ON p.id = w.part_id WHERE w.wo_no = ${woNo}
+      `.pipe(Effect.orDie);
+      const stranger2 = yield* fixtures.customer();
+      yield* save(own, { customerCode: stranger2 as never });
+      expect((yield* proposed).supplier).toBe(wide);
+      const forThem = yield* save(own, { customerCode: job1!.customerCode as never });
+      expect((yield* proposed).supplier).toBe(own);
+      expect(forThem.customerName).not.toBeNull();
+      expect((yield* Effect.flip(save(own, { minMsf: 5, maxMsf: 5 }))).message).toContain("MSF");
+      yield* rules.saveBoardSupplierRule({ ...forMsf, minMsf: 100_000, maxMsf: null });
+      yield* rules.removeBoardSupplierRule({ id: forThem.id });
       expect((yield* proposed).supplier).toBe(usual);
 
       // One rule for a sheet, from a supplier that sells the grade.
@@ -392,8 +424,11 @@ layer(TestLive)("job board proposals", (it) => {
       const listed = (yield* rules.listBoardSupplierRules()).filter(
         (r) => r.materialId === materialId,
       );
-      expect(listed.map((r) => [r.supplierCode, r.sells])).toEqual([
+      expect(
+        listed.filter((r) => r.customerCode === null).map((r) => [r.supplierCode, r.sells]),
+      ).toEqual([
         [usual, false],
+        [wide, true],
         [wide, true],
       ]);
       yield* rules.removeBoardSupplierRule({ id: forWide.id });

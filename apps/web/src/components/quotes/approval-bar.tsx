@@ -28,10 +28,17 @@ import {
   quoteWorkflowKeys,
   quotingSetupAtom,
   submitQuoteAtom,
+  takeBackQuoteApprovalAtom,
   withdrawQuoteAtom,
 } from "@/rpc/quote-workflow";
 import { useQuoteApprovers } from "./approvers";
 import { NotesEditor, notesFilled } from "./notes-editor";
+import {
+  type PriceAnswers,
+  PriceAnswersTable,
+  PriceApprovals,
+  priceDecisions,
+} from "./price-answers";
 
 /**
  * Approval state and actions on a quote: submit with a note (author), approve / send back /
@@ -68,6 +75,7 @@ const APPROVAL_ACTIONS = new Set<QuoteEvent["action"]>([
   "approved",
   "changes",
   "rejected",
+  "approval_taken_back",
   "edited_after_approval",
 ]);
 
@@ -123,18 +131,32 @@ export function ApprovalBar({
         <>
           {last?.action === "approved" && <When event={last} />}
           {last?.action === "approved" && <Note text={last.note} />}
+          <PriceApprovals quote={quote} />
           {!quote.canApprove && !viewerIsApprover && (
             <p className="text-muted-foreground text-xs">
-              Ready for the customer. Changing its prices or inputs sends it back for approval.
+              Ready for the customer. Changing its prices, pallet price or inputs sends it back for
+              approval
+              {quote.priceApprovals.some((a) => a.minUnitPrice !== null)
+                ? ", unless a typed price stays at or above its minimum."
+                : "."}
             </p>
           )}
         </>
       );
       break;
     case "submitted":
-      title = `Approval requested by ${who(lastSubmit)}`;
+      title =
+        last?.action === "approval_taken_back"
+          ? `Approval taken back by ${who(last)}`
+          : `Approval requested by ${who(lastSubmit)}`;
       body = (
         <>
+          {last?.action === "approval_taken_back" && (
+            <>
+              <When event={last} />
+              <Note text={last.note} strong tone="warning" />
+            </>
+          )}
           {lastSubmit && <When event={lastSubmit} />}
           {lastSubmit && <Note text={lastSubmit.note} strong />}
           {!quote.canApprove && (
@@ -173,6 +195,7 @@ export function ApprovalBar({
           {held
             ? "AI converted this quote: check it and mark it checked, then submit it for approval."
             : "Printing for the customer, marking it sent and converting it open up once it is approved."}
+          {seeMargins && <LowMargins quote={quote} />}
         </p>
       );
   }
@@ -222,6 +245,9 @@ export function ApprovalBar({
           />
         )}
         {canWithdraw && <WithdrawButton quote={quote} onChanged={onChanged} />}
+        {quote.canTakeBackApproval && access.canCall("takeBackQuoteApproval") && (
+          <TakeBackButton quote={quote} onChanged={onChanged} />
+        )}
       </div>
       {isOpen && canDecide && status !== "approved" && (
         <ApproverPanel
@@ -236,6 +262,19 @@ export function ApprovalBar({
       )}
     </section>
   );
+}
+
+/** That a margin under the minimum is why even a small quote needs approval. */
+function LowMargins({ quote }: { readonly quote: Quote }) {
+  const setup = useAtomValue(quotingSetupAtom);
+  const min = AsyncResult.isSuccess(setup) ? setup.value.settings.approval.minMarginPct : 0;
+  const low = quote.breaks.filter(
+    (b) => (b.total ?? 0) > 0 && b.marginPct !== null && b.marginPct < min,
+  );
+  if (low.length === 0) return null;
+  return ` The margin is under the ${pct(min)} minimum at ${low
+    .map((b) => `${formatInteger(b.quantity)} (${pct(b.marginPct)})`)
+    .join(", ")}, so it needs approval whatever it is worth.`;
 }
 
 function When({ event }: { readonly event: QuoteEvent }) {
@@ -527,6 +566,88 @@ function WithdrawButton({
 }
 
 // ---------------------------------------------------------------------------------------
+// Approver: take back an approval
+
+function TakeBackButton({
+  quote,
+  onChanged,
+}: {
+  readonly quote: Quote;
+  readonly onChanged: (quote: Quote) => void;
+}) {
+  const takeBack = useAtomSet(takeBackQuoteApprovalAtom, { mode: "promiseExit" });
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [pending, setPending] = useState(false);
+  const noteId = useId();
+  const go = async () => {
+    setPending(true);
+    const exit = await takeBack({
+      payload: { quoteNo: quote.quoteNo, ...(note.trim() === "" ? {} : { note: note.trim() }) },
+      reactivityKeys: quoteWorkflowKeys(quote.quoteNo),
+    });
+    setPending(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Quote ${quote.reference} is waiting for approval again`);
+      setOpen(false);
+      setNote("");
+      onChanged(exit.value);
+      return;
+    }
+    toast.error("Couldn't take the approval back", {
+      description: describeExit(exit) ?? undefined,
+    });
+  };
+  return (
+    <>
+      <Button variant="outline" className="shrink-0" onClick={() => setOpen(true)}>
+        <Undo2Icon />
+        Take back approval
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Take back approval of quote {quote.reference}</DialogTitle>
+            <DialogDescription>
+              It waits for approval again, and can't go to the customer until then.
+              {quote.status === "sent" && " The customer already has the prices sent."} Its author
+              is told.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void go();
+            }}
+          >
+            <div className="grid gap-2">
+              <Label htmlFor={noteId}>
+                Why <span className="text-muted-foreground font-normal">(optional)</span>
+              </Label>
+              <Textarea
+                id={noteId}
+                rows={2}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={pending}>
+                {pending ? "Saving…" : "Take back approval"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
 // Approver: decide
 
 function ApproverPanel({
@@ -543,6 +664,7 @@ function ApproverPanel({
 }) {
   const decide = useAtomSet(decideQuoteAtom, { mode: "promiseExit" });
   const [comment, setComment] = useState("");
+  const [answers, setAnswers] = useState<PriceAnswers>({});
   const [pending, setPending] = useState<null | "approved" | "changes" | "rejected">(null);
   const [missing, setMissing] = useState(false);
   const commentId = useId();
@@ -556,18 +678,29 @@ function ApproverPanel({
       return;
     }
     setMissing(false);
+    const each = decision === "approved" ? priceDecisions(quote, answers) : { prices: [] };
+    if (each.prices === undefined) {
+      toast.error("Couldn't record the decision", { description: each.problem });
+      return;
+    }
     setPending(decision);
     if (decision === "approved" && beforeApprove && !(await beforeApprove())) {
       setPending(null);
       return;
     }
     const exit = await decide({
-      payload: { quoteNo: quote.quoteNo, decision, ...(note === "" ? {} : { note }) },
+      payload: {
+        quoteNo: quote.quoteNo,
+        decision,
+        ...(note === "" ? {} : { note }),
+        ...(each.prices.length === 0 ? {} : { prices: each.prices }),
+      },
       reactivityKeys: quoteWorkflowKeys(quote.quoteNo),
     });
     setPending(null);
     if (Exit.isSuccess(exit)) {
       setComment("");
+      setAnswers({});
       toast.success(
         decision === "approved"
           ? "Approved: it can go to the customer now"
@@ -584,6 +717,24 @@ function ApproverPanel({
   return (
     <div className="mt-4 space-y-4 border-t pt-4">
       {seeMargins && <MarginTable quote={quote} />}
+      {quote.breaks.length > 0 && (
+        <details className="group rounded-md border px-3 py-2">
+          <summary className="cursor-pointer text-sm font-medium">
+            Answer each price
+            <span className="text-muted-foreground font-normal">
+              {" "}
+              · Approve approves them all unless you say otherwise here
+            </span>
+          </summary>
+          <div className="space-y-2 pt-2">
+            <PriceAnswersTable quote={quote} answers={answers} onChange={setAnswers} />
+            <p className="text-muted-foreground text-xs">
+              A price not approved comes off the customer's quote. With a minimum, the price can be
+              typed down to it without asking again.
+            </p>
+          </div>
+        </details>
+      )}
       <details className="group rounded-md border px-3 py-2" open={notesFilled(quote.notesDoc)}>
         <summary className="cursor-pointer text-sm font-medium">
           Customer requirements

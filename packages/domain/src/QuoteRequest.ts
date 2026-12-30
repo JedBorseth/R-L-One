@@ -15,6 +15,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { QuoteStatus } from "./Quote.ts";
+import { QuoteIntake } from "./QuoteIntake.ts";
 
 /**
  * Quote requests: what somebody asked RL Packaging to price, by phone, email or in person, who is
@@ -66,6 +67,8 @@ export const QuoteRequest = Schema.Struct({
   title: Schema.String,
   /** Sizes, quantities, board, print: whatever they said. */
   details: Schema.String,
+  /** What was asked at intake, field by field; empty when nobody asked. */
+  intake: QuoteIntake,
   dueOn: Schema.NullOr(IsoDate),
   /** The estimator's work email; null while nobody has it. */
   assignedTo: Schema.NullOr(Schema.String),
@@ -90,6 +93,8 @@ const QuoteRequestFields = {
   contactEmail: Schema.optionalKey(Text(200)),
   contactPhone: Schema.optionalKey(Text(60)),
   details: Schema.optionalKey(Text(QUOTE_REQUEST_DETAILS_MAX)),
+  /** Replaces the whole intake. */
+  intake: Schema.optionalKey(QuoteIntake),
   dueOn: Schema.optionalKey(Schema.NullOr(IsoDate)),
   assignedTo: Schema.optionalKey(Schema.NullOr(StaffEmail)),
 };
@@ -119,20 +124,28 @@ export const ListQuoteRequestsInput = Schema.Struct({
   assignedTo: Schema.optionalKey(StaffEmail),
   /** Only those nobody has. */
   unassigned: Schema.optionalKey(Schema.Boolean),
+  /** Only those due before this day: with today, the late ones. */
+  dueBefore: Schema.optionalKey(IsoDate),
   /** Words of the title, the details, the company or the contact, or a request number. */
   search: Schema.optionalKey(Schema.String),
 });
 export type ListQuoteRequestsInput = typeof ListQuoteRequestsInput.Type;
 
 export class QuoteRequestRpcs extends RpcGroup.make(
-  /** Records a request. Whoever it is assigned to is told, unless it is themselves. */
+  /**
+   * Records a request. Whoever it is assigned to is told, or everyone in Quoting when it is
+   * nobody's yet, but never whoever logs it.
+   */
   Rpc.make("createQuoteRequest", {
     payload: CreateQuoteRequestInput,
     success: QuoteRequest,
     /** ValidationFailed: nobody named, or the contact is another customer's. */
     error: Schema.Union([UnknownReference, ValidationFailed]),
   }),
-  /** Changes what it says or who has it, closes it, or opens it again. */
+  /**
+   * Changes what it says or who has it, closes it, or opens it again. Whoever logged it is told
+   * when a colleague closes it.
+   */
   Rpc.make("updateQuoteRequest", {
     payload: UpdateQuoteRequestInput,
     success: QuoteRequest,

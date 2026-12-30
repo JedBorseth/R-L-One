@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { acquireQuotingSettingsLock, rpc } from "./quotes-helpers.ts";
 
@@ -193,11 +194,50 @@ test("adds a flute to the allowances and picks a machine from Setup's list", asy
   );
 });
 
+test("a rate change waits for its date, and says whose margin it takes down", async ({
+  page,
+  request,
+}) => {
+  releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
+  restoreBoxesRates = { value: (await getSetup(request)).rates.boxes };
+  const starts = businessDaysFromToday(30);
+
+  await openRates(page);
+  const boxes = ratesPanel(page, /Slotted boxes/);
+  const handling = boxes.getByRole("textbox", { name: "Handling $ (light)" });
+  const now = await handling.inputValue();
+  const next = String(Number(now) + 23);
+  await handling.fill(next);
+
+  // What it would do, before anything is saved.
+  await boxes.getByRole("button", { name: "What it affects" }).click();
+  const affects = page.getByRole("dialog", { name: /^What the .*Slotted boxes.* rates affect$/ });
+  await expect(affects).toContainText("open quotes at both rates", { timeout: 60_000 });
+  await page.keyboard.press("Escape");
+
+  await boxes.getByRole("button", { name: "Save for a date…" }).click();
+  const dialog = page.getByRole("dialog", { name: /^Save the .* rates for a date$/ });
+  await dialog.getByLabel("Start on").fill(starts);
+  await dialog.getByRole("button", { name: "Save for this date" }).click();
+  await expect(dialog).toBeHidden();
+
+  // Today's rates stay; the change is listed, opens and goes.
+  await expect(handling).toHaveValue(now);
+  const day = shownDate(starts);
+  await expect(boxes.getByText(`1 change starts on ${day}`)).toBeVisible();
+  await boxes.getByRole("button", { name: `Open and edit the rates for ${day}` }).click();
+  await expect(handling).toHaveValue(next);
+  await expect(boxes.getByText(`Starts ${day}`)).toBeVisible();
+  await boxes.getByRole("button", { name: `Remove the rates for ${day}` }).click();
+  await expect(boxes.getByRole("list", { name: "Rates waiting for their date" })).toBeHidden();
+  await expect(handling).toHaveValue(now);
+});
+
 test("the rate cards fit a phone screen", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await openRates(page);
   await expect(
-    ratesPanel(page, /Slotted boxes/).getByRole("button", { name: "Save" }),
+    ratesPanel(page, /Slotted boxes/).getByRole("button", { name: "Save", exact: true }),
   ).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

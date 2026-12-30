@@ -23,7 +23,8 @@ import {
   PurchaseOrder,
 } from "./Purchasing.ts";
 import { gradeLabel } from "./quoting/board.ts";
-import { parseStockGrade, stockGradeKey, stockSheetFit } from "./quoting/stock-sheets.ts";
+import { parseStockGrade, stockGradeKey } from "./quoting/stock-grades.ts";
+import { stockSheetFit } from "./quoting/stock-sheets.ts";
 
 /**
  * Board sourcing decisions (docs/departures.md, "Board sourcing is decided, then

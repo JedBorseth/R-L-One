@@ -274,10 +274,16 @@ export const DocumentEmailRpcs = RpcGroup.make(
   }),
   /**
    * Emails a supplier quote request and, once it has gone, records it as sent
-   * (`recordSupplierRequestSent`). The message is the request: there is no PDF.
+   * (`recordSupplierRequestSent`). The message is the request: there is no PDF. `attachmentIds`
+   * are the request's files that go with it (never an old revision of a drawing).
    */
   Rpc.make("emailSupplierRequest", {
-    payload: { requestNo: PositiveInt, ...message },
+    payload: {
+      requestNo: PositiveInt,
+      ...message,
+      attachmentIds: Schema.Array(PositiveInt),
+      site,
+    },
     success: DocumentEmail,
     error: errors,
   }),

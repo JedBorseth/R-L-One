@@ -31,7 +31,9 @@ CSR, Order desk, Quoting, Manager, Admin).
 4. Pick **Email from orders@**.
 5. Check **To** (email addresses, separated by commas; the quote's contact is filled in when it
    has an email), the **Subject** ("Quote" and its number) and the **Message**: the same text
-   **Copy quote text** gives. Change anything you like. Add a **Note** for the sent log if you
+   **Copy quote text** gives. It lists what the customer's copy does: the prices, each or per M,
+   the one-time charges (dies, plates, tooling; one with no price yet reads "to be confirmed"),
+   the pallets, and US$ prices for a US$ account. Change anything you like. Add a **Note** for the sent log if you
    want (the customer doesn't see it).
 6. Click **Send email**.
 
@@ -84,6 +86,8 @@ whose **Stage** is Lead or Qualified (or a prospect with no stage) moves to **Qu
   0 for none). The quote's banner shows the next one: "Follow-up due …". When each falls due it
   shows on the dashboard's **Quote follow-ups** panel ([Dashboard panels](../general/dashboard-panels.md)).
   Won, converted or lost, the quote's open follow-ups complete themselves.
+- **The terms are kept.** Whatever Setup's terms become, a reprint shows the ones the quote was sent
+  with ([Customer's copy](quote-customers-copy.md#terms-for-one-quote)).
 - **Win chance**: set it in the header so the weighted pipeline on the Quotes list counts it.
 - **Resending**: ⋯ → **Log another send** opens the same dialog: **Email from orders@** emails
   it again, or **Record send** records a resend you sent yourself. The follow-ups move with it
@@ -98,7 +102,9 @@ whose **Stage** is Lead or Qualified (or a prospect with no stage) moves to **Qu
   it then warns that the old date goes out, and offers **Re-date to today** (a draft: its prices
   are worked out again, so check them) or **Requote from today** (a sent quote: a new version at
   the prices sent). With a price increase since, either can include it.
-- The customer says yes: [convert it](convert-a-quote.md). No: [mark it lost](mark-a-quote-lost.md).
+- A part of a [multi-part quote](multi-part-quotes.md) goes with all its other parts, or none do.
+- The customer says yes: [convert it](convert-a-quote.md), or [mark it won](mark-a-quote-won.md) for
+  somebody else to convert. No: [mark it lost](mark-a-quote-lost.md).
 
 ## Coming from the old system
 

@@ -5,6 +5,7 @@ import {
   SpecStatus,
   type SpecSummary,
   type SpecVersionSummary,
+  sampleSubject,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import * as Exit from "effect/Exit";
@@ -63,6 +64,8 @@ import {
 } from "@/rpc/specs";
 import { formatDimensions, SpecStatusBadge } from "./spec-format";
 
+const capitalised = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
@@ -88,7 +91,7 @@ const isApproved = (status: SpecStatus) => status === "approved" || status === "
 const notApprovedStatuses = SpecStatus.literals.filter((status) => !isApproved(status));
 
 const SampleRequestForm = Schema.Struct({
-  specNo: Schema.NonEmptyString,
+  specNo: Schema.String,
   versionNo: Schema.String,
   quantity: Schema.UndefinedOr(
     Schema.Number.check(
@@ -121,23 +124,31 @@ export interface SampleSpec {
   readonly versions: ReadonlyArray<SpecVersionSummary>;
 }
 
+/** The quote a request is for when the dialog opens from the quote: it may be no item yet. */
+export interface SampleQuote {
+  readonly quoteNo: number;
+  readonly reference: string;
+}
+
 /**
- * Log that a customer asked for a sample of a spec version. With `spec` the spec is fixed;
- * without, staff search for it.
+ * Log that a customer asked for a sample of a spec version, or of a quote. With `spec` or
+ * `quote` what it is of is fixed; without, staff search for the item.
  */
 export function NewSampleDialog({
   open,
   onOpenChange,
   spec,
+  quote,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly spec?: SampleSpec | undefined;
+  readonly quote?: SampleQuote | undefined;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        {open && <NewSampleForm spec={spec} onDone={() => onOpenChange(false)} />}
+        {open && <NewSampleForm spec={spec} quote={quote} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
@@ -145,9 +156,11 @@ export function NewSampleDialog({
 
 function NewSampleForm({
   spec,
+  quote,
   onDone,
 }: {
   readonly spec: SampleSpec | undefined;
+  readonly quote: SampleQuote | undefined;
   readonly onDone: () => void;
 }) {
   const create = useAtomSet(createSpecSampleMutation, { mode: "promiseExit" });
@@ -169,6 +182,10 @@ function NewSampleForm({
 
   const form = useSampleRequestForm(defaultValues, async (value) => {
     setServerError(null);
+    if (quote === undefined && value.specNo === "") {
+      setServerError("Choose the item the sample is of.");
+      return;
+    }
     if (value.dueOn && value.dueOn < value.requestedOn) {
       setServerError("The due date is before the date the sample was asked for.");
       return;
@@ -177,8 +194,12 @@ function NewSampleForm({
     const notes = value.notes.trim();
     const exit = await create({
       payload: {
-        specNo: value.specNo,
-        ...(value.versionNo ? { versionNo: Number(value.versionNo) } : {}),
+        ...(quote === undefined
+          ? {
+              specNo: value.specNo,
+              ...(value.versionNo ? { versionNo: Number(value.versionNo) } : {}),
+            }
+          : { quoteNo: quote.quoteNo }),
         requestedOn: toIsoDate(value.requestedOn),
         ...(value.dueOn ? { dueOn: toIsoDate(value.dueOn) } : {}),
         ...(value.quantity !== undefined ? { quantity: value.quantity } : {}),
@@ -189,7 +210,7 @@ function NewSampleForm({
     });
     if (Exit.isSuccess(exit)) {
       toast.success(`Sample ${exit.value.sampleNo} requested`, {
-        description: `Item ${itemNumber(exit.value.specNo, exit.value.versionNo)}`,
+        description: capitalised(sampleSubject(exit.value)),
       });
       onDone();
       return;
@@ -210,14 +231,16 @@ function NewSampleForm({
       <DialogHeader>
         <DialogTitle>New sample request</DialogTitle>
         <DialogDescription>
-          {spec
-            ? `A sample of item ${spec.specNo} for the customer to approve or reject.`
-            : "A sample of an item for the customer to approve or reject."}
+          {quote
+            ? `A sample of quote ${quote.reference}, which goes on its item once it is converted.`
+            : spec
+              ? `A sample of item ${spec.specNo} for the customer to approve or reject.`
+              : "A sample of an item for the customer to approve or reject."}
         </DialogDescription>
       </DialogHeader>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        {spec ? (
+        {quote ? null : spec ? (
           <VersionSelect
             form={form}
             specNo={spec.specNo}
@@ -544,7 +567,7 @@ function EditSampleFields({
       });
       if (Exit.isSuccess(exit)) {
         toast.success(`Sample ${exit.value.sampleNo} changed`, {
-          description: `Item ${itemNumber(exit.value.specNo, exit.value.versionNo)}`,
+          description: capitalised(sampleSubject(exit.value)),
         });
         onDone();
         return;
@@ -566,8 +589,7 @@ function EditSampleFields({
       <DialogHeader>
         <DialogTitle>Change sample request</DialogTitle>
         <DialogDescription>
-          Sample {sample.sampleNo} of item {itemNumber(sample.specNo, sample.versionNo)}, requested{" "}
-          {date(sample.requestedOn)}.
+          Sample {sample.sampleNo} of {sampleSubject(sample)}, requested {date(sample.requestedOn)}.
           {sample.job !== null &&
             (sample.job.status === "complete"
               ? ` Job ${sample.job.woNo} has made it, so its quantity and due date no longer change.`
@@ -671,7 +693,7 @@ function SampleReplyFields({
       });
       if (Exit.isSuccess(exit)) {
         toast.success(`Sample ${exit.value.sampleNo} ${exit.value.status}`, {
-          description: `Item ${itemNumber(exit.value.specNo, exit.value.versionNo)}`,
+          description: capitalised(sampleSubject(exit.value)),
         });
         onDone();
         return;
@@ -693,7 +715,7 @@ function SampleReplyFields({
       <DialogHeader>
         <DialogTitle>Record reply</DialogTitle>
         <DialogDescription>
-          Sample {sample.sampleNo} of item {itemNumber(sample.specNo, sample.versionNo)}
+          Sample {sample.sampleNo} of {sampleSubject(sample)}
           {sample.quantity > 0 ? ` (${formatInteger(sample.quantity)} off)` : ""}, requested{" "}
           {date(sample.requestedOn)}.
         </DialogDescription>
@@ -801,7 +823,7 @@ export function RecordReplyButton({
       size="sm"
       className="h-7 compact:h-6 compact:px-2 compact:text-xs"
       onClick={() => onClick(sample)}
-      aria-label={`Record reply to sample ${sample.sampleNo} of item ${sample.specNo}`}
+      aria-label={`Record reply to sample ${sample.sampleNo} of ${sampleSubject(sample)}`}
     >
       Record reply
     </Button>

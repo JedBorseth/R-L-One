@@ -9,7 +9,7 @@ import type { Permission } from "./Permissions.ts";
  * Files attached to records (docs/attachments.md): artwork, drawings, customer POs, photos and
  * PDFs that staff upload against a customer, quote, spec, sales order, job, purchase order,
  * supplier, despatch, die or printing plate, supplier invoice, goods receipt, return, trip, CRM
- * task, complaint or quote request. The file is kept in object storage, capped at `ATTACHMENT_MAX_BYTES`,
+ * task, complaint, quote request or supplier request. The file is kept in object storage, capped at `ATTACHMENT_MAX_BYTES`,
  * and must be one of `ATTACHMENT_FILE_TYPES`. Its content travels over plain HTTP
  * (`attachmentUploadUrl`, `attachmentUrl`), streamed rather than inside an RPC.
  */
@@ -33,6 +33,7 @@ export const ATTACHMENT_KINDS = [
   "trip",
   "crmTask",
   "quoteRequest",
+  "supplierRequest",
 ] as const;
 
 export const AttachmentKind = Schema.Literals(ATTACHMENT_KINDS);
@@ -45,6 +46,8 @@ export interface AttachmentKindAccess {
   readonly view: ReadonlyArray<Permission>;
   /** The permission needed to upload, rename, note and delete its files (with `view`). */
   readonly edit: Permission;
+  /** Another permission that does as well as `edit`, for a record two areas keep. */
+  readonly orEdit?: Permission;
   /**
    * A permission that may only add files (with `view`), when someone without `edit` should:
    * the shop floor adds the photo of a job's last-off, and whoever keeps dies and plates
@@ -115,6 +118,13 @@ export const ATTACHMENT_KIND_ACCESS: { readonly [Kind in AttachmentKind]: Attach
     view: ["sales.view", "contacts.view"],
     edit: "estimating.edit",
   },
+  // Quoting ask suppliers for prices as well as Purchasing.
+  supplierRequest: {
+    label: "supplier request",
+    view: ["purchasing.view"],
+    edit: "purchasing.edit",
+    orEdit: "estimating.edit",
+  },
 };
 
 /** True when someone holding `permissions` may see the files of `kind`. */
@@ -127,7 +137,10 @@ export const canViewAttachments = (
 export const canEditAttachments = (
   kind: AttachmentKind,
   can: (permission: Permission) => boolean,
-): boolean => canViewAttachments(kind, can) && can(ATTACHMENT_KIND_ACCESS[kind].edit);
+): boolean => {
+  const { edit, orEdit } = ATTACHMENT_KIND_ACCESS[kind];
+  return canViewAttachments(kind, can) && (can(edit) || (orEdit !== undefined && can(orEdit)));
+};
 
 /** True when someone holding `permissions` may add files to a record of `kind`. */
 export const canUploadAttachments = (
@@ -276,6 +289,7 @@ export const DRAWING_KINDS: ReadonlyArray<AttachmentKind> = [
   "job",
   "purchaseOrder",
   "tooling",
+  "supplierRequest",
 ];
 
 /** A drawing's revision as staff write it ("B", "3", "rev 2"): at most 20 characters. */

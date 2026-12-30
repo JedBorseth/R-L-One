@@ -113,14 +113,14 @@ has the decision.
 | Acknowledgement | `emailOrderAcknowledgement` | `orders.edit` | the order is cancelled | marked sent, as **Mark sent** does |
 | Purchase orders | `emailPurchaseOrders` | `purchasing.edit` | one is cancelled, or another supplier's; a file picked is gone or an old revision | each PO's send is recorded with its files, which locks it |
 | Pickup is ready | `emailPickupReady` | `despatch.edit` or `orders.edit` | not marked ready, picked up already, not a pickup | – |
-| Supplier quote request | `emailSupplierRequest` | `purchasing.edit` or `estimating.edit` | cancelled | marked sent, as **Mark as sent** does |
+| Supplier quote request | `emailSupplierRequest` | `purchasing.edit` or `estimating.edit` | cancelled; a file is gone or an old revision | marked sent, as **Mark as sent** does |
 | Price increase letter | `emailPriceIncreaseLetter` | `prices.edit` or `estimating.edit` | the increase isn't approved, or changes no price of the customer's | – |
 
 The dialog (`components/email/document-email-dialog.tsx`) opens with who it goes to, a subject and
 a message to change, and the PDF as it will go, made in the browser by the document's own print
 code. The sender must see everything that PDF prints (`EMAILED_DOCUMENT_SIGHT`), or a price they
 can't see would go out blank. The bytes go in the request. A supplier quote request has no PDF:
-its text is the email. A PO's other files are attached by the
+its text is the email, and the files on the request go with it. A PO's other files are attached by the
 server from the PO itself: a tooling PO starts with its CADs and artwork ticked, any other PO with
 nothing ticked, since its files may be RL's own.
 

@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { QuoteRequest } from "@rl-one/domain";
+import { intakeLines, type QuoteRequest } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { CheckIcon, PencilIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
@@ -146,6 +146,7 @@ function RequestView({ request: r }: { readonly request: QuoteRequest }) {
                         {text(r.details)}
                       </span>,
                     ],
+                    ...intakeLines(r.intake).map(({ label, text }) => [label, text] as const),
                     ["Price due by", date(r.dueOn)],
                     ["Assigned to", r.assignedToName ?? r.assignedTo ?? "Nobody"],
                     ["Quotes", <RequestQuotes key="q" request={r} />],

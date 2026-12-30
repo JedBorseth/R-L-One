@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { BoardSpec, IsoDate, PriceBook, PriceBookBody } from "../../src/index.ts";
+import type {
+  BoardSpec,
+  BoardSupplierPreference,
+  IsoDate,
+  PriceBook,
+  PriceBookBody,
+} from "../../src/index.ts";
 import {
   boardUpgradeChips,
   boardUpgradeMenu,
@@ -9,6 +15,7 @@ import {
 import {
   bufferedFxRate,
   DEFAULT_SETTINGS,
+  forCustomer,
   makeQuotingContext,
   ratesOfQuote,
   withQuoteRates,
@@ -613,5 +620,66 @@ describe("exchange rates", () => {
       fxUSDCAD: 1.25,
       usdSell: settings.usdSell,
     });
+  });
+});
+
+describe("preferred suppliers", () => {
+  const rule = (patch: Partial<BoardSupplierPreference>): BoardSupplierPreference => ({
+    grade: "ECT32",
+    fluteCode: "C",
+    supplierCode: "ZZSUPA" as never,
+    minWidth16ths: null,
+    maxWidth16ths: null,
+    minLength16ths: null,
+    maxLength16ths: null,
+    minMsf: null,
+    maxMsf: null,
+    customerCode: null,
+    ...patch,
+  });
+  const books = [
+    { ...ZZA, supplierCode: "ZZSUPA" },
+    { ...ZZB, supplierCode: "ZZSUPB" },
+  ] as ReadonlyArray<PriceBook>;
+  const takes = (
+    rules: ReadonlyArray<BoardSupplierPreference>,
+    msf: number,
+    customerCode: string | null = null,
+    over: Partial<BoardSpec> = {},
+  ) => {
+    const ctx = makeQuotingContext(
+      { settings: { fxUSDCAD: 1.25 }, rates: {}, books, supplierRules: rules },
+      "2026-12-12",
+    );
+    return forCustomer(ctx, customerCode).board.resolve(spec(over), msf);
+  };
+
+  it("starts Auto at the rule's supplier and says when another is cheaper", () => {
+    // ZZA charges $90 for 30 MSF where ZZB charges $68.75.
+    expect(takes([], 30).bookCode).toBe("ZZB");
+    expect(takes([rule({})], 30)).toMatchObject({
+      bookCode: "ZZA",
+      preferred: true,
+      cheaper: { supplier: "ZZ Board B", perMSFCAD: 68.75 },
+    });
+    // Staff still pick any supplier by hand.
+    expect(takes([rule({})], 30, null, { supplier: "ZZB" }).bookCode).toBe("ZZB");
+  });
+
+  it("goes by the order's MSF, and first by the customer's own rule", () => {
+    const rules = [
+      rule({ minMsf: 20 }),
+      rule({ supplierCode: "ZZSUPB" as never, customerCode: "ZZCUST" as never }),
+    ];
+    expect(takes(rules, 30).bookCode).toBe("ZZA");
+    expect(takes(rules, 10)).toMatchObject({ bookCode: "ZZB" });
+    expect(takes(rules, 10).preferred).toBeUndefined();
+    expect(takes(rules, 30, "ZZCUST")).toMatchObject({ bookCode: "ZZB", preferred: true });
+  });
+
+  it("falls back to the cheapest when the preferred supplier can't make the board", () => {
+    // ZZB doesn't list ECT44.
+    const only = rule({ grade: "ECT44", supplierCode: "ZZSUPB" as never });
+    expect(takes([only], 30, null, { grade: "ECT44" })).toMatchObject({ bookCode: "ZZA" });
   });
 });

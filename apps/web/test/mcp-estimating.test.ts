@@ -122,6 +122,22 @@ describe("the quote tools", () => {
   });
 });
 
+describe("the quote request tools", () => {
+  it("log a request for the people who quote, and price nothing", async () => {
+    const customerCode = await customer();
+    const asked = { title: "ZZ tray", details: "ZZ 500 or 1,000", customerCode };
+    const forbidden = await callTool(production, "createQuoteRequest", asked);
+    expect(forbidden.isError).toBe(true);
+    const nobody = await callTool(sales, "createQuoteRequest", { title: "ZZ tray" });
+    expect(nobody.isError).toBe(true);
+
+    const made = await toolJson(sales, "createQuoteRequest", { ...asked, dueOn: today });
+    expect(made).toMatchObject({ ...asked, status: "new", dueOn: today, quotes: [] });
+    const open = await toolJson(sales, "listQuoteRequests", { customerCode, status: "open" });
+    expect(open.rows.map((r: { requestNo: number }) => r.requestNo)).toEqual([made.requestNo]);
+  });
+});
+
 describe("the sample tools", () => {
   it("list the samples waiting for an answer, and record one", async () => {
     const customerCode = await customer();

@@ -2,7 +2,7 @@ import type { StyleBlankLayout, StyleDimsMode } from "../Estimating.ts";
 import type { BoardSpec, QuoteTypeId } from "../Quote.ts";
 import { defaultBoardSpec, isHexBoard } from "./board.ts";
 import { applyMinimumPerBreak, priceBreaks, r2 } from "./common.ts";
-import { fluteWall, parseStockGrade } from "./stock-sheets.ts";
+import { fluteWall, parseStockGrade } from "./stock-grades.ts";
 import { BOX_STYLES, type BoxStyle } from "./types/boxes/geometry.ts";
 import type { BoxesInputs, BoxStyleId, FlapStyle } from "./types/boxes/inputs.ts";
 import { inksOfItem } from "./types/boxes/print.ts";

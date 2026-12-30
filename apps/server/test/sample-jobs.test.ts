@@ -266,7 +266,7 @@ layer(TestLive)("making samples", (it) => {
       const due = yield* specs.updateSpecSample({ id, dueOn: day("2090-01-20") }).pipe(Effect.flip);
       expect([quantity._tag, due._tag]).toEqual(["InvalidState", "InvalidState"]);
       // Nothing of a refused change is kept.
-      const [kept] = yield* specs.listSpecSamples({ specNo: sample.specNo });
+      const [kept] = yield* specs.listSpecSamples({ specNo: sample.specNo! });
       expect(kept).toMatchObject({ quantity: 8, dueOn: "2090-01-19" });
     }),
   );
@@ -304,7 +304,7 @@ layer(TestLive)("making samples", (it) => {
       yield* production.cancelWorksOrder({ woNo: job!.woNo });
       const refused = yield* specs.makeSpecSample({ id: sample.id }).pipe(Effect.flip);
       expect(refused._tag).toBe("InvalidState");
-      const [answered] = yield* specs.listSpecSamples({ specNo: sample.specNo });
+      const [answered] = yield* specs.listSpecSamples({ specNo: sample.specNo! });
       expect(answered).toMatchObject({ job: null, making: null });
     }),
   );

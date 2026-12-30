@@ -591,9 +591,9 @@ function CompleteCrmTaskDialog({
 /**
  * What else completing a task does. On an item (OrderlineBOX's completion actions): set the
  * item live or dead, or go on to enter an order for it. On a quote's follow-up: mark the quote
- * lost, or go on to requote it or convert it.
+ * lost, or go on to requote it, convert it, or mark it won for whoever converts it.
  */
-type ThenAction = "none" | "live" | "dead" | "order" | "lost" | "requote" | "won";
+type ThenAction = "none" | "live" | "dead" | "order" | "lost" | "requote" | "won" | "convert";
 
 const thenLabels: Record<ThenAction, string> = {
   none: "Nothing else",
@@ -602,7 +602,8 @@ const thenLabels: Record<ThenAction, string> = {
   order: "Start an order for the item",
   lost: "Mark the quote lost",
   requote: "Requote it",
-  won: "Won: convert it to an order",
+  won: "Won: leave it to be converted",
+  convert: "Won: convert it to an order",
 };
 const STILL_OPEN = "Still open: leave the quote as it is";
 
@@ -622,7 +623,8 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
           "none",
           ...(canCall("setQuoteStatus") ? (["lost"] as const) : []),
           ...(canCall("requoteQuote") ? (["requote"] as const) : []),
-          ...(canCall("convertQuote") ? (["won"] as const) : []),
+          ...(canCall("setQuoteStatus") ? (["won"] as const) : []),
+          ...(canCall("convertQuote") ? (["convert"] as const) : []),
         ]
       : ["none"];
   const [then, setThen] = useState<ThenAction>("none");
@@ -685,12 +687,12 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
           search: { customer: task.customerCode, spec: task.specNo },
         });
       }
-      // The quote opens with its Requote or Convert dialog, which does the rest.
-      if ((then === "requote" || then === "won") && task.quoteNo !== null) {
+      // The quote opens with its Requote, Won or Convert dialog, which does the rest.
+      if ((then === "requote" || then === "won" || then === "convert") && task.quoteNo !== null) {
         void navigate({
           to: "/quotes/$quoteNo",
           params: { quoteNo: String(task.quoteNo) },
-          search: { do: then === "won" ? "convert" : "requote" },
+          search: { do: then },
         });
       }
       return;

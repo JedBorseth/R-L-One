@@ -10,15 +10,17 @@ import {
   runQuote,
 } from "../../src/quoting/index.ts";
 import {
-  boardHasUpgrades,
-  boxStockPieces,
   gradeLiner,
   parseStockGrade,
+  stockBoardMatches,
+  stockGradeKey,
+} from "../../src/quoting/stock-grades.ts";
+import {
+  boardHasUpgrades,
+  boxStockPieces,
   partitionStockPieces,
   rankStockSheets,
-  stockBoardMatches,
   stockBoardText,
-  stockGradeKey,
   stockSheetFit,
   stockSheetOnBox,
   stockSheetOnLine,

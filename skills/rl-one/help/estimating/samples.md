@@ -22,7 +22,7 @@ Filters: **Status** (pending, approved, rejected), **Making** (to make, being ma
 
 | Column | What it is |
 | --- | --- |
-| Item | The item and the version the sample is of. |
+| Item | The item and the version the sample is of, or the quote when it has no item yet. |
 | Sample | The sample's number on that item. |
 | Customer | Whose item. |
 | Status | The customer's answer: Pending, Approved or Rejected. |

@@ -18,6 +18,8 @@ import { IN_HOUSE } from "../production/outworkSql.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "../purchasing/boardOrderKind.ts";
 import { buyingRates } from "../purchasing/buyingRate.ts";
 import { SUNDRY_POS_NOT_SENT_WHERE } from "../purchasing/sendState.ts";
+import { QUOTE_REQUEST_STATUS } from "../quote-requests/QuoteRequestNotices.ts";
+import { AWAITS_CONVERSION } from "../quoting/QuoteRepo.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
 import { PREPAYMENT_DUE } from "../sales/prepayment.ts";
 import { BILLED_NOT_SHIPPED } from "../shared/BilledNotShipped.ts";
@@ -45,7 +47,10 @@ export type QueueCounts = Omit<
 const decodeCounts = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
+      quotesToConvert: Schema.Int,
       specsToApprove: Schema.Int,
+      quoteRequestsToPrice: Schema.Int,
+      quoteRequestsLate: Schema.Int,
       ordersToAcknowledge: Schema.Int,
       jobsNeedingBoard: Schema.Int,
       boardDecisionsAwaiting: Schema.Int,
@@ -183,6 +188,13 @@ export class QueueRepo extends Context.Service<
              JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
              WHERE NOT s.archived AND v.status IN ('pending', 'unapproved'))
               AS "specsToApprove",
+            (SELECT count(*)::int FROM quote_requests r
+             WHERE ${sql.literal(QUOTE_REQUEST_STATUS)} IN ('new', 'quoting'))
+              AS "quoteRequestsToPrice",
+            (SELECT count(*)::int FROM quote_requests r
+             WHERE r.due_on < ${asOf}::date
+               AND ${sql.literal(QUOTE_REQUEST_STATUS)} IN ('new', 'quoting'))
+              AS "quoteRequestsLate",
             (SELECT count(*)::int FROM sales_orders so
              WHERE so.status = 'open'
                AND (so.ack_sent_at IS NULL OR ${sql.literal(ACK_CHANGED("so"))}))
@@ -255,6 +267,8 @@ export class QueueRepo extends Context.Service<
               AS "myCrmTasksDue",
             (SELECT count(*)::int FROM quotes q WHERE q.status = 'sent')
               AS "quotesAwaitingReply",
+            (SELECT count(*)::int FROM quotes q WHERE ${sql.literal(AWAITS_CONVERSION)})
+              AS "quotesToConvert",
             (SELECT count(*)::int FROM spec_samples sa WHERE sa.status = 'pending')
               AS "samplesPending",
             (SELECT count(*)::int FROM job_operations o

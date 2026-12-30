@@ -50,6 +50,11 @@ export const stockInksAtom = RlOneClient.query("listReferenceCodes", { kind: "in
 export const submitQuoteAtom = RlOneClient.mutation("submitQuote");
 export const withdrawQuoteAtom = RlOneClient.mutation("withdrawQuote");
 export const decideQuoteAtom = RlOneClient.mutation("decideQuote");
+/** An approver puts an approved quote back to waiting for approval. */
+export const takeBackQuoteApprovalAtom = RlOneClient.mutation("takeBackQuoteApproval");
+/** Multi-part quotes: quotes put together as parts, and taken apart. */
+export const saveQuoteSetAtom = RlOneClient.mutation("saveQuoteSet");
+export const deleteQuoteSetAtom = RlOneClient.mutation("deleteQuoteSet");
 export const setQuoteStatusAtom = RlOneClient.mutation("setQuoteStatus");
 export const convertQuoteAtom = RlOneClient.mutation("convertQuote");
 /** Marks a quote converted by AI as checked. */

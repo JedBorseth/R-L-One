@@ -14,7 +14,7 @@ customer POs, letters, photos and PDFs.
 
 The **Documents** tab on a customer, item, quote, sales order, job, purchase order, supplier, BOL,
 goods received note, supplier invoice, customer return, collection trip or complaint, under
-the record's header. It is tinted and shows how many documents there are, so you know without
+the record's header (on a supplier quote request, **Files for the supplier** on its page). It is tinted and shows how many documents there are, so you know without
 opening it ([A record's tabs](record-tabs.md)). A die or printing plate keeps its files behind
 the paperclip in the **Files** column of the Dies or Printing plates list
 ([Dies and printing plates](../production/dies-and-plates.md)), and the items that use it show

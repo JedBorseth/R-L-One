@@ -25,7 +25,7 @@ interface QuotesSearch extends TableSearch {
 }
 
 /** The tabs with quotes that can run out: a won or lost one is decided. */
-const canExpire = (tab: unknown) => tab !== "won" && tab !== "lost";
+const canExpire = (tab: unknown) => tab !== "convert" && tab !== "won" && tab !== "lost";
 
 export const Route = createFileRoute("/_staff/quotes/")({
   validateSearch: (search: Record<string, unknown>): QuotesSearch => {

@@ -62,6 +62,11 @@ interface PurchaseOrdersInput extends WithPdf {
   readonly attachmentIds: ReadonlyArray<number>;
   readonly note?: string;
 }
+interface SupplierRequestInput extends Typed {
+  readonly requestNo: number;
+  readonly attachmentIds: ReadonlyArray<number>;
+  readonly site: string;
+}
 interface LetterInput extends WithPdf {
   readonly id: number;
   readonly customerCode: string;
@@ -148,7 +153,7 @@ export class DocumentEmails extends Context.Service<
     readonly acknowledgement: (input: WithPdf & { readonly orderNo: number }) => Sending;
     readonly purchaseOrders: (input: PurchaseOrdersInput) => Sending;
     readonly pickup: (input: Typed & { readonly despatchNo: number }) => Sending;
-    readonly supplierRequest: (input: Typed & { readonly requestNo: number }) => Sending;
+    readonly supplierRequest: (input: SupplierRequestInput) => Sending;
     readonly priceLetter: (input: LetterInput) => Sending;
   }
 >()("rl-one/mail/DocumentEmails") {
@@ -423,9 +428,13 @@ export class DocumentEmails extends Context.Service<
         return yield* kept(ids);
       });
 
-      /** The POs' files named to go with them. Refuses one they don't have, or an old drawing. */
-      const poFiles = Effect.fn("DocumentEmails.poFiles")(function* (
-        poNos: ReadonlyArray<number>,
+      /**
+       * The files named to go with the records `on` picks out (attachments `a`), which `where`
+       * names. Refuses one they don't have, or an old drawing.
+       */
+      const recordFiles = Effect.fn("DocumentEmails.recordFiles")(function* (
+        on: Statement.Fragment,
+        where: string,
         ids: ReadonlyArray<number>,
       ) {
         if (ids.length === 0) return [];
@@ -433,14 +442,13 @@ export class DocumentEmails extends Context.Service<
           SELECT a.file_name AS name, a.content_type AS "contentType",
                  a.size_bytes AS "sizeBytes", a.storage_key AS "storageKey", a.content
           FROM attachments a
-          WHERE ${sql.in("a.po_no", poNos)} AND ${sql.in("a.id", ids)}
+          WHERE ${on} AND ${sql.in("a.id", ids)}
             AND ${sql.literal(drawingStatusSql("a"))} IS DISTINCT FROM 'old'
           ORDER BY a.po_no, a.uploaded_at, a.id
         `.pipe(Effect.flatMap(decodeFiles), Effect.orDie);
         if (files.length !== new Set(ids).size) {
           return yield* new ValidationFailed({
-            message:
-              "One of the files is no longer on its PO, or is an old revision of a drawing: check them again",
+            message: `One of the files is no longer on ${where}, or is an old revision of a drawing: check them again`,
           });
         }
         return files.map(
@@ -484,7 +492,7 @@ export class DocumentEmails extends Context.Service<
             message: "One email goes to one supplier: these POs are for several",
           });
         }
-        const files = yield* poFiles(poNos, attachmentIds);
+        const files = yield* recordFiles(sql.in("a.po_no", poNos), "its PO", attachmentIds);
         const ids = yield* emailDocument(sql, {
           documentType: "purchase_order" satisfies EmailedDocument,
           documentIds: poNos,
@@ -539,11 +547,16 @@ export class DocumentEmails extends Context.Service<
       });
 
       const supplierRequest = Effect.fn("DocumentEmails.supplierRequest")(function* (
-        input: Typed & { readonly requestNo: number },
+        input: SupplierRequestInput,
       ) {
         yield* seesAllOf("supplier_request");
         const { requestNo } = input;
         const message = yield* checkedMessage("the request", input);
+        const files = yield* recordFiles(
+          sql`a.supplier_request_no = ${requestNo}`,
+          "the request",
+          input.attachmentIds,
+        );
         const ids = yield* emailDocument(sql, {
           documentType: "supplier_request" satisfies EmailedDocument,
           documentIds: [requestNo],
@@ -553,7 +566,8 @@ export class DocumentEmails extends Context.Service<
             method: "email",
             sentTo: message.recipients.join(", "),
           }),
-          files: () => [],
+          files: () => files,
+          site: input.site,
         });
         return yield* kept(ids);
       });

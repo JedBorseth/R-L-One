@@ -130,6 +130,7 @@ export const SAVES_ONCE = [
   "saveItemFlag",
   "savePriceIncrease",
   "saveQuickStop",
+  "saveQuoteSet",
   "saveTripPickup",
   "sendFloorNotice",
   "sendForBoardDecision",

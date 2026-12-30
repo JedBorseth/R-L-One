@@ -47,6 +47,7 @@ import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { queryIf } from "@/rpc/allowed";
+import { priceBookImpactAtom } from "@/rpc/price-books";
 import {
   priceBooksForIncreasesAtom,
   priceIncreasesAtom,
@@ -187,6 +188,7 @@ function SupplierIncrease({ increase }: { readonly increase: PriceIncrease }) {
     : undefined;
   const draft = increase.status === "draft";
   const canChange = canCall("savePriceIncrease");
+  const impactOf = increase.bookCode;
   return (
     <>
       <PageHeader
@@ -261,10 +263,12 @@ function SupplierIncrease({ increase }: { readonly increase: PriceIncrease }) {
       <ImpactPanel increase={increase} />
       {canCall("priceBookImpact") &&
         can("prices.view") &&
-        increase.bookCode !== null &&
+        impactOf !== null &&
         !increase.recordOnly && (
           <MarginImpact
-            input={{ code: increase.bookCode, increaseId: increase.id }}
+            query={(target) =>
+              priceBookImpactAtom({ code: impactOf, increaseId: increase.id, ...target })
+            }
             description={
               draft || increase.bookPending
                 ? "Items and open quotes whose margin falls when this increase is in the book, at the prices they sell at now."

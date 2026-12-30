@@ -2,9 +2,9 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { COMMENT_KINDS } from "./Comment.ts";
+import { COMMENT_KIND_PERMISSIONS, COMMENT_KINDS, type CommentKind } from "./Comment.ts";
 import { RowId, ValidationFailed } from "./Common.ts";
-import { areOutsideRoles, Role } from "./Permissions.ts";
+import { areOutsideRoles, type Permission, Role } from "./Permissions.ts";
 
 /**
  * Notifications (docs/notifications.md): the bell at the top right of every screen, and the
@@ -20,7 +20,8 @@ import { areOutsideRoles, Role } from "./Permissions.ts";
  * tablet reported a problem of a kind they are set to hear about (`problem`, docs/floor-problems.md);
  * or a quote waits for their approval, or theirs was answered (`approval`); or somebody raised a
  * job, for Production staff (`newJob`); or a customer sent a quote or order request from their
- * status page (`request`); or an admin sent them an alert (`alert`).
+ * status page, or there is news of a quote request or a supplier's reply (`request`); or an admin
+ * sent them an alert (`alert`).
  */
 export const NOTIFICATION_KINDS = [
   "mention",
@@ -48,9 +49,24 @@ export const ALWAYS_ON_BELL = [
 export const alwaysOnBell = (kind: NotificationKind): boolean =>
   (ALWAYS_ON_BELL as ReadonlyArray<NotificationKind>).includes(kind);
 
-/** What a notification is about: a record that takes comments, or a staff alert. */
-export const NotificationRecordKind = Schema.Literals([...COMMENT_KINDS, "alert"]);
+/**
+ * What a notification can be about: the records with comments, supplier quote requests, and a
+ * staff alert.
+ */
+export const NotificationRecordKind = Schema.Literals([
+  ...COMMENT_KINDS,
+  "supplierRequest",
+  "alert",
+]);
 export type NotificationRecordKind = typeof NotificationRecordKind.Type;
+
+/** The permission each kind of record needs to be read: nobody hears of one they can't open. */
+export const NOTIFICATION_RECORD_PERMISSIONS: {
+  readonly [Kind in Exclude<NotificationRecordKind, "alert">]: Permission;
+} = {
+  ...(COMMENT_KIND_PERMISSIONS satisfies { readonly [Kind in CommentKind]: Permission }),
+  supplierRequest: "purchasing.view",
+};
 
 /** Where a kind of notification goes: the bell, and the person's devices as a push. */
 export const NotificationChannels = Schema.Struct({ bell: Schema.Boolean, push: Schema.Boolean });

@@ -73,9 +73,9 @@ it, or **Stop** to stop watching it.
 
 1. Click the bell, then the gear (**Notification settings**).
 2. Each row is one kind of news: **Mentions**, **Replies**, **Comments on records you watch**,
-   **Changes to records you watch**, **Follow-ups given to you**, **Follow-ups due**,
+   **Changes to records you watch**, **Work given to you**, **Follow-ups and prices due**,
    **Problems** (on the shop floor, and with deliveries), **New jobs**, **Quote approvals**,
-   **Customer requests** and **Staff alerts**. Switch
+   **Customer and quote requests** and **Staff alerts**. Switch
    **Bell** and **Push** on or off; each click saves. Push is your phone and computer, and needs
    Bell on.
 3. Under **Watch records automatically when I…**, choose to watch every quote, sales order and
@@ -124,6 +124,12 @@ Edge show an install button in the address bar.
 - **Customer requests**: when a customer asks for a quote or orders again from their status page,
   the rep linked to the account and the order desk (Sales and Order desk staff not linked to a rep) are told, if
   they may accept it. Once someone answers it, the unread notifications go.
+- **Quote requests**: everyone in Quoting hears of a new one nobody is assigned to; whoever is
+  assigned hears it is theirs, and that the price is due on the morning of the day; whoever recorded it
+  hears when it is quoted or closed. See [Quote requests](../sales/quote-requests.md).
+- **Supplier quote requests**: whoever asked, and whoever wrote the quote it is for, hears when the
+  supplier's reply is due and when it comes in. See
+  [Supplier quote requests](../purchasing-stock/supplier-quote-requests.md).
 - **Follow-ups** reach the bell too. When someone else gives you a CRM task, or sends a quote
   you wrote so its follow-up is yours, you're told ("gave you a follow-up"). Each working
   morning at about 7am you're reminded of the follow-ups due that day, and any that fell due

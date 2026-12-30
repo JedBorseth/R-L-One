@@ -29,8 +29,9 @@ Shared by every quote type; new prices use them as soon as you click **Save sett
 | Customer's quote | **Valid for**, **Over or under** (how far quantities may run over or under an order, printed on acknowledgements), **Minimum order value** (each quantity break is billed at least this; 0 = none), **Print an approval line** (off: customers send a PO instead), **Print "Prices are valid until …" with the terms** (turn it off when your terms already say so). |
 | Pallet prices | What each pallet costs the customer, by name (Standard, Oversize…), with its **Size** (e.g. 40 × 48) and the **Default** a new quote starts at. Up to 12. The standard is a 40 × 48 pallet at $12, the default, so every new quote charges it until staff change it on the quote. While the default has no price, new quotes have no pallet charge. Changing one here changes no quote, item or order already made; **Apply to items** does that for items (below). Needs `prices.view`. |
 | Quote terms | **Closing (printed above the terms)** and **Terms**: see below. |
+| Starting margins by customer type | Where a new quote's margin starts for customers of a **Classification** (end user, distributor…), for one quote type or every type. A row for one type goes before the one for every type. Empty to begin with: a quote then starts at its rate table's margin. Quotes already made keep theirs. Needs `prices.view`. |
 | Follow-up | **Follow up after** (working days, Mon–Fri, after a quote is sent; 0 raises no task), **Second follow-up after** (default 10; must be more than the first; 0 for none) and the **Task type** of the CRM tasks. |
-| Approval | **Approval required** (Every quote / Off), **Auto-approve under**, **Minimum margin** (approvers are warned below it), and the **Approvers** (add each by email). With nobody named, nothing needs approval. A warning shows under an approver who can't approve: they need the Quoting, Manager or Admin role, and to have signed in. |
+| Approval | **Approval required** (Every quote / Off), **Auto-approve under** (small quotes approve themselves), **Minimum margin** (a quote with any margin under it needs approval whatever it is worth; 0 = no minimum), and the **Approvers** (add each by email). With nobody named, nothing needs approval. A warning shows under an approver who can't approve: they need the Quoting, Manager or Admin role, and to have signed in. |
 
 ## Giving existing items the pallet charge
 
@@ -72,7 +73,9 @@ valid until *date*" after the terms by itself (from **Valid for**; a switch turn
 keeps a closing line of thanks in its own paragraph last. Long terms run onto a second
 page. Leave the closing or the terms blank to print none.
 
-A copy already printed is a printout: saving new terms changes every copy printed from then on.
+Saving new terms changes drafts and quotes sent from then on. A quote already sent reprints with the
+terms it was sent with, and one quote can have
+[terms of its own](quote-customers-copy.md#terms-for-one-quote).
 **Edit terms and closing** on a customer's copy opens this section (Manager, Admin).
 
 ## The exchange rate from the Bank of Canada
@@ -105,9 +108,9 @@ rates here.
 One card per rate table: the box types share one (Slotted boxes, Pads, Trays, 5-panel wraps,
 Specialty boxes, Die cut), Laminated and Custom laminated share the Laminated card, and
 Partitions, Sheeter & laminating, Kitted and Custom have their own. A card marked **Placeholder defaults** still has the made-up starting numbers:
-replace them. Each card has **Save**, **Discard changes** and **Reset to defaults**.
+replace them. Each card has **Save**, **Discard** and **Reset to defaults**.
 If somebody else saved the same card while you were changing it, yours is refused so theirs isn't
-lost: click **Discard changes** to see it, then make your change again.
+lost: click **Discard** to see it, then make your change again.
 
 A box marked red holds something it can't take (0 days, a minus, letters): put it right before
 saving. Leaving the page with changes not saved asks first.
@@ -118,6 +121,25 @@ custom quote's step on it then goes on the item's route as outwork. It needs bot
 
 **RL One machine**, on every table, is picked from the active machines on Setup › Machines. One
 saved before that isn't there any more says "is not an active machine in Setup": pick another.
+
+### Rates that start on a date
+
+A supplier's new chipboard or roll price, or a wage increase, often starts on a day to come:
+
+1. Type the new figures on the card.
+2. Click **Save for a date…**, pick **Start on** and click **Save for this date**.
+
+Quotes use today's rates until then and the new ones from that day; nobody has to do anything on the
+day. The card lists what waits ("2 changes start on 2/1/27"): **Open and edit** shows it, to change
+the figures (**Save**) or the day (**Change date…**), **Today's rates** goes back, and **Remove**
+drops it. Only the figures you changed wait, so other changes to the card meanwhile are kept.
+
+### What it affects
+
+**What it affects** on a card lists the items and open quotes whose margin falls under the minimum
+margin (or a target you type) at the prices they sell at now, worst first. With figures typed and not
+saved it answers for those, so you can look before you save; with waiting rates open, for those;
+otherwise for the last change to the card. It changes nothing. Needs `prices.view`.
 
 The box table holds:
 

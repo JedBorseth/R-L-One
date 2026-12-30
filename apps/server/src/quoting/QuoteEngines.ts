@@ -43,6 +43,8 @@ export class QuoteEngines extends Context.Service<
     readonly engine: (id: QuoteTypeId) => QuoteEngine<BaseInputs>;
     /** Every rates key some engine reads. */
     readonly ratesKeys: () => ReadonlySet<string>;
+    /** The rate table `ratesKey` in use: saved values merged over its engine's defaults. */
+    readonly ratesOf: (ratesKey: string, ctx: QuotingContext) => unknown;
     /** Normalizes, prices and describes; never throws (as `runQuote`). */
     readonly run: (id: QuoteTypeId, raw: unknown, ctx: QuotingContext) => EngineRun;
     /** Stored inputs with the rates they copied from Setup at today's (`copied-rates.ts`). */
@@ -97,9 +99,14 @@ export class QuoteEngines extends Context.Service<
       }
     };
     const keys = new Set(Object.values(registry).map((e) => e.ratesKey));
+    const ratesOf = (ratesKey: string, ctx: QuotingContext) =>
+      Object.values(registry)
+        .find((e) => e.ratesKey === ratesKey)
+        ?.rates(ctx);
     return QuoteEngines.of({
       engine,
       ratesKeys: () => keys,
+      ratesOf,
       run,
       atTodaysRates: (id, raw, ctx) => atTodaysRates(engine(id), raw, ctx),
       toSpec,
