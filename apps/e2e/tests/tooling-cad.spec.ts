@@ -120,6 +120,7 @@ test("the item's approved CAD goes on the die PO, is sent with it and follows th
   // A die can't be received without its number, shelf and the CAD check.
   await page.getByRole("button", { name: "Receive goods" }).click();
   const receive = page.getByRole("dialog", { name: "Receive goods" });
+  await receive.getByRole("button", { name: "Receive all" }).click();
   await receive.getByRole("button", { name: "Book receipt" }).click();
   await expect(receive.getByRole("alert")).toContainText("enter the die number");
   await receive.getByLabel("Die number").fill(dieNumber);

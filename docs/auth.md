@@ -183,7 +183,8 @@ built from the same panels, with the work that role acts on first:
 | Accounts | Accounts | invoices to issue and to post, supplier invoices to post | sales this month, to issue, the accounting period, accounts on stop, net sales, top customers |
 
 - **Several roles, several dashboards.** Someone holding more than one role gets a tab for
-  each, opening on the first in the order roles are listed above; `?dashboard=` picks another.
+  each, opening on the first in the order roles are listed above, or on the tab they last picked
+  in that browser (`last-dashboard.ts`); `?dashboard=` picks another.
   Admins and managers can open every dashboard. While an admin previews a role, they get
   exactly that role's dashboard.
 - **A dashboard only chooses what to put first.** Permissions still decide what each panel

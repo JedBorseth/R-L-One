@@ -41,12 +41,14 @@ export const returnBoardDecisionAtom = RlOneClient.mutation("returnBoardDecision
 export const processBoardDecisionAtom = RlOneClient.mutation("processBoardDecision");
 export const cancelBoardDecisionAtom = RlOneClient.mutation("cancelBoardDecision");
 
-/** Every stock board sheet with free stock, of any grade: the stock board picker's list. */
-export const stockBoardSheetsAtom = RlOneClient.query(
-  "listStockBoardSheets",
-  {},
-  { reactivityKeys: [...boardDecisionKeys, stockKey] },
-);
+/**
+ * Every stock board sheet with free stock, of any grade: the stock board picker's list for job
+ * `woNo`, whose own promised sheets count as free; null for no job (an item's production sheet).
+ */
+export const stockBoardSheetsAtom = (woNo: number | null) =>
+  RlOneClient.query("listStockBoardSheets", woNo === null ? {} : { woNo }, {
+    reactivityKeys: [...boardDecisionKeys, stockKey],
+  });
 
 /** Board to order's "Use stock board": decides stock sheets for a job in one step. */
 export const stockBoardForJobAtom = RlOneClient.mutation("useStockBoardForJob");

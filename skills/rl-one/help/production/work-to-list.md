@@ -12,8 +12,8 @@ left to make, and where their board is.
 
 ## Where
 
-Production → **Planning** → **Work-to** (today), or the printer icon on a day's heading for that
-day. Needs `production.view`.
+Production → **Work-to lists** or the **Work-to** button on Planning (today), or the printer icon
+on a day's heading on Planning for that day. Needs `production.view`.
 
 ## What it shows
 

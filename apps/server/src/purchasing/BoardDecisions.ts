@@ -3,13 +3,17 @@ import {
   BoardDecisionEvent,
   BoardDecisionOptions,
   type BoardDecisionStatus,
+  BoardOtherComponent,
+  type BoardProposal,
   blanksOnSheet,
+  type ConfirmedBoardLine,
   CurrentUser,
   type DecideBoardSourcingInput,
   dateText,
   InvalidState,
   inchesText,
   NotFound,
+  otherComponentName,
   type PurchaseOrder,
   permissionsFor,
   ROLES,
@@ -28,6 +32,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.ts";
 import { staffWhere } from "../notifications/recipients.ts";
+import { promisedToOthers, stockPromises } from "../production/boardPromises.ts";
 import { PIECES_PER_BOX } from "../production/pieces.ts";
 import { BOARD_ISSUED } from "../production/rows.ts";
 import {
@@ -118,13 +123,20 @@ const decodePeople = Schema.decodeUnknownEffect(
 
 const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).includes(role);
 
+/** The jobs in words, the first few by number: "job 1", "jobs 1, 2, 3 and 4 more". */
+const jobsText = (woNos: ReadonlyArray<number>) =>
+  woNos.length === 1
+    ? `job ${woNos[0]}`
+    : `jobs ${woNos.slice(0, 5).join(", ")}${woNos.length > 5 ? ` and ${woNos.length - 5} more` : ""}`;
+
 /** The decision in words, for its history: no prices, which are costs. */
 export const decisionSummary = (d: BoardDecision): string => {
+  const others = d.withOtherComponents ? "; its other components' board is ordered too" : "";
   if (d.choice === "stock") {
     return (
       `Stock sheets: ${count(d.sheets ?? 0)} of ` +
       `${sizeText(d.sheetDeckle16ths, d.sheetChop16ths) ?? "?"}` +
-      `${d.numberUp ? `, ${d.numberUp} up` : ""} (${d.stockPartNo ?? "?"})`
+      `${d.numberUp ? `, ${d.numberUp} up` : ""} (${d.stockPartNo ?? "?"})${others}`
     );
   }
   if (d.choice === "order") {
@@ -133,7 +145,7 @@ export const decisionSummary = (d: BoardDecision): string => {
       `${sizeText(d.sheetDeckle16ths, d.sheetChop16ths)?.replace(/^/, ", ") ?? ""}` +
       ` from ${d.supplierName ?? d.supplierCode}` +
       `${d.withMillScores ? "" : ", without mill scores"}` +
-      `${d.dueOn ? `, due ${dateText(d.dueOn)}` : ""}`
+      `${d.dueOn ? `, due ${dateText(d.dueOn)}` : ""}${others}`
     );
   }
   return "";
@@ -166,6 +178,7 @@ export class BoardDecisions extends Context.Service<
       {
         readonly decision: BoardDecision;
         readonly purchaseOrder: PurchaseOrder | null;
+        readonly otherOrders: ReadonlyArray<PurchaseOrder>;
       },
       DecideErrors,
       CurrentUser
@@ -174,8 +187,11 @@ export class BoardDecisions extends Context.Service<
       readonly id: number;
       readonly reason?: string;
     }) => Effect.Effect<BoardDecision, NotFound | InvalidState, CurrentUser>;
-    /** Every stock board sheet with free stock, of any grade, for the stock board picker. */
-    readonly stockSheets: () => Effect.Effect<ReadonlyArray<StockBoardSheet>>;
+    /**
+     * Every stock board sheet with free stock, of any grade, for the stock board picker: what is
+     * left of it past the jobs it is promised to, but for job `woNo`'s own.
+     */
+    readonly stockSheets: (woNo?: number) => Effect.Effect<ReadonlyArray<StockBoardSheet>>;
     /**
      * Board to order's "Use stock board": sends the job for a decision when it has none open
      * (or sends a returned one again), then decides stock sheets on it.
@@ -217,6 +233,7 @@ export class BoardDecisions extends Context.Service<
                d.sheet_deckle_16ths AS "sheetDeckle16ths", d.sheet_chop_16ths AS "sheetChop16ths",
                d.price_per_msf::float8 AS "pricePerMsf", d.due_on::text AS "dueOn",
                d.with_mill_scores AS "withMillScores",
+               d.with_other_components AS "withOtherComponents",
                d.decision_note AS "decisionNote", d.decided_at AS "decidedAt",
                (SELECT u.name FROM auth_user u WHERE u.id = d.decided_by) AS "decidedByName",
                d.return_note AS "returnNote", d.returned_at AS "returnedAt",
@@ -419,7 +436,8 @@ export class BoardDecisions extends Context.Service<
                   send_note = ${note}, choice = NULL, stock_part_id = NULL,
                   supplier_code = NULL, sheets = NULL, number_up = NULL,
                   sheet_deckle_16ths = NULL, sheet_chop_16ths = NULL, price_per_msf = NULL,
-                  due_on = NULL, with_mill_scores = true, decision_note = '', decided_by = NULL,
+                  due_on = NULL, with_mill_scores = true, with_other_components = false,
+                  decision_note = '', decided_by = NULL,
                   decided_at = NULL
               WHERE id = ${open.id}
             `.pipe(Effect.orDie);
@@ -466,10 +484,28 @@ export class BoardDecisions extends Context.Service<
       const options = Effect.fn("BoardDecisions.options")(function* (id: number) {
         const decision = yield* get(id);
         const proposal = yield* board.forDecision(decision.woNo);
+        const others = proposal === null ? [] : yield* board.othersFor(decision.woNo);
         const job = yield* jobFacts(decision.woNo);
         return new BoardDecisionOptions({
           decision,
           proposal,
+          others: others.map(
+            (p) =>
+              new BoardOtherComponent({
+                component: p.component,
+                grade: p.grade,
+                fluteCode: p.fluteCode,
+                sheetDeckle16ths: p.sheetDeckle16ths,
+                sheetChop16ths: p.sheetChop16ths,
+                neededSheets: p.neededSheets,
+                freeSheets: p.freeSheets,
+                sheets: p.sheets,
+                supplierCode: p.supplierCode,
+                supplierName:
+                  p.suppliers.find((s) => s.supplierCode === p.supplierCode)?.supplierName ?? null,
+                problem: p.problem,
+              }),
+          ),
           blanks: job.blanks,
           problem:
             proposal === null
@@ -500,6 +536,10 @@ export class BoardDecisions extends Context.Service<
             if (input.stockPartId === undefined) {
               return yield* new ValidationFailed({ message: "Choose the stock sheet to use" });
             }
+            // One decision on a sheet at a time, so two cannot both take the last of it.
+            yield* sql`
+              SELECT id FROM parts WHERE id = ${input.stockPartId} FOR NO KEY UPDATE
+            `.pipe(Effect.orDie);
             const [part] = yield* sql`
               SELECT p.part_no AS "partNo", p.kind, p.deckle_16ths AS "deckle16ths",
                      p.chop_16ths AS "chop16ths",
@@ -519,9 +559,16 @@ export class BoardDecisions extends Context.Service<
                 message: `${part.partNo} is not a board sheet with a size`,
               });
             }
-            if (input.sheets > part.free) {
+            const promises = yield* stockPromises(sql, [input.stockPartId]);
+            const promised = promisedToOthers(promises, input.stockPartId, row.woNo);
+            const left = Math.max(part.free - promised, 0);
+            if (input.sheets > left) {
+              const to = promises.filter((p) => p.woNo !== row.woNo).map((p) => p.woNo);
               return yield* new ValidationFailed({
-                message: `Only ${count(part.free)} free sheets of ${part.partNo} are in stock`,
+                message:
+                  promised > 0
+                    ? `Only ${count(left)} free sheets of ${part.partNo} are left: ${count(part.free)} are in stock and ${count(promised)} are promised to ${jobsText(to)}`
+                    : `Only ${count(part.free)} free sheets of ${part.partNo} are in stock`,
               });
             }
             const fit = blanksOnSheet(
@@ -543,6 +590,7 @@ export class BoardDecisions extends Context.Service<
                   number_up = ${fit.up > 0 ? fit.up : null},
                   sheet_deckle_16ths = ${part.deckle16ths}, sheet_chop_16ths = ${part.chop16ths},
                   price_per_msf = NULL, due_on = NULL, with_mill_scores = true,
+                  with_other_components = ${input.withOtherComponents ?? false},
                   decision_note = ${note}, decided_by = ${by}, decided_at = now()
               WHERE id = ${row.id}
             `.pipe(Effect.orDie);
@@ -583,6 +631,7 @@ export class BoardDecisions extends Context.Service<
                   with_mill_scores = ${
                     proposal.millScores16ths.length === 0 || (input.withMillScores ?? true)
                   },
+                  with_other_components = ${input.withOtherComponents ?? false},
                   decision_note = ${note}, decided_by = ${by}, decided_at = now()
               WHERE id = ${row.id}
             `.pipe(Effect.orDie);
@@ -624,29 +673,62 @@ export class BoardDecisions extends Context.Service<
           const by = yield* actorId;
           const row = yield* lock(id, ["decided"], "process it");
           const decision = yield* get(row.id);
-          let purchaseOrder: PurchaseOrder | null = null;
-          let summary: string;
+          const lines: Array<ConfirmedBoardLine> = [];
           if (decision.choice === "order") {
-            const orders = yield* board.raise({
-              lines: [
-                {
-                  worksOrderNo: decision.woNo,
-                  supplierCode: decision.supplierCode!,
-                  quantity: decision.sheets!,
-                  ...(decision.pricePerMsf !== null ? { pricePerMsf: decision.pricePerMsf } : {}),
-                  ...(decision.dueOn !== null ? { dueOn: decision.dueOn } : {}),
-                  withMillScores: decision.withMillScores,
-                },
-              ],
-              ...(decision.decisionNote.trim() ? { notes: decision.decisionNote.trim() } : {}),
+            lines.push({
+              worksOrderNo: decision.woNo,
+              supplierCode: decision.supplierCode!,
+              quantity: decision.sheets!,
+              ...(decision.pricePerMsf !== null ? { pricePerMsf: decision.pricePerMsf } : {}),
+              ...(decision.dueOn !== null ? { dueOn: decision.dueOn } : {}),
+              withMillScores: decision.withMillScores,
             });
-            purchaseOrder = orders[0] ?? null;
-            summary = purchaseOrder
-              ? `Board PO ${purchaseOrder.poNo} raised`
-              : "No board PO was raised";
-          } else {
-            summary = `Job sheet prints stock sheet ${decision.stockPartNo ?? ""}`.trim();
           }
+          // The other components as Board to order proposes them now: one covered since is left
+          // out, one it can't propose stays there and the history says so.
+          const others = decision.withOtherComponents ? yield* board.othersFor(decision.woNo) : [];
+          const toOrder = others.filter((p) => p.problem === null && p.sheets > 0);
+          for (const p of toOrder) {
+            lines.push({
+              worksOrderNo: decision.woNo,
+              component: p.component,
+              supplierCode: p.supplierCode!,
+              quantity: p.sheets,
+              ...(decision.dueOn !== null ? { dueOn: decision.dueOn } : {}),
+            });
+          }
+          const orders =
+            lines.length === 0
+              ? []
+              : yield* board.raise({
+                  lines,
+                  ...(decision.decisionNote.trim() ? { notes: decision.decisionNote.trim() } : {}),
+                });
+          // Nothing to order: free sheets of its own size cover it.
+          for (const p of others.filter((o) => o.sheets === 0 && o.freeSheets > 0)) {
+            yield* board.holdFree({ woNo: decision.woNo, component: p.component });
+          }
+          const purchaseOrder =
+            decision.choice === "order"
+              ? (orders.find((o) => o.supplierCode === decision.supplierCode) ?? null)
+              : null;
+          const otherOrders = orders.filter((o) => o !== purchaseOrder);
+          const orderOf = (p: BoardProposal) =>
+            orders.find((o) => o.supplierCode === p.supplierCode)?.poNo;
+          const summary = [
+            decision.choice === "order"
+              ? purchaseOrder
+                ? `Board PO ${purchaseOrder.poNo} raised`
+                : "No board PO was raised"
+              : `Job sheet prints stock sheet ${decision.stockPartNo ?? ""}`.trim(),
+            ...others.map((p) =>
+              p.sheets === 0 && p.freeSheets > 0
+                ? `${otherComponentName(p.component)}: ${count(p.freeSheets)} free sheets held for the job`
+                : p.problem !== null
+                  ? `${otherComponentName(p.component)} still to order: ${p.problem}`
+                  : `${otherComponentName(p.component)} on board PO ${orderOf(p)}`,
+            ),
+          ].join("; ");
           yield* sql`
             UPDATE board_decisions
             SET status = 'processed', processed_by = ${by}, processed_at = now(),
@@ -654,7 +736,7 @@ export class BoardDecisions extends Context.Service<
             WHERE id = ${row.id}
           `.pipe(Effect.orDie);
           yield* event(row.id, "processed", { summary });
-          return { decision: yield* get(row.id), purchaseOrder };
+          return { decision: yield* get(row.id), purchaseOrder, otherOrders };
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
@@ -682,7 +764,7 @@ export class BoardDecisions extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      const stockSheets = Effect.fn("BoardDecisions.stockSheets")(function* () {
+      const stockSheets = Effect.fn("BoardDecisions.stockSheets")(function* (woNo?: number) {
         const rows = yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", coalesce(p.description, '') AS description,
                  m.grade, m.flute_code AS "fluteCode", p.deckle_16ths AS "deckle16ths",
@@ -703,7 +785,12 @@ export class BoardDecisions extends Context.Service<
             AND f.free > 0 AND p.deckle_16ths > 0 AND p.chop_16ths > 0
           ORDER BY m.grade, p.trim_tracked DESC, p.part_no
         `.pipe(Effect.flatMap(decodeSheets), Effect.orDie);
+        const promises = yield* stockPromises(
+          sql,
+          rows.map((r) => r.partId),
+        );
         return rows.map((r) => {
+          const promised = Math.min(promisedToOthers(promises, r.partId, woNo), r.free);
           const parsed = parseStockGrade(r.grade, r.fluteCode);
           return new StockBoardSheet({
             partId: r.partId,
@@ -716,7 +803,8 @@ export class BoardDecisions extends Context.Service<
             liner: parsed?.liner ?? null,
             sheetW: r.deckle16ths / 16,
             sheetL: r.chop16ths / 16,
-            free: r.free,
+            free: r.free - promised,
+            promised,
             unitCost: Math.round(r.unitCost * 10000) / 10000,
             isTrim: r.isTrim,
           });

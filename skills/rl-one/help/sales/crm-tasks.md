@@ -35,11 +35,13 @@ needs `sales.edit` (Sales / CSR, Manager, Admin).
 Filters above the list:
 
 - **Status**: Open (the default), Completed or All.
-- **Assigned to**: anyone on staff.
+- **Mine / Everyone** (above the filters): the list opens on your own tasks. **Everyone** shows
+  the whole team's, and the tasks assigned to nobody.
+- **Assigned to**: starts as you. Pick anyone on staff to see theirs; clear it to see everyone's.
 - **Due on or before**: a date, to see what's due this week.
 
 **Unapproved items** (for staff with `estimating.view`): the items the person in **Assigned to**
-created (you, when no one is picked) that are still waiting for approval, so they can chase them.
+created (you, on **Everyone**) that are still waiting for approval, so they can chase them.
 Clicking an item opens it.
 
 ## Actions

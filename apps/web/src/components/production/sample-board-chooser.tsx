@@ -52,6 +52,7 @@ export function SampleBoardChooser({
     () =>
       layout?.blankWidth16ths && layout.blankLength16ths
         ? {
+            woNo: job.woNo,
             blankW: layout.blankWidth16ths / 16,
             blankL: layout.blankLength16ths / 16,
             rotate: layout.rotate,
@@ -59,7 +60,7 @@ export function SampleBoardChooser({
             board: { grade: board?.grade ?? "", fluteCode: board?.fluteCode ?? null },
           }
         : null,
-    [layout, board],
+    [job.woNo, layout, board],
   );
   if (pickerJob === null) return null;
   if (AsyncResult.isInitial(sheetResult)) return <Skeleton className="h-64 rounded-lg" />;

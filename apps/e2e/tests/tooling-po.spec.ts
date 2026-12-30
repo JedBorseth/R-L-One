@@ -82,6 +82,7 @@ test("raises a tooling PO for a die to order and receives it into the register",
 
   await page.getByRole("button", { name: "Receive goods" }).click();
   const receive = page.getByRole("dialog", { name: "Receive goods" });
+  await receive.getByRole("button", { name: "Receive all" }).click();
   // The receiver says where it goes and checks it against the CAD (Trello card 114).
   await receive.getByLabel("Shelf location").fill("ZZ Shelf 1");
   await receive.getByRole("button", { name: "Line 1 matches the CAD" }).click();

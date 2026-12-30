@@ -151,7 +151,8 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Board to order: open jobs short of board sheets, the soonest wanted first, with the sheets " +
       "needed, those already ordered, held and issued, and the order RL One proposes (sheets, " +
-      "supplier, price per MSF, value), every supplier's price, and hints such as a price break " +
+      "supplier, price per MSF, value), freeSheets of the job's own size left over in stock (taken off " +
+      "what to order; 0 to order means hold them for the job on the screen), every supplier's price, and hints such as a price break " +
       "or a stock sheet that fits. problem says why a job can't be ordered yet. Sheet sizes are in " +
       "sixteenths, blank sizes in inches. Takes jobs due within the next 14 days, overdue ones " +
       "included, unless you pass dueTo; a long range may be too large to return, so step through " +

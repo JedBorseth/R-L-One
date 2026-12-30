@@ -529,6 +529,62 @@ layer(TestLive)("job board proposals", (it) => {
     }),
   );
 
+  it.effect("takes free sheets of a job's own size off what it buys, and holds them for it", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplier = yield* fixtures.supplier();
+      const { materialId, supplierMaterialIds } = yield* grade([
+        { supplierCode: supplier, bands: [[0, 99999, 100]] },
+      ]);
+      /** Free sheets of the grade, in the jobs' 37 5/8" x 46" unless given a size. */
+      const leftover = (quantity: number, deckle = 602) =>
+        Effect.gen(function* () {
+          const partId = yield* firstId(sql`
+            INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths)
+            VALUES (${zz("BX")}, 'board', ${materialId}, ${deckle}, 736) RETURNING id
+          `);
+          yield* sql`
+            INSERT INTO pallets (part_id, quantity, unit_cost, po_ref)
+            VALUES (${partId}, ${quantity}, 0.6, 'ZZ-PO')
+          `.pipe(Effect.orDie);
+          return partId;
+        });
+      const lots = (partId: number) =>
+        sql`
+          SELECT quantity::float8 AS quantity, works_order_no AS "woNo", po_ref AS "poRef"
+          FROM pallets WHERE part_id = ${partId} AND quantity > 0 ORDER BY id
+        `.pipe(Effect.orDie);
+      const partId = yield* leftover(450);
+      yield* leftover(1000, 640);
+      const first = yield* job(supplierMaterialIds[supplier]!, 700);
+      const second = yield* job(supplierMaterialIds[supplier]!, 700);
+      const free = (woNo: number) =>
+        proposalFor(woNo).pipe(Effect.map((p) => p && [p.freeSheets, p.sheets]));
+
+      // Each needs 350 of the 450: they cover the first job, and leave the second 100.
+      expect(yield* free(first.woNo)).toEqual([350, 0]);
+      expect(yield* free(second.woNo)).toEqual([100, 250]);
+
+      expect(yield* client.holdFreeBoardForJob({ woNo: first.woNo })).toEqual({ sheets: 350 });
+      expect(yield* free(first.woNo)).toBeUndefined();
+      expect(yield* lots(partId)).toEqual([
+        { quantity: 100, woNo: null, poRef: "ZZ-PO" },
+        { quantity: 350, woNo: first.woNo, poRef: "ZZ-PO" },
+      ]);
+      const again = yield* client.holdFreeBoardForJob({ woNo: first.woNo }).pipe(Effect.flip);
+      expect(again).toMatchObject({ _tag: "InvalidState" });
+
+      // Raising the second job's PO for the rest holds the last 100 for it.
+      const [po] = yield* client.raiseJobBoardPurchaseOrders({
+        lines: [{ worksOrderNo: second.woNo, supplierCode: supplier, quantity: 250 }],
+      });
+      expect(po!.lines.map((l) => l.quantity)).toEqual([250]);
+      expect(yield* free(second.woNo)).toBeUndefined();
+      expect((yield* lots(partId)).map((l) => l.woNo)).toEqual([second.woNo, first.woNo]);
+    }),
+  );
+
   it.effect("points out a stock sheet on hand that works out cheaper", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

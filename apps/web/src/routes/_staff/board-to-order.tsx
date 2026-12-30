@@ -89,6 +89,7 @@ import {
   stockBoardForJobAtom,
 } from "@/rpc/board-decisions";
 import {
+  holdFreeBoardForJobAtom,
   jobBoardProposalsInRangeAtom,
   jobsWithoutBoardInRangeAtom,
   purchasingKey,
@@ -152,6 +153,9 @@ const nameOf = (p: BoardProposal) => {
   return label === null ? `job ${p.worksOrderNo}` : `job ${p.worksOrderNo} ${label.toLowerCase()}`;
 };
 
+/** Something to order: no problem, and free sheets of its size don't cover it already. */
+const canOrder = (p: BoardProposal) => p.problem === null && p.sheets > 0;
+
 const draftOf = (p: BoardProposal): Draft => ({
   ticked: false,
   supplierCode: p.supplierCode ?? "",
@@ -167,7 +171,7 @@ function BoardToOrderPage() {
       <ToOrderTabs current="board" />
       <PageHeader
         title="Board to order"
-        description="Jobs that need corrugated sheets and are short of them. Each line is the board RL One proposes: the sheets the job needs, less any already on order, held or issued (a top-up). An item with a second component gets a second line for that component's sheet, and a laminated item whose inner sleeve is bought for the job gets a line for the sleeve's sheets. Check the hints, change what you need, tick the lines and raise the POs. Bought-in parts for kits are listed below the board."
+        description="Jobs that need corrugated sheets and are short of them. Each line is the board RL One proposes: the sheets the job needs, less any already on order, held or issued (a top-up), and less free sheets of the job's own size left over from other jobs. An item with a second component gets a second line for that component's sheet, and a laminated item whose inner sleeve is bought for the job gets a line for the sleeve's sheets. Check the hints, change what you need, tick the lines and raise the POs. Bought-in parts for kits are listed below the board."
       />
       <DueRangeFilter />
       <ClientOnly fallback={<LoadingState />}>
@@ -396,7 +400,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
     setDrafts((m) => new Map(m).set(keyOf(p), { ...draft(p), ...patch }));
   const jobCount = new Set(proposals.map((p) => p.worksOrderNo)).size;
 
-  const orderable = proposals.filter((p) => p.problem === null);
+  const orderable = proposals.filter(canOrder);
   const ticked = orderable.filter((p) => draft(p).ticked);
 
   /** Each ticked line's MSF and value, by supplier: what each PO will be. */
@@ -425,7 +429,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
       { name: string; currencyCode: string; lines: number; msf: number; value: number }
     >();
     for (const l of lines) {
-      if (!l.draft.ticked || l.proposal.problem !== null || !l.option) continue;
+      if (!l.draft.ticked || !canOrder(l.proposal) || !l.option) continue;
       const po = bySupplier.get(l.option.supplierCode) ?? {
         name: l.option.supplierName,
         currencyCode: l.option.currencyCode,
@@ -446,7 +450,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
     const payload = [];
     for (const l of lines) {
       const p = l.proposal;
-      if (!l.draft.ticked || p.problem !== null) continue;
+      if (!l.draft.ticked || !canOrder(p)) continue;
       if (!l.option) return setError(`Choose a supplier for ${nameOf(p)}.`);
       const sheets = l.draft.sheets;
       if (!sheets || !Number.isInteger(sheets) || sheets <= 0) {
@@ -465,7 +469,10 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
     }
     if (payload.length === 0) return setError("Tick the lines to order.");
     setBusy(true);
-    const exit = await raise({ payload: { lines: payload }, reactivityKeys: [purchasingKey] });
+    const exit = await raise({
+      payload: { lines: payload },
+      reactivityKeys: [purchasingKey, stockKey],
+    });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
       const nos = exit.value.map((po) => po.poNo).join(", ");
@@ -553,7 +560,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
                   (o) =>
                     o !== l &&
                     o.draft.ticked &&
-                    o.proposal.problem === null &&
+                    canOrder(o.proposal) &&
                     o.option?.supplierCode === l.option?.supplierCode,
                 )
                 .reduce((s, o) => s + o.msf, 0);
@@ -648,23 +655,22 @@ function ProposalCard({
   const option = p.suppliers.find((s) => s.supplierCode === d.supplierCode);
   /** The supplier's prices are in its own currency. */
   const money = (v: number) => formatMoneyIn(v, option?.currencyCode ?? "CAD");
-  const hints =
-    p.problem === null
-      ? boardOrderHints({
-          sheets: d.sheets ?? 0,
-          sheetFt2: p.sheetFt2,
-          // A top-up only has to cover what the job is still short of.
-          jobQuantity: p.shortBlanks,
-          blankW: p.blankW,
-          blankL: p.blankL,
-          rotate: p.rotate,
-          supplier: option,
-          pricePerMsf: d.price ?? null,
-          suppliers: p.suppliers,
-          stockSheets: p.stockSheets,
-          otherMsf,
-        })
-      : [];
+  const hints = canOrder(p)
+    ? boardOrderHints({
+        sheets: d.sheets ?? 0,
+        sheetFt2: p.sheetFt2,
+        // A top-up only has to cover what the job is still short of.
+        jobQuantity: p.shortBlanks,
+        blankW: p.blankW,
+        blankL: p.blankL,
+        rotate: p.rotate,
+        supplier: option,
+        pricePerMsf: d.price ?? null,
+        suppliers: p.suppliers,
+        stockSheets: p.stockSheets,
+        otherMsf,
+      })
+    : [];
   const job = p.worksOrderNo;
   // Labels and test ids name the component when it is not the first: "job 123 component 2",
   // "job 123 inner sleeve" (test ids 123-2, 123-sleeve).
@@ -686,7 +692,7 @@ function ProposalCard({
           <Checkbox
             className="mt-1"
             checked={d.ticked}
-            disabled={p.problem !== null}
+            disabled={!canOrder(p)}
             aria-label={`Order board for ${name}`}
             onCheckedChange={(v) => onChange({ ticked: v === true })}
           />
@@ -742,16 +748,19 @@ function ProposalCard({
                   {p.orderedSheets > 0 && `, ${qty(p.orderedSheets)} on order`}
                   {p.heldSheets > 0 && `, ${qty(p.heldSheets)} held`}
                   {p.issuedSheets > 0 && `, ${qty(p.issuedSheets)} issued`}:{" "}
-                  <span className="text-warning-ink font-medium">{qty(p.sheets)} short</span>
+                  <span className="text-warning-ink font-medium">
+                    {qty(p.sheets + p.freeSheets)} short
+                  </span>
                 </span>
               ) : (
-                <span>Needs {qty(p.sheets)} sheets</span>
+                <span>Needs {qty(p.neededSheets)} sheets</span>
               )}
             </div>
           </div>
         </div>
 
-        {canUseStock && p.component === 1 && (
+        {p.freeSheets > 0 && <FreeOwnSize proposal={p} name={name} tag={tag} />}
+        {canUseStock && p.component === 1 && p.sheets > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <Button
               variant="outline"
@@ -786,7 +795,7 @@ function ProposalCard({
             <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
             {p.problem}
           </p>
-        ) : (
+        ) : p.sheets === 0 ? null : (
           <>
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1.6fr)_7rem_8rem_10rem_minmax(0,1fr)] sm:items-end">
               <Field className="gap-1.5">
@@ -959,6 +968,66 @@ function ProposalCard({
 }
 
 /**
+ * Free sheets of the job's own size, left over from other jobs: they come off what is ordered,
+ * and "Hold for the job" puts them aside for it.
+ */
+function FreeOwnSize({
+  proposal: p,
+  name,
+  tag,
+}: {
+  readonly proposal: BoardProposal;
+  /** "job 123 component 2". */
+  readonly name: string;
+  readonly tag: string;
+}) {
+  const hold = useAtomSet(holdFreeBoardForJobAtom, { mode: "promiseExit" });
+  const canHold = useAccess().canCall("holdFreeBoardForJob");
+  const [busy, setBusy] = useState(false);
+  const onHold = async () => {
+    setBusy(true);
+    const exit = await hold({
+      payload: { woNo: p.worksOrderNo, component: p.component },
+      reactivityKeys: [...boardDecisionKeys, stockKey],
+    });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`${qty(exit.value.sheets)} sheets held for ${name}`);
+    } else {
+      const e = Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as
+        | { readonly message?: string }
+        | undefined;
+      toast.error("Couldn't hold the sheets", { description: e?.message ?? "Try again." });
+    }
+  };
+  return (
+    <div
+      className="bg-success-soft text-success-ink flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm"
+      data-testid={`own-size-free-${tag}`}
+    >
+      <span className="min-w-0 flex-1">
+        {qty(p.freeSheets)} free sheets of this size are in stock.{" "}
+        {p.sheets > 0
+          ? `Order the other ${qty(p.sheets)}: raising the PO holds these for the job.`
+          : "They cover the job: hold them for it, and there is nothing to order."}
+      </span>
+      {canHold && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          aria-label={`Hold free sheets for ${name}`}
+          onClick={onHold}
+        >
+          {busy && <Loader2Icon className="animate-spin" />}
+          Hold for the job
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
  * "Use stock board" on a Board to order line: the stock board picker for the job, and the
  * sheets it takes. Saving decides stock sheets for the job (a board decision, as on Board
  * decisions), so it leaves Board to order and its job sheet prints the stock sheet.
@@ -980,6 +1049,7 @@ function UseStockBoardDialog({
   // The blanks still short, as the item's sheet lays them out.
   const job = useMemo<StockBoardJob>(
     () => ({
+      woNo: p.worksOrderNo,
       blankW: p.blankW,
       blankL: p.blankL,
       rotate: p.rotate,

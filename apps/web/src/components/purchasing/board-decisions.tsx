@@ -3,6 +3,7 @@ import {
   type BoardDecision,
   type BoardDecisionOptions,
   type BoardDecisionStatus,
+  type BoardOtherComponent,
   type BoardProposal,
   bandPrice,
   blanksOnSheet,
@@ -11,6 +12,7 @@ import {
   boardOrderHints,
   canSendForBoardDecision,
   IsoDate,
+  otherComponentName,
 } from "@rl-one/domain";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -127,19 +129,20 @@ export function BoardDecisionStatusBadge({ status }: { readonly status: BoardDec
  * (ECT 32 C-48x96)", "Order 350 sheets of 37.625 × 46 in, 2 up, from …".
  */
 export const decisionText = (d: BoardDecision): string => {
+  const others = d.withOtherComponents ? "; its other components' board is ordered too" : "";
   const size =
     d.sheetDeckle16ths && d.sheetChop16ths
       ? `${sheetSizeText(d.sheetDeckle16ths, d.sheetChop16ths)}${d.numberUp ? `, ${d.numberUp} up` : ""}`
       : null;
   if (d.choice === "stock") {
     return size
-      ? `Stock sheets: ${qty(d.sheets)} of ${size} (${d.stockPartNo})`
-      : `Stock sheets: ${qty(d.sheets)} of ${d.stockPartNo}`;
+      ? `Stock sheets: ${qty(d.sheets)} of ${size} (${d.stockPartNo})${others}`
+      : `Stock sheets: ${qty(d.sheets)} of ${d.stockPartNo}${others}`;
   }
   if (d.choice === "order") {
     return `Order ${qty(d.sheets)} sheets${size ? ` of ${size},` : ""} from ${d.supplierName ?? d.supplierCode}${
       d.withMillScores ? "" : ", without mill scores"
-    }${d.dueOn ? `, due ${date(d.dueOn)}` : ""}${d.pricePerMsf !== null ? ` at ${formatMoney(d.pricePerMsf)}/MSF` : ""}`;
+    }${d.dueOn ? `, due ${date(d.dueOn)}` : ""}${d.pricePerMsf !== null ? ` at ${formatMoney(d.pricePerMsf)}/MSF` : ""}${others}`;
   }
   return "";
 };
@@ -315,10 +318,14 @@ export function BoardDecisionCard({
       return;
     }
     const po = exit.value.purchaseOrder;
+    const others = exit.value.otherOrders.map((o) => o.poNo).join(", ");
+    const rest = others
+      ? { description: `Board PO ${others} raised for the job's other components` }
+      : undefined;
     if (po) {
-      toast.success(`Board PO ${po.poNo} raised for job ${d.woNo}`);
+      toast.success(`Board PO ${po.poNo} raised for job ${d.woNo}`, rest);
     } else {
-      toast.success(`Job ${d.woNo} is on stock sheets: print its job sheet`);
+      toast.success(`Job ${d.woNo} is on stock sheets: print its job sheet`, rest);
       void navigate({ to: "/production/$woNo/print", params: { woNo: String(d.woNo) } });
     }
   };
@@ -735,6 +742,71 @@ export function DecideDialog({
   );
 }
 
+const sentenceCase = (text: string) => text[0]!.toUpperCase() + text.slice(1);
+
+/**
+ * The job's other components still short of board (a second component, an inner sleeve). The
+ * choice above is for the first, so each is named here with what it takes, and one tick orders
+ * them when the decision is processed.
+ */
+function OtherComponents({
+  others,
+  orderable,
+  checked,
+  onChange,
+}: {
+  readonly others: ReadonlyArray<BoardOtherComponent>;
+  /** False when none can be ordered here: they are only named. */
+  readonly orderable: boolean;
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <section
+      className="grid gap-2 rounded-lg border px-4 py-3 text-sm"
+      aria-label="The job's other components"
+    >
+      <p className="font-medium">
+        This job also needs board for{" "}
+        {others.map((o) => otherComponentName(o.component)).join(" and ")}
+      </p>
+      <ul className="grid gap-1 tabular">
+        {others.map((o) => (
+          <li key={o.component}>
+            {sentenceCase(otherComponentName(o.component))}: {qty(o.neededSheets)} sheets
+            {o.sheetDeckle16ths > 0 && ` of ${sheetSizeText(o.sheetDeckle16ths, o.sheetChop16ths)}`}
+            , <Code>{o.grade}</Code>
+            {o.problem !== null ? (
+              <span className="text-critical-ink"> · {o.problem}</span>
+            ) : (
+              <span className="text-muted-foreground">
+                {o.freeSheets > 0 && ` · ${qty(o.freeSheets)} free in stock`}
+                {o.sheets > 0 && ` · ${qty(o.sheets)} to order from ${o.supplierName}`}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {orderable && (
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id={`${id}-others`}
+            checked={checked}
+            onCheckedChange={(v) => onChange(v === true)}
+          />
+          <label htmlFor={`${id}-others`}>Order this too when the office processes it</label>
+        </div>
+      )}
+      {!(orderable && checked) && (
+        <p className="text-warning-ink">
+          Not part of this decision: it is still to order on Board to order.
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** A stock sheet with how many blanks it takes and the sheets the job needs of it. */
 const stockFit = (
   p: BoardProposal,
@@ -752,7 +824,7 @@ function DecideForm({
   readonly options: BoardDecisionOptions;
   readonly onClose: () => void;
 }) {
-  const { decision: d, proposal: p, blanks, problem } = options;
+  const { decision: d, proposal: p, others, blanks, problem } = options;
   const id = useId();
   const seeCosts = useAccess().can("costs.view");
   const decide = useAtomSet(decideBoardSourcingAtom, { mode: "promiseExit" });
@@ -788,6 +860,7 @@ function DecideForm({
     () =>
       p
         ? {
+            woNo: p.worksOrderNo,
             blankW: p.blankW,
             blankL: p.blankL,
             rotate: p.rotate,
@@ -799,11 +872,20 @@ function DecideForm({
   );
   const [supplierCode, setSupplierCode] = useState(d.supplierCode ?? p?.supplierCode ?? "");
   const [orderSheets, setOrderSheets] = useState<number | undefined>(
-    d.choice === "order" ? (d.sheets ?? undefined) : p ? p.sheets || p.neededSheets : undefined,
+    d.choice === "order"
+      ? (d.sheets ?? undefined)
+      : p
+        ? p.sheets || (p.freeSheets > 0 ? undefined : p.neededSheets)
+        : undefined,
   );
   const [price, setPrice] = useState<number | undefined>(d.pricePerMsf ?? undefined);
   const [dueOn, setDueOn] = useState<string>(d.dueOn ?? p?.requiredBy ?? "");
   const [withMillScores, setWithMillScores] = useState(d.withMillScores);
+  // Every component's board is settled here unless the decider leaves the rest to Board to order.
+  const orderable = others.some((o) => o.problem === null);
+  const [withOthers, setWithOthers] = useState(
+    d.choice === null ? orderable : d.withOtherComponents,
+  );
   const [note, setNote] = useState(d.decisionNote);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -818,6 +900,7 @@ function DecideForm({
     price,
     dueOn,
     withMillScores,
+    withOthers,
     note,
   ]);
   const [opened] = useState(filled);
@@ -879,6 +962,7 @@ function DecideForm({
         ...(choice === "order" && price !== undefined ? { pricePerMsf: price } : {}),
         ...(choice === "order" && dueOn ? { dueOn: toIsoDate(dueOn) } : {}),
         ...(choice === "order" && p.millScores16ths.length > 0 ? { withMillScores } : {}),
+        ...(orderable ? { withOtherComponents: withOthers } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
       },
       reactivityKeys: boardDecisionKeys,
@@ -923,7 +1007,16 @@ function DecideForm({
             Already covered:
             {p.orderedSheets > 0 && ` ${qty(p.orderedSheets)} on order`}
             {p.heldSheets > 0 && ` ${qty(p.heldSheets)} held`}
-            {p.issuedSheets > 0 && ` ${qty(p.issuedSheets)} issued`}. Short {qty(p.sheets)}.
+            {p.issuedSheets > 0 && ` ${qty(p.issuedSheets)} issued`}. Short{" "}
+            {qty(p.sheets + p.freeSheets)}.
+          </div>
+        )}
+        {p.freeSheets > 0 && (
+          <div className="text-success-ink font-medium" data-testid="own-size-free">
+            {qty(p.freeSheets)} free sheets of the item's own size are in stock:{" "}
+            {p.sheets > 0
+              ? `order ${qty(p.sheets)} and they are held for the job.`
+              : "nothing to order. Hold them for the job on Board to order."}
           </div>
         )}
         {questionsAndAnswers(d).length > 0 ? (
@@ -1116,6 +1209,15 @@ function DecideForm({
             </ul>
           )}
         </div>
+      )}
+
+      {others.length > 0 && (
+        <OtherComponents
+          others={others}
+          orderable={orderable}
+          checked={withOthers}
+          onChange={setWithOthers}
+        />
       )}
 
       <Field className="gap-1.5">

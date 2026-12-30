@@ -10,10 +10,10 @@ import type { SessionUser } from "@/server/session";
  * session carries no key and none of this loads. The SDK is fetched on the first staff page,
  * so the sign-in page and the entry chunk never carry it.
  *
- * Nothing staff type or read leaves the browser: replays mask every piece of text and every
- * input and leave out pictures, clicks are recorded without their text or attributes, and
- * addresses lose their query string (which can hold a search). People are known by their user
- * id and roles, never by name or email.
+ * Nothing staff type or read leaves the browser: replays mask every piece of text, every input
+ * and the attributes that hold words, and leave out pictures; clicks are recorded without their
+ * text or attributes; and addresses lose their query string (which can hold a search). People
+ * are known by their user id and roles, never by name or email.
  */
 
 /** Properties that hold an address, which {@link withoutQueryStrings} trims. */
@@ -53,6 +53,25 @@ export const withoutQueryStrings = (event: CaptureResult | null): CaptureResult 
   return event;
 };
 
+/** Attributes that hold words or a record's name rather than how the page looks. */
+const WORD_ATTRIBUTE =
+  /^(title|alt|placeholder|label|value|content|download|srcdoc|aria-(label|description|roledescription|valuetext|placeholder)|data-(value|testid))$/;
+const ADDRESS_ATTRIBUTE = /^(href|xlink:href|src|srcset|action|formaction)$/;
+
+/**
+ * What a replay keeps of an element's attribute. Text masking leaves attributes alone, and
+ * labels, tooltips and links name customers and hold searches: words are starred out, and an
+ * address keeps only its path (none of a mail or phone link).
+ */
+export const replayAttribute = (name: string, value: string): string => {
+  const attribute = name.toLowerCase();
+  if (WORD_ATTRIBUTE.test(attribute)) return "*".repeat(value.length);
+  // "#icon" points inside the page.
+  if (!ADDRESS_ATTRIBUTE.test(attribute) || value.startsWith("#")) return value;
+  if (/^(?!https?:)[a-z][a-z0-9+.-]*:/i.test(value)) return "";
+  return value.replace(/[?#].*$/s, "");
+};
+
 /**
  * The screen a route is, as its path pattern without the staff layout: `/orders/$orderNo`
  * for every order, so a screen's use adds up across its records.
@@ -76,11 +95,24 @@ const config = (): Partial<PostHogConfig> => ({
     maskAllInputs: true,
     maskTextSelector: "*",
     blockSelector: "img, canvas, video, iframe, object, embed",
+    maskAttributeFn: replayAttribute,
+    // The page addresses a replay keeps go through this too.
+    maskCapturedNetworkRequestFn: (request) => ({
+      ...request,
+      name: trimUrl(request.name) as string,
+    }),
+    recordHeaders: false,
+    recordBody: false,
   },
   enable_recording_console_log: false,
   before_send: withoutQueryStrings,
-  // RL One uses none of these.
-  advanced_disable_flags: true,
+  // RL One uses none of these. Never `advanced_disable_flags`: it also stops the project's
+  // settings loading, and without them no session is ever replayed.
+  advanced_disable_feature_flags: true,
+  // Off here whatever the project's settings say: they would send whole addresses.
+  capture_heatmaps: false,
+  capture_performance: false,
+  capture_dead_clicks: false,
   disable_surveys: true,
   disable_product_tours: true,
   disable_conversations: true,

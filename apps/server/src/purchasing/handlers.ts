@@ -153,6 +153,7 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       raiseRollPurchaseOrder: (input) => rolls.raise(input),
       listJobBoardProposals: (input) => board.proposals(input),
       listJobsWithoutBoard: (input) => board.withoutBoard(input),
+      holdFreeBoardForJob: (input) => board.holdFree(input),
       raiseJobBoardPurchaseOrders: (input) => board.raise(input).pipe(visibleOrders),
       listKitPartProposals: () => kitParts.proposals(),
       raiseKitPartPurchaseOrders: (input) => kitParts.raise(input).pipe(visibleOrders),

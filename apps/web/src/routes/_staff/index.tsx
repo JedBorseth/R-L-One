@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { Page, PageHeader } from "@/components/app/page";
 import { CustomizeDashboardButton } from "@/components/dashboard/customize-dashboard";
+import { useLastDashboard } from "@/components/dashboard/last-dashboard";
 import { DashboardGrid, panelsToShow, savedLayout } from "@/components/dashboard/layout";
 import {
   DASHBOARD_IDS,
@@ -41,7 +42,7 @@ import { literal, searchParams } from "@/lib/search-params";
 import { myPreferencesAtom } from "@/rpc/access";
 
 const dashboardSearch = searchParams({
-  /** Which of the user's dashboards to show; omitted, their first (`dashboardsFor`). */
+  /** Which of the user's dashboards to show; omitted, the tab they last picked, else their first. */
   dashboard: literal(DASHBOARD_IDS),
 });
 
@@ -65,7 +66,8 @@ function DashboardPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const available = dashboardsFor(user);
-  const current = pickDashboard(available, search.dashboard);
+  const [last, remember] = useLastDashboard(user.id);
+  const current = pickDashboard(available, search.dashboard ?? last);
   const firstName = (user.name || user.email.split("@")[0] || "").split(/[\s.]/)[0] ?? "";
   const { compact } = useCompactView();
   const date = <ClientOnly fallback={<span>&nbsp;</span>}>{longToday()}</ClientOnly>;
@@ -87,15 +89,17 @@ function DashboardPage() {
         <div className="-mt-2 compact:mt-0 max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
           <Tabs
             value={current}
-            onValueChange={(value) =>
-              navigate({
+            onValueChange={(value) => {
+              const dashboard = value as DashboardId;
+              remember(dashboard);
+              void navigate({
                 search: (prev) => ({
                   ...prev,
-                  dashboard: value === available[0] ? undefined : (value as DashboardId),
+                  dashboard: dashboard === available[0] ? undefined : dashboard,
                 }),
                 replace: true,
-              })
-            }
+              });
+            }}
           >
             <TabsList aria-label="Dashboards">
               {available.map((id) => (

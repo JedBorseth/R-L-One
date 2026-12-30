@@ -105,7 +105,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   await rpc(request, "clearDailyTasks", { day: after });
 
   await page.goto("/planning");
-  await page.getByRole("link", { name: "Daily tasks" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Daily tasks" }).click();
   await expect(page).toHaveURL(/\/planning\/morning/);
   await expect(page.getByRole("heading", { name: /^Daily tasks/, level: 1 })).toBeVisible();
 

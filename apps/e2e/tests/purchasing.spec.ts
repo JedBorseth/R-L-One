@@ -85,8 +85,13 @@ test("receives goods against a purchase order", async ({ page, request }) => {
   const dialog = page.getByRole("dialog", { name: "Receive goods" });
   await expect(dialog).toBeVisible();
 
-  // All of line 1, none of line 2.
+  // Nothing is taken as arrived until somebody says so.
   await dialog.getByLabel("Supplier advice note").fill("ZZ-ADV-E2E");
+  await expect(dialog.getByLabel("Quantity received for line 1")).toHaveValue("");
+  await expect(dialog.getByText("Nothing to receive yet")).toBeVisible();
+
+  // All of line 1, none of line 2.
+  await dialog.getByRole("button", { name: "Receive all" }).click();
   await expect(dialog.getByLabel("Quantity received for line 1")).toHaveValue("10");
   await dialog.getByLabel("Quantity received for line 2").fill("");
   await expect(dialog.getByText("1 of 2 lines on this receipt")).toBeVisible();
