@@ -150,7 +150,7 @@ function ProductionValuationPage() {
               <ReportActions filename="" columns={columns} rows={undefined} print={undefined} />
             }
           >
-            <Actions atom={atom} search={search} facts={facts} />
+            <Actions atom={atom} search={search} facts={facts} by={by} />
           </ClientOnly>
         }
       />
@@ -190,10 +190,13 @@ function Actions({
   atom,
   search,
   facts,
+  by,
 }: {
   readonly atom: ReturnType<typeof productionValuationQuery>;
   readonly search: ProductionReportSearch;
   readonly facts: ReadonlyArray<readonly [string, string]>;
+  /** How the screen groups the rows, as the print does. */
+  readonly by: Analysis;
 }) {
   const result = useAtomValue(atom);
   const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
@@ -214,7 +217,7 @@ function Actions({
               columns,
               rows,
               rowKey: lineKey,
-              groupBy: groupBy[search.by ?? "machine"],
+              groupBy: groupBy[by],
               empty: "Nothing was made on these dates.",
             }),
           ],

@@ -164,7 +164,7 @@ export function StocktakePdf({
   onLayout,
 }: {
   readonly print: StocktakePrint;
-  readonly onLayout?: OnLayout;
+  readonly onLayout?: OnLayout | undefined;
 }) {
   const { stocktake, description, status, lines, showing, showCosts } = print;
   const posted = stocktake.status === "posted";

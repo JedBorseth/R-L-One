@@ -60,7 +60,7 @@ export function BalanceListPdf({
   onLayout,
 }: {
   readonly print: BalanceListPrint;
-  readonly onLayout?: OnLayout;
+  readonly onLayout?: OnLayout | undefined;
 }) {
   const places = [...new Set(print.lines.map((l) => deliverToLabel(l.line)))];
   return (

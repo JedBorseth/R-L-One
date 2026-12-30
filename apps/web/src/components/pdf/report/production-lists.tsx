@@ -110,7 +110,7 @@ export function MachineJobsPdf({
   onLayout,
 }: {
   readonly print: MachineJobsPrint;
-  readonly onLayout?: OnLayout;
+  readonly onLayout?: OnLayout | undefined;
 }) {
   const { machine, description, through, today, rows } = print;
   const overdue = rows.filter((j) => isOverdue(j, today)).length;
@@ -192,7 +192,7 @@ export function WorkToPdf({
   onLayout,
 }: {
   readonly print: WorkToPrint;
-  readonly onLayout?: OnLayout;
+  readonly onLayout?: OnLayout | undefined;
 }) {
   const sheets: ReadonlyArray<ListSheet<RunRow>> = print.lists.map((list) => {
     const hours = list.operations.reduce((sum, op) => sum + op.estimatedHours, 0);

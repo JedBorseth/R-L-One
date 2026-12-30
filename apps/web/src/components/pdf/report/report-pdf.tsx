@@ -255,7 +255,7 @@ export function ReportPdf({
 }: {
   readonly report: ReportPrint;
   readonly printedOn: string;
-  readonly onLayout?: OnLayout;
+  readonly onLayout?: OnLayout | undefined;
 }) {
   const facts = [
     ...report.parameters.map(([name, value]) => [name, value || "—"] as const),

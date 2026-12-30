@@ -153,7 +153,7 @@ function ProductionReportPage() {
               <ReportActions filename="" columns={columns} rows={undefined} print={undefined} />
             }
           >
-            <Actions atom={atom} search={search} facts={facts} />
+            <Actions atom={atom} search={search} facts={facts} by={grouping} />
           </ClientOnly>
         }
       />
@@ -188,10 +188,13 @@ function Actions({
   atom,
   search,
   facts,
+  by,
 }: {
   readonly atom: ReturnType<typeof productionReportQuery>;
   readonly search: ProductionReportSearch;
   readonly facts: ReadonlyArray<readonly [string, string]>;
+  /** How the screen groups the rows, as the print does. */
+  readonly by: Grouping;
 }) {
   const result = useAtomValue(atom);
   const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
@@ -211,7 +214,7 @@ function Actions({
               columns,
               rows,
               rowKey: lineKey,
-              groupBy: groupBy[search.group ?? "day"],
+              groupBy: groupBy[by],
               empty: "Nothing was booked on these dates.",
             }),
           ],

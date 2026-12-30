@@ -127,7 +127,7 @@ function DowntimePage() {
               <ReportActions filename="" columns={columns} rows={undefined} print={undefined} />
             }
           >
-            <Actions atom={atom} search={search} facts={facts} columns={columns} />
+            <Actions atom={atom} search={search} facts={facts} by={by} columns={columns} />
           </ClientOnly>
         }
       />
@@ -199,11 +199,14 @@ function Actions({
   search,
   columns,
   facts,
+  by,
 }: {
   readonly atom: ReturnType<typeof productionDowntimeQuery>;
   readonly search: ProductionReportSearch;
   readonly columns: ReadonlyArray<ReportColumn<Line>>;
   readonly facts: ReadonlyArray<readonly [string, string]>;
+  /** How the screen groups the rows, as the print does. */
+  readonly by: Grouping;
 }) {
   const result = useAtomValue(atom);
   const lines = AsyncResult.isSuccess(result) ? result.value : undefined;
@@ -223,7 +226,7 @@ function Actions({
               columns,
               rows: lines,
               rowKey: lineKey,
-              groupBy: groupBy(search.group ?? "reason"),
+              groupBy: groupBy(by),
               empty: "No down hours were booked on these dates.",
             }),
           ],

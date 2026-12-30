@@ -143,7 +143,7 @@ function WastePage() {
               <ReportActions filename="" columns={columns} rows={undefined} print={undefined} />
             }
           >
-            <Actions atom={atom} search={search} facts={facts} />
+            <Actions atom={atom} search={search} facts={facts} by={by} />
           </ClientOnly>
         }
       />
@@ -188,10 +188,13 @@ function Actions({
   atom,
   search,
   facts,
+  by,
 }: {
   readonly atom: ReturnType<typeof productionWasteQuery>;
   readonly search: ProductionReportSearch;
   readonly facts: ReadonlyArray<readonly [string, string]>;
+  /** How the screen groups the rows, as the print does. */
+  readonly by: Grouping;
 }) {
   const result = useAtomValue(atom);
   const report = AsyncResult.isSuccess(result) ? result.value : undefined;
@@ -222,7 +225,7 @@ function Actions({
               columns,
               rows: report.lines,
               rowKey: lineKey,
-              groupBy: groupBy(search.group ?? "machine", report),
+              groupBy: groupBy(by, report),
               empty: "No scrap was booked on these dates.",
             }),
           ],

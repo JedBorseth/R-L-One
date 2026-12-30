@@ -38,7 +38,7 @@ export function ListSheetPdf<T>({
   readonly title: string;
   readonly orientation: Orientation;
   readonly sheets: ReadonlyArray<ListSheet<T>>;
-  readonly onLayout?: OnLayout;
+  readonly onLayout?: OnLayout | undefined;
 }) {
   const width = contentPx(orientation);
   return (
