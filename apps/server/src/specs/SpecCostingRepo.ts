@@ -178,6 +178,13 @@ export class SpecCostingRepo extends Context.Service<
           colourNames: spec.colours,
           dieRef: spec.dieRef,
           numberUp: spec.numberOutDeckle * spec.numberOutChop,
+          numberOut: [spec.numberOutDeckle, spec.numberOutChop],
+          dieSize: {
+            widthIn: inches(spec.dieWidth16ths),
+            lengthIn: inches(spec.dieLength16ths),
+            trimWidthIn: inches(spec.trimDeckle16ths),
+            trimLengthIn: inches(spec.trimChop16ths),
+          },
           sheetWidthIn: inches(spec.sheetDeckle16ths),
           sheetLengthIn: inches(spec.sheetChop16ths),
           routeMachineCodes: spec.route.map((op) => op.machineCode),

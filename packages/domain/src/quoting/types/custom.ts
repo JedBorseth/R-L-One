@@ -49,6 +49,16 @@ import type {
   SpecRouteDraft,
   ToolingStatus,
 } from "../types.ts";
+import {
+  type DieSheet,
+  type DieSheetLayout,
+  dieOnSheet,
+  dieSheetLayout,
+  dieSheetNote,
+  dieSheetSummary,
+  readDieSheet,
+  specDieSize,
+} from "./boxes/die-sheet.ts";
 import { coloursLabel, coloursText } from "./boxes/print.ts";
 
 /**
@@ -105,6 +115,12 @@ export interface CustomBoardLine {
   readonly msfOverride: number | null;
   /** The sheet was chosen from stock; absent once its size is typed. */
   readonly stock?: true;
+  /**
+   * The die the quote's blank is cut with: its number out, finished size and trim, which set the
+   * line's outs and, unless it is a stock sheet, its sheet size. The first line of a die-cut quote
+   * only; left out when the sheet and outs are typed.
+   */
+  readonly dieSheet?: DieSheet;
 }
 
 /** One step of the job (rl-erp `quote.ops[]`). */
@@ -483,8 +499,36 @@ const normalizeBoardSpec = (v: unknown): BoardSpec | null => {
   } as BoardSpec;
 };
 
+/** A quote on an existing die is die cut, whatever its style is called. */
+export const customDieCut = (I: Pick<CustomInputs, "style" | "dieRef">): boolean =>
+  I.style === "Die-cut" || !!I.dieRef;
+
+/** The die the first line is cut with, on its sheet; null when it has none. */
+export const customDieLayout = (
+  I: Pick<CustomInputs, "style" | "dieRef" | "blank" | "board">,
+): DieSheetLayout | null => {
+  const line = I.board[0];
+  if (!line?.dieSheet || !I.blank || !customDieCut(I)) return null;
+  const lay = dieSheetLayout(line.dieSheet, I.blank);
+  return line.stock ? dieOnSheet(lay, line.sheetW, line.sheetL) : lay;
+};
+
+/** The first line's sheet and outs, as its die sets them. */
+export const withCustomDie = <I extends Pick<CustomInputs, "style" | "dieRef" | "blank" | "board">>(
+  I: I,
+): I => {
+  const lay = customDieLayout(I);
+  const [line, ...rest] = I.board;
+  if (!lay || !line) return I;
+  return {
+    ...I,
+    board: [{ ...line, sheetW: lay.sheetW, sheetL: lay.sheetL, outs: lay.out }, ...rest],
+  };
+};
+
 const normalizeLine = (v: unknown): CustomBoardLine => {
   const o = isRecord(v) ? v : {};
+  const dieSheet = readDieSheet(o.dieSheet);
   return {
     desc: str(o.desc),
     sheetW: Math.max(0, num(o.sheetW)),
@@ -496,6 +540,7 @@ const normalizeLine = (v: unknown): CustomBoardLine => {
     board: normalizeBoardSpec(o.board),
     msfOverride: optNum(o.msfOverride),
     ...(o.stock === true ? { stock: true as const } : {}),
+    ...(dieSheet ? { dieSheet } : {}),
   };
 };
 
@@ -1101,6 +1146,12 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
       value: `${dimsText(...[d.L, d.W, d.D].filter((x) => x > 0))} in`,
     });
   }
+  const die = customDieLayout(I);
+  if (die) {
+    summary.push(...dieSheetSummary(die));
+    if (die.sheetW > 0 && (die.finishedW > die.sheetW || die.finishedL > die.sheetL))
+      warnings.push("The die's finished size is bigger than the sheet it is cut from.");
+  }
   if (I.blank)
     summary.push({
       label: "Blank",
@@ -1240,8 +1291,15 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
   }
   if (I.tooling.length)
     notes.push(`Tooling: ${I.tooling.map((t) => t.desc || "tooling").join("; ")}`);
-  // A quote on an existing die is die cut, whatever its style is called.
-  const dieCut = I.style === "Die-cut" || !!I.dieRef;
+  const dieCut = customDieCut(I);
+  const die = customDieLayout(I);
+  if (die) notes.push(dieSheetNote(die));
+  const dieParts = die
+    ? {
+        layout: { across: die.across, along: die.along, turned: die.turned },
+        ...specDieSize(die),
+      }
+    : {};
   const share =
     !I.blank && first && first.sheetW > 0 && first.sheetL > 0 ? sheetShare(first) : null;
   const d = describe(I, ctx);
@@ -1268,7 +1326,7 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
       blankWidthIn: (own ?? share).w,
       blankLengthIn: (own ?? share).l,
       numberUp: outs,
-      ...(own ? {} : { layout: share.layout }),
+      ...(own ? dieParts : { layout: share.layout }),
       orderedSheet: { widthIn: ln.sheetW, lengthIn: ln.sheetL, custom: true },
       ...lineStockSheet(ln),
       dieCut,
@@ -1300,7 +1358,7 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
     blankWidthIn: I.blank?.w ?? share?.w ?? 0,
     blankLengthIn: I.blank?.l ?? share?.l ?? 0,
     numberUp: first && first.outs > 0 ? first.outs : 1,
-    ...(share ? { layout: share.layout } : {}),
+    ...(share ? { layout: share.layout } : dieParts),
     dieCut,
     ...(I.dieRef ? { dieRef: I.dieRef } : {}),
     ...(I.handHoles ? { handHoles: "full_cut" as const } : {}),
@@ -1357,7 +1415,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomInputs => {
   const columns = normalizeColumns(raw.columns, d.columns);
   const print = readJobPrint(raw.print);
   const dieRef = str(raw.dieRef).trim();
-  return {
+  return withCustomDie({
     columns: { mode: "qty", values: columns.values },
     style: str(raw.style, d.style) || d.style,
     dims: {
@@ -1381,7 +1439,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomInputs => {
     marginPct: "marginPct" in raw ? optNum(raw.marginPct) : d.marginPct,
     overheadPct: optNum(raw.overheadPct),
     ...gpByColIfAny(raw),
-  };
+  });
 };
 
 export const customEngine: QuoteEngine<CustomInputs> = {

@@ -102,8 +102,8 @@ export function DieProcessesFields({
                 />
               )}
               <NumberInput
-                aria-label={`${what} number up`}
-                label="Number up"
+                aria-label={`${what} number out`}
+                label="Number out"
                 allowBlank
                 min={0}
                 placeholder="as above"
@@ -115,12 +115,12 @@ export function DieProcessesFields({
               {ownSheet && (
                 <>
                   <InchInput
-                    label="Its sheet width"
+                    label="Its sheet size, width"
                     value={p.sheetW ?? 0}
                     onChange={(sheetW) => change(i, { ...p, sheetW })}
                   />
                   <InchInput
-                    label="Its sheet length"
+                    label="Its sheet size, length"
                     value={p.sheetL ?? 0}
                     onChange={(sheetL) => change(i, { ...p, sheetL })}
                   />

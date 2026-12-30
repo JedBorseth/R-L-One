@@ -1,5 +1,14 @@
 import { hexThickness } from "../../board.ts";
 import { num, round16 } from "../../common.ts";
+import {
+  type DieSheet,
+  type DieSheetLayout,
+  dieOnSheet,
+  dieSheetLayout,
+  newDieSheet,
+  withNumberOut,
+  withSheetSize,
+} from "./die-sheet.ts";
 import type { BoxesInputs, BoxStyleId, DieCutter, FlapStyle } from "./inputs.ts";
 import type { BoxesRates, FluteAllowance } from "./rates.ts";
 import { withBlankOverride } from "./score-override.ts";
@@ -657,20 +666,60 @@ export interface SheetLayout {
   readonly stock: { readonly sheetW: number; readonly sheetL: number };
   readonly piece: { readonly w: number; readonly l: number };
   readonly trimPct: number;
+  /** Die cut with a finished size and trim (`BoxesInputs.dieSheet`): which size is which. */
+  readonly die?: DieSheetLayout;
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/** The die of a die-cut quote that has one, on the sheet it asks for; null on every other. */
+export const dieLayoutOf = (inp: BoxesInputs, R: BoxesRates): DieSheetLayout | null =>
+  inp.style === "diecut" && inp.dieSheet && inp.padSheet.mode !== "manual"
+    ? dieSheetLayout(inp.dieSheet, blankOf(inp, R), num(R.dcGutter))
+    : null;
+
+/** The die's own layout on a custom sheet (finished size + trim) or on the stock sheet picked. */
+const dieLayout = (
+  inp: BoxesInputs,
+  mode: "stock" | "custom",
+  asked: DieSheetLayout,
+  R: BoxesRates,
+): SheetLayout => {
+  const { w, l } = blankOf(inp, R);
+  const stock = { sheetW: num(inp.padSheet.stockW), sheetL: num(inp.padSheet.stockL) };
+  const custom = { sheetW: asked.sheetW, sheetL: asked.sheetL };
+  const sheet = mode === "custom" ? custom : stock;
+  const area = sheet.sheetW * sheet.sheetL;
+  const sized = asked.finishedW > 0 && asked.finishedL > 0 && area > 0;
+  return {
+    up: sized ? asked.out : 0,
+    cols: asked.across,
+    rows: asked.along,
+    turned: asked.turned,
+    ...sheet,
+    custom,
+    stock,
+    piece: { w, l },
+    trimPct: sized ? Math.max(0, (1 - (asked.out * w * l) / area) * 100) : 0,
+    die: mode === "custom" ? asked : dieOnSheet(asked, stock.sheetW, stock.sheetL),
+  };
+};
 
 /**
  * Rounds 12, 15, 16: lay the piece (a pad W × L, or the die-cut blank) on the stock sheet the
  * better way round. Die cut keeps `dcGutter` between blanks and `dcMargin` at the edges (both 0
  * by default: common-line cutting). 'custom' is the exact no-trim sheet for the same layout.
+ *
+ * A die-cut quote with a `dieSheet` cuts the number out it says instead, on its finished size
+ * and trim (die-sheet.ts).
  */
 export const padLayout = (
   inp: BoxesInputs,
   mode: "stock" | "custom",
   R: BoxesRates,
 ): SheetLayout => {
+  const die = dieLayoutOf(inp, R);
+  if (die) return dieLayout(inp, mode, die, R);
   let pw = num(inp.W);
   let pl = num(inp.L);
   let g = 0;
@@ -720,5 +769,34 @@ export const padLayout = (
     stock,
     piece: { w: pw, l: pl },
     trimPct: up > 0 && area > 0 ? Math.max(0, (1 - (up * pw * pl) / area) * 100) : 0,
+  };
+};
+
+/**
+ * The die sheet a die-cut quote's form shows: its own, or for a quote saved before there was one
+ * the layout it is priced on, which has no trim unless the rates left some at the edges. A sheet
+ * set by hand keeps its size, the pieces laid out as near square as its number up allows.
+ */
+export const dieSheetShown = (inp: BoxesInputs, R: BoxesRates): DieSheet => {
+  if (inp.dieSheet && inp.padSheet.mode !== "manual") return inp.dieSheet;
+  const fresh = newDieSheet(num(R.dcTrim));
+  if (inp.padSheet.mode === "manual") {
+    const line = inp.orderSheets[0];
+    const piece = blankOf(inp, R);
+    const laid = withNumberOut(fresh, line?.up ?? 1, piece);
+    const size = { sheetW: num(line?.sheetW), sheetL: num(line?.sheetL) };
+    return withSheetSize(laid, piece, size, num(R.dcGutter)) ?? laid;
+  }
+  const lay = padLayout(inp, inp.padSheet.mode, R);
+  if (lay.up < 1) return fresh;
+  const trim = 2 * num(R.dcMargin);
+  return {
+    across: lay.cols,
+    along: lay.rows,
+    ...(lay.turned ? { turned: true as const } : {}),
+    finishedW: null,
+    finishedL: null,
+    trimW: trim,
+    trimL: trim,
   };
 };

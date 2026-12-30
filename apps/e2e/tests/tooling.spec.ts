@@ -42,8 +42,8 @@ test("adds a die, edits its location and condition, and retires it", async ({ pa
   await create.getByLabel("Die type").click();
   await page.getByRole("option", { name: "Flatbed" }).click();
   await create.getByLabel("Description").fill("ZZ e2e RSC die");
-  await create.getByLabel("Die size width (in)").fill("60 1/2");
-  await create.getByLabel("Die size length (in)").fill("40");
+  await create.getByLabel("Finished size width (in)").fill("60 1/2");
+  await create.getByLabel("Finished size length (in)").fill("40");
   await create.getByLabel("Number up").fill("2");
   await create.getByLabel("Location").fill("ZZ Shelf 3 B");
   await create.getByRole("button", { name: "Add die" }).click();

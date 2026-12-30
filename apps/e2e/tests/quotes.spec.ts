@@ -208,6 +208,58 @@ test("a pad quote starts on a custom sheet, and switches to its custom sheet alt
   );
 });
 
+test("a die cut quote says its finished size, trim and sheet size, several out", async ({
+  page,
+}) => {
+  const book = await newPriceBook(page.request);
+  booksToRetire.push(book.code);
+  await page.goto("/quotes/new");
+  await page.getByRole("button", { name: /^Die cut/ }).click();
+  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+  await page.getByRole("combobox", { name: "Supplier" }).selectOption({ label: book.option });
+
+  const size = (name: string) => page.getByRole("textbox", { name, exact: true });
+  await size("Piece width").fill("12");
+  await size("Piece length").fill("20");
+  // The inch of trim is filled in, so the sheet is an inch bigger than the die each way.
+  await expect(size("Finished width")).toHaveValue("12");
+  await expect(size("Trim width")).toHaveValue("1");
+  await expect(size("Sheet width")).toHaveValue("13");
+  await expect(size("Sheet length")).toHaveValue("21");
+  const selling = priceOf(page, "1,000");
+  await expect(selling).toHaveValue(/^\$\d/);
+  const oneOut = await selling.inputValue();
+
+  // Four out: one die of 24 × 40, with the trim once round it.
+  await size("Number out across").fill("2");
+  await size("Number out along").fill("2");
+  await expect(size("Finished width")).toHaveValue("24");
+  await expect(size("Finished length")).toHaveValue("40");
+  await expect(size("Sheet width")).toHaveValue("25");
+  await expect(size("Sheet length")).toHaveValue("41");
+  await expect(selling).not.toHaveValue(oneOut);
+  await expect(
+    page.getByRole("img", { name: "Sheet size 25 × 41, finished size 24 × 40, 4 out (2 × 2)" }),
+  ).toBeVisible();
+
+  // Less trim is a smaller sheet; a sheet size typed sets the trim, never under the die.
+  await size("Trim width").fill("0.5");
+  await expect(size("Sheet width")).toHaveValue("24.5");
+  await size("Sheet length").fill("42");
+  await expect(size("Trim length")).toHaveValue("2");
+  await size("Sheet length").fill("39");
+  await expect(page.getByText("Smaller than the finished size")).toBeVisible();
+  await size("Sheet length").fill("41.5");
+  await expect(size("Trim length")).toHaveValue("1.5");
+
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await page.reload();
+  await expect(size("Number out across")).toHaveValue("2");
+  await expect(size("Sheet width")).toHaveValue("24.5");
+  await expect(size("Sheet length")).toHaveValue("41.5");
+});
+
 test("prices a partition and a custom quote", async ({ page }) => {
   await page.goto("/quotes/new");
   await page.getByRole("button", { name: /^Partitions/ }).click();

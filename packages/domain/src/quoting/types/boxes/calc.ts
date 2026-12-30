@@ -31,6 +31,7 @@ import type {
   OneTimeCharge,
   QuotingContext,
 } from "../../types.ts";
+import { dieFits, dieSheetSummary, trimText } from "./die-sheet.ts";
 import {
   type Blank,
   BOX_STYLES,
@@ -40,6 +41,7 @@ import {
   cutFromStock,
   DIE_CUTTER_LABELS,
   type Dims,
+  dieLayoutOf,
   dimsOf,
   fluteNotListed,
   isDw,
@@ -502,9 +504,29 @@ export const calcBoxes = (
   if (custom && !(osqft > 0)) {
     warnings.push("Enter the sheet size to order: costing uses the blank until you do.");
   }
-  if (custom && osqft > 0 && sqftBox / blanks + 1e-9 < g.sqftBlank) {
+  const die = g.layout?.die;
+  // A typed finished size is a die whose pieces nest, so they need less than side by side.
+  if (custom && osqft > 0 && !die?.typed && sqftBox / blanks + 1e-9 < g.sqftBlank) {
     warnings.push(
       `The ordered sheet ÷ number up (${fixed(sqftBox / blanks, 2)} sq ft) is smaller than the blank (${fixed(g.sqftBlank, 2)} sq ft): check the sheet size and number up.`,
+    );
+  }
+  const asked = dieLayoutOf(inp, R);
+  if (
+    asked &&
+    inp.padSheet.mode === "stock" &&
+    osqft > 0 &&
+    !dieFits(asked, oline.sheetW, oline.sheetL)
+  ) {
+    const bare = dieFits(
+      { ...asked, sheetW: asked.finishedW, sheetL: asked.finishedL },
+      oline.sheetW,
+      oline.sheetL,
+    );
+    warnings.push(
+      bare
+        ? `The stock sheet leaves less trim than the ${trimText(asked)} asked for: ${trimText(die ?? asked)} on a ${sizeText(oline.sheetW, oline.sheetL)} sheet.`
+        : `The die (${sizeText(asked.finishedW, asked.finishedL)} finished size) doesn't fit on the ${sizeText(oline.sheetW, oline.sheetL)} stock sheet: cut fewer out or choose another sheet.`,
     );
   }
   const onStock = cutFromStock(inp);
@@ -840,12 +862,14 @@ export const calcBoxes = (
   const summary: Array<{ label: string; value: string }> = [];
   if (st.padSheet && g.layout && g.layout.up > 0) {
     const lay = g.layout;
-    summary.push({
-      label: dc ? "Pieces per sheet" : "Pads per sheet",
-      value: `${lay.up} up (${lay.cols} × ${lay.rows}) on ${sizeText(oline.sheetW, oline.sheetL)}${
-        inp.padSheet.mode === "stock" ? ` · trim ${lay.trimPct.toFixed(1)}%` : " · no trim"
-      }`,
-    });
+    if (die) summary.push(...dieSheetSummary(die));
+    else
+      summary.push({
+        label: dc ? "Pieces per sheet" : "Pads per sheet",
+        value: `${lay.up} up (${lay.cols} × ${lay.rows}) on ${sizeText(oline.sheetW, oline.sheetL)}${
+          inp.padSheet.mode === "stock" ? ` · trim ${lay.trimPct.toFixed(1)}%` : " · no trim"
+        }`,
+      });
   }
   if (g.dims) {
     summary.push(
@@ -1015,6 +1039,8 @@ const sheetAlternatives = (
   const st = BOX_STYLES[inp.style];
   if (!st.padSheet || inp.padSheet.mode === "manual") return [];
   const other = inp.padSheet.mode === "custom" ? "stock" : "custom";
+  // The number out is the estimator's, so no stock sheet is suggested in its place.
+  if (inp.dieSheet && other === "stock") return [];
   const lay = padLayout(inp, other, R);
   if (!(lay.up > 0)) return [];
   if (other === "custom" && lay.trimPct < 0.01 && padLayout(inp, "stock", R).trimPct < 0.01)
@@ -1036,7 +1062,9 @@ const sheetAlternatives = (
       key: `sheet-${other}`,
       label:
         other === "custom"
-          ? `Custom ${size} sheet, no trim (${lay.up} up)`
+          ? lay.die
+            ? `Custom ${size} sheet, ${trimText(lay.die)} trim (${lay.up} out)`
+            : `Custom ${size} sheet, no trim (${lay.up} up)`
           : `Stock ${size} sheet (${lay.up} up, trim ${lay.trimPct.toFixed(1)}%)`,
       pricePerPc,
       patch: { padSheet },

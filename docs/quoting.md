@@ -1099,8 +1099,8 @@ quote's **Cutting** section picks one of four layouts (`PartitionInputs.cutting`
 - **New quotes.** A new partition starts on chipboard, die cut, pieces together, as rl-erp's
   does (chipboard always die cut, round 18). Switching to corrugated makes it slotted, as
   rl-erp's slotter tick does; switching back makes it die cut. Either can be changed after.
-- **Trim.** Slotted has none. Die cut has **Trim round the die (each side)**, 0.5" by default
-  (Quoting rates, "Die trim, each side"), so a 20 × 25 die runs on a 21 × 26 sheet. On a custom
+- **Trim.** Slotted has none. Die cut has **Trim (both sides together)**, 1" by default
+  (Quoting rates, "Die trim, both sides together"; stored as each side, `dieTrim` 0.5), so a 20 × 25 die runs on a 21 × 26 sheet. On a custom
   sheet the die fits within the largest sheet less the trim; on a stock sheet the die fits inside
   the trim; off a chipboard roll the sheet is a roll width wide and the die's length plus trim
   long. **Number out on the die** fixes each piece's die (die cut separately); blank = worked out,
@@ -1131,6 +1131,38 @@ quote's **Cutting** section picks one of four layouts (`PartitionInputs.cutting`
   hour; the slotter and die cutter get a step per piece when the pieces are cut separately.
 - **Saved quotes** (no `cutting`) keep their prices and layout until someone requotes them with
   **Quote it slotted or die cut**, which picks the cutting from the machines ticked.
+
+### Finished size and sheet size
+
+Every die cut quote names its sizes the same way (owner, 2026-12-30; `quoting/types/boxes/die-sheet.ts`,
+`DieSheet`):
+
+| Size | What it is |
+| --- | --- |
+| One piece | One finished piece, flat. |
+| Number out | Pieces across the sheet's width × along its length, all cut in one stroke. |
+| **Finished size** | The size of the die: every piece it cuts, edge to edge, with the rates' gap between pieces. |
+| Trim | What the sheet has over the die, **both sides together**. Starts at 1" (Quoting rates › Die cut, `dcTrim`). |
+| **Sheet size** | Finished size + trim: what is bought, printed and run. |
+
+- **One table** (`DieSheetFields`) on Die cut, Laminated and Custom laminated die cut after
+  laminating, and Custom quotes in the Die-cut style, with the sheet drawn beside it and the trim
+  shaded. The trim is filled in and can be typed over, more or less. Typing the sheet size sets the
+  trim (`withSheetSize`; a sheet smaller than the die is refused). Typing the finished size is for a
+  die whose pieces nest: changing the number out works it out again.
+- **Price.** The board is the sheet size, ⌈quantity ÷ number out⌉ sheets; the cutter runs a sheet a
+  stroke.
+- **From stock**, the sheet is the stock size and its trim is what the die leaves. **Use** takes the
+  most pieces that leave the trim asked for, turned if that gives more (`mostOutOnSheet`); less trim
+  than was asked for is a warning.
+- **Converting** gives the item the piece as its blank, the number out, the die's finished size, its
+  trim and the sheet (`SpecDraft.dieSize`, "full" die cut). Board to order, the job sheet and costing
+  the item then use that sheet ([sheet-sizes.md](sheet-sizes.md)).
+- **Quotes saved before** this have no `dieSheet` and keep their layout, with no trim, and their
+  price until someone changes the number out, a size or the trim. rl-erp laid out as many as fit
+  with no trim ([departures.md](departures.md)).
+- Partitions keep their own layout ("Partition cutting"); their trim is said the same way, both
+  sides together.
 
 ### Stock sheets
 
@@ -1163,9 +1195,9 @@ has its own board, so its stock sheet is chosen in its own section. Chipboard pa
   slotted boxes, trays, wraps and specialty keep their blank's direction (blank width across
   the sheet width); pads, die cut and partitions may turn, whichever gives more. Trim =
   1 − up × piece area ÷ sheet area, weighted by pieces per unit (partition long and short
-  pieces). Die cut uses plain number up here (no gutters), as rl-erp's card does.
+  pieces). A die keeps its trim and the gap between pieces clear on the sheet.
 - **Use** (`stockSheetOnBox`, `stockSheetOnPartition`). Pads and die cut cut from that sheet
-  (`padSheet` = stock, that size). Other box styles order that sheet at its number up
+  (`padSheet` = stock, that size), a die at the most out that leaves its trim. Other box styles order that sheet at its number up
   (`orderSheets[0]` = not auto, `stock`, that size, that number up). Partitions lay the pieces
   out on it (`sheet` = stock, that size).
 - **Board used** is 100% − trim, shown beside the trim on each sheet.
@@ -1543,9 +1575,9 @@ whole sheet in a pass. On the item, the outer's count is `pieces_per_unit` and t
 ### A process for each break
 
 A die cut quote can name up to three processes for its larger quantities (`dieProcesses`,
-`withDieProcesses`): each has the quantity it starts at, its die cutter, stripping, number up, die and
-(on die cut) sheet. Smaller quantities run on the quote's own cutter. Every break is the whole
-quote priced on its process, so its set-ups and number up are its own. Each die is charged only to
+`withDieProcesses`): each has the quantity it starts at, its die cutter, stripping, number out, die and
+(on die cut) sheet size; the quote's own trim carries over unless a sheet is typed. Smaller quantities run on the quote's own cutter. Every break is the whole
+quote priced on its process, so its set-ups and number out are its own. Each die is charged only to
 an order at that process's quantities, and the item takes the route of the break ordered. Die cut,
 partitions and both laminated types have it.
 
@@ -1577,12 +1609,23 @@ margin.
 Both laminated types can be die cut after the laminator (`dieCut`,
 `quoting/types/lamination-die-cut.ts`): rotary, Jumbo or flatbed, on the Boxes rates' machine at its
 double-wall speed, as laminated board is at least two walls thick. The die cuts one laminated piece
-to a stroke unless a number out is typed (`numberOut`). For Q good pieces, f = pieces made ÷ Q:
+to a stroke, or as many as it has out. For Q good pieces, f = pieces made ÷ Q:
 
     set-up ÷ Q + $/hr ÷ strokes/hr ÷ number out × f + stripping (flatbed) × f, ÷ (1 − margin)
 
-The number out sets only the strokes: each piece's blank and sheet stay as typed, and stripping is
-by the piece.
+Stripping is by the piece.
+
+**Laminated a sheet at a time** (`dieCut.sheet`, `quoting/types/lamination-die-sheet.ts`). When the
+pieces are one flat size (Laminated quoted by the blank size, the inner the outer's size; Custom
+laminated), and none is joined from two sheets, every board is bought, printed and laminated at the
+die's sheet size ("Finished size and sheet size"). The laminated engine prices the sheet at
+⌈Q ÷ number out⌉ sheets and each figure is shared among its pieces. The item keeps the finished piece
+as its blank and the sheet size as the inner's, so one inner sheet serves the number out
+(`innerNumberOut`): 2,500 pieces 4 out are 625 sheets of each board.
+
+A Laminated quote by its inside size has no flat piece to lay out, and a quote saved before has no
+`sheet`: there the number out (`numberOut`) sets only the strokes, and each piece's blank and sheet
+stay as typed.
 
 The die is a one-time charge, to be confirmed if need be, and none for the customer's existing die.
 Converting adds the die-cutting step (and hand stripping) after laminating, and the die's number.

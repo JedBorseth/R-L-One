@@ -74,10 +74,10 @@ The board is bought or taken from stock as **sheets**, sized **width × length**
 - **Number up** (number out): how many blanks come from one sheet, **across** the sheet width ×
   **along** its length. Board needed = quantity ÷ number up, rounded up. RL does not add overs.
 - **Trim**: what is left over at the sheet's width and length edges.
-- **Press sheet**: the sheet the machine runs (it was called the ordered sheet). **Custom sheet
+- **Sheet size** (press sheet): the sheet the machine runs. **Custom sheet
   size** means it is cut to fit rather than a stock size.
 - **Order sheet**: what is bought; one or more press sheets, across and along. For die-cut items
-  there is also the **die size**, the die's overall cut size. See
+  there is also the **finished size**, the size of the die: every piece it cuts out. See
   [Die-cut sheet sizes](die-cut-sheet-sizes.md).
 
 ## Where you see them

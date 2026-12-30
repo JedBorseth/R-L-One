@@ -93,13 +93,13 @@ People who used the old system may use its words. RL One says:
 - **Delivery terms**: method, window, freight terms and call-ahead, copied onto each BOL.
 - **Deliver-to price**: a price list for one of a customer's delivery addresses.
 - **Die / plate**: a cutting die and a printing plate set, each kept in a register.
-- **Die size**: a die's overall cut size, every piece included, with its number up; never the
-  blank times the number up.
 - **Downtime**: time a machine was down while on a job, with a reason.
 - **Draft note** (D1, D2…): a BOL prepared for picking; nothing moves until it's confirmed.
 - **Driver / driver mode**: a driver's setup record, and the phone screen they work from.
 - **Drop-ship / direct**: a back-to-back line the supplier ships straight to the customer.
 - **Files**: documents kept on a record (artwork, POs, photos).
+- **Finished size**: the size of a die, every piece it cuts out, before trim; also called the die
+  size. Never the blank times the number out when the pieces nest.
 - **Finish customer's product**: finished boxes made to one customer's spec; a Stock tab.
 - **Finish stock**: RL's own generic boxes, sold to any customer (the house account's items); a
   Stock tab.
@@ -151,7 +151,7 @@ People who used the old system may use its words. RL One says:
 - **Pick list / drop list**: a trip's loading list and its stops list.
 - **Planning buffer**: working days a suggested plan finishes before the due date.
 - **PO**: purchase order (Board, Sundry, Stocked product, Back-to-back).
-- **Press sheet**: the sheet the machine runs: die size plus trim (once called the ordered sheet).
+- **Press sheet**: the sheet the machine runs, at the **sheet size**: finished size plus trim.
 - **Preview as role**: an admin seeing RL One as a role sees it.
 - **Price break**: a quantity and its price; an order for exactly that quantity takes it.
 - **Price book**: a board supplier's price list, used for quoting.

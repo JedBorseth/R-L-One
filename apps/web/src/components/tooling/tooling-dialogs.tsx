@@ -261,10 +261,10 @@ function ToolingFormBody({
           <div className="grid gap-2">
             <div className="grid gap-4 sm:grid-cols-3">
               <form.AppField name="width">
-                {(f) => <f.TextField label="Die size width (in)" autoComplete="off" />}
+                {(f) => <f.TextField label="Finished size width (in)" autoComplete="off" />}
               </form.AppField>
               <form.AppField name="length">
-                {(f) => <f.TextField label="Die size length (in)" autoComplete="off" />}
+                {(f) => <f.TextField label="Finished size length (in)" autoComplete="off" />}
               </form.AppField>
               <form.AppField name="numberUp">
                 {(f) => <f.NumberField label="Number up" min={0} step={1} />}
@@ -272,7 +272,7 @@ function ToolingFormBody({
             </div>
             <p className="text-muted-foreground text-xs">
               The die's overall cut size, every piece included: not the sheet it runs on. Naming
-              this die on an item fills in the item's die size and number up.
+              this die on an item fills in the item's finished size and number up.
             </p>
           </div>
         ) : (

@@ -13,6 +13,7 @@ export function PieceStockSheetField({
   what,
   board,
   blank,
+  noun = "blank",
   value,
   onChange,
   readOnly,
@@ -22,6 +23,8 @@ export function PieceStockSheetField({
   readonly board: BoardSpec;
   /** The piece, inches; it keeps its direction on the sheet. */
   readonly blank: { readonly w: number; readonly l: number };
+  /** What it is called: the sheet, when a die cuts the pieces out of it. */
+  readonly noun?: "blank" | "sheet";
   readonly value: PieceStockSheet | null;
   readonly onChange: (sheet: PieceStockSheet | null) => void;
   readonly readOnly: boolean;
@@ -38,7 +41,7 @@ export function PieceStockSheetField({
           </b>
           {fit.fits
             ? `, ${fit.up} up · trim ${fit.trimPct.toFixed(1)}% · ${(100 - fit.trimPct).toFixed(1)}% board used`
-            : ": the blank doesn't fit on that sheet."}
+            : `: the ${noun} doesn't fit on that sheet.`}
         </LiveLine>
       )}
       {!readOnly && (
@@ -57,10 +60,10 @@ export function PieceStockSheetField({
               type="button"
               variant="ghost"
               size="sm"
-              aria-label={`Order the blank instead, ${what}`}
+              aria-label={`Order the ${noun} instead, ${what}`}
               onClick={() => onChange(null)}
             >
-              Order the blank instead
+              Order the {noun} instead
             </Button>
           )}
         </div>
@@ -73,6 +76,7 @@ export function PieceStockSheetField({
         pieces={[blank]}
         rotate={false}
         readOnly={readOnly}
+        what={noun === "sheet" ? "Sheet" : "Blank"}
         onUse={(sheet) => onChange({ w: sheet.sheetW, l: sheet.sheetL })}
       />
     </div>

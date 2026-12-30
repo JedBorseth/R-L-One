@@ -6,6 +6,10 @@ the sheet it buys against what board suppliers can make. Staff-facing help:
 
 ## The four sizes
 
+Staff see the die size as **Finished size** and the press sheet as **Sheet size**, the words quotes
+use (owner, 2026-12-30; [quoting.md](quoting.md), "Finished size and sheet size"). The code, the job
+sheet and tooling POs keep the older names.
+
 | Size | Where it is kept | Meaning |
 | --- | --- | --- |
 | Blank | `spec_versions.blank_width_16ths`, `blank_length_16ths` | One flat piece. Weight and packing. |
@@ -58,5 +62,5 @@ already sent keeps the sheet it was sent with. RPCs: `getSheetSizeSetup` (signed
 ## Left out
 
 - A cut-down step added to the job's route when the order sheet holds more than one press sheet.
-- The quote editor still uses its own sheet words; quotes convert into the press sheet as before.
+- The job sheet's drawing still shows a die cut's trim as a perimeter, not the die on its sheet.
 - Stock sheets are not yet checked against the press sheet with these rules.

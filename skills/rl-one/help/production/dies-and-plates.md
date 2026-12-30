@@ -26,7 +26,7 @@ designer, Manager, Admin) to add, edit or retire.
    out, and the first two can be either way round. Fractions are fine (`12 1/2 x 8`).
 4. Read **Location** to find it. **Items** lists the items that name it.
 
-Columns: Number, Description, Type (dies) or Colours (plates), Die size (W × L) or Size,
+Columns: Number, Description, Type (dies) or Colours (plates), Finished size (W × L) or Size,
 Location, Condition, **Condition note**, Last used, **Jobs run** (jobs in RL One that ran with
 it; the old system's are not counted), **Items** (the newest item that uses it;
 **+2 more** opens its Files window, which lists them all), those items' Customer, Style and Board
@@ -52,9 +52,9 @@ Sort by **Last used** or **Jobs run**, check with the customer, then press **Ret
 2. **Die number** / **Plate number**: the number marked on it, e.g. ZZ-0310.
 3. Dies: **Die type** (Flatbed, 66" Rotary, Pioneer, or whatever [Die types](die-types.md)
    lists). Plates: **Colours**, separated by commas (up to 6).
-4. **Description**. A die has **Die size width (in)**, **Die size length (in)** (e.g. 48.5) and
+4. **Description**. A die has **Finished size width (in)**, **Finished size length (in)** (e.g. 48.5) and
    **Number up**: the die's overall cut size, every piece included, not the sheet it runs on.
-   Naming the die on an item fills in the item's die size and number up
+   Naming the die on an item fills in the item's finished size and number up
    ([Die-cut sheet sizes](../estimating/die-cut-sheet-sizes.md)). A plate has **Length (in)** and
    **Width (in)**.
 5. **Location** (e.g. "Shelf 12 B"), **Made by**.

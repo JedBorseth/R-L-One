@@ -50,6 +50,7 @@ import {
   relabelLaminationSheet,
 } from "./lamination.ts";
 import type { LaminationDieCutInputs } from "./lamination-die-cut.ts";
+import type { LaminationSheetType } from "./lamination-die-sheet.ts";
 
 /**
  * Custom laminated (RL One, no rl-erp template): flat sheets, all cut to one blank, laminated
@@ -179,6 +180,15 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomLaminationInputs =>
     ...gpByColIfAny(raw),
     ...setupFiguresPart(raw),
   };
+};
+
+/** The laminated piece a die cuts out of a laminated sheet, when it can be laid out on one. */
+export const customLaminationSheetType: LaminationSheetType<CustomLaminationInputs> = {
+  piece: (I) =>
+    I.layers.every((l) => !l.twoSheets) && num(I.blankW) > 0 && num(I.blankL) > 0
+      ? { w: num(I.blankW), l: num(I.blankL) }
+      : null,
+  onSheet: (I, blankW, blankL) => ({ ...I, blankW, blankL }),
 };
 
 // ---------------------------------------------------------------------------------------
