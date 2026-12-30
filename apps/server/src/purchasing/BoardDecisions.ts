@@ -33,8 +33,9 @@ import type * as Statement from "effect/sql/Statement";
 import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.ts";
 import { staffWhere } from "../notifications/recipients.ts";
 import { promisedToOthers, stockPromises } from "../production/boardPromises.ts";
+import { voidJobSheet } from "../production/jobChanges.ts";
 import { PIECES_PER_BOX } from "../production/pieces.ts";
-import { BOARD_ISSUED } from "../production/rows.ts";
+import { BOARD_ISSUED, DECIDED_STOCK_PART, DECIDED_STOCK_SHEETS } from "../production/rows.ts";
 import {
   BOARD_HELD,
   BOARD_NEEDED_BY,
@@ -86,6 +87,10 @@ const decodeStockPart = Schema.decodeUnknownEffect(
       free: Schema.Number,
     }),
   ),
+);
+
+const decodeSheetsOnJobSheet = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ partId: Schema.Int, partNo: Schema.String, sheets: Schema.Number })),
 );
 
 const decodeSheets = Schema.decodeUnknownEffect(
@@ -218,6 +223,8 @@ export class BoardDecisions extends Context.Service<
                coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
                  AS description,
                w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn",
+               w.job_sheet_printed_at AS "jobSheetPrintedAt",
+               w.job_sheet_void_note AS "jobSheetVoidNote",
                ${sql.literal(CUSTOMER_DUE_ON)}::text AS "customerDueOn",
                ${sql.literal(BOARD_NEEDED_BY)}::text AS "boardRequiredOn",
                ${sql.literal(BOARD_NEEDED_ESTIMATED)} AS "boardRequiredEstimated",
@@ -468,6 +475,41 @@ export class BoardDecisions extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** The stock sheets job `woNo`'s job sheet prints; null when no decision chose any. */
+      const sheetsOnJobSheet = Effect.fn("BoardDecisions.sheetsOnJobSheet")(function* (
+        woNo: number,
+      ) {
+        const [row] = yield* sql`
+          SELECT p.id AS "partId", p.part_no AS "partNo",
+                 ${sql.literal(DECIDED_STOCK_SHEETS)} AS sheets
+          FROM works_orders w JOIN parts p ON p.id = ${sql.literal(DECIDED_STOCK_PART)}
+          WHERE w.wo_no = ${woNo}
+        `.pipe(Effect.flatMap(decodeSheetsOnJobSheet), Effect.orDie);
+        return row ?? null;
+      });
+
+      /**
+       * Runs a change to a decision on job `woNo`, then voids the job sheet already printed when
+       * the change put the job on stock sheets, on others, or off them: that copy prints the
+       * wrong board. A decision to order leaves the item's own board on it, so it stands.
+       */
+      const voidingSheet = (woNo: number) =>
+        Effect.fnUntraced(function* <A, E, R>(change: Effect.Effect<A, E, R>) {
+          const before = yield* sheetsOnJobSheet(woNo);
+          const result = yield* change;
+          const after = yield* sheetsOnJobSheet(woNo);
+          if (before?.partId !== after?.partId || before?.sheets !== after?.sheets) {
+            yield* voidJobSheet(
+              sql,
+              woNo,
+              before === null
+                ? "stock sheets were chosen for its board after it was printed"
+                : `its board changed from ${count(before.sheets)} stock sheets of ${before.partNo}`,
+            );
+          }
+          return result;
+        });
+
       /** The job's blank, whether it may turn, and the blanks it takes. */
       const jobFacts = Effect.fn("BoardDecisions.jobFacts")(function* (woNo: number) {
         const [job] = yield* sql`
@@ -594,7 +636,7 @@ export class BoardDecisions extends Context.Service<
                   with_other_components = ${input.withOtherComponents ?? false},
                   decision_note = ${note}, decided_by = ${by}, decided_at = now()
               WHERE id = ${row.id}
-            `.pipe(Effect.orDie);
+            `.pipe(Effect.orDie, voidingSheet(row.woNo));
           } else {
             if (input.supplierCode === undefined) {
               return yield* new ValidationFailed({ message: "Choose the supplier to order from" });
@@ -635,7 +677,7 @@ export class BoardDecisions extends Context.Service<
                   with_other_components = ${input.withOtherComponents ?? false},
                   decision_note = ${note}, decided_by = ${by}, decided_at = now()
               WHERE id = ${row.id}
-            `.pipe(Effect.orDie);
+            `.pipe(Effect.orDie, voidingSheet(row.woNo));
           }
           const decided = yield* get(row.id);
           yield* event(row.id, "decided", { summary: decisionSummary(decided), note });
@@ -660,7 +702,7 @@ export class BoardDecisions extends Context.Service<
             SET status = 'returned', return_note = ${note}, returned_by = ${by},
                 returned_at = now()
             WHERE id = ${row.id}
-          `.pipe(Effect.orDie);
+          `.pipe(Effect.orDie, voidingSheet(row.woNo));
           yield* event(row.id, "returned", { note });
           yield* tell(row.id, "sender", `Board decision sent back to the office: ${note}`);
           return yield* get(row.id);
@@ -758,7 +800,7 @@ export class BoardDecisions extends Context.Service<
             SET status = 'cancelled', cancel_reason = ${reason}, cancelled_by = ${by},
                 cancelled_at = now()
             WHERE id = ${row.id}
-          `.pipe(Effect.orDie);
+          `.pipe(Effect.orDie, voidingSheet(row.woNo));
           yield* event(row.id, "cancelled", { note: reason });
           return yield* get(row.id);
         },

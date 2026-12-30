@@ -449,7 +449,8 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
    * The job changed after its sheet was printed, so that copy is void: "Job sheet printed
    * 12/18/26 is void: item changed to ZZ100.1". Empty when no copy was voided. Until the sheet is
    * printed again (`jobSheetPrintedAt` null) it needs a reprint. Its item, quantity and order
-   * line's instructions void it, splitting or merging the job, and its due date until it starts.
+   * line's instructions void it, splitting or merging the job, a board decision that puts it on
+   * stock sheets or takes it off them, and its due date until it starts.
    */
   jobSheetVoidNote: Schema.String,
   /**

@@ -41,7 +41,11 @@ import {
   DeliveryAddressSelect,
   useDeliveryAddresses,
 } from "@/components/orders/delivery-address-select";
-import { DuplicatePoWarning, PoWarning } from "@/components/orders/po-warnings";
+import {
+  DuplicatePoWarning,
+  FutureOrderDateWarning,
+  PoWarning,
+} from "@/components/orders/po-warnings";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
@@ -443,6 +447,7 @@ function OrderDetails({
           </PoWarning>
         )}
         <DuplicatePoWarning customerCode={code} customerPo={customerPo} />
+        <FutureOrderDateWarning orderDate={orderDate} />
         {canEditAttachments("salesOrder", can) && <PoFiles files={files} onChange={setFiles} />}
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
           <AccountFacts code={code} onConverted={onConverted} />

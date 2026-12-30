@@ -599,7 +599,10 @@ test("dates new lines from the order date and makes a new item without leaving t
 
   await page.goto(`/orders/new?customer=${code}`);
   await expect(page.getByTestId("account-facts")).toContainText("Clear");
+  const future = page.getByRole("alert").filter({ hasText: "is in the future" });
+  await expect(future).toHaveCount(0);
   await page.getByLabel("Order date").fill(orderDate);
+  await expect(future).toContainText("Due date");
   await addLine(page, "ZZ dated carton");
   const due = line(page, 1).getByLabel("Due date", { exact: true });
   await expect(due).toHaveValue(await proposed(orderDate));

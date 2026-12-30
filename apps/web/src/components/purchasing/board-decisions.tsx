@@ -20,6 +20,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import {
   CircleAlertIcon,
+  ClipboardListIcon,
   HistoryIcon,
   InfoIcon,
   LightbulbIcon,
@@ -36,6 +37,7 @@ import { toast } from "sonner";
 import { Code, Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
 import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
+import { OrderJobSheetPanel } from "@/components/orders/line-jobs";
 import { describeFailure } from "@/components/production/status";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
 import {
@@ -191,6 +193,30 @@ const coverText = (d: BoardDecision) =>
     .join(", ");
 
 /**
+ * Whether the job's sheet (docket) is printed, so nobody has to ask. The decider doesn't wait for
+ * it: a job on stock sheets prints them, so its sheet comes after the decision.
+ */
+function JobSheetState({ decision: d }: { readonly decision: BoardDecision }) {
+  if (d.jobSheetPrintedAt !== null) return <>Printed {dateTime(d.jobSheetPrintedAt)}</>;
+  if (d.jobSheetVoidNote !== "") {
+    return (
+      <>
+        <span className="text-warning-ink font-medium">Reprint needed</span>
+        <span className="text-muted-foreground block">{d.jobSheetVoidNote}</span>
+      </>
+    );
+  }
+  return (
+    <>
+      Not printed yet
+      {d.status === "awaiting_decision" && (
+        <span className="text-muted-foreground"> · not needed to decide the board</span>
+      )}
+    </>
+  );
+}
+
+/**
  * "Board needed by" and "Customer due", side by side, the same on Board decisions and Board to
  * order: when the job's board is needed (marked an estimate when nothing is planned and the
  * order gave no board date), and the customer's due date from the order.
@@ -296,6 +322,7 @@ export function BoardDecisionCard({
   const [returning, setReturning] = useState(false);
   const [resending, setResending] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [viewingSheet, setViewingSheet] = useState(false);
   const [showHistory, setShowHistory] = useState(!showJob);
   const [busy, setBusy] = useState(false);
   const process = useAtomSet(processBoardDecisionAtom, { mode: "promiseExit" });
@@ -308,6 +335,10 @@ export function BoardDecisionCard({
   const open =
     d.status === "awaiting_decision" || d.status === "decided" || d.status === "returned";
   const cover = coverText(d);
+  // Read as production's when allowed, else as the order's.
+  const sheetOfOrder = canCall("getJobSheet") ? null : d.salesOrderNo;
+  const seesSheet =
+    canCall("getJobSheet") || (d.salesOrderNo !== null && canCall("getOrderJobSheet"));
 
   const onProcess = async () => {
     setBusy(true);
@@ -385,6 +416,14 @@ export function BoardDecisionCard({
             <span className="text-muted-foreground block whitespace-pre-wrap">“{d.sendNote}”</span>
           )}
         </dd>
+        {showJob && (
+          <>
+            <dt className="text-muted-foreground">Job sheet (docket)</dt>
+            <dd data-testid={`job-sheet-${d.woNo}`}>
+              <JobSheetState decision={d} />
+            </dd>
+          </>
+        )}
         {d.choice !== null && (
           <>
             <dt className="text-muted-foreground">Decision</dt>
@@ -485,6 +524,12 @@ export function BoardDecisionCard({
             </Link>
           </Button>
         )}
+        {showJob && seesSheet && (
+          <Button size="sm" variant="outline" onClick={() => setViewingSheet(true)}>
+            <ClipboardListIcon />
+            View job sheet
+          </Button>
+        )}
         {office && d.status === "returned" && (
           <Button size="sm" onClick={() => setResending(true)}>
             <SendIcon />
@@ -511,6 +556,13 @@ export function BoardDecisionCard({
         )}
       </div>
       {showHistory && <BoardDecisionHistory decision={d} />}
+      {showJob && seesSheet && (
+        <OrderJobSheetPanel
+          orderNo={sheetOfOrder}
+          woNo={viewingSheet ? d.woNo : null}
+          onOpenChange={setViewingSheet}
+        />
+      )}
 
       {deciding && (
         <DecideDialog decisionId={d.id} woNo={d.woNo} onClose={() => setDeciding(false)} />

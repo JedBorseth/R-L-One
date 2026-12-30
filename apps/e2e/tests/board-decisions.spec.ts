@@ -256,6 +256,14 @@ test("sends a job back with a question, the office answers it from the dashboard
   await expect(card.getByTestId("board-needed-by")).toContainText("Board needed by");
   await expect(card.getByTestId("board-needed-by")).toContainText("(estimate)");
 
+  // Whether the docket is printed, and the docket itself, without leaving the queue.
+  await expect(card.getByTestId(`job-sheet-${orderJob}`)).toContainText("Not printed yet");
+  await card.getByRole("button", { name: "View job sheet" }).click();
+  const docket = page.getByRole("dialog", { name: `Job sheet ${orderJob}` });
+  await expect(docket).toContainText("Sheets needed", { timeout: 30_000 });
+  await docket.getByRole("button", { name: "Close" }).click();
+  await expect(docket).toHaveCount(0);
+
   // Send back needs the question.
   await card.getByRole("button", { name: "Send back" }).click();
   const back = page.getByRole("dialog", { name: `Send job ${orderJob} back to the office?` });

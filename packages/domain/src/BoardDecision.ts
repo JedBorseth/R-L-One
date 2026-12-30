@@ -108,6 +108,10 @@ export class BoardDecision extends Schema.Class<BoardDecision>("BoardDecision")(
   description: Schema.String,
   jobQuantity: Schema.Number,
   jobDueOn: IsoDate,
+  /** When the job's sheet (docket) was printed; null until it is, or when that copy is void. */
+  jobSheetPrintedAt: Schema.NullOr(Schema.Date),
+  /** Why the copy printed before is void (`WorksOrder.jobSheetVoidNote`); empty when none is. */
+  jobSheetVoidNote: Schema.String,
   /** The customer's due date: the order line's, else the job's for a job with no order. */
   customerDueOn: IsoDate,
   /**

@@ -31,6 +31,10 @@ order.) The job shows **Waiting for a decision**.
 
 ## 2. Decide
 
+You don't need the printed docket to decide. **Job sheet (docket)** on each job says whether it is
+**Printed** (and when), **Not printed yet**, or **Reprint needed**, and **View job sheet** opens it
+beside the list. Viewing records nothing.
+
 1. On **Awaiting decision**, click **Decide** on the job.
 2. The dialog shows what the job needs, **Board needed by** and **Customer due** (see
    [When the board is needed](#when-the-board-is-needed)), anything **Already covered**, and
@@ -140,6 +144,9 @@ Each job shows **Board needed by** and **Customer due** side by side, the same a
   sheet is promised its sheets when it is raised. "Only 200 free sheets of … are left" names the
   jobs that have the rest: choose fewer, another sheet, or order; or use **Change decision** on
   the other job. The sheets stay in free stock until production issues them.
+- The decision comes before the docket, because the docket prints the stock sheet chosen. If the
+  docket was printed first, choosing stock sheets (or changing or dropping them) makes that copy
+  void: the job says **Reprint needed** until it is printed again. Choosing **Order board** does not.
 - The order uses the item's grade and sheet size: to change either, change the item.
 - The job's page (**Board needed**) and its job sheet show the board's MSF, before and after
   the decision.
