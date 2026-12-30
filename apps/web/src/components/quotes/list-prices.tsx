@@ -84,9 +84,15 @@ export function LowMarginFlag({
       ? `${low.length} quantities`
       : low.map((b) => formatInteger(b.quantity)).join(" and ");
   return (
-    <span className="text-critical-ink inline-flex shrink-0 items-center gap-1 text-xs font-medium">
+    <span
+      className="text-critical-ink relative inline-flex shrink-0 items-center gap-1 text-xs font-medium"
+      title={`Low margin at ${at}`}
+    >
       <FlagIcon aria-hidden="true" className="size-3 fill-current" />
-      Low margin at {at}
+      {/* Shorter in compact view, where it shares the title's line. */}
+      <span>
+        Low <span className="compact:sr-only">margin </span>at {at}
+      </span>
     </span>
   );
 }

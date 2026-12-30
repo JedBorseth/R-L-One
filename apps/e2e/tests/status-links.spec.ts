@@ -185,7 +185,7 @@ test("the status page lists a line's call-offs with their dates", async ({ page,
 
 test("a customer link can be made to never expire", async ({ page, request }) => {
   const first = await newOrder(request);
-  await page.goto(`/customers/${first.code}`);
+  await page.goto(`/customers/${first.code}?tab=details`);
   const panel = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
@@ -212,7 +212,7 @@ test("a lost link is replaced: the old one stops working and the new one can be 
   });
 
   // A just-made link says this is the one time to copy it.
-  await page.goto(`/customers/${code}`);
+  await page.goto(`/customers/${code}?tab=details`);
   const customerPanel = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });

@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { creditStatusMeta } from "@/components/customers/customer-meta";
+import { condensedTable } from "@/components/data-table/condensed";
 import {
   type DeliveryTermsDraft,
   DeliveryTermsDraftSchema,
@@ -539,7 +540,7 @@ export function CreateDespatchBody({
         <div className="overflow-hidden rounded-lg border">
           {/* On a phone the quantities stay put and what is outstanding and in stock goes under
               the line, so nothing is cut off. */}
-          <table className="w-full text-sm max-sm:table-fixed">
+          <table className={cn("w-full text-sm max-sm:table-fixed", condensedTable)}>
             <thead className="bg-muted/40 text-muted-foreground text-xs">
               <tr className="[&>th]:h-8 [&>th]:px-3 max-sm:[&>th]:px-2 [&>th]:font-medium">
                 <th className="text-left">Line</th>

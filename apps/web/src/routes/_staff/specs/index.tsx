@@ -25,6 +25,7 @@ import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/i
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { CheckboxFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { ItemTabs } from "@/components/specs/item-tabs";
 import { NewSpecButton } from "@/components/specs/new-spec-dialog";
 import {
@@ -140,7 +141,11 @@ const columns = columnHelper.columns([
     id: "customer",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
     cell: (info) => (
-      <div className="flex max-w-[190px] items-baseline gap-2">
+      <div
+        data-whole=""
+        className="flex max-w-[190px] items-baseline gap-2"
+        title={info.getValue()}
+      >
         <span className="truncate font-medium">{info.getValue()}</span>
         <span className="text-muted-foreground font-mono text-[11.5px]">
           {info.row.original.customerCode}
@@ -150,19 +155,15 @@ const columns = columnHelper.columns([
     filterFn: "oneOf",
     meta: { label: "Customer", facet: {} },
   }),
+  columnHelper.accessor("customerRef", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer ref" />,
+    cell: (info) => <OneLine>{info.getValue()}</OneLine>,
+    meta: { priority: 1, label: "Customer ref" },
+  }),
   columnHelper.accessor("description", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
-    cell: (info) => (
-      <div className="flex max-w-[230px] flex-col leading-tight">
-        <span className="truncate">{info.getValue() || "—"}</span>
-        {info.row.original.customerRef && (
-          <span className="text-muted-foreground mt-0.5 truncate text-xs">
-            Customer ref {info.row.original.customerRef}
-          </span>
-        )}
-      </div>
-    ),
-    meta: { wrap: true, label: "Description" },
+    cell: (info) => <OneLine fill>{info.getValue()}</OneLine>,
+    meta: { label: "Description", cellClassName: fillColumn },
   }),
   columnHelper.accessor((row) => row.styleNo ?? "", {
     id: "style",
@@ -222,12 +223,12 @@ const columns = columnHelper.columns([
         <span className="text-muted-foreground/50">—</span>
       ),
     enableGlobalFilter: false,
-    meta: { priority: 2, label: "Stock", align: "right" },
+    meta: { label: "Stock", align: "right" },
   }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
     cell: (info) => (
-      <div className="grid justify-items-start gap-0.5">
+      <div className="flex items-center gap-1.5">
         <SpecStatusBadge status={info.getValue()} />
         {info.row.original.aiUnreviewed && <AiUncheckedBadge />}
       </div>

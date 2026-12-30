@@ -5,10 +5,12 @@ import { CircleAlertIcon } from "lucide-react";
 import { useMemo } from "react";
 import { EmptyMessage } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { MoreRowsToCome } from "@/components/data-table/growing";
 import { DataTableLoadMore } from "@/components/data-table/infinite";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, DespatchLink, InvoiceLink, TripLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { LoadingRows } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
@@ -18,42 +20,78 @@ import { despatchHistoryPaging } from "@/rpc/despatch";
 import { type BolsViewProps, CustomerFilter, positive } from "./bols-search";
 
 const columns: ReadonlyArray<Column<DespatchSummary>> = [
-  { header: "BOL", cell: (d) => <DespatchLink despatchNo={d.despatchNo} /> },
-  { header: "Date", cell: (d) => date(d.despatchDate) },
+  {
+    header: "BOL",
+    sort: (d) => d.despatchNo,
+    cell: (d) => <DespatchLink despatchNo={d.despatchNo} />,
+  },
+  { header: "Date", sort: (d) => d.despatchDate, cell: (d) => date(d.despatchDate) },
+  {
+    header: "Code",
+    sort: (d) => d.customerCode,
+    cell: (d) => <CustomerLink code={d.customerCode} />,
+  },
   {
     header: "Customer",
+    className: "w-1/4",
+    sort: (d) => d.customerName,
+    cell: (d) => <OneLine fill>{d.customerName}</OneLine>,
+  },
+  {
+    header: "Lines",
+    priority: 3,
+    sort: (d) => d.lineCount,
+    cell: (d) => d.lineCount,
+    numeric: true,
+  },
+  {
+    header: "Quantity",
+    priority: 2,
+    sort: (d) => d.totalQuantity,
+    cell: (d) => qty(d.totalQuantity),
+    numeric: true,
+  },
+  {
+    header: "Delivery",
+    priority: 2,
+    sort: (d) => deliveryMethodText(d.deliveryMethod, d.haulier),
     cell: (d) => (
-      <span className="flex flex-col compact:flex-row compact:items-baseline compact:gap-2">
-        <CustomerLink code={d.customerCode} />
-        <span className="text-muted-foreground text-xs">{d.customerName}</span>
-      </span>
+      <OneLine className="max-w-36">{deliveryMethodText(d.deliveryMethod, d.haulier)}</OneLine>
     ),
   },
-  { header: "Lines", priority: 3, cell: (d) => d.lineCount, numeric: true },
-  { header: "Quantity", priority: 2, cell: (d) => qty(d.totalQuantity), numeric: true },
-  { header: "Delivery", priority: 2, cell: (d) => deliveryMethodText(d.deliveryMethod, d.haulier) },
   {
     header: "Trip",
     priority: 1,
+    sort: (d) => d.tripNo,
     cell: (d) => (d.tripNo === null ? "—" : <TripLink tripNo={d.tripNo} tripDate={d.tripDate} />),
   },
   {
     header: "Invoice",
-    cell: (d) =>
-      d.invoiceNo ? (
-        <span className="flex items-center gap-1">
-          <InvoiceLink invoiceNo={d.invoiceNo} />
-          {d.invoiceStatus && <StatusBadge kind="invoice" status={d.invoiceStatus} />}
-        </span>
-      ) : (
-        "—"
-      ),
+    sort: (d) => d.invoiceNo,
+    cell: (d) => (d.invoiceNo ? <InvoiceLink invoiceNo={d.invoiceNo} /> : "—"),
   },
-  { header: "Invoice total", priority: 2, cell: (d) => money(d.invoiceTotal), numeric: true },
-  { header: "Status", cell: (d) => <StatusBadge kind="despatch" status={d.status} /> },
+  {
+    header: "Invoice status",
+    priority: 2,
+    sort: (d) => d.invoiceStatus,
+    cell: (d) => (d.invoiceStatus ? <StatusBadge kind="invoice" status={d.invoiceStatus} /> : "—"),
+  },
+  {
+    header: "Invoice total",
+    priority: 2,
+    sort: (d) => d.invoiceTotal,
+    cell: (d) => money(d.invoiceTotal),
+    numeric: true,
+  },
+  {
+    header: "Status",
+    sort: (d) => d.status,
+    cell: (d) => <StatusBadge kind="despatch" status={d.status} />,
+  },
   {
     header: "Proof of delivery",
     priority: 1,
+    sort: (d) => d.proofUploadedAt?.getTime(),
     cell: (d) =>
       d.status !== "confirmed" ? (
         "—"
@@ -136,13 +174,15 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
     ))
     .onSuccess(({ rows }) => (
       <>
-        <DataTable
-          rows={rows}
-          columns={prices ? columns : columnsWithoutPrices}
-          rowKey={(d) => d.despatchNo}
-          linkRows
-          empty="No BOLs match."
-        />
+        <MoreRowsToCome value={list.hasMore}>
+          <DataTable
+            rows={rows}
+            columns={prices ? columns : columnsWithoutPrices}
+            rowKey={(d) => d.despatchNo}
+            linkRows
+            empty="No BOLs match."
+          />
+        </MoreRowsToCome>
         {rows.length > 0 && <DataTableLoadMore list={list} noun="BOLs" />}
       </>
     ))

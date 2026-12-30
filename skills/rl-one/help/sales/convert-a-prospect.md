@@ -12,8 +12,8 @@ form and the credit application have come in by then; RL One records when each d
 
 ## Where
 
-Sales → Customers → the prospect. The **Account opening** panel is on the right; **Convert to
-customer** is at the top. Needs `sales.edit` (Sales / CSR, Manager, Admin).
+Sales → Customers → the prospect. The **Account opening** panel is on the **Details** tab;
+**Convert to customer** is at the top. Needs `sales.edit` (Sales / CSR, Manager, Admin).
 
 ## Record the paperwork
 
@@ -36,7 +36,7 @@ A wrong entry can be taken back with **Clear** beside it.
 
 - Contacts, items, quotes and settings stay with the account, under the new code if you gave one.
 - An account converted without both checks says **Converted without all checks** in its
-  Account opening panel, with who converted it and when.
+  Account opening panel (**Details** tab), with who converted it and when.
 - You can also convert while entering the prospect's first order: order entry says "Convert the
   prospect to a customer before saving its first order" and offers the same **Convert to
   customer** button. Converting a quote with an order offers it too.

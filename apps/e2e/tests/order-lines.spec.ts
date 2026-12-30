@@ -124,6 +124,8 @@ test("one order's lines are made, shipped and invoiced separately, on different 
     { lineNo: 2, quantity: 500 },
   ]);
 
+  // Wide enough for every column of the shipments: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto(`/orders/${orderNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Complete");
   const outer = page.getByRole("row").filter({ hasText: "ZZ outer carton" });
@@ -133,16 +135,21 @@ test("one order's lines are made, shipped and invoiced separately, on different 
 
   // Two despatch notes on two days, each with its own invoice.
   const despatches = page.locator("section").filter({ hasText: "BOLs that shipped" });
-  const shipped = despatches.getByRole("listitem");
+  const shipped = despatches.getByRole("row").filter({ has: page.getByRole("link") });
   await expect(shipped).toHaveCount(2);
-  await expect(shipped.filter({ hasText: shownDate(dayTwo) })).toContainText(
-    "1,100 pcs on 2 lines",
-  );
-  await expect(shipped.filter({ hasText: shownDate(dayOne) })).toContainText("400 pcs on 1 line");
+  for (const [day, pieces, lines] of [
+    [dayTwo, "1,100", "2"],
+    [dayOne, "400", "1"],
+  ] as const) {
+    const cells = shipped.filter({ hasText: shownDate(day) }).getByRole("cell");
+    await expect(cells.filter({ hasText: new RegExp(`^${pieces}$`) })).toBeVisible();
+    await expect(cells.filter({ hasText: new RegExp(`^${lines}$`) })).toBeVisible();
+  }
   const invoices = page.locator("section").filter({ hasText: "Invoices and credit notes" });
-  await expect(invoices.getByRole("listitem")).toHaveCount(2);
-  await expect(invoices.getByRole("listitem").filter({ hasText: shownDate(dayOne) })).toBeVisible();
-  await expect(invoices.getByRole("listitem").filter({ hasText: shownDate(dayTwo) })).toBeVisible();
+  const invoiced = invoices.getByRole("row").filter({ has: page.getByRole("link") });
+  await expect(invoiced).toHaveCount(2);
+  await expect(invoiced.filter({ hasText: shownDate(dayOne) })).toBeVisible();
+  await expect(invoiced.filter({ hasText: shownDate(dayTwo) })).toBeVisible();
 });
 
 test("amends a line's quantity and date, moving its job and re-pricing it", async ({

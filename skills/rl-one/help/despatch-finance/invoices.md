@@ -31,9 +31,10 @@ Delivery and invoicing → **Invoices**. Needs `invoicing.view`. Money shows onl
 Views: **All**, **To issue**, **Awaiting posting**, **Posted**. Search by number, customer or
 PO; filter by Type, Customer or Status. In To issue, sort **By customer** or **By BOL no.**
 
-Columns: Number, Type (Invoice, Manual invoice, Credit note), Customer, Email, Date,
-References (order and BOL), Items, Goods excl. charges, Charges, Goods, Total and Status
-(**To issue**, **Issued**, **Posted**, **Void**).
+Columns: Number, Type (Invoice, Manual invoice, Credit note), Code, Customer, Date, Customer PO,
+Order, BOL, Credits (the invoice a credit note credits), Total and Status (**To issue**,
+**Issued**, **Posted**, **Void**). Tick Email, Items, Goods excl. charges, Charges, Goods and Tax
+under **View → Columns** to see them too.
 
 An order's **All invoices** link opens the register for that order only, headed **Order 123**;
 **Show all invoices** goes back to the whole register.
@@ -42,7 +43,8 @@ A part's **Invoices** button (on the part's page in Inventory) opens the registe
 part only, headed **By part**: every invoice and credit note with a line for it, whenever it
 was raised.
 
-Click a row to open it in a side sheet (lines, tax, totals, credit notes; **Open full page**).
+Click a row to open it in a side sheet (lines, tax, totals, credit notes; **Open full page**). Its
+lines show the income account each is charged to, when they have one.
 
 ## Buttons
 

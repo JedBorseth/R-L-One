@@ -109,7 +109,7 @@ export function ExpectedValueInput({
     <Input
       aria-label={`Expected value ${lineName(line)}`}
       inputMode="decimal"
-      className="h-8 w-28 text-right tabular-nums"
+      className="h-8 w-28 text-right tabular-nums compact:w-20 compact:px-2"
       value={draft}
       placeholder={line.value === null ? "" : line.value.toFixed(2)}
       onChange={(event) => setDraft(event.target.value)}

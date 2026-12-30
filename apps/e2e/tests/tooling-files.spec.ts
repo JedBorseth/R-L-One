@@ -8,7 +8,8 @@ import { rpc, testCode } from "./quotes-helpers.ts";
  * files on the item's Documents tab. Made-up ZZ records only.
  */
 
-test.use({ storageState: STAFF_STATE });
+// Wide enough for every column: a narrower list leaves out its reference columns.
+test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 900 } });
 
 const pdf = Buffer.from("%PDF-1.4\n% ZZ die drawing\n");
 const dxf = Buffer.from("0\nSECTION\n0\nEOF\n");

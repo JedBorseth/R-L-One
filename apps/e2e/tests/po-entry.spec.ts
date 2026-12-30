@@ -75,9 +75,11 @@ test("raises a sundry PO on screen, codes its lines and prices them locally", as
   await dialog.getByLabel("Department").fill("PROD");
   await dialog.getByRole("button", { name: "Add line" }).click();
   await expect(dialog).toBeHidden();
+  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 2200, height: 900 });
   const row = page.getByRole("row").filter({ hasText: "ZZ safety gloves" });
   // The nominal defaults to the supplier's default nominal code.
-  await expect(row).toContainText("Charge to PROD / — / 5100-ZZ");
+  await expect(row).toContainText("PROD / — / 5100-ZZ");
   await expect(row).toContainText("$50.00 CAD");
 
   await page.getByRole("button", { name: "Actions for line 1" }).click();
@@ -88,7 +90,7 @@ test("raises a sundry PO on screen, codes its lines and prices them locally", as
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
   await expect(row).toContainText("/ 12");
-  await expect(row).toContainText("Charge to PROD / CC9 / 5100-ZZ");
+  await expect(row).toContainText("PROD / CC9 / 5100-ZZ");
   await expect(row).toContainText("$60.00 CAD");
 
   await page.getByRole("button", { name: "Actions for line 1" }).click();
@@ -273,7 +275,7 @@ test("prices a bought-in product for a supplier and orders it on a stocked-produ
   await dialog.getByLabel("Supplier ref").fill("ZZ-TRAY-1");
   await dialog.getByRole("button", { name: "Save price" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("Ref ZZ-TRAY-1")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "ZZ-TRAY-1", exact: true })).toBeVisible();
 
   await raisePo(page, { type: /^Stocked products/, supplierName: name });
   await page.getByRole("button", { name: "Add line" }).click();
@@ -287,8 +289,10 @@ test("prices a bought-in product for a supplier and orders it on a stocked-produ
   await dialog.getByLabel("Quantity").fill("1000");
   await dialog.getByRole("button", { name: "Add line" }).click();
   await expect(dialog).toBeHidden();
+  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 2200, height: 900 });
   const row = page.getByRole("row").filter({ hasText: partNo });
-  await expect(row).toContainText("Ref ZZ-TRAY-1");
+  await expect(row).toContainText("ZZ-TRAY-1");
   await expect(row).toContainText("Packs of 25");
   await expect(row).toContainText("$850.00");
 });

@@ -18,7 +18,7 @@ Setup → Company and access → **Users and roles**. Admins only.
 
 - A yellow note at the top says how many people "have signed in and are waiting for a role".
   They're listed first.
-- Each row: **Name** and email ("You" marks yourself), **Roles**, **Status** and **Last seen**.
+- Each row: **Name** ("You" marks yourself), **Email**, **Roles**, **Status** and **Last seen**.
   - **Live**: has a role and can use RL One.
   - **Pending**: signed in, no role yet; sees "Waiting for access".
   - **Disabled**: turned off; can't sign in.

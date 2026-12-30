@@ -1,10 +1,11 @@
 import type { CustomerPrice, CustomerPriceChange } from "@rl-one/domain";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, PartLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
-import { dateTime, priceEach, qty, text } from "@/lib/format";
+import { dateTime, priceEach, qty } from "@/lib/format";
 import { DeliverToPricingButton } from "./deliver-to-pricing-dialog";
 import {
   DeliverToPriceButton,
@@ -16,19 +17,24 @@ import {
 const customerColumn: Column<CustomerPrice> = {
   header: "Customer",
   cell: (p) => <CustomerLink code={p.customerCode} />,
+  sort: (p) => p.customerCode,
 };
 
 const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
   {
-    header: "Part / customer part",
+    header: "Part",
     cell: (p) => (
-      <span className="flex flex-col">
+      <span data-whole="">
         <PartLink partId={p.partId}>{p.partNo}</PartLink>
-        {p.customerPartNo && (
-          <span className="text-muted-foreground text-xs">{p.customerPartNo}</span>
-        )}
       </span>
     ),
+    sort: (p) => p.partNo,
+  },
+  {
+    header: "Customer part",
+    priority: 1,
+    cell: (p) => <OneLine>{p.customerPartNo}</OneLine>,
+    sort: (p) => p.customerPartNo,
   },
   {
     header: "Deliver to",
@@ -36,27 +42,40 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
       p.deliveryAddressId === null ? (
         <span className="text-muted-foreground">Default</span>
       ) : (
-        deliverToLabel(p)
+        <OneLine className="max-w-36">{deliverToLabel(p)}</OneLine>
       ),
+    // The default list first, then the addresses by number.
+    sort: (p) => (p.deliveryAddressId === null ? -1 : p.deliveryAddressNumber),
   },
   {
     header: "Description",
-    priority: 1,
-    cell: (p) => text(p.description),
-    className: "max-w-xs truncate",
+    priority: 2,
+    cell: (p) => <OneLine className="max-w-56">{p.description}</OneLine>,
+    sort: (p) => p.description,
   },
-  { header: "Currency", priority: 3, cell: (p) => p.currencyCode },
+  { header: "Currency", priority: 3, cell: (p) => p.currencyCode, sort: (p) => p.currencyCode },
   {
     header: "Bands",
+    // The column with the most to say, so it gets the room the others leave. A list with more
+    // bands than fit goes onto another line between two bands, never inside one.
     cell: (p) =>
       p.bands.length
-        ? p.bands
-            .map((b) => `from ${qty(b.fromQty)}: ${priceEach(b.priceEach, p.priceUnitPer)}`)
-            .join(" · ")
+        ? p.bands.map((b, i) => (
+            <Fragment key={b.fromQty}>
+              <span data-whole="" className="tabular whitespace-nowrap">
+                from {qty(b.fromQty)}: {priceEach(b.priceEach, p.priceUnitPer)}
+                {i < p.bands.length - 1 && " ·"}
+              </span>{" "}
+            </Fragment>
+          ))
         : "—",
-    className: "whitespace-normal",
+    className: "w-full min-w-60 whitespace-normal",
   },
-  { header: "Live", cell: (p) => <StatusBadge status={p.live ? "live" : "inactive"} /> },
+  {
+    header: "Live",
+    cell: (p) => <StatusBadge status={p.live ? "live" : "inactive"} />,
+    sort: (p) => (p.live ? "live" : "inactive"),
+  },
 ];
 
 const editColumn: Column<CustomerPrice> = {
@@ -109,18 +128,30 @@ export function CustomerPriceTable({
 }
 
 const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
-  { header: "Changed", cell: (c) => dateTime(c.changedAt) },
-  { header: "Customer", cell: (c) => <CustomerLink code={c.customerCode} /> },
   {
-    header: "Part / customer part",
+    header: "Changed",
+    cell: (c) => dateTime(c.changedAt),
+    sort: (c) => c.changedAt.getTime(),
+  },
+  {
+    header: "Customer",
+    cell: (c) => <CustomerLink code={c.customerCode} />,
+    sort: (c) => c.customerCode,
+  },
+  {
+    header: "Part",
     cell: (c) => (
-      <span className="flex flex-col">
-        <span>{c.partNo}</span>
-        {c.customerPartNo && (
-          <span className="text-muted-foreground text-xs">{c.customerPartNo}</span>
-        )}
+      <span data-whole="" className="font-mono">
+        {c.partNo}
       </span>
     ),
+    sort: (c) => c.partNo,
+  },
+  {
+    header: "Customer part",
+    priority: 2,
+    cell: (c) => <OneLine>{c.customerPartNo}</OneLine>,
+    sort: (c) => c.customerPartNo,
   },
   {
     header: "Deliver to",
@@ -131,11 +162,28 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
       ) : (
         `#${c.deliveryAddressNumber}`
       ),
+    sort: (c) => c.deliveryAddressNumber ?? -1,
   },
-  { header: "From qty", priority: 1, cell: (c) => qty(c.fromQty), numeric: true },
-  { header: "Old price", cell: (c) => priceEach(c.oldPrice, c.priceUnitPer), numeric: true },
-  { header: "New price", cell: (c) => priceEach(c.newPrice, c.priceUnitPer), numeric: true },
-  { header: "Reason", cell: (c) => text(c.reason), className: "max-w-xs whitespace-normal" },
+  {
+    header: "From qty",
+    priority: 1,
+    cell: (c) => qty(c.fromQty),
+    numeric: true,
+    sort: (c) => c.fromQty,
+  },
+  {
+    header: "Old price",
+    cell: (c) => priceEach(c.oldPrice, c.priceUnitPer),
+    numeric: true,
+    sort: (c) => c.oldPrice,
+  },
+  {
+    header: "New price",
+    cell: (c) => priceEach(c.newPrice, c.priceUnitPer),
+    numeric: true,
+    sort: (c) => c.newPrice,
+  },
+  { header: "Reason", cell: (c) => <OneLine fill>{c.reason}</OneLine>, className: fillColumn },
 ];
 
 const historyColumnsWithoutCustomer = historyColumns.filter((c) => c.header !== "Customer");

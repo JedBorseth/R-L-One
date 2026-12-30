@@ -8,6 +8,7 @@ import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { QueryView } from "@/components/query-view";
@@ -202,8 +203,8 @@ function AllocateInvoicePage() {
         />
       ),
     },
-    { header: "Received", cell: (r) => date(r.receivedOn) },
-    { header: "GRN", cell: (r) => <GoodsReceiptLink grnNo={r.grnNo} /> },
+    { header: "Received", cell: (r) => date(r.receivedOn), sort: (r) => r.receivedOn },
+    { header: "GRN", cell: (r) => <GoodsReceiptLink grnNo={r.grnNo} />, sort: (r) => r.grnNo },
     {
       header: "PO / line",
       cell: (r) => (
@@ -211,20 +212,50 @@ function AllocateInvoicePage() {
           {r.poNo}/{r.lineNo}
         </PurchaseOrderLink>
       ),
+      sort: (r) => `${r.poNo}/${r.lineNo}`,
     },
-    { header: "Advice no.", cell: (r) => r.supplierAdviceNo || "—" },
+    {
+      header: "Advice no.",
+      priority: 1,
+      cell: (r) => <OneLine text={r.supplierAdviceNo} className="max-w-36" />,
+      sort: (r) => r.supplierAdviceNo,
+    },
     {
       header: "Part",
-      cell: (r) => (r.partId ? <PartLink partId={r.partId}>{r.partNo ?? r.partId}</PartLink> : "—"),
+      priority: 2,
+      cell: (r) => (
+        <OneLine text={r.partNo ?? (r.partId === null ? null : String(r.partId))}>
+          {r.partId !== null && <PartLink partId={r.partId}>{r.partNo ?? r.partId}</PartLink>}
+        </OneLine>
+      ),
+      sort: (r) => r.partNo,
     },
-    { header: "Description", cell: (r) => r.description, className: "max-w-xs truncate" },
+    {
+      header: "Description",
+      priority: 1,
+      className: fillColumn,
+      cell: (r) => <OneLine fill text={r.description} />,
+      sort: (r) => r.description,
+    },
     {
       header: "To match",
       cell: (r) => `${qty(r.unallocatedQty)} ${r.unitCode}`,
       numeric: true,
+      sort: (r) => r.unallocatedQty,
     },
-    { header: "Unit cost", cell: (r) => r.unitCost.toFixed(4), numeric: true },
-    { header: "PO value", cell: (r) => money(r.unallocatedValue), numeric: true },
+    {
+      header: "Unit cost",
+      priority: 1,
+      cell: (r) => r.unitCost.toFixed(4),
+      numeric: true,
+      sort: (r) => r.unitCost,
+    },
+    {
+      header: "PO value",
+      cell: (r) => money(r.unallocatedValue),
+      numeric: true,
+      sort: (r) => r.unallocatedValue,
+    },
     {
       header: "Quantity",
       cell: (r) => {

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, EmptyMessage, StatusBadge } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -275,7 +276,7 @@ function PalletTable({
   const showTypes = pallets.some((p) => p.palletTypeCode !== null);
   return (
     <div className="overflow-hidden rounded-lg border">
-      <table className="w-full text-sm">
+      <table className={cn("w-full text-sm", condensedTable)}>
         <thead className="bg-muted/40 text-muted-foreground text-xs">
           <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
             <th className="text-left">Pallet</th>

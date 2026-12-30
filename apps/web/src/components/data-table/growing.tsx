@@ -21,6 +21,9 @@ import { cn } from "@/lib/utils";
  */
 export const RowsComeInPages = createContext(false);
 
+/** True inside `PagedView` while the server has rows after those loaded: a sort would miss them. */
+export const MoreRowsToCome = createContext(false);
+
 /** How many rows a long table draws at first, and adds each time the user nears its end. */
 const ROWS = 100;
 

@@ -1,6 +1,9 @@
 import type { IsoDate } from "@rl-one/domain";
 import { XIcon } from "lucide-react";
 import { Fragment, memo } from "react";
+import { condensedTable } from "@/components/data-table/condensed";
+import { OneLine } from "@/components/one-line";
+import { cn } from "@/lib/utils";
 import { BlurCell, NumCell, SelectCell, TextCell } from "./cells";
 import { type DraftBody, type DraftGrade, parseList } from "./draft";
 
@@ -32,31 +35,37 @@ export function PriceGrid({
     );
   const linerInGrades =
     body.linerInGrades ?? body.grades.some((g) => !g.quoted && g.liner === "white");
-  const colSpan = tiers.length + (linerInGrades ? 6 : 5);
+  const quoted = body.grades.some((g) => g.quoted);
+  const noted = body.grades.some((g) => g.note);
+  const colSpan = tiers.length + 6 + (linerInGrades ? 1 : 0) + (quoted ? 2 : 0) + (noted ? 1 : 0);
   let section = "";
   return (
-    <div className="-mx-5 overflow-x-auto">
-      <table className="min-w-full border-separate border-spacing-0 text-sm">
+    <div className="overflow-x-auto">
+      <table className={cn("min-w-full border-separate border-spacing-0 text-sm", condensedTable)}>
         <caption className="sr-only">Base prices, {currency} per MSF</caption>
         <thead>
           <tr className="text-muted-foreground text-xs">
-            <th className="bg-card sticky left-0 z-10 border-b px-2 py-2 pl-5 text-left font-medium">
+            <th className="bg-card sticky left-0 z-10 border-b py-2 text-left font-medium">
               Grade
             </th>
             {tiers.map((t) => (
               <th
                 key={t.key}
                 title={t.src ?? t.label}
-                className="border-b px-1 py-2 text-right font-medium whitespace-nowrap"
+                className="border-b py-2 text-right font-medium whitespace-nowrap"
               >
                 {t.label}
               </th>
             ))}
-            <th className="border-b px-1 py-2 text-left font-medium">Grade code</th>
-            <th className="border-b px-1 py-2 text-left font-medium">Flutes</th>
-            {linerInGrades && <th className="border-b px-1 py-2 text-left font-medium">Liner</th>}
-            <th className="border-b px-1 py-2 text-left font-medium">Code · combo</th>
-            <th className="border-b px-1 py-2 pr-5" />
+            <th className="border-b py-2 text-left font-medium">Grade code</th>
+            <th className="border-b py-2 text-left font-medium">Flutes</th>
+            {linerInGrades && <th className="border-b py-2 text-left font-medium">Liner</th>}
+            <th className="border-b py-2 text-left font-medium">List code</th>
+            <th className="border-b py-2 text-left font-medium">Combination</th>
+            {quoted && <th className="border-b py-2 text-left font-medium">Quoted price</th>}
+            {quoted && <th className="border-b py-2 text-left font-medium">Good until</th>}
+            {noted && <th className="border-b py-2 text-left font-medium">Note</th>}
+            <th className="border-b py-2" />
           </tr>
         </thead>
         <tbody>
@@ -73,7 +82,7 @@ export function PriceGrid({
                   <tr>
                     <td
                       colSpan={colSpan}
-                      className="bg-muted/70 sticky left-0 px-5 py-1.5 text-xs font-semibold"
+                      className="bg-muted/70 sticky left-0 py-1.5 text-xs font-semibold"
                     >
                       {head}
                     </td>
@@ -84,6 +93,8 @@ export function PriceGrid({
                   grade={g}
                   tiers={tiers}
                   linerInGrades={linerInGrades}
+                  quoted={quoted}
+                  noted={noted}
                   onEdit={onEditGrade}
                   onRemove={onRemoveGrade}
                 />
@@ -101,6 +112,8 @@ const GradeRow = memo(function GradeRow({
   grade: g,
   tiers,
   linerInGrades,
+  quoted,
+  noted,
   onEdit,
   onRemove,
 }: {
@@ -108,12 +121,16 @@ const GradeRow = memo(function GradeRow({
   readonly grade: DraftGrade;
   readonly tiers: DraftBody["tiers"];
   readonly linerInGrades: boolean;
+  /** Whether any grade's price came from a quote, which gives every row those columns. */
+  readonly quoted: boolean;
+  /** Whether any grade has a note. */
+  readonly noted: boolean;
   readonly onEdit: (index: number, fn: (grade: DraftGrade) => DraftGrade) => void;
   readonly onRemove: (index: number) => void;
 }) {
   return (
     <tr className="[&>td]:border-b [&>td]:border-border/50">
-      <td className="bg-card sticky left-0 z-10 px-2 py-1 pl-5">
+      <td className="bg-card sticky left-0 z-10 py-1">
         <TextCell
           label="Grade name"
           value={g.label}
@@ -121,31 +138,9 @@ const GradeRow = memo(function GradeRow({
           className="w-32 sm:w-40"
           onChange={(label) => onEdit(index, (cur) => ({ ...cur, label }))}
         />
-        {g.note && (
-          <div className="text-muted-foreground max-w-40 truncate text-[11px]" title={g.note}>
-            {g.note}
-          </div>
-        )}
-        {g.quoted && (
-          <label className="text-muted-foreground mt-1 flex flex-wrap items-center gap-1 text-[11px]">
-            {g.liner === "kraft" ? "Quoted price" : `Quoted price, ${g.liner}`}, good until
-            <input
-              type="date"
-              aria-label={`${g.label} price good until`}
-              value={g.goodUntil ?? ""}
-              onChange={(e) => {
-                const until = e.target.value;
-                onEdit(index, ({ goodUntil: _was, ...cur }) =>
-                  until === "" ? cur : { ...cur, goodUntil: until as IsoDate },
-                );
-              }}
-              className="border-input bg-background h-7 rounded-md border px-1 text-[11px]"
-            />
-          </label>
-        )}
       </td>
       {tiers.map((t, j) => (
-        <td key={t.key} className="px-1 py-1 text-right">
+        <td key={t.key} className="py-1 text-right">
           <NumCell
             label={`${g.label} ${t.label}`}
             value={g.prices[j]}
@@ -160,7 +155,7 @@ const GradeRow = memo(function GradeRow({
           />
         </td>
       ))}
-      <td className="px-1 py-1">
+      <td className="py-1">
         <TextCell
           label="Grade code"
           value={g.key}
@@ -170,7 +165,7 @@ const GradeRow = memo(function GradeRow({
           }
         />
       </td>
-      <td className="px-1 py-1">
+      <td className="py-1">
         <BlurCell
           label="Flutes"
           placeholder="any"
@@ -180,7 +175,7 @@ const GradeRow = memo(function GradeRow({
         />
       </td>
       {linerInGrades && (
-        <td className="px-1 py-1">
+        <td className="py-1">
           <SelectCell
             label="Liner"
             value={g.liner}
@@ -189,13 +184,41 @@ const GradeRow = memo(function GradeRow({
           />
         </td>
       )}
-      <td
-        className="text-muted-foreground max-w-44 truncate px-1 py-1 text-xs"
-        title={[g.code, g.combo].filter(Boolean).join(" · ")}
-      >
-        {[g.code, g.combo].filter(Boolean).join(" · ") || "—"}
+      <td className="text-muted-foreground py-1 text-xs">
+        <OneLine className="max-w-28">{g.code}</OneLine>
       </td>
-      <td className="px-1 py-1 pr-5">
+      <td className="text-muted-foreground py-1 text-xs">
+        <OneLine className="max-w-44">{g.combo}</OneLine>
+      </td>
+      {quoted && (
+        <td className="py-1 whitespace-nowrap">
+          {g.quoted ? QUOTED_LINER_OPTIONS.find((o) => o.value === g.liner)?.label : "—"}
+        </td>
+      )}
+      {quoted && (
+        <td className="py-1">
+          {g.quoted && (
+            <input
+              type="date"
+              aria-label={`${g.label} price good until`}
+              value={g.goodUntil ?? ""}
+              onChange={(e) => {
+                const until = e.target.value;
+                onEdit(index, ({ goodUntil: _was, ...cur }) =>
+                  until === "" ? cur : { ...cur, goodUntil: until as IsoDate },
+                );
+              }}
+              className="border-input bg-background h-8 rounded-md border px-1.5 text-xs compact:h-(--control-h-sm)"
+            />
+          )}
+        </td>
+      )}
+      {noted && (
+        <td className="text-muted-foreground py-1 text-xs">
+          <OneLine>{g.note}</OneLine>
+        </td>
+      )}
+      <td className="py-1">
         <RemoveButton label={`Remove ${g.label}`} onClick={() => onRemove(index)} />
       </td>
     </tr>

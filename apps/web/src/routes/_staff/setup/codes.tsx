@@ -6,6 +6,7 @@ import * as Exit from "effect/Exit";
 import { type FormEvent, useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { ErrorMessage, QueryView } from "@/components/query-view";
 import {
@@ -144,21 +145,39 @@ function CodesPage() {
   );
 
   const columns: ReadonlyArray<Column<ReferenceCode>> = [
-    { header: "Code", cell: (c) => <span className="font-mono">{c.code}</span> },
+    {
+      header: "Code",
+      cell: (c) => <span className="font-mono">{c.code}</span>,
+      sort: (c) => c.code,
+    },
     kind === NOTE_KIND
       ? {
           header: "Note text",
           cell: (c) => <span className="whitespace-pre-line">{c.description || "—"}</span>,
+          sort: (c) => c.description,
           wrap: true,
         }
-      : { header: "Description", cell: (c) => c.description || "—" },
+      : {
+          header: "Description",
+          cell: (c) => c.description || "—",
+          sort: (c) => c.description,
+          wrap: true,
+        },
     {
       header: "Details",
-      cell: (c) => describeAttributes(c.kind, c.attributes),
-      className: "text-muted-foreground max-w-xs whitespace-normal text-xs",
+      cell: (c) => (
+        <OneLine className="text-muted-foreground max-w-md text-xs">
+          {describeAttributes(c.kind, c.attributes)}
+        </OneLine>
+      ),
+      sort: (c) => describeAttributes(c.kind, c.attributes),
     },
-    { header: "Sort", cell: (c) => c.sortOrder, numeric: true },
-    { header: "Status", cell: (c) => <StatusBadge status={c.active ? "live" : "inactive"} /> },
+    { header: "Sort", cell: (c) => c.sortOrder, numeric: true, sort: (c) => c.sortOrder },
+    {
+      header: "Status",
+      cell: (c) => <StatusBadge status={c.active ? "live" : "inactive"} />,
+      sort: (c) => (c.active ? 0 : 1),
+    },
     ...(canEdit || canRetire
       ? [
           {

@@ -7,8 +7,8 @@ roles: [purchasing, production, manager, admin]
 
 # Empty pallets
 
-The physical pallets finished goods are built on (40 x 48, 40 x 72, and so on), not finished
-boxes on pallets (those are on [Finished stock](finished-stock.md)). Each pallet size is listed once. A
+The physical pallets finished goods are built on (40 x 48, 40 x 72, and so on), not finished boxes
+on pallets (those are on [Finished stock](finished-stock.md)). Each pallet size is listed once. A
 **stocked** size has a count of empty pallets that goes down by itself when finished goods are
 booked onto pallets, and a minimum it is ordered back up to.
 
@@ -22,18 +22,19 @@ needs `purchasing.edit`. The cost per pallet shows only with `costs.view`.
 
 | Column | Meaning |
 | --- | --- |
-| Size | The size and the code items show. **Retired** sizes show only with **Include retired sizes**. |
+| Size, Code | The size, and the code items show. **Retired** sizes show only with **Include retired sizes**. |
 | On hand | The empty pallets in stock. Type over it to correct the count. "Not stocked" for sizes RL doesn't keep (Any, Own, CHEP, custom). |
 | On order | Outstanding on open purchase orders. |
 | Minimum | The least to keep, counting what is on order. |
 | Jobs need | Pallets open jobs will still use: each job's quantity not yet booked to stock over its item's pallet quantity, rounded up (1 when the item has no pallet quantity). |
-| Last count | The last count typed: old → new amount, the date and who typed it. |
+| Jobs | How many open jobs those are. |
+| Last count, Counted, Counted by | The last count typed: old → new amount, the date and who typed it. |
 | Supplier, Cost | Who the size is bought from and the cost per pallet on file. |
 | Usual order | How many are bought at once. |
 | Items | Items packed on this size. |
 | Status | **Below minimum**, **Short for jobs** (on hand plus on order is less than open jobs need), or **OK**. |
 
-Columns at the end are left out on a narrow screen; the note under the table brings them back.
+Some columns are left out on a narrow screen; the note under the table brings them back.
 
 ## Count pallets
 
@@ -84,11 +85,12 @@ A stocked size can only stop being stocked, or be retired, once nothing is on ha
 ## Pallets to order
 
 Under the list, and as the **Empty pallets** tab of Purchasing → [To order](to-order.md),
-**Pallets to order** lists the stocked sizes short for open jobs or below their
-minimum, by supplier. The amount proposed brings the size up to what open jobs need plus its
-minimum, less what is on hand and on order, and is at least the usual order. Untick a size or
-change an amount (and the cost, blank for the cost on file), pick a **Due** date if you like, then
-**Raise pallet PO**: one sundry PO to that supplier, which opens. Receiving it in
+**Pallets to order** lists the stocked sizes short for open jobs or below their minimum, by
+supplier. **Why** says which, and **Jobs** names the jobs with their pallets and due dates (rest
+the mouse on it for all of them). The amount proposed brings the size up to what open jobs need
+plus its minimum, less what is on hand and on order, and is at least the usual order. Untick a
+size or change an amount (and the cost, blank for the cost on file), pick a **Due** date if you
+like, then **Raise pallet PO**: one sundry PO to that supplier, which opens. Receiving it in
 [Receive goods](receive-goods.md) adds the pallets to stock. Sizes with no supplier are listed
 under **No supplier on file**: set the supplier on the size first.
 

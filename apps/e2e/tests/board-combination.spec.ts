@@ -87,6 +87,8 @@ test("a grade's combination prints on the item, its Board to order PO and the jo
 }) => {
   // Setup › Board grades: a new grade with its make-up.
   const grade = `ZZ ${testCode(8)} C`;
+  // Wide enough for every column: a narrower list leaves out its reference columns.
+  await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto("/setup/materials");
   await expect(page.getByRole("heading", { name: "Board grades", level: 1 })).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });

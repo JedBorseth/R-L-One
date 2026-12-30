@@ -24,13 +24,25 @@ Filters: **Status** (pending, approved, rejected), **Making** (to make, being ma
 | --- | --- |
 | Item | The item and the version the sample is of. |
 | Sample | The sample's number on that item. |
-| Customer, Ref | Whose item, and their reference. |
-| Style, Grade, Size | From the item version. |
-| Requested | When and by whom. |
-| Due | When it is wanted. |
+| Customer | Whose item. |
+| Status | The customer's answer: Pending, Approved or Rejected. |
+| Making | Whether it is made: **To make** (pending with no job yet), **Being made** (its job is open) or **Made** (its job is complete). A dash for a sample answered without a job. |
+| Job | The job making it; click to open it. |
+| Progress | How many are made, and the next machine or that it is with a supplier. |
 | Qty | How many. |
-| Status / making | The customer's answer (Pending, Approved or Rejected) over whether it is made: **To make** (pending with no job yet, with **Make sample** if you may), **Being made** (its job is open) or **Made** (its job is complete), with the job's number, how many are made and the next machine. The making part is blank for a sample answered without a job. |
-| Reply | Who replied, when and their notes; on a pending sample, **Change** and **Record reply** (or "Awaiting reply" if you can't edit). |
+| Due | When it is wanted. |
+| Requested, Requested by | When it was asked for, and by whom. |
+| Ref | The customer's reference for the item. |
+| Size, Style, Grade | From the item version. |
+| Notes | What was asked for ("Two plain, one printed"). |
+| Replied, Replied by, Reply | Once any sample listed has an answer: when, who, and their notes. |
+
+At the end of a pending sample's row, for staff who may use them: **Make sample** (until it has a
+job), **Change** and **Record reply**.
+
+Click a heading to sort, once every sample is loaded. On a narrow screen the table leaves out some
+columns; the note under it shows them again. Hold the pointer over text that is cut short to read
+all of it.
 
 **New sample request** opens the request form ([Request a sample](request-a-sample.md)).
 

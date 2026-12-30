@@ -6,6 +6,7 @@ import { Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { condensedTable } from "@/components/data-table/condensed";
 import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
 import { taxCodeLabel } from "@/components/invoices/tax-codes";
 import { FormAlert } from "@/components/stock/form-alert";
@@ -30,6 +31,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { formatMoney } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { amendIssuedInvoiceMutation, amendmentsKey } from "@/rpc/finance";
 import { invoiceKey, invoicesKey, invoiceTaxCodesAtom, priceUnitsAtom } from "@/rpc/invoices";
 
@@ -246,7 +248,7 @@ function AmendForm({
       </div>
 
       <div className="max-h-[40vh] overflow-auto rounded-lg border">
-        <table className="w-full min-w-[46rem] text-sm">
+        <table className={cn("w-full min-w-[46rem] text-sm", condensedTable)}>
           <thead className="bg-muted/40 text-muted-foreground text-xs">
             <tr className="[&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
               <th className="text-left">Line</th>

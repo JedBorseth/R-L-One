@@ -40,10 +40,15 @@ export const Route = createFileRoute("/_staff/trips/collections/")({
 });
 
 const columns: ReadonlyArray<Column<CollectionTrip>> = [
-  { header: "Date", cell: (t) => formatDate(t.tripDate) },
-  { header: "Leaves", cell: (t) => <span className="tabular">{t.departAt ?? "—"}</span> },
+  { header: "Date", sort: (t) => t.tripDate, cell: (t) => formatDate(t.tripDate) },
+  {
+    header: "Leaves",
+    sort: (t) => t.departAt,
+    cell: (t) => <span className="tabular">{t.departAt ?? "—"}</span>,
+  },
   {
     header: "Trip",
+    sort: (t) => t.tripNo,
     cell: (t) => (
       <Link
         to="/trips/collections/$tripNo"
@@ -54,11 +59,16 @@ const columns: ReadonlyArray<Column<CollectionTrip>> = [
       </Link>
     ),
   },
-  { header: "Status", cell: (t) => <CollectionTripStatus status={t.status} /> },
-  { header: "Truck", cell: (t) => t.truckName },
-  { header: "Driver", cell: (t) => t.driverName ?? "—" },
+  {
+    header: "Status",
+    sort: (t) => t.status,
+    cell: (t) => <CollectionTripStatus status={t.status} />,
+  },
+  { header: "Truck", sort: (t) => t.truckName, cell: (t) => t.truckName },
+  { header: "Driver", sort: (t) => t.driverName, cell: (t) => t.driverName ?? "—" },
   {
     header: "Pallets",
+    sort: (t) => t.pallets,
     numeric: true,
     cell: (t) => (
       <span className={cn(t.pallets > truckPallets(t) && "text-destructive font-medium")}>
@@ -66,9 +76,14 @@ const columns: ReadonlyArray<Column<CollectionTrip>> = [
       </span>
     ),
   },
-  { header: "Collections", numeric: true, cell: (t) => t.collections.length },
-  { header: "Suppliers", numeric: true, cell: (t) => t.suppliers },
-  { header: "Area", numeric: true, cell: (t) => areaText(t.areaFt2) },
+  {
+    header: "Collections",
+    numeric: true,
+    sort: (t) => t.collections.length,
+    cell: (t) => t.collections.length,
+  },
+  { header: "Suppliers", numeric: true, sort: (t) => t.suppliers, cell: (t) => t.suppliers },
+  { header: "Area", numeric: true, sort: (t) => t.areaFt2, cell: (t) => areaText(t.areaFt2) },
 ];
 
 function CollectionTripsPage() {

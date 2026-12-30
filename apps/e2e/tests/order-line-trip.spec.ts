@@ -3,7 +3,8 @@ import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
+// Wide enough for the line's Trip column: a narrower screen leaves it out.
+test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 900 } });
 test.describe.configure({ timeout: 180_000 });
 
 test("an order line shows its planned trip, and a new due date takes it off", async ({

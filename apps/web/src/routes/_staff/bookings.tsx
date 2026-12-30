@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { JobLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { StepLine } from "@/components/production/job-step";
@@ -39,30 +40,60 @@ export const Route = createFileRoute("/_staff/bookings")({
   component: BookingsPage,
 });
 
+/** Why the machine stood and why sheets were scrapped, as the job's page says them. */
+const reasonsOf = (b: ProductionBooking) =>
+  [
+    b.downtimeReasonCode && `Down: ${b.downtimeReasonCode}`,
+    b.wasteReasonCode && `Waste: ${b.wasteReasonCode}`,
+    b.reasonCode,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
 const columns: ReadonlyArray<Column<ProductionBooking>> = [
-  { header: "Booked at", cell: (b) => dateTime(b.bookedAt) },
-  { header: "Job", cell: (b) => <JobLink woNo={b.woNo} /> },
-  { header: "Seq", cell: (b) => b.seq, numeric: true },
-  { header: "Machine", cell: (b) => b.machineCode },
-  { header: "Op", cell: (b) => text(b.operationCode) },
-  { header: "Good", cell: (b) => qty(b.goodQty), numeric: true },
-  { header: "Scrap", cell: (b) => qty(b.scrapQty), numeric: true },
-  { header: "Setup h", cell: (b) => qty(b.setupHours), numeric: true },
-  { header: "Run h", cell: (b) => qty(b.runHours), numeric: true },
-  { header: "Down h", cell: (b) => qty(b.downHours), numeric: true },
-  { header: "Operator", cell: (b) => text(b.operatorCode) },
-  { header: "Crew", cell: (b) => b.crewSize ?? "—", numeric: true },
-  { header: "Reason", cell: (b) => text(b.reasonCode) },
+  {
+    header: "Booked at",
+    sort: (b) => b.bookedAt.getTime(),
+    cell: (b) => <span data-whole="">{dateTime(b.bookedAt)}</span>,
+  },
+  { header: "Job", sort: (b) => b.woNo, cell: (b) => <JobLink woNo={b.woNo} /> },
+  { header: "Seq", priority: 3, sort: (b) => b.seq, cell: (b) => b.seq, numeric: true },
+  { header: "Machine", sort: (b) => b.machineCode, cell: (b) => b.machineCode },
+  { header: "Op", priority: 3, sort: (b) => b.operationCode, cell: (b) => text(b.operationCode) },
+  { header: "Good", sort: (b) => b.goodQty, cell: (b) => qty(b.goodQty), numeric: true },
+  { header: "Scrap", sort: (b) => b.scrapQty, cell: (b) => qty(b.scrapQty), numeric: true },
+  { header: "Setup h", sort: (b) => b.setupHours, cell: (b) => qty(b.setupHours), numeric: true },
+  { header: "Run h", sort: (b) => b.runHours, cell: (b) => qty(b.runHours), numeric: true },
+  { header: "Down h", sort: (b) => b.downHours, cell: (b) => qty(b.downHours), numeric: true },
+  { header: "Operator", sort: (b) => b.operatorCode, cell: (b) => text(b.operatorCode) },
+  {
+    header: "Crew",
+    priority: 3,
+    sort: (b) => b.crewSize,
+    cell: (b) => b.crewSize ?? "—",
+    numeric: true,
+  },
+  {
+    header: "Reason",
+    priority: 1,
+    sort: reasonsOf,
+    cell: (b) => <OneLine className="max-w-40">{reasonsOf(b)}</OneLine>,
+  },
   {
     header: "Notes",
-    cell: (b) => (b.correctsId ? `Corrects #${b.correctsId}. ${b.notes}` : text(b.notes)),
-    className: "max-w-xs whitespace-normal",
+    priority: 2,
+    cell: (b) => (
+      <OneLine className="max-w-64">
+        {b.correctsId ? `Corrects #${b.correctsId}. ${b.notes}` : b.notes}
+      </OneLine>
+    ),
   },
 ];
 
 const machineJobColumns = (today: string): ReadonlyArray<Column<MachineJob>> => [
   {
     header: "Planned",
+    sort: (j) => j.plannedOn,
     cell: (j) => (
       <span
         className={isOverdue(j, today) ? "text-critical-ink font-medium" : undefined}
@@ -72,23 +103,69 @@ const machineJobColumns = (today: string): ReadonlyArray<Column<MachineJob>> => 
       </span>
     ),
   },
-  { header: "Due", cell: (j) => date(j.jobDueOn) },
-  { header: "Job", cell: (j) => <JobLink woNo={j.woNo} /> },
-  { header: "Seq", priority: 3, cell: (j) => j.seq, numeric: true },
+  { header: "Due", sort: (j) => j.jobDueOn, cell: (j) => date(j.jobDueOn) },
+  { header: "Job", sort: (j) => j.woNo, cell: (j) => <JobLink woNo={j.woNo} /> },
+  { header: "Seq", priority: 3, sort: (j) => j.seq, cell: (j) => j.seq, numeric: true },
   {
     header: "Step",
-    cell: (j) => <StepLine step={j.step} title={stepSentence(j.step)} className="text-xs" />,
+    cell: (j) => (
+      <div data-whole="" className="max-w-40">
+        <StepLine step={j.step} title={stepSentence(j.step)} className="text-xs" />
+      </div>
+    ),
   },
-  { header: "Customer", cell: (j) => text(j.customerName), className: "max-w-48 truncate" },
-  { header: "Customer PO", cell: (j) => text(j.customerPo) },
-  { header: "Customer ref", cell: (j) => text(j.customerRef) },
-  { header: "Item", priority: 2, cell: (j) => j.partNo },
-  { header: "Order qty", cell: (j) => qty(j.orderQty), numeric: true },
-  { header: "Planned qty", cell: (j) => qty(j.plannedQty), numeric: true },
-  { header: "Loaded", priority: 2, cell: (j) => qty(j.loadedQty), numeric: true },
-  { header: "Booked", priority: 2, cell: (j) => qty(j.bookedQty), numeric: true },
+  {
+    header: "Customer",
+    priority: 1,
+    sort: (j) => j.customerName,
+    cell: (j) => <OneLine className="max-w-40">{j.customerName}</OneLine>,
+  },
+  {
+    header: "Customer PO",
+    sort: (j) => j.customerPo,
+    cell: (j) => <OneLine className="max-w-32">{j.customerPo}</OneLine>,
+  },
+  {
+    header: "Customer ref",
+    sort: (j) => j.customerRef,
+    cell: (j) => <OneLine className="max-w-32">{j.customerRef}</OneLine>,
+  },
+  {
+    header: "Item",
+    priority: 2,
+    sort: (j) => j.partNo,
+    cell: (j) => <OneLine className="max-w-40">{j.partNo}</OneLine>,
+  },
+  {
+    header: "Order qty",
+    priority: 2,
+    sort: (j) => j.orderQty,
+    cell: (j) => qty(j.orderQty),
+    numeric: true,
+  },
+  {
+    header: "Planned qty",
+    sort: (j) => j.plannedQty,
+    cell: (j) => qty(j.plannedQty),
+    numeric: true,
+  },
+  {
+    header: "Loaded",
+    priority: 2,
+    sort: (j) => j.loadedQty,
+    cell: (j) => qty(j.loadedQty),
+    numeric: true,
+  },
+  {
+    header: "Booked",
+    priority: 2,
+    sort: (j) => j.bookedQty,
+    cell: (j) => qty(j.bookedQty),
+    numeric: true,
+  },
   {
     header: "Bookable",
+    sort: (j) => bookableText(j),
     cell: (j) => (
       <StatusBadge tone={j.bookable ? "success" : "warning"}>{bookableText(j)}</StatusBadge>
     ),

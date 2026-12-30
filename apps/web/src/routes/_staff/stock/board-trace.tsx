@@ -4,7 +4,15 @@ import { SearchIcon } from "lucide-react";
 import { useState } from "react";
 import { Code, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
-import { CustomerLink, JobLink, OrderLink, PartLink, PurchaseOrderLink } from "@/components/links";
+import {
+  CustomerLink,
+  JobLink,
+  OrderLink,
+  PartLink,
+  PurchaseOrderLink,
+  SpecLink,
+} from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,17 +39,19 @@ const useLabels: Record<BoardTraceJob["use"], string> = {
 };
 
 const jobColumns: ReadonlyArray<Column<BoardTraceJob>> = [
-  { header: "Job", cell: (j) => <JobLink woNo={j.woNo} /> },
-  { header: "Used as", cell: (j) => useLabels[j.use] },
+  { header: "Job", cell: (j) => <JobLink woNo={j.woNo} />, sort: (j) => j.woNo },
+  { header: "Used as", cell: (j) => useLabels[j.use], sort: (j) => useLabels[j.use] },
   {
     header: "Customer",
     cell: (j) =>
       j.customerCode === null ? (
         "—"
       ) : (
-        <CustomerLink code={j.customerCode}>{j.customerName ?? j.customerCode}</CustomerLink>
+        <CustomerLink code={j.customerCode}>
+          <OneLine>{j.customerName ?? j.customerCode}</OneLine>
+        </CustomerLink>
       ),
-    wrap: true,
+    sort: (j) => j.customerName ?? j.customerCode,
   },
   {
     header: "Order",
@@ -54,17 +64,44 @@ const jobColumns: ReadonlyArray<Column<BoardTraceJob>> = [
           {j.lineNo !== null ? `/${j.lineNo}` : ""}
         </OrderLink>
       ),
+    sort: (j) => j.salesOrderNo,
   },
-  { header: "Customer PO", cell: (j) => text(j.customerPo), priority: 2 },
-  { header: "Item", cell: (j) => text(j.specNo), priority: 2 },
-  { header: "Description", cell: (j) => text(j.description), wrap: true, priority: 3 },
-  { header: "Board", cell: (j) => (j.partNo ? <Code>{j.partNo}</Code> : "—"), priority: 2 },
+  {
+    header: "Customer PO",
+    cell: (j) => <OneLine>{j.customerPo}</OneLine>,
+    sort: (j) => j.customerPo,
+    priority: 2,
+  },
+  {
+    header: "Item",
+    cell: (j) => (j.specNo === null ? "—" : <SpecLink specNo={j.specNo}>{j.specNo}</SpecLink>),
+    sort: (j) => j.specNo,
+    priority: 2,
+  },
+  {
+    header: "Description",
+    cell: (j) => <OneLine fill>{j.description}</OneLine>,
+    sort: (j) => j.description,
+    className: "w-full",
+    priority: 3,
+  },
+  {
+    header: "Board",
+    cell: (j) => (j.partNo ? <Code>{j.partNo}</Code> : "—"),
+    sort: (j) => j.partNo,
+    priority: 2,
+  },
   {
     header: "Sheets",
     cell: (j) => (j.sheets === null ? "Not counted" : qty(j.sheets)),
     numeric: true,
+    sort: (j) => j.sheets,
   },
-  { header: "First used", cell: (j) => formatDate(j.firstUsedAt) },
+  {
+    header: "First used",
+    cell: (j) => formatDate(j.firstUsedAt),
+    sort: (j) => j.firstUsedAt.toISOString(),
+  },
 ];
 
 const stockColumns: ReadonlyArray<Column<BoardLot>> = [
@@ -75,18 +112,28 @@ const stockColumns: ReadonlyArray<Column<BoardLot>> = [
         <Code>{l.partNo}</Code>
       </PartLink>
     ),
+    sort: (l) => l.partNo,
   },
-  { header: "Kind", cell: (l) => (l.isTrim ? "Trim ($0)" : "Sheets") },
-  { header: "Sheets", cell: (l) => qty(l.sheets), numeric: true },
+  {
+    header: "Kind",
+    cell: (l) => (l.isTrim ? "Trim ($0)" : "Sheets"),
+    sort: (l) => (l.isTrim ? "Trim" : "Sheets"),
+  },
+  { header: "Sheets", cell: (l) => qty(l.sheets), numeric: true, sort: (l) => l.sheets },
   {
     header: "Held for",
     cell: (l) => (l.worksOrderNo === null ? "Free" : <JobLink woNo={l.worksOrderNo} />),
+    sort: (l) => l.worksOrderNo,
   },
-  { header: "Received", cell: (l) => formatDate(l.receivedAt) },
+  {
+    header: "Received",
+    cell: (l) => formatDate(l.receivedAt),
+    sort: (l) => l.receivedAt.toISOString(),
+  },
 ];
 
 const trimColumns: ReadonlyArray<Column<TrimMove>> = [
-  { header: "When", cell: (m) => dateTime(m.createdAt) },
+  { header: "When", cell: (m) => dateTime(m.createdAt), sort: (m) => m.createdAt.toISOString() },
   {
     header: "From",
     cell: (m) =>
@@ -97,9 +144,18 @@ const trimColumns: ReadonlyArray<Column<TrimMove>> = [
       ) : (
         <span>Stock board {text(m.fromPartNo)}</span>
       ),
+    sort: (m) => (m.fromWoNo !== null ? `Job ${m.fromWoNo}` : `Stock board ${m.fromPartNo ?? ""}`),
   },
-  { header: "Trim", cell: (m) => <Code>{m.partNo}</Code> },
-  { header: "Sheets", cell: (m) => qty(m.quantity), numeric: true },
+  {
+    header: "Trim",
+    cell: (m) => (
+      <PartLink partId={m.partId}>
+        <Code>{m.partNo}</Code>
+      </PartLink>
+    ),
+    sort: (m) => m.partNo,
+  },
+  { header: "Sheets", cell: (m) => qty(m.quantity), numeric: true, sort: (m) => m.quantity },
 ];
 
 function BoardTracePage() {

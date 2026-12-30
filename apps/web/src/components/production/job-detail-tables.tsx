@@ -11,6 +11,7 @@ import { createContext, useContext, useMemo, useState } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -35,7 +36,7 @@ function Operator({
 }) {
   if (operatorCode === null && crewSize === null) return "—";
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+    <span data-whole="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
       {operatorCode !== null && <Code>{operatorCode}</Code>}
       {crewSize !== null && (
         <span className="text-muted-foreground text-xs">crew of {crewSize}</span>
@@ -59,7 +60,7 @@ function EditBookingButton({ booking }: { readonly booking: ProductionBooking })
     <Button
       variant="ghost"
       size="sm"
-      className="h-7"
+      className="h-7 compact:h-6"
       onClick={() => onEdit(booking)}
       aria-label={`Edit booking of ${formatDateTime(booking.bookedAt)} on ${booking.machineCode}`}
     >
@@ -75,7 +76,7 @@ const bookingColumns = bookingHelper.columns([
     id: "bookedAt",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Booked" />,
     cell: ({ row }) => (
-      <span className="inline-flex items-center gap-1.5 tabular">
+      <span data-whole="" className="inline-flex items-center gap-1.5 tabular">
         {row.original.correctsId !== null && (
           <CornerDownRightIcon className="text-muted-foreground size-3.5" aria-label="Correction" />
         )}
@@ -113,17 +114,17 @@ const bookingColumns = bookingHelper.columns([
   bookingHelper.accessor("setupHours", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Setup" />,
     cell: (info) => hours(info.getValue()),
-    meta: { priority: 2, label: "Setup", align: "right" },
+    meta: { priority: 3, label: "Setup", align: "right" },
   }),
   bookingHelper.accessor("runHours", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Run" />,
     cell: (info) => hours(info.getValue()),
-    meta: { priority: 2, label: "Run", align: "right" },
+    meta: { priority: 3, label: "Run", align: "right" },
   }),
   bookingHelper.accessor("downHours", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Down" />,
     cell: (info) => hours(info.getValue()),
-    meta: { priority: 2, label: "Down", align: "right" },
+    meta: { priority: 3, label: "Down", align: "right" },
   }),
   bookingHelper.accessor(
     (r) =>
@@ -139,7 +140,9 @@ const bookingColumns = bookingHelper.columns([
           b.reasonCode,
         ].filter(Boolean);
         return parts.length > 0 ? (
-          <span className="text-xs whitespace-nowrap">{parts.join(" · ")}</span>
+          <span data-whole="" className="text-xs whitespace-nowrap">
+            {parts.join(" · ")}
+          </span>
         ) : (
           "—"
         );
@@ -150,7 +153,8 @@ const bookingColumns = bookingHelper.columns([
   bookingHelper.accessor((r) => r.operatorCode ?? "", {
     id: "operator",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Operator" />,
-    cell: ({ row }) => <Operator {...row.original} />,
+    // How many were on the crew is the next column's.
+    cell: (info) => (info.getValue() ? <Code>{info.getValue()}</Code> : "—"),
     meta: { priority: 1, label: "Operator" },
   }),
   bookingHelper.accessor((r) => r.crewSize ?? 0, {
@@ -160,7 +164,7 @@ const bookingColumns = bookingHelper.columns([
       const { crewSize, stdLabourHours } = row.original;
       if (crewSize === null) return "—";
       return (
-        <span className="whitespace-nowrap">
+        <span data-whole="" className="whitespace-nowrap">
           {crewSize} {crewSize === 1 ? "person" : "people"}
           {stdLabourHours !== null && (
             <span className="text-muted-foreground"> · {hours(stdLabourHours)} std</span>
@@ -173,11 +177,11 @@ const bookingColumns = bookingHelper.columns([
   bookingHelper.accessor("notes", {
     header: "Notes",
     cell: (info) => (
-      <span className="text-muted-foreground block max-w-64 truncate">
-        {info.getValue() || "—"}
-      </span>
+      <OneLine fill className="text-muted-foreground">
+        {info.getValue()}
+      </OneLine>
     ),
-    meta: { label: "Notes" },
+    meta: { label: "Notes", cellClassName: fillColumn },
   }),
   bookingHelper.display({
     id: "actions",
@@ -186,6 +190,8 @@ const bookingColumns = bookingHelper.columns([
     meta: { align: "right" },
   }),
 ]);
+
+const bookingColumnsWithoutCrew = bookingColumns.filter((c) => c.id !== "crew");
 
 export function BookingsTable({
   rows,
@@ -198,9 +204,11 @@ export function BookingsTable({
   /** Offers Edit on each booking (not on corrections). */
   readonly onEdit?: ((booking: ProductionBooking) => void) | undefined;
 }) {
+  // Only hand work is booked by crew: the column is left out on every other job.
+  const crewed = rows.some((r) => r.crewSize !== null);
   const table = useDataTable({
     data: rows,
-    columns: bookingColumns,
+    columns: crewed ? bookingColumns : bookingColumnsWithoutCrew,
     pageSize: 100,
     getRowId: (r) => String(r.id),
     initialState: { sorting: [{ id: "bookedAt", desc: true }] },
@@ -231,7 +239,7 @@ function ReturnIssueButton({ issue }: { readonly issue: MaterialIssue }) {
     <Button
       variant="ghost"
       size="sm"
-      className="h-7 whitespace-nowrap"
+      className="h-7 whitespace-nowrap compact:h-6"
       onClick={() => onReturn(issue)}
       aria-label={`Return ${formatInteger(issue.returnableQty)} of ${describePartNo(issue.partNo)} to stock`}
     >
@@ -246,13 +254,17 @@ const issueColumns = issueHelper.columns([
   issueHelper.accessor((r) => r.issuedAt.getTime(), {
     id: "issuedAt",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Issued" />,
-    cell: ({ row }) => <span className="tabular">{formatDateTime(row.original.issuedAt)}</span>,
+    cell: ({ row }) => (
+      <span data-whole="" className="tabular">
+        {formatDateTime(row.original.issuedAt)}
+      </span>
+    ),
     meta: { label: "Issued" },
   }),
   issueHelper.accessor("partNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Material" />,
     cell: ({ row }) => (
-      <span className="inline-flex items-center gap-1.5">
+      <span data-whole="" className="inline-flex items-center gap-1.5">
         <PartNo partNo={row.original.partNo} inline />
         {row.original.substitute && <StatusBadge tone="warning">Substitute</StatusBadge>}
         {row.original.trim && <StatusBadge tone="info">Trim $0</StatusBadge>}
@@ -281,21 +293,21 @@ const issueColumns = issueHelper.columns([
   issueHelper.accessor("damagedQty", {
     header: "Damaged",
     cell: (info) => qty(info.getValue()),
-    meta: { label: "Damaged", align: "right" },
+    meta: { priority: 3, label: "Damaged", align: "right" },
   }),
   issueHelper.accessor("shortQty", {
     header: "Short",
     cell: (info) => qty(info.getValue()),
-    meta: { label: "Short", align: "right" },
+    meta: { priority: 3, label: "Short", align: "right" },
   }),
   issueHelper.accessor("notes", {
     header: "Notes",
     cell: (info) => (
-      <span className="text-muted-foreground block max-w-48 truncate">
-        {info.getValue() || "—"}
-      </span>
+      <OneLine fill className="text-muted-foreground">
+        {info.getValue()}
+      </OneLine>
     ),
-    meta: { label: "Notes" },
+    meta: { label: "Notes", cellClassName: fillColumn },
   }),
   issueHelper.display({
     id: "actions",
@@ -384,7 +396,7 @@ function SplitPalletButton({ row }: { readonly row: PalletRow }) {
     <Button
       variant="ghost"
       size="sm"
-      className="h-7 whitespace-nowrap"
+      className="h-7 whitespace-nowrap compact:h-6"
       onClick={() => onSplit(row)}
       aria-label={`Split pallet ${row.palletId}`}
     >
@@ -440,6 +452,16 @@ export function PalletsTable({
 /* Stock received ----------------------------------------------------------------------------- */
 
 const receiptHelper = createDataTableColumns<JobReceipt>();
+/** What a receipt is other than stock in: "Reversal", "Amends #12" ("…, reversed"), "Reversed", or nothing. */
+const receiptState = (r: JobReceipt): string =>
+  r.reversalOf !== null
+    ? "Reversal"
+    : r.amendsId !== null
+      ? `Amends #${r.amendsId}${r.reversed ? ", reversed" : ""}`
+      : r.reversed
+        ? "Reversed"
+        : "";
+
 /** With or without the unit cost column (null for users without `costs.view`). */
 const receiptColumnsFor = (
   showCost: boolean,
@@ -450,7 +472,11 @@ const receiptColumnsFor = (
     receiptHelper.accessor((r) => r.receivedAt.getTime(), {
       id: "receivedAt",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Received" />,
-      cell: ({ row }) => <span className="tabular">{formatDateTime(row.original.receivedAt)}</span>,
+      cell: ({ row }) => (
+        <span data-whole="" className="tabular">
+          {formatDateTime(row.original.receivedAt)}
+        </span>
+      ),
       meta: { label: "Received" },
     }),
     receiptHelper.accessor("quantity", {
@@ -483,7 +509,7 @@ const receiptColumnsFor = (
               const cost = info.getValue();
               return cost === null ? "—" : formatMoney(cost);
             },
-            meta: { priority: 2, label: "Unit cost", align: "right" },
+            meta: { priority: 3, label: "Unit cost", align: "right" },
           }),
         ]
       : []),
@@ -499,26 +525,37 @@ const receiptColumnsFor = (
       cell: ({ row }) => <Operator {...row.original} />,
       meta: { priority: 2, label: "Crew" },
     }),
-    receiptHelper.accessor("notes", {
-      header: "Notes",
+    receiptHelper.accessor(receiptState, {
+      id: "state",
+      header: "Status",
       cell: ({ row }) => {
         const r = row.original;
-        const text = [r.notes, r.reason].filter((t) => t.trim()).join(" · ");
-        return (
-          <span className="flex max-w-72 items-center gap-1.5">
-            {r.reversalOf !== null && <StatusBadge tone="serious">Reversal</StatusBadge>}
-            {r.amendsId !== null && <StatusBadge tone="info">Amends #{r.amendsId}</StatusBadge>}
-            {r.reversed && <StatusBadge tone="neutral">Reversed</StatusBadge>}
-            {r.reversalOf === null && r.reason.trim() !== "" && (
-              <StatusBadge tone="warning">Reason given</StatusBadge>
-            )}
-            <span className="text-muted-foreground truncate" title={text || undefined}>
-              {text || (r.reversalOf === null && r.amendsId === null && !r.reversed ? "—" : "")}
-            </span>
-          </span>
+        const state = receiptState(r);
+        return state === "" ? (
+          "—"
+        ) : (
+          <StatusBadge
+            tone={r.reversalOf !== null ? "serious" : r.amendsId !== null ? "info" : "neutral"}
+          >
+            {state}
+          </StatusBadge>
         );
       },
-      meta: { label: "Notes" },
+      meta: { label: "Status" },
+    }),
+    receiptHelper.accessor("reason", {
+      header: "Reason given",
+      cell: (info) => <OneLine>{info.getValue()}</OneLine>,
+      meta: { label: "Reason given" },
+    }),
+    receiptHelper.accessor("notes", {
+      header: "Notes",
+      cell: (info) => (
+        <OneLine fill className="text-muted-foreground">
+          {info.getValue()}
+        </OneLine>
+      ),
+      meta: { label: "Notes", cellClassName: fillColumn },
     }),
     ...(onReverse || onAmend
       ? [
@@ -544,7 +581,7 @@ const receiptColumnsFor = (
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-7"
+                      className="h-7 compact:h-6"
                       onClick={() => onAmend(r)}
                       aria-label={`Amend receipt of ${formatInteger(r.quantity)}`}
                     >
@@ -556,7 +593,7 @@ const receiptColumnsFor = (
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-7"
+                      className="h-7 compact:h-6"
                       onClick={() => onReverse(r)}
                       aria-label={`Reverse receipt of ${formatInteger(r.quantity)}`}
                     >

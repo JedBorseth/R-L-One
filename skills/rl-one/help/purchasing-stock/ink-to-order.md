@@ -13,24 +13,30 @@ you correct what RL One thinks is on the shelf, for any ink.
 
 ## Where
 
-Purchasing → **To order** → **Ink** (a tab of [To order](to-order.md)), **Ink to order** on the [Ink](ink.md) screen, or the dashboard's
-Waiting on you (**Ink to order** and **Ink below minimum**). Seeing it needs `stock.view`;
-creating the PO needs `purchasing.edit`; counting ink needs `stock.adjust`.
+Purchasing → **To order** → **Ink** (a tab of [To order](to-order.md)), **Ink to order** on the
+[Ink](ink.md) screen, or the dashboard's Waiting on you (**Ink to order** and **Ink below
+minimum**). Seeing it needs `stock.view`; creating the PO needs `purchasing.edit`; counting ink
+needs `stock.adjust`.
 
 ## What each row shows
 
+- **Ink**, and on a wide screen its **Type** and **Customer**.
 - **Why**: **Short for jobs** (what is on hand, not held for a job, plus what is on order doesn't
-  cover the open jobs still to print with it) or **Below minimum** (stock ink: on hand plus on
-  order is below the minimum, or at or below the re-order level). Under it, **Needed by** is the
-  day the first job needs the ink: the day it is planned to run, or its due date if it isn't
-  planned yet. Click **N jobs** to see every job waiting, with its customer, run day and due date.
-- **On hand**, with the pails under it, and when it was last counted and by whom. **Count due**
-  means it hasn't been counted in 30 days (or what is set on
-  [Company details](../general/company-details.md)), or ever.
-- **Needed for jobs**: the open jobs times the ink's **Used per job** amount (or just the number of
-  jobs, when no amount is set).
+  cover the open jobs still to print with it), **Below minimum** (stock ink: on hand plus on
+  order is below the minimum, or at or below the re-order level), or both.
+- **Needed by**: the day the first job needs the ink: the day it is planned to run, or its due
+  date if it isn't planned yet. **First job** is that job.
+- **On hand**, with the pails beside it. **Free** is what is not held for a job, when that is less.
+- **Last counted**: when and by whom. **Count due** means it hasn't been counted in 30 days (or
+  what is set on [Company details](../general/company-details.md)), or ever.
+- **Jobs need**: the open jobs times the ink's **Used per job** amount (or just the number of
+  jobs, when no amount is set). Click it to see every job waiting, with its customer, run day and
+  due date.
 - **On order**: still to come on open POs.
 - **To order**: the suggested amount, which you can change.
+
+A laptop leaves out **Type**, **Customer**, **First job**, **Free**, **Last counted** and
+**Minimum**. **Count on hand** below shows when each ink was last counted.
 
 ## The amount suggested
 
@@ -43,13 +49,13 @@ pails: 30 litres short is 2 pails, 40 litres.
 
 1. Untick any ink you don't want to order now.
 2. Change **To order**, up or down, if you want a different amount. For ink in pails, type the
-   **pails** or the litres: RL One works out the other (3 pails = 60 LTR). Once changed, the row
-   shows what was suggested. The PO is in litres.
+   **pails** or the litres: RL One works out the other (3 pails = 60 LTR). Once changed,
+   **Suggested** shows what it was. The PO is in litres.
 3. To top up the order, pick an ink in **Add an ink**: any ink in use from this supplier that isn't
    suggested. It starts at one pail (or its **Order at least** amount). The **x** takes it off.
 4. Type a **Price** to override the price on file, or leave it blank.
-5. Pick the **Due** date if you know it. If it is after the day a job needs the ink, the row warns
-   **Won't arrive in time**.
+5. Pick the **Due** date if you know it. If it is after the day a job needs the ink, **Needed by**
+   turns red and a warning under the list says the ink **won't arrive in time**, and for which job.
 6. Click **Create ink PO**. RL One makes one sundry PO to the supplier, each ink a line in its own
    unit, and opens it. You can still change it there until it is printed or sent.
 

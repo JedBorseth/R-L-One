@@ -10,7 +10,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CheckIcon, ListPlusIcon, PlusIcon, Trash2Icon, UsersIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Code, EmptyMessage, Panel } from "@/components/app/page";
+import { EmptyMessage, Panel } from "@/components/app/page";
+import { CustomerLink } from "@/components/links";
 import {
   CheckChip,
   ChipRow,
@@ -264,6 +265,7 @@ export function CustomerIncreaseEditor({
             <TableHeader>
               <TableRow>
                 <TableHead>Customer</TableHead>
+                <TableHead>Name</TableHead>
                 <TableHead className="w-44">Increase</TableHead>
                 <TableHead>Reason</TableHead>
                 {!readOnly && <TableHead className="w-10" />}
@@ -276,8 +278,10 @@ export function CustomerIncreaseEditor({
                 return (
                   <TableRow key={c.customerCode} className={cn(dev && "bg-warning-soft/40")}>
                     <TableCell>
-                      <span className="font-medium">{c.customerName ?? c.customerCode}</span>{" "}
-                      <Code className="text-muted-foreground">{c.customerCode}</Code>
+                      <CustomerLink code={c.customerCode} />
+                    </TableCell>
+                    <TableCell>
+                      <span className="font-medium">{c.customerName ?? "—"}</span>
                       {c.prospect && (
                         <span className="text-muted-foreground ml-2 text-xs">Prospect</span>
                       )}
